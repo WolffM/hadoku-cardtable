@@ -583,8 +583,7 @@ final class SeatGui extends NetworkGuiGame {
      * Forge just set is correct on the server and never reaches a
      * {@code DeltaPacket} for the life of this input — confirmed empirically, not
      * just read: {@code mulligan.jvm.test.ts} measured zero further wire frames
-     * for 3 s after reaching the London step. Full citations and the raw dump are
-     * in {@code docs/planning/wave30-evidence/B-item1-mulligan-root-cause.md}.
+     * for 3 s after reaching the London step.
      *
      * <h4>Why a direct read is safe here, once — not a graph walk</h4>
      *
@@ -1068,9 +1067,8 @@ final class SeatGui extends NetworkGuiGame {
 
     /**
      * The last prompt {@link #promptParts} split, and its split. Forge re-shows a payment after
-     * its input has left the queue's top (qt-prompt-parts, run 39845586028: Thrill of
-     * Possibility's {1}{R} twice, the second with no input to read); the same words are the
-     * same prompt, split the same way.
+     * its input has left the queue's top (Thrill of Possibility's {1}{R} twice, the second with no
+     * input to read); the same words are the same prompt, split the same way.
      */
     private String partsMessage;
     private JsonObject partsSplit;
@@ -3352,7 +3350,7 @@ final class SeatGui extends NetworkGuiGame {
      * auto-cancel of a cost Forge says cannot be paid ({@code match.ts}'s
      * {@code maybeCancelUnpayable}). A plain {@code selectButtonCancel} lands on whatever input
      * is open by the time it arrives, and a payment Auto was already paying ends before then,
-     * so the press became the next priority window's End Turn (af57, run 39163377412: Brainstorm
+     * so the press became the next priority window's End Turn (Brainstorm
      * paid, then alice yielded the turn). Pressed on the payment itself, read now: not one that
      * is paid, finished, or being paid by Auto.
      */
@@ -3380,7 +3378,7 @@ final class SeatGui extends NetworkGuiGame {
      * ({@code YieldController.clearActiveYieldAndDispatch}). That bar stands with no input of
      * the seat's waiting, and Forge's ActGate holds a press until one does, up to five seconds
      * apiece: re-armed at every phase, the presses queued, and every later act of the seat,
-     * a concede among them, waited behind them (monkey run 42340666519). Returns whether it
+     * a concede among them, waited behind them. Returns whether it
      * ended a yield; anything else, or a yield that did not end, goes to Forge as it came.
      */
     private boolean cancelYield() {

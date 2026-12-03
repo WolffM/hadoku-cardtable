@@ -34,12 +34,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
-/**
- * The facts a seat's prompts carry, each a static read of what it is given: what a cost or an effect asks
- * (a sacrifice, a dig's zones, a chosen set's rules, a mana pick's marks), what a card may still do or what forbids
- * it, what a pool or a mana ability can pay, and which of Forge's questions the game thread is asking. None holds
- * a seat's state. {@link SeatGui} puts them on its frames; {@link SeatController} and {@link CostSteps} read a few.
- */
+/** The facts a seat's prompts carry: static reads of a cost, an ability, a pool or an ask, with no seat state. {@link SeatGui} sends them. */
 final class PromptFacts {
     private PromptFacts() { }
 

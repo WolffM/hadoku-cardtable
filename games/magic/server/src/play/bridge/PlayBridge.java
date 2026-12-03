@@ -226,7 +226,7 @@ public final class PlayBridge {
      * marks every card it has not reached as a play. Desktop Forge spends that budget to keep its own window
      * responsive. Here the scan is what the seat is offered and what the auto-pass reads, and a click on a card is
      * checked in full ({@code InputPassPriority.onCardSelected}, {@code AvailableActions.offered}) with no budget, so a
-     * card the cut-short scan offered is refused: Remand on an empty stack, a scan of 22 cards on a loaded claw (#92).
+     * card the cut-short scan offered is refused: Remand on an empty stack, a scan of 22 cards on a loaded claw.
      * So the scan is given the time to finish. This is a hang guard, not a budget; {@code -Dcardtable.scanBudgetMs}
      * overrides it, which only a test does.
      */
@@ -1314,9 +1314,8 @@ public final class PlayBridge {
      * client's {@code view.gameOver}, `apps/ui/src/play/adapter.ts:861`), so a
      * client could learn the game had ended and a reconnect-and-second-concede
      * could beat this loop's next tick to the server, landing on
-     * {@code Match.status === 'running'} and skipping the refusal entirely
-     * (measured: 3 of 10 runs of `e2e/w31.spec.ts`'s concede test; see
-     * `wave33-evidence/s4-concede.md`).
+     * {@code Match.status === 'running'} and skipping the refusal entirely,
+     * as 3 of 10 concede runs once did.
      *
      * <p>The real fix is {@link MatchContext#maybeEmitGameOverFirst()}, called from
      * {@link SeatGui#setGameView} and {@link SeatGui#applyDelta} — the only

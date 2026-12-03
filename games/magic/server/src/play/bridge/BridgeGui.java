@@ -159,7 +159,7 @@ final class BridgeGui extends GuiDesktop {
      * — the only other branch hands off to the game thread pool, which would be the
      * deadlock risk this comment is here to rule out). So the call chain
      * {@code startGameHook -> applyToGame -> invoke} never leaves the thread it
-     * started on; see {@code wave33-evidence/s1-harness.md}.
+     * started on.
      *
      * <p><b>Why {@link #refreshActionable} runs after the scenario applies.</b>
      * The "empty actionable set at MAIN1" finding: the FIRST

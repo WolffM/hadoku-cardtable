@@ -442,7 +442,7 @@ final class SeatController extends PlayerControllerHuman {
         // Run on Forge's event thread while the game thread waits on the input, and it swaps this seat's
         // player's controller for an AI's (ours, heldBackByCost; the fork's own AvailableActions.scan). An
         // input that finished meanwhile let the game thread ask that player for its next decision under the
-        // swap — the suspect in yield.jvm's run 42403314200 (#40's follow-up). Said when it happens.
+        // swap. Said when it happens.
         final Object shown = liveInput();
         if ("slow-scan".equals(PlayBridge.FAULT) && shown != null) {
             try {

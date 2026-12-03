@@ -239,7 +239,7 @@ final class MatchContext {
      * ({@link SeatGui#act}) and taken where Forge applies it ({@link SeatController#madeOnAnother}).
      * Forge's {@link ActGate} holds an act made between two inputs and hands it to whatever input
      * opens next; an act made on an input that is gone by then answered a window the seat never saw
-     * (a click Forge refused there, a Cancel that became the next window's End Turn, #40). Checked
+     * (a click Forge refused there, a Cancel that became the next window's End Turn). Checked
      * at the moment Forge applies it, so no ordering between the bridge's lines matters.
      */
     final Map<Integer, java.util.Deque<Object[]>> actInputs = new ConcurrentHashMap<>();
@@ -264,8 +264,7 @@ final class MatchContext {
      * thread polling {@code game.isGameOver()} on its own clock, a client
      * could see the end and a reconnect-and-second-concede could reach the
      * server before the next poll tick, landing on {@code Match.status ===
-     * 'running'} and skipping the refusal entirely (measured: 3 of 10 runs of
-     * `e2e/w31.spec.ts`'s concede test; see {@code wave33-evidence/s4-concede.md}).
+     * 'running'} and skipping the refusal entirely, as 3 of 10 concede runs once did.
      *
      * <p>{@link #maybeEmitGameOverFirst()} closes this by ORDER rather than by
      * a narrower window: called at the top of {@link SeatGui#setGameView} and
