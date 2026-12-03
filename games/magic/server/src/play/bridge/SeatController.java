@@ -476,13 +476,13 @@ final class SeatController extends PlayerControllerHuman {
      */
     private java.util.Set<Integer> tappersInHand() {
         final forge.game.player.Player me = getPlayer();
-        final java.util.List<forge.game.card.Card> couldAttack = SeatGui.couldAttackBeforeAttacks(me.getGame(), me);
+        final java.util.List<forge.game.card.Card> couldAttack = PromptFacts.couldAttackBeforeAttacks(me.getGame(), me);
         if (couldAttack.isEmpty()) { return java.util.Set.of(); }
         final java.util.Set<Integer> out = new java.util.HashSet<>();
         try {
             for (final forge.game.card.Card c : me.getCardsIn(ZoneType.Hand).threadSafeIterable()) {
                 for (final SpellAbility sa : c.getAllPossibleAbilities(me, true)) {
-                    if (!sa.isManaAbility() && SeatGui.tapsOneOf(sa, couldAttack)) { out.add(c.getId()); break; }
+                    if (!sa.isManaAbility() && PromptFacts.tapsOneOf(sa, couldAttack)) { out.add(c.getId()); break; }
                 }
             }
         } catch (final RuntimeException e) {
