@@ -576,14 +576,7 @@
   }
 }
 
-/*
- * The decision pop-up's empty-stack pass ("Proceed to …?"), lit by the same
- * signal as End Turn: nothing left to do but move on. An accent fill, and a
- * glow that breathes. The glow is a still shadow on `::after` whose opacity
- * moves, so the loop stays on the compositor (`composited-loops.test.ts`) and
- * the pop-up's box never grows.
- */
-.confirm__button[data-highlight],
+/* The bar's empty-stack pass, lit as the pop-up's is (`../prompts/ConfirmPrompt.css`, whose `confirm-pass-glow` it runs). */
 :root[data-layout='portrait'] .action-bar .action-bar__answer[data-highlight] {
   position: relative;
   border-color: var(--accent);
@@ -591,7 +584,6 @@
   color: var(--accent-ink);
 }
 
-.confirm__button[data-highlight]::after,
 .action-bar__answer[data-highlight]::after {
   content: '';
   position: absolute;
@@ -602,23 +594,12 @@
   animation: confirm-pass-glow 1.8s ease-in-out infinite;
 }
 
-@keyframes confirm-pass-glow {
-  0%,
-  100% {
-    opacity: 0.15;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   :is(.live__buttons button[data-highlight], .live__result .confirm__actions button[data-highlight])::after {
     animation: none;
     opacity: 0;
   }
 
-  .confirm__button[data-highlight]::after,
   .action-bar__answer[data-highlight]::after {
     animation: none;
     opacity: 0.7;
@@ -848,18 +829,6 @@
   box-shadow: 0 6px 24px var(--shadow);
 }
 
-.confirm {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-width: 480px;
-  margin: 0 auto;
-  padding: 12px 14px;
-  background: var(--bg-raised);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-}
-
 /*
  * A question's card is no wider than it needs to be, centred in the column: the operator, trailer cut 4,
  * *"i didn't realize the decision modal was so much wider than it needed to be. instead let's have it
@@ -891,93 +860,6 @@
  */
 .live__payment .confirm__message {
   font-size: 14px;
-}
-
-.confirm__title {
-  font-size: 14px;
-}
-
-.confirm__message {
-  margin: 0;
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-}
-
-/* The ability text under a question that needs it: quieter than the question. */
-.confirm__context {
-  margin: 0;
-  color: var(--ink-dim);
-  font-size: 13px;
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-}
-
-.confirm__check {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--ink-dim);
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.confirm__button {
-  min-width: 72px;
-  padding: 8px 14px;
-  font-size: 14px;
-}
-
-.confirm__button[data-default] {
-  border-color: var(--accent);
-}
-
-/* A button that says why it is disabled: the wrapper is what the pointer hovers (`ConfirmPrompt.tsx`). */
-.confirm__tip {
-  display: inline-flex;
-}
-
-.confirm__tip > .confirm__button:disabled {
-  pointer-events: none;
-}
-
-/*
- * The coin-toss decoration, never a question (`../prompts/ConfirmPrompt.tsx`'s
- * own header: Forge has already decided the winner before this draws a
- * single pixel). Plays once on mount and holds its landed face —
- * `animation-fill-mode: forwards` — so it never loops behind the Play/Draw
- * buttons.
- */
-.confirm__coin {
-  display: block;
-  align-self: center;
-  width: 28px;
-  height: 28px;
-  margin: 0 auto 2px;
-  background: var(--accent);
-  border: 2px solid var(--line);
-  border-radius: 999px;
-  animation: confirm-coin-flip 600ms ease-out;
-  animation-fill-mode: forwards;
-}
-
-@keyframes confirm-coin-flip {
-  0% {
-    transform: rotateY(0deg) scaleX(1);
-  }
-  50% {
-    transform: rotateY(180deg) scaleX(0.15);
-  }
-  100% {
-    transform: rotateY(360deg) scaleX(1);
-  }
-}
-
-/* The one animation this wave ships (w35's own "settled" list) is also the one `prefers-reduced-motion` turns off outright. */
-@media (prefers-reduced-motion: reduce) {
-  .confirm__coin {
-    animation: none;
-    display: none;
-  }
 }
 
 /*
@@ -1212,7 +1094,7 @@
   box-shadow: 0 6px 24px var(--shadow);
 }
 
-.live__ask .live__danger {
+.live__ask .confirm__button--danger {
   border-color: var(--warn);
   color: var(--warn);
 }

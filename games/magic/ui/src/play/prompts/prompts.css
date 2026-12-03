@@ -1265,7 +1265,7 @@
 
 /*
  * `ConfirmPrompt.tsx`'s own two-button questions (the bar yes/no, the coin
- * toss, `showConfirmDialog`) render through `../live/live.css`'s `.confirm`
+ * toss, `showConfirmDialog`) render through `./ConfirmPrompt.css`'s `.confirm`
  * family instead — the same look `LiveBoard.tsx`'s Concede confirmation
  * already uses, so there is one family for every "big pop-up" question, not
  * a second one here (wave 38's fold of what used to be `.prompt-confirm` and

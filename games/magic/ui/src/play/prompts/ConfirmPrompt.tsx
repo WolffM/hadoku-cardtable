@@ -88,7 +88,7 @@
  * "waiting for opponent" line and no buttons, so `isPlayOrDrawPrompt` is
  * naturally false for them. The flip (`coin`) is decoration only — Forge
  * already knows the winner before either seat sees a pixel — and
- * `../live/live.css`'s `prefers-reduced-motion` rule turns it off outright
+ * `./ConfirmPrompt.css`'s `prefers-reduced-motion` rule turns it off outright
  * rather than skipping it in JS.
  *
  * ## `showConfirmDialog`
@@ -110,7 +110,6 @@ import { CardTile } from '../../components/CardTile.tsx';
 import { colorWordToken, ManaPip } from '../../components/ManaPip.tsx';
 import { useConfirmKey } from '../live/keys.ts';
 import type { LiveButtons } from '../live/match.ts';
-import '../live/live.css';
 import './ConfirmPrompt.css';
 import { BAR_OK_LABEL, isConfirmPrompt, isPlayOrDrawPrompt } from './confirm-bar.ts';
 import { useIdleMark } from './idle.ts';
@@ -220,9 +219,9 @@ export interface ConfirmPromptButton {
   answer?: 'yes' | 'no';
   /** Why the button is disabled, shown on hover by the board's tooltip (`data-tip`). */
   tip?: string;
-  /** An answer that cannot be taken back (Concede): drawn in the warning colour (`.live__danger`). */
+  /** An answer that cannot be taken back (Concede): drawn in the warning colour (`.confirm__button--danger`). */
   danger?: boolean;
-  /** Nothing left to do but this answer: drawn glowing (`data-highlight`, `../live/live.css`). */
+  /** Nothing left to do but this answer: drawn glowing (`data-highlight`, `./ConfirmPrompt.css`). */
   highlight?: boolean;
   onClick: () => void;
 }
@@ -237,7 +236,7 @@ export interface ConfirmPromptProps {
   message: string;
   /** The ability text the question needs under it, on its own line (`promptLines`); omitted when it stands alone. */
   context?: string | null;
-  /** The coin-toss decoration (`.confirm__coin` in `../live/live.css`) — play/draw only. */
+  /** The coin-toss decoration (`.confirm__coin` in `./ConfirmPrompt.css`) — play/draw only. */
   coin?: boolean;
   /** `showConfirmDialog`'s callId, so `data-call-id` still finds the open ask. */
   callId?: string;
@@ -424,7 +423,7 @@ export function ConfirmPrompt({ testId, role = 'dialog', title, message, context
           const button = (
             <button
               type="button"
-              className={b.danger === true ? 'button confirm__button live__danger' : 'button confirm__button'}
+              className={b.danger === true ? 'button confirm__button confirm__button--danger' : 'button confirm__button'}
               data-testid={b.testId}
               data-answer={b.answer}
               data-default={b.isDefault || undefined}
