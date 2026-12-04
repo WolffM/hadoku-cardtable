@@ -399,14 +399,6 @@
   cursor: pointer;
 }
 
-/* A room's first row (`rooms/RoomHeader.tsx`): its type and its event. */
-.lobby__header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-}
-
 .lobby__format-tabs button:disabled {
   cursor: default;
   opacity: 0.6;
@@ -455,14 +447,6 @@
   stroke: var(--color-text-secondary);
   stroke-width: 1.3;
   stroke-linejoin: round;
-}
-
-
-/* And the same pill on the constructed card, which is a flex COLUMN — a flex
-   item's default `align-self: stretch` would blow an inline-flex pill out to
-   the full width of the card and draw a 300px lozenge round two words. */
-.lobby__card > .pill {
-  align-self: flex-start;
 }
 
 /* The locked-room prompt. A direct link to a room you have the password for
@@ -692,8 +676,10 @@
   flex: 1 0 auto;
 }
 
-/* A line that wraps: "At the table" with where the table stands, the
-   room's mode with that mode's options, and Free play's shelves with their year. */
+/* A line that wraps: a room's first row (`rooms/RoomHeader.tsx`, its type and its event), "At the
+   table" with where the table stands, the room's mode with that mode's options, and Free play's
+   shelves with their year. */
+.lobby__header,
 .lobby__deckhead,
 .lobby__modeline,
 .freeplay__shelves {

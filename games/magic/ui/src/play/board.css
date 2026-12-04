@@ -535,7 +535,7 @@
    * (`--scrim`) is pink on two themes and 20%–80% strong across them, and this must be the same
    * shade on every one.
    */
-  background: oklch(from var(--ink) 0 0 h / var(--focus-dim, 0.35));
+  background: oklch(from var(--ink) 0 0 h / 0.35);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.2s ease-out;

@@ -211,22 +211,44 @@
  */
 
 /*
- * The marks, down the card's TOP-LEFT corner — the P/T badge has the bottom-right
- * and the counters have the bottom-left, so the three never collide. Drawn by
- * `copyMark.tsx`, whose copy mark a copy's tile in a prompt wears in the same corner.
+ * Every badge rail on a card: out of flow on the badge rung, a row (or column) of chips 2px apart,
+ * and deaf to the pointer, so a rail can never move the card's box or eat a press Forge offered
+ * (`Board.test.ts`, "nothing the state layer draws can change a card's box"). Each rail adds its corner.
  */
-.board-card__marks {
+.board-card__marks,
+.board-card__counters,
+.board-card__tags,
+.board-card__relations {
   position: absolute;
   z-index: var(--z-card-badge, 1);
-  top: 2px;
-  left: 2px;
   display: flex;
-  flex-direction: column;
   gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
   pointer-events: none;
+}
+
+/* Every badge chip on a card: an opaque capsule over the art, in the page's ink, bold. */
+.board-card__counter,
+.board-card__tag,
+.board-card__cost {
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/*
+ * The marks, down the card's TOP-LEFT corner — the P/T badge has the bottom-right
+ * and the counters have the bottom-left, so the three never collide. Drawn by
+ * `copyMark.tsx`, whose copy mark a copy's tile in a prompt wears in the same corner.
+ */
+.board-card__marks {
+  top: 2px;
+  left: 2px;
+  flex-direction: column;
 }
 
 /*
@@ -292,30 +314,17 @@
  * selector here.
  */
 .board-card__counters {
-  position: absolute;
-  z-index: var(--z-card-badge, 1);
   /* To the face's bottom, as `.board-card__pt` — the pile box hangs `--pile-fan` below it. */
   bottom: calc(var(--credit-strip) + var(--pile-fan));
   left: 2px;
-  display: flex;
   flex-wrap: wrap;
-  gap: 2px;
   max-width: calc(100% - 4px - var(--pile-fan));
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  pointer-events: none;
 }
 
 .board-card__counter {
   max-width: 100%;
   padding: 0 4px;
-  background: var(--bg-raised);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  color: var(--ink);
   font-size: 10px;
-  font-weight: 700;
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
   overflow: hidden;
@@ -356,21 +365,13 @@
 .board-card__tags {
   --rail-gap: 4px;
 
-  position: absolute;
-  z-index: var(--z-card-badge, 1);
   right: calc(2px + var(--pile-fan));
   bottom: calc(max(1px, var(--credit-strip) - 3px) + var(--pile-fan) + var(--pt-font, 10px) * 1.5 + 2px + var(--rail-gap));
-  display: flex;
   flex-direction: row-reverse;
   align-items: center;
-  gap: 2px;
   /* One chip's height even when it draws none (`tag-rail.ts`), so the band it measures in never moves. */
   min-height: 15px;
   max-width: calc(100% - 4px - var(--pile-fan));
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  pointer-events: none;
 }
 
 /* A chosen name or type is words: the one tag that gives way, to an ellipsis, on a narrow card. */
@@ -387,12 +388,7 @@
   flex-shrink: 0;
   max-width: 100%;
   padding: 0 4px;
-  background: var(--bg-raised);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  color: var(--ink);
   font-size: 9px;
-  font-weight: 700;
   line-height: 1.5;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -448,13 +444,8 @@
   padding: 2px 4px;
 }
 
-.board-card__seen-glyph {
-  width: 10px;
-  height: 10px;
-  fill: currentColor;
-}
-
-/* A keyword the Mana font draws no glyph for, in our own mark (`CardOnBoard.tsx`'s `KeywordChip`). */
+/* The seen eye, and a keyword the Mana font draws no glyph for in our own mark (`CardOnBoard.tsx`'s `KeywordChip`). */
+.board-card__seen-glyph,
 .board-card__keyword-art {
   width: 10px;
   height: 10px;
@@ -522,11 +513,6 @@
   justify-content: flex-end;
   min-width: calc(var(--printed-pips, 0) * 7% + 4px);
   max-width: calc(90% - var(--pile-fan));
-  background: var(--bg-raised);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  color: var(--ink);
-  font-weight: 700;
   overflow: hidden;
   white-space: nowrap;
   pointer-events: none;
@@ -811,20 +797,12 @@
  * (`e2e/table-fit.spec.ts`).
  */
 .board-card__relations {
-  position: absolute;
-  z-index: var(--z-card-badge, 1);
   bottom: calc(var(--credit-strip) + var(--pile-fan));
   left: 50%;
   transform: translateX(-50%);
-  display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
   max-width: calc(56% - var(--pile-fan));
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  pointer-events: none;
 }
 
 .board-card__relations > .board-card__counter {
@@ -1149,12 +1127,6 @@
  * (`inset` before it where a box clips what is drawn outside it). It is declared wherever
  * `styles.css` declares `--warn`, since a custom property resolves where it is declared.
  */
-:root,
-[data-theme],
-.cardtable-chrome {
-  --can-act-glow: 0 0 10px 3px color-mix(in srgb, var(--warn) 62%, transparent);
-}
-
 .board-card[data-can-act] .card {
   box-shadow: var(--can-act-glow);
 }

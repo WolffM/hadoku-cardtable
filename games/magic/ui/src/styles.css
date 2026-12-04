@@ -141,6 +141,11 @@
   --shroud: color-mix(in srgb, var(--neutral) 70%, var(--ink));
   --hexproof: var(--warn);
   /*
+   * What Forge offers to act with (`play/card-badges.css`'s `[data-can-act]`, the zones' piles in
+   * `play/zones.css`): a soft warm blur in the theme's warning, a shape no ring or outline shares.
+   */
+  --can-act-glow: 0 0 10px 3px color-mix(in srgb, var(--warn) 62%, transparent);
+  /*
    * The three the play surfaces used to write as literals (the operator,
    * 2026-10-08: "hardcoded colors look bad"): a neutral fill (a card back), a
    * scrim over the board, and the one shadow colour every lifted thing casts —
