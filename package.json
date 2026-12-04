@@ -11,7 +11,7 @@
   },
   "scripts": {
     "check": "pnpm run typecheck && pnpm run lint && pnpm run lint:css && pnpm run test",
-    "typecheck": "tsc --noEmit --allowImportingTsExtensions --strict --noImplicitAny --target es2023 --module nodenext --moduleResolution nodenext --resolveJsonModule --skipLibCheck vitest.config.ts && tsc --noEmit -p scripts/agent/tsconfig.json && tsc --noEmit -p scripts/ci/tsconfig.json && pnpm -r --if-present run typecheck && tsc --noEmit -p scripts/stress/tsconfig.json",
+    "typecheck": "tsc --noEmit --allowImportingTsExtensions --strict --noImplicitAny --target es2023 --module nodenext --moduleResolution nodenext --resolveJsonModule --skipLibCheck vitest.config.ts && tsc --noEmit -p scripts/agent/tsconfig.json && tsc --noEmit -p scripts/ci/tsconfig.json && tsc --noEmit -p scripts/tsconfig.json && pnpm -r --if-present run typecheck && tsc --noEmit -p scripts/stress/tsconfig.json",
     "lint": "eslint . --no-error-on-unmatched-pattern",
     "lint:css": "pnpm --filter @hadoku/ui run lint:css",
     "lint:fix": "eslint . --no-error-on-unmatched-pattern --fix",

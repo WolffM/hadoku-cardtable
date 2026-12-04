@@ -1,0 +1,26 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    // Node runs these scripts as source and vitest runs their tests: nothing builds them, so this
+    // is the only check of their types. `ci/`, `agent/` and `stress/` keep their own configs.
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "declaration": false,
+    "sourceMap": false,
+    "lib": ["ES2023"],
+    "types": ["node"]
+  },
+  "include": [
+    "*.ts",
+    "art/*.ts",
+    "draft/*.ts",
+    "fps/*.ts",
+    "hosting/*.ts",
+    "layers/*.ts",
+    "motion/*.ts",
+    "publish/*.ts",
+    "release/*.ts",
+    "telemetry/*.ts",
+    "stress/agent/*.ts"
+  ]
+}

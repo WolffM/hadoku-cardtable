@@ -7,7 +7,7 @@
  * value the client parses is one Forge really sent. What is synthetic: how many there are, and the deltas
  * the loops send (Tapped, Attacking, CombatView, Stack moves), each in the shape the capture uses.
  */
-import game1 from '../../games/magic/ui/src/play/fixtures/tierc-game1-seq1-27.json';
+import game1 from '../../games/magic/ui/src/play/fixtures/tierc-game1-seq1-27.json' with { type: 'json' };
 
 type Tagged = Record<string, unknown>;
 type Obj = { _type: number; _id: number } & Record<string, unknown>;
