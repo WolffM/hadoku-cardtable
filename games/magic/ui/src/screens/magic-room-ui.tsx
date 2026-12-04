@@ -720,6 +720,8 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   const gauntletAi = gauntlet?.players?.find((p) => p.memberId === null);
   const aiHolds = !tournament && players.length === 1 && (matchId !== null || (gauntletAi !== undefined && gauntlet?.phase !== 'done'));
   const aiSeat = aiHolds && botSeats.length === 1 ? { seat: botSeats[0]!, name: gauntletAi?.name ?? roomAi?.name ?? 'AI', avatarId: gauntletAi?.avatarId ?? roomAi?.avatarId } : null;
+  /** A Gauntlet room before its own read answers: whether its AI holds an empty seat is not known yet, so no empty seat is drawn. */
+  const gauntletUnread = mode === 'gauntlet' && !tournament && gauntlet === null;
   /**
    * The table's two seats as the platform's seat strip draws them (`SeatList`, as a pod's are): the
    * AI holding one, an open one, or the member in it, found by id because two members may share a
@@ -727,7 +729,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
    * line: the deck card shows the deck I chose, and Ready is what an unplayable one holds back.
    * Giving the seat back is the spectators' open slot beside the seats, not a button on it.
    */
-  const tableSlots: SeatSlot[] = [0, 1].map((seat): SeatSlot => {
+  const tableSlots: SeatSlot[] = [0, 1].filter((seat) => !gauntletUnread || players.some((p) => p.seat === seat)).map((seat): SeatSlot => {
     const player = players.find((p) => p.seat === seat);
     const member = members.find((m) => m.id === view?.seats[seat]);
     if (aiSeat?.seat === seat) return { seat, occupant: { kind: 'bot', name: aiSeat.name, ...(typeof aiSeat.avatarId === 'string' ? { avatarId: aiSeat.avatarId } : {}) } };
