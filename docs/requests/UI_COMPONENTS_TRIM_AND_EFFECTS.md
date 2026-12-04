@@ -15,10 +15,8 @@ cd /home/hadoku/repos/hadoku-task && claude
 ---
 
 Read `/home/hadoku/repos/hadoku-cardtable/docs/requests/UI_COMPONENTS_TRIM_AND_EFFECTS.md` and
-implement it. The ready-to-move kit is next to it in `UI_COMPONENTS_TRIM_KIT/`: `trim.ts`,
-`trim.css`, `effects.css`, `preview.html`. §3 says where each file goes, §4 lists the contracts
-(C1–C8) the port must keep, and §5 covers the editor work. Both CSS files already pass this repo's
-`stylelint`. Bootstrap your worktree with `node scripts/new-worktree.mjs`. Don't ask questions.
+implement it. §2 says where the kit is (`@hadoku/ui-shell/trim`), §3 where each part goes, §4 lists
+the contracts (C1–C8) the port must keep, and §5 covers the editor work. Bootstrap your worktree with `node scripts/new-worktree.mjs`. Don't ask questions.
 Write the published versions and anything you declined to
 `/home/hadoku/repos/hadoku-cardtable/docs/requests/UI_COMPONENTS_TRIM_AND_EFFECTS_REPLY.md`.
 
@@ -38,27 +36,17 @@ since 2026-10-21. An admin composes it at `#/ui`, and the operator's pick is
 and moved off their game selectors (ward, mist, hex, glint, shimmer, sheen, pulse, nudge, breathe,
 float). They are token-coloured through `--fx-color` and each has a reduced-motion fallback.
 
-`preview.html` shows both against the real `style.css`. It was checked in Chromium and Firefox,
-light and dark, with 0 console errors (§6).
+## 2. The kit
 
-## 2. The kit (`UI_COMPONENTS_TRIM_KIT/`)
-
-| File | What | Source in cardtable (`apps/ui/src/`) |
-| --- | --- | --- |
-| `trim.ts` | `TRIM_FAMILIES` catalogue, `Trim` type, `applyTrim(el, trim)`, `knownTrim(unknown)`, `trimAttribute`, `isTrimOption`. Framework-free. | `settings/trim.ts`, plus `knownTrim` from `settings/siteTrim.ts` |
-| `trim.css` | Every trim family. The geometry is byte-identical to cardtable's. Only the hooks are renamed. | `chrome/trim.css` |
-| `effects.css` | The 10 effects, `hdk-fx-*` | `play/card.css`, `play/live/live.css`, `screens/screens.css`, `components/spectate.css` |
-| `preview.html` | A file:// dev page with a theme select, one select per trim family, sample panels and an effects gallery | — |
-
-Hooks renamed for the fleet:
-
-| cardtable | kit | Meaning |
-| --- | --- | --- |
-| `.ct-panel` | `.hdk-panel` | A panel that takes frame / corner / edge / texture |
-| `.ct-panel__title` | `.hdk-panel__title` | Its heading (title family) |
-| `.ct-surface` | `.hdk-surface` | A popover, menu or dialog. A panel holding one is never cut. |
-| `.cardtable-chrome` | `.hdk-ground` | The element that paints the page background |
-| `data-trim-*` | unchanged | Written by `applyTrim` on any ancestor, normally `<html>` |
+The kit is `@hadoku/ui-shell/trim` (MIT, published): `packages/ui-shell/src/trim/` holds the
+framework-free catalogue and `applyTrim` (`trim.ts`, with `knownTrim` in `siteTrim.ts`), and
+`packages/ui-shell/src/chrome/trim.css` every trim family. Port from those, renaming cardtable's hooks
+for the fleet: `.ct-panel` → `.hdk-panel` (a panel that takes frame, corner, edge and texture),
+`.ct-panel__title` → `.hdk-panel__title`, `.ct-surface` → `.hdk-surface` (a popover, menu or dialog;
+a panel holding one is never cut), `.cardtable-chrome` → `.hdk-ground` (what paints the page
+background); `data-trim-*` stays. The effects are still on cardtable's own game selectors
+(`play/card.css`, `play/live/live.css`, `screens/screens.css`, `components/spectate.css`) and move
+onto single `hdk-fx-*` classes in the port.
 
 ## 3. Where it goes (recommended; the placement is your call)
 
@@ -104,15 +92,14 @@ Hooks renamed for the fleet:
 
 1. **A Trim section:** one select per family, built from the catalogue, applied to `<html>` with
    `applyTrim` so the editor's own sections preview it. The editor's showcase sections should carry
-   `.hdk-panel` / `.hdk-panel__title`, and its page `.hdk-ground`. `preview.html` is the working
-   reference for the wiring. Note that editor.js is bundled to an IIFE for file://, so the catalogue
+   `.hdk-panel` / `.hdk-panel__title`, and its page `.hdk-ground`. Note that editor.js is bundled to an IIFE for file://, so the catalogue
    has to reach it the way `config.js` mirrors `THEME_FAMILIES`.
-2. **An Effects gallery:** each `hdk-fx-*` on a sample tile, as in `preview.html`, with a click to
+2. **An Effects gallery:** each `hdk-fx-*` on a sample tile, with a click to
    replay the one-shot `shimmer`.
 3. Switching themes in the editor must redraw both with no extra code, because everything is
    tokens. That is the check that the port kept C1.
 
-## 6. Verified here (2026-10-23)
+## 6. Verified here (2026-10-23, on a kit copy and preview page since removed)
 
 - `preview.html` was served against `hadoku-task@502bb52`'s `themes/src/style.css` and screenshotted
   in Chromium and Firefox (Playwright 1.62.1) on `dark` with the operator's default trim, and on
