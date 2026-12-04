@@ -6,11 +6,11 @@
  */
 
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { tempDirs } from '@hadoku/game-server/temp-dirs.testing';
 import { buildCardIndex, buildCatalog, normaliseName, type GameplayCard } from '@hadoku/carddata';
 
 import { loadCardCatalog, type CardCatalog } from '../pools/catalog.ts';
@@ -24,15 +24,7 @@ import type { ForgeMatchSpec, ForgeSeatSpec } from './forge-spec.ts';
 import { createRecorder } from './recording/recorder.ts';
 import { tokenPrintings } from './token-art.ts';
 
-const dirs: string[] = [];
-afterEach(async () => {
-	for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true });
-});
-async function tempDir(): Promise<string> {
-	const dir = await mkdtemp(join(tmpdir(), 'art-pins-test-'));
-	dirs.push(dir);
-	return dir;
-}
+const tempDir = tempDirs('art-pins-test-');
 
 let n = 0;
 function card(name: string, set: string, collector: string, releasedAt: string, extra: Record<string, unknown> = {}): GameplayCard & { id: string } {

@@ -8,15 +8,12 @@
  */
 
 import express from 'express';
-import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer, type Server as HttpServer } from 'node:http';
-import { mkdtempSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { externalGameSpec } from '@hadoku/platform-wire/external-game-spec';
 import { DEFAULT_SEAT_REJOIN_GRACE_MS } from '@hadoku/platform-wire/external-game-manifest';
+import { tempDirs } from '@hadoku/game-server/temp-dirs.testing';
 import { EXTERNAL_GAMES as EXTERNAL_GAMES_CONFIG } from '@hadoku/game-ui/rooms/external-games-config.ts';
 
 const EDGE_SECRET = 'test-edge-auth-secret';
@@ -36,15 +33,11 @@ const manifestEdge = createServer((req, res) => {
 	res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(body));
 });
 let manifestOrigin: string;
-const cacheDir = (): string => {
-	const dir = mkdtempSync(join(tmpdir(), 'cardtable-external-game-manifests-'));
-	dirs.push(dir);
-	return dir;
-};
+const cacheDir = tempDirs('cardtable-external-game-manifests-');
 
 /** Boots a fresh `external-games.ts` against the stand-in edge, as `index.ts` boots the real one. */
 async function boot(mod: typeof import('./external-games.ts'), opts: import('./external-games.ts').ExternalGamesOptions = {}) {
-	const hosted = mod.externalGames({ origin: manifestOrigin, serviceKey: SERVICE_KEY, cacheDir: cacheDir(), log: () => {}, ...opts });
+	const hosted = mod.externalGames({ origin: manifestOrigin, serviceKey: SERVICE_KEY, cacheDir: await cacheDir(), log: () => {}, ...opts });
 	await hosted.configPlugin.setup({} as never);
 	return hosted;
 }
@@ -87,15 +80,10 @@ afterAll(() => {
 	delete process.env.CARDTABLE_MIN_TIER;
 });
 
-const dirs: string[] = [];
 const servers: HttpServer[] = [];
 let logged: Record<string, unknown>[] = [];
 
-async function tempDir(): Promise<string> {
-	const dir = await mkdtemp(join(tmpdir(), 'cardtable-external-game-test-'));
-	dirs.push(dir);
-	return dir;
-}
+const tempDir = tempDirs('cardtable-external-game-test-');
 
 interface Harness {
 	base: string;
@@ -158,7 +146,6 @@ afterEach(() => {
 afterAll(async () => {
 	await new Promise<void>((resolve) => manifestEdge.close(() => resolve()));
 	for (const server of servers) await new Promise<void>((resolve) => server.close(() => resolve()));
-	for (const dir of dirs) await rm(dir, { recursive: true, force: true });
 });
 
 describe('an external game is a registered game type', () => {
@@ -291,7 +278,7 @@ describe("each game's own manifest.json decides its seats, its hold and its name
 	});
 
 	it('keeps a game registered from its saved copy when the edge cannot be reached, and alerts on one never read', async () => {
-		const dir = cacheDir();
+		const dir = await cacheDir();
 		await boot(externalGamesMod, { cacheDir: dir });
 		const entries: Record<string, unknown>[] = [];
 		vi.resetModules();

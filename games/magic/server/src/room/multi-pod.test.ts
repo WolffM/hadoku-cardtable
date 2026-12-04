@@ -6,12 +6,11 @@
  * 'bracket' and we only go to 3 matches maximum"*).
  */
 
-import { mkdtemp, rm } from 'node:fs/promises';
 import { standAll } from './testing-seats.ts';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { tempDirs } from '@hadoku/game-server/temp-dirs.testing';
 import { seatOf } from '@wolffm/rooms-protocol';
 import { POD_MAX_SEATS, POD_SEATS } from '@hadoku/shared';
 import { createDraftRooms, DEFAULT_PLAN, stateOf } from './draftRooms.ts';
@@ -27,15 +26,7 @@ const testPresence = createSeatPresence({ seatReleaseMs: SEAT_RELEASE_MS, draftG
 
 const CUBE_FILE = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../../games/magic/ui/src/draft/pool.json');
 
-const dirs: string[] = [];
-afterAll(async () => {
-	await Promise.all(dirs.map((d) => rm(d, { recursive: true, force: true })));
-});
-async function tempDir(): Promise<string> {
-	const dir = await mkdtemp(join(tmpdir(), 'cardtable-multipod-'));
-	dirs.push(dir);
-	return dir;
-}
+const tempDir = tempDirs('cardtable-multipod-');
 
 const member = (i: number) => ({ id: `fk:${String(i + 1).padStart(16, '0')}`, name: `user-${i + 1}`, userId: null });
 

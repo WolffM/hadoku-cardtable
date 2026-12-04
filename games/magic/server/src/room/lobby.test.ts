@@ -22,11 +22,10 @@ import { FileRoomStore, STORE_VERSION, type RoomSnapshot } from '@wolffm/rooms-s
 import { AVATAR_POOL, createSeatTable, humanSeats, seatOf } from '@wolffm/rooms-protocol';
 import { packOf, pick, pickNumberOf, type DraftState } from '@hadoku/draft';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { tempDirs } from '@hadoku/game-server/temp-dirs.testing';
 import { poolFixturePath, type LibraryCollection } from '@hadoku/deck/library';
 import { loadTablesLibrary } from '../http/library.ts';
 import { createPrefsRowsStandIn, standInFetch } from '../http/prefsRowsStandIn.ts';
@@ -128,17 +127,7 @@ function fillWithAi(lobby: Lobby, roomId: string, by: string): void {
 const ALICE = { id: 'fk:1111111111111111', name: 'user-alice', userId: 'uid-user-alice' };
 const BOB = { id: 'fk:2222222222222222', name: 'user-bob', userId: 'uid-user-bob' };
 
-const dirs: string[] = [];
-
-async function tempDir(): Promise<string> {
-	const dir = await mkdtemp(join(tmpdir(), 'cardtable-lobby-test-'));
-	dirs.push(dir);
-	return dir;
-}
-
-afterAll(async () => {
-	for (const dir of dirs) await rm(dir, { recursive: true, force: true });
-});
+const tempDir = tempDirs('cardtable-lobby-test-');
 
 /** Write one room snapshot into `dir` the way a previous process would have, `app` verbatim at app version 1. */
 function writeFixtureRoom(dir: string, roomId: string, app: Record<string, unknown>, updatedAt = 1_700_000_000_000): void {

@@ -1,24 +1,15 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { FileRoomStore, STORE_VERSION, type RoomSnapshot } from '@wolffm/rooms-server/store';
 import { createSeatTable } from '@wolffm/rooms-protocol';
-import { afterAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { OffLoopRoomStore } from '../room/off-loop-store.js';
 import { SnapshotWriter } from './snapshot-writer.js';
+import { tempDirs } from '../temp-dirs.testing.ts';
 
-const dirs: string[] = [];
-const tempDir = async (): Promise<string> => {
-	const dir = await mkdtemp(join(tmpdir(), 'cardtable-snapshot-writer-'));
-	dirs.push(dir);
-	return dir;
-};
-afterAll(async () => {
-	for (const dir of dirs) await rm(dir, { recursive: true, force: true });
-});
+const tempDir = tempDirs('cardtable-snapshot-writer-');
 
 /**
  * The writer's clock for a test that asserts its whole log: time stands still, so no write is "slow" whatever the

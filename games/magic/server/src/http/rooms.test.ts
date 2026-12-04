@@ -28,6 +28,7 @@ import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import * as edgeMod from '@hadoku/game-server/edge-auth';
 import { edgeHeaders, TEST_EDGE_SECRET } from '@hadoku/game-server/edge-headers.testing';
+import { tempDirs } from '@hadoku/game-server/temp-dirs.testing';
 import { snapshotWriter } from '@hadoku/game-server/persist/snapshot-writer';
 import * as constantsMod from '@hadoku/game-server/room/constants';
 import * as watchpartyLinkMod from '@hadoku/game-server/room/watchparty-link';
@@ -78,16 +79,11 @@ const PASSWORD = 'correct-horse-battery-staple-9137';
 
 /* ── harness ─────────────────────────────────────────────────────────── */
 
-const dirs: string[] = [];
 const servers: HttpServer[] = [];
 /** Every structured line the lobby and the router emitted, in order. */
 let logged: Record<string, unknown>[] = [];
 
-async function tempDir(): Promise<string> {
-	const dir = await mkdtemp(join(tmpdir(), 'cardtable-rooms-test-'));
-	dirs.push(dir);
-	return dir;
-}
+const tempDir = tempDirs('cardtable-rooms-test-');
 
 interface Harness {
 	base: string;
@@ -274,7 +270,6 @@ afterEach(() => {
 
 afterAll(async () => {
 	for (const server of servers) await new Promise<void>((resolve) => server.close(() => resolve()));
-	for (const dir of dirs) await rm(dir, { recursive: true, force: true });
 });
 
 /* ── the shape ───────────────────────────────────────────────────────── */

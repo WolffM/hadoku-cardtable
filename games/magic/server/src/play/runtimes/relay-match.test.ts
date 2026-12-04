@@ -2,10 +2,8 @@
  * `RelayMatch`: `RelaySession` composed with `HostedMatch`'s own seat/rejoin-grace/watcher
  * machinery — the end recorded by the shell, and a seat leaving past its own rejoin grace.
  */
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { tempDirs } from '@hadoku/game-server/temp-dirs.testing';
 import { registerGameType, type GameTypeSpec } from '@hadoku/platform-wire/game-type-spec';
 
 import { openLobby } from '../../room/lobby.ts';
@@ -394,15 +392,7 @@ describe('createRelayMatchRegistry', () => {
 });
 
 describe("room/lobby.ts's own hook (the ≤30-line start call site)", () => {
-	const dirs: string[] = [];
-	async function tempDir(): Promise<string> {
-		const dir = await mkdtemp(join(tmpdir(), 'cardtable-relay-lobby-test-'));
-		dirs.push(dir);
-		return dir;
-	}
-	afterAll(async () => {
-		for (const dir of dirs) await rm(dir, { recursive: true, force: true });
-	});
+	const tempDir = tempDirs('cardtable-relay-lobby-test-');
 
 	const RELAY_LOBBY_TEST_TYPE: GameTypeSpec = {
 		id: 'relay-lobby-test',

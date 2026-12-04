@@ -12,14 +12,13 @@
 
 import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { snapshotWriter } from '@hadoku/game-server/persist/snapshot-writer';
 import { FileRoomStore } from '@wolffm/rooms-server/store';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { tempDirs } from '@hadoku/game-server/temp-dirs.testing';
 
 import { createDraftRooms } from './draftRooms.ts';
 import { singlePoolResolver } from './draftRooms.testing.ts';
@@ -77,15 +76,7 @@ function withStalledDisk<T>(body: () => T): { value: T; ms: number } {
 	}
 }
 
-const dirs: string[] = [];
-const tempDir = async (): Promise<string> => {
-	const dir = await mkdtemp(join(tmpdir(), 'cardtable-off-loop-'));
-	dirs.push(dir);
-	return dir;
-};
-afterAll(async () => {
-	for (const dir of dirs) await rm(dir, { recursive: true, force: true });
-});
+const tempDir = tempDirs('cardtable-off-loop-');
 
 let cube: CubePool;
 beforeAll(() => {

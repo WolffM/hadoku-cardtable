@@ -10,13 +10,13 @@
  * disk.
  */
 
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import express from 'express';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { tempDirs } from '@hadoku/game-server/temp-dirs.testing';
 import { decodeSoundPack, MUSIC_REVIEW_APP_ID } from '@hadoku/shared';
 import { TIER_ORDER } from '@hadoku/game-server/edge-auth';
 import { createMusicReviewStore } from './musicReviewStore.ts';
@@ -44,16 +44,11 @@ beforeAll(async () => {
 
 /* ── harness ─────────────────────────────────────────────────────────── */
 
-const dirs: string[] = [];
 const servers: HttpServer[] = [];
 /** Every structured line `attachSounds` logged, across every harness opened in the running test. */
 let logged: Record<string, unknown>[] = [];
 
-async function tempDir(): Promise<string> {
-	const dir = await mkdtemp(join(tmpdir(), 'cardtable-sounds-test-'));
-	dirs.push(dir);
-	return dir;
-}
+const tempDir = tempDirs('cardtable-sounds-test-');
 
 interface Harness {
 	base: string;
@@ -167,7 +162,6 @@ afterEach(() => {
 
 afterAll(async () => {
 	for (const server of servers) await new Promise<void>((resolve) => server.close(() => resolve()));
-	for (const dir of dirs) await rm(dir, { recursive: true, force: true });
 });
 
 /* ── catalogue ───────────────────────────────────────────────────────── */

@@ -13,12 +13,10 @@
  */
 
 import { createServer, type Server } from 'node:http';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
-import { afterAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { tempDirs } from '@hadoku/game-server/temp-dirs.testing';
 import { registerGameType, type GameTypeSpec } from '@hadoku/platform-wire/game-type-spec';
 import type { TablesLibrary } from '../http/library.ts';
 import { attachTables } from '../http/routes.ts';
@@ -57,15 +55,7 @@ registerGameType({
 const ALICE = { id: 'fk:aaaaaaaaaaaaaaaa', name: 'user-alice', userId: 'uid-user-alice' };
 const BOB = { id: 'fk:bbbbbbbbbbbbbbbb', name: 'user-bob', userId: 'uid-user-bob' };
 
-const dirs: string[] = [];
-async function tempDir(): Promise<string> {
-	const dir = await mkdtemp(join(tmpdir(), 'cardtable-gametype-test-'));
-	dirs.push(dir);
-	return dir;
-}
-afterAll(async () => {
-	for (const dir of dirs) await rm(dir, { recursive: true, force: true });
-});
+const tempDir = tempDirs('cardtable-gametype-test-');
 
 describe('a registered game type Magic never wrote', () => {
 	it('opens, seats at an index no 1v1 table could ever hold, fills its own open seats with its own bot, and answers its own canStart', async () => {

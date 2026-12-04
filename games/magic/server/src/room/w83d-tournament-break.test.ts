@@ -12,33 +12,21 @@
  * `setTableMatch`, then `recordGameResult` for its winner.
  */
 
-import { mkdtemp, rm } from 'node:fs/promises';
 import { standAll } from './testing-seats.ts';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 
 import { pairRound, roundsFor, standings, type MatchResult } from '@hadoku/draft';
-import { afterAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { tempDirs } from '@hadoku/game-server/temp-dirs.testing';
 
 import { roundNamesOf } from './plan.ts';
 import { openLobby, type Lobby, type MagicRoomView } from './lobby.ts';
 import type { GameHooks, SeriesEnd } from './pods.ts';
 import { magicView } from './magic-view.js';
 
-const dirs: string[] = [];
-
 /** One fixed clock: every game lasts 0 ms, so the median-game tiebreak never depends on how fast a test ran. */
 const now = () => 1_800_000_000_000;
 
-async function tempDir(): Promise<string> {
-	const dir = await mkdtemp(join(tmpdir(), 'cardtable-w83d-'));
-	dirs.push(dir);
-	return dir;
-}
-
-afterAll(async () => {
-	for (const dir of dirs) await rm(dir, { recursive: true, force: true });
-});
+const tempDir = tempDirs('cardtable-w83d-');
 
 function member(n: number): { id: string; name: string; userId: string | null } {
 	return { id: `fk:${String(n).repeat(16).slice(0, 16)}`, name: `user-${n}`, userId: null };

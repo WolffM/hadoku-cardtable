@@ -15,11 +15,9 @@
  */
 
 import express from 'express';
-import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { reservationFor, seatOf, type SeatId } from '@wolffm/rooms-protocol';
@@ -34,6 +32,7 @@ import { openLobby } from '../room/lobby.ts';
 import { singlePoolResolver } from '../room/draftRooms.testing.ts';
 import * as edgeMod from '@hadoku/game-server/edge-auth';
 import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
+import { tempDirs } from '@hadoku/game-server/temp-dirs.testing';
 import { identityFromHeaders } from '@hadoku/game-server/room/identity';
 import * as draftsMod from './drafts.ts';
 import { loadTablesLibrary } from './library.ts';
@@ -60,14 +59,9 @@ beforeAll(() => {
 	cube = load.pool;
 });
 
-const dirs: string[] = [];
 const servers: HttpServer[] = [];
 
-async function tempDir(): Promise<string> {
-	const dir = await mkdtemp(join(tmpdir(), 'cardtable-drafts-test-'));
-	dirs.push(dir);
-	return dir;
-}
+const tempDir = tempDirs('cardtable-drafts-test-');
 
 interface Harness {
 	base: string;
@@ -114,7 +108,6 @@ afterEach(() => {
 
 afterAll(async () => {
 	for (const server of servers) await new Promise<void>((done) => server.close(() => done()));
-	for (const dir of dirs) await rm(dir, { recursive: true, force: true });
 });
 
 /** Seat `who` in `draftId` and hand them a finished 45-card pool — no picks played. */

@@ -11,25 +11,15 @@
  * seat time.
  */
 
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { tempDirs } from '@hadoku/game-server/temp-dirs.testing';
 
 import type { PodStandingsRow, PodView } from '@hadoku/shared';
 
 import { openLobby } from './lobby.ts';
 import { podForPeople } from './pods.ts';
 
-const dirs: string[] = [];
-afterAll(async () => {
-	await Promise.all(dirs.map((d) => rm(d, { recursive: true, force: true })));
-});
-async function tempDir(): Promise<string> {
-	const dir = await mkdtemp(join(tmpdir(), 'cardtable-pods-'));
-	dirs.push(dir);
-	return dir;
-}
+const tempDir = tempDirs('cardtable-pods-');
 
 const alice = { id: 'fk:0000000000000001', name: 'alice', userId: 'u-alice' };
 

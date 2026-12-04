@@ -11,24 +11,14 @@
  * membership, Ready or the leader — only the table seat it was given to free.
  */
 
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { tempDirs } from '@hadoku/game-server/temp-dirs.testing';
 import { openLobby } from './lobby.ts';
 
 const ALICE = { id: 'fk:1111111111111111', name: 'user-alice', userId: 'uid-user-alice' };
 const BOB = { id: 'fk:2222222222222222', name: 'user-bob', userId: 'uid-user-bob' };
 
-const dirs: string[] = [];
-async function tempDir(): Promise<string> {
-	const dir = await mkdtemp(join(tmpdir(), 'cardtable-lobby-ledger-test-'));
-	dirs.push(dir);
-	return dir;
-}
-afterAll(async () => {
-	for (const dir of dirs) await rm(dir, { recursive: true, force: true });
-});
+const tempDir = tempDirs('cardtable-lobby-ledger-test-');
 
 describe('Ready is per person, not per socket', () => {
 	it('a second tab (another join of the same durable id) never adds a member or resets Ready', async () => {
