@@ -3,8 +3,8 @@
  * `board.css`, and defines no colours of its own. Phone first: every list
  * wraps, the dual lists stack below 560px, and nothing here references an image.
  *
- * The card grids (`prompt__cards`) are the wave-20 half of "prompts are
- * cards": the tiles inside them are the draft's own `.card` panel (`CardTile.css`)
+ * The card grids (`prompt__cards`) are where "prompts are cards" holds:
+ * the tiles inside them are the draft's own `.card` panel (`CardTile.css`)
  * with the board's tile classes (`card.css`) reused read-only for proportion
  * and selection. A prompt styles its own layout; it never restyles a card.
  */
@@ -28,7 +28,7 @@
  */
 .prompt {
   position: relative;
-  /* A popover sits above the table's card labels and the rail (wave 32 Q16, `--z-popover` in `styles.css`). */
+  /* A popover sits above the table's card labels and the rail (`--z-popover` in `styles.css`). */
   z-index: var(--z-popover, 40);
   display: flex;
   flex-direction: column;
@@ -68,20 +68,18 @@
 
 /*
  * Every sheet is a three-part column: the words on top, the body, the buttons
- * at the foot. *"i have to scroll all the way to the bottom to click 'ok'"*,
- * and later, over Scapeshift's ten lands: *"why isn't the OK button on the
- * bottom of this panel and not impacted by the scrolling land box?"*
+ * at the foot, so OK is always in view however long the body is — never at the
+ * bottom of a scroll, never moved by a scrolling list of lands.
  *
  * The sheet is a flex column of a bounded height (`.live__prompt > .prompt`,
  * `../live/live.css`). The buttons and the problems list never shrink
  * (`flex-shrink: 0`): they are always whole, at the foot. Nor do the words:
- * the operator, 2026-10-22, on Masticore's discard, *"i see TWO scroll bars,
- * there should be zero"* — the head scrolled its trigger text and the body its
- * seven cards. So the head and message keep their full height, and the body
+ * a head that scrolled its trigger text would put a second scroll bar beside
+ * the body's. So the head and message keep their full height, and the body
  * takes the room that leaves: it shrinks below its content (`min-height: 0`)
  * and scrolls what does not fit, so a long list or card grid scrolls inside its
- * own box and never draws over the buttons (the operator, 2026-10-23, chose the
- * reveal's card size and a scroll over shrinking the cards to fit).
+ * own box at its full card size and never draws over the buttons
+ * (`PromptShell.test.ts` pins the body, the foot and the head).
  */
 .prompt__actions,
 .prompt__problems,
@@ -102,9 +100,8 @@
 /*
  * The body scrolls; what it holds never shrinks to make room. A child with a
  * min-height of its own (a card grid, a list, a drop zone) gives up the flex
- * item's automatic minimum, so it was squeezed below its rows, which spilled out
- * of it: a library search of 18 Goblins came out one column of slivers (the
- * operator, 2026-10-23).
+ * item's automatic minimum, so without this it is squeezed below its rows,
+ * which spill out of it: a long library search comes out one column of slivers.
  */
 .prompt__body > * {
   flex-shrink: 0;
@@ -116,9 +113,9 @@
 }
 
 /*
- * A title Forge composed as `<what happened> - <what you must do>` (item 8). The
- * two halves are two lines, and the instruction is the one that carries the
- * weight — *"i think choose a mode should be on its own line"*.
+ * A title Forge composed as `<what happened> - <what you must do>`. The two
+ * halves are two lines, and the instruction, the one that carries the weight,
+ * stands on its own (`choices.test.ts`).
  */
 .prompt__title[data-split] {
   display: flex;
@@ -135,13 +132,11 @@
 /* ── a choice in a LIST: the radio is ours, not the browser's ─────── */
 
 /*
- * The operator, 2026-09-28: *"radio selectors are unstyled which is ugly."*
- *
- * The card grid already solved this in wave 20 — there the tick IS the tile's
- * border and the native control is visually hidden (see `.prompt__cards
- * input[type='radio']` below). A prompt with no cards in it fell through to a
- * bare `<input type="radio">` in a `<label>`, which is the browser's own control
- * in the middle of a surface that has no other browser chrome on it anywhere.
+ * A list's choice is styled, never the browser's own: a bare `<input
+ * type="radio">` in a `<label>` is the browser's control in the middle of a
+ * surface that has no other browser chrome on it anywhere. The card grid does
+ * the same — there the tick IS the tile's border and the native control is
+ * visually hidden (see `.prompt__cards input[type='radio']` below).
  *
  * So the list gets the same treatment in its own shape: the native control is
  * hidden but still focusable and still clickable through the label (the live
@@ -310,8 +305,8 @@
  * `chooseCardsPile` (Fact or Fiction, Steam Augury, the rest of Forge's 32
  * `TwoPilesEffect` cards): two piles side by side, each its own card grid
  * with one button underneath — never two more "cards" in the grid, and the
- * cards between them are never individually clickable (the operator,
- * 2026-10-27; `rules.ts`'s `pileChoiceOf`). Stacks below 560px like
+ * cards between them are never individually clickable: the answer is a pile,
+ * not a card (`rules.ts`'s `pileChoiceOf`). Stacks below 560px like
  * `.prompt__dual`'s own two columns.
  */
 .prompt__piles {
@@ -359,10 +354,9 @@
 
 /*
  * One card grid for a question's cards and a reveal's (`RevealNotice.tsx`, a fail
- * to find's whole library): cards at one size, wrapping, and a long list scrolls
- * in its box (the operator, 2026-10-23: *"lets not reinvent the wheel on how to
- * display card grids in decision windows"*). A question's answers stay whole at
- * the sheet's foot; only its body scrolls.
+ * to find's whole library), so every decision window shows cards one way: at one
+ * size, wrapping, and a long list scrolls in its box. A question's answers stay
+ * whole at the sheet's foot; only its body scrolls.
  */
 .prompt__cards,
 .reveal-notice__cards {
@@ -457,7 +451,7 @@
 }
 
 /*
- * A row the ask REVEALED but did not offer (wave 24 §D.2).
+ * A row the ask REVEALED but did not offer.
  *
  * Forge sends the two lists — the filtered options and the whole pile it is
  * showing (`rules.ts` `searchRows`) — and this is the "present but visibly not
@@ -573,12 +567,9 @@
 }
 
 /*
- * ↑/↓ drawn ON a row's own tile, top-right (the operator,
- * 2026-10-08: *"when cards have been selected to be put on bottom and we show
- * the up/down arrow for reordering let's display those up/down arrows on top
- * of the card rather than in their own row. that makes it look a bit more
- * compact."*). `MovePrompt.tsx`'s rows of words draw them; a zone of cards
- * draws none: a card there moves by drag, or with the arrow keys.
+ * ↑/↓ drawn ON a row's own tile, top-right, not in a row of their own, which
+ * keeps a reorder compact. `MovePrompt.tsx`'s rows of words draw them; a zone
+ * of cards draws none: a card there moves by drag, or with the arrow keys.
  */
 .prompt__card-order {
   position: absolute;
@@ -631,12 +622,12 @@
 /*
  * ── dividing an amount: one row, one line, one stepper ─────────────────
  *
- * The operator, 2026-10-14, of the combat damage window: *"a bit ugly"* — one
- * row inline and the next wrapped, a native spinner AND −/+ on each. A row is
- * a three-column grid: the face (`promptThumb`), the name over its meter, the
- * stepper. The stepper is one fixed width, so the steppers of every row stand
- * in one column; the name gives way (ellipsis) before anything wraps. The
- * prompt column is narrow (about 216px at 1280×800, `../live/live.css`), and
+ * Every row of a division (the combat damage window's, say) is laid out alike:
+ * never one row inline and the next wrapped, never a native spinner beside the
+ * −/+. A row is a three-column grid: the face (`promptThumb`), the name over
+ * its meter, the stepper. The stepper is one fixed width, so the steppers of
+ * every row stand in one column; the name gives way (ellipsis) before anything
+ * wraps. The prompt column is narrow (about 216px at 1280×800, `../live/live.css`), and
  * four recipients fit it whole.
  */
 .prompt__amount {
@@ -767,9 +758,8 @@
 }
 
 /*
- * The head's card is big enough to recognise by its art: the operator, 2026-10-16, on a trigger's
- * question, *"the little card is a bit too small"* (it was 30px). It still gives way with the rest
- * of the head when the sheet is crowded.
+ * The head's card is big enough to recognise by its art, a trigger's source most of all. It still
+ * gives way with the rest of the head when the sheet is crowded.
  */
 .prompt__head > .prompt__thumb {
   --card-w: 3rem;
@@ -986,9 +976,9 @@
 }
 
 /*
- * The ghost of the library a zone goes into: the operator, 2026-10-16, *"a
- * transparent ethereal representation of the deck"*. Three card backs edge on, see-through, on the
- * side the zone meets it — after the Top zone, before the Bottom zone — and never in a hand's way.
+ * The ghost of the library a zone goes into, so the seat sees where the cards land. Three card backs
+ * edge on, see-through, on the side the zone meets it — after the Top zone, before the Bottom zone —
+ * and never in a hand's way.
  */
 .prompt__library {
   position: relative;
@@ -1106,7 +1096,7 @@
  * not `space-between`, so a pair that wraps still keeps its second answer at
  * the right edge. Every other row — not a pair — sits together at the right
  * edge, with `aside` leading: that is how a colour pick (or any other
- * non-yes/no choice) now draws.
+ * non-yes/no choice) draws.
  */
 .answers {
   display: flex;
@@ -1174,20 +1164,19 @@
 }
 
 /*
- * OK (wave 34 §G item 1). `button` (`styles.css`) sets `color: inherit` and
- * nothing else, so with no rule of its own this drew as the BROWSER's native
+ * OK, the primary action. `button` (`styles.css`) sets `color: inherit` and
+ * nothing else, so with no rule of its own this draws as the BROWSER's native
  * button face — light grey on every platform tested — under `--ink`'s pale
- * text. A dark-theme light-on-light-grey button is "faint" whether or not it
- * is disabled; w33's screenshot caught it at X=0, but every value showed the
- * same faint button, `disabled` or not. The fix is the fill-token pair
- * `styles.css` already uses for the one other "this IS the primary action"
- * surface in the app (`.fixtures__on`): `--accent` as the fill, `--on-accent`
- * as the text — the theme package's own token for text ON a `--color-primary`
- * surface, so it is legible by the theme author's own design, in every theme
+ * text: a light-on-light-grey button that reads as faint in a dark theme
+ * whether or not it is disabled. So it takes the primary-action fill-token
+ * pair: `--accent` as the fill, `--on-accent` as the text — the theme
+ * package's own token for text ON a `--color-primary` surface, so it is
+ * legible by the theme author's own design, in every theme
  * (`PromptShell.test.ts` checks the pair's contrast the way `screens/
  * tokens.test.ts` checks `--accent-ink`'s). `:disabled` keeps the same colours
  * and only drops opacity (the `.button:disabled` convention), so a genuinely
- * unanswerable prompt still reads as a real button, dimmed, never as this bug.
+ * unanswerable prompt still reads as a real button, dimmed, never as a faint
+ * grey one.
  */
 .prompt__submit {
   background: var(--accent);
@@ -1219,9 +1208,9 @@
 }
 
 /*
- * "Choose X" as a drag, capped by the mana you have (first list item 13): a
- * native range input rather than a radio list, because the control itself —
- * not a list of N labelled rows — is the whole of what the operator asked for.
+ * "Choose X" as a drag, capped by the mana you have: a native range input
+ * rather than a radio list, because one control — not a list of N labelled
+ * rows — is how a number is picked.
  */
 .prompt__slider {
   display: flex;
@@ -1266,10 +1255,9 @@
 /*
  * `ConfirmPrompt.tsx`'s own two-button questions (the bar yes/no, the coin
  * toss, `showConfirmDialog`) render through `./ConfirmPrompt.css`'s `.confirm`
- * family instead — the same look `LiveBoard.tsx`'s Concede confirmation
- * already uses, so there is one family for every "big pop-up" question, not
- * a second one here (wave 38's fold of what used to be `.prompt-confirm` and
- * `.prompt-playdraw`).
+ * family instead — the same look `LiveSheets.tsx`'s Concede confirmation
+ * uses, so there is one family for every "big pop-up" question, not a second
+ * one here.
  */
 
 /*
@@ -1438,7 +1426,7 @@
 /*
  * An order prompt's cards are dragged within and between its two zones (`MovePrompt.tsx`): under a finger
  * the browser would claim that drag as a scroll of the sheet and cancel it, so a row is the drag's own
- * from its first touch (the operator, 2026-11-04: "make sure that finger dragging … works", w89h).
+ * from its first touch.
  */
 :is([data-testid='zone-dest'], [data-testid='zone-source']) > li {
   touch-action: none;

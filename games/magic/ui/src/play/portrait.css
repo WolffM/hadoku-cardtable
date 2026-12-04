@@ -1,40 +1,40 @@
 /*
- * Portrait board (wave 89): every rule in this file is scoped under
+ * Portrait board: every rule in this file is scoped under
  * `:root[data-layout="portrait"]` (`portrait.ts`'s `usePortraitLayout`
  * writes the attribute) or is a bare root token with a value that does
  * nothing until a portrait-scoped rule reads it — so importing this file
- * changes nothing visible on desktop or in landscape (Settled 1).
+ * changes nothing visible on desktop or in landscape.
  *
- * This first slice holds only the tokens the other lanes' CSS keys off from
- * their own first commits: B's phase bar sizes itself into `--portrait-phase-h`
- * (§ "Ordering, not sharing" in the wave brief), and the lane card-width
- * formula is the prototype's own (`portrait/index.html`'s `.slot`'s `--cw`),
- * carried over token-for-token so later work only has to apply it.
+ * Other sheets size themselves from these tokens: the phase bar
+ * (`phase-rail.css`) from `--portrait-phase-h` and `--portrait-hud-h`, the
+ * action bar (`live/action-bar.css`) and the dock (`live/dock.css`) from
+ * `--portrait-bar-band` and the hand's height.
  */
 
 :root {
   /*
-   * The HUD's second row, reserved for B's `.live__phases` — 0 outside
-   * portrait, so it costs no space anywhere else.
+   * The HUD's second row, reserved for the phase bar's `.live__phases` — 0
+   * outside portrait, so it costs no space anywhere else.
    */
   --portrait-phase-h: 0px;
 }
 
 :root[data-layout='portrait'] {
-  /* Mockup 2's phase line: a thin line, only the current phase labelled. */
+  /* The phase line: a thin line, only the current phase labelled. */
   --portrait-phase-h: 18px;
 
-  /* The lane geometry (prototype `#board`'s `--pad`/`--gap`/`--peek`): the
-     padding each lane scroller keeps on either end, the gap between cards,
-     and the sliver of a card that peeks past the viewport to say there is
-     more, beside the edge chevron. */
+  /* The lane geometry: the padding each lane scroller keeps on either end,
+     the gap between cards, and the sliver of a card that peeks past the
+     viewport to say there is more, beside the edge chevron. `portrait.ts`'s
+     `measurePortraitLane` reads the same three (the peek as its own
+     `PORTRAIT_PEEK_PX`, which must match). */
   --portrait-pad: 8px;
   --portrait-gap: 6px;
   --portrait-peek: 22px;
 
   /*
    * The board's own zoom factor: a CSS variable so every lane's card width
-   * reads one number, and B's `zoom-pill` reads the same value back through
+   * reads one number, and the action bar's `zoom-pill` reads the same value back through
    * the `cardtable:zoom` event (`portrait.ts`) rather than this property
    * directly — a custom property is not itself observable from script.
    * `portrait.ts`'s `ZOOM_MIN`/`ZOOM_MAX` are this token's own bounds.
@@ -42,24 +42,24 @@
   --portrait-zoom: 1;
 
   /*
-   * The bottom of the screen, bottom up (the operator, 2026-11-02: "the bottom bar 'Chat, Menu, 100%,
-   * Next Phase' isn't properly anchored to the bottom of the screen"): the action bar on the very
-   * bottom edge, the hand directly above it, and a decision docks above the bar, over the hand, never
-   * over the bar. `--portrait-hand-h` is the hand's own row (the prototype's `--hand-h`, grown by
-   * `measurePortraitLane` to fit its card); `--portrait-bar-h` is the bar's own row, its buttons;
+   * The bottom of the screen, bottom up, so the action bar stays anchored to the bottom edge: the
+   * action bar on the very bottom edge, the hand directly above it, and a decision docks above the
+   * bar, over the hand, never over the bar. `--portrait-hand-h` is the hand's resting row;
+   * `--portrait-hand-up-h` (written by `portrait.ts`'s `measurePortraitLane`) is its raised height,
+   * one card tall; `--portrait-bar-h` is the bar's own row, its buttons;
    * `--portrait-bar-band` is everything the bar takes at the bottom edge — its row plus the device's
    * bottom safe area, which the bar's background fills and nothing else draws in. The board reserves
    * the band below the hand, and every other bottom-anchored thing (the dock, its pill, the menu, the
    * chat sheet) stands on it.
    */
-  /* The hand's resting row: a peek of its cards' tops (Mockup 2). Raised, it rises over the board's lower lanes. */
+  /* The hand's resting row: a peek of its cards' tops. Raised, it rises over the board's lower lanes. */
   --portrait-hand-h: 46px;
   --portrait-bar-h: 52px;
   --portrait-bar-band: calc(var(--portrait-bar-h) + env(safe-area-inset-bottom, 0px));
 }
 
 /*
- * ── the four-lane board (Settled 2, 3) ──────────────────────────────────
+ * ── the four-lane board ──────────────────────────────────────────────────
  *
  * `.board__opponents` and every `.seat` go `display: contents`: each is
  * purely a grouping wrapper on desktop (`board.css`'s own grid areas), and
@@ -67,12 +67,12 @@
  * matches `.seat[data-viewer] …` still matches — while handing their
  * children up to become `.board`'s own flex items directly. Nothing here
  * removes or duplicates a node; `Board.tsx` renders the identical tree, only
- * this file reads it differently (Settled 9).
+ * this file reads it differently.
  *
  * The result, top to bottom, needs no reordering: the opponent's own tiers
  * are drawn `[back (lands), front (permanents)]` and the viewer's
- * `[front (permanents), back (lands)]` (`Board.tsx`'s `tiers` array, already
- * true on desktop) — exactly "their lands, their permanents, my permanents,
+ * `[front (permanents), back (lands)]` (`Board.tsx`'s `tiers` array, the
+ * same on desktop) — exactly "their lands, their permanents, my permanents,
  * my lands" once both seats' battlefields are flattened into one column.
  */
 :root[data-layout='portrait'] .board {
@@ -94,10 +94,9 @@
  * Each battlefield is two lanes; the two battlefields' four lanes share the room the HUD and the
  * hand leave. `padding-right: 0` resets `zones.css`'s `--right-gutter` reservation (7.5rem —
  * desktop's phase rail/controls/log float over a battlefield's right end permanently): portrait has
- * no such overlay, and left unreset this was the actual cause of lanes measuring only ~2/3 of a
- * 390px screen (252px of 390, not the ~120px of overlap the desktop reservation itself would
- * explain alone — `contain: size style` and `display: grid`, the same shared rule's, are also
- * `zones.css`'s and are harmless here, so only the padding needed resetting).
+ * no such overlay, and left unreset the padding makes a lane measure only ~2/3 of a 390px screen
+ * (252px of 390). `contain: size style` and `display: grid`, the same shared rule's, are harmless
+ * here, so only the padding is reset.
  */
 :root[data-layout='portrait'] .seat > .zone--battlefield {
   flex: 1 1 0;
@@ -107,7 +106,7 @@
 }
 
 /*
- * The old stack column: the stack chip (`portrait-hud`) replaces it (Settled 2). The opponent's
+ * The stack column: the stack chip (`portrait-hud`) stands in for it. The opponent's
  * hidden-hand strip and the command zone are not styled here at all — `PlayerArea` (`Board.tsx`)
  * leaves both out of the render in portrait rather than hiding them, so there is no stale
  * `ZONE_BOXES` node for `e2e/play/board.ts`'s `resizeWindow` to trip on.
@@ -117,12 +116,12 @@
 }
 
 /*
- * The hand is the board's last row, directly above the action bar (§3, D owns its input), and at
- * rest a peek: `--portrait-hand-h` (46px) of its cards' tops (Mockup 2). It is a lane (the operator,
- * after the look artifact: "use a similar scrolling carousel"), and the lane is drawn standing on the
+ * The hand is the board's last row, directly above the action bar (its input is
+ * `gestures/hand.css`'s and `gestures/install.ts`'s), and at rest a peek: `--portrait-hand-h` (46px)
+ * of its cards' tops. It is a scrolling lane like the board's, and the lane is drawn standing on the
  * row's bottom edge, so raising it (`Board`'s `data-hand-raised`, `usePortraitHandPeek`) grows it up
  * over the board's lower lanes, at the 3-across card every board lane draws, without moving a lane.
- * It is always one row, and scrolls sideways past three cards. The room for B's fixed action bar is the
+ * It is always one row, and scrolls sideways past three cards. The room for the fixed action bar is the
  * board's own bottom padding (`--portrait-bar-band`, `.board` above), directly below this row.
  */
 :root[data-layout='portrait'] .seat[data-viewer] > .zone--hand {
@@ -145,29 +144,26 @@
 
 /*
  * One lane: `[data-testid]` is present on exactly these FIVE `<ul>`s in portrait — the four board
- * lanes (`Board.tsx`'s `laneTestId`) and the hand (`lane-my-hand`, `Zone`, below — the operator,
- * after the look artifact: "cards are too small in hand, use a similar scrolling carousel") — and
- * raises this rule's specificity past `zones.css`'s own `--card-w`/sizing rules for the same
- * elements, so it wins without depending on import order.
+ * lanes (`Board.tsx`'s `laneTestId`) and the hand (`lane-my-hand`, `Zone`, below, a carousel so its
+ * cards draw as big as a board lane's) — and raises this rule's specificity past `zones.css`'s own
+ * `--card-w`/sizing rules for the same elements, so it wins without depending on import order.
  *
- * `--card-w`, the prototype's `.slot`'s `--cw` verbatim: the lane's own content width, less its two
- * end paddings, less the gap between the (up to) three whole cards it shows, less the next card's
- * peek — split three ways, then scaled by the zoom factor. The hand reads the SAME formula (the
- * operator's own "similar… carousel"), not 78px — `Board.tsx`'s `measurePortraitLane` is also what
- * grows `--portrait-hand-h` to fit the card this produces.
+ * `--card-w`: the lane's own content width, less its two end paddings, less the gap between the
+ * (up to) three whole cards it shows, less the next card's peek — split three ways, then scaled by
+ * the zoom factor. The raised hand reads the SAME formula; `portrait.ts`'s `measurePortraitLane`
+ * writes `--portrait-hand-up-h` to fit the card this produces.
  *
- * `--portrait-lane-w` is `Board.tsx`'s own `measurePortraitLane`, writing each lane's OWN measured
- * `clientWidth` directly onto itself, every render/scroll/resize — the same reasoning
- * `zone-box.ts`'s header gives for measuring in script rather than a CSS size container: two
- * container-query attempts here (one on the lane itself, one on its parent `.zone__tiers`) each
- * resolved to the WRONG number — the lane's own cqw falls back to the small viewport when it tries
- * to query itself, and the parent's cqw read `.zone--battlefield`'s box which the integrated
- * (A+B+C+D) build measured at only ~2/3 of the true width once sibling chrome shared the page.
+ * `--portrait-lane-w` is written by `portrait.ts`'s `measurePortraitLane`: each lane's OWN measured
+ * `clientWidth`, directly onto itself, every render/scroll/resize — the same reasoning
+ * `zone-box.ts`'s header gives for measuring in script rather than a CSS size container. A container
+ * query resolves to the WRONG number either way: the lane's own cqw falls back to the small viewport
+ * when it tries to query itself, and the parent `.zone__tiers`'s cqw reads `.zone--battlefield`'s
+ * box, measured at only ~2/3 of the true width once sibling chrome shares the page.
  * `clientWidth`, read on the exact element the cards live in, has neither failure mode.
  */
 :root[data-layout='portrait'] .zone__tiers > .zone__cards[data-testid],
 :root[data-layout='portrait'] .zone--hand > .zone__cards[data-testid] {
-  /* The 3-across width; a permanents lane scales it by `--portrait-lane-k` (`Board.tsx`'s `measurePortraitLane`, `portrait.ts`'s `portraitLaneFit`). */
+  /* The 3-across width; a permanents lane scales it by `--portrait-lane-k` (`portrait.ts`'s `measurePortraitLane` and `portraitLaneFit`). */
   --portrait-cw0: calc((var(--portrait-lane-w, 300px) - 2 * var(--portrait-pad) - 2 * var(--portrait-gap) - var(--portrait-peek)) / 3 * var(--portrait-zoom));
   --card-w: calc(var(--portrait-cw0) * var(--portrait-lane-k, 1));
 
@@ -183,19 +179,17 @@
   overscroll-behavior-x: contain;
   scrollbar-width: none;
   /*
-   * D2 owns this on the CARDS themselves (`hand.css`'s own `touch-action`, switched to `pan-x` so a
-   * sideways swipe scrolls the carousel and an upward drag still plays) — this is the SCROLLER's
-   * own, a lane's already, unchanged by that.
+   * The SCROLLER's own. The cards' own is `gestures/hand.css`'s (`pan-x`, so a sideways swipe
+   * scrolls the carousel and an upward drag still plays) and the board-card rule below.
    */
   touch-action: pan-x;
   position: relative;
 }
 
 /*
- * Settled 3: "Lands: a cropped name-and-art strip." A land lane is FIXED to the crop's own height
- * (`.card.crop`'s `63 / 34` below, the prototype's own ratio) rather than sharing the tier's height
- * equally with the permanents lane — which is what gives the creature/other lane its height back
- * (manager's note): the permanents lane (next rule) takes whatever the crop did not need.
+ * Lands are a cropped name-and-art strip. A land lane is FIXED to the crop's own height (the
+ * `63 / 34` aspect ratio below) rather than sharing the tier's height equally with the permanents
+ * lane, so the permanents lane (next rule) takes whatever the crop did not need.
  */
 :root[data-layout='portrait'] .zone__tiers > .zone__cards[data-testid$='-lands'] {
   flex: 0 0 auto;
@@ -204,17 +198,15 @@
 
 /*
  * The creature/other lane: everything the lands lane, above, did not take. `min-height` is one
- * card's own height (the prototype's `.lane.c` formula) so an EMPTY lane (manager's note: "holds a
- * full lane's height" was the bug — this is its fix) still keeps a small, honest floor rather than
- * collapsing to nothing or keeping the old half-the-battlefield share.
+ * card's own height plus its rise, so the lane never shrinks below the card it draws. An EMPTY lane
+ * folds to nothing (the `data-count='0'` rule below).
  */
 :root[data-layout='portrait'] .zone__tiers > .zone__cards[data-testid$='-permanents'] {
   /*
    * The room a card rises into above its resting top: a creature offered to attack or block grows 6%
    * from its bottom edge and lifts 4px (`card-badges.css`'s `[data-combat-ready]`), a flyer rests 7px up and
-   * lifts on hover. A lane scrolls sideways, so it clips up and down: without this the raise was cut
-   * off at the lane's top, under the other half (the operator, 2026-11-04: "the tops of my creatures
-   * are cut off by the enemy board").
+   * lifts on hover. A lane scrolls sideways, so it clips up and down: without this room the raised
+   * card's top is cut off at the lane's top, under the opponent's half of the board.
    */
   /* Sized by the unscaled card, so the lane's box never moves with the scale it is measured for. */
   --portrait-rise: calc(var(--portrait-cw0) * 88 / 63 * 0.06 + 10px);
@@ -223,7 +215,7 @@
   padding-top: var(--portrait-rise);
 }
 
-/* An empty lane folds to nothing, and the lanes beside it take its room (Mockup 2). */
+/* An empty lane folds to nothing, and the lanes beside it take its room. */
 :root[data-layout='portrait'] .zone__tiers > .zone__cards[data-testid][data-count='0'] {
   flex: 0 0 0;
   height: 0;
@@ -247,9 +239,10 @@
 }
 
 /*
- * The hand (`lane-my-hand`): a lane too, now, but its OWN height — not flex-grow against a sibling,
- * since it has none — is `.zone--hand`'s `flex: 0 0 var(--portrait-hand-h)` (below), which
- * `measurePortraitLane` grows to fit exactly the card this lane's own `--card-w` produces.
+ * The hand (`lane-my-hand`): a lane too, but its row's height — not flex-grow against a sibling,
+ * since it has none — is `.zone--hand`'s `flex: 0 0 var(--portrait-hand-h)` (above). The lane stands
+ * on that row's bottom edge; raised, it grows to `--portrait-hand-up-h`, which `measurePortraitLane`
+ * writes to fit exactly the card this lane's own `--card-w` produces.
  */
 :root[data-layout='portrait'] .zone--hand > .zone__cards[data-testid] {
   --portrait-peek-cw: 78px;
@@ -268,7 +261,7 @@
   gap: 5px;
 }
 :root[data-layout='portrait'] .board[data-hand-raised] .zone--hand > .zone__cards[data-testid] {
-  /* `Board.tsx`'s `measurePortraitLane` writes it: the dock stands on the same height. */
+  /* `portrait.ts`'s `measurePortraitLane` writes it: the dock stands on the same height. */
   height: var(--portrait-hand-up-h);
   padding-top: 10px;
   background: var(--bg-raised);
@@ -291,8 +284,8 @@
  * A finger swiping sideways over a lane scrolls it, as it does the hand (`hand.css`), whatever card it
  * starts on: the browser keeps the sideways pan, and `gestures/install.ts` takes a press only once it
  * clearly goes up (`pansSideways`, `pastSlopUpward`) — an attacker, a blocker, a card carried to a
- * target. Desktop's `touch-action: none` on an arrangeable card (`zones.css`) left a portrait lane
- * unscrollable wherever a card was under the finger (w89h).
+ * target. Desktop's `touch-action: none` on an arrangeable card (`zones.css`) would leave a portrait
+ * lane unscrollable wherever a card is under the finger.
  */
 :root[data-layout='portrait'] [data-testid^='lane-'] > li.board-card {
   touch-action: pan-x;
@@ -306,9 +299,8 @@
 }
 
 /*
- * The edge cue (Settled 3, and the operator 2026-11-02: "i would prefer if there was a '>' or '<'
- * for which direction the extra cards are"): the platform's own (`EdgeCue.css`, `measureEdgeCue`
- * in `Board.tsx`), on a lane's padding and gap.
+ * The edge cue, a chevron pointing the way a lane has more cards to scroll to: the platform's own
+ * (`EdgeCue.css`, `measureEdgeCue` called from `portrait.ts`), on a lane's padding and gap.
  */
 :root[data-layout='portrait'] .zone__tiers > .zone__cards[data-testid],
 :root[data-layout='portrait'] .zone--hand > .zone__cards[data-testid] {
@@ -318,11 +310,11 @@
 }
 
 /*
- * Settled 3: "Lands: a cropped name-and-art strip, with identical lands grouped as ×N (today's
- * `copies`)." The grouping is already `copiesIn`/`Board.tsx`'s own `.board-card__copies` badge,
- * unchanged — this only crops the FACE: the prototype's own `.card.crop { aspect-ratio: 63 / 34 }`,
- * which a card already sized to `width: var(--card-w)` (`card.css`) just needs a shorter aspect
- * ratio to become — the normal block flow then crops the type line/rules text off the bottom,
+ * Lands: a cropped name-and-art strip, with identical lands grouped as ×N. The grouping is
+ * `copiesIn` (`arrangement.ts`) and `CardOnBoard.tsx`'s `.board-card__copies` badge, the same as on
+ * desktop — this only crops the FACE to a 63 by 34 aspect ratio, which a card already sized from
+ * `--card-w` (`card.css`) just needs to become — the normal block flow then crops the
+ * type line/rules text off the bottom,
  * `overflow: hidden` on the face catching whatever still overflows the shorter box. The copies
  * badge is a sibling of `.board-card__face`, not inside it, so it is never clipped by this.
  */
@@ -334,13 +326,13 @@
   aspect-ratio: 63 / 34;
 }
 
-/* Thin card frames (Settled 8): the desktop face's fixed padding is heavy at this size, not a literal `border-width`. */
+/* Thin card frames: the desktop face's fixed padding is heavy at this size, not a literal `border-width`. */
 :root[data-layout='portrait'] .board .card {
   padding: 3px 3px 3px 6px;
 }
 
 /*
- * Tapped (Settled 3): a creature (the front lane) keeps the desktop quarter-turn (`card-badges.css`'s own
+ * Tapped: a creature (the front lane) keeps the desktop quarter-turn (`card-badges.css`'s own
  * rule, untouched); a LAND (the back lane, always — `laneTestId`) dims and tilts instead, never
  * rotates. The selector chain is `card-badges.css`'s own, prefixed by the back lane, so it wins on
  * specificity rather than import order — same reasoning as the lane sizing rule above.
@@ -387,19 +379,15 @@
 }
 
 /*
- * ── the top band (Settled 2, test-id contract: `portrait-hud`) ─────────
+ * ── the top band (test-id contract: `portrait-hud`) ─────────────────────
  *
- * Both chips in one row. B's `.live__phases` is `position: fixed` (its own file, not this one) at
- * `top: var(--portrait-hud-h)` — the integrated (A+B+C) tour showed the FIRST lane starting under
- * it: this band's own box, below, used to CLAIM `--portrait-hud-h` as its fixed height (a chip row
- * plus an empty `::after` the exact height of `--portrait-phase-h`, so the two summed to the
- * token), but a fixed-height box that assumes its own row is exactly `--portrait-hud-row-h` tall is
- * one more number that has to stay in sync with whatever the chip row really draws at. This band is
- * CHIPS ONLY now — auto height, whatever that turns out to be — and the phase row's own gap is
- * reserved separately, directly above the first lane (`.board__opponents > .seat > .zone--battlefield`,
- * below): the two together still total `--portrait-hud-h`, the token every reader (this file's own
- * `.stack-sheet`, B's bar, C's dock) already keys off, but nothing here has to assume the chip
- * row's own height to get there.
+ * Both chips in one row. The phase bar's `.live__phases` is `position: fixed` (`phase-rail.css`)
+ * in the band's last `--portrait-phase-h`, so the FIRST lane must start below it. This band is CHIPS
+ * ONLY — auto height, not a fixed-height box that would be one more number to keep in sync with
+ * what the chip row really draws — and the phase row's own gap is reserved separately, directly
+ * above the first lane (`.board__opponents > .seat > .zone--battlefield`, below): the two together
+ * total `--portrait-hud-h`, the token every reader (this file's own `.stack-sheet`, the phase bar,
+ * the dock) keys off.
  */
 :root[data-layout='portrait'] {
   --portrait-hud-pad-top: 7px;
@@ -416,7 +404,7 @@
    * Top padding only, no bottom: this band's own total height is
    * `--portrait-hud-pad-top` + `--portrait-hud-row-h`, which, plus the phase-row `margin-top` on
    * the first lane just below, sums to exactly `--portrait-hud-h` — the same arithmetic the token
-   * itself states, just split across two elements instead of one fixed-height box with an `::after`.
+   * itself states, split across two elements.
    */
   padding: var(--portrait-hud-pad-top) var(--portrait-pad) 0;
   background: linear-gradient(var(--bg-raised), var(--bg));
@@ -427,10 +415,10 @@
 
 /*
  * The phase row's own gap, reserved AFTER the chip row rather than claimed as part of a fixed-height
- * `.portrait-hud` box — see that rule's own doc for why. `.board__opponents` and `.seat` are
- * `display: contents` (Settled 9's note elsewhere in this file), so their OPPONENT battlefield —
+ * `.portrait-hud` box — see the top band's doc for why. `.board__opponents` and `.seat` are
+ * `display: contents` (the four-lane board's doc), so their OPPONENT battlefield —
  * the very first lane, `their-lands` — is `.portrait-hud`'s next flex sibling in `.board`'s own
- * column, and this is exactly the gap B's fixed phase bar needs under it.
+ * column, and this is exactly the gap the fixed phase bar needs under it.
  */
 :root[data-layout='portrait'] .board__opponents > .seat > .zone--battlefield {
   margin-top: var(--portrait-phase-h);
@@ -444,15 +432,15 @@
 }
 
 /*
- * The seat chip, as two lines beside its avatar (the operator, 2026-11-05: "A two lines looks best").
- * Three columns, avatar / life / the rest, mirrored on your own chip so the two avatars sit at the
+ * The seat chip, as two lines beside its avatar. Three columns, avatar / life / the rest, mirrored
+ * on your own chip so the two avatars sit at the
  * band's two ends; two rows, life and name over the three zone buttons.
  *
  * `PlayerFace`'s `.face` (`face.css`) is the first row, laid on the chip's own columns (`subgrid`), so
  * its box — the tap and target surface every arrow and drop aims at — is the life-and-name line, and
  * its centre is on it. The avatar is that row's first cell and hangs over the second row, 36px tall;
- * the hand badge sits on its corner. `PlayerFace` is no longer inside a `.seat` here (Settled 9's note
- * on `SeatChip`), so the priority ring is restyled from the chip's own `data-priority`.
+ * the hand badge sits on its corner. `PlayerFace` is not inside a `.seat` here (`PortraitHud.tsx`'s
+ * `SeatChip` renders it), so the priority ring is restyled from the chip's own `data-priority`.
  */
 :root[data-layout='portrait'] .seat-chip {
   --chip-av: 36px;
@@ -608,9 +596,10 @@
 }
 
 /*
- * Graveyard, exile, library, in that order on both chips: real buttons, 33×22 with 3px between
- * (Mockup 2's "≥ 32 px wide with spacing"). A count past three digits is drawn compact
- * (`portrait.ts`'s `compactCount`), so three of them always fit a 360px phone's chip. The opponent's
+ * Graveyard, exile, library, in that order on both chips: real buttons, 33×22 with 3px between, at
+ * least 32px wide with spacing so a finger can hit one. A count past three digits is drawn compact
+ * (`portrait.ts`'s `compactCount`, pinned in `portrait.test.ts`), so three of them always fit a
+ * 360px phone's chip. The opponent's
  * library is a count and nothing more.
  */
 :root[data-layout='portrait'] .seat-chip__zones {
@@ -667,8 +656,8 @@
 
 /*
  * Poison, energy, experience and the monarch or the initiative, in one pill hanging off the chip's
- * bottom edge beside the floating mana (Mockup 2: it covers the phase line's ends while it is there,
- * which the operator accepted). The mana stays pressable to pay, as on the desktop seat.
+ * bottom edge beside the floating mana. It covers the phase line's ends while it is there, an
+ * accepted trade. The mana stays pressable to pay, as on the desktop seat.
  */
 :root[data-layout='portrait'] .seat-chip__hang {
   position: absolute;
@@ -772,10 +761,10 @@
 }
 
 /*
- * ── the stack sheet (Settled 2: "tapping it opens the stack list") ─────
+ * ── the stack sheet (tapping the stack chip opens the stack list) ───────
  *
  * Anchored under the chip that opens it, not over the hand/bar — this is a passive read-only list,
- * not a decision (Settled 6's dock is `decision-dock`, C's own file; this is `stack-sheet`, A's).
+ * not a decision (a decision is the dock, `decision-dock`, in `live/dock.css`; this is `stack-sheet`).
  * Capped well short of the hand so it never covers it, and scrolls its own rows past that.
  */
 :root[data-layout='portrait'] .stack-sheet {
@@ -865,7 +854,7 @@
 
 /*
  * Zoomed in (a pinch, or ⋯'s +), the board is taller than the screen: a finger pans it up and down as
- * well as along a lane (the operator: mobile players can always pan through the board). Each battlefield
+ * well as along a lane, so a phone player can always pan through the whole board. Each battlefield
  * keeps its lanes' full height instead of clipping them, the board scrolls, and the top band and the hand
  * stay where they are. At 1× the board fits, so none of this applies and a vertical drag stays a card's.
  */

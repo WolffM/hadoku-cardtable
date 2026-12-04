@@ -3,13 +3,13 @@
  * `./install.ts` imports `./gestures.css`.
  *
  * Deliberately almost empty: the lift itself is `[data-cast-lift]`
- * (`./gestures.css`, M's) and the drop preview is `[data-arrange-indicator]`/
+ * (`./gestures.css`) and the drop preview is `[data-arrange-indicator]`/
  * `[data-arrange-target]` (`Board.tsx`'s own `zones.css`, already drawn for
  * the battlefield's rearrange) — this file reuses both rather than drawing
- * either again. The one thing that is new here is the FLIP `./hand.ts` runs
- * on commit (`flipHand`, the motion kit's `flip`): it needs no stylesheet
- * rule to animate, but a card mid-flight should not be picked up again before
- * it lands, and that is this file's one job.
+ * either again. Its first rule is for the FLIP `./hand.ts` runs on commit
+ * (`flipHand`, the motion kit's `flip`): it needs no stylesheet rule to
+ * animate, but a card mid-flight should not be picked up again before it
+ * lands. The rest set `touch-action`, so a touch drag reaches the pointer layer.
  */
 
 [data-zone='hand'][data-owner='you'] li.board-card[data-hand-flip] {
@@ -17,8 +17,8 @@
 }
 
 /*
- * Wave 89 §D, Settled 5's "dragging a hand card up past the hand's edge plays it", on a real touch
- * device. Written here, STATICALLY, rather than on `./cast.ts`'s `[data-cast-lift]` (`./gestures.css`):
+ * Dragging a hand card up past the hand's edge plays it, on a real touch device too. Written here,
+ * STATICALLY, rather than on `./cast.ts`'s `[data-cast-lift]` (`./gestures.css`):
  * the browser decides how to handle a touch gesture from its very first event, and `data-cast-lift`
  * is not set until `install.ts`'s own `pointerdown` handler runs — one event too late to change how
  * THAT gesture is already being classified. `zones.css`'s `[data-arrange-card]` names the failure
@@ -41,10 +41,11 @@
 }
 
 /*
- * Portrait's hand is a sideways-scrolling carousel (wave 89, the operator: "a similar scrolling
- * carousel to go back and forth through the hand"): there the browser keeps the sideways swipe, and
- * only a vertical drag reaches `install.ts` — which leaves the press alone until it clearly goes up
- * (`pastSlopUpward`, `./types.ts`) and lets a `pointercancel` from the pan drop it quietly.
+ * Portrait's hand is a sideways-scrolling carousel, to go back and forth through the hand: there the
+ * browser keeps the sideways swipe, and only a vertical drag reaches `install.ts` — which leaves the
+ * press alone until it clearly goes up (`pastSlopUpward`, `./types.ts`) and lets a `pointercancel` from
+ * the pan drop it quietly (`gestures.test.ts`, "portrait hand carousel — a sideways swipe scrolls, an
+ * upward drag plays").
  */
 :root[data-layout='portrait'] [data-zone='hand'][data-owner='you'] li.board-card {
   touch-action: pan-x;

@@ -131,7 +131,7 @@
   }
 }
 
-/* The one animation this wave ships (w35's own "settled" list) is also the one `prefers-reduced-motion` turns off outright. */
+/* The coin is decoration, never the answer, so reduced motion drops it outright rather than drawing it still. */
 @media (prefers-reduced-motion: reduce) {
   .confirm__coin {
     animation: none;

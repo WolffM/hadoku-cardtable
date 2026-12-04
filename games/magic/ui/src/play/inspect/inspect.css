@@ -80,7 +80,7 @@
 }
 
 /*
- * The action row (wave 89 §D, Settled 5/6): what the card's own legal interaction is right now —
+ * The action row: what the card's own legal interaction is right now —
  * cast or play it, activate it, choose it as a target, declare or recall it as an attacker. Unlike
  * the rest of the panel, this is a REAL control a touch tap must reach, so it is the one place inside
  * `.inspect` (pointer-events: none, see the header) that takes the pointer back — the same trick
@@ -113,7 +113,7 @@
 }
 
 /*
- * Portrait (wave 89 §D, Settled 6): the one expanded card view is a CENTRED modal over everything,
+ * Portrait: the one expanded card view is a CENTRED modal over everything,
  * never anchored beside the hovered card or a decision — there is no mouse hover to anchor to on a
  * phone, and a touch tap already covers its own target. `index.ts`'s placement math still runs (it
  * costs nothing idle, and a future caller may want it even here), so its `left`/`top`/`width` inline

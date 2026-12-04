@@ -1,10 +1,9 @@
 /*
  * A creature's power or toughness changed (`pt-impact.ts`'s `glintCard`): a comet travels along the card's
  * border, up from the bottom in the success colour for a gain, down from the top in the danger colour for a loss
- * — a near-white head with a tapered tail fading behind it, a fast start and a soft settle. The operator picked it
- * from three (2026-11-01: "comet looks best, let's ship that"), after asking for light that travels along the
- * border only, never over the card's face. The element's box is masked to a thin rim, and the only glow is a
- * small one on the comet itself (a filter on the outer element follows the masked comet, not the rim).
+ * — a near-white head with a tapered tail fading behind it, a fast start and a soft settle. The light travels
+ * along the border only, never over the card's face: the element's box is masked to a thin rim, and the only
+ * glow is a small one on the comet itself (a filter on the outer element follows the masked comet, not the rim).
  */
 .pt-glint {
   --glint: var(--success);

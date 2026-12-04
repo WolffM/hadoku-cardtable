@@ -8,7 +8,7 @@
  * it — a hot core toward `--c-white` (`--bolt-heat` of the hue in it), a deep rim toward `--c-black`. A
  * heal mote keeps its own green look (`--success`, not the colour-pie), but overrides `--bolt` itself
  * so its trail and its blast — built on the SAME `--bolt-core`/`--bolt-rim` mix as a bolt's — come out
- * green too (AF420: "heal motes keep their look but take the trail and the sling").
+ * green too: a heal keeps its look and still takes a bolt's trail and blast.
  */
 .effect-hit {
   position: absolute;

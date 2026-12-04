@@ -10,15 +10,15 @@
  * `numbers.ts` places each `.board-number` at its anchor's centre (`left`/
  * `top`, in pixels, already offset for stacking) and leaves the rise, pop and
  * fade to the animations below — it only ever sets `left`/`top` once, at
- * spawn. AF420: it also sets `font-size` and `-webkit-text-stroke-width`
- * once, at spawn — the number grows with the change (15px at a point, 38px
+ * spawn. It also sets `font-size` and `-webkit-text-stroke-width` once, at
+ * spawn — the number grows with the change (15px at a point, 38px
  * at the cap), so the stroke colour alone is set here.
  */
 
 .board-number {
   position: absolute;
   /* Above a bolt's own blast (`projectile.css`'s `--z-overlay + 2`): the number is read over the
-     explosion, never under it (AF420). */
+     explosion, never under it. */
   z-index: calc(var(--z-overlay, 20) + 3);
   transform: translate(-50%, -50%);
   font-weight: 800;

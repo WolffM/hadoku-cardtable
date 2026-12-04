@@ -70,10 +70,10 @@
  * stand-in makes. A spell's is handed to `placed.ts`,
  * which turns it over at the same point.
  *
- * `[data-gliding]` (J3, wave 64) is the SAME transition for a different fact
- * — a hand reorder's own back, moving between two slots — kept a separate
- * attribute from `[data-waiting]` (a placement wait) so a reader watching for
- * one is never a false positive for the other.
+ * `[data-gliding]` is the SAME transition for a different fact — a hand
+ * reorder's own back, moving between two slots (`presence.test.ts`) — kept a
+ * separate attribute from `[data-waiting]` (a placement wait) so a reader
+ * watching for one is never a false positive for the other.
  */
 .presence__back[data-waiting],
 .presence__back[data-gliding] {

@@ -1,10 +1,9 @@
 /*
- * The game log panel (`./GameLog.tsx`), the design the operator approved on
- * 2026-11-09 ("Game Log Redesign").
+ * The game log panel (`./GameLog.tsx`).
  *
- * Every colour is a theme token, and nothing else — the operator, approving
- * it: *"make sure there are no custom colors allowed. we must only pull colors
- * from theme system"* (`screens/tokens.test.ts` holds every sheet to that). The
+ * Every colour is a theme token, and nothing else, so the log follows every
+ * theme (`screens/tokens.test.ts`'s "no hardcoded colours" holds every sheet
+ * to that; `LiveBoard.test.ts` pins the two seat inks below). The
  * two seats are the theme's accent ink (yours) and its condition ink (theirs),
  * both measured at 4.5:1 on the page and on a card in every theme; a loss and a
  * gain are its danger and success inks. Colour is never the only signal: a row

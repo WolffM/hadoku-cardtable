@@ -9,7 +9,7 @@
  * `placed.ts` sets `--placed-x`/`--placed-y` to the element's own CENTRE in the
  * overlay's coordinates (`placeAt`), and this file draws it there by `translate`,
  * less half its own size. A move is a `translate` transition, which the
- * compositor runs; a `left`/`top` one was restyled, laid out and repainted every
+ * compositor runs; a `left`/`top` one is restyled, laid out and repainted every
  * frame. A transform here is never a scroll-overflow concern (`card.css`'s own
  * note on a tapped card) — the overlay is not a scrollable zone.
  */
@@ -24,13 +24,13 @@
   width: var(--card-w, 5.5rem);
   /*
    * Unlike an arrow or a floating number — guidance, never a claim — a
-   * placed card is a real card: item 3's own rule is that hovering it opens
-   * the one inspector exactly as hovering a board card does, for either
-   * seat's spell, draggable or not. `auto` here, not only on `[data-mine]`/
-   * `[data-selectable]`, is what that needs — measured directly: at
-   * `none`, a hover over the opponent's placed card fell through to
-   * whatever battlefield sat underneath it instead
-   * (`e2e/w33.spec.ts`/`e2e/w36.spec.ts`'s own hover cases).
+   * placed card is a real card: hovering it opens the one inspector exactly
+   * as hovering a board card does, for either seat's spell, draggable or
+   * not. `auto` here, not only on `[data-mine]`/`[data-selectable]`, is what
+   * that needs: at `none`, a hover over the opponent's placed card falls
+   * through to whatever battlefield sits underneath it instead (the e2e
+   * "Ponder's full oracle text is readable by hovering the placed card,
+   * while it sits on the stack").
    */
   pointer-events: auto;
   /* The stack's room (`placed.ts`'s `settleStack`): a card let go on another slides to where it bumps off. */
@@ -52,7 +52,7 @@
 
 /*
  * A stack item's arrows are drawn over the stack's cards, from the card's own edge: drawn under them,
- * an arrow between two stack cards was all but hidden (the operator, 2026-10-28: "i don't see the arrows").
+ * an arrow between two stack cards is all but hidden.
  */
 .arrow.placed__arrow {
   z-index: calc(var(--z-overlay, 20) + 1);
@@ -64,10 +64,9 @@
 }
 
 /*
- * On the stack, a card is OFF the table: it hovers, where every permanent lies flat (the operator,
- * 2026-10-13: "needs to be more clear when a card is still on the stack or whether it has
- * resolved"; 2026-10-14: "float+drift simultaneously"). Two motions on their own properties, so
- * they never fight: a slow bob (`translate`) and a drift
+ * On the stack, a card is OFF the table: it hovers, where every permanent lies flat, so a card still
+ * on the stack never reads as resolved. It floats and drifts at once: two motions on their own
+ * properties, so they never fight: a slow bob (`translate`) and a drift
  * (`transform`'s sideways sway, and a small `rotate`) on periods that share no beat, so its path
  * never visibly repeats. `--stack-phase` (`placed.ts`, from the item's id) sets where each card
  * starts, so two never move in step.
@@ -89,10 +88,10 @@
   /* A ring drawn on it (below) follows the card's corners, or the chip's. */
   border-radius: var(--radius);
   /*
-   * Its lift, held still. The shadow breathed with the bob until 2026-10-23: a `filter` keyframe cannot be
-   * composited, so every card on the stack was drawn again on every frame — 22 triggers off one Pyroclasm
-   * ran the operator's game at 7 fps for fifteen seconds (match m-14703a9e2126). The bob and the drift
-   * are `translate`, `transform` and `rotate`: they move the card's drawn pixels, shadow and all.
+   * Its lift, held still, never breathing with the bob: a `filter` keyframe cannot be composited, so
+   * every card on the stack would be drawn again on every frame — 22 triggers off one Pyroclasm ran a
+   * game at 7 fps for fifteen seconds (match m-14703a9e2126). The bob and the drift are `translate`,
+   * `transform` and `rotate`: they move the card's drawn pixels, shadow and all.
    */
   filter: var(--stack-lift);
   animation: var(--stack-hover);
@@ -166,19 +165,17 @@
 }
 
 /*
- * A spell held in the air is a little more saturated than the table (the operator, 2026-10-15: "a
- * slight saturation change"), on the face, inside `.placed__hover`, whose own filter is the lift's
- * shadow. It is no longer seen through a heat haze: that was an SVG displacement filter, which moved
- * the face's pixels and which the browser draws at one pixel per CSS pixel, so the card read blurry on
- * a sharp screen (the operator, 2026-10-17: "when cards are floating on the stack they look blurry").
+ * A spell held in the air is a little more saturated than the table, on the face, inside
+ * `.placed__hover`, whose own filter is the lift's shadow. Never a displacement filter (a heat haze):
+ * the browser draws one at one pixel per CSS pixel, so the card reads blurry on a sharp screen.
  * A countered spell drops the colour as it shudders. An ability's chip has none.
  */
 .placed__hover > :is(.placed__tile, .placed__back) {
   filter: saturate(1.16);
 }
 
-/* The viewer's own placed spell may be picked up (item 5, `gestures/install.ts`'s new drag). */
-/* AE26: a spell of theirs whose release point has not reached this screen yet is drawn but not shown (`PLACED_PENDING_MS`). */
+/* The viewer's own placed spell may be picked up (`gestures/install.ts`'s drag): the `[data-mine]` rule below. */
+/* A spell of theirs whose release point has not reached this screen yet is drawn but not shown (`PLACED_PENDING_MS`). */
 .placed[data-placed-pending] {
   visibility: hidden;
 }
@@ -194,7 +191,7 @@
  * name, so the hover runs on through it without a jump.
  */
 
-/* Q18: Forge offers this spell's own card for selection while it sits on the stack — `placed.ts`'s own click handler, same outline `.stack__item[data-selectable]` used to draw. */
+/* Forge offers this spell's own card for selection while it sits on the stack — `placed.ts`'s own click handler. */
 .placed[data-selectable] {
   cursor: pointer;
 }
@@ -207,7 +204,7 @@
 /*
  * The next item to resolve (the top of Forge's stack) — the SAME ripple the
  * End Turn control uses (`live.css`'s `live-ok-pulse`, its `::after` rule names
- * this card too), on its own beat: never more than one at a time (item 3).
+ * this card too), on its own beat: never more than one at a time (`placed.test.ts`).
  */
 .placed[data-placed-next] > .placed__hover {
   --ok-pulse-beat: 1.4s;
@@ -292,7 +289,7 @@
 }
 
 /*
- * AE27, the nicer three-beat (`placed.ts`'s `counter`, only when a drawn resolver aimed at a drawn,
+ * The three-beat (`placed.ts`'s `counter`, only when a drawn resolver aimed at a drawn,
  * wire-confirmed target departs the same round): the resolver blinks as it takes effect
  * (`RESOLVE_BLINK_MS`), then the spell it counters cracks and fades (`[data-placed-countered]`,
  * below) — then the resolver fades like any other resolution. Reduced motion never gets here:
@@ -318,7 +315,7 @@
 }
 
 /*
- * AE27 — a countered or fizzled item (`placed.ts`'s `crackAndFade`/`counter`, decided by the wire's
+ * A countered or fizzled item (`placed.ts`'s `crackAndFade`/`counter`, decided by the wire's
  * own `counteredStackItems`, never guessed from a pairing alone): crack lines spread across its
  * face (`.placed__cracks`, below — `departures.ts`'s own `shards`, its crack lines only, never its
  * pieces or parts), the face drains of colour, then the whole card fades in place. No spin, no
@@ -388,7 +385,7 @@
   height: auto;
 }
 
-/* AE29: an ability on the stack is an effect of its card — the chip, not a second card (half a card tall, no frame). */
+/* An ability on the stack is an effect of its card — the chip, not a second card (half a card tall, no frame). */
 .placed__chip {
   display: grid;
   grid-template-rows: 2.6rem auto;
@@ -444,7 +441,7 @@
   line-height: 1.3;
 }
 
-/* The opponent's spell, not yet committed (lane W's `commitSpell`): a back, ours, not Magic's — same pattern as `card.css`'s `.card-back`, just without a `.card-backs` ancestor to read `--card-back-w` off. */
+/* The opponent's spell, not yet committed (`commitSpell`, `packages/shared/src/placed.ts`): a back, ours, not Magic's — same pattern as `card.css`'s `.card-back`, just without a `.card-backs` ancestor to read `--card-back-w` off. */
 .placed__back {
   --card-back-w: 100%;
 

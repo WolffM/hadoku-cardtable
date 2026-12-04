@@ -50,7 +50,7 @@
   border-color: var(--danger);
 }
 
-/* Both clocks stopped by the room's leader or an operator: full ink on a dashed edge, beside the pause bars `Clock.tsx` draws. */
+/* Both clocks stopped by the room's leader or an admin override: full ink on a dashed edge, beside the pause bars `Clock.tsx` draws. */
 .match-clock[data-paused] {
   color: var(--ink);
   border-style: dashed;

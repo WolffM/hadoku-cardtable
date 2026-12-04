@@ -1,27 +1,25 @@
 /*
- * Wave 89 §C — the decision dock (Settled 6). In portrait every question's host (`../movable.tsx`'s
+ * The decision dock. In portrait every question's host (`../movable.tsx`'s
  * `QuestionHost`) docks over the hand instead of floating over the board, standing on the action
  * bar's band (`--portrait-bar-band`, `../portrait.css`): the bar stays on the bottom edge, never
- * covered (the operator, 2026-11-02).
+ * covered.
  * `data-mode` (`dock`/`full`/`min`, set by `movable.tsx`) is the only thing any rule below reads; no
  * selector here ever names a prompt method.
  *
- * The manager, after the first version of this file: "keep every existing test ID" — `live.css`'s
- * `.live__prompt` and its own per-ask testid (`live-decision-host`, `live-selection-host`, …) must stay
- * exactly what they were, for `pick-drawn` and every existing reader. So the Test-ID contract's own
- * `decision-dock`/`data-mode` live on a NEW wrapper (`.dock`) that `movable.tsx` puts around the host in
- * portrait only — never inside it, never replacing anything on it. All the positioning that used to sit
- * on `.live__prompt` itself now sits on `.dock`; `.live__prompt`, nested one level deeper, just fills it
- * (`width/height: 100%`), so `live.css`'s own `.live__prompt > .prompt`/`.live__prompt > .confirm` rules
- * (pointer-events, sizing, the sheet's own scroll) still apply unchanged — `.prompt`/`.confirm` are
+ * `live.css`'s `.live__prompt` and its own per-ask testid (`live-decision-host`, `live-selection-host`,
+ * …) are the same as on desktop, for `pick-drawn` and every other reader. So the Test-ID contract's own
+ * `decision-dock`/`data-mode` live on a wrapper (`.dock`) that `movable.tsx` puts around the host in
+ * portrait only — never inside it, never replacing anything on it. The positioning sits on `.dock`;
+ * `.live__prompt`, nested one level deeper, just fills it (`width/height: 100%`), so `live.css`'s own
+ * `.live__prompt > .prompt`/`.live__prompt > .confirm` rules (pointer-events, sizing, the sheet's own scroll) still apply unchanged — `.prompt`/`.confirm` are
  * still `.live__prompt`'s own direct children, exactly as on desktop.
  *
  * Every selector here is scoped to `:root[data-layout="portrait"]` and, where it touches `.live__prompt`
  * itself or a child of it, carries one more class/attribute than the busiest rule it would otherwise
  * collide with in `live.css` (`.live__prompt:has(.prompt__cards):not([data-on-board])`, specificity
- * (0,3,0)) — imported from `movable.tsx`, which `LiveBoard.tsx` already imports after `./live.css`, so
- * this file also wins on source order. Either way, nothing in `live.css` is edited: the blast-radius
- * table's own rule for this lane.
+ * (0,3,0)) — imported from `movable.tsx`, which `LiveBoard.tsx` imports after `./live.css`, so
+ * this file also wins on source order. Either way, nothing in `live.css` names the dock: portrait's
+ * decision layout is this sheet's alone.
  */
 
 :root[data-layout="portrait"] .dock {
@@ -36,8 +34,7 @@
   pointer-events: none;
 }
 
-/* The host fills the wrapper: the three-part column (handle, sheet, pill) lives here, unchanged in shape
-   from before the wrapper existed. */
+/* The host fills the wrapper: the three-part column (handle, sheet, pill) lives here. */
 :root[data-layout="portrait"] .dock > .live__prompt {
   position: static;
   top: auto;
@@ -57,12 +54,11 @@
 }
 
 /*
- * Docked: as tall as what it holds, up to a cap — over the hand, never the board or the bar
- * (Settled 6). The operator, 2026-11-02, on declare blockers: "seems like some empty modal is blocking
- * half the screen" — a fixed `min(46dvh, 380px)` drew ~270px of empty dock above a ~110px question. The
- * cap is that old height, on the host itself so the host stays a flex column with a definite limit:
- * past it the sheet (a shrinkable flex item, `live.css`) scrolls, `hasOverflow` (`movable.tsx`) sees
- * it, and the expand control appears — "expand only when it overflows", unchanged.
+ * Docked: as tall as what it holds, up to a cap — over the hand, never the board or the bar. A fixed
+ * height would draw ~270px of empty dock above a ~110px question (declare blockers), so
+ * `min(46dvh, 380px)` is only the cap, on the host itself so the host stays a flex column with a
+ * definite limit: past it the sheet (a shrinkable flex item, `live.css`) scrolls, `hasOverflow`
+ * (`movable.tsx`) sees it, and the expand control appears — expand only when it overflows.
  */
 :root[data-layout="portrait"] .dock[data-mode='dock'] > .live__prompt {
   height: auto;
@@ -102,7 +98,7 @@
   height: auto;
 }
 
-/* Minimized: the pill, bottom-right just above the bar, no longer the full width of the dock. */
+/* Minimized: the pill, bottom-right just above the bar, not the full width of the dock. */
 :root[data-layout="portrait"] .dock[data-mode='min'] {
   left: auto;
   right: 12px;
@@ -141,11 +137,11 @@
 }
 
 /*
- * The old free-drag grip (`live.css`'s own `::before` on `.prompt`/`.confirm`) would otherwise draw a
+ * The desktop free-drag grip (`live.css`'s own `::before` on `.prompt`/`.confirm`) would otherwise draw a
  * second one under the dock's own handle below — `movable.tsx` already refuses the drag itself in
  * portrait; this is the matching visual half. The same `:is()` list as `live.css`'s grip, `#own-deck`
- * included, because that one id is what weighs that rule: without it this rule lost, and the second
- * grip showed in every docked decision. `.dock.dock` stands in for `live.css`'s `.live` (the same weight,
+ * included, because that one id is what weighs that rule: without it this rule loses, and the second
+ * grip shows in every docked decision. `.dock.dock` stands in for `live.css`'s `.live` (the same weight,
  * from this sheet's own block). Inside `.dock` the list matches only a docked sheet.
  */
 :root[data-layout="portrait"] .dock.dock :is(.live__prompt > :is(.prompt, .confirm), #own-deck)::before {
@@ -161,8 +157,8 @@
   justify-content: flex-end;
   gap: 6px;
   position: relative;
-  /* A strip the swipe starts on, drawn as nothing (the operator, 2026-11-04: no "swipe down" indicator);
-     the controls stand on the sheet's first row ("on the same row as the 'Select any target' title row"). */
+  /* A strip the swipe starts on, drawn as nothing (no "swipe down" indicator); the controls stand on
+     the sheet's first row, beside its title. */
   padding: 8px 8px 0;
   touch-action: none;
   cursor: grab;
@@ -191,7 +187,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  /* No chrome at rest (the operator, 2026-11-04: "minimize button doesn't need a border outline at all"). */
+  /* No chrome at rest: no border outline on a control. */
   padding: 0;
   background: none;
   border: none;
@@ -231,7 +227,7 @@
   transform: none;
 }
 
-/* ── the pill (Settled 6: minimized) ─────────────────────────────────────────────────────────────────── */
+/* ── the pill (minimized) ─────────────────────────────────────────────────────────────────────────────── */
 
 :root[data-layout="portrait"] .dock__pill {
   display: flex;
