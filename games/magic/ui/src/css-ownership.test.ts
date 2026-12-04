@@ -38,6 +38,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 import { GUARDS } from '../../../../scripts/ci/select-forge-tests.ts';
 import { exportOf } from '../../../../scripts/layers/exports.ts';
@@ -219,7 +220,7 @@ const blockOf = (cls: string): string => cls.split(/__|--/)[0]!;
 
 /** Every class a sheet styles, and the blocks its rules claim. */
 function parseSheet(file: string): { classes: Map<string, Site>; claims: Map<string, Site> } {
-  const src = read(file).replace(/\/\*[\s\S]*?\*\//g, blank);
+  const src = withoutComments(read(file), { keepLines: true });
   const classes = new Map<string, Site>();
   const claims = new Map<string, Site>();
   for (const m of src.matchAll(/([^{};]+)\{/g)) {

@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 const here = import.meta.dirname ?? 'games/magic/ui/src/play/live';
 const text = (file: string): string => readFileSync(resolve(here, file), 'utf8');
@@ -39,7 +40,7 @@ function motions(css: string): string[] {
 
 describe('a sheet reads each duration from the module that times it', () => {
   for (const [sheet, writers] of Object.entries(SHEETS)) {
-    const css = text(sheet).replace(/\/\*[\s\S]*?\*\//g, '');
+    const css = withoutComments(text(sheet));
 
     it(`${sheet} writes no duration of its own`, () => {
       expect(motions(css).filter((m) => !m.includes('infinite') && /(?<![\w.-])\d+(\.\d+)?m?s\b/.test(m))).toEqual([]);

@@ -12,6 +12,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 const SRC = dirname(fileURLToPath(import.meta.url));
 
@@ -25,7 +26,7 @@ function sheets(dir: string): string[] {
 
 /** Each declaration making a size container in `text`, with its line; comments stripped. */
 function sizeContainers(text: string): { line: number; decl: string }[] {
-  const code = text.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '));
+  const code = withoutComments(text, { keepLines: true });
   return [...code.matchAll(/container(?:-type)?\s*:[^;}]*\b(?:size|inline-size)\b[^;}]*/g)].map((m) => ({
     line: code.slice(0, m.index).split('\n').length,
     decl: m[0].trim(),

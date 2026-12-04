@@ -10,6 +10,7 @@ import { resolve } from 'node:path';
 import { act, cleanup, render } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 import { CardOnBoard } from './CardOnBoard.tsx';
 import { boardFromFixture, PLAY_FIXTURES } from './fixtures.ts';
@@ -86,7 +87,7 @@ function declared(css: string): Set<string> {
   const out = new Set<string>();
   const stack: string[] = [];
   let buf = '';
-  for (const ch of css.replace(/\/\*[\s\S]*?\*\//g, '')) {
+  for (const ch of withoutComments(css)) {
     if (ch === '{') {
       stack.push(buf.trim());
       buf = '';
@@ -120,7 +121,7 @@ describe("the card's sheets", () => {
     const FACE = /\.face(?![\w-])|\.face__|\.seat__ring(?![\w-])|\.player-mark(?![\w-])/;
     const strays = sheets
       .filter(({ file }) => file !== 'face.css')
-      .flatMap(({ file, css }) => [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{};]+)\{/g)].filter((m) => FACE.test(m[1]!)).map((m) => `${file}: ${m[1]!.trim()}`));
+      .flatMap(({ file, css }) => [...withoutComments(css).matchAll(/([^{};]+)\{/g)].filter((m) => FACE.test(m[1]!)).map((m) => `${file}: ${m[1]!.trim()}`));
     expect(strays).toEqual([]);
     expect(sheets.find((s) => s.file === 'face.css')!.css).toMatch(/\.seat__ring/);
   });

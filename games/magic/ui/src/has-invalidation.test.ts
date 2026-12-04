@@ -19,12 +19,13 @@
 // @reads games/magic/ui/src/ apps/ui/src/ packages/ui-shell/src/ packages/game-ui/src/
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 import { uiPath, uiSheets } from './ui-sources.testing.ts';
 
 /** Each `:has(...)` argument in a sheet, with its line, comments stripped and parentheses balanced. */
 function hasArguments(text: string): { line: number; arg: string }[] {
-  const code = text.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '));
+  const code = withoutComments(text, { keepLines: true });
   const out: { line: number; arg: string }[] = [];
   for (const m of code.matchAll(/:has\(/g)) {
     let i = m.index + m[0].length;

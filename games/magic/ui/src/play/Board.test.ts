@@ -16,6 +16,8 @@ import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
 import { cardStateKey, DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
 import type { DraftCard } from '@hadoku/shared';
 
+import { readSheet, styled, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
+
 import { createProjector, type StateFrame } from '../../../server/src/play/visibility.ts';
 import { EXIT_MOTIONS, LEAVING_GAP_ATTR } from './live/departures.ts';
 import { HIT_MS, UNLOCK_BEAT_MS } from './motion.ts';
@@ -484,7 +486,7 @@ describe('the seat’s status zone', () => {
   it('takes no room while empty, so the deck mark sits under the name; only the mana pool keeps its room', () => {
     // The operator, 2026-10-22: "can we squish the deck list / count button up to be below the name? … retain
     // space for the mana pool below that, but reclaim the other space if its not used".
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const { seat } = renderBoard(base);
     for (const id of [0, 1]) expect(css(status(seat(id)), 'display'), 'an empty status line is not drawn at all').toBe('none');
     const pool = (view: BoardView): string => {
@@ -535,7 +537,7 @@ describe('zones', () => {
     expect(tapped).toHaveLength(3);
     expect(field.textContent, 'no card on the board says "tapped"').not.toContain('tapped');
     // And the turn is real: the cascade gives a tapped card a quarter turn, and an untapped one none.
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     expect(turnOf(css, tapped[0]!)).toContain('90deg');
     expect(turnOf(css, field.querySelector('[data-board-card]:not([data-tapped])')!)).not.toContain('90deg');
   });
@@ -1189,49 +1191,30 @@ describe('marks', () => {
  */
 
 /** The board's three sheets, in the order `Board.tsx` imports them. */
-const BOARD_CSS = ['board.css', 'seat.css', 'zones.css'].map((f) => readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play', f), 'utf8')).join('\n');
+const BOARD_CSS = ['board.css', 'seat.css', 'zones.css'].map((f) => readSheet(import.meta.dirname ?? 'games/magic/ui/src/play', f)).join('\n');
 /** The card's three sheets, in the order `Board.tsx` imports them. */
-const CARD_CSS = ['card.css', 'card-badges.css', 'face.css'].map((f) => readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play', f), 'utf8')).join('\n');
+const CARD_CSS = ['card.css', 'card-badges.css', 'face.css'].map((f) => readSheet(import.meta.dirname ?? 'games/magic/ui/src/play', f)).join('\n');
 /** The flight loop's keyframes, sampled from its curves (`flight.test.ts` reads them against those). */
-const FLIGHT_CSS = readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play', 'flight.css'), 'utf8');
-const MANA_CSS = readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play', '../symbols/mana.css'), 'utf8');
+const FLIGHT_CSS = readSheet(import.meta.dirname ?? 'games/magic/ui/src/play', 'flight.css');
+const MANA_CSS = readSheet(import.meta.dirname ?? 'games/magic/ui/src/play', '../symbols/mana.css');
 /** `CardTile`'s own sheet: every card the board draws is one. */
-const TILE_CSS = readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play', '../components/CardTile.css'), 'utf8');
+const TILE_CSS = readSheet(import.meta.dirname ?? 'games/magic/ui/src/play', '../components/CardTile.css');
 
 /**
- * A stylesheet with its comments taken out, so a grep for a rule cannot be
- * satisfied by PROSE about that rule — both files discuss `writing-mode` and
- * `rotate` at length.
+ * Every sheet a board card is drawn with, for `styled()`: the cascade on a RENDERED element. A test
+ * here reads a keyword or compares two elements; it never pins a tuned value, so nudging a size needs
+ * no test edit, and where a box lands is `e2e/table-fit.spec.ts`'s. Per test, not file-wide:
+ * `card-size.ts` reads computed widths, and the rest of this suite runs with no stylesheet.
  */
-function withoutComments(css: string): string {
-  return css.replace(/\/\*[\s\S]*?\*\//g, '');
-}
+const CANVAS_CSS = `${TILE_CSS}\n${BOARD_CSS}\n${CARD_CSS}`;
 
+/** Comments out, so a grep for a rule cannot be satisfied by prose about it: both files discuss `writing-mode` and `rotate` at length. */
 const BOARD_RULES = withoutComments(BOARD_CSS);
 
 /** The turn the cascade gives a card's own face — `rotate` or a `transform` carrying one. */
 function turnOf(css: (el: Element, property: string) => string, boardCard: Element): string {
   const face = boardCard.querySelector(':scope > .board-card__face > .card')!;
   return `${css(face, 'rotate')} ${css(face, 'transform')}`;
-}
-
-/**
- * What the cascade gives a RENDERED element for `property`, with both
- * stylesheets on the document. jsdom matches selectors and resolves the
- * cascade but lays nothing out, so this answers "is it out of flow", "does it
- * take a click", "is it drawn at all" — never where a box lands, which is
- * `e2e/table-fit.spec.ts`'s. A test here reads a keyword or compares two
- * elements; it never pins a tuned value, so nudging a size needs no test edit.
- *
- * Per test, not file-wide: `card-size.ts` reads computed widths, and the rest
- * of this suite is written against a document with no stylesheet.
- */
-function styled(): (el: Element, property: string) => string {
-  const sheet = document.createElement('style');
-  sheet.textContent = `${TILE_CSS}\n${BOARD_CSS}\n${CARD_CSS}`;
-  document.head.append(sheet);
-  onTestFinished(() => sheet.remove());
-  return (el, property) => getComputedStyle(el).getPropertyValue(property).trim();
 }
 
 /** The fixture's own spell on the stack, repeated, so the only thing that varies is how many (a lone ABILITY draws on its source instead). */
@@ -1326,7 +1309,7 @@ describe('the canvas is static', () => {
   });
 
   it('draws everything that comes and goes mid-game out of flow, so no track moves for it', () => {
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const { container } = renderBoard({ ...base, missingCardIds: [4242] });
     for (const selector of ['.board__mid', '.board__warn', '.board__overlay']) {
       expect(css(container.querySelector(selector)!, 'position'), selector).toBe('absolute');
@@ -1352,7 +1335,7 @@ describe('the table as the operator blocked it (§A)', () => {
    * operator said and not the strings that produce it.
    */
   it('stacks four rows with each hand furthest from the middle', () => {
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const { container, seat } = renderBoard(view);
     const rowsOf = (el: Element): string[] =>
       css(el, 'grid-template-areas')
@@ -1421,7 +1404,7 @@ describe('the table as the operator blocked it (§A)', () => {
    * How much is `e2e/table-fit.spec.ts`'s to measure against the real overlays.
    */
   it('reserves the same right end of every row for the permanent overlays, and none under the stack', () => {
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const { zone, container } = renderBoard(view);
     const reserved = [zone(0, 'battlefield'), zone(0, 'hand'), zone(1, 'battlefield'), zone(1, 'hand')].map((z) => css(z, 'padding-right'));
     expect(reserved[0], 'a row reserves something').not.toBe('');
@@ -1709,7 +1692,7 @@ describe('the seat’s vertical bar (#9)', () => {
    * mirror. Read off the rows the cascade gives each rendered element.
    */
   it('R3 / Q9: the viewer reads avatar, status, counts, mana down the column; the opponent reads it mirrored', () => {
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const { seat } = renderBoard(view);
     // The bar is a flex column in the markup's order; the opponent's runs it in reverse.
     const order = (id: number): string[] => {
@@ -1722,7 +1705,7 @@ describe('the seat’s vertical bar (#9)', () => {
   });
 
   it('Q9: exile is drawn only while it holds a card', () => {
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const empty = renderBoard(view);
     expect(empty.zone(0, 'exile').dataset.count).toBe('0');
     expect(css(empty.zone(0, 'exile'), 'display'), 'an empty exile is not drawn').toBe('none');
@@ -1745,7 +1728,7 @@ describe('the seat’s vertical bar (#9)', () => {
     const yard = [7000, 7001, 7002].map((id) => ({ ...seed, id }));
     const piled = { ...view, players: view.players.map((p) => (p.isViewer ? { ...p, graveyard: yard } : p)) };
     const { zone } = renderBoard(piled, spyInteraction([7001], [], false, [7001]).interaction);
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const pile = zone(viewer.id, 'graveyard');
     const exile = zone(viewer.id, 'exile');
     expect(css(pile, 'outline'), 'the pile’s box draws no outline of its own').toBe(css(exile, 'outline'));
@@ -1803,7 +1786,7 @@ describe('the seat’s vertical bar (#9)', () => {
   });
 
   it("sizes the library's top card from the column's height as well as its width, and the graveyard keeps a floor: the column fits at any UI scale", () => {
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const owner = view.players[1]!;
     const top = { ...owner.battlefield[0]!, id: 8001 };
     const { zone } = renderBoard({ ...view, players: view.players.map((p, i) => (i === 1 ? { ...p, libraryTop: [top] } : p)) }, undefined, 'single');
@@ -2448,7 +2431,7 @@ describe('drag to stack (#1, #19)', () => {
    */
   it('a pile is sized from the width it is drawn at, never the column ceiling, and its count stacks clear of the P/T', () => {
     const rules = (css: string, selector: RegExp) =>
-      [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, sel]) => selector.test(sel!)).map(([, sel, body]) => `${sel!.trim()} { ${body!.trim()} }`);
+      [...withoutComments(css).matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, sel]) => selector.test(sel!)).map(([, sel, body]) => `${sel!.trim()} { ${body!.trim()} }`);
     const pileRules = rules(BOARD_CSS, /\.board-card\[data-pile-size\]/);
     expect(pileRules.length, 'board.css sizes a pile').toBeGreaterThan(0);
     for (const rule of pileRules) expect(rule, 'a pile’s box never reads the column ceiling').not.toMatch(/--card-w/);
@@ -2461,7 +2444,7 @@ describe('drag to stack (#1, #19)', () => {
   });
 
   it('what a combat-ready card wears rises with its face, a flyer’s on top of its loop', () => {
-    const css = CARD_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
+    const css = withoutComments(CARD_CSS);
     const lift = (selector: string) => css.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
     expect(lift('.board-card[data-combat-ready] > .board-card__face'), 'the face rises 4px').toMatch(/translate:\s*0 -4px/);
     expect(lift('.board-card[data-combat-ready] > :not(.board-card__face, .board-card__pile)'), 'and its badges with it').toMatch(/translate:\s*0 -4px/);
@@ -3095,7 +3078,7 @@ describe('a hand card is never this component’s own drag', () => {
  */
 describe('a card selects no text (#2)', () => {
   it('is on a card the player can drag and on the opponent’s, and not on a card outside the seats', () => {
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const { container, seat } = renderBoard();
     for (const el of [
       container.querySelector<HTMLElement>('.seat[data-viewer] [data-zone="hand"] .board-card')!,
@@ -3272,7 +3255,7 @@ describe('power and toughness on the board (#12, #18)', () => {
   });
 
   it('sets every state in a heavier weight than a plain number, so the states differ without a colour too', () => {
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const numbers = (view: BoardView) => [...renderBoard(view).container.querySelectorAll<HTMLElement>('[data-card-id="21"] .board-card__pt-n')];
     const plain = numbers(urchin(1, 2, 0, { power: 1, toughness: 2 }))[0]!;
     const stated = [...numbers(urchin(3, 4, 3, { power: 1, toughness: 2 })), ...numbers(urchin(0, 1, 0, { power: 1, toughness: 2 }))];
@@ -3298,7 +3281,7 @@ describe('power and toughness on the board (#12, #18)', () => {
 
   // The operator, 2026-11-01: "make sure the P/T update on the pill looks smooth".
   it('a pump lands as a new number that rolls in from its first frame with the old digit rolling out on the same strip', async () => {
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const spell = boardFromFixture(fixture).stack.find((item) => !item.isAbility)!;
     const before = { ...urchin(1, 2, 0, { power: 1, toughness: 2 }), stack: [spell] } as BoardView;
     const after = { ...urchin(4, 5, 0, { power: 1, toughness: 2 }), stack: [] } as BoardView;
@@ -3321,7 +3304,7 @@ describe('power and toughness on the board (#12, #18)', () => {
   });
 
   it('is out of flow and takes no click: it may not move a card or eat a selection', () => {
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const { container } = renderBoard(urchin(3, 4, 3, { power: 1, toughness: 2 }));
     const pt = container.querySelector('[data-card-id="21"] > .board-card__pt')!;
     expect(css(pt, 'position')).toBe('absolute');
@@ -3428,7 +3411,7 @@ describe('a planeswalker that is a creature too (Gideon on his own turn)', () =>
   });
 
   it('stacks the loyalty above the P/T badge rather than on it', () => {
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const { container } = renderBoard(gideon());
     const [loyalty, pt] = [...container.querySelectorAll('[data-card-id="21"] > .board-card__pt')];
     expect(css(loyalty!, 'bottom'), 'not at the P/T badge’s height').not.toBe(css(pt!, 'bottom'));
@@ -3572,7 +3555,7 @@ describe('combat-ready: the creatures that can attack or block right now', () =>
   });
 
   it('grows from the bottom edge, so the extra size never runs down out of the battlefield', () => {
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const view = boardFromFixture(fixture);
     const ready = view.players.find((p) => p.isViewer)!.battlefield[0]!.id;
     const { container } = renderBoard(view, { ...spyInteraction([]).interaction, combatReady: new Set([ready]) });
@@ -3899,7 +3882,7 @@ describe('§A.15 — a card’s state is drawn', () => {
   });
 
   it('an ATTACKING creature draws turned, exactly as a tapped one does (item 6)', () => {
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const { container } = renderBoard(withState({ attacking: true, tapped: false }));
     expect(card(container).getAttribute('data-attacking')).toBe('true');
     expect(card(container).hasAttribute('data-tapped'), 'and Forge’s own tapped is untouched').toBe(false);
@@ -3912,7 +3895,7 @@ describe('§A.15 — a card’s state is drawn', () => {
     expect(card(container).getAttribute('data-vigilant')).toBe('true');
     expect(renderBoard(withState({ attacking: true, tapped: false, keywords: ['Flying'] })).container.querySelector('[data-vigilant]')).toBeNull();
     // Upright while attacking; a TAPPED vigilant creature still turns.
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     expect(turnOf(css, card(container)), 'a vigilant attacker stands').not.toContain('90deg');
     const tapped = renderBoard(withState({ attacking: true, tapped: true, keywords: ['Vigilance'] })).container;
     expect(turnOf(css, card(tapped)), 'a tapped one turns, vigilance or not').toContain('90deg');
@@ -3932,7 +3915,7 @@ describe('§A.15 — a card’s state is drawn', () => {
     expect(card(vigilant).getAttribute('data-attacking')).toBe('true');
     expect(card(ordinary).getAttribute('data-attacking')).toBe('true');
 
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const outline = (c: HTMLElement) => css(card(c).querySelector(':scope > .board-card__face')!, 'outline');
     expect(outline(ordinary), 'the attacker mark').not.toMatch(/^(none)?$/);
     expect(outline(vigilant), 'the same mark on a vigilant attacker').toBe(outline(ordinary));
@@ -3971,7 +3954,10 @@ describe('§A.15 — a card’s state is drawn', () => {
     // and nothing here may add a fourth colour to that conversation. `--accent-ink`
     // (R15's own `changed` mark, below) is a different, legitimate token, so only
     // the raw `--accent` itself is checked for.
-    const layer = withoutComments(CARD_CSS).slice(withoutComments(CARD_CSS).indexOf('.board-card__marks {'));
+    const cards = withoutComments(CARD_CSS);
+    const anchor = cards.indexOf('.board-card__marks {');
+    expect(anchor, 'card-badges.css opens the state layer with .board-card__marks').toBeGreaterThanOrEqual(0);
+    const layer = cards.slice(anchor);
     expect(layer, 'the state layer never draws in the accent').not.toMatch(/\.board-card__mark[^}]*--accent(?!-)/);
   });
 
@@ -3995,7 +3981,7 @@ describe('§A.15 — a card’s state is drawn', () => {
             },
       ),
     };
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const { container } = renderBoard(view);
     const tile = card(container).querySelector<HTMLElement>(':scope > .board-card__face > .card')!;
     expect(tile.hasAttribute('data-condition-met'), 'the battlefield card’s tile').toBe(true);
@@ -4056,7 +4042,7 @@ describe('§A.15 — a card’s state is drawn', () => {
   });
 
   it('an attacker is turned, and its corner marks are not: they stay upright beside the quarter turn', () => {
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const { container } = renderBoard(withState({ attacking: true, tapped: false, summoningSick: true }));
     const marks = [...card(container).querySelectorAll<HTMLElement>(':scope > .board-card__marks > .board-card__mark')];
     expect(marks.map((m) => m.dataset.mark), 'its own sickness, and nothing for the attack').toEqual(['sick']);
@@ -4218,7 +4204,7 @@ describe('§A.15 — a card’s state is drawn', () => {
   });
 
   it('nothing the state layer draws can change a card’s box', () => {
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const { container } = renderBoard(withState({ summoningSick: true, token: true, counters: [{ name: '+1/+1', count: 1 }] }));
     for (const sel of ['.board-card__marks', '.board-card__counters']) {
       const layer = card(container).querySelector(sel)!;
@@ -4324,7 +4310,7 @@ describe('§A.7 / §A.13 — the stack is hidden at zero and roomy unless a ques
     // stop (`visibility`, not `display` — the BOX has to stay the box, the
     // older *"the entire canvas must be fully static at all times"* rule,
     // which `e2e/table-fit.spec.ts` still measures).
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const { container } = renderBoard({ ...base, stack: [] });
     const stack = container.querySelector<HTMLElement>('[data-zone="stack"]')!;
     expect(stack.children).toHaveLength(0);
@@ -4334,7 +4320,7 @@ describe('§A.7 / §A.13 — the stack is hidden at zero and roomy unless a ques
 
   it('is roomy by default and compact while a question is open', () => {
     // *"the stack should allow to be bigger unless there is a decision waiting"*.
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const board = renderBoard(base).container.querySelector('.board')!;
     expect(Number.parseFloat(css(board, '--mid-h')), 'the roomy band is the bigger one').toBeGreaterThan(Number.parseFloat(css(board, '--mid-h-asked')));
     cleanup();
@@ -4425,7 +4411,7 @@ describe('item 11 — one board by default, four lanes as the alternate', () => 
    * is actually IN the grid this pins.
    */
   it('the single list is laid out in the lanes’ own grid, not flowed as blocks', () => {
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const view = boardFromFixture(fixture);
     const grid = (container: HTMLElement, list: string) => {
       const el = container.querySelector(`.seat[data-viewer] [data-zone="battlefield"] ${list}`)!;
@@ -4513,7 +4499,7 @@ describe('wave 31 §A: the seat, the left column and the stack', () => {
       'face__vitals',
     ]);
     expect([...hit.querySelector('.face__vitals')!.children].map((c) => c.className)).toEqual(['face__life']);
-    expect(styled()(hit.querySelector('.face__life')!, 'position'), 'in flow under the mark, not laid over it').toBe('static');
+    expect(styled(CANVAS_CSS)(hit.querySelector('.face__life')!, 'position'), 'in flow under the mark, not laid over it').toBe('static');
   });
 
   it('P3: the adapter takes the seat’s name from identity.name, and falls back to Forge’s when it is blank or absent', () => {
@@ -4546,7 +4532,7 @@ describe('wave 31 §A: the seat, the left column and the stack', () => {
   });
 
   it('P6: the canvas has no outer border or inset shadow, and board.css has no hex literal', () => {
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const { zone } = renderBoard();
     for (const id of [0, 1]) {
       expect(css(zone(id, 'battlefield'), 'border-style'), 'no border').toMatch(/^(none)?$/);
@@ -4562,7 +4548,7 @@ describe('wave 32 §B — the surface: Q2, Q13, Q1b, Q16, the stack', () => {
   const view = boardFromFixture(fixture);
 
   it('Q2: the opponent’s hand is drawn at the card size of yours, from the same tokens', () => {
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const { zone } = renderBoard(view);
     const theirs = zone(1, 'hand').querySelector(':scope > .card-backs')!;
     const mine = zone(0, 'hand').querySelector(':scope > .zone__cards')!;
@@ -4581,7 +4567,7 @@ describe('wave 32 §B — the surface: Q2, Q13, Q1b, Q16, the stack', () => {
   });
 
   it('a hidden hand on the VIEWER’s side (a watcher’s perspective seat, 2026-10-12) is the viewer’s strip, sized by the same rule as the top one', () => {
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const watched = { ...view, players: view.players.map((p) => (p.isViewer ? { ...p, hand: null, handCount: 7 } : p)) };
     const { zone } = renderBoard(watched);
     const bottom = zone(0, 'hand');
@@ -4595,7 +4581,7 @@ describe('wave 32 §B — the surface: Q2, Q13, Q1b, Q16, the stack', () => {
   });
 
   it('Q13: power/toughness sits in the card’s BOTTOM-right corner, clear of the counters and the marks', () => {
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const urchin = { ...view, players: view.players.map((p) => (!p.isViewer ? p : { ...p, battlefield: p.battlefield.map((c) => (c.id !== 21 ? c : { ...c, summoningSick: true, counters: [{ name: '+1/+1', count: 1 }] })) })) };
     const card = renderBoard(urchin).container.querySelector('[data-card-id="21"]')!;
     const anchors = (sel: string) => ['top', 'right', 'bottom', 'left'].filter((side) => !/^(auto)?$/.test(css(card.querySelector(`:scope > ${sel}`)!, side)));
@@ -4609,7 +4595,7 @@ describe('wave 32 §B — the surface: Q2, Q13, Q1b, Q16, the stack', () => {
     const parted: BoardView = { ...view, players: view.players.map((p, i) => ({ ...p, isActive: i === 0, hasPriority: i === 1 })) };
     const { container, seat } = renderBoard(parted);
     const [active, asked] = [parted.players[0]!, parted.players[1]!];
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     expect(seat(active.id).dataset.active).toBe('true');
     expect(seat(asked.id).dataset.active).toBeUndefined();
     expect(seat(asked.id).dataset.priority).toBe('true');
@@ -4640,7 +4626,7 @@ describe('wave 32 §B — the surface: Q2, Q13, Q1b, Q16, the stack', () => {
   });
 
   it('Q16: card badges sit on one rung of the shared scale, inside a stacking context of the card’s own', () => {
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const urchin = { ...view, players: view.players.map((p) => (!p.isViewer ? p : { ...p, battlefield: p.battlefield.map((c) => (c.id !== 21 ? c : { ...c, summoningSick: true, counters: [{ name: '+1/+1', count: 1 }] })) })) };
     const card = renderBoard(urchin).container.querySelector('[data-card-id="21"]')!;
     const rungs = ['.board-card__marks', '.board-card__counters'].map((sel) => css(card.querySelector(`:scope > ${sel}`)!, 'z-index'));
@@ -4655,7 +4641,7 @@ describe('wave 32 §B — the surface: Q2, Q13, Q1b, Q16, the stack', () => {
   });
 
   it('stack: a question moves the band, and the band is sized by state alone', () => {
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const band = (n: number, questionOpen: boolean) => {
       const mid = renderBoard(withStack(view, n), { ...spyInteraction([]).interaction, questionOpen }).container.querySelector('[data-testid="board-mid"]')!;
       const got = { question: mid.hasAttribute('data-question'), top: css(mid, 'top'), height: css(mid, 'height') };
@@ -4698,7 +4684,7 @@ describe('wave 32 §B — Q4a: where a permanent goes by default', () => {
   });
 
   it('reads every row left to right', () => {
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const { container } = renderBoard(boardFromFixture(fixture), undefined, 'single');
     for (const row of container.querySelectorAll('.seat [data-zone="battlefield"] .zone__tiers > .zone__cards')) {
       expect(css(row, 'direction')).not.toBe('rtl');
@@ -4989,7 +4975,7 @@ describe('wave 32 §B — Q4b: the drag that is ours', () => {
 
   it('a tapped base turns its own face only: a card piled behind it keeps its own data-tapped (and nobody else’s)', () => {
     // The operator, 2026-10-07: "when an untapped card is put behind a tapped card, it displays as tapped."
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const { container } = renderBoard(tappedPile());
     expect(turnOf(css, container.querySelector('[data-card-id="21"]')!), 'the base turns').toContain('90deg');
     expect(turnOf(css, container.querySelector('[data-card-id="901"]')!), 'the card behind it does not').not.toContain('90deg');
@@ -4997,12 +4983,12 @@ describe('wave 32 §B — Q4b: the drag that is ours', () => {
 
   it('the overlay clips what it draws at the board’s edge, so no overlay child can widen the page', () => {
     // table-fit 2026-10-07: the presence cursor's name tag past the right edge grew the shell by 46px.
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     expect(css(renderBoard(view).container.querySelector('.board__overlay')!, 'overflow')).toBe('clip');
   });
 
   it('a pile’s list takes no press, and every card in it takes its own', () => {
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const { container } = renderBoard(tappedPile());
     const pile = container.querySelector('[data-card-id="21"] .board-card__pile')!;
     expect(css(pile, 'pointer-events')).toBe('none');
@@ -5088,7 +5074,7 @@ describe('wave 32 §B — Q4b: the drag that is ours', () => {
     boardOf(container).style.setProperty('--card-w', '70px');
     showPlacementColumns(container);
     // Applied after the columns are drawn: `virtualColumns` measures, and the sheet's widths are no lengths to jsdom.
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const gaps = [...container.querySelectorAll('.seat[data-viewer] [data-zone="battlefield"] li.zone__gap')];
     expect(gaps.length, 'columns drawn').toBeGreaterThan(0);
     for (const gap of gaps) {
@@ -5280,7 +5266,7 @@ describe('wave 32 §B — Q4b: the drag that is ours', () => {
     fireEvent.pointerMove(window, { ...touch, clientX: first.left + 5, clientY: first.top + 40 });
     fireEvent.pointerUp(window, { ...touch, clientX: first.left + 5, clientY: first.top + 40 });
     expect([...container.querySelectorAll('.seat[data-viewer] [data-tier="back"] > li:not([data-virtual])')].map((c) => (c as HTMLElement).dataset.cardId)).toEqual(['25', '8', '24', '6']);
-    expect(styled()(from, 'touch-action'), 'or the browser claims it to scroll').toBe('none');
+    expect(styled(CANVAS_CSS)(from, 'touch-action'), 'or the browser claims it to scroll').toBe('none');
   });
 
   /**
@@ -5365,9 +5351,7 @@ describe('wave 32 §B — Q4b: the drag that is ours', () => {
     expect(li.hasAttribute('data-arrange-card'), 'the seam the gestures layer stands down on').toBe(true);
     expect(li.hasAttribute('draggable'), 'the browser is never asked to drag it').toBe(false);
     for (const file of ['Board.tsx', 'CardOnBoard.tsx', 'useArrangeDrag.ts', 'interaction.ts', 'arrangement.ts', 'arrangement-store.ts', 'snap.ts', 'placement.ts']) {
-      const source = readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play', file), 'utf8')
-        .replace(/\/\*[\s\S]*?\*\//g, '')
-        .replace(/^\s*\/\/.*$/gm, '');
+      const source = withoutComments(readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play', file), 'utf8')).replace(/^\s*\/\/.*$/gm, '');
       expect(source, file).not.toMatch(/draggable=|dataTransfer|onDrag|onDrop\b|dropEffect|effectAllowed|DragEvent/);
     }
   });
@@ -5817,7 +5801,7 @@ describe('choice tags: a permanent wears what was chosen for it', () => {
   });
 
   it('the rail is out of flow, takes no click, and is one row anchored above the P/T badge', () => {
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const column = renderBoard(withChoices([{ kind: 'type', values: ['Elf'] }])).container.querySelector('[data-card-id="21"] > .board-card__tags')!;
     expect(css(column, 'position')).toBe('absolute');
     expect(css(column, 'pointer-events')).toBe('none');
@@ -5884,11 +5868,8 @@ describe('the pointer is Forge’s offer, on every card of every seat', () => {
    * offer read as clickable all the same. `styles.css`'s own button rule is loaded beside the board's.
    */
   function cursorOf(): (el: Element) => string {
-    const sheet = document.createElement('style');
-    sheet.textContent = `button { cursor: pointer; }\n${BOARD_CSS}\n${CARD_CSS}`;
-    document.head.append(sheet);
-    onTestFinished(() => sheet.remove());
-    return (el) => getComputedStyle(el).cursor;
+    const css = styled(`button { cursor: pointer; }\n${BOARD_CSS}\n${CARD_CSS}`);
+    return (el) => css(el, 'cursor');
   }
 
   it('an opponent’s permanent Forge does not offer has no pointer; one it offers does', () => {
@@ -5929,7 +5910,7 @@ describe('effect tags: what a resolved ability left waiting sits on its source u
     expect(effects(container).every((t) => t.textContent === '' && t.querySelector('svg') !== null), 'a glyph, never words').toBe(true);
     const column = [...container.querySelectorAll<HTMLElement>('[data-card-id="21"] > .board-card__tags > li')];
     expect(column.map((t) => t.dataset.effect ?? t.dataset.choice)).toEqual(['trigger', 'effect', 'type']);
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     expect(css(effects(container)[0]!, 'background-color'), 'ink on the card: the family’s one inverted chip').toBe(css(effects(container)[0]!, 'border-color'));
   });
 
@@ -6102,7 +6083,7 @@ describe('your own face stays a circle while it is a button', () => {
     ['the drawn mark', undefined],
   ] as const) {
     it(`${who}: keyboard focus rings the mark, never the button, lit and unlit`, () => {
-      const css = styled();
+      const css = styled(CANVAS_CSS);
       const base = boardFromFixture(fixture);
       const view = { ...base, players: base.players.map((p) => (p.isViewer ? { ...p, avatarId } : p)) };
       const { interaction } = spyInteraction([], [view.players.find((p) => p.isViewer)!.id]);
@@ -6171,7 +6152,7 @@ describe('held changes — a changed cost and a granted flash are tags on the ha
    * but it should be on top of the manacost at the top of the card."*
    */
   it('draws the cost now over the printed cost at the top of the card, not in the rail above the P/T', () => {
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const { container } = withHeld(new Map([[changed!.id, { cost: { tokens: ['U'], change: 'less', tip: 'x' } }]]));
     expect(tags(container, changed!.id), 'a changed cost alone draws no tag rail').toBeNull();
     const cost = costOf(container, changed!.id)!;
@@ -6280,7 +6261,7 @@ describe('2026-10-17 — the other seat’s marks in danger, a raised number in 
   });
 
   it('lights the active seat’s edge in the theme’s danger on the other seat’s turn, and in its success on the viewer’s — one shadow, coloured per seat', () => {
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const view = boardFromFixture(fixture);
     for (const activeIsViewer of [true, false]) {
       const turn: BoardView = { ...view, players: view.players.map((p) => ({ ...p, isActive: p.isViewer === activeIsViewer })) };
@@ -6397,7 +6378,7 @@ describe('a Room on the battlefield', () => {
  */
 describe('one table (operator, 2026-10-27): the seam between the seats', () => {
   it('closes the row gap between the opponents and the viewer, and nothing else', () => {
-    styled();
+    styled(CANVAS_CSS);
     const { container } = renderBoard();
     const board = container.querySelector<HTMLElement>('.board')!;
     expect(getComputedStyle(board).rowGap).toBe('0px');
@@ -6405,7 +6386,7 @@ describe('one table (operator, 2026-10-27): the seam between the seats', () => {
   });
 
   it('the seat that faces the viewer loses only the edge that faces it', () => {
-    styled();
+    styled(CANVAS_CSS);
     const { seat } = renderBoard();
     const theirs = seat(1);
     const mine = seat(0);
@@ -6418,7 +6399,7 @@ describe('one table (operator, 2026-10-27): the seam between the seats', () => {
   });
 
   it('the two facing battlefields square their facing corners only, and keep a gutter off the seam for their cards', () => {
-    styled();
+    styled(CANVAS_CSS);
     const { zone } = renderBoard();
     const theirs = zone(1, 'battlefield');
     const mine = zone(0, 'battlefield');
@@ -6435,7 +6416,7 @@ describe('one table (operator, 2026-10-27): the seam between the seats', () => {
   });
 
   it('both facing battlefields fade to the half-way turn shade across the seam, the turn wash kept UNDER that fade', () => {
-    const css = styled();
+    const css = styled(CANVAS_CSS);
     const { zone } = renderBoard();
     const mine = zone(0, 'battlefield');
     const bg = css(mine, 'background-image');
@@ -6447,7 +6428,7 @@ describe('one table (operator, 2026-10-27): the seam between the seats', () => {
   });
 
   it('a battlefield is a containing block for the entry lane’s crack layer, with no stacking context of its own', () => {
-    styled();
+    styled(CANVAS_CSS);
     const { zone } = renderBoard();
     for (const id of [0, 1]) {
       const field = zone(id, 'battlefield');

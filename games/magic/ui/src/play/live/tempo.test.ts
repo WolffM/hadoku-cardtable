@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 import type { BoardCard, BoardPlayer, BoardView, StackEntry } from '../board-view.ts';
 import { BOLT_STAGGER_MS, HIT_MS } from '../motion.ts';
@@ -198,7 +199,7 @@ describe('the browser’s side of an instance’s clock', () => {
     const here = import.meta.dirname ?? 'games/magic/ui/src/play/live';
     const sheets = ['numbers.css', 'projectile.css', 'crash.css', 'departures.css', 'mill.css', 'pt-impact.css'];
     for (const sheet of sheets) {
-      const css = readFileSync(resolve(here, sheet), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+      const css = withoutComments(readFileSync(resolve(here, sheet), 'utf8'));
       for (const [, value] of css.matchAll(/(?<![\w-])animation(?:-delay|-duration)?\s*:([^;{}]*)/g)) {
         if (value!.includes('infinite') || !/\d+m?s\b|-ms\b/.test(value!)) continue;
         // Every length in it is inside a `/ var(--tempo, 1)`.

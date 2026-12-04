@@ -9,6 +9,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 // The artist table is a lazy chunk a chip's credit waits for (`draft/artists.ts`). Loaded here, with the
 // file, so the credit's own import is answered from the module cache: fetched inside a test, the half
@@ -1140,7 +1141,7 @@ describe('installPlaced: drawing', () => {
     expect(still, 'the two deepest').toEqual(['2', '1']);
     handle.notify(view([stackItem(2), stackItem(1)]));
     expect(canvas.querySelector('[data-placed-still]'), 'the stack shrank: everything left hovers again').toBeNull();
-    const css = readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play/live', 'placed.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const css = withoutComments(readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play/live', 'placed.css'), 'utf8'));
     expect(css, 'a still card drops only the hover from its animations').toMatch(/\.placed\[data-placed-still\]\s*>\s*\.placed__hover\s*\{\s*--stack-hover:\s*none;\s*\}/);
     handle.dispose();
   });

@@ -10,6 +10,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (path: string): string => readFileSync(join(SRC, path), 'utf8');
@@ -22,7 +23,7 @@ const modules = sources.filter((f) => /\.tsx?$/.test(f));
 
 /** A sheet's selectors, one per member of a selector list, comments out. */
 function selectorsOf(sheet: string): string[] {
-  const css = read(sheet).replace(/\/\*[\s\S]*?\*\//g, '');
+  const css = withoutComments(read(sheet));
   return [...css.matchAll(/([^{};]+)\{/g)]
     .map((m) => m[1]!.replace(/\s+/g, ' ').trim())
     .filter((s) => !s.startsWith('@') && !/^(from|to|\d[\d.]*%)\b/.test(s))

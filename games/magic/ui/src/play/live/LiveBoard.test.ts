@@ -21,6 +21,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 vi.setConfig({ testTimeout: 30_000 });
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { declarations, readSheet, styled, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 import { createElement, Fragment, type ComponentType, type ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { parseServerFrame, type GameLogLine, DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
@@ -1471,7 +1472,7 @@ describe('Leave is deleted (item 5); Concede is the cluster’s only own control
     const selectors = liveCss()
       .split('}')
       .map((rule) => rule.slice(0, rule.indexOf('{')))
-      .map((sel) => sel.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ').trim())
+      .map((sel) => withoutComments(sel).replace(/\s+/g, ' ').trim())
       .filter((sel) => sel !== '' && !sel.startsWith('@'));
     // A board part: `.board`, a card class, a seat, a zone. `.cardtable-chrome`
     // is the page's own wrapper and not one of them.
@@ -1505,36 +1506,7 @@ describe('Leave is deleted (item 5); Concede is the cluster’s only own control
  * the phase rail and the action bar. Shared by the rule assertions below and by the canvas guard above it.
  */
 const liveCss = (): string =>
-  ['live.css', 'series/result.css', 'phase-rail.css', 'action-bar.css'].map((f) => readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play/live', f), 'utf8')).join('\n');
-
-/**
- * `live.css` on the document for this test, and a reader of what the cascade
- * gives a rendered element. jsdom resolves the cascade and lays nothing out, so
- * a test reads a keyword or compares two elements; where a box lands is
- * `e2e/table-fit.spec.ts`'s.
- */
-function styled(): (el: Element, property: string) => string {
-  const sheet = document.createElement('style');
-  sheet.textContent = liveCss();
-  document.head.append(sheet);
-  onTestFinished(() => sheet.remove());
-  return (el, property) => getComputedStyle(el).getPropertyValue(property).trim();
-}
-
-/** One rule's declarations, by its selector, comments stripped and whitespace collapsed. */
-function declarations(css: string, selector: string): string {
-  for (const rule of css.split('}')) {
-    const at = rule.indexOf('{');
-    if (at < 0) continue;
-    const clean = (s: string) =>
-      s
-        .replace(/\/\*[\s\S]*?\*\//g, '')
-        .replace(/\s+/g, ' ')
-        .trim();
-    if (clean(rule.slice(0, at)) === selector) return clean(rule.slice(at + 1));
-  }
-  throw new Error(`live.css has no rule for ${selector}`);
-}
+  ['live.css', 'series/result.css', 'phase-rail.css', 'action-bar.css'].map((f) => readSheet(import.meta.dirname ?? 'games/magic/ui/src/play/live', f)).join('\n');
 
 /*
  * Wave 89 §B — the portrait action bar (Settled 7) and its menu. jsdom lays
@@ -1961,13 +1933,13 @@ describe('the controls are a cluster over the board, not a bar under it', () => 
   });
 
   it('is out of the flow, so the table has the height back', async () => {
-    const css = styled();
+    const css = styled(liveCss());
     const { getByTestId } = await liveBoard();
     expect(css(getByTestId('live-buttons'), 'position')).toBe('absolute');
   });
 
   it('every slot in it is a fixed track, so one window size can never see two boxes', async () => {
-    const css = styled();
+    const css = styled(liveCss());
     const { getByTestId } = await liveBoard();
     const cluster = getByTestId('live-buttons');
     /*
@@ -2094,7 +2066,7 @@ describe('the phase reads down the side', () => {
     const { container, getByTestId } = await liveBoard();
     const rail = getByTestId('live-phases');
     expect(container.querySelector('.board')!.contains(rail)).toBe(false);
-    const css = styled();
+    const css = styled(liveCss());
     expect(css(rail, 'position')).toBe('absolute');
     expect(css(rail, 'pointer-events')).toBe('none');
     // A short window clips trailing rows rather than shrinking every row.
@@ -2152,7 +2124,7 @@ describe('the phase reads down the side', () => {
  */
 describe('a prompt belongs where the player is looking', () => {
   it('the host is a column over the board with the sheet centred in it, and takes no click the sheet does not', async () => {
-    const css = styled();
+    const css = styled(liveCss());
     const { s, getByTestId } = await liveBoard();
     s.send(confirmAsk('c-host', true));
     const host = await waitFor(() => getByTestId('live-prompt'));
@@ -3244,7 +3216,7 @@ describe('wave 31 §L — a watching window, the combat rail, and Concede after 
     expect(names()).toContain('Combat');
     const railBefore = getByTestId('live-phases').className;
     // The rail's row count is the CSS's, its rows one shared height (wave 33 §L1): read off what the cascade gives the drawn rail.
-    const css = styled();
+    const css = styled(liveCss());
     const rows = () => {
       const rail = getByTestId('live-phases');
       const step = rail.querySelector('.live__step')!;
@@ -3332,7 +3304,7 @@ describe('wave 32 lane L: chrome', () => {
   it('Q3: no bullets in the rail, names centred, and the rail is sized by its rows and animated in CSS only', async () => {
     const { container } = await liveBoard();
     expect(container.querySelector('.live__mark'), 'the bullet is gone from the markup').toBeNull();
-    const css = styled();
+    const css = styled(liveCss());
     const step = container.querySelector('.live__step')!;
     expect(css(step.querySelector('.live__step-name')!, 'text-align')).toBe('center');
     expect(css(step, 'justify-content')).toBe('center');
@@ -3355,7 +3327,7 @@ describe('wave 32 lane L: chrome', () => {
   });
 
   it('Q16: the question sits on the popover layer, the cluster, log button and rail on the overlay layer', async () => {
-    const css = styled();
+    const css = styled(liveCss());
     const { s, container, getByTestId } = await liveBoard();
     s.send(confirmAsk('c-layer', true));
     const question = await waitFor(() => getByTestId('live-prompt'));
@@ -3829,7 +3801,7 @@ describe('R6 — the End Turn flicker: the rail’s resize transition is suppres
   });
 
   it('the transition is off while data-crawl is set', () => {
-    const css = styled();
+    const css = styled(liveCss());
     const rail = document.body.appendChild(document.createElement('div'));
     rail.className = 'live__phases';
     onTestFinished(() => rail.remove());
@@ -4793,7 +4765,7 @@ describe('a match that ends with no result (its JVM died, the server stopping) s
 
 describe('T5 — the current phase’s highlight on the rail is stronger', () => {
   it('the current row is tinted and barred, in theme tokens, and not with a border every row would share', async () => {
-    const css = styled();
+    const css = styled(liveCss());
     const { container } = await liveBoard();
     const current = container.querySelector('.live__step[data-current]')!;
     const other = container.querySelector('.live__step:not([data-current])')!;

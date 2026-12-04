@@ -9,6 +9,7 @@ import { resolve } from 'node:path';
 
 import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 import { cleanup, render } from '@testing-library/react';
 import { Stage } from '@hadoku/ui-shell/motion';
 
@@ -26,7 +27,7 @@ const LIVE_CSS = readFileSync(resolve(HERE, 'live.css'), 'utf8');
 function gripSelector(): string {
   const rule = [...LIVE_CSS.matchAll(/([^{}]+)::before\s*\{([^}]*)\}/g)].find(([, , body]) => body!.includes('border-block'));
   expect(rule, 'live.css draws the grip as a ::before with a border-block').toBeDefined();
-  return rule![1]!.replace(/\/\*[\s\S]*?\*\//g, '').trim();
+  return withoutComments(rule![1]!).trim();
 }
 
 // Every coin here is stamped (`at`) and drawn on one stopped clock: a toss told 800 ms late is read

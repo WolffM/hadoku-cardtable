@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 import { uiFiles, uiPath } from '../ui-sources.testing.ts';
 
@@ -37,7 +38,7 @@ function rulesOf(css: string): Rule[] {
   const out: Rule[] = [];
   const open: string[] = [];
   let text = '';
-  for (const ch of css.replace(/\/\*[\s\S]*?\*\//g, '')) {
+  for (const ch of withoutComments(css)) {
     if (ch === '{') {
       open.push(squash(text.split(';').pop()!));
       text = '';

@@ -24,6 +24,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 import { createElement, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 
@@ -218,7 +219,7 @@ describe('the content of a room', () => {
   // `chrome.css`'s rules for a content's own child stopped reaching it — a phone's Gauntlet board
   // kept the shell's padding and clipped its pool names. Every such rule is read from the sheet.
   it('is still what the chrome styles as its content’s own child, bare and inside the chrome', async () => {
-    const sheet = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../../packages/ui-shell/src/chrome/chrome.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const sheet = withoutComments(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../../packages/ui-shell/src/chrome/chrome.css'), 'utf8'));
     const childRules = [...sheet.matchAll(/([^{}]+)\{/g)]
       .map((m) => m[1]!.trim())
       .filter((list) => /(?:cardtable-chrome|wp-room-chrome-frame)__content > (?:\*|\.shell)/.test(list) && !list.startsWith('@'));

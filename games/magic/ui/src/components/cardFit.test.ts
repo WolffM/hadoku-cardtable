@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
+import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 import { uiPath, uiSheets } from '../ui-sources.testing.ts';
 import { CARD_RATIO, MIN_CARD_W, MIN_FIT, PILE_PEEK, columnsOf, fitGrid, fitPiles, fitScale, gridAt, largestCard, pilesAt, settleFit } from './cardFit.ts';
@@ -118,7 +119,7 @@ describe('a column of controls fits its box: its lengths scale down instead of s
   });
 
   it("the draft's side column is such a column, and never shows a scroll bar", () => {
-    const sheet = (name: string): string => readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/components', name), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const sheet = (name: string): string => withoutComments(readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/components', name), 'utf8'));
     const aside = /\.draft__aside \{([^}]*)\}/.exec(sheet('draft.css'))?.[1] ?? '';
     expect(aside).not.toMatch(/overflow(-y)?:\s*(auto|scroll)/);
     const fit = /\.fit-scale \{([^}]*)\}/.exec(sheet('../styles.css'))?.[1] ?? '';
@@ -132,7 +133,7 @@ describe('a column of controls fits its box: its lengths scale down instead of s
 describe("a card's rules text fits its tile at any size", () => {
   it('one rule clips it in every face, and no sheet lets it scroll', () => {
     const rules = uiSheets().flatMap((file) =>
-      [...readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]*\.card__rules\b[^{}]*)\{([^}]*)\}/g)].map((m) => ({ file: uiPath(file), selector: m[1]!.trim(), body: m[2]! })),
+      [...withoutComments(readFileSync(file, 'utf8')).matchAll(/([^{}]*\.card__rules\b[^{}]*)\{([^}]*)\}/g)].map((m) => ({ file: uiPath(file), selector: m[1]!.trim(), body: m[2]! })),
     );
     expect(rules.filter((r) => /overflow(-[xy])?:\s*(auto|scroll)/.test(r.body)).map((r) => `${r.file}: ${r.selector}`)).toEqual([]);
     const base = rules.find((r) => r.selector === '.card__rules')!.body;

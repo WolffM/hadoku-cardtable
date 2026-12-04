@@ -10,6 +10,7 @@
 import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
+import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 import { uiPath, uiSheets } from '../../ui-sources.testing.ts';
 
@@ -19,7 +20,7 @@ describe('a line drawn on by its dash', () => {
     const offending: string[] = [];
     let dashed = 0;
     for (const file of uiSheets()) {
-      const css = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+      const css = withoutComments(readFileSync(file, 'utf8'));
       for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
         if (/stroke-dasharray/.test(body!)) dashed += 1;
         if (/stroke-dasharray/.test(body!) && /non-scaling-stroke/.test(body!)) offending.push(`${uiPath(file)}: ${selector!.trim()}`);

@@ -14,6 +14,7 @@
 import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
+import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 import { uiPath, uiSheets } from './ui-sources.testing.ts';
 
@@ -25,7 +26,7 @@ describe('card images are never filtered', () => {
   it('no rule that can reach a card image carries a colour filter', () => {
     const offenders: string[] = [];
     for (const file of uiSheets()) {
-      const css = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+      const css = withoutComments(readFileSync(file, 'utf8'));
       for (const rule of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
         const selector = rule[1]!.trim();
         if (ALLOWED.has(selector)) continue;

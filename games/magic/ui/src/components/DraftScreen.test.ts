@@ -17,6 +17,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 import { createElement, Fragment, useMemo, useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
@@ -606,7 +607,7 @@ describe('the draft screen, on committed fixtures', () => {
   });
 
   it('the stylesheet puts the pack across the top and the pod beside the picks, with no second layout', () => {
-    const sheet = readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/components', 'draft.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const sheet = withoutComments(readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/components', 'draft.css'), 'utf8'));
     const body = /\.draft__body \{([^}]*)\}/.exec(sheet)?.[1] ?? '';
     expect(body.replace(/\s+/g, ' ')).toContain("grid-template-areas: 'pack pack' 'pool seats'");
     expect(body).toMatch(/grid-template-rows:\s*var\(--pack-row/);

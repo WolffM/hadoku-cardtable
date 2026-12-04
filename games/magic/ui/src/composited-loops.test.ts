@@ -11,6 +11,7 @@
 // @reads games/magic/ui/src/ apps/ui/src/ packages/ui-shell/src/ packages/game-ui/src/
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 import { uiPath, uiSheets } from './ui-sources.testing.ts';
 
@@ -73,7 +74,7 @@ describe('endless animations move only what the compositor moves', () => {
     // made cost every frame more (`play/card.css`, the flight loop).
     const offenders: string[] = [];
     texts.forEach((text, n) => {
-      for (const m of text.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/animation-composition\s*:\s*([^;}]*)/g)) {
+      for (const m of withoutComments(text).matchAll(/animation-composition\s*:\s*([^;}]*)/g)) {
         if (m[1]!.split(',').some((v) => v.trim() !== 'replace')) offenders.push(`${uiPath(files[n]!)}: animation-composition: ${m[1]!.trim()}`);
       }
     });

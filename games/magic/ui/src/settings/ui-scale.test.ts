@@ -9,6 +9,7 @@
 import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
+import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 import { PlayPrefsSchema } from '../play/live/prefs.ts';
 import { scaleCssValue, UI_SCALE } from '@hadoku/ui-shell/settings';
@@ -27,7 +28,7 @@ describe('a property Chromium will not take as calc()', () => {
   // authored px a calc(): main's run on b98ddd62 clipped every combat-ready creature by its battlefield
   // (cr-combat-clip.spec.ts) once `--emphasis-room: 28px` became `calc(28 * var(--ui-px))`.
   const all = uiSheets()
-    .map((file) => readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''))
+    .map((file) => withoutComments(readFileSync(file, 'utf8')))
     .join('\n');
 
   it('reads its length from a custom property registered as a <length>, so the scaled calc() reaches it as plain px', () => {

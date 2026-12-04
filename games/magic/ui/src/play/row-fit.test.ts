@@ -15,13 +15,11 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
+import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 import { writeZoneBox } from './zone-box.ts';
 
-const CSS = ['board.css', 'seat.css', 'zones.css']
-  .map((f) => readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play', f), 'utf8'))
-  .join('\n')
-  .replace(/\/\*[\s\S]*?\*\//g, '');
+const CSS = withoutComments(['board.css', 'seat.css', 'zones.css'].map((f) => readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play', f), 'utf8')).join('\n'));
 const REM = 16;
 
 interface Block {

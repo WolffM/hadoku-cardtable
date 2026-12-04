@@ -6,6 +6,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 import { uiPath, uiSheets } from '../ui-sources.testing.ts';
 
@@ -268,7 +269,7 @@ describe('no hardcoded colours', () => {
   it('no stylesheet writes a literal colour, outside the colour-pie and Discord palettes', () => {
     const found: string[] = [];
     for (const rel of sheets) {
-      const css = readFileSync(new URL(rel, root), 'utf8').replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '));
+      const css = withoutComments(readFileSync(new URL(rel, root), 'utf8'), { keepLines: true });
       css.split('\n').forEach((line, i) => {
         if (LITERAL.test(line) && !(rel === 'games/magic/ui/src/styles.css' && PALETTE.test(line))) found.push(`${rel}:${String(i + 1)}: ${line.trim()}`);
       });
@@ -315,7 +316,7 @@ describe('a filled control’s ink', () => {
   it('a rule that fills with a theme colour draws its text and glyphs in that fill’s own ink, nothing else', () => {
     const found: string[] = [];
     for (const rel of sheets) {
-      const css = readFileSync(new URL(rel, root), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+      const css = withoutComments(readFileSync(new URL(rel, root), 'utf8'));
       for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
         const fill = /(?:^|;|\s)background(?:-color)?:\s*var\(--([a-z-]+)\)\s*;/.exec(m[2]!)?.[1];
         const inks = fill === undefined ? undefined : FILLS[fill];

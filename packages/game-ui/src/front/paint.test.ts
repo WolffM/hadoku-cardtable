@@ -11,6 +11,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { withoutComments } from '../css-source.testing.ts';
 import { createElement, type ReactElement } from 'react';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 
@@ -37,7 +38,7 @@ function styledClasses(): Set<string> {
       const p = join(dir, e.name);
       if (e.isDirectory()) walk(p);
       else if (e.name.endsWith('.css')) {
-        const css = readFileSync(p, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+        const css = withoutComments(readFileSync(p, 'utf8'));
         for (const m of css.matchAll(/([^{};]+)\{/g)) for (const c of m[1]!.replace(/\[[^\]]*\]/g, '').matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)) out.add(c[1]!);
       }
     }
@@ -103,7 +104,7 @@ function packageSheets(): { rel: string; css: string }[] {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       const p = join(dir, e.name);
       if (e.isDirectory()) walk(p, root);
-      else if (e.name.endsWith('.css')) out.push({ rel: p.slice(root.length + 1), css: readFileSync(p, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '') });
+      else if (e.name.endsWith('.css')) out.push({ rel: p.slice(root.length + 1), css: withoutComments(readFileSync(p, 'utf8')) });
     }
   };
   for (const r of ROOTS) walk(r, resolve(r, '../..'));

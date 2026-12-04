@@ -8,10 +8,11 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 const COMPOSITED = new Set(['opacity', 'transform', 'translate', 'scale', 'rotate', 'animation-timing-function']);
 
-const sheetText = (sheet: string): string => readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play/live', sheet), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const sheetText = (sheet: string): string => withoutComments(readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play/live', sheet), 'utf8'));
 
 /** Every property each `@keyframes` in `sheet` animates, by name. */
 function keyframes(sheet: string): Map<string, Set<string>> {
