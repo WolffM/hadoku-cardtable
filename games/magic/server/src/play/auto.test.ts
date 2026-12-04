@@ -2429,6 +2429,18 @@ describe('item 7 — a payment Forge left only Cancel for', () => {
 		expect(readPromptFacts(notesFor('Pay Mana Cost: {1}{U}', deadAuto, null)).noWayToPay).toBe(true);
 	});
 
+	it('never counts a source whose mana is read off its own cost as one mana (Food Chain, Priest of Yawgmoth)', () => {
+		// The payer prices such a source at 0 before its cost is paid, so Auto is dead; the source alone may pay all of it.
+		const scaled = (costScaled?: number[]) => {
+			const frame = parseServerFrame({ ...promptFrame('Pay Mana Cost: {2}{G}', { player: 1 }), ...(costScaled ? { costScaled } : {}) });
+			return readPromptFacts({ ...notesFor('Pay Mana Cost: {2}{G}', deadAuto, [90]), prompt: frame }).noWayToPay;
+		};
+		expect(scaled()).toBe(true);
+		expect(scaled([90])).toBe(false);
+		// Only a highlighted one: a cost-scaled source the payment does not take is no way to pay it.
+		expect(scaled([91])).toBe(true);
+	});
+
 	it('never reads it off a window that is not Forge’s payment input', () => {
 		// A priority bar with a dead OK is a window that is simply not ours to press.
 		expect(readPromptFacts(notesFor(PRIORITY_MESSAGE, buttons(false), [])).noWayToPay).toBe(false);

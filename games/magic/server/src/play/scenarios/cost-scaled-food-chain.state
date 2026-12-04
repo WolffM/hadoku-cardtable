@@ -1,0 +1,16 @@
+# cost-scaled-mana.jvm.test.ts: alice's main with Food Chain and a Grizzly Bears and no land. Food Chain makes 3 mana
+# of one colour from the Bears (1 plus its mana value), for creature spells only: the Llanowar Elves ({G}) and the
+# Centaur Courser ({2}{G}) can be paid for with it, the Giant Growth ({G}, an instant) cannot.
+turn=1
+activeplayer=human
+activephase=MAIN1
+humanlife=20
+ailife=20
+humanhand=Llanowar Elves;Centaur Courser;Giant Growth
+humanbattlefield=Food Chain;Grizzly Bears
+humanlibrary=Forest;Forest;Forest;Forest;Forest;Forest
+humangraveyard=
+aihand=
+aibattlefield=
+ailibrary=Plains;Plains;Plains;Plains;Plains;Plains
+aigraveyard=

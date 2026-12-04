@@ -1,0 +1,16 @@
+# cost-scaled-mana.jvm.test.ts: alice's main with a Priest of Yawgmoth that can tap and a Millstone (mana value 2, no
+# mana ability of its own) and no land. The Priest makes {B}{B} from the Millstone, which pays for the Ravenous Rats
+# ({1}{B}) in her hand.
+turn=1
+activeplayer=human
+activephase=MAIN1
+humanlife=20
+ailife=20
+humanhand=Ravenous Rats
+humanbattlefield=Priest of Yawgmoth;Millstone
+humanlibrary=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+humangraveyard=
+aihand=
+aibattlefield=
+ailibrary=Plains;Plains;Plains;Plains;Plains;Plains
+aigraveyard=
