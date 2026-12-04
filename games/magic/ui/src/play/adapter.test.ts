@@ -559,6 +559,14 @@ describe('§A.4 #17 — haste is not summoning sickness', () => {
     expect(golem.arrivedThisTurn).toBe(false);
     expect(golem.summoningSick).toBe(false);
   });
+
+  it('the view carries no phase label and no card a raw arrival flag: the board draws neither', () => {
+    const view = adapt(golemOnBattlefield());
+    expect(Object.keys(view)).not.toContain('phaseLabel');
+    const cards = allCards(view);
+    expect(cards.length, 'the capture has cards').toBeGreaterThan(0);
+    expect(cards.filter((c) => 'arrivedThisTurn' in c).map((c) => c.id)).toEqual([]);
+  });
 });
 
 describe('§A.2 #11 — the attachment properties the adapter used to ignore', () => {

@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { battlefieldEntry, onOwnBattlefield, seatOfCard, type BoardCard, type BoardPlayer, type BoardView } from './board-view.ts';
+import { battlefieldEntry, onOwnBattlefield, POISON_TO_LOSE, poisonOf, seatOfCard, type BoardCard, type BoardPlayer, type BoardView } from './board-view.ts';
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ADAPTER = join(SRC, 'play/adapter.ts');
@@ -95,6 +95,15 @@ describe('whose side of the table draws a card', () => {
   it('finds no seat for a card no side draws', () => {
     expect(seatOfCard(table, 99)).toBeUndefined();
     expect(seatOfCard(null, 10)).toBeUndefined();
+  });
+});
+
+describe('a player\'s poison', () => {
+  it('is its poison counter\'s count, 0 with none, and ten of them lose the game', () => {
+    expect(POISON_TO_LOSE).toBe(10);
+    expect(poisonOf({ ...me, counters: [{ name: 'Energy', count: 4 }, { name: 'Poison', count: 3 }] })).toBe(3);
+    expect(poisonOf({ ...me, counters: [{ name: 'Energy', count: 4 }] }), 'another kind is not poison').toBe(0);
+    expect(poisonOf(me), 'no counters at all').toBe(0);
   });
 });
 

@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { phaseSegmentsOf, PHASE_ORDER } from './phase-segments.ts';
+import { PHASE_LABEL, phaseSegmentsOf, PHASE_ORDER } from './phase-segments.ts';
 
 /** Stands in for `LiveBoard.tsx`'s `rowLabel`, which this file must never duplicate. */
 const label = (phase: string): string => `label:${phase}`;
@@ -62,5 +62,12 @@ describe('phaseSegmentsOf', () => {
       expect(combat.tickCount).toBe(6);
       expect(combat.tickIndex).toBe(PHASE_ORDER.filter((p) => p.group === 'combat').findIndex((p) => p.phase === phase));
     }
+  });
+});
+
+describe('PHASE_LABEL', () => {
+  it('names every step the rail draws, each in words of its own', () => {
+    expect(Object.keys(PHASE_LABEL).sort()).toEqual(PHASE_ORDER.map((p) => p.phase).sort());
+    for (const { phase } of PHASE_ORDER) expect(PHASE_LABEL[phase], phase).toMatch(/^[A-Z][a-z]/);
   });
 });

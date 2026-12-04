@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { boardStage, damagePower, damageSize, MAX_DAMAGE, powerSize, UNLOCK_AT, unlockAfter } from './motion.ts';
+import { boardStage, damagePower, damageSize, loopPhase, MAX_DAMAGE, powerSize, UNLOCK_AT, unlockAfter } from './motion.ts';
 
 describe('the board’s stage (`boardStage`)', () => {
   it('a beat by name alone is none: a stage waits only for what is registered with it', () => {
@@ -44,5 +44,17 @@ describe('how heavy a hit is', () => {
     expect(damageSize(damagePower(10))).toBeCloseTo(0.8 + 1.7 * Math.sqrt(9 / 19), 5);
     expect(damageSize(damagePower(20))).toBeCloseTo(2.5, 5);
     expect(damageSize(damagePower(30)), 'damage above the cap is no bigger than the cap itself').toBe(damageSize(damagePower(20)));
+  });
+});
+
+describe('where a card\'s own loop starts (`loopPhase`)', () => {
+  it('is in [0, 1), the same for one id every time, and apart for neighbouring ids', () => {
+    for (const id of [-3, 0, 1, 2, 99, 100, 1_234_567]) {
+      const phase = loopPhase(id);
+      expect(phase, `id ${id}`).toBeGreaterThanOrEqual(0);
+      expect(phase, `id ${id}`).toBeLessThan(1);
+      expect(loopPhase(id), `id ${id}, again`).toBe(phase);
+    }
+    for (const id of [1, 2, 99]) expect(Math.abs(loopPhase(id + 1) - loopPhase(id)), `ids ${id} and ${id + 1}`).toBeGreaterThan(0.1);
   });
 });
