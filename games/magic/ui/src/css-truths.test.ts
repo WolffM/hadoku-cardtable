@@ -3,12 +3,19 @@
  * first time one is tuned and the other is forgotten. A motion more than one Magic sheet runs lives once,
  * in `styles.css`, which every Magic entry loads. The sets below share a body on purpose, each with why;
  * any other shared body is a copy.
+ *
+ * The same holds for the board's and cards' sheets: a look several rules share is written once, a
+ * token is declared beside the tokens it reads, and a value is not dressed as a token nothing declares.
  */
 // @reads games/magic/ui/src/ apps/ui/src/ packages/ui-shell/src/ packages/game-ui/src/
 import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { uiPath, uiSheets } from './ui-sources.testing.ts';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
 
 /** Names that share one body on purpose, each set exactly as it is found, with why. */
 const SHARED: readonly { names: readonly string[]; why: string }[] = [
@@ -51,5 +58,94 @@ describe('a keyframe body is written once', () => {
 
   it('every set listed is still found as it is written', () => {
     expect([...listed].filter((names) => !found.includes(names))).toEqual([]);
+  });
+});
+
+interface Rule {
+  context: string;
+  selector: string;
+  declarations: string[];
+}
+
+const squash = (s: string): string => s.replace(/\s+/g, ' ').trim();
+
+/** A sheet's rules outside `@keyframes`: the at-rules around each, its selector and its declarations. */
+function rulesOf(sheet: string): Rule[] {
+  const out: Rule[] = [];
+  const open: string[] = [];
+  let text = '';
+  for (const ch of readFileSync(resolve(HERE, sheet), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')) {
+    if (ch === '{') {
+      open.push(squash(text.split(';').pop()!));
+      text = '';
+    } else if (ch === '}') {
+      const selector = open.pop()!;
+      const declarations = text.split(';').map((d) => squash(d).replace(/\s*:\s*/, ': ')).filter((d) => d !== '');
+      if (declarations.length > 0 && !open.some((c) => c.startsWith('@keyframes'))) out.push({ context: open.join(' / '), selector, declarations });
+      text = '';
+    } else text += ch;
+  }
+  return out;
+}
+
+/** The board's and cards' sheets, from this directory. */
+const TABLE_SHEETS = ['play/board.css', 'play/card.css', 'play/card-badges.css', 'play/face.css', 'screens/screens.css'];
+
+/** A rule whose selector names `cls` itself, not a longer class it begins (`__counter`, not `__counters`). */
+const names = (rule: Rule, cls: string): boolean => new RegExp(`\\.${cls}(?![\\w-])`).test(rule.selector);
+
+/** The rules in `card-badges.css` that name one of `classes` and write `declaration`. */
+const writers = (classes: readonly string[], declaration: string): string[] =>
+  rulesOf('play/card-badges.css')
+    .filter((r) => classes.some((c) => names(r, c)) && r.declarations.includes(declaration))
+    .map((r) => r.selector);
+
+describe("the board's and cards' sheets write a thing once", () => {
+  it('no sheet reads `--focus-dim`, which no sheet declares', () => {
+    expect(uiSheets().filter((f) => readFileSync(f, 'utf8').includes('--focus-dim')).map(uiPath)).toEqual([]);
+  });
+
+  it('`--can-act-glow` is declared once, in `styles.css` beside the theme tokens it mixes', () => {
+    const declared = uiSheets().flatMap((f) => (readFileSync(f, 'utf8').match(/--can-act-glow\s*:/g) ?? []).map(() => uiPath(f)));
+    expect(declared).toEqual(['games/magic/ui/src/styles.css']);
+  });
+
+  it('`screens.css` has no `.lobby__card > .pill` rule: no pill is drawn as a lobby card\'s child', () => {
+    expect(rulesOf('screens/screens.css').filter((r) => r.selector.split(/\s*,\s*/).includes('.lobby__card > .pill'))).toEqual([]);
+  });
+
+  it('no two rules in one of these sheets write the same three or more declarations', () => {
+    const copies = TABLE_SHEETS.flatMap((sheet) => {
+      const by = new Map<string, string[]>();
+      for (const r of rulesOf(sheet)) {
+        const set = [...new Set(r.declarations)].sort();
+        if (set.length < 3) continue;
+        const key = JSON.stringify([r.context, set]);
+        by.set(key, [...(by.get(key) ?? []), r.selector]);
+      }
+      return [...by.values()].filter((sels) => sels.length > 1).map((sels) => `${sheet}: ${sels.join(' ≡ ')}`);
+    });
+    expect(copies, 'one rule, its selectors listed together').toEqual([]);
+  });
+
+  it("`card-badges.css` writes the badges' capsule look once", () => {
+    const badges = ['board-card__counter', 'board-card__tag', 'board-card__cost'];
+    const capsule = ['background: var(--bg-raised)', 'border: 1px solid var(--line)', 'border-radius: 999px', 'color: var(--ink)', 'font-weight: 700'];
+    expect(capsule.map((d) => [d, writers(badges, d)])).toEqual(capsule.map((d) => [d, [badges.map((b) => `.${b}`).join(', ')]]));
+  });
+
+  it("`card-badges.css` writes the badge rails' block once", () => {
+    const rails = ['board-card__marks', 'board-card__counters', 'board-card__tags', 'board-card__relations'];
+    const rail = [
+      'position: absolute',
+      'z-index: var(--z-card-badge, 1)',
+      'display: flex',
+      'gap: 2px',
+      'margin: 0',
+      'padding: 0',
+      'list-style: none',
+      'pointer-events: none',
+    ];
+    expect(rail.map((d) => [d, writers(rails, d)])).toEqual(rail.map((d) => [d, [rails.map((r) => `.${r}`).join(', ')]]));
   });
 });
