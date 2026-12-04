@@ -50,6 +50,26 @@ forgeDescribe('the scenario harness, against real Forge', (config) => {
 	);
 
 	it(
+		"an AI seat's player, read through seat 0's wire: the AI is never told its id, so it is the one other player, with its own life",
+		async () => {
+			// own-spell.state with the AI at 13, so seat 0's 20 and the AI's life cannot be mistaken for each other.
+			const scenario = scenarioText('own-spell').replace(/^ailife=20$/m, 'ailife=13');
+			const s = await startScenario(config, { seed: 1, decks: DECKS, scenario, skipOpening: true, aiOpponent: true });
+			try {
+				await waitUntil(() => s.prompt(0).startsWith('Priority:') && s.buttons(0)?.enable1 === true, 'priority on the board, unasked', 60_000, s);
+				expect(s.player(0)?._id).toBe(s.match.seats[0]?.playerId);
+				expect(s.player(0, 1)).toBeDefined();
+				expect(s.player(0, 1)?._id !== s.player(0)?._id, "the AI's player is not seat 0's").toBe(true);
+				expect(s.life(0)).toBe(20);
+				expect(s.life(0, 1)).toBe(13);
+			} finally {
+				await s.stop();
+			}
+		},
+		300_000,
+	);
+
+	it(
 		'is refused on the HTTP route without CARDTABLE_PLAY_PROBE=1 (socket.test.ts has the full gate; this is the one line that proves parseStartBody and the route agree on the field name)',
 		async () => {
 			// Not jar-gated — a plain assertion kept beside the jar test for
