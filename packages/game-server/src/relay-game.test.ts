@@ -164,6 +164,17 @@ describe('startRelayGame', () => {
 		await expect.poll(keys, { timeout: 3000 }).toEqual([]);
 	});
 
+	it('takes a password as long as every room form allows, at create and join, and refuses a name with a control character', async () => {
+		const owner = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+		const password = 'p'.repeat(150);
+		const made = await call('POST', '/api/rooms', owner, { name: 'Long password', gameType: 'toy', password });
+		expect(made.status).toBe(201);
+		expect(made.json.locked).toBe(true);
+		expect((await call('POST', `/api/rooms/${made.json.id as string}/join`, 'ffffffff-ffff-4fff-8fff-ffffffffffff', { password })).status).toBe(200);
+		const bell = await call('POST', '/api/rooms', owner, { name: 'Bell\u0007', gameType: 'toy' });
+		expect([bell.status, bell.json]).toEqual([400, { error: 'name must not contain control characters' }]);
+	});
+
 	it("a closed room's relay match is let go", async () => {
 		const made = await call('POST', '/api/rooms', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', { name: 'Gone', gameType: 'toy' });
 		const id = made.json.id as string;
