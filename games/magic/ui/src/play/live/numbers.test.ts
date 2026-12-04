@@ -1495,7 +1495,7 @@ describe('installNumbers: a ram', () => {
     const { canvas } = board();
     const ids = [50, 51, 52];
     canvas.querySelector('[data-zone="battlefield"][data-owner="them"]')!.innerHTML = ids.map((id) => `<li class="board-card" data-board-card="${id}"></li>`).join('');
-    stubBox(ids.forEach((id, i) => (canvas.querySelector<HTMLElement>(`[data-board-card="${id}"]`)!, { left: 300 + i * 80, top: 100, width: 60, height: 84 })));
+    ids.forEach((id, i) => stubBox(canvas.querySelector<HTMLElement>(`[data-board-card="${id}"]`)!, { left: 300 + i * 80, top: 100, width: 60, height: 84 }));
     const overlay = canvas.querySelector<HTMLElement>('[data-board-overlay]')!;
     const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
     const attackers = ids.map((id) => card(id, 0));
