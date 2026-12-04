@@ -1,11 +1,9 @@
 /**
- * What `/api/rooms` accepts: one strict schema per route, with the limits the
- * room screen's form enforces before it sends. Every refusal's text lives on
- * the schema that raises it, because the screen shows `error` as it arrives;
- * the server answers the first one (`http/request.ts`'s `parseBody`).
- *
- * A body field nobody named is refused, never dropped: `{ clientMode }` on a
- * PATCH is a client that meant something this route does not do.
+ * What Magic's `/api/rooms` accepts beyond every game's bodies
+ * (`@hadoku/platform-wire/room-requests`, re-exported here under the same names): the create body's
+ * game type, client mode, floor and mode, the PATCH, and a Challenge. A body field nobody named is
+ * refused, never dropped: `{ clientMode }` on a PATCH is a client that meant something this route
+ * does not do.
  */
 
 import { z } from 'zod';
@@ -13,15 +11,13 @@ import { AVATAR_ID_MAX } from '@hadoku/platform-wire/look';
 import { choice, custom, defineRoomSettings, toggle, type SettingsOf } from '@hadoku/platform-wire/room-settings';
 import { ROOM_FLOOR_TIERS } from '@hadoku/platform-wire/tiers';
 import { isRegisteredGameType } from '@hadoku/platform-wire/game-type-spec';
+import { roomBody as body, roomCreateFields } from '@hadoku/platform-wire/room-requests';
 
 import { CONSTRUCTED_GAME_TYPE, CONSTRUCTED_MODES, DEFAULT_GAME_TYPE, GAME_TYPES, GameTypeSchema, RoomModeSchema, type RoomMode } from './room-modes.ts';
 import { RulesetSchema, type Ruleset } from './ruleset.ts';
 
 export { AVATAR_ID_MAX };
-export const ROOM_NAME_MAX = 60;
-export const ROOM_PASSWORD_MAX = 200;
-/** Watchparty's room id is opaque to us; this only bounds what is hashed. */
-export const WATCHPARTY_ROOM_MAX = 200;
+export { EmptyBodySchema, JoinRoomBodySchema, ReadyBodySchema, ROOM_NAME_MAX, ROOM_PASSWORD_MAX, WATCHPARTY_ROOM_MAX, WatchpartyBindBodySchema } from '@hadoku/platform-wire/room-requests';
 
 /**
  * Which client the room's players sit in front of: our own React table
@@ -182,16 +178,6 @@ export function clockOn(settings: Pick<RoomSettings, 'clock' | 'tournament'>, ga
  */
 export const DRAFT_POOL_PREFIX = 'draft:';
 
-// eslint-disable-next-line no-control-regex
-const CONTROL = /[\u0000-\u001f\u007f]/;
-
-/** A request body: a JSON object naming only the fields its route reads. */
-function body<S extends z.ZodRawShape>(shape: S) {
-  return z.strictObject(shape, {
-    error: (iss) => (iss.code === 'unrecognized_keys' ? `unknown field(s): ${iss.keys.join(', ')}` : 'body must be a JSON object'),
-  });
-}
-
 const oneOf = (field: string, values: readonly string[]): string => `${field} must be one of: ${values.join(', ')}`;
 /**
  * Any game type a `GameTypeSpec` has registered (`@hadoku/platform-wire/game-type-spec`), not Magic's own closed
@@ -207,16 +193,6 @@ const gameTypeField = z.string({ error: 'gameType must be a string' }).refine(is
  * `z.enum(GAME_TYPES)` behaviour and its old message, unchanged.
  */
 const patchGameTypeField = z.enum(GAME_TYPES, { error: oneOf('gameType', GAME_TYPES) });
-
-/**
- * `undefined`, `null` and `""` all mean "no password": a blank form field is
- * an open room, not an error. The messages never echo the value.
- */
-const passwordField = z
-  .string({ error: 'password must be a string' })
-  .max(ROOM_PASSWORD_MAX, { error: `password must be at most ${ROOM_PASSWORD_MAX} characters` })
-  .nullish()
-  .transform((v) => (v === null || v === '' ? undefined : v));
 
 /**
  * A constructed room's mode with its options (`RoomModeSchema`): Classic and
@@ -236,15 +212,10 @@ const refuse = (ctx: z.core.$RefinementCtx, input: unknown, message: string): ty
 
 /** `POST /api/rooms`. A mode belongs to a constructed room only. */
 export const CreateRoomBodySchema = body({
-  name: z
-    .string({ error: 'name must be a string' })
-    .trim()
-    .min(1, { error: `name must be 1–${ROOM_NAME_MAX} characters` })
-    .max(ROOM_NAME_MAX, { error: `name must be 1–${ROOM_NAME_MAX} characters` })
-    .refine((name) => !CONTROL.test(name), { error: 'name must not contain control characters' }),
+  name: roomCreateFields.name,
   gameType: gameTypeField.default(DEFAULT_GAME_TYPE),
   clientMode: z.enum(CLIENT_MODES, { error: oneOf('clientMode', CLIENT_MODES) }).default(DEFAULT_CLIENT_MODE),
-  password: passwordField,
+  password: roomCreateFields.password,
   /** Create room's friends-only switch: the room's own tier floor (`packages/game-server/src/room/tier-floor.ts`). */
   minTier: z.enum(ROOM_FLOOR_TIERS, { error: oneOf('minTier', ROOM_FLOOR_TIERS) }).optional(),
   mode: z.unknown().optional(),
@@ -256,24 +227,6 @@ export const CreateRoomBodySchema = body({
   return parsed.ok ? { ...room, mode: parsed.value } : refuse(ctx, mode, parsed.error);
 });
 export type CreateRoomBody = z.output<typeof CreateRoomBodySchema>;
-
-/** `POST /api/rooms/:id/join`. No body at all is a join with no password. */
-export const JoinRoomBodySchema = body({ password: passwordField }).prefault({});
-
-/** `POST /api/rooms/watchparty`: the watchparty room whose game slot this is. */
-export const WatchpartyBindBodySchema = body({
-  room: z
-    .string({ error: `room must be 1–${WATCHPARTY_ROOM_MAX} characters` })
-    .min(1, { error: `room must be 1–${WATCHPARTY_ROOM_MAX} characters` })
-    .max(WATCHPARTY_ROOM_MAX, { error: `room must be 1–${WATCHPARTY_ROOM_MAX} characters` })
-    .refine((room) => !CONTROL.test(room), { error: 'room must not contain control characters' }),
-});
-
-/** `POST /api/rooms/:id/ready`: the caller's own readiness in the room. */
-export const ReadyBodySchema = body({ ready: z.boolean({ error: 'ready must be a boolean' }) });
-
-/** A request that carries nothing: leave, close, start, stand, play. No body at all is the same as `{}`. */
-export const EmptyBodySchema = body({}).prefault({});
 
 /**
  * A format id is any non-blank string; whether it names a pool the server has

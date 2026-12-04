@@ -30,6 +30,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import express, { type Request, type Response } from 'express';
+import { z } from 'zod';
 import { PresenceTracker } from '@wolffm/rooms-server';
 import { OffLoopRoomStore } from './room/off-loop-store.js';
 import { jsonLogger } from '@hadoku/service-kernel/log';
@@ -49,6 +50,7 @@ import { leaderSeatOf, wireRelayRooms } from './play/relay-rooms.js';
 import { relayMatches } from './play/runtimes/relay-match.js';
 import { configureParticipantIdDomain, identityFromHeaders } from './room/identity.js';
 import { LIVE, type AnyRoomSettings } from '@hadoku/platform-wire/room-settings';
+import { createRoomBodyFor, EmptyBodySchema, JoinRoomBodySchema, ReadyBodySchema, roomBody, WatchpartyBindBodySchema } from '@hadoku/platform-wire/room-requests';
 import { RoomLobby, type PlatformRoomView, type RoomCreateInput } from './room/lobby.js';
 import { MATCH_LIVE, plainRoomType, type PlainGame, type PlainRoomSize, type PlainRoomView, type RoomTypeHooks } from './room/room-type.js';
 import { attachServedRoom } from './room/serve.js';
@@ -447,34 +449,18 @@ export async function startRelayGame(options: RelayGameOptions): Promise<GameSer
 	return server;
 }
 
-/** The room routes' request bodies, for a game with one room type and, maybe, settings. */
+const GAME_TYPE_PATCH = 'gameType must be 1–40 characters';
+
+/** The room routes' request bodies (every game's, `@hadoku/platform-wire/room-requests`), for a game with one room type and, maybe, settings. */
 function relayWire(gameType: string, roomIdRe: RegExp, settings: AnyRoomSettings | undefined) {
-	const object = <T>(fields: Record<string, (v: unknown) => boolean>, required: readonly string[], message: string): Schema<T> => ({
-		safeParse(body) {
-			const ok =
-				typeof body === 'object' &&
-				body !== null &&
-				!Array.isArray(body) &&
-				Object.keys(body).every((k) => k in fields) &&
-				required.every((k) => k in body) &&
-				Object.entries(body).every(([k, v]) => fields[k]!(v));
-			return ok ? { success: true, data: body as T } : refusal(message);
-		},
-	});
-	const text = (max: number, min = 0) => (v: unknown) => typeof v === 'string' && v.trim().length >= min && v.length <= max;
-	const optional = (check: (v: unknown) => boolean) => (v: unknown) => v === undefined || check(v);
 	return {
 		roomIdRe,
-		createRoomBody: object<{ name: string; gameType: string; password?: string }>(
-			{ name: text(60, 1), gameType: (v) => v === gameType, password: optional(text(100)) },
-			['name', 'gameType'],
-			'expected { name, gameType, password? }',
-		),
-		joinRoomBody: object<{ password?: string }>({ password: optional(text(100)) }, [], 'expected { password? }'),
-		readyBody: object<{ ready: boolean }>({ ready: (v) => typeof v === 'boolean' }, ['ready'], 'expected { ready }'),
-		emptyBody: object<Record<string, never>>({}, [], 'expected an empty body'),
-		watchpartyBindBody: object<{ room: string }>({ room: text(100, 1) }, ['room'], 'expected { room }'),
-		patchRoomBody: patchBody(object<{ gameType: string }>({ gameType: text(40, 1) }, ['gameType'], 'expected { gameType }'), settings),
+		createRoomBody: createRoomBodyFor(gameType),
+		joinRoomBody: JoinRoomBodySchema,
+		readyBody: ReadyBodySchema,
+		emptyBody: EmptyBodySchema,
+		watchpartyBindBody: WatchpartyBindBodySchema,
+		patchRoomBody: patchBody(roomBody({ gameType: z.string({ error: GAME_TYPE_PATCH }).refine((v) => v.trim() !== '' && v.length <= 40, { error: GAME_TYPE_PATCH }) }), settings),
 	};
 }
 
