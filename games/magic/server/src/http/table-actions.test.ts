@@ -7,6 +7,7 @@ import { join } from 'node:path';
 
 import express, { type Request } from 'express';
 import { httpCaller } from '@hadoku/game-server/http/request';
+import { NO_MATCH } from '@hadoku/game-server/http/room-core';
 import { TIER_ORDER, rankOf } from '@hadoku/service-kernel/auth';
 import { afterEach, describe, expect, it } from 'vitest';
 import { snapshotWriter } from '@hadoku/game-server/persist/snapshot-writer';
@@ -146,7 +147,8 @@ describe('POST /api/rooms/:roomId/tables/:tableId/concede', () => {
 	it('refuses a member who plays at no seat of it, and tells a non-member there is no such room', async () => {
 		const h = await open();
 		expect((await concede(h, CAROL)).status).toBe(403);
-		expect((await concede(h, 'fk:dddddddddddddddd')).status).toBe(404);
+		const outsider = await concede(h, 'fk:dddddddddddddddd');
+		expect([outsider.status, await outsider.json()], 'the same answer as every room route gives a non-member').toEqual([404, NO_MATCH]);
 		expect(h.acts).toEqual([]);
 	});
 
@@ -181,7 +183,8 @@ describe('POST /api/rooms/:roomId/tables/:tableId/abandon', () => {
 	it('refuses a member with no seat at it, a non-member, and a table that is not there', async () => {
 		const h = await open();
 		expect((await act(h, 'abandon', CAROL)).status).toBe(403);
-		expect((await act(h, 'abandon', 'fk:dddddddddddddddd')).status).toBe(404);
+		const outsider = await act(h, 'abandon', 'fk:dddddddddddddddd');
+		expect([outsider.status, await outsider.json()], 'the same answer as every room route gives a non-member').toEqual([404, NO_MATCH]);
 		expect((await act(h, 'abandon', ALICE, 't-00000000')).status).toBe(404);
 		expect(h.stopped).toEqual([]);
 		expect(h.ended).toEqual([]);
