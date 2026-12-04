@@ -19,7 +19,7 @@
  * member's GAME state (a pod seat, a table, a series) — this file only ever
  * touches `members`, `leader` and `ledger`.
  */
-import { addMember, memberLeft, isReady, setReady as ledgerSetReady, type MembershipLedger } from '@wolffm/rooms-server';
+import { addMember, earliestMember, memberLeft, isReady, setReady as ledgerSetReady, type MembershipLedger } from '@wolffm/rooms-server';
 
 import { passwordMatches, type Secret } from './provisioning.ts';
 
@@ -70,9 +70,13 @@ export function removeRoomMember<M extends MemberRow>(room: MembershipRoom<M>, i
 	if (index === -1) return undefined;
 	const removed = room.members[index]!;
 	room.members.splice(index, 1);
-	const next = memberLeft(room.ledger, id);
+	const leaderLeft = room.ledger.leaderId === id;
+	memberLeft(room.ledger, id);
 	if (!handOn) room.ledger.leaderId = room.leader;
-	else if (next !== null) room.leader = next;
+	else if (leaderLeft) {
+		room.ledger.leaderId = earliestMember(room.ledger);
+		room.leader = room.ledger.leaderId ?? room.leader;
+	}
 	return removed;
 }
 
