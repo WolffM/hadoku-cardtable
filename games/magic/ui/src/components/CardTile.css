@@ -120,8 +120,8 @@
  * the text. A card is always readable, image or not.
  *
  * `object-fit: cover` with the card's own aspect ratio means the image is never
- * distorted, skewed or stretched. That was one of Scryfall's presentation rules
- * when the art was theirs; it stays because the art is a placeholder that may be
+ * distorted, skewed or stretched. That is one of Scryfall's presentation rules
+ * for their images; it holds here because the art is a placeholder that may be
  * re-sourced from somewhere with the same rules, and because a stretched card
  * looks broken either way. No filter, no blur, no desaturation, no overlay that
  * could clip the copyright line.
@@ -238,9 +238,8 @@
 /* ── condition met: this card's own condition is on ──────────────────── */
 
 /*
- * The operator, 2026-10-15: *"i would like it if the game told you when things like 'metalcraft'
- * are active … in hearthstone the card turns orange when its conditional effect is 'active'."*
- * Forge's own verdict (`board-view.ts`'s `BoardCard.conditionMet`), on the tile itself so a card in
+ * A card whose conditional effect is active (metalcraft and the like) says so, the way a card in
+ * Hearthstone turns orange (`Board.test.ts`: "a card whose condition is on glows inward"). Forge's own verdict (`board-view.ts`'s `BoardCard.conditionMet`), on the tile itself so a card in
  * hand, on the battlefield and in the inspector's clone all wear it.
  *
  * The frame glows INWARD: a warm rim on the card's edge fading into it. Every other card state

@@ -1,4 +1,4 @@
-/* Mana and set symbols (D20). Vendored; see each file's header and LICENSING §3.2. */
+/* Mana and set symbols: third-party fonts, vendored. Each file's header carries its licence; `docs/LICENSING.md` (Symbols) says what each permits. */
 @import "./symbols/mana.css";
 @import "./symbols/keyrune.css";
 
@@ -57,29 +57,26 @@
  *   2. No WotC trade dress. A card is a flat panel with a colour stripe, not a
  *      frame. Rarity is a letter, not a gem.
  *
- * ~~Mana pips are circles with letters, not the printed symbols; the tap symbol
- * is the word TAP.~~ **Repealed by D20 (operator, 2026-09-27):** we use
- * established symbol fonts rather than draw our own. The symbols are Keyrune's and Mana's, imported at the top
- * of this file and rendered by `components/ManaPip.tsx`; the 16 rules that drew
- * our own discs were deleted in wave 27 §D and the note where they were says
- * what each one was doing. Still forbidden, and NOT loosened by D20: the WotC
+ * The mana, tap and set symbols are Mana's and Keyrune's, established third-party
+ * fonts imported at the top of this file and rendered by `components/ManaPip.tsx`,
+ * never drawn by us; `docs/LICENSING.md` (Symbols) and `NOTICE.md` say what each
+ * font's licence permits. Still forbidden, whatever the fonts allow: the WotC
  * logo, the Magic wordmark, card frames.
  *
- * The palette follows the theme selector (wave 31 P4; it was fixed dark before).
- * The colour-pie hues — still used for a card's identity stripe —
- * are desaturated well away from the printed ones.
+ * The palette follows the theme selector. The colour-pie hues, used for a card's
+ * identity stripe, are desaturated well away from the printed ones.
  */
 
 :root,
 [data-theme],
 .cardtable-chrome {
   /*
-   * Chrome colours ALIAS the theme (wave 31 P4). `color-scheme` follows the theme in `chrome/chrome.css`. They were fixed dark values, so
-   * the game UI ignored the theme selector while the header beside it changed.
+   * Chrome colours ALIAS the theme, so the game UI follows the theme selector as the
+   * header beside it does; `color-scheme` follows the theme in `chrome/chrome.css`.
    * `@wolffm/themes` publishes `--color-*` on `[data-theme]`; each token below
-   * reads one, and NONE carries a literal fallback (the operator, 2026-10-10:
-   * hardcoded colours are forbidden — a fallback is a literal the moment a token
-   * is missing). A fallback to another theme token is fine. The selector list re-declares them wherever a theme is
+   * reads one, and NONE carries a literal fallback: hardcoded colours are forbidden,
+   * and a fallback is a literal the moment a token is missing. A fallback to another
+   * theme token is fine. The selector list re-declares them wherever a theme is
    * set, so a container with its own `data-theme` resolves against ITS theme
    * instead of inheriting `:root`'s already-resolved value.
    *
@@ -104,7 +101,7 @@
   --ink-faint: var(--color-text-secondary);
   --accent: var(--color-primary);
   /*
-   * The accent as TEXT (wave 32, a w31 leftover). `--accent` is the theme's fill
+   * The accent as TEXT. `--accent` is the theme's fill
    * colour and stays exactly that: as text it is 1.56:1 in izakaya-light and
    * 2.28:1 in ocean-light. This mixes it toward the theme's own ink, which keeps
    * the hue and clears 4.5:1 on the page and on a card in all 18 themes
@@ -124,9 +121,8 @@
   --warn: var(--color-warning);
   /*
    * A card whose own condition is on — metalcraft, threshold, delirium (`components/CardTile.css`,
-   * `.card[data-condition-met]`). The theme's warning pulled a quarter toward its danger: the
-   * warm orange the operator asked for (*"in hearthstone the card turns orange"*), and a hue
-   * apart from `--warn`'s can-act glow. As text (the ability word it lights) it is mixed toward
+   * `.card[data-condition-met]`). The theme's warning pulled a quarter toward its danger: a
+   * warm orange, a hue apart from `--warn`'s can-act glow. As text (the ability word it lights) it is mixed toward
    * the ink, at the share that clears 4.5:1 on the page and on a card in all 18 themes
    * (`screens/tokens.test.ts` measures it).
    */
@@ -146,22 +142,18 @@
    */
   --can-act-glow: 0 0 10px 3px color-mix(in srgb, var(--warn) 62%, transparent);
   /*
-   * The three the play surfaces used to write as literals (the operator,
-   * 2026-10-08: "hardcoded colors look bad"): a neutral fill (a card back), a
-   * scrim over the board, and the one shadow colour every lifted thing casts —
-   * from the theme's overlay colour, so a light theme's shadow is still a
-   * shadow and never a tint of its text.
+   * A neutral fill (a card back), a scrim over the board, and the one shadow colour
+   * every lifted thing casts, from the theme's overlay colour, so a light theme's
+   * shadow is still a shadow and never a tint of its text.
    */
   --neutral: var(--color-neutral);
   --scrim: var(--color-bg-overlay);
   --shadow: color-mix(in srgb, var(--color-bg-overlay) 60%, transparent);
   /*
-   * The theme's danger and success, for what the board used to borrow the
-   * colour-pie's red, green and blue for: damage, a life gain, a buffed or hurt
-   * number. Those `--c-*` hues mean "a red card", never "something went wrong",
-   * and they do not follow the theme — the operator (2026-10-06): *"as long as
-   * the hardcoded colors are removed and use the theme colors instead then we're
-   * fine."* As with the accent, the fill and the TEXT are two tokens: raw
+   * The theme's danger and success, for damage, a life gain, a buffed or hurt
+   * number. Not the colour-pie's `--c-*` hues: those mean "a red card", never
+   * "something went wrong", and they do not follow the theme. As with the accent,
+   * the fill and the TEXT are two tokens: raw
    * `--color-danger` is 1.68:1 on the page in the worst theme and
    * `--color-success` 1.06:1, so the ink is a mix toward the theme's own ink at
    * the largest share that clears 4.5:1 on the page and on a card in all 18
@@ -182,10 +174,11 @@
   --success-ink: color-mix(in srgb, var(--success) 30%, var(--ink));
 
   /*
-   * The stacking scale (wave 32 Q16). Layers that used to be bare numbers
-   * in five stylesheets, so a card's P/T badge could land over a prompt.
-   * Consumers write `var(--z-popover, 40)` with the number as the fallback, so
-   * the order in which lanes land does not matter.
+   * The stacking scale: every sheet stacks on one of these layers, so a card's P/T
+   * badge never lands over a prompt (`screens/tokens.test.ts` pins the order, and
+   * refuses a bare stacking number above 9 in any sheet). Consumers write
+   * `var(--z-popover, 40)` with the number as the fallback, which is what a test
+   * that loads a sheet without this one resolves.
    */
   --z-board: 0;
   --z-card-badge: 1;
@@ -212,7 +205,7 @@
   /* game-ui's connection banner, once a dropped connection is back: our green, not the theme's success. */
   --conn-recovered-edge: var(--c-green);
 
-  /* Discord's own dark-client colours: the front page's chat card is a picture of Discord (the operator, 2026-10-28). */
+  /* Discord's own dark-client colours: the front page's chat card is a picture of Discord. */
   --discord-bg: #313338;
   --discord-divider: #1f2023;
   --discord-header: #f2f3f5;
@@ -260,8 +253,8 @@ button {
 /* ── controls ──────────────────────────────────────────────────────── */
 
 /*
- * Every <select> on the site, one rule (operator, 2026-11-23: "there is not a consistent buffer on
- * the right as there is on the left"). The browser's own arrow sits wherever its platform puts it,
+ * Every <select> on the site, one rule, with the same buffer on the right as on the left. The
+ * browser's own arrow sits wherever its platform puts it,
  * flush against the border, so it is replaced: `appearance: none` and a chevron drawn by two
  * gradients in `currentColor`, its right edge at the same inset as the text's left edge. A screen
  * sets a select's size or block height; its frame, colours and insets are this rule's.
@@ -316,7 +309,7 @@ select:disabled {
 }
 
 /* Centred as a box, not set on the text's baseline: a glyph from an icon font (the
-   pool's "by colour") otherwise sits low beside a word (the operator, 2026-10-21). */
+   pool's "by colour") otherwise sits low beside a word. */
 .segmented button {
   display: inline-flex;
   align-items: center;
@@ -348,6 +341,7 @@ select:disabled {
 
 /* ── pips ──────────────────────────────────────────────────────────── */
 
+/* The row a cost's glyphs sit in (`ManaPip.tsx`); a deck's and a player's colours use it too. */
 .cost {
   display: inline-flex;
   gap: 2px;
@@ -355,42 +349,10 @@ select:disabled {
 }
 
 /*
- * The 16 pre-D20 `.pip` rules that used to be here are GONE (wave 27 §D).
- *
- * They drew our own pips: a 16px grey disc with a 9px letter in it, a wide
- * capsule, six colour fills, a diagonally split hybrid and a dashed Phyrexian
- * ring — because "no WotC trademarks in the UI" was absolute under D13. **D20
- * (operator, 2026-09-27) repealed that** in favour of the Keyrune and Mana fonts, and
- * `ManaPip.tsx` has rendered Mana's `ms ms-<x> ms-cost` glyph ever since.
- *
- * Two of them were still reachable and neither was doing what it looked like:
- *
- *   - `.pip` and `.pip--symbol` were cancelled in the component, by wave 26 §C's
- *     `display: contents` + `font-size: inherit` shim, written for exactly this
- *     deletion. A box that generates no box has no width, height, radius or
- *     background, and `.ms`'s `font` shorthand and `.ms-cost`'s own `color`
- *     beat the two properties that would otherwise have inherited into the
- *     glyph. **`ManaPip.tsx`'s `PIP_SHIM` can go with this**, but that file is
- *     owned by nobody this wave, so it is a hand-back and not a change here.
- *   - `.pip--wide` still styled the no-glyph fallback, which is the one thing
- *     those rules were genuinely doing — see `.pip--unknown` below.
- *
- * The other fourteen matched nothing the app renders. `.cost` above stays: it is
- * the row the glyphs sit in, and `DeckView`'s `DeckColors` uses it too.
- */
-
-/*
- * A token the fonts have no glyph for, printed as itself in a capsule.
- *
- * `ManaPip.tsx`: *"a cost that silently drops a symbol is worse than an ugly
- * one"*, so an unrecognised token comes out as its own text rather than as an
- * empty box. It used to get its capsule from `.pip` + `.pip--wide` by accident;
- * this rule is the same capsule, on the one class that means it, so deleting
- * fourteen dead rules does not quietly leave a bare word in a row of discs. The
- * declarations are the union of what those two gave it — identical computed
- * style, measured in a real browser by
- * `docs/planning/wave27-evidence/pip-deletion-probe.mjs` — the probe and its
- * before/after output, rescued off tmpfs into the repo when wave 27 closed.
+ * A token the fonts have no glyph for, printed as itself in a capsule: `ManaPip.tsx`
+ * prints an unrecognised token as its own text rather than drop it (a cost that
+ * silently drops a symbol is worse than an ugly one), so it never reads as a bare
+ * word in a row of glyphs.
  */
 .pip--unknown {
   display: inline-flex;

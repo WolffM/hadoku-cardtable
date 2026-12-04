@@ -2,8 +2,7 @@
  * A pile of cards (`CardPile.tsx`): the draft's picks and the deck builder's piles. Its heading,
  * then its cards overlapped in a column, every card showing its name strip and the last one whole,
  * at the `--cw` its screen fits. A pile never moves under the pointer: each card's top
- * shows, and hovering it opens the inspector (the operator, 2026-10-19: "when cards are stacked,
- * just don't bring them forward. that way it's always easy to hover all cards").
+ * shows, and hovering it opens the inspector, so every card in a stack stays easy to hover.
  */
 .pile {
   flex: 0 0 auto;

@@ -5,8 +5,8 @@
  * is inset by half a pill at each end. The native range under it is invisible and takes no pointer, as
  * `RadioCards`' input is: the track takes the press, and the range its keys.
  *
- * It is one height with every other control in a room's top bar (`--lobby-control-h`, screens.css: the
- * operator, 2026-10-23, the bar is one height in every mode), and 30px wherever there is no bar.
+ * It is one height with every other control in a room's top bar (`--lobby-control-h` in screens.css,
+ * so the bar is one height in every mode), and 30px wherever there is no bar.
  */
 .year-slider {
   --ys-h: var(--lobby-control-h, 30px);

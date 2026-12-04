@@ -1,7 +1,7 @@
 /* ── the back of a card: ours, not Magic's ───────────────────────────── */
 
 /*
- * Item 12: *"opponents hand should show like real card backs."* So a back is
+ * An opponent's hand shows like real card backs, so a back is
  * drawn as a CARD and not as a hatched slab: a card's proportion, a card's
  * radius, a bordered field, an inset panel with its own rule, and one mark in
  * the middle of that panel. Three layers, none of which needs a child element,
