@@ -227,6 +227,7 @@ import {
   type GauntletOutcome,
   type StartOutcome,
   type TableFormat,
+  type TableOutcome,
   type TablesClient,
 } from './tables.ts';
 import { SettingsGear } from '@hadoku/game-ui/settings/Settings.tsx';
@@ -257,7 +258,7 @@ import {
 } from './deckChooser.tsx';
 
 /** How often a seat that has no stream yet asks again. */
-export const STREAM_PROBE_MS = 5000;
+const STREAM_PROBE_MS = 5000;
 
 type Loaded = { formats: TableFormat[]; decks: TableDeck[] };
 
@@ -458,7 +459,6 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   /** Free play: every library deck, whatever its era, and the player's own, searched by each player for themselves. */
   const freePlay = game?.mode === 'freeplay';
   const handSmoothing = view?.settings.handSmoothing ?? DEFAULT_ROOM_SETTINGS.handSmoothing;
-  /** All Random's options once its pool is chosen (`parseRoomView` parses mode and options together). */
   /**
    * The mode and options the leader last asked for, from the ask until the room answers: the mode's
    * controls hold it rather than spring back to the room's for the round trip and then jump forward
@@ -466,6 +466,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
    */
   const [askedMode, setAskedMode] = useState<RoomMode | null>(null);
   const shown: RoomMode | null = askedMode ?? (game?.mode == null ? null : ({ mode: game.mode, modeOptions: game.modeOptions } as RoomMode));
+  /** All Random's options once its pool is chosen (`parseRoomView` parses mode and options together). */
   const randomOptions = shown?.mode === 'random' ? shown.modeOptions : null;
   /**
    * Tournament mode (`docs/planning/tournament-mode-plan.md`): a Constructed
@@ -645,14 +646,10 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   /** A draft room's type is the pod's once its deal is asked for. */
   const typeLocked = locks.gameType !== null || (draftRoom ? dealing : underway);
   /**
-   * Tournament: am I seated in the POD (`pod.seats`), never the 1v1 table —
-   * a real run, 2026-10-22 (room r-228e5e39987e), is what finding Random
-   * and Gauntlet's tournament Ready permanently disabled cost: nothing
-   * ever seats a tournament entrant at `table` (that's `seated`, below,
-   * the 1v1 table's own seat), so gating Ready on it left the toggle dead
-   * for either mode — never caught, since the real e2e only ever tried
-   * Classic, whose own deck-PUT happens to auto-seat the 1v1 table as a
-   * side effect of a mechanism that predates tournaments entirely.
+   * Tournament: am I seated in the POD (`pod.seats`), never the 1v1 table. Nothing seats a
+   * tournament entrant at the 1v1 table (`seated`), so a tournament's Ready reads this instead:
+   * read off `seated`, it would stay dead in every mode but Classic, whose deck write happens to
+   * seat the 1v1 table too.
    */
   const podSeated = tournament && pod !== null && view !== null && pod.seats.some((s) => s?.memberId === view.you.id);
   // A Challenge's seat comes with its real player's list: nothing to pick, and Ready needs only the seat.
@@ -840,37 +837,6 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   );
 
   /**
-   * What the deck dropdown offers, or null while the answer is in flight.
-   *
-   * An era offers the library decks legal in it; Free play offers the whole
-   * library plus your own drafted and built decks ("My decks"), and all of them are
-   * {@link DeckOption} rows the same chooser renders. Null keeps the chooser
-   * disabled — an option list assembled before the answer would offer decks the
-   * pool does not have.
-   *
-   * ## The colours, and the ONE fold they come from
-   *
-   * Operator, wave 26: *"decks should have their corresponding mana symbols."*
-   * Wave 26 §D drew them in `DeckView` and the deck screen's own builder and
-   * exported the fold so a third screen could not invent a second one — which
-   * is what this is.
-   * Both arms call into `DeckView.tsx`:
-   *
-   *   - a LIBRARY deck is a list of names (`TableDeck.main`), so it folds
-   *     through `deckColorsByName` against `LIBRARY_CARD_COSTS` — the cost of
-   *     every card the library plays, sliced out of the same
-   *     `decks/pools/*.generated.json` the fixtures are and shipped as 10 KB of
-   *     data because a browser has no filesystem and `GET /api/tables/decks`
-   *     sends names without costs.
-   *   - a DRAFTED deck is a `Deck` of real cards, so it folds through
-   *     `mainDeckColors`, which is the same fold plus the basics.
-   *
-   * The MAINDECK only, both times, and `DeckView`'s head does the same: a
-   * sideboard is not what you are playing. Get this wrong and two screens
-   * disagree about what colour a deck is, which is the failure wave 26's single
-   * export exists to prevent.
-   */
-  /**
    * Free play's "My decks": every draft you finished whose build is a deck —
    * the operator, 2026-10-19: *"the only other time this deck can be selected
    * to be played is if 'Free-Pick' is enabled"*, which is Free play now — and every deck you built
@@ -922,6 +888,11 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
     [myDecks, namedArt],
   );
 
+  /**
+   * What the deck dropdown offers, or null while an answer is in flight: an era's legal library
+   * decks, and in Free play the whole library plus My decks, all drawn by one chooser. Null keeps the
+   * chooser disabled, so it never offers a deck the pool does not have.
+   */
   const deckOptions = useMemo<DeckOption[] | null>(() => {
     if (offered === null) return null;
     // Free play's own decks join once they have answered: never a list that then grows under the search.
@@ -945,14 +916,14 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   // not repeated further down — the operator, 2026-10-11.
   const shownOptions = useMemo(() => (deckOptions === null ? null : withDeckArt(deckOptions)), [deckOptions]);
 
+  /** Which list the grid is showing: the pool. A change of it is a switch, not a filter (`deckSwap.ts`). */
+  const deckGrid = poolId;
   /**
    * The filter row's narrowing of the library on show (`deckFilter.ts`). It is
    * this screen's own view and moves nothing in the room: a chosen deck the
    * filter hides stays chosen. Kept across an era change, so a search follows
    * the reader from one year to the next.
    */
-  /** Which list the grid is showing: the pool. A change of it is a switch, not a filter (`deckSwap.ts`). */
-  const deckGrid = poolId;
   const [deckFilter, setDeckFilter] = useState<DeckFilter>(NO_DECK_FILTER);
   const visibleOptions = useMemo(
     () => (shownOptions === null ? shownOptions : shownOptions.filter((o) => deckPasses(o, deckFilter))),
@@ -1163,7 +1134,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
     if (held !== undefined) setDeckId(held.option.value);
   }, [mine, myDeckOptions]);
 
-  const apply = (outcome: Awaited<ReturnType<TablesClient['table']>>): void => {
+  const apply = (outcome: TableOutcome): void => {
     if (outcome.ok) {
       tableReads.wrote();
       setTable(outcome.table);
@@ -1174,22 +1145,27 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   };
 
   /**
+   * One write to the table (a deck, Ready, a seat), queued behind a write in flight and answered with
+   * the table as it now is or the server's own refusal, shown on the table's card.
+   */
+  const tableWrite = (call: () => Promise<TableOutcome>): void => {
+    if (queued(() => tableWrite(call))) return;
+    setBusy(true);
+    setActionError(null);
+    call()
+      .then(apply)
+      .catch((err: unknown) => setActionError(messageOf(err)))
+      .finally(() => setBusy(false));
+  };
+
+  /**
    * Hold a deck. There is no button: choosing is loading.
    *
    * No format goes with it. The room's pool is the rules for both seats, and the
    * server refuses a body that names one — so there is no way for this call to
    * check a deck against anything but what the table is on.
    */
-  const loadDeckRef = (deck: DeckRef): void => {
-    if (queued(() => loadDeckRef(deck))) return;
-    setBusy(true);
-    setActionError(null);
-    client
-      .loadDeck(roomId, deck)
-      .then(apply)
-      .catch((err: unknown) => setActionError(messageOf(err)))
-      .finally(() => setBusy(false));
-  };
+  const loadDeckRef = (deck: DeckRef): void => tableWrite(() => client.loadDeck(roomId, deck));
 
   /**
    * The chosen option as a deck reference.
@@ -1207,47 +1183,45 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   };
 
   /**
-   * The deck dropdown moved. `Random` is one of the decks ON OFFER — the room's
+   * The option a pick chose, and its deck. `Random` is one of the decks ON OFFER — the room's
    * pool has already narrowed them, so it cannot roll an illegal deck — and it
    * resolves to that deck's id rather than staying a mystery: what you got is
-   * what the dropdown then reads.
+   * what the dropdown then reads. Null when there is nothing to load.
    */
-  const chooseDeck = (value: string): void => {
+  const chosenRef = (value: string): { chosen: string; ref: DeckRef } | null => {
     const chosen = value === RANDOM_DECK ? pickRandom(visibleOptions ?? [], rand)?.value : value;
-    if (chosen === undefined || chosen === '') return;
+    if (chosen === undefined || chosen === '') return null;
     const ref = deckRefOf(chosen);
-    if (ref === null) return;
-    setDeckId(chosen);
-    loadDeckRef(ref);
+    return ref === null ? null : { chosen, ref };
+  };
+
+  /** The deck dropdown moved: the table's deck is the one chosen. */
+  const chooseDeck = (value: string): void => {
+    const pick = chosenRef(value);
+    if (pick === null) return;
+    setDeckId(pick.chosen);
+    loadDeckRef(pick.ref);
   };
 
   /**
-   * The LEADER moved the table's pool.
-   *
-   * A write to the room, not to this screen's state: the room is the authority
-   * on its own pool, so the answer replaces the room record and every other
-   * browser reads the change when the feed says the room moved. A refusal — a non-leader, a room
-   * that is drafting — is shown in the server's own words, and nothing local
-   * has moved, so the screen still reads what the table is actually on.
+   * One write to the room (its pool, its mode, a setting, a draft Ready), answered with the room as
+   * it now is, which every other browser reads when the feed says the room moved, or the server's
+   * own refusal, shown by `refused` (the table's card unless the write says otherwise); nothing local
+   * has moved, so the screen still reads what the room is actually on. `settled` runs after either.
    */
-  /**
-   * One LEADER write to the room (its pool, its mode, a setting), answered
-   * with the room as it now is or the server's own refusal; `settled` runs
-   * after either.
-   */
-  const writeRoom = (write: () => Promise<RoomOutcome>, settled?: () => void): void => {
-    if (queued(() => writeRoom(write, settled))) return;
+  const writeRoom = (write: () => Promise<RoomOutcome>, settled?: () => void, refused: (message: string | null) => void = setActionError): void => {
+    if (queued(() => writeRoom(write, settled, refused))) return;
     setBusy(true);
-    setActionError(null);
+    refused(null);
     write()
       .then((outcome) => {
         if (!outcome.ok) {
-          setActionError(outcome.message);
+          refused(outcome.message);
           return;
         }
         roomJoin.wrote(outcome.room);
       })
-      .catch((err: unknown) => setActionError(messageOf(err)))
+      .catch((err: unknown) => refused(messageOf(err)))
       .finally(() => {
         setBusy(false);
         settled?.();
@@ -1399,39 +1373,18 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
     if (ref !== null) loadDeckRef(ref);
   }, [picking, poolId, deckId]);
 
-  const setReady = (ready: boolean): void => {
-    if (queued(() => setReady(ready))) return;
-    setBusy(true);
-    setActionError(null);
-    client
-      .ready(roomId, ready)
-      .then(apply)
-      .catch((err: unknown) => setActionError(messageOf(err)))
-      .finally(() => setBusy(false));
-  };
+  const setReady = (ready: boolean): void => tableWrite(() => client.ready(roomId, ready));
 
   /**
    * Taking a seat, and giving it back. Joining the room seats you while a seat
-   * is open (`room/lobby.ts`'s `#autoSeat`, 2026-11-02); after that an open
-   * seat sits you and the spectators' open slot (`SpectatorRow`) gives
-   * it back. Choosing a deck while unseated still seats you when a seat is
-   * free (the server's `PUT …/deck` auto-sits), so the one-click Random → Ready
-   * path every spec and the watchparty production run drive is unchanged; the
-   * picker is withheld only from someone the table has no seat for. The
-   * server refuses a stand-up once both players are ready or the match is
-   * live (`room.locked`), and the refusal is shown in its own words where a
-   * deck or ready refusal is.
+   * is open (`room/lobby.ts`'s `#autoSeat`); after that an open seat sits you and
+   * the spectators' open slot (`SpectatorRow`) gives it back. Choosing a deck
+   * while unseated still seats you when a seat is free (the server's `PUT …/deck`
+   * auto-sits), so Random then Ready still plays from no seat; the picker is withheld only
+   * from someone the table has no seat for. The server refuses a stand-up once
+   * both players are ready or the match is live (`room.locked`).
    */
-  const sitDown = (seat: number): void => {
-    if (queued(() => sitDown(seat))) return;
-    setBusy(true);
-    setActionError(null);
-    client
-      .sit(roomId, undefined, seat)
-      .then(apply)
-      .catch((err: unknown) => setActionError(messageOf(err)))
-      .finally(() => setBusy(false));
-  };
+  const sitDown = (seat: number): void => tableWrite(() => client.sit(roomId, undefined, seat));
   /** The leader hands the room to another member; the room's feed carries the new crown. */
   const leaderAsk = useLeaderAsk(
     (id) => members.find((m) => m.id === id)?.name,
@@ -1444,16 +1397,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   );
   const makeLeader = leaderAsk.ask;
 
-  const standUp = (): void => {
-    if (queued(() => standUp())) return;
-    setBusy(true);
-    setActionError(null);
-    client
-      .stand(roomId)
-      .then(apply)
-      .catch((err: unknown) => setActionError(messageOf(err)))
-      .finally(() => setBusy(false));
-  };
+  const standUp = (): void => tableWrite(() => client.stand(roomId));
 
   /**
    * Readiness in a DRAFT room, which is the room's own and not the table's.
@@ -1464,24 +1408,9 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
    *
    * The answer is the whole room, including its caller-scoped `you`, so the
    * toggle's own label comes off the room rather than off a latch. Nothing here
-   * remembers what it asked for.
+   * remembers what it asked for. A refusal shows on the draft lobby, beside its Ready.
    */
-  const setDraftReady = (ready: boolean): void => {
-    if (queued(() => setDraftReady(ready))) return;
-    setBusy(true);
-    setDraftError(null);
-    rooms
-      .ready(roomId, ready)
-      .then((outcome) => {
-        if (!outcome.ok) {
-          setDraftError(outcome.message);
-          return;
-        }
-        roomJoin.wrote(outcome.room);
-      })
-      .catch((err: unknown) => setDraftError(messageOf(err)))
-      .finally(() => setBusy(false));
-  };
+  const setDraftReady = (ready: boolean): void => writeRoom(() => rooms.ready(roomId, ready), undefined, setDraftError);
 
   const entrants = entrantLookup(pod, members);
   const tNameOf = (id: string): string => entrants.names[id] ?? id;
@@ -1497,7 +1426,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
    * (`matchId === null`, no games), which is when the picker is shown; once
    * a game exists, the deck already held is the one being played.
    */
-  const [tHeld, setTHeld] = useState<HeldAt<Awaited<ReturnType<TablesClient['table']>>> | null>(null);
+  const [tHeld, setTHeld] = useState<HeldAt<TableOutcome> | null>(null);
   const tTableId = myTournamentTable?.id;
   // Only ever this table's own read: the last round's is still held for a moment when the next replaces it.
   const tTable = heldFor(tHeld, tTableId);
@@ -1522,12 +1451,10 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   const [tDeckId, setTDeckId] = useState('');
   const chooseTournamentTableDeck = (value: string): void => {
     if (tTableId === undefined) return;
-    const chosen = value === RANDOM_DECK ? pickRandom(visibleOptions ?? [], rand)?.value : value;
-    if (chosen === undefined || chosen === '') return;
-    const ref = deckRefOf(chosen);
-    if (ref === null) return;
-    setTDeckId(chosen);
-    client.loadDeck(roomId, ref, tTableId).then((outcome) => {
+    const pick = chosenRef(value);
+    if (pick === null) return;
+    setTDeckId(pick.chosen);
+    client.loadDeck(roomId, pick.ref, tTableId).then((outcome) => {
       setTHeld({ tableId: tTableId, value: outcome });
     });
   };
@@ -1537,9 +1464,9 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
 
   const queuePlace = useQueuePlace(starting && matchId === null, client.queuePlace);
   const startState = startStateText(starting, matchId, queuePlace);
-  /** Back in the room by choice while the game goes on: the way into it again. */
   /** From a series' second game on (or between two), a plain room draws my table as its card, with the table's one way on. */
   const myDoorCard = mode !== 'gauntlet' && !spectating && myDoor !== null && myTable !== null && (mySideboarding || myTable.series.games.length > 0) && players.some((p) => p.you);
+  /** Back in the room by choice while the game goes on: the way into it again. */
   const matchDoor = matchId === null ? null : doorGo(myDoor?.kind === 'enter' || myDoor?.kind === 'return' ? myDoor : { kind: 'watch', matchId }, roomId, myTable?.id ?? '', 'room-match-link');
   /** One way in: where my table's card is drawn (`myDoorCard`), the card is it, and this is not drawn too. */
   const matchLink = matchDoor !== null && !myDoorCard && <GoLink go={matchDoor} className="lobby__go" />;
@@ -1559,11 +1486,20 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
     </div>
   );
 
+  /** The Gauntlet's board, `tableId`'s in a tournament, else the room's own table's; every move on it goes through `gauntletMove`. */
+  const gauntletBoard = (board: GauntletView, tableId?: string): ReactNode => (
+    <GauntletScreen
+      view={board}
+      faces={seatFaces(board, members)}
+      onBan={(deck) => gauntletMove(() => client.gauntletAct(roomId, 'ban', deck, tableId))}
+      onPick={(deck) => gauntletMove(() => client.gauntletAct(roomId, 'pick', deck, tableId))}
+      onChoose={(deck) => gauntletMove(() => client.gauntletChoose(roomId, deck, tableId))}
+    />
+  );
   /**
-   * A Gauntlet tournament table's own board — its table page's slot. Nobody sits or stands here (the pod's pairing already
-   * fixed the two seats, ruling 5): before the draw, the table page's own seats and my Ready (`tGauntletReady`); from the
-   * reveal on, `GauntletScreen`, exactly as a non-tournament Gauntlet table already draws it, just scoped to
-   * `gauntletTableId`.
+   * A Gauntlet tournament table's own board — its table page's slot. Nobody sits or stands here (the pod's pairing
+   * fixed the two seats): before the draw, the table page's own seats and my Ready (`tGauntletReady`); from the
+   * reveal on, the Gauntlet's board at `gauntletTableId`.
    */
   const tGauntletReady: TableReady | undefined =
     mode === 'gauntlet' && myTournamentTable !== undefined && gauntlet !== null && gauntlet.phase === 'options'
@@ -1572,27 +1508,23 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   const tGauntletBoard =
     mode === 'gauntlet' && myTournamentTable !== undefined && gauntlet !== null && gauntlet.phase !== 'options' ? (
       <section className="lobby__card" data-testid="tournament-gauntlet">
-        <GauntletScreen
-          view={gauntlet}
-          faces={seatFaces(gauntlet, members)}
-          onBan={(deck) => gauntletMove(() => client.gauntletAct(roomId, 'ban', deck, gauntletTableId))}
-          onPick={(deck) => gauntletMove(() => client.gauntletAct(roomId, 'pick', deck, gauntletTableId))}
-          onChoose={(deck) => gauntletMove(() => client.gauntletChoose(roomId, deck, gauntletTableId))}
-        />
+        {gauntletBoard(gauntlet, gauntletTableId)}
       </section>
     ) : undefined;
 
+  /** A refused write, in the server's own words, on the card the room's settings are drawn on. */
+  const refusedWrite = actionError !== null && (
+    <p className="ct-error" role="alert" data-testid="table-error">
+      {actionError}
+    </p>
+  );
   /** A draft room before its deal: drawn only once the room has let me in (a locked room asks for its password first). */
   const draftLobby = (): ReactNode =>
       locked === null && (
         <>
           <section className="lobby__card">
             <RoomHeader gameType={gameType} typeDisabled={!iAmLeader || typeLocked} onGameType={chooseGameType} />
-            {actionError !== null && (
-              <p className="ct-error" role="alert" data-testid="table-error">
-                {actionError}
-              </p>
-            )}
+            {refusedWrite}
           </section>
           <DraftLobby
             roomId={roomId}
@@ -1629,9 +1561,8 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
         )}
         {table !== null && (
           <section className="lobby__card">
-            {/* The room's type and its event above its mode (the operator, 2026-10-21 and
-                2026-10-22), so the mode and its options keep their one line. Tournament applies
-                across every mode (ruling 2) and is offered once a mode is chosen. */}
+            {/* The room's type and its event above its mode, so the mode and its options keep their
+                one line. Tournament applies across every mode and is offered once a mode is chosen. */}
             <RoomHeader
               gameType={gameType}
               typeDisabled={!iAmLeader || typeLocked}
@@ -1661,11 +1592,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
                 />
               )}
             </div>
-            {actionError !== null && (
-              <p className="ct-error" role="alert" data-testid="table-error">
-                {actionError}
-              </p>
-            )}
+            {refusedWrite}
           </section>
         )}
       </>
@@ -1840,20 +1767,10 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
           </section>
 
           {mode === 'gauntlet' ? (
-            // The board between games too, from the choice onward. From the choice to the board the
-            // room stays the screen the choice was made on (the operator, 2026-10-21: *"let's go
-            // stragiht from deck selection into the next game"*, and *"theres still an extra screen …
-            // we need to get rid of this"*): the start, its refusal and the way back into a live game
-            // are the table's, above it, as in every mode.
-            gauntlet !== null && (
-              <GauntletScreen
-                view={gauntlet}
-                faces={seatFaces(gauntlet, members)}
-                onBan={(deck) => gauntletMove(() => client.gauntletAct(roomId, 'ban', deck))}
-                onPick={(deck) => gauntletMove(() => client.gauntletAct(roomId, 'pick', deck))}
-                onChoose={(deck) => gauntletMove(() => client.gauntletChoose(roomId, deck))}
-              />
-            )
+            // The board between games too, from the choice onward: the room stays the screen the choice
+            // was made on, straight into the next game with no screen between, and the start, its
+            // refusal and the way back into a live game are the table's, above it, as in every mode.
+            gauntlet !== null && gauntletBoard(gauntlet)
           ) : spectating ? null : myDoorCard ? (
             // From a series' second game on, the room's table is its card (`TableCard.tsx`) and the table's one way on.
             <TableCard
