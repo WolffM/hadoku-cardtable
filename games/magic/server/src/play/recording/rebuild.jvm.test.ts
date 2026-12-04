@@ -35,7 +35,7 @@ import type { ForgeMatchSpec } from '../forge-spec.js';
 import { createMatchRegistry } from '../match.js';
 import { WATCHER_SEAT } from '../match/forge-session.js';
 import { boardDiff, boardDigest, normalisedBoard } from './position.js';
-import { deck, finishMulligan, forgeDescribe, forgeJvmHostFactory, inOwnMain, scenarioText, startScenario, waitUntil } from '../scenario.js';
+import { deck, finishMulligan, forgeDescribe, forgeJvmHostFactory, inOwnMain, plainAnswer, scenarioText, startScenario, waitUntil } from '../scenario.js';
 import { COLD_STARTS, queueColdStarts } from '@hadoku/game-server/play/start-queue';
 import { foldFrames, type StateFrame, type WireObj } from '../visibility.js';
 import { createRecorder, forgePin } from './recorder.js';
@@ -216,44 +216,7 @@ async function playAndRebuild(config: JvmHostConfig, spec: ForgeMatchSpec, maxTu
 			const f = envelope.frame as ServerFrame & Record<string, unknown>;
 			if (f.kind !== 'ask' || answered.has(f.callId as string)) continue;
 			answered.add(f.callId as string);
-			let result: unknown = null;
-			switch (f.method) {
-				case 'confirm':
-				case 'showConfirmDialog':
-					result = true;
-					break;
-				case 'showOptionDialog':
-					result = 0;
-					break;
-				case 'showInputDialog':
-					result = '0';
-					break;
-				case 'getChoices': {
-					const keys = (f.choices as { key: string }[]).map((c) => c.key);
-					result = (f.min as number) > 0 && keys[0] !== undefined ? [keys[0]] : [];
-					break;
-				}
-				case 'getAbilityToPlay':
-					result = (f.abilities as unknown[])[0] ?? null;
-					break;
-				case 'chooseSingleEntityForEffect':
-					result = (f.optionList as unknown[])[0] ?? null;
-					break;
-				case 'chooseEntitiesForEffect':
-					result = (f.min as number) > 0 ? [(f.optionList as unknown[])[0]] : [];
-					break;
-				case 'manipulateCardList':
-					result = f.cards;
-					break;
-				case 'order':
-					result = { ordered: (f.destChoices as { key: string }[]).map((c) => c.key), rememberDecision: false };
-					break;
-				case 'assignCombatDamage':
-				case 'assignGenericAmount':
-					result = [];
-					break;
-			}
-			match.session.fromClient(seat, ClientFrameSchema.parse({ kind: 'reply', callId: f.callId, method: f.method, result }));
+			match.session.fromClient(seat, ClientFrameSchema.parse({ kind: 'reply', callId: f.callId, method: f.method, result: plainAnswer(f) }));
 		}
 	};
 	const act = (seat: number, frame: Record<string, unknown>) => match.session.fromClient(seat, ClientFrameSchema.parse({ kind: 'act', ...frame }));

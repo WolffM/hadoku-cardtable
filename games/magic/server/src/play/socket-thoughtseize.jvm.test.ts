@@ -23,7 +23,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import { cardName, DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
 import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
-import { deck, forgeDescribe, scenarioText, waitUntil } from './scenario.js';
+import { deck, forgeDescribe, plainAnswer, scenarioText, waitUntil } from './scenario.js';
 import { boot, connect, type Harness, type Peer } from './socket-harness.testing.ts';
 import { foldFrames } from './visibility.js';
 import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
@@ -54,8 +54,8 @@ async function serve(config: JvmHostConfig): Promise<Harness> {
 
 /**
  * Answer every `ask` this peer has not already answered, except one matching
- * `skip` (the thing the test wants to observe, not auto-away). Plain default
- * answers, same shape as `scenario.ts`'s `answerAsks`.
+ * `skip` (the thing the test wants to observe, not auto-away), with `scenario.ts`'s
+ * `plainAnswer`.
  */
 function answerAsks(peer: Peer, matchId: string, skip: (frame: Record<string, unknown>) => boolean): void {
 	for (const f of peer.frames) {
@@ -64,46 +64,7 @@ function answerAsks(peer: Peer, matchId: string, skip: (frame: Record<string, un
 		const callId = frame.callId as string;
 		if (peer.answered.has(callId) || skip(frame)) continue;
 		peer.answered.add(callId);
-		let result: unknown;
-		switch (frame.method) {
-			case 'confirm':
-			case 'showConfirmDialog':
-				result = true;
-				break;
-			case 'showOptionDialog':
-				result = 0;
-				break;
-			case 'showInputDialog':
-				result = '0';
-				break;
-			case 'getChoices': {
-				const keys = (frame.choices as { key: string }[]).map((c) => c.key);
-				result = (frame.min as number) > 0 && keys[0] !== undefined ? [keys[0]] : [];
-				break;
-			}
-			case 'getAbilityToPlay':
-				result = (frame.abilities as unknown[])[0] ?? null;
-				break;
-			case 'chooseSingleEntityForEffect':
-				result = (frame.optionList as unknown[])[0] ?? null;
-				break;
-			case 'chooseEntitiesForEffect':
-				result = (frame.min as number) > 0 ? [(frame.optionList as unknown[])[0]] : [];
-				break;
-			case 'manipulateCardList':
-				result = frame.cards;
-				break;
-			case 'order':
-				result = { ordered: (frame.sourceChoices as { key: string }[]).map((c) => c.key), rememberDecision: false };
-				break;
-			case 'assignCombatDamage':
-			case 'assignGenericAmount':
-				result = [];
-				break;
-			default:
-				result = null;
-		}
-		peer.send({ matchId, frame: { kind: 'reply', callId, method: frame.method, result } });
+		peer.send({ matchId, frame: { kind: 'reply', callId, method: frame.method, result: plainAnswer(frame) } });
 	}
 }
 

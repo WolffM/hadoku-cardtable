@@ -301,6 +301,43 @@ export function dumpOnTimeout(s: Scenario, label: string): string {
 }
 
 /**
+ * The plain answer to a Forge ask, the one every jar suite gives when the ask is not what it tests:
+ * yes to a confirm, the first of what is offered (or nothing when nothing is required), a card list
+ * as dealt, and `order`'s items in the order Forge listed them (`sourceChoices`, the list it asks to
+ * have ordered). `null` for an ask with no plain answer.
+ */
+export function plainAnswer(frame: Record<string, unknown>): unknown {
+	switch (frame.method) {
+		case 'confirm':
+		case 'showConfirmDialog':
+			return true;
+		case 'showOptionDialog':
+			return 0;
+		case 'showInputDialog':
+			return '0';
+		case 'getChoices': {
+			const keys = (frame.choices as { key: string }[]).map((c) => c.key);
+			return (frame.min as number) > 0 && keys[0] !== undefined ? [keys[0]] : [];
+		}
+		case 'getAbilityToPlay':
+			return (frame.abilities as unknown[])[0] ?? null;
+		case 'chooseSingleEntityForEffect':
+			return (frame.optionList as unknown[])[0] ?? null;
+		case 'chooseEntitiesForEffect':
+			return (frame.min as number) > 0 ? [(frame.optionList as unknown[])[0]] : [];
+		case 'manipulateCardList':
+			return frame.cards;
+		case 'order':
+			return { ordered: (frame.sourceChoices as { key: string }[]).map((c) => c.key), rememberDecision: false };
+		case 'assignCombatDamage':
+		case 'assignGenericAmount':
+			return [];
+		default:
+			return null;
+	}
+}
+
+/**
  * Pay an open "Pay Mana Cost" with `seat`'s lands, ONE AT A TIME. Returns the
  * step to call on every poll tick.
  *
@@ -442,7 +479,7 @@ export interface Scenario {
 	select(seat: number, id: number): void;
 	/** A bridge command sent as the server sends it, for one the browser has no act for (`cancel-payment`). */
 	command(command: BridgeCommand): void;
-	/** Answer every ask that reached a browser, plainly. Returns the asks answered this call. */
+	/** Answer every ask that reached a browser, by `reply` or else {@link plainAnswer}. Returns the asks answered this call. */
 	answerAsks(): ServerFrame[];
 	/**
 	 * Keep every hand: press OK once on each prompt that is not a priority window
@@ -702,47 +739,8 @@ export async function startScenario(config: JvmHostConfig, options: ScenarioOpti
 				answered.add(key);
 				asks.push(f);
 				now.push(f);
-				let result: unknown = options.reply?.(f);
-				if (result === undefined) {
-					switch (f.method) {
-						case 'confirm':
-						case 'showConfirmDialog':
-							result = true;
-							break;
-						case 'showOptionDialog':
-							result = 0;
-							break;
-						case 'showInputDialog':
-							result = '0';
-							break;
-						case 'getChoices': {
-							const keys = (f.choices as { key: string }[]).map((c) => c.key);
-							result = (f.min as number) > 0 && keys[0] !== undefined ? [keys[0]] : [];
-							break;
-						}
-						case 'getAbilityToPlay':
-							result = (f.abilities as unknown[])[0] ?? null;
-							break;
-						case 'chooseSingleEntityForEffect':
-							result = (f.optionList as unknown[])[0] ?? null;
-							break;
-						case 'chooseEntitiesForEffect':
-							result = (f.min as number) > 0 ? [(f.optionList as unknown[])[0]] : [];
-							break;
-						case 'manipulateCardList':
-							result = f.cards;
-							break;
-						case 'order':
-							result = { ordered: (f.sourceChoices as { key: string }[]).map((c) => c.key), rememberDecision: false };
-							break;
-						case 'assignCombatDamage':
-						case 'assignGenericAmount':
-							result = [];
-							break;
-						default:
-							result = null;
-					}
-				}
+				const replied = options.reply?.(f);
+				const result = replied === undefined ? plainAnswer(f) : replied;
 				const reply = ClientFrameSchema.parse({ kind: 'reply', callId, method: f.method, result });
 				current().session.fromClient(seat, reply);
 			}

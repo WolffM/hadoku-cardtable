@@ -17,7 +17,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { cardName, deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
 
 import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
-import { deck, forgeDescribe, scenarioText, waitUntil } from './scenario.js';
+import { deck, forgeDescribe, plainAnswer, scenarioText, waitUntil } from './scenario.js';
 import { boot, connect, type Harness, type Peer } from './socket-harness.testing.ts';
 import { foldFrames } from './visibility.js';
 import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
@@ -39,7 +39,7 @@ async function serve(config: JvmHostConfig): Promise<Harness> {
 	return harness;
 }
 
-/** Answer every GENERIC ask plainly (same defaults as `scenario.ts`'s `answerAsks`) — never a `selectCard`/`selectButtonOk` act of our own. */
+/** Answer every ask with `scenario.ts`'s `plainAnswer`, never a `selectCard`/`selectButtonOk` act of our own. */
 function answerAsks(peer: Peer, matchId: string): void {
 	for (const f of peer.frames) {
 		const frame = (f as { frame?: Record<string, unknown> }).frame;
@@ -47,24 +47,7 @@ function answerAsks(peer: Peer, matchId: string): void {
 		const callId = frame.callId as string;
 		if (peer.answered.has(callId)) continue;
 		peer.answered.add(callId);
-		let result: unknown;
-		switch (frame.method) {
-			case 'confirm':
-			case 'showConfirmDialog':
-				result = true;
-				break;
-			case 'getAbilityToPlay':
-				result = (frame.abilities as unknown[])[0] ?? null;
-				break;
-			case 'getChoices': {
-				const keys = (frame.choices as { key: string }[]).map((c) => c.key);
-				result = (frame.min as number) > 0 && keys[0] !== undefined ? [keys[0]] : [];
-				break;
-			}
-			default:
-				result = null;
-		}
-		peer.send({ matchId, frame: { kind: 'reply', callId, method: frame.method, result } });
+		peer.send({ matchId, frame: { kind: 'reply', callId, method: frame.method, result: plainAnswer(frame) } });
 	}
 }
 

@@ -83,7 +83,7 @@ import { decideStop, isOwnMainPhaseEntry } from './auto.testing.js';
 import { liveJvmCount } from '@hadoku/game-server/play/local-jvm';
 import type { BridgeLine } from './bridge-protocol.js';
 import { createMatchRegistry, type Match } from './match.js';
-import { finishMulligan, forgeDescribe, forgeJvmHostFactory, scenarioText, startScenario, waitUntil } from './scenario.js';
+import { finishMulligan, forgeDescribe, forgeJvmHostFactory, plainAnswer, scenarioText, startScenario, waitUntil } from './scenario.js';
 import { foldFrames, type StateFrame, type WireObj } from './visibility.js';
 import type { ServerEnvelope } from '@hadoku/shared';
 
@@ -344,46 +344,7 @@ forgeDescribe('wave 19 lane C against a real Forge match', (config) => {
 					if (f.kind !== 'ask' || answered.has(f.callId as string)) continue;
 					const callId = f.callId as string;
 					answered.add(callId);
-					let result: unknown;
-					switch (f.method) {
-						case 'confirm':
-						case 'showConfirmDialog':
-							result = true;
-							break;
-						case 'showOptionDialog':
-							result = 0;
-							break;
-						case 'showInputDialog':
-							result = '0';
-							break;
-						case 'getChoices': {
-							const keys = (f.choices as { key: string }[]).map((c) => c.key);
-							result = (f.min as number) > 0 && keys[0] !== undefined ? [keys[0]] : [];
-							break;
-						}
-						case 'getAbilityToPlay':
-							result = (f.abilities as unknown[])[0] ?? null;
-							break;
-						case 'chooseSingleEntityForEffect':
-							result = (f.optionList as unknown[])[0] ?? null;
-							break;
-						case 'chooseEntitiesForEffect':
-							result = (f.min as number) > 0 ? [(f.optionList as unknown[])[0]] : [];
-							break;
-						case 'manipulateCardList':
-							result = f.cards;
-							break;
-						case 'order':
-							result = { ordered: (f.destChoices as { key: string }[]).map((c) => c.key), rememberDecision: false };
-							break;
-						case 'assignCombatDamage':
-						case 'assignGenericAmount':
-							result = [];
-							break;
-						default:
-							result = null;
-					}
-					const reply = ClientFrameSchema.parse({ kind: 'reply', callId, method: f.method, result });
+					const reply = ClientFrameSchema.parse({ kind: 'reply', callId, method: f.method, result: plainAnswer(f) });
 					expect(match.session.fromClient(seat, reply), `${f.method} ${callId}`).toEqual({ ok: true });
 				}
 			}
@@ -673,46 +634,7 @@ forgeDescribe('wave 19 lane C against a real Forge match', (config) => {
 					if (f.kind !== 'ask' || answered.has(f.callId as string)) continue;
 					const callId = f.callId as string;
 					answered.add(callId);
-					let result: unknown;
-					switch (f.method) {
-						case 'confirm':
-						case 'showConfirmDialog':
-							result = true;
-							break;
-						case 'showOptionDialog':
-							result = 0;
-							break;
-						case 'showInputDialog':
-							result = '0';
-							break;
-						case 'getChoices': {
-							const keys = (f.choices as { key: string }[]).map((c) => c.key);
-							result = (f.min as number) > 0 && keys[0] !== undefined ? [keys[0]] : [];
-							break;
-						}
-						case 'getAbilityToPlay':
-							result = (f.abilities as unknown[])[0] ?? null;
-							break;
-						case 'chooseSingleEntityForEffect':
-							result = (f.optionList as unknown[])[0] ?? null;
-							break;
-						case 'chooseEntitiesForEffect':
-							result = (f.min as number) > 0 ? [(f.optionList as unknown[])[0]] : [];
-							break;
-						case 'manipulateCardList':
-							result = f.cards;
-							break;
-						case 'order':
-							result = { ordered: (f.destChoices as { key: string }[]).map((c) => c.key), rememberDecision: false };
-							break;
-						case 'assignCombatDamage':
-						case 'assignGenericAmount':
-							result = [];
-							break;
-						default:
-							result = null;
-					}
-					const reply = ClientFrameSchema.parse({ kind: 'reply', callId, method: f.method, result });
+					const reply = ClientFrameSchema.parse({ kind: 'reply', callId, method: f.method, result: plainAnswer(f) });
 					expect(match.session.fromClient(seat, reply), `${f.method} ${callId}`).toEqual({ ok: true });
 				}
 			}
@@ -1054,46 +976,7 @@ forgeDescribe('wave 19 lane C against a real Forge match', (config) => {
 					if (f.kind !== 'ask' || answered.has(f.callId as string)) continue;
 					const callId = f.callId as string;
 					answered.add(callId);
-					let result: unknown;
-					switch (f.method) {
-						case 'confirm':
-						case 'showConfirmDialog':
-							result = true;
-							break;
-						case 'showOptionDialog':
-							result = 0;
-							break;
-						case 'showInputDialog':
-							result = '0';
-							break;
-						case 'getChoices': {
-							const keys = (f.choices as { key: string }[]).map((c) => c.key);
-							result = (f.min as number) > 0 && keys[0] !== undefined ? [keys[0]] : [];
-							break;
-						}
-						case 'getAbilityToPlay':
-							result = (f.abilities as unknown[])[0] ?? null;
-							break;
-						case 'chooseSingleEntityForEffect':
-							result = (f.optionList as unknown[])[0] ?? null;
-							break;
-						case 'chooseEntitiesForEffect':
-							result = (f.min as number) > 0 ? [(f.optionList as unknown[])[0]] : [];
-							break;
-						case 'manipulateCardList':
-							result = f.cards;
-							break;
-						case 'order':
-							result = { ordered: (f.destChoices as { key: string }[]).map((c) => c.key), rememberDecision: false };
-							break;
-						case 'assignCombatDamage':
-						case 'assignGenericAmount':
-							result = [];
-							break;
-						default:
-							result = null;
-					}
-					const reply = ClientFrameSchema.parse({ kind: 'reply', callId, method: f.method, result });
+					const reply = ClientFrameSchema.parse({ kind: 'reply', callId, method: f.method, result: plainAnswer(f) });
 					expect(match.session.fromClient(seat, reply), `${f.method} ${callId}`).toEqual({ ok: true });
 				}
 			}
