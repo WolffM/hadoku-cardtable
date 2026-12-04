@@ -6,14 +6,12 @@
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { createElement, type ComponentProps, type CSSProperties } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fakeRect } from '@hadoku/game-ui/fake-layout.testing.ts';
 
 import { installDialogMover, OffersHandContext, pointerAt, QuestionHost, SPOT_KEY } from './movable.tsx';
 
 /** `createElement` (unlike JSX) has no special-cased allowance for `data-*` on an intrinsic-shaped component's props. */
 const hostProps = (testId: string): ComponentProps<typeof QuestionHost> => ({ 'data-testid': testId }) as unknown as ComponentProps<typeof QuestionHost>;
-
-const rect = (left: number, top: number, width: number, height: number): DOMRect =>
-  ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
 
 /** jsdom has no `ResizeObserver`: this one hands its callback to the test. */
 let grown: (() => void) | null = null;
@@ -61,11 +59,11 @@ afterEach(() => {
 function stubBoxes(): { reads: string[] } {
   const reads: string[] = [];
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-    if (this.classList.contains('live')) return rect(0, 0, 1000, 800);
+    if (this.classList.contains('live')) return fakeRect({ left: 0, top: 0, width: 1000, height: 800 });
     const host = this.closest<HTMLElement>('.live__prompt');
     const [x = '0', y = '0'] = (host?.style.translate ?? '').split(/\s+/);
     reads.push(host?.style.translate ?? '');
-    return rect(600 + (Number.parseFloat(x) || 0), 300 + (Number.parseFloat(y) || 0), 160, 100);
+    return fakeRect({ left: 600 + (Number.parseFloat(x) || 0), top: 300 + (Number.parseFloat(y) || 0), width: 160, height: 100 });
   });
   return { reads };
 }
@@ -98,12 +96,12 @@ describe('QuestionHost', () => {
     let width = 160;
     const reads: string[] = [];
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      if (this.classList.contains('live')) return rect(0, 0, 1000, 800);
+      if (this.classList.contains('live')) return fakeRect({ left: 0, top: 0, width: 1000, height: 800 });
       const host = this.closest<HTMLElement>('.live__prompt');
       const [x = '0'] = (host?.style.translate ?? '').split(/\s+/);
       reads.push(host?.style.translate ?? '');
       // Grown to the left, as a card grid's sheet does (its right edge holds).
-      return rect(760 - width + (Number.parseFloat(x) || 0), 300, width, 100);
+      return fakeRect({ left: 760 - width + (Number.parseFloat(x) || 0), top: 300, width, height: 100 });
     });
     const { container } = render(draw('a'));
     const host = container.querySelector<HTMLElement>('.live__prompt')!;
@@ -141,11 +139,11 @@ describe('QuestionHost', () => {
     /** The sheet drawn at its default (600, 300) plus the host's offset, the board 1000 × 800, and `others` where they stand. */
     function stubWith(others: Record<string, DOMRect>): void {
       vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-        if (this.classList.contains('live')) return rect(0, 0, 1000, 800);
+        if (this.classList.contains('live')) return fakeRect({ left: 0, top: 0, width: 1000, height: 800 });
         for (const [selector, box] of Object.entries(others)) if (this.matches(selector)) return box;
         const host = this.closest<HTMLElement>('.live__prompt');
         const [x = '0', y = '0'] = (host?.style.translate ?? '').split(/\s+/);
-        return rect(600 + (Number.parseFloat(x) || 0), 300 + (Number.parseFloat(y) || 0), 160, 100);
+        return fakeRect({ left: 600 + (Number.parseFloat(x) || 0), top: 300 + (Number.parseFloat(y) || 0), width: 160, height: 100 });
       });
     }
 
@@ -155,7 +153,7 @@ describe('QuestionHost', () => {
     it('opens beside a card on the stack rather than over it, and stays clear of it as its sheet grows', () => {
       vi.stubGlobal('ResizeObserver', Resizes);
       // Centred, the sheet would stand at 420..580 × 300..400: over the spell at 450..550 × 250..390.
-      const spell = rect(450, 250, 100, 140);
+      const spell = fakeRect({ left: 450, top: 250, width: 100, height: 140 });
       stubWith({ '[data-placed-spell]': spell });
       const { container } = render(
         createElement(
@@ -181,7 +179,7 @@ describe('QuestionHost', () => {
     it('keeps clear of where a sliding stack card comes to rest, and does not move again when it gets there', () => {
       vi.stubGlobal('ResizeObserver', Resizes);
       // Mid-slide the spell is drawn at 450..550 × 600..740, clear of the centred sheet (420..580 × 300..400); it rests at 450..550 × 350..490, over it.
-      const others: Record<string, DOMRect> = { '[data-board-overlay]': rect(0, 0, 1000, 800), '[data-placed-spell]': rect(450, 600, 100, 140) };
+      const others: Record<string, DOMRect> = { '[data-board-overlay]': fakeRect({ left: 0, top: 0, width: 1000, height: 800 }), '[data-placed-spell]': fakeRect({ left: 450, top: 600, width: 100, height: 140 }) };
       stubWith(others);
       // The spell's own size, which jsdom lays out as none.
       const spellSize = (px: number) =>
@@ -203,7 +201,7 @@ describe('QuestionHost', () => {
         ),
       );
       const host = container.querySelector<HTMLElement>('.live__prompt')!;
-      const rest = rect(450, 350, 100, 140);
+      const rest = fakeRect({ left: 450, top: 350, width: 100, height: 140 });
       expect(overlaps(sheetOf(container), rest), 'clear of where the spell comes to rest').toBe(false);
       // Nearest: over the spell (54 px up); beside it is 134 px, under it 194.
       expect(host.style.translate).toBe('-180px -54px');
@@ -214,7 +212,7 @@ describe('QuestionHost', () => {
 
     it('steps off a pile view opened while it stands centred', async () => {
       vi.stubGlobal('ResizeObserver', Resizes);
-      const pile = rect(300, 200, 400, 250);
+      const pile = fakeRect({ left: 300, top: 200, width: 400, height: 250 });
       stubWith({ '[data-testid="pile-view"]': pile });
       const { container } = render(draw('a'));
       const board = container.querySelector<HTMLElement>('.live')!;

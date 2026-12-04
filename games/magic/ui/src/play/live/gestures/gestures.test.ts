@@ -34,6 +34,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeRect, stubBox } from '@hadoku/game-ui/fake-layout.testing.ts';
 import { resetFrames } from '@hadoku/ui-shell/motion';
 import { createElement, useSyncExternalStore } from 'react';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
@@ -248,9 +249,8 @@ function drag(from: HTMLElement, over: HTMLElement): void {
 }
 
 /** jsdom has no layout: give this element the box the case needs. */
-function boxAt(el: Element, left: number, top: number, w = 40, h = 56): void {
-  (el as HTMLElement).getBoundingClientRect = () =>
-    ({ left, top, right: left + w, bottom: top + h, width: w, height: h, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+function boxAt(el: Element, left: number, top: number, width = 40, height = 56): void {
+  stubBox(el, { left, top, width, height });
 }
 
 const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
@@ -3596,7 +3596,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
     expect(old.hasAttribute('data-cast-landing'), 'the first element is hidden from this very frame: never the card and its stand-in both').toBe(true);
     // Board's commit: the card is now a different element, somewhere else.
     const fresh = old.cloneNode(true) as HTMLElement;
-    fresh.getBoundingClientRect = () => ({ left: 600, top: 500, right: 640, bottom: 556, width: 40, height: 56, x: 600, y: 500, toJSON: () => ({}) }) as DOMRect;
+    stubBox(fresh, { left: 600, top: 500, width: 40, height: 56 });
     old.replaceWith(fresh);
 
     rafSpy.mockRestore();
@@ -3683,7 +3683,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
     // The row's reserved gap, which this board draws no layout for.
     const spy = vi
       .spyOn(CastModule, 'expectedGapBox')
-      .mockReturnValue({ left: 500, top: 280, width: 60, height: 84, right: 560, bottom: 364, x: 500, y: 280, toJSON: () => ({}) } as DOMRect);
+      .mockReturnValue(fakeRect({ left: 500, top: 280, width: 60, height: 84 }));
     // The glide ends when the test says so: on a loaded runner the steps below took longer than its 300 ms.
     const glides = holdGlides();
     try {

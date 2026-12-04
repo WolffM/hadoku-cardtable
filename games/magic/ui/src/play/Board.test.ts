@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { stubBox as stubElementBox } from '@hadoku/game-ui/fake-layout.testing.ts';
 import { createElement } from 'react';
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react';
 
@@ -162,8 +163,7 @@ const CARD_W = 60;
 const CARD_H = 84;
 
 function stubBox(el: Element, left: number, top: number, width: number, height: number): void {
-  (el as HTMLElement).getBoundingClientRect = () =>
-    ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+  stubElementBox(el, { left, top, width, height });
 }
 
 function layOut(container: HTMLElement): void {
@@ -4176,9 +4176,7 @@ describe('§A.15 — a card’s state is drawn', () => {
   it('hovering a counter names it: its kind and how many', () => {
     const { container } = renderBoard(withState({ counters: [{ name: '+1/+1', count: 3 }, { name: 'Shield', count: 1 }] }));
     const li = card(container).closest<HTMLElement>('.board-card')!;
-    const rect = (el: Element, left: number, top: number, width: number, height: number) => {
-      el.getBoundingClientRect = () => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
-    };
+    const rect = (el: Element, left: number, top: number, width: number, height: number) => stubElementBox(el, { left, top, width, height });
     rect(li, 0, 0, 70, 98);
     const [plus, shield] = [...li.querySelectorAll<HTMLElement>('.board-card__counter')];
     rect(plus!, 2, 80, 16, 15);

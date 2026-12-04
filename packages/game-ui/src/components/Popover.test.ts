@@ -5,6 +5,7 @@
  * placed above the seat's gear, the scale slider at its top was out of reach).
  */
 import { afterEach, describe, expect, it } from 'vitest';
+import { stubBox } from '../fake-layout.testing.ts';
 import { createElement } from 'react';
 import { cleanup, render, screen } from '@testing-library/react';
 
@@ -15,7 +16,7 @@ afterEach(cleanup);
 /** A trigger whose box is `top`..`top + 20` in a 1280×720 window. */
 function triggerAt(top: number): Element {
   const el = document.createElement('button');
-  el.getBoundingClientRect = () => ({ top, bottom: top + 20, left: 40, right: 60, width: 20, height: 20, x: 40, y: top, toJSON: () => ({}) }) as DOMRect;
+  stubBox(el, { left: 40, top, width: 20, height: 20 });
   return el;
 }
 
@@ -44,7 +45,7 @@ describe('Popover', () => {
     globalThis.innerWidth = 390;
     globalThis.innerHeight = 844;
     const trigger = document.createElement('button');
-    trigger.getBoundingClientRect = () => ({ top: 190, bottom: 212, left: 212, right: 335, width: 123, height: 22, x: 212, y: 190, toJSON: () => ({}) }) as DOMRect;
+    stubBox(trigger, { left: 212, top: 190, width: 123, height: 22 });
     const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
     Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get: () => 374 });
     try {
@@ -60,7 +61,7 @@ describe('Popover', () => {
     globalThis.innerWidth = 390;
     globalThis.innerHeight = 844;
     const trigger = document.createElement('button');
-    trigger.getBoundingClientRect = () => ({ top: 190, bottom: 212, left: 212, right: 335, width: 123, height: 22, x: 212, y: 190, toJSON: () => ({}) }) as DOMRect;
+    stubBox(trigger, { left: 212, top: 190, width: 123, height: 22 });
     const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
     Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get: () => 288 });
     try {

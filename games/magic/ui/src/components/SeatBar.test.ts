@@ -6,6 +6,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fakeRect } from '@hadoku/game-ui/fake-layout.testing.ts';
 import { createElement } from 'react';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 
@@ -132,7 +133,7 @@ function queued(view: DraftView, depths: readonly number[]): DraftView {
  */
 function laidOut(): void {
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-    const r = (left: number, top: number, w: number, h: number) => ({ left, top, right: left + w, bottom: top + h, width: w, height: h, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+    const r = (left: number, top: number, width: number, height: number): DOMRect => fakeRect({ left, top, width, height });
     const el = this as HTMLElement;
     if (el.classList.contains('seats')) return r(-9, -9, 282, 282);
     if (el.classList.contains('podcircle')) return r(0, 0, 264, 264);

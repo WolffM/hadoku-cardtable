@@ -4,6 +4,7 @@
  * resolution beats `./numbers.ts` already draws: the pure diff, and the DOM it drives.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { stubLayout } from '@hadoku/game-ui/fake-layout.testing.ts';
 
 import type { BoardCard, BoardPlayer, BoardView, StackEntry } from '../board-view.ts';
 import { BEAT_STAGGER_MS } from '../motion.ts';
@@ -111,9 +112,6 @@ describe('ptDirection', () => {
 
 /* ── the DOM: the badge, and installNumbers drawing it ─────────────────── */
 
-type Box = { left: number; top: number; width: number; height: number };
-const rect = (b: Box): DOMRect => ({ ...b, right: b.left + b.width, bottom: b.top + b.height, x: b.left, y: b.top, toJSON: () => b }) as DOMRect;
-
 /** A board with a source (8) and two creatures (7, 9), each with the badge `Board.tsx`'s `CreaturePT` draws. */
 function board(): { canvas: HTMLElement; overlay: HTMLElement; badge: (id: number) => HTMLElement } {
   const canvas = document.createElement('div');
@@ -128,15 +126,14 @@ function board(): { canvas: HTMLElement; overlay: HTMLElement; badge: (id: numbe
       <div class="board__overlay" data-board-overlay=""></div>
     </div>`;
   document.body.append(canvas);
-  const at = (selector: string, box: Box): void => {
-    canvas.querySelector<HTMLElement>(selector)!.getBoundingClientRect = () => rect(box);
-  };
-  at('[data-board-overlay]', { left: 0, top: 0, width: 1000, height: 800 });
-  at('[data-board-card="8"]', { left: 600, top: 500, width: 60, height: 84 });
-  at('[data-board-card="7"] > .board-card__face', { left: 290, top: 330, width: 60, height: 84 });
-  at('[data-board-card="9"] > .board-card__face', { left: 390, top: 330, width: 60, height: 84 });
-  at('[data-board-card="7"] > .board-card__pt', { left: 300, top: 400, width: 24, height: 16 });
-  at('[data-board-card="9"] > .board-card__pt', { left: 400, top: 400, width: 24, height: 16 });
+  stubLayout(canvas, {
+    '[data-board-overlay]': { left: 0, top: 0, width: 1000, height: 800 },
+    '[data-board-card="8"]': { left: 600, top: 500, width: 60, height: 84 },
+    '[data-board-card="7"] > .board-card__face': { left: 290, top: 330, width: 60, height: 84 },
+    '[data-board-card="9"] > .board-card__face': { left: 390, top: 330, width: 60, height: 84 },
+    '[data-board-card="7"] > .board-card__pt': { left: 300, top: 400, width: 24, height: 16 },
+    '[data-board-card="9"] > .board-card__pt': { left: 400, top: 400, width: 24, height: 16 },
+  });
   return {
     canvas,
     overlay: canvas.querySelector<HTMLElement>('[data-board-overlay]')!,

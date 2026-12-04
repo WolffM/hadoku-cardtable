@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { stubBox, stubLayout, type Box } from '@hadoku/game-ui/fake-layout.testing.ts';
 import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 import type { BoardCard, BoardPlayer, BoardView, StackEntry } from '../board-view.ts';
@@ -212,9 +213,6 @@ describe('the browser’s side of an instance’s clock', () => {
 
 /* ── installNumbers: what each instance draws ─────────────────────────── */
 
-type Box = { left: number; top: number; width: number; height: number };
-const rect = (b: Box): DOMRect => ({ ...b, right: b.left + b.width, bottom: b.top + b.height, x: b.left, y: b.top, toJSON: () => b }) as DOMRect;
-
 function boardDom(): { canvas: HTMLElement; overlay: HTMLElement } {
   const canvas = document.createElement('div');
   canvas.innerHTML = `
@@ -232,7 +230,7 @@ function boardDom(): { canvas: HTMLElement; overlay: HTMLElement } {
     '[data-player-face][data-player-id="1"]': { left: 100, top: 20, width: 60, height: 60 },
     '[data-board-card="8"]': { left: 600, top: 500, width: 60, height: 84 },
   };
-  for (const [selector, box] of Object.entries(boxes)) canvas.querySelector<HTMLElement>(selector)!.getBoundingClientRect = () => rect(box);
+  stubLayout(canvas, boxes);
   return { canvas, overlay: canvas.querySelector<HTMLElement>('[data-board-overlay]')! };
 }
 
@@ -314,7 +312,7 @@ describe('installNumbers: Blasphemous Act is one instance', () => {
     const bears = [21, 22, 23];
     for (const [i, id] of bears.entries()) {
       them.insertAdjacentHTML('beforeend', `<li class="board-card" data-board-card="${id}" data-card-id="${id}"></li>`);
-      canvas.querySelector<HTMLElement>(`[data-board-card="${id}"]`)!.getBoundingClientRect = () => rect({ left: 300 + 70 * i, top: 100, width: 60, height: 84 });
+      stubBox(canvas.querySelector<HTMLElement>(`[data-board-card="${id}"]`)!, { left: 300 + 70 * i, top: 100, width: 60, height: 84 });
     }
     const reports: Record<string, string | number | boolean>[] = [];
     const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false, report: (d) => reports.push(d) });
@@ -322,7 +320,7 @@ describe('installNumbers: Blasphemous Act is one instance', () => {
     const cast = (id: number, seq: number): void => {
       // The spell as the stack layer draws it: where its fireballs come from.
       overlay.insertAdjacentHTML('beforeend', `<div data-placed-spell="${id}"></div>`);
-      overlay.querySelector<HTMLElement>(`[data-placed-spell="${id}"]`)!.getBoundingClientRect = () => rect({ left: 480, top: 380, width: 60, height: 84 });
+      stubBox(overlay.querySelector<HTMLElement>(`[data-placed-spell="${id}"]`)!, { left: 480, top: 380, width: 60, height: 84 });
       handle.notify({ ...field(0), stack: [spell(id, 99, 'Blasphemous Act')], hits: [] });
       handle.notify({ ...field(1), hits: bears.map((cardId, i) => ({ seq: seq + i, cardId, sourceId: 99, amount: 1 })) });
     };

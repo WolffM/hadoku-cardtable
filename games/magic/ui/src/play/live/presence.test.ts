@@ -6,6 +6,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { stubBox, stubLayout, type Box } from '@hadoku/game-ui/fake-layout.testing.ts';
 import { resetFrames } from '@hadoku/ui-shell/motion';
 import { OFFERED_EVENT, PLACED_EVENT, PLACEMENT_EVENT, PRESENCE_EVENT, PRESENCE_SEND_MS } from '@hadoku/shared';
 
@@ -48,12 +49,8 @@ vi.mock('./placed.ts', () => placedMod);
 
 import { forgetPendingPlaced, anchorOf, installPresence, placeAnchor, placeSpot, PRESENCE_STALE_MS, queueHandMove, REPLAY_HELD_EVENT, spotOf, type PresenceHost, CLEARED_GRACE_MS, PARKED_RESTATE_MS } from './presence.ts';
 
-type Box = { left: number; top: number; width: number; height: number };
-const rect = (b: Box): DOMRect =>
-  ({ ...b, right: b.left + b.width, bottom: b.top + b.height, x: b.left, y: b.top, toJSON: () => b }) as DOMRect;
-
 /** A board: the overlay covering it, both seats' battlefields and hands, one card of theirs. */
-function board(overrides: Partial<Record<string, Box>> = {}, overlay: Box = { left: 0, top: 0, width: 1000, height: 800 }): { canvas: HTMLElement; theirCard: HTMLElement } {
+function board(overrides: Readonly<Record<string, Box>> = {}, overlay: Box = { left: 0, top: 0, width: 1000, height: 800 }): { canvas: HTMLElement; theirCard: HTMLElement } {
   const canvas = document.createElement('div');
   canvas.innerHTML = `
     <div class="board">
@@ -73,9 +70,7 @@ function board(overrides: Partial<Record<string, Box>> = {}, overlay: Box = { le
     '[data-board-card="7"]': { left: 120, top: 200, width: 60, height: 84 },
     ...overrides,
   };
-  for (const [selector, box] of Object.entries(boxes)) {
-    canvas.querySelector<HTMLElement>(selector)!.getBoundingClientRect = () => rect(box);
-  }
+  stubLayout(canvas, boxes);
   return { canvas, theirCard: canvas.querySelector<HTMLElement>('[data-board-card="7"]')! };
 }
 
@@ -87,7 +82,7 @@ function theirHandBacks(canvas: HTMLElement, n: number): HTMLElement[] {
     const li = document.createElement('li');
     li.className = 'card-back';
     li.setAttribute('data-card-back', '');
-    li.getBoundingClientRect = () => rect({ left: 100 + i * 70, top: 20, width: 60, height: 84 });
+    stubBox(li, { left: 100 + i * 70, top: 20, width: 60, height: 84 });
     zone.append(li);
     backs.push(li);
   }
@@ -101,7 +96,7 @@ function ownHand(canvas: HTMLElement, n: number): void {
   for (let i = 0; i < n; i++) {
     const li = document.createElement('li');
     li.className = 'board-card';
-    li.getBoundingClientRect = () => rect({ left: 100 + i * 60, top: 650, width: 56, height: 84 });
+    stubBox(li, { left: 100 + i * 60, top: 650, width: 56, height: 84 });
     list.append(li);
   }
   zone.append(list);
@@ -235,7 +230,7 @@ describe('anchorOf', () => {
     document.elementFromPoint = () => null;
     const tier = document.createElement('ul');
     tier.setAttribute('data-tier', 'back');
-    tier.getBoundingClientRect = () => rect({ left: 100, top: 500, width: 800, height: 100 });
+    stubBox(tier, { left: 100, top: 500, width: 800, height: 100 });
     canvas.querySelector('[data-zone="battlefield"][data-owner="you"]')!.append(tier);
     expect(anchorOf(canvas, { x: 300, y: 550 })).toEqual({ zone: 'battlefield', own: true, row: 'back', card: null, item: null, x: 0.25, y: 0.5 });
   });
@@ -261,13 +256,13 @@ describe('sending', () => {
     home.className = 'board-card';
     home.setAttribute('data-card-id', '3');
     home.setAttribute('data-arrange-dragging', '');
-    home.getBoundingClientRect = () => rect({ left: 300, top: 450, width: 60, height: 84 });
+    stubBox(home, { left: 300, top: 450, width: 60, height: 84 });
     canvas.querySelector('[data-zone="battlefield"][data-owner="you"]')!.append(home);
     // The ghost is drawn scaled up (`board.css`), so its box is bigger; only its centre counts.
     const ghost = document.createElement('li');
     ghost.className = 'board-card';
     ghost.setAttribute('data-arrange-ghost', '3');
-    ghost.getBoundingClientRect = () => rect({ left: 330 + 15 - 32.4, top: 492 + 8.4 - 45.36, width: 64.8, height: 90.72 });
+    stubBox(ghost, { left: 330 + 15 - 32.4, top: 492 + 8.4 - 45.36, width: 64.8, height: 90.72 });
     canvas.querySelector('.board')!.append(ghost);
     const t = fakeTransport();
     const handle = installPresence({ canvas, host: host(t) });
@@ -335,7 +330,7 @@ describe('sending', () => {
     const handle = installPresence({ canvas, host: { ...host(t), aiming: () => false } });
     const parked = document.createElement('li');
     parked.setAttribute('data-cast-lift', 'parked');
-    parked.getBoundingClientRect = () => rect({ left: 270, top: 370, width: 60, height: 84 }); // centre (300, 412)
+    stubBox(parked, { left: 270, top: 370, width: 60, height: 84 }); // centre (300, 412)
     canvas.querySelector('.board')!.append(parked);
     canvas.dispatchEvent(new PointerEvent('pointermove', { clientX: 300, clientY: 500, bubbles: true }));
     vi.advanceTimersByTime(PRESENCE_SEND_MS + 1);
@@ -362,7 +357,7 @@ describe('sending', () => {
     const handle = installPresence({ canvas, host: host(t) });
     const parked = document.createElement('li');
     parked.setAttribute('data-cast-lift', 'parked');
-    parked.getBoundingClientRect = () => rect({ left: 270, top: 370, width: 60, height: 84 }); // centre (300, 412)
+    stubBox(parked, { left: 270, top: 370, width: 60, height: 84 }); // centre (300, 412)
     canvas.querySelector('.board')!.append(parked);
     canvas.dispatchEvent(new PointerEvent('pointermove', { clientX: 300, clientY: 500, bubbles: true }));
     vi.advanceTimersByTime(PRESENCE_SEND_MS + 1);
@@ -381,7 +376,7 @@ describe('sending', () => {
     const handle = installPresence({ canvas, host: { ...host(t), aiming: () => false } });
     const parked = document.createElement('li');
     parked.setAttribute('data-cast-lift', 'parked');
-    parked.getBoundingClientRect = () => rect({ left: 270, top: 370, width: 60, height: 84 });
+    stubBox(parked, { left: 270, top: 370, width: 60, height: 84 });
     canvas.querySelector('.board')!.append(parked);
     canvas.dispatchEvent(new PointerEvent('pointermove', { clientX: 300, clientY: 500, bubbles: true }));
     vi.advanceTimersByTime(PRESENCE_SEND_MS + 1);
@@ -415,7 +410,7 @@ describe('sending', () => {
       await Promise.resolve();
     };
     const card = document.createElement('li');
-    card.getBoundingClientRect = () => rect({ left: 270, top: 370, width: 60, height: 84 });
+    stubBox(card, { left: 270, top: 370, width: 60, height: 84 });
     canvas.querySelector('.board')!.append(card);
     card.setAttribute('data-cast-lift', 'lifted');
     await settle();
@@ -457,7 +452,7 @@ describe('sending', () => {
       await Promise.resolve();
     };
     const ghost = document.createElement('li');
-    ghost.getBoundingClientRect = () => rect({ left: 270, top: 370, width: 60, height: 84 });
+    stubBox(ghost, { left: 270, top: 370, width: 60, height: 84 });
     canvas.querySelector('.board')!.append(ghost);
     ghost.setAttribute('data-cast-lift', 'parked');
     await settle();
@@ -528,7 +523,7 @@ describe('sending', () => {
     const handle = installPresence({ canvas, host: host(t) });
     const lifted = document.createElement('li');
     lifted.setAttribute('data-cast-lift', 'lifted');
-    lifted.getBoundingClientRect = () => rect({ left: 270, top: 370, width: 60, height: 84 }); // centre (300, 412)
+    stubBox(lifted, { left: 270, top: 370, width: 60, height: 84 }); // centre (300, 412)
     canvas.querySelector('.board')!.append(lifted);
     canvas.dispatchEvent(new PointerEvent('pointerup', { clientX: 320, clientY: 440, bubbles: true }));
     expect(t.sent).toHaveLength(1);
@@ -558,7 +553,7 @@ describe('sending', () => {
     const yard = document.createElement('div');
     yard.setAttribute('data-zone', 'graveyard');
     yard.setAttribute('data-owner', 'you');
-    yard.getBoundingClientRect = () => rect({ left: 10, top: 400, width: 80, height: 300 });
+    stubBox(yard, { left: 10, top: 400, width: 80, height: 300 });
     canvas.querySelector('.board')!.append(yard);
     const t = fakeTransport();
     const handle = installPresence({ canvas, host: host(t) });
@@ -653,7 +648,7 @@ describe('receiving: anchored', () => {
     const mine = document.createElement('li');
     mine.className = 'board-card';
     mine.setAttribute('data-card-id', '9');
-    mine.getBoundingClientRect = () => rect({ left: 300, top: 420, width: 60, height: 84 });
+    stubBox(mine, { left: 300, top: 420, width: 60, height: 84 });
     const row = document.createElement('ul');
     row.append(mine);
     canvas.querySelector('[data-zone="battlefield"][data-owner="you"]')!.append(row);
@@ -679,7 +674,7 @@ describe('receiving: anchored', () => {
     const handCard = document.createElement('li');
     handCard.className = 'board-card';
     handCard.setAttribute('data-board-card', '21');
-    handCard.getBoundingClientRect = () => rect({ left: 300, top: 650, width: 60, height: 84 });
+    stubBox(handCard, { left: 300, top: 650, width: 60, height: 84 });
     const hand = document.createElement('ul');
     hand.append(handCard);
     canvas.querySelector('[data-zone="hand"][data-owner="you"]')!.append(hand);
@@ -732,7 +727,7 @@ describe('receiving: anchored', () => {
     const handCard = document.createElement('li');
     handCard.className = 'board-card';
     handCard.setAttribute('data-board-card', '21');
-    handCard.getBoundingClientRect = () => rect({ left: 300, top: 650, width: 60, height: 84 });
+    stubBox(handCard, { left: 300, top: 650, width: 60, height: 84 });
     const hand = document.createElement('ul');
     hand.append(handCard);
     canvas.querySelector('[data-zone="hand"][data-owner="you"]')!.append(hand);
@@ -868,12 +863,12 @@ describe('receiving: anchored', () => {
       const canvas = document.createElement('div');
       canvas.innerHTML = `<div class="board">${row('them', cards.owner === 'them' ? cards.lefts : [])}${row('you', cards.owner === 'you' ? cards.lefts : [])}<div class="board__overlay" data-board-overlay=""></div></div>`;
       document.body.append(canvas);
-      canvas.querySelector<HTMLElement>('[data-board-overlay]')!.getBoundingClientRect = () => rect(overlay);
+      stubBox(canvas.querySelector<HTMLElement>('[data-board-overlay]')!, overlay);
       for (const owner of ['them', 'you'] as const) {
-        canvas.querySelector<HTMLElement>(`[data-zone="battlefield"][data-owner="${owner}"]`)!.getBoundingClientRect = () => rect(zones[owner]);
+        stubBox(canvas.querySelector<HTMLElement>(`[data-zone="battlefield"][data-owner="${owner}"]`)!, zones[owner]);
       }
       cards.lefts.forEach((left, i) => {
-        canvas.querySelector<HTMLElement>(`[data-card-id="${6 + i}"]`)!.getBoundingClientRect = () => rect({ left, top: cards.top, width: cards.w, height: cards.h });
+        stubBox(canvas.querySelector<HTMLElement>(`[data-card-id="${6 + i}"]`)!, { left, top: cards.top, width: cards.w, height: cards.h });
       });
       return canvas;
     };
@@ -948,7 +943,7 @@ describe('receiving: anchored', () => {
     const other = document.createElement('li');
     other.className = 'board-card';
     other.setAttribute('data-card-id', '5');
-    other.getBoundingClientRect = () => rect({ left: 120, top: 200, width: 60, height: 84 });
+    stubBox(other, { left: 120, top: 200, width: 60, height: 84 });
     list.prepend(other);
     // 0.3 across and 0.8 down the card on theirs: 0.3 across and 0.2 down it here, mirrored.
     expect(placeAnchor(canvas, { zone: 'battlefield', own: true, row: null, card: 7, item: null, x: 0.3, y: 0.8 })).toEqual({ x: 420 + 0.3 * 60, y: 200 + 0.2 * 84 });
@@ -1181,7 +1176,7 @@ describe('receiving', () => {
     const gap = document.createElement('li');
     gap.className = 'zone__gap';
     gap.setAttribute('data-expected', '');
-    gap.getBoundingClientRect = () => rect({ left: 400, top: 200, width: 60, height: 84 });
+    stubBox(gap, { left: 400, top: 200, width: 60, height: 84 });
     canvas.querySelector('[data-zone="battlefield"][data-owner="them"] ul')!.append(gap);
     return gap;
   }
@@ -1324,7 +1319,7 @@ describe('receiving', () => {
     const li = document.createElement('li');
     li.setAttribute('data-board-card', '121');
     li.innerHTML = '<button class="board-card__face"><article class="card"><span class="card__name">Viridian Shaman</span></article></button>';
-    li.getBoundingClientRect = () => rect({ left: 400, top: 200, width: 60, height: 84 });
+    stubBox(li, { left: 400, top: 200, width: 60, height: 84 });
     canvas.querySelector('[data-zone="battlefield"][data-owner="them"] ul')!.append(li);
     onStack = [];
     forgetPendingPlacements();
@@ -1359,13 +1354,13 @@ describe('receiving', () => {
     await frame();
     // Still on its way into the gap, 100 px short of it.
     const back = canvas.querySelector<HTMLElement>('.presence__back[data-waiting]')!;
-    back.getBoundingClientRect = () => rect({ left: 300, top: 200, width: 60, height: 84 });
+    stubBox(back, { left: 300, top: 200, width: 60, height: 84 });
     // It resolves: the board draws it in the gap and consumes the reservation — and no frame passes.
     gap.remove();
     const li = document.createElement('li');
     li.setAttribute('data-board-card', '121');
     li.innerHTML = '<button class="board-card__face"><article class="card"><span class="card__name">Grizzly Bears</span></article></button>';
-    li.getBoundingClientRect = () => rect({ left: 400, top: 200, width: 60, height: 84 });
+    stubBox(li, { left: 400, top: 200, width: 60, height: 84 });
     canvas.querySelector('[data-zone="battlefield"][data-owner="them"] ul')!.append(li);
     onStack = [];
     forgetPendingPlacements();
@@ -1403,11 +1398,11 @@ describe('receiving', () => {
     const gap = document.createElement('li');
     gap.className = 'zone__gap';
     gap.setAttribute('data-expected', '');
-    gap.getBoundingClientRect = () => rect({ left: 400, top: 200, width: 60, height: 84 });
+    stubBox(gap, { left: 400, top: 200, width: 60, height: 84 });
     canvas.querySelector('[data-zone="battlefield"][data-owner="them"] ul')!.append(gap);
     await frame();
     const back = canvas.querySelector<HTMLElement>('.presence__back[data-waiting]')!;
-    back.getBoundingClientRect = () => rect({ left: 400, top: 200, width: 60, height: 84 });
+    stubBox(back, { left: 400, top: 200, width: 60, height: 84 });
     theirs = [121];
     onStack = [121];
     wake!();
@@ -1440,11 +1435,11 @@ describe('receiving', () => {
     const gap = document.createElement('li');
     gap.className = 'zone__gap';
     gap.setAttribute('data-expected', '');
-    gap.getBoundingClientRect = () => rect({ left: 400, top: 200, width: 60, height: 84 });
+    stubBox(gap, { left: 400, top: 200, width: 60, height: 84 });
     canvas.querySelector('[data-zone="battlefield"][data-owner="them"] ul')!.append(gap);
     await frame();
     const back = canvas.querySelector<HTMLElement>('.presence__back[data-waiting]')!;
-    back.getBoundingClientRect = () => rect({ left: 400, top: 200, width: 60, height: 84 });
+    stubBox(back, { left: 400, top: 200, width: 60, height: 84 });
     theirs = [121];
     onStack = [121];
     wake!();
@@ -1463,7 +1458,7 @@ describe('receiving', () => {
     const li = document.createElement('li');
     li.setAttribute('data-board-card', '121');
     li.innerHTML = '<button class="board-card__face"><article class="card"><span class="card__name">Viridian Shaman</span></article></button>';
-    li.getBoundingClientRect = () => rect({ left: 400, top: 200, width: 60, height: 84 });
+    stubBox(li, { left: 400, top: 200, width: 60, height: 84 });
     canvas.querySelector('[data-zone="battlefield"][data-owner="them"] ul')!.append(li);
     onStack = [];
     forgetPendingPlacements();
@@ -1803,7 +1798,7 @@ describe('receiving', () => {
     // Parked before Forge took the card out of their hand (presence beats Forge's frame).
     t.receive({ matchId: 'm-1', type: 'presence', seat: 1, pointer: at, held: false, from: null, arranging: null, placing: { at } });
     const back = canvas.querySelector<HTMLElement>('.presence__back[data-waiting]')!;
-    back.getBoundingClientRect = () => rect({ left: 270, top: 370, width: 60, height: 84 });
+    stubBox(back, { left: 270, top: 370, width: 60, height: 84 });
     // Forge takes it out of the hand to aim it: one back fewer. Nothing goes home.
     backs[1]!.remove();
     wake!();
@@ -1811,7 +1806,7 @@ describe('receiving', () => {
     expect(canvas.querySelector('.presence__back[data-waiting]'), 'still waiting while they aim').not.toBeNull();
     // Cancelled: Forge puts it back — one more back than at any point of the wait.
     const [home] = theirHandBacks(canvas, 1);
-    home!.getBoundingClientRect = () => rect({ left: 170, top: 20, width: 60, height: 84 });
+    stubBox(home!, { left: 170, top: 20, width: 60, height: 84 });
     wake!();
     await frame();
     expect(canvas.querySelector('.presence__back'), 'nothing of theirs stands on the board').toBeNull();
@@ -1878,7 +1873,7 @@ describe('receiving', () => {
     const at = { zone: 'battlefield' as const, x: 0.4, y: 0.6 };
     t.receivePlacement({ matchId: 'm-1', seat: 1, card: 49, slot: 'back', target: { kind: 'at', column: 1 }, at });
     const standIn = canvas.querySelector<HTMLElement>('.presence__back[data-waiting]')!;
-    standIn.getBoundingClientRect = () => rect({ left: 370, top: 450, width: 60, height: 84 });
+    stubBox(standIn, { left: 370, top: 450, width: 60, height: 84 });
     // Forge takes it out of their hand to pay for it: one back fewer, and still the stand-in waits.
     backs[1]!.remove();
     wake!();
@@ -1886,7 +1881,7 @@ describe('receiving', () => {
     expect(canvas.querySelector('.presence__back[data-waiting]'), 'still waiting while they pay').toBe(standIn);
     // Cancelled: Forge puts it back.
     const [home] = theirHandBacks(canvas, 1);
-    home!.getBoundingClientRect = () => rect({ left: 170, top: 20, width: 60, height: 84 });
+    stubBox(home!, { left: 170, top: 20, width: 60, height: 84 });
     wake!();
     await frame();
     expect(canvas.querySelector('.presence__back'), 'nothing of theirs stands in the gap').toBeNull();

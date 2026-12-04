@@ -5,13 +5,11 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fakeRect, stubBox } from '@hadoku/game-ui/fake-layout.testing.ts';
 
 import type { BoardCard, BoardPlayer, BoardView } from '../board-view.ts';
 import { claimParticles, PARTICLE_BUDGET } from '@hadoku/ui-shell/motion';
 import { closeUp, departureCause, placeOver, departuresOf, DISSOLVE_SWEEP, dissolveSweep, withLeaving, EXIT_MOTIONS, shards, exitMotionFor, installDepartures, LANDING_ATTR, LEAVING_GAP_ATTR, specks, type Departure, type DepartureCause } from './departures.ts';
-
-const rect = (left: number, top: number, width: number, height: number): DOMRect =>
-  ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
 
 function departure(to: Departure['to'], cause?: DepartureCause): Departure {
   return { cardId: 7, playerId: 0, to, toPlayerId: 0, card: { id: 7 } as BoardCard, index: 0, ...(cause === undefined ? {} : { cause }) };
@@ -22,7 +20,7 @@ function board(): HTMLElement {
   canvas.innerHTML = `
     <div data-zone="battlefield"><ul><li class="board-card" data-board-card="7" data-card-id="7" data-testid="board-card"><span class="name">Thalia</span></li></ul></div>
     <div data-board-overlay=""></div>`;
-  canvas.querySelector<HTMLElement>('[data-board-overlay]')!.getBoundingClientRect = () => rect(0, 0, 1000, 800);
+  stubBox(canvas.querySelector<HTMLElement>('[data-board-overlay]')!, { left: 0, top: 0, width: 1000, height: 800 });
   document.body.append(canvas);
   return canvas;
 }
@@ -32,7 +30,7 @@ function keepPlace(canvas: HTMLElement): void {
   const gap = document.createElement('li');
   gap.className = 'zone__gap';
   gap.setAttribute(LEAVING_GAP_ATTR, '7');
-  gap.getBoundingClientRect = () => rect(300, 400, 60, 84);
+  stubBox(gap, { left: 300, top: 400, width: 60, height: 84 });
   canvas.querySelector('[data-board-card="7"]')!.replaceWith(gap);
 }
 
@@ -158,7 +156,7 @@ describe('installDepartures', () => {
     const handle = installDepartures(canvas, { onDone: () => undefined });
     handle.snapshot();
     // Its row is mid-glide: the card is drawn 62 px right of the place its gap will take.
-    canvas.querySelector<HTMLElement>('[data-board-card="7"]')!.getBoundingClientRect = () => rect(362, 400, 60, 84);
+    stubBox(canvas.querySelector<HTMLElement>('[data-board-card="7"]')!, { left: 362, top: 400, width: 60, height: 84 });
     handle.capture();
     keepPlace(canvas);
     handle.leave([{ departure: departure('graveyard', 'damage'), delayMs: 0 }]);
@@ -201,7 +199,7 @@ describe('installDepartures', () => {
     document.body.append(canvas);
     const order: string[] = [];
     const overlay = canvas.querySelector<HTMLElement>('[data-board-overlay]')!;
-    overlay.getBoundingClientRect = () => (order.push('read'), rect(0, 0, 1000, 800));
+    overlay.getBoundingClientRect = () => (order.push('read'), fakeRect({ left: 0, top: 0, width: 1000, height: 800 }));
     const append = overlay.append.bind(overlay);
     overlay.append = (...nodes) => (order.push('write'), append(...nodes));
     const handle = installDepartures(canvas, { onDone: () => undefined });
@@ -209,7 +207,7 @@ describe('installDepartures', () => {
     for (const [id, left] of [[7, 300], [8, 380]] as const) {
       const gap = document.createElement('li');
       gap.setAttribute(LEAVING_GAP_ATTR, String(id));
-      gap.getBoundingClientRect = () => (order.push('read'), rect(left, 400, 60, 84));
+      gap.getBoundingClientRect = () => (order.push('read'), fakeRect({ left, top: 400, width: 60, height: 84 }));
       canvas.querySelector(`[data-board-card="${id}"]`)!.replaceWith(gap);
     }
     handle.leave([
@@ -259,7 +257,7 @@ describe('installDepartures', () => {
   it('a commit with no departure to draw reads no card’s box: only one that draws departures does, before its writes', () => {
     const canvas = board();
     const card = canvas.querySelector<HTMLElement>('[data-board-card="7"]')!;
-    const read = vi.fn(() => rect(300, 380, 60, 84));
+    const read = vi.fn(() => fakeRect({ left: 300, top: 380, width: 60, height: 84 }));
     card.getBoundingClientRect = read;
     const handle = installDepartures(canvas, { onDone: () => undefined });
     handle.snapshot();
@@ -276,7 +274,7 @@ describe('installDepartures', () => {
     const canvas = board();
     const report = vi.fn();
     const handle = installDepartures(canvas, { onDone: () => undefined, report });
-    canvas.querySelector<HTMLElement>('[data-board-card="7"]')!.getBoundingClientRect = () => rect(300, 380, 60, 84);
+    stubBox(canvas.querySelector<HTMLElement>('[data-board-card="7"]')!, { left: 300, top: 380, width: 60, height: 84 });
     handle.snapshot();
     handle.capture();
     keepPlace(canvas); // the gap stands at (300, 400): 20 px lower than the card was, and the stand-in is drawn where the card was
@@ -298,7 +296,7 @@ describe('installDepartures', () => {
     hand.innerHTML = '<ul><li class="board-card" data-board-card="7"></li></ul>';
     canvas.append(hand);
     const own = hand.querySelector<HTMLElement>('li')!;
-    own.getBoundingClientRect = () => rect(500, 700, 45, 63);
+    stubBox(own, { left: 500, top: 700, width: 45, height: 63 });
     handle.leave([{ departure: departure('hand'), delayMs: 50 }]);
     const standIn = canvas.querySelector<HTMLElement>('.board-departure')!;
     expect(standIn.getAttribute('data-exit')).toBe('return');
@@ -320,7 +318,7 @@ describe('installDepartures', () => {
     keepPlace(canvas);
     const gap8 = document.createElement('li');
     gap8.setAttribute(LEAVING_GAP_ATTR, '8');
-    gap8.getBoundingClientRect = () => rect(370, 400, 60, 84);
+    stubBox(gap8, { left: 370, top: 400, width: 60, height: 84 });
     canvas.querySelector('[data-board-card="8"]')!.replaceWith(gap8);
     const seat = document.createElement('div');
     seat.className = 'seat';
@@ -383,7 +381,7 @@ describe('installDepartures', () => {
     Object.assign(card.style, { width: '60px', marginTop: '42px', marginBottom: '42px' });
     card.insertAdjacentHTML('afterbegin', '<div class="board-card__face" style="width: 60px"></div>');
     // Its row slot is at 400; its margin puts its own box, the turned card, at 442.
-    card.getBoundingClientRect = () => rect(300, 442, 60, 43);
+    stubBox(card, { left: 300, top: 442, width: 60, height: 43 });
     const report = vi.fn();
     const handle = installDepartures(canvas, { onDone: () => undefined, report });
     handle.snapshot();
@@ -405,7 +403,7 @@ describe('installDepartures', () => {
     Object.assign(card.style, { width: '100px', marginTop: '27px', marginBottom: '27px' });
     card.insertAdjacentHTML('afterbegin', '<div class="board-card__face" style="width: 90px"></div>');
     // Its own box starts its step below its upright place, the row slot at 400.
-    card.getBoundingClientRect = () => rect(300, 427, 100, 84);
+    stubBox(card, { left: 300, top: 427, width: 100, height: 84 });
     const handle = installDepartures(canvas, { onDone: () => undefined });
     handle.snapshot();
     handle.capture();
@@ -423,7 +421,7 @@ describe('installDepartures', () => {
     const canvas = board();
     const card = canvas.querySelector<HTMLElement>('[data-board-card="7"]')!;
     card.style.marginTop = '26px';
-    card.getBoundingClientRect = () => rect(300, 426, 60, 84);
+    stubBox(card, { left: 300, top: 426, width: 60, height: 84 });
     const handle = installDepartures(canvas, { onDone: () => undefined });
     handle.snapshot();
     handle.capture();
@@ -459,14 +457,14 @@ describe('installDepartures', () => {
   it('a board wipe shares one budget of shards and specks: four shattering at once draw about two shatters’ worth, each still a shatter', () => {
     const canvas = document.createElement('div');
     canvas.innerHTML = `<div data-zone="battlefield"><ul>${[7, 8, 9, 10].map((id) => `<li class="board-card" data-board-card="${id}"><span class="name">C${id}</span></li>`).join('')}</ul></div><div data-board-overlay=""></div>`;
-    canvas.querySelector<HTMLElement>('[data-board-overlay]')!.getBoundingClientRect = () => rect(0, 0, 1000, 800);
+    stubBox(canvas.querySelector<HTMLElement>('[data-board-overlay]')!, { left: 0, top: 0, width: 1000, height: 800 });
     document.body.append(canvas);
     const handle = installDepartures(canvas, { onDone: () => undefined });
     handle.snapshot();
     for (const id of [7, 8, 9, 10]) {
       const gap = document.createElement('li');
       gap.setAttribute(LEAVING_GAP_ATTR, String(id));
-      gap.getBoundingClientRect = () => rect(id * 70, 400, 60, 84);
+      stubBox(gap, { left: id * 70, top: 400, width: 60, height: 84 });
       canvas.querySelector(`[data-board-card="${id}"]`)!.replaceWith(gap);
     }
     handle.leave([7, 8, 9, 10].map((id) => ({ departure: { ...departure('graveyard', 'damage'), cardId: id, card: { id } as BoardCard }, delayMs: 0 })));

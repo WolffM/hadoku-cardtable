@@ -5,6 +5,7 @@
  * answer draws to that target arrives, the gesture is cancelled, or nothing came.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stubBox } from '@hadoku/game-ui/fake-layout.testing.ts';
 import { resetFrames } from '@hadoku/ui-shell/motion';
 import { CLOSE_MS, COMMITTED_MAX_MS, CRACKS, clearArrow, clearCommitted, commitArrowAt, drawArrow, drawAutoTargetArrows, followStack, newArrow, retireCommitted } from './arrow.ts';
 import type { AutoTargetArrow } from './auto-targets.ts';
@@ -253,7 +254,7 @@ describe('one arrow per target', () => {
    * kept it from snapping at that moment, a tip inside a chosen target is a second arrow at it.
    */
   it('nor where the pointer is inside a chosen target the aim could not snap to', () => {
-    target.getBoundingClientRect = () => ({ left: 100, top: 100, right: 160, bottom: 160, width: 60, height: 60, x: 100, y: 100, toJSON: () => ({}) }) as DOMRect;
+    stubBox(target, { left: 100, top: 100, width: 60, height: 60 });
     const free = (to: { x: number; y: number }, chosen?: ReadonlySet<Element>) =>
       drawArrow(overlay, { from: { x: 300, y: 300 }, to, source: 1, target: null, snap: null, tail: null, mode: 'click', ...(chosen === undefined ? {} : { chosen }) });
     free({ x: 130, y: 130 });

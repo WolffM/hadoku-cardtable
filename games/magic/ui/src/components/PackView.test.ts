@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeRect } from '@hadoku/game-ui/fake-layout.testing.ts';
 import { createElement } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
@@ -38,7 +39,7 @@ beforeEach(() => {
       disconnect(): void {}
     },
   );
-  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ width: 1000, height: 600, left: 0, top: 0, right: 1000, bottom: 600, x: 0, y: 0, toJSON: () => ({}) });
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(fakeRect({ left: 0, top: 0, width: 1000, height: 600 }));
 });
 afterEach(() => {
   cleanup();
@@ -655,7 +656,7 @@ describe('the phone carousel', () => {
       const i = slots.indexOf(this);
       const left = i < 0 ? 0 : 500 - SLOT_W / 2 + (i - centred) * SLOT_W;
       const width = i < 0 ? 1000 : SLOT_W;
-      return { width, height: 600, left, top: 0, right: left + width, bottom: 600, x: left, y: 0, toJSON: () => ({}) };
+      return fakeRect({ left, top: 0, width, height: 600 });
     });
   });
 

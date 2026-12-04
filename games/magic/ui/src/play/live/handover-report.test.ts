@@ -4,6 +4,7 @@
  * the payload the server logs, and the copies-on-screen count behind `doubled`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stubBox } from '@hadoku/game-ui/fake-layout.testing.ts';
 import { resetFrames } from '@hadoku/ui-shell/motion';
 import { ClientEventSchema } from '@hadoku/shared';
 
@@ -31,7 +32,7 @@ const facts: HandoverFacts & { readonly to: { x: number; y: number } | null } = 
 };
 
 function drawn(el: HTMLElement, x: number, y: number): HTMLElement {
-  el.getBoundingClientRect = () => ({ left: x - 30, top: y - 42, width: 60, height: 84, right: x + 30, bottom: y + 42, x: x - 30, y: y - 42, toJSON: () => null }) as DOMRect;
+  stubBox(el, { left: x - 30, top: y - 42, width: 60, height: 84 });
   document.body.append(el);
   return el;
 }

@@ -5,17 +5,15 @@
  * Its own file: `@hadoku/ui-shell/motion`'s `everyFrame` keeps one frame loop per page, and this test steps it by hand.
  */
 import { describe, expect, it, vi } from 'vitest';
+import { fakeRect, stubBox } from '@hadoku/game-ui/fake-layout.testing.ts';
 
 import { standIn } from './quake.ts';
-
-const rect = (left: number, top: number, width: number, height: number): DOMRect =>
-  ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
 
 function table(): { overlay: HTMLElement; cards: HTMLElement[] } {
   const board = document.createElement('div');
   board.className = 'board';
   const overlay = document.createElement('div');
-  overlay.getBoundingClientRect = () => rect(0, 0, 1200, 800);
+  stubBox(overlay, { left: 0, top: 0, width: 1200, height: 800 });
   const zone = document.createElement('ul');
   zone.setAttribute('data-zone', 'battlefield');
   const cards = Array.from({ length: 3 }, (_, i) => {
@@ -41,7 +39,7 @@ describe('standIn: following its row card', () => {
     for (const [i, card] of cards.slice(0, 3).entries()) {
       card.getBoundingClientRect = () => {
         lefts.push(wraps.map((w) => w.style.left));
-        return rect(100 * i + frame * 10, 120, 78, 108);
+        return fakeRect({ left: 100 * i + frame * 10, top: 120, width: 78, height: 108 });
       };
       const s = standIn(overlay, card, 'board-entry');
       s.mount();

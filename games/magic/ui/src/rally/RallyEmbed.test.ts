@@ -5,6 +5,7 @@
  * `PackView` itself runs, so the two cannot drift apart).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeRect } from '@hadoku/game-ui/fake-layout.testing.ts';
 import { createElement } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
@@ -36,7 +37,7 @@ beforeEach(() => {
       disconnect(): void {}
     },
   );
-  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ width: 360, height: 640, left: 0, top: 0, right: 360, bottom: 640, x: 0, y: 0, toJSON: () => ({}) });
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(fakeRect({ left: 0, top: 0, width: 360, height: 640 }));
 });
 afterEach(() => {
   cleanup();
@@ -151,7 +152,7 @@ describe('RallyEmbed', () => {
   });
 
   it('a read-only fan reads its cards through the inspector: every drawn slot carries an inspector id', async () => {
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ width: 720, height: 640, left: 0, top: 0, right: 720, bottom: 640, x: 0, y: 0, toJSON: () => ({}) });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(fakeRect({ left: 0, top: 0, width: 720, height: 640 }));
     answers.push({ success: true, data: { name: 'Cube', packs: [{ label: null, cards: pack('A') }] } satisfies RallyPackView });
     render(createElement(RallyEmbed, { catalogue: 'cube', id: 'c', view: 'pack' }));
     await settle();
@@ -200,7 +201,7 @@ describe('RallyEmbed', () => {
     });
 
     it("presses the arrow keys the framing page forwards, and nothing from anywhere else", async () => {
-      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ width: 720, height: 640, left: 0, top: 0, right: 720, bottom: 640, x: 0, y: 0, toJSON: () => ({}) });
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(fakeRect({ left: 0, top: 0, width: 720, height: 640 }));
       const parent = frameParent();
       vi.spyOn(parent, 'postMessage').mockImplementation(() => undefined);
       answers.push({ success: true, data: { name: 'Cube', packs: [{ label: null, cards: pack('A') }] } satisfies RallyPackView });

@@ -5,12 +5,13 @@
  * (`words.ts`). jsdom zeroes every box, so `tipAt` gets real boxes stubbed on.
  */
 import { describe, expect, it } from 'vitest';
+import { stubBox } from '@hadoku/game-ui/fake-layout.testing.ts';
 
 import { placeTip, tipAt } from './index.ts';
 import { castForbiddenTip, costTip, keywordTip, MARK_TIP, mulliganSaid } from './words.ts';
 
 function box(el: Element, left: number, top: number, width: number, height: number): void {
-  el.getBoundingClientRect = () => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+  stubBox(el, { left, top, width, height });
 }
 
 function card(): { li: HTMLElement; face: HTMLElement; sick: HTMLElement; member: HTMLElement } {

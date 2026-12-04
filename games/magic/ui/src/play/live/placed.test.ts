@@ -9,6 +9,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fakeRect, stubBox, stubLayout, type Box } from '@hadoku/game-ui/fake-layout.testing.ts';
 import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 // The artist table is a lazy chunk a chip's credit waits for (`draft/artists.ts`). Loaded here, with the
@@ -128,9 +129,6 @@ function view(stack: StackEntry[], battlefield: { id: number }[] = [], countered
   };
 }
 
-type Box = { left: number; top: number; width: number; height: number };
-const rect = (b: Box): DOMRect => ({ ...b, right: b.left + b.width, bottom: b.top + b.height, x: b.left, y: b.top, toJSON: () => b }) as DOMRect;
-
 function board(): { canvas: HTMLElement } {
   const canvas = document.createElement('div');
   canvas.innerHTML = `
@@ -149,7 +147,7 @@ function board(): { canvas: HTMLElement } {
     '[data-player-face][data-player-id="0"]': { left: 20, top: 700, width: 60, height: 60 },
     '[data-player-face][data-player-id="1"]': { left: 20, top: 20, width: 60, height: 60 },
   };
-  for (const [selector, box] of Object.entries(boxes)) canvas.querySelector<HTMLElement>(selector)!.getBoundingClientRect = () => rect(box);
+  stubLayout(canvas, boxes);
   return { canvas };
 }
 
@@ -581,10 +579,10 @@ describe('installPlaced: drawing', () => {
   it('portrait (Settled 2): board-mid is display:none (a collapsed box), so the default spot follows the stack chip instead', () => {
     const { canvas } = board();
     const mid = canvas.querySelector<HTMLElement>('[data-testid="board-mid"]')!;
-    mid.getBoundingClientRect = () => rect({ left: 0, top: 0, width: 0, height: 0 });
+    stubBox(mid, { left: 0, top: 0, width: 0, height: 0 });
     const chip = document.createElement('div');
     chip.setAttribute('data-testid', 'stack-chip');
-    chip.getBoundingClientRect = () => rect({ left: 180, top: 10, width: 30, height: 30 });
+    stubBox(chip, { left: 180, top: 10, width: 30, height: 30 });
     canvas.querySelector('.board')!.append(chip);
     expect(defaultSpot(canvas)).toEqual({ x: 195, y: 25 });
   });
@@ -592,8 +590,8 @@ describe('installPlaced: drawing', () => {
   it('portrait with no stack chip either (not yet rendered): falls back to the board’s own centre rather than null', () => {
     const { canvas } = board();
     const mid = canvas.querySelector<HTMLElement>('[data-testid="board-mid"]')!;
-    mid.getBoundingClientRect = () => rect({ left: 0, top: 0, width: 0, height: 0 });
-    canvas.querySelector<HTMLElement>('.board')!.getBoundingClientRect = () => rect({ left: 0, top: 0, width: 390, height: 844 });
+    stubBox(mid, { left: 0, top: 0, width: 0, height: 0 });
+    stubBox(canvas.querySelector<HTMLElement>('.board')!, { left: 0, top: 0, width: 390, height: 844 });
     expect(defaultSpot(canvas)).toEqual({ x: 195, y: 422 });
   });
 
@@ -608,7 +606,7 @@ describe('installPlaced: drawing', () => {
     el.className = 'board';
     el.innerHTML = '<div data-testid="board-mid"></div>';
     document.body.append(el);
-    el.getBoundingClientRect = () => rect({ left: 0, top: 0, width: 390, height: 844 });
+    stubBox(el, { left: 0, top: 0, width: 390, height: 844 });
     expect(defaultSpot(el)).toEqual({ x: 195, y: 422 });
     el.remove();
   });
@@ -745,7 +743,7 @@ describe('installPlaced: drawing', () => {
       const you = canvas.querySelector('[data-zone="battlefield"][data-owner="you"]')!;
       you.insertAdjacentHTML('beforeend', '<li class="board-card" data-board-card="202" data-card-id="202"></li>');
       const box = { left: 190, top: 500, width: 80, height: 110 };
-      canvas.querySelector<HTMLElement>('[data-card-id="202"]')!.getBoundingClientRect = () => rect(box);
+      stubBox(canvas.querySelector<HTMLElement>('[data-card-id="202"]')!, box);
       vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
         return this.hasAttribute('data-placed-spell') ? 100 : 0;
       });
@@ -781,7 +779,7 @@ describe('installPlaced: drawing', () => {
     it('ten chips beside a player’s face: none is drawn over a face, which a target question is answered on', () => {
       const { canvas, chipBox } = laidOut();
       const face: Rect = { left: 190, top: 380, right: 250, bottom: 440 };
-      canvas.querySelector<HTMLElement>('[data-player-face][data-player-id="1"]')!.getBoundingClientRect = () => rect({ left: face.left, top: face.top, width: 60, height: 60 });
+      stubBox(canvas.querySelector<HTMLElement>('[data-player-face][data-player-id="1"]')!, { left: face.left, top: face.top, width: 60, height: 60 });
       setChainHalted(true);
       const handle = installPlaced(canvas, { reducedMotion: () => true });
       const field = [{ id: 201 }, { id: 202 }];
@@ -1037,12 +1035,12 @@ describe('installPlaced: drawing', () => {
     const textHeight = (w: number): number => Math.ceil(AREA / w / 12) * 12;
     const original = HTMLElement.prototype.getBoundingClientRect;
     const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      if (this.matches('li.board-card:not([data-card-id])')) return rect({ left: 0, top: 0, width: card, height: card * 1.4 });
+      if (this.matches('li.board-card:not([data-card-id])')) return fakeRect({ left: 0, top: 0, width: card, height: card * 1.4 });
       const placed = this.closest<HTMLElement>('[data-placed-spell]');
       if (placed === null) return original.call(this);
       const w = widthOf(placed);
-      if (this.classList.contains('placed__chip-text')) return rect({ left: 0, top: 0, width: w, height: textHeight(w) });
-      return rect({ left: 0, top: 0, width: w, height: placed.querySelector('.placed__chip-text') === null ? w * 1.4 : BAND + textHeight(w) });
+      if (this.classList.contains('placed__chip-text')) return fakeRect({ left: 0, top: 0, width: w, height: textHeight(w) });
+      return fakeRect({ left: 0, top: 0, width: w, height: placed.querySelector('.placed__chip-text') === null ? w * 1.4 : BAND + textHeight(w) });
     });
     const layout = chipLayout(widthOf, textHeight, BAND, () => (measures += 1));
     setChainHalted(true);
@@ -1089,13 +1087,13 @@ describe('installPlaced: drawing', () => {
       const textHeight = (w: number): number => Math.ceil(AREA / w / 12) * 12;
       const original = HTMLElement.prototype.getBoundingClientRect;
       const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-        if (this.matches('li.board-card:not([data-card-id])')) return rect({ left: 0, top: 0, width: card, height: card * 1.4 });
+        if (this.matches('li.board-card:not([data-card-id])')) return fakeRect({ left: 0, top: 0, width: card, height: card * 1.4 });
         const placed = this.closest<HTMLElement>('[data-placed-spell]');
         if (placed === null) return original.call(this);
         // The box a hovering chip's transform draws: a little off its layout, differently on each screen.
         const w = widthOf(placed) + sway;
-        if (this.classList.contains('placed__chip-text')) return rect({ left: 0, top: 0, width: w, height: textHeight(w) + sway });
-        return rect({ left: 0, top: 0, width: w, height: placed.querySelector('.placed__chip-text') === null ? w * 1.4 : BAND + textHeight(w) + sway });
+        if (this.classList.contains('placed__chip-text')) return fakeRect({ left: 0, top: 0, width: w, height: textHeight(w) + sway });
+        return fakeRect({ left: 0, top: 0, width: w, height: placed.querySelector('.placed__chip-text') === null ? w * 1.4 : BAND + textHeight(w) + sway });
       });
       const layout = chipLayout(widthOf, textHeight, BAND);
       setChainHalted(true);
@@ -1260,7 +1258,7 @@ describe('installPlaced: arrows (item 2, item 8’s other mutation point)', () =
     second.className = 'board-card';
     second.dataset.boardCard = '202';
     second.dataset.cardId = '202';
-    second.getBoundingClientRect = () => rect({ left: 300, top: 500, width: 80, height: 110 });
+    stubBox(second, { left: 300, top: 500, width: 80, height: 110 });
     canvas.querySelector('[data-zone="battlefield"]')!.append(second);
     const handle = installPlaced(canvas);
     try {
@@ -1289,7 +1287,7 @@ describe('installPlaced: arrows (item 2, item 8’s other mutation point)', () =
     // production element behaves once `placed.ts` repositions it.
     const el = canvas.querySelector<HTMLElement>('[data-placed-spell="9"]')!;
     el.getBoundingClientRect = () =>
-      rect({ left: Number.parseFloat(el.style.getPropertyValue('--placed-x')) - 40, top: Number.parseFloat(el.style.getPropertyValue('--placed-y')) - 55, width: 80, height: 110 });
+      fakeRect({ left: Number.parseFloat(el.style.getPropertyValue('--placed-x')) - 40, top: Number.parseFloat(el.style.getPropertyValue('--placed-y')) - 55, width: 80, height: 110 });
     const before = overlay.querySelector('.placed__arrow[data-for="9"] path')!.getAttribute('d');
 
     gripStackItem(9, 'you', { x: 150, y: 150 }, 'grab', 'you');
@@ -1303,9 +1301,9 @@ describe('clampToLane (portrait, Settled 4: "relation arrows clamp to the lane e
   function laneAndCard(laneBox: { left: number; top: number; width: number; height: number }, cardBox: { left: number; top: number; width: number; height: number }): Element {
     const lane = document.createElement('div');
     lane.setAttribute('data-testid', 'lane-my-lands');
-    lane.getBoundingClientRect = () => rect(laneBox);
+    stubBox(lane, laneBox);
     const card = document.createElement('li');
-    card.getBoundingClientRect = () => rect(cardBox);
+    stubBox(card, cardBox);
     lane.append(card);
     document.body.append(lane);
     return card;
@@ -1317,7 +1315,7 @@ describe('clampToLane (portrait, Settled 4: "relation arrows clamp to the lane e
 
   it('is a no-op for a target with no lane ancestor (every desktop board)', () => {
     const to = document.createElement('div');
-    to.getBoundingClientRect = () => rect({ left: 500, top: 500, width: 80, height: 110 });
+    stubBox(to, { left: 500, top: 500, width: 80, height: 110 });
     const at = { left: 500, top: 500, right: 580, bottom: 610 };
     expect(clampToLane(at, to)).toEqual(at);
   });
@@ -1361,7 +1359,7 @@ describe('installPlaced: resolution (item 4, decision c)', () => {
     const handle = installPlaced(canvas);
     handle.notify(view([stackItem(9, { sourceCardId: 301 })]));
     const el = canvas.querySelector<HTMLElement>('[data-placed-spell="9"]')!;
-    el.getBoundingClientRect = () => rect({ left: 342, top: 220, width: 116, height: 161 });
+    stubBox(el, { left: 342, top: 220, width: 116, height: 161 });
     handle.notify(view([], [{ id: 301 }]));
     expect(stackBoxOf(301)?.left).toBe(342);
     expect(stackBoxOf(301), 'read once').toBeNull();
@@ -1461,7 +1459,7 @@ describe('installPlaced: resolution (item 4, decision c)', () => {
     seat.setAttribute('data-player-id', '0');
     seat.innerHTML = '<div data-zone="graveyard"></div>';
     canvas.querySelector('.board')!.append(seat);
-    seat.querySelector<HTMLElement>('[data-zone="graveyard"]')!.getBoundingClientRect = () => rect({ left: 0, top: 600, width: 80, height: 120 });
+    stubBox(seat.querySelector<HTMLElement>('[data-zone="graveyard"]')!, { left: 0, top: 600, width: 80, height: 120 });
     placeSpell(301, { x: 400, y: 300 }, 'you');
     const handle = installPlaced(canvas, { reducedMotion: () => false });
     handle.notify(view([stackItem(9, { sourceCardId: 301 })]));
@@ -1618,7 +1616,7 @@ describe('installPlaced: a cast trigger (the operator’s Emrakul, 2026-10-28)',
     // Laid out: the spell where it was let go, the chip its own card's size (beside it, 6 px off — inside the stack's gap).
     for (const el of canvas.querySelectorAll<HTMLElement>('[data-placed-spell]')) {
       if (el.offsetWidth === 0) Object.defineProperties(el, { offsetWidth: { value: 116 }, offsetHeight: { value: 161 } });
-      el.getBoundingClientRect = () => rect({ left: 342, top: 220, width: 116, height: 161 });
+      stubBox(el, { left: 342, top: 220, width: 116, height: 161 });
     }
     handle.notify({ ...view([stackItem(9, { sourceCardId: 301 })]), pendingTriggers: [waiting] });
     const spell = canvas.querySelector<HTMLElement>('[data-placed-spell="9"]')!;

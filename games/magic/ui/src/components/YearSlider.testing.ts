@@ -8,6 +8,7 @@
 
 import { fireEvent, within } from '@testing-library/react';
 import { onTestFinished, vi } from 'vitest';
+import { fakeRect } from '@hadoku/game-ui/fake-layout.testing.ts';
 
 export interface YearSliderBox {
   /** The line's left edge and width, in px. */
@@ -23,7 +24,7 @@ export interface YearSliderBox {
  */
 export function layOutYearSlider(slider: HTMLElement, box: YearSliderBox): void {
   const range = within(slider).getByRole('slider');
-  const rect = (left: number, width: number): DOMRect => ({ left, width, x: left, right: left + width, top: 0, y: 0, bottom: 48, height: 48, toJSON: () => ({}) }) as DOMRect;
+  const rect = (left: number, width: number): DOMRect => fakeRect({ left, top: 0, width, height: 48 });
   const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
     if (!slider.contains(this)) return rect(0, 0);
     return this.contains(range) ? rect(box.left, box.width) : rect(0, box.pill);

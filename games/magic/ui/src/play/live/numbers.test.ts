@@ -10,6 +10,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fakeRect, stubBox, stubLayout, type Box } from '@hadoku/game-ui/fake-layout.testing.ts';
 import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 import type { BoardCard, BoardPlayer, BoardView, StackEntry } from '../board-view.ts';
@@ -218,9 +219,6 @@ describe('colour and text', () => {
 
 /* ── installNumbers: the DOM ──────────────────────────────────────────── */
 
-type Box = { left: number; top: number; width: number; height: number };
-const rect = (b: Box): DOMRect => ({ ...b, right: b.left + b.width, bottom: b.top + b.height, x: b.left, y: b.top, toJSON: () => b }) as DOMRect;
-
 function board(): { canvas: HTMLElement } {
   const canvas = document.createElement('div');
   canvas.innerHTML = `
@@ -242,7 +240,7 @@ function board(): { canvas: HTMLElement } {
     '[data-zone="graveyard"][data-owner="you"]': { left: 500, top: 700, width: 60, height: 84 },
     '[data-zone="graveyard"][data-owner="them"]': { left: 500, top: 20, width: 60, height: 84 },
   };
-  for (const [selector, box] of Object.entries(boxes)) canvas.querySelector<HTMLElement>(selector)!.getBoundingClientRect = () => rect(box);
+  stubLayout(canvas, boxes);
   return { canvas };
 }
 
@@ -536,7 +534,7 @@ describe('installNumbers: a resolution’s hits', () => {
   function sorinBoard(): { canvas: HTMLElement; overlay: HTMLElement; face: HTMLElement; life: HTMLElement } {
     const { canvas } = board();
     canvas.querySelector('[data-zone="battlefield"][data-owner="you"]')!.insertAdjacentHTML('beforeend', '<li class="board-card" data-board-card="8" data-card-id="8"></li>');
-    canvas.querySelector<HTMLElement>('[data-board-card="8"]')!.getBoundingClientRect = () => rect({ left: 600, top: 500, width: 60, height: 84 });
+    stubBox(canvas.querySelector<HTMLElement>('[data-board-card="8"]')!, { left: 600, top: 500, width: 60, height: 84 });
     const face = canvas.querySelector<HTMLElement>('[data-player-face][data-player-id="1"]')!;
     return { canvas, overlay: canvas.querySelector<HTMLElement>('[data-board-overlay]')!, face, life: face.querySelector<HTMLElement>('[data-testid="life"]')! };
   }
@@ -736,7 +734,7 @@ describe('installNumbers: a resolution’s hits', () => {
     canvas.querySelector('[data-board-card="9"]')!.remove();
     canvas.querySelector('[data-zone="battlefield"][data-owner="you"]')!.insertAdjacentHTML('beforeend', '<li class="board-card" data-board-card="9" data-card-id="9"></li>');
     const inHand = canvas.querySelector<HTMLElement>('[data-board-card="9"]')!;
-    inHand.getBoundingClientRect = () => rect({ left: 200, top: 650, width: 60, height: 84 });
+    stubBox(inHand, { left: 200, top: 650, width: 60, height: 84 });
     handle.notify(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 18)]), revealed);
 
     expect(inHand.hasAttribute('data-reveal-beat'), 'and keeps glowing where it lands').toBe(true);
@@ -769,7 +767,7 @@ describe('installNumbers: a resolution’s hits', () => {
     canvas.querySelector('[data-board-card="9"]')!.remove();
     canvas.querySelector('[data-zone="battlefield"][data-owner="you"]')!.insertAdjacentHTML('beforeend', '<li class="board-card" data-board-card="9" data-card-id="9"></li>');
     const inHand = canvas.querySelector<HTMLElement>('[data-board-card="9"]')!;
-    const inHandBox = vi.fn(() => rect({ left: 200, top: 650, width: 60, height: 84 }));
+    const inHandBox = vi.fn(() => fakeRect({ left: 200, top: 650, width: 60, height: 84 }));
     inHand.getBoundingClientRect = inHandBox;
     handle.notify(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 18)]), revealed);
 
@@ -797,7 +795,7 @@ describe('installNumbers: a resolution’s hits', () => {
     canvas.querySelector('[data-board-card="9"]')!.remove();
     canvas.querySelector('[data-zone="battlefield"][data-owner="you"]')!.insertAdjacentHTML('beforeend', '<li class="board-card" data-board-card="9" data-card-id="9"></li>');
     const inHand = canvas.querySelector<HTMLElement>('[data-board-card="9"]')!;
-    inHand.getBoundingClientRect = () => rect({ left: 200, top: 650, width: 60, height: 84 });
+    stubBox(inHand, { left: 200, top: 650, width: 60, height: 84 });
     handle.notify(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 18)]), revealed);
 
     vi.advanceTimersByTime(20);
@@ -827,7 +825,7 @@ describe('installNumbers: a resolution’s hits', () => {
     // The card the spell revealed, drawn in its own zone — distinct from card 8 (both items' source).
     canvas.querySelector('.board')!.insertAdjacentHTML('beforeend', '<li class="board-card" data-board-card="9" data-card-id="9"></li>');
     const card9 = canvas.querySelector<HTMLElement>('[data-board-card="9"]')!;
-    const card9Box = vi.fn(() => rect({ left: 50, top: 50, width: 60, height: 84 }));
+    const card9Box = vi.fn(() => fakeRect({ left: 50, top: 50, width: 60, height: 84 }));
     card9.getBoundingClientRect = card9Box;
     const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
     const revealed = { cardIds: [9], at: Date.now() };
@@ -850,12 +848,12 @@ describe('installNumbers: a resolution’s hits', () => {
   it('a token made by a resolution materialises in its own slot and lands (`entries.ts`’s `release`), not a glide from its maker', async () => {
     vi.useFakeTimers();
     const { canvas, overlay } = sorinBoard();
-    overlay.getBoundingClientRect = () => rect({ left: 0, top: 0, width: 1200, height: 800 });
+    stubBox(overlay, { left: 0, top: 0, width: 1200, height: 800 });
     const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
     handle.notify(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 20)]));
     canvas.querySelector('[data-zone="battlefield"][data-owner="you"]')!.insertAdjacentHTML('beforeend', '<li class="board-card" data-board-card="50" data-card-id="50"></li>');
     const token = canvas.querySelector<HTMLElement>('[data-board-card="50"]')!;
-    token.getBoundingClientRect = () => rect({ left: 700, top: 500, width: 60, height: 84 });
+    stubBox(token, { left: 700, top: 500, width: 60, height: 84 });
     handle.notify(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0), { ...card(50, 0), token: true, createdBy: 8 }] }), player(1, 20)]));
 
     expect(token.getAttribute('data-arriving-from'), 'still marked with its maker').toBe('8');
@@ -871,15 +869,15 @@ describe('installNumbers: a resolution’s hits', () => {
   /** A creature spell (item 41, card 9) on the stack, drawn there by `placed.ts`, resolving onto the viewer's battlefield. */
   function resolveBears(landingDrawn?: (cardId: number) => boolean): { overlay: HTMLElement; bears: HTMLElement; handle: ReturnType<typeof installNumbers> } {
     const { canvas, overlay } = sorinBoard();
-    overlay.getBoundingClientRect = () => rect({ left: 0, top: 0, width: 1200, height: 800 });
+    stubBox(overlay, { left: 0, top: 0, width: 1200, height: 800 });
     overlay.insertAdjacentHTML('beforeend', '<div data-placed-spell="41"></div>');
-    overlay.querySelector<HTMLElement>('[data-placed-spell="41"]')!.getBoundingClientRect = () => rect({ left: 900, top: 300, width: 60, height: 84 });
+    stubBox(overlay.querySelector<HTMLElement>('[data-placed-spell="41"]')!, { left: 900, top: 300, width: 60, height: 84 });
     const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false, ...(landingDrawn === undefined ? {} : { landingDrawn }) });
     const bearsCard = { ...card(9, 0), card: { ...card(9, 0).card, power: '2', toughness: '2' } };
     handle.notify(withStack(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 20)]), [{ ...item(41, 9), isAbility: false }]));
     canvas.querySelector('[data-zone="battlefield"][data-owner="you"]')!.insertAdjacentHTML('beforeend', '<li class="board-card" data-board-card="9" data-card-id="9"></li>');
     const bears = canvas.querySelector<HTMLElement>('[data-board-card="9"]')!;
-    bears.getBoundingClientRect = () => rect({ left: 700, top: 500, width: 60, height: 84 });
+    stubBox(bears, { left: 700, top: 500, width: 60, height: 84 });
     handle.notify(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0), bearsCard] }), player(1, 20)]));
     return { overlay, bears, handle };
   }
@@ -976,7 +974,7 @@ describe('installNumbers: a sweeper (the operator’s Slagstorm, 2026-10-15)', (
     field.insertAdjacentHTML('beforeend', '<li class="board-card" data-board-card="9" data-card-id="9"><span class="board-card__pt"></span></li>');
     const overlay = canvas.querySelector<HTMLElement>('[data-board-overlay]')!;
     overlay.insertAdjacentHTML('beforeend', '<div data-placed-spell="40"></div>');
-    overlay.querySelector<HTMLElement>('[data-placed-spell="40"]')!.getBoundingClientRect = () => rect({ left: 450, top: 350, width: 96, height: 134 });
+    stubBox(overlay.querySelector<HTMLElement>('[data-placed-spell="40"]')!, { left: 450, top: 350, width: 96, height: 134 });
     return { canvas, overlay };
   }
 
@@ -989,7 +987,7 @@ describe('installNumbers: a sweeper (the operator’s Slagstorm, 2026-10-15)', (
       const gap = document.createElement('li');
       gap.className = 'zone__gap';
       gap.setAttribute(LEAVING_GAP_ATTR, String(id));
-      gap.getBoundingClientRect = () => rect({ left, top: 400, width: 60, height: 84 });
+      stubBox(gap, { left, top: 400, width: 60, height: 84 });
       canvas.querySelector(`[data-board-card="${id}"]`)!.replaceWith(gap);
     }
   }
@@ -1010,7 +1008,7 @@ describe('installNumbers: a sweeper (the operator’s Slagstorm, 2026-10-15)', (
     let reads = 0;
     overlay.querySelector<HTMLElement>('[data-placed-spell="40"]')!.getBoundingClientRect = () => {
       reads += 1;
-      return rect({ left: 450, top: 350, width: 96, height: 134 });
+      return fakeRect({ left: 450, top: 350, width: 96, height: 134 });
     };
     const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
     handle.notify(before);
@@ -1096,14 +1094,14 @@ describe('installNumbers: a sweeper (the operator’s Slagstorm, 2026-10-15)', (
     const resolved: BoardView = { ...view([player(0, 20, { isViewer: true, battlefield: [card(9, 0)], graveyard: [card(7, 0)] }), player(1, 20)]), hits: after.hits };
     const gap = document.createElement('li');
     gap.setAttribute(LEAVING_GAP_ATTR, '7');
-    gap.getBoundingClientRect = () => rect({ left: 300, top: 400, width: 60, height: 84 });
+    stubBox(gap, { left: 300, top: 400, width: 60, height: 84 });
     canvas.querySelector('[data-board-card="7"]')!.replaceWith(gap);
     handle.notify(resolved);
     // 9 dies in the next view, 80 ms on, which carries no hits: its row card is replaced by its kept gap.
     vi.advanceTimersByTime(80);
     const gap9 = document.createElement('li');
     gap9.setAttribute(LEAVING_GAP_ATTR, '9');
-    gap9.getBoundingClientRect = () => rect({ left: 380, top: 400, width: 60, height: 84 });
+    stubBox(gap9, { left: 380, top: 400, width: 60, height: 84 });
     canvas.querySelector('[data-board-card="9"]')!.replaceWith(gap9);
     handle.notify({ ...after, hits: [] });
     expect(left, 'each waits on its own fireball, killed by damage').toEqual([
@@ -1155,7 +1153,7 @@ describe('installNumbers: combat damage', () => {
   it('a hit with nothing resolving and no ram to draw is a crash at the creature — dust and rocks, no fireball, no number', () => {
     const { canvas } = board();
     canvas.querySelector('[data-card-id="7"]')!.setAttribute('data-board-card', '7');
-    canvas.querySelector<HTMLElement>('[data-board-card="7"]')!.getBoundingClientRect = () => rect({ left: 300, top: 400, width: 60, height: 84 });
+    stubBox(canvas.querySelector<HTMLElement>('[data-board-card="7"]')!, { left: 300, top: 400, width: 60, height: 84 });
     const overlay = canvas.querySelector<HTMLElement>('[data-board-overlay]')!;
     const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
     const attacker = { ...card(50, 0), card: { ...card(50, 0).card, colors: ['G' as const] } };
@@ -1210,7 +1208,7 @@ describe('installNumbers: a charge on a player', () => {
     const theirs = canvas.querySelector('[data-zone="battlefield"][data-owner="them"]')!;
     amounts.forEach((_, i) => {
       theirs.insertAdjacentHTML('beforeend', `<li class="board-card" data-card-id="${50 + i}" data-board-card="${50 + i}"></li>`);
-      theirs.querySelector<HTMLElement>(`[data-board-card="${50 + i}"]`)!.getBoundingClientRect = () => rect({ left: 400 + 70 * i, top: 200, width: 60, height: 84 });
+      stubBox(theirs.querySelector<HTMLElement>(`[data-board-card="${50 + i}"]`)!, { left: 400 + 70 * i, top: 200, width: 60, height: 84 });
     });
     const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
     const attackers = amounts.map((_, i) => ({ ...card(50 + i, 0), attacking: true }));
@@ -1378,7 +1376,7 @@ describe('installNumbers: a ram', () => {
     vi.useFakeTimers();
     const { canvas } = board();
     canvas.querySelector('[data-zone="battlefield"][data-owner="them"]')!.innerHTML = '<li class="board-card" data-board-card="50"></li>';
-    canvas.querySelector<HTMLElement>('[data-board-card="50"]')!.getBoundingClientRect = () => rect({ left: 300, top: 100, width: 60, height: 84 });
+    stubBox(canvas.querySelector<HTMLElement>('[data-board-card="50"]')!, { left: 300, top: 100, width: 60, height: 84 });
     const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
     const attacker = card(50, 0);
     handle.notify(view([player(0, 20, { isViewer: true }), player(1, 20, { battlefield: [attacker] })]));
@@ -1411,7 +1409,7 @@ describe('installNumbers: a ram', () => {
     vi.useFakeTimers();
     const { canvas } = board();
     canvas.querySelector('[data-zone="battlefield"][data-owner="you"]')!.insertAdjacentHTML('beforeend', '<li class="board-card" data-board-card="50"></li>');
-    canvas.querySelector<HTMLElement>('[data-board-card="50"]')!.getBoundingClientRect = () => rect({ left: 300, top: 700, width: 60, height: 84 });
+    stubBox(canvas.querySelector<HTMLElement>('[data-board-card="50"]')!, { left: 300, top: 700, width: 60, height: 84 });
     const overlay = canvas.querySelector<HTMLElement>('[data-board-overlay]')!;
     const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
     const attacker = { ...card(50, 0), keywords: ['Lifelink'] };
@@ -1498,7 +1496,7 @@ describe('installNumbers: a ram', () => {
     const { canvas } = board();
     const ids = [50, 51, 52];
     canvas.querySelector('[data-zone="battlefield"][data-owner="them"]')!.innerHTML = ids.map((id) => `<li class="board-card" data-board-card="${id}"></li>`).join('');
-    ids.forEach((id, i) => (canvas.querySelector<HTMLElement>(`[data-board-card="${id}"]`)!.getBoundingClientRect = () => rect({ left: 300 + i * 80, top: 100, width: 60, height: 84 })));
+    stubBox(ids.forEach((id, i) => (canvas.querySelector<HTMLElement>(`[data-board-card="${id}"]`)!, { left: 300 + i * 80, top: 100, width: 60, height: 84 })));
     const overlay = canvas.querySelector<HTMLElement>('[data-board-overlay]')!;
     const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
     const attackers = ids.map((id) => card(id, 0));
@@ -1607,7 +1605,7 @@ describe('installNumbers: a creature’s damage waits for its hit', () => {
     canvas.querySelector('[data-card-id="7"]')!.setAttribute('data-board-card', '7');
     const overlay = canvas.querySelector<HTMLElement>('[data-board-overlay]')!;
     overlay.insertAdjacentHTML('beforeend', '<div data-placed-spell="40"></div>');
-    overlay.querySelector<HTMLElement>('[data-placed-spell="40"]')!.getBoundingClientRect = () => rect({ left: 450, top: 350, width: 96, height: 134 });
+    stubBox(overlay.querySelector<HTMLElement>('[data-placed-spell="40"]')!, { left: 450, top: 350, width: 96, height: 134 });
     const holds: string[] = [];
     const handle = installNumbers(canvas, {
       reducedMotion: () => false,

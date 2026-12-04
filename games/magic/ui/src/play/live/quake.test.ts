@@ -6,6 +6,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { stubBox } from '@hadoku/game-ui/fake-layout.testing.ts';
 
 import { entryWeight, playLanding } from './entries.ts';
 import { QUAKE_ATTR, quake } from './quake.ts';
@@ -15,9 +16,6 @@ afterEach(() => {
   vi.restoreAllMocks();
   delete (HTMLElement.prototype as { animate?: unknown }).animate;
 });
-
-const rect = (left: number, top: number, width: number, height: number): DOMRect =>
-  ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
 
 /** Every animation started, on what, and a way to finish them all; nothing finishes until `finish`. */
 function stubAnimate(): { on: Element[]; cancelled: Element[]; finish: () => void } {
@@ -39,19 +37,19 @@ function table(): { board: HTMLElement; overlay: HTMLElement; zone: HTMLElement;
   const holder = document.createElement('div');
   const board = document.createElement('div');
   board.className = 'board';
-  board.getBoundingClientRect = () => rect(0, 0, 1200, 800);
+  stubBox(board, { left: 0, top: 0, width: 1200, height: 800 });
   const overlay = document.createElement('div');
-  overlay.getBoundingClientRect = () => rect(0, 0, 1200, 800);
+  stubBox(overlay, { left: 0, top: 0, width: 1200, height: 800 });
   const face = document.createElement('div');
-  face.getBoundingClientRect = () => rect(590, 20, 80, 80);
+  stubBox(face, { left: 590, top: 20, width: 80, height: 80 });
   const zone = document.createElement('ul');
   zone.setAttribute('data-zone', 'battlefield');
-  zone.getBoundingClientRect = () => rect(0, 110, 1200, 300);
+  stubBox(zone, { left: 0, top: 110, width: 1200, height: 300 });
   const cards = Array.from({ length: 8 }, (_, i) => {
     const li = document.createElement('li');
     li.setAttribute('data-board-card', String(i));
     li.className = 'board-card';
-    li.getBoundingClientRect = () => rect(420 + (i % 4) * 90, 120 + Math.floor(i / 4) * 120, 78, 108);
+    stubBox(li, { left: 420 + (i % 4) * 90, top: 120 + Math.floor(i / 4) * 120, width: 78, height: 108 });
     zone.append(li);
     return li;
   });

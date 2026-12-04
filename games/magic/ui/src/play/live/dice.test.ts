@@ -5,6 +5,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { stubBox } from '@hadoku/game-ui/fake-layout.testing.ts';
 
 import type { BoardPlayer, BoardView } from '../board-view.ts';
 import { boardStage } from '../motion.ts';
@@ -15,9 +16,6 @@ import { shownRoll, type ShownRoll } from './shown.ts';
 /** The board's stage, attached to the page every test draws on: `Stage.of` finds it from anything there. */
 const stage = boardStage();
 stage.attach(document.documentElement);
-
-const rect = (left: number, top: number, width: number, height: number): DOMRect =>
-  ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
 
 const view = { players: [{ id: 0, isViewer: true } as BoardPlayer, { id: 1, isViewer: false } as BoardPlayer] } as BoardView;
 
@@ -30,8 +28,8 @@ function board(): HTMLElement {
   canvas.innerHTML = `
     <div data-zone="battlefield"><ul><li class="board-card" data-board-card="7" data-card-id="7"></li></ul></div>
     <div data-board-overlay=""></div>`;
-  canvas.querySelector<HTMLElement>('[data-board-overlay]')!.getBoundingClientRect = () => rect(0, 0, 1000, 800);
-  canvas.querySelector<HTMLElement>('[data-board-card="7"]')!.getBoundingClientRect = () => rect(400, 500, 120, 168);
+  stubBox(canvas.querySelector<HTMLElement>('[data-board-overlay]')!, { left: 0, top: 0, width: 1000, height: 800 });
+  stubBox(canvas.querySelector<HTMLElement>('[data-board-card="7"]')!, { left: 400, top: 500, width: 120, height: 168 });
   document.body.append(canvas);
   return canvas;
 }

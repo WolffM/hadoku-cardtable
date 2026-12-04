@@ -4,11 +4,9 @@
  * before any trail drops its embers — one layout a frame, not one per ball (cut 3's Blasphemous Act).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fakeRect, stubBox } from '@hadoku/game-ui/fake-layout.testing.ts';
 
 import { fly } from './projectile.ts';
-
-const rect = (left: number, top: number, width: number, height: number): DOMRect =>
-  ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -25,7 +23,7 @@ describe('trail', () => {
     const log: string[] = [];
     const root = document.createElement('div');
     document.body.append(root);
-    root.getBoundingClientRect = () => rect(0, 0, 1000, 800);
+    stubBox(root, { left: 0, top: 0, width: 1000, height: 800 });
     const append = root.append.bind(root);
     vi.spyOn(root, 'append').mockImplementation((...nodes) => {
       for (const n of nodes) if (n instanceof HTMLElement && n.classList.contains('effect-trail')) log.push('ember');
@@ -36,7 +34,7 @@ describe('trail', () => {
       const ball = fly(root, { x: 100 * n, y: 600 }, { x: 500, y: 100 }, `hit:${n}`, 'bolt', 1000, null, 1);
       ball.getBoundingClientRect = () => {
         log.push('read');
-        return rect(100 * n + frame * 40, 600 - frame * 40, 20, 20);
+        return fakeRect({ left: 100 * n + frame * 40, top: 600 - frame * 40, width: 20, height: 20 });
       };
     }
     for (frame = 1; frame <= 2; frame++) {

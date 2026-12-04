@@ -6,6 +6,7 @@
  * scroll bar".
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fakeRect } from '@hadoku/game-ui/fake-layout.testing.ts';
 import { createElement, useMemo } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
@@ -217,7 +218,7 @@ describe('the picks fit their box', () => {
       },
     );
     // The picks' box, and a pile heading's own line.
-    const rect = (width: number, height: number) => ({ width, height, left: 0, top: 0, right: width, bottom: height, x: 0, y: 0, toJSON: () => ({}) });
+    const rect = (width: number, height: number): DOMRect => fakeRect({ left: 0, top: 0, width, height });
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
       return this.classList.contains('pile__head') ? rect(80, 14) : rect(990, 250);
     });

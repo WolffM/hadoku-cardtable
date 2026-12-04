@@ -8,6 +8,7 @@
  * `Board.test.ts`'s own drag suite already use.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { stubBox, stubLayout } from '@hadoku/game-ui/fake-layout.testing.ts';
 
 import * as Store from '../../arrangement-store.ts';
 import * as presenceModule from '../presence.ts';
@@ -25,14 +26,6 @@ import {
   scrollHandToward,
   updateHandIndicator,
 } from './hand.ts';
-
-type Box = { left: number; top: number; width: number; height: number };
-const rect = (b: Box): DOMRect =>
-  ({ ...b, right: b.left + b.width, bottom: b.top + b.height, x: b.left, y: b.top, toJSON: () => b }) as DOMRect;
-
-function stubBox(el: Element, b: Box): void {
-  (el as HTMLElement).getBoundingClientRect = () => rect(b);
-}
 
 /** A board with the viewer's own hand (`n` cards, 70px apart) and battlefield, a theirs-hand too. */
 function board(n = 4): { canvas: HTMLElement; cards: HTMLElement[] } {
@@ -52,10 +45,10 @@ function board(n = 4): { canvas: HTMLElement; cards: HTMLElement[] } {
     li.dataset.cardId = String(100 + i);
     li.dataset.boardCard = String(100 + i);
     li.innerHTML = '<button class="board-card__face"></button>';
-    stubBox(li, { left: i * 70, top: 500, width: 60, height: 84 });
     list.append(li);
     cards.push(li);
   }
+  stubLayout(list, Object.fromEntries(cards.map((li, i) => [`[data-card-id="${li.dataset.cardId}"]`, { left: i * 70, top: 500, width: 60, height: 84 }])));
   return { canvas, cards };
 }
 

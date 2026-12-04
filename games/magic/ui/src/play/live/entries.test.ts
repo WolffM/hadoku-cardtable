@@ -6,6 +6,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { stubBox } from '@hadoku/game-ui/fake-layout.testing.ts';
 
 import { ENTRY_MAX, ENTRY_MOTIONS, entryHeft, entryMotionFor, entryPower, entryWeight, landingWeight, playEntry, playLanding } from './entries.ts';
 
@@ -16,9 +17,6 @@ afterEach(() => {
   // tests below stub it so the squish and the effects actually run.
   delete (HTMLElement.prototype as { animate?: unknown }).animate;
 });
-
-const rect = (left: number, top: number, width: number, height: number): DOMRect =>
-  ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
 
 /** A fake Web Animation that finishes at once: enough for every `.animate()` call in `entries.ts` to run its effect and resolve. */
 function stubAnimate(): void {
@@ -157,7 +155,7 @@ function boardWith(n: number, titanIndex: number): { board: HTMLElement; overlay
   const board = document.createElement('div');
   board.className = 'board';
   const overlay = document.createElement('div');
-  overlay.getBoundingClientRect = () => rect(0, 0, 1200, 800);
+  stubBox(overlay, { left: 0, top: 0, width: 1200, height: 800 });
   const zone = document.createElement('ul');
   zone.setAttribute('data-zone', 'battlefield');
   zone.setAttribute('data-owner', 'you');
@@ -168,7 +166,7 @@ function boardWith(n: number, titanIndex: number): { board: HTMLElement; overlay
     li.className = 'board-card';
     const col = i % 4;
     const row = Math.floor(i / 4);
-    li.getBoundingClientRect = () => rect(20 + col * 90, 20 + row * 120, 78, 108);
+    stubBox(li, { left: 20 + col * 90, top: 20 + row * 120, width: 78, height: 108 });
     zone.append(li);
     cards.push(li);
   }
@@ -185,7 +183,7 @@ describe('playLanding / playEntry: stand-in alignment and the shove', () => {
     const card = cards[0]!;
     card.style.marginTop = card.style.marginBottom = '26px';
     const inner = card.getBoundingClientRect();
-    card.getBoundingClientRect = () => rect(inner.left, inner.top, inner.width, inner.height);
+    stubBox(card, { left: inner.left, top: inner.top, width: inner.width, height: inner.height });
     // A card drawn as a `.board-card` for `copyOfCard` to clone its face from.
     const face = document.createElement('div');
     face.className = 'board-card';

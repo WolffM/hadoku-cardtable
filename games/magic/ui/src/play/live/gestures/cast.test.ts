@@ -4,6 +4,7 @@
  * and the trip it does not make when it is already there.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fakeRect } from '@hadoku/game-ui/fake-layout.testing.ts';
 
 import { CAST_LANDING_ATTR, CAST_LIFT_ATTR, castLandingWeight, landCastGhost } from './cast.ts';
 import { GLIDE_MS } from '../../motion.ts';
@@ -92,8 +93,8 @@ describe('castLandingWeight', () => {
   });
 });
 
-const rect = (x: number, y: number, width: number, height: number): DOMRect =>
-  ({ left: x - width / 2, top: y - height / 2, width, height, right: x + width / 2, bottom: y + height / 2, x: x - width / 2, y: y - height / 2, toJSON: () => null }) as DOMRect;
+/** A box `width`×`height` centred on `x`,`y`. */
+const rect = (x: number, y: number, width: number, height: number): DOMRect => fakeRect({ left: x - width / 2, top: y - height / 2, width, height });
 
 /** A card drawn at `x`,`y` in a board with an overlay: on a battlefield, or (`zone`) somewhere else. */
 function arrivedAt(x: number, y: number, zone = 'battlefield'): HTMLElement {

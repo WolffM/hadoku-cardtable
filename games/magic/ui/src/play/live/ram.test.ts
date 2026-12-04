@@ -5,13 +5,11 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { stubBox } from '@hadoku/game-ui/fake-layout.testing.ts';
 
 import { damagePower, powerEase } from '../motion.ts';
 import { entryWeight } from './entries.ts';
 import { ALIGN_MS, alignOf, bendOf, BLAST_MS, boxIn, chargeControl, contactMs, fanOf, punchAt, ram, RAMMING_ATTR, ramMs, RETURN_MS, strikeOffset, windUpOf } from './ram.ts';
-
-const rect = (left: number, top: number, width: number, height: number): DOMRect =>
-  ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -40,12 +38,12 @@ describe('ramMs', () => {
 describe('ram', () => {
   it('its copy starts on the card’s own box, a turned card’s centring margins dropped without moving it, reading no box of its own, and the card is shown again once it is home', async () => {
     const root = document.createElement('div');
-    root.getBoundingClientRect = () => rect(0, 0, 1000, 800);
+    stubBox(root, { left: 0, top: 0, width: 1000, height: 800 });
     const card = document.createElement('li');
     card.className = 'board-card';
     // A turned card: its own box is the turned card, centred in its upright place by margins.
     card.style.marginTop = card.style.marginBottom = '26px';
-    card.getBoundingClientRect = () => rect(99, 306, 78, 56);
+    stubBox(card, { left: 99, top: 306, width: 78, height: 56 });
     document.body.append(root, card);
     // Measured by the caller, with every other ram's boxes, before any copy is drawn.
     const from = boxIn(card, root);
@@ -212,7 +210,7 @@ describe('a charge’s wind-up and punch', () => {
    */
   const charge = (amount: number, draw = 0): { peak: number; lands: number; back: number; windMs: number; windPeak: number } => {
     const root = document.createElement('div');
-    root.getBoundingClientRect = () => rect(0, 0, 1000, 1000);
+    stubBox(root, { left: 0, top: 0, width: 1000, height: 1000 });
     const card = document.createElement('li');
     document.body.append(root, card);
     const calls: { frames: Keyframe[]; options: KeyframeAnimationOptions }[] = [];
@@ -284,7 +282,7 @@ describe('a charge’s wind-up and punch', () => {
   it('a pack bends outward, each its own arc: those on the left of it arc out left, those on the right out right, so no two cross', () => {
     // The operator, 2026-10-31: "i would prefer a bit of randomness to the arc, everyone attacking in the same arc is weird. and the arc shouldn't always bend in the same direction."
     const root = document.createElement('div');
-    root.getBoundingClientRect = () => rect(0, 0, 1000, 1000);
+    stubBox(root, { left: 0, top: 0, width: 1000, height: 1000 });
     document.body.append(root);
     const flights: Keyframe[][] = [];
     HTMLElement.prototype.animate = vi.fn((frames: Keyframe[], options: KeyframeAnimationOptions) => {
@@ -348,7 +346,7 @@ describe('a charge’s way home', () => {
    */
   const home = (amount: number): { hold: number; ms: number; ease: string; ends: number } => {
     const root = document.createElement('div');
-    root.getBoundingClientRect = () => rect(0, 0, 1000, 1000);
+    stubBox(root, { left: 0, top: 0, width: 1000, height: 1000 });
     const card = document.createElement('li');
     document.body.append(root, card);
     const calls: KeyframeAnimationOptions[] = [];
