@@ -58,7 +58,7 @@ function player(id: number, battlefield: BoardCard[], isViewer = false): BoardPl
 }
 
 function view(players: BoardPlayer[], stack: StackEntry[] = []): BoardView {
-  return { seq: 1, title: 't', turn: 1, phase: null, phaseLabel: '', activePlayerId: null, players, stack, gameOver: false, missingCardIds: [] };
+  return { seq: 1, title: 't', turn: 1, phase: null, activePlayerId: null, players, stack, gameOver: false, missingCardIds: [] };
 }
 
 const item = (id: number, sourceCardId: number | null): StackEntry => ({ id, description: '', sourceCardId, sourceName: null, sourceCard: null, controllerName: null, isAbility: true });

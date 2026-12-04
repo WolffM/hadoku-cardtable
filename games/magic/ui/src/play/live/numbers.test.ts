@@ -99,7 +99,6 @@ function view(players: BoardPlayer[]): BoardView {
     title: 't',
     turn: 1,
     phase: null,
-    phaseLabel: '',
     activePlayerId: null,
     players,
     stack: [],

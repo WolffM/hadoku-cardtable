@@ -33,8 +33,6 @@ export interface BoardCard {
    * the absent case as "nothing known", which is the same answer the wire gives
    * for a card with no attachments and no keywords.
    */
-  /** Forge's raw `Sickness` — true for anything that arrived this turn, haste or not. */
-  arrivedThisTurn?: boolean;
   /**
    * A card the viewer holds — in its hand, or its library's revealed top — that another player was
    * shown and still knows: the server's projection names that player in the card's `PlayerMayLook`
@@ -79,7 +77,7 @@ export interface BoardCard {
   /**
    * Set when an effect has changed what this permanent IS: its current type line (the wire's
    * `Type`) is not the one printed on it, which Forge itself reports for every battlefield
-   * permanent (`PlayBridge.java`'s `printedTypes`: the face's own type before any effect, plus its
+   * permanent (`BoardFacts.java`'s `printedTypes`: the face's own type before any effect, plus its
    * characteristic-defining abilities; a copy's is the copied card's, so Phyrexian Metamorph's
    * "an artifact in addition" is a change). Magus of the Moon's nonbasic land reads `Land — Mountain`
    * against a printed `Land`; Urborg's Plains reads `Basic Land — Plains Swamp`. A token says so
@@ -112,31 +110,31 @@ export interface BoardCard {
   /**
    * The operator, 2026-10-13: *"indicator for active affect of narset -2 effect … maybe on a black
    * chip on the planes walker?"* What a resolved ability of this permanent left waiting
-   * (`PlayBridge.java`'s `waitingEffects`): a delayed trigger Forge holds until it fires, or an
+   * (`BoardFacts.java`'s `waitingEffects`): a delayed trigger Forge holds until it fires, or an
    * effect naming this card as its source. Forge's own words; absent for a card with none.
    */
   waiting?: BoardCardWaiting[];
   /**
-   * The card that made this token (`PlayBridge.java`'s `tokenSources`): the host of the ability that
+   * The card that made this token (`BoardFacts.java`'s `tokenSources`): the host of the ability that
    * created it — Kalitas for the Zombie its replacement makes. Absent for a card Forge keeps none for.
    */
   createdBy?: number;
   /**
-   * The cards that gave this permanent each keyword an effect gave it (`PlayBridge.java`'s
+   * The cards that gave this permanent each keyword an effect gave it (`BoardFacts.java`'s
    * `keywordSources`), by the keyword's lower-case name: the aura, the anthem, the pump spell. A
    * keyword whose source Forge's record does not say has none here.
    */
   grantedBy?: Readonly<Record<string, readonly string[]>>;
   /**
    * The operator, 2026-10-15: *"would be nice if we had an indicator for can't block"*. Set when
-   * Forge says this creature can't block (`PlayBridge.java`'s `cantBlock`, `CombatUtil.canBlock`
+   * Forge says this creature can't block (`BoardFacts.java`'s `cantBlock`, `CombatUtil.canBlock`
    * with its own restrictions only — tapped is not one). Absent for every creature that can.
    */
   cantBlock?: true;
   /**
    * The operator, 2026-10-15: *"i would like it if the game told you when things like 'metalcraft'
    * are active … in hearthstone the card turns orange when its conditional effect is 'active'"*. Set
-   * when Forge says this card's own condition is met right now (`PlayBridge.java`'s `conditionMet`:
+   * when Forge says this card's own condition is met right now (`BoardFacts.java`'s `conditionMet`:
    * metalcraft, threshold, delirium, hellbent, "as long as you control …"), in a hand or on a
    * battlefield. Absent for every card whose condition is off, and for a card with none.
    */
@@ -184,7 +182,7 @@ export interface BoardCopy {
 }
 
 /** A card a permanent holds ({@link BoardCard.holds}): its face, or null for one this seat may not see. */
-export interface BoardHeldCard {
+interface BoardHeldCard {
   id: number;
   card: TileCard | null;
 }
@@ -257,7 +255,7 @@ export interface BoardCardState {
 export type PTState = 'buffed' | 'hurt' | 'damaged' | 'plain';
 
 /** What the board draws for a creature's power and toughness. */
-export interface BoardPT {
+interface BoardPT {
   /** Forge's current power. */
   power: number;
   /** Current toughness less damage marked — what is left of it. */
@@ -310,7 +308,7 @@ export function boardPT(entry: BoardCard): BoardPT | null {
 export type PoolColor = ManaColor | 'C';
 
 /** How much of one colour is floating in a seat's pool. Never zero. */
-export interface ManaInPool {
+interface ManaInPool {
   color: PoolColor;
   count: number;
 }
@@ -453,6 +451,17 @@ export interface BoardPlayer {
   clock?: PlayerClock;
 }
 
+/** The counter Forge names poison (`CounterEnumType.POISON`), the one player counter drawn on the face rather than the counts line. */
+export const POISON = 'Poison';
+
+/** Forge's `GameRules.poisonCountersToLose` for a two-player game. */
+export const POISON_TO_LOSE = 10;
+
+/** How many poison counters the player has ({@link BoardPlayer.counters}); 0 for none. */
+export function poisonOf(player: BoardPlayer): number {
+  return player.counters?.find((c) => c.name === POISON)?.count ?? 0;
+}
+
 /**
  * A chess clock as the server last told it (`SeatIdentity.clock`: `ms` left, whether it runs, its
  * `grace` and `paused`), with `at`, when this screen heard it — a running clock is drawn as
@@ -573,7 +582,7 @@ export interface StackEntry {
 }
 
 /**
- * One hit of damage on a card, as Forge dealt it (`PlayBridge.java`'s `damage`, beside the frame that
+ * One hit of damage on a card, as Forge dealt it (`BridgeGui.java`'s `damage`, beside the frame that
  * shows what it did). `seq` rises across a match and never repeats, so a view's newest hits are the
  * ones above the last `seq` already drawn. `sourceId` is null when Forge named no source or this
  * seat may not see it.
@@ -586,7 +595,7 @@ export interface DamageHit {
 }
 
 /**
- * One hit of damage on a player, as Forge dealt it (`PlayBridge.java`'s `faceDamage`): numbered with
+ * One hit of damage on a player, as Forge dealt it (`BridgeGui.java`'s `faceDamage`): numbered with
  * the hits on cards (`DamageHit.seq`), so the two read in the order Forge dealt them. `combat` is
  * Forge's own word that it was combat damage.
  */
@@ -598,7 +607,7 @@ export interface FaceHit {
   readonly combat: boolean;
 }
 
-/** Why a permanent went to its graveyard, as Forge says it (`PlayBridge.java`'s `deaths`, the fork's `GameEventCardDied.Cause`). */
+/** Why a permanent went to its graveyard, as Forge says it (`BridgeGui.java`'s `deaths`, the fork's `GameEventCardDied.Cause`). */
 export type DeathCause = 'DESTROYED' | 'LETHAL_DAMAGE' | 'DEATHTOUCH' | 'ZERO_TOUGHNESS' | 'STATE_RULE' | 'SACRIFICED';
 
 export interface BoardView {
@@ -612,7 +621,6 @@ export interface BoardView {
   turn: number;
   /** `PhaseType` constant name, e.g. `MAIN1`. `null` before the first turn. */
   phase: string | null;
-  phaseLabel: string;
   activePlayerId: number | null;
   /** Viewer first, then the others in the game's own order. */
   players: BoardPlayer[];
@@ -678,7 +686,7 @@ export function onOwnBattlefield(view: BoardView | null | undefined, id: number)
 }
 
 /** Who a band attacks: a player, or a planeswalker or battle (a card). */
-export interface CombatDefender {
+interface CombatDefender {
   kind: 'card' | 'player';
   id: number;
 }
@@ -739,23 +747,6 @@ export function seatRenamer(renames: readonly SeatRename[] | undefined): (text: 
   const pattern = new RegExp(`(?<![\\p{L}\\p{N}])(?:${names.join('|')})(?![\\p{L}\\p{N}])`, 'gu');
   return (text) => text.replace(pattern, (name) => shown.get(name) ?? name);
 }
-
-/** Our words for Forge's `PhaseType` constants (`PhaseType.java:16-28`). */
-export const PHASE_LABEL: Readonly<Record<string, string>> = {
-  UNTAP: 'Untap',
-  UPKEEP: 'Upkeep',
-  DRAW: 'Draw',
-  MAIN1: 'Main 1',
-  COMBAT_BEGIN: 'Beginning of combat',
-  COMBAT_DECLARE_ATTACKERS: 'Declare attackers',
-  COMBAT_DECLARE_BLOCKERS: 'Declare blockers',
-  COMBAT_FIRST_STRIKE_DAMAGE: 'First-strike damage',
-  COMBAT_DAMAGE: 'Combat damage',
-  COMBAT_END: 'End of combat',
-  MAIN2: 'Main 2',
-  END_OF_TURN: 'End step',
-  CLEANUP: 'Cleanup',
-};
 
 /**
  * Two values of plain data (primitives, arrays, plain objects, `Map`s and `Set`s: a view, a board's interaction)

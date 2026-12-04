@@ -203,7 +203,7 @@ describe('expectNoDesync: hits are events, checked against the damage the server
     const server = await afterAFight();
     try {
       const view = server.live.view!;
-      server.live.view = { ...view, phaseLabel: `${view.phaseLabel} (stale)` };
+      server.live.view = { ...view, title: `${view.title} (stale)` };
       await expect(expectNoDesync(server.source)).rejects.toThrow();
     } finally {
       closeMatch(server.live);

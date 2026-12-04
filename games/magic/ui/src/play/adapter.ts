@@ -100,7 +100,7 @@
  * committed capture: every `Power`/`Toughness` on the wire is a `CardStateView`
  * property and no `Base*` key appears at all.
  *
- * The printed base therefore comes from the bridge: `PlayBridge.java`'s
+ * The printed base therefore comes from the bridge: `BoardFacts.java`'s
  * `printedPT` names Forge's own printed base for each battlefield creature
  * whose numbers are not its printed ones (`AdaptOptions.printedPT`, folded by
  * `./fold.ts`). A creature it does not name has NO printed base: `boardPT`
@@ -117,8 +117,7 @@
  * or not. `Keywords` (:146, `KeywordCollectionViewType`) is on the wire as each
  * keyword's `original()` text — verified in the committed capture, where Oxidda
  * Golem's face carries `["Affinity:Mountain", "Haste"]` — so `summoningSick` is
- * `Sickness` AND no `Haste`, and `arrivedThisTurn` keeps Forge's raw answer for
- * anyone who wants it.
+ * `Sickness` AND no `Haste`.
  *
  * ## The mana pool: `Mana`, and the one byte that is not the colour you expect
  *
@@ -165,7 +164,7 @@ import {
   strOf,
 } from '@hadoku/forge-wire';
 import type { PrintedCard, SideTables, WireState } from './fold.ts';
-import { attackLockedIn, PHASE_LABEL, sameValue, seatRenamer } from './board-view.ts';
+import { attackLockedIn, sameValue, seatRenamer } from './board-view.ts';
 import type {
   BoardCard, BoardCardChoice, BoardCardRelation, BoardCardState, BoardCardWaiting, BoardCopy, BoardDoor, BoardEmblem, BoardPlayer, BoardView,
   ChoiceKind, CombatBand, DamageHit, DeathCause, FaceHit, PlayerClock, RelationKind, SeatRename, StackEntry, StateKind,
@@ -271,8 +270,8 @@ export interface AdaptOptions extends Partial<Omit<SideTables, 'canBlock'>> {
   /** Why recent deaths happened (`live/match.ts`'s `deathCauses`), carried onto `BoardView.deathCauses` as they are. */
   deathCauses?: ReadonlyMap<number, DeathCause>;
   /**
-   * AE27 — stack item ids that left the stack lately NOT by resolving cleanly: a direct counter or a
-   * fizzle, journaled the same way as `deathCauses` (`PlayBridge.java`'s `EffectJournal`,
+   * Stack item ids that left the stack lately NOT by resolving cleanly: a direct counter or a
+   * fizzle, journaled the same way as `deathCauses` (`BridgeGui.java`'s `EffectJournal`,
    * `live/match.ts`'s `counteredStackItems`), carried onto `BoardView.counteredStackItems` as they
    * are. `live/placed.ts` is the one reader: it decides the crack-and-fade from this set, never from
    * guessing at a drawn pairing alone.
@@ -461,11 +460,12 @@ function tuckHidden(state: WireState, players: BoardPlayer[]): void {
 }
 
 /**
- * Every battlefield permanent that holds cards gets them as {@link BoardCard.holds} (Draft Major #1: a
- * player asked to see what Agatha's Soul Cauldron and Mimic Vat hold): each face-up card in any exile
- * that Forge says is exiled with it (`ExiledWith`; a face-down one is tucked under it instead,
- * {@link tuckHidden}), then each card imprinted on it (`ImprintedCards`). A keeper no longer on a
- * battlefield holds nothing: Forge leaves `ExiledWith` behind (`tuckHidden`'s own note).
+ * Every battlefield permanent that holds cards gets them as {@link BoardCard.holds}: each face-up card
+ * in any exile whose `ExiledWith` names it, then each card imprinted on it (`ImprintedCards`). A face-up
+ * card is held only when the bridge names its keeper, which it does only for a keeper that reads what it
+ * exiled (`BoardFacts.java`'s `heldForNothing`): Agatha's Soul Cauldron holds its creatures, Food Chain's
+ * cost holds nothing. A face-down one is tucked under its keeper instead ({@link tuckHidden}). A keeper
+ * no longer on a battlefield holds nothing: Forge leaves `ExiledWith` behind (`tuckHidden`'s own note).
  */
 function holdCards(state: WireState, players: BoardPlayer[], playerName: (pid: number) => string): void {
   const held = new Map<number, number[]>();
@@ -516,7 +516,7 @@ function balancedEnd(text: string, from: number, open: string, close: string): n
 /**
  * `description` without its " (Targeting: …)" note. The bracket of objects Forge closes a trigger's
  * description with never reaches the wire: the bridge sends every stack item's description without
- * it (`PlayBridge.stackText`).
+ * it (`BoardFacts.stackText`).
  */
 function withoutTargetsNote(description: string): string {
   const out = description.trim();
@@ -532,7 +532,7 @@ function withoutTargetsNote(description: string): string {
  *     `SpellAbilityStackInstance.getStackDescription()`): the stack instance's, which for a trigger
  *     carries Forge's note of its targets — `WrappedAbility.getStackDescription` appends
  *     " (Targeting: [[Lightning Bolt (12)]])" (its closing " [Zone Changer: …]" the bridge has
- *     already taken off, `PlayBridge.stackText`);
+ *     already taken off, `BoardFacts.stackText`);
  *   - `Key` (`TrackableProperty.Key`, `StackItemView.updateKey` ← `SpellAbility.yieldKey()`, the
  *     auto-yield key): "<card> (<id>): <text>", whose text is the trigger's own `TriggerDescription`
  *     (`WrappedAbility.yieldKey`) or the ability's own description, cost included — the card's words.
@@ -961,7 +961,7 @@ function buildBoardCard(
   const keywords = readKeywords(face);
   // Forge sets `Sickness` on cards in every zone; it only means something on
   // a creature on the battlefield, so it is only reported there.
-  const arrivedThisTurn = onBattlefield && core.includes('Creature') && boolOf(view, 'Sickness');
+  const sick = onBattlefield && core.includes('Creature') && boolOf(view, 'Sickness');
   // Forge names a battlefield permanent's printed card only when its type line or token-ness differs from the current one.
   const token = boolOf(view, 'Token');
   const currentLine = tokenLine(token, card.typeLine);
@@ -978,10 +978,8 @@ function buildBoardCard(
     card,
     hidden,
     tapped: boolOf(view, 'Tapped'),
-    // #17: a hasty creature CAN act, so it is not summoning sick — whatever
-    // Forge's `Sickness` says about when it arrived.
-    summoningSick: arrivedThisTurn && !hasKeyword(keywords, 'haste'),
-    arrivedThisTurn,
+    // A hasty creature can act, so it is not summoning sick, whatever Forge's `Sickness` says about when it arrived.
+    summoningSick: sick && !hasKeyword(keywords, 'haste'),
     keywords,
     damage: readInt(view, 'Damage'),
     attachedCardIds: idsOf(view, 'AttachedCards'),
@@ -1377,7 +1375,6 @@ export function toBoardView(
     ...(seatRenames.length === 0 ? {} : { seatRenames }),
     turn: readInt(game, 'Turn'),
     phase,
-    phaseLabel: phase === null ? 'Not started' : (PHASE_LABEL[phase] ?? phase),
     activePlayerId,
     players: picking ? players.map((p) => ({ ...p, battlefield: p.battlefield.map((c) => (c.attacking ? { ...c, attacking: false } : c)) })) : players,
     stack,

@@ -61,7 +61,7 @@ function player(id: number, battlefield: BoardCard[]): BoardPlayer {
 }
 
 function view(players: BoardPlayer[]): BoardView {
-  return { seq: 1, title: 't', turn: 1, phase: null, phaseLabel: '', activePlayerId: null, players, stack: [], gameOver: false, missingCardIds: [] };
+  return { seq: 1, title: 't', turn: 1, phase: null, activePlayerId: null, players, stack: [], gameOver: false, missingCardIds: [] };
 }
 
 describe('castLandingWeight', () => {

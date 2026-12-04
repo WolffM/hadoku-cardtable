@@ -8,8 +8,8 @@
  *
  * The steps in turn order and their groups are `./phase-segments.ts`'s
  * `PHASE_ORDER`, which the portrait phase bar reads too; the constant names are
- * Forge's (`PhaseType.java:16-28`) and the words for them `PHASE_LABEL`'s, in
- * `../adapter.ts`, so this draws them and renames none. The groups are what makes
+ * Forge's (`PhaseType.java:16-28`) and the words for them `PHASE_LABEL`'s, beside
+ * it, so this draws them and renames none. The groups are what makes
  * a column of thirteen readable at a glance: a gap between groups, and only the
  * step the game is on says its name.
  *
@@ -21,8 +21,8 @@
  */
 import { useEffect, useRef, useState } from 'react';
 
-import { PHASE_LABEL, type BoardView } from '../board-view.ts';
-import { phaseSegmentsOf, PHASE_ORDER } from './phase-segments.ts';
+import type { BoardView } from '../board-view.ts';
+import { PHASE_LABEL, phaseSegmentsOf, PHASE_ORDER } from './phase-segments.ts';
 import { StopPhaseSchema, stopStep, type StopPhase } from './transport.ts';
 
 /**
@@ -92,7 +92,7 @@ export function nextStepName(view: BoardView): string | null {
  * A real gap, not a guess — see `docs/planning/wave35-evidence/l4-flicker.md`
  * for the full derivation. The short version:
  *
- *  - Pressing `End Turn` arms Forge's own `skipPhaseDelay` (`PlayBridge.java`'s
+ *  - Pressing `End Turn` arms Forge's own `skipPhaseDelay` (`SeatGuiOffers.java`'s
  *    `setPhaseDelayOff`), and `games/magic/server/src/play/endturn.jvm.test.ts` proves
  *    against a REAL match that the phases from that click to the end step then
  *    arrive **under 50 ms apart** — a crawl, not a sequence a person watches one

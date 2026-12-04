@@ -34,7 +34,7 @@ import type { SoundEvent } from '@hadoku/ui-shell/sound';
 
 import type { BoardLayout } from '../arrangement.ts';
 import type { BoardInteraction } from '../interaction.ts';
-import { PHASE_LABEL, viewerOf, type BoardPlayer, type BoardView, type StackEntry } from '../board-view.ts';
+import { viewerOf, type BoardPlayer, type BoardView, type StackEntry } from '../board-view.ts';
 import { PROMPT_FIXTURES, askFor } from '../prompts/fixtures.ts';
 import { PROMPT_COMPONENTS, PROMPT_METHODS } from '../prompts/index.ts';
 
@@ -42,6 +42,7 @@ import { decisionMessage, END_TURN_NUDGE_MS, LiveBoard, questionTopOf, useIdleNu
 import { isMatchGone, liveStatus, MATCH_GONE_SENTENCE, refusalOf, statusText, type LiveStatus } from './status.ts';
 import { isWaitingForOpponent, isWaitingForPregameDecision } from './waiting.ts';
 import { nextStepName, useCrawlGuard } from './PhaseRail.tsx';
+import { PHASE_LABEL } from './phase-segments.ts';
 import { tossSounds } from './live-report.ts';
 import { END_UNSHOWN_MS } from './board-sound.ts';
 import { endingSentence, gameOutcome, reasonLost, rematchOf } from './series/GameResultScreen.tsx';
@@ -1844,6 +1845,22 @@ describe('the controls are a cluster over the board, not a bar under it', () => 
     expect(escape.defaultPrevented, 'Escape is not consumed: a prompt that wants it still gets it').toBe(false);
   });
 
+  it('a press on the open log’s own toggle closes it once: its pointerdown alone leaves it open, and its click closes it', async () => {
+    const { getByTestId } = await liveBoard();
+    const toggle = getByTestId('live-log-toggle') as HTMLButtonElement;
+    const logbook = getByTestId('live-logbook');
+    fireEvent.click(toggle);
+    await waitFor(() => expect(logbook.hasAttribute('hidden')).toBe(false));
+    fireEvent.pointerDown(toggle, { button: 0 });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(logbook.hasAttribute('hidden'), 'the toggle’s pointerdown is not a press outside the log').toBe(false);
+    fireEvent.click(toggle);
+    await waitFor(() => expect(logbook.hasAttribute('hidden')).toBe(true));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(logbook.hasAttribute('hidden'), 'closed once, not closed and opened again').toBe(true);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  });
+
   // The operator, 2026-10-07, on the log: "why is there this tiny little scrollbar here?" — the status block's own cap, inside the panel.
   it('inside the logbook the status block does not scroll on its own: the list is the one scroll owner', () => {
     expect(declarations(liveCss(), '.live__logbook > .live__says')).toContain('overflow: visible');
@@ -2745,7 +2762,7 @@ describe('§A.6 / item 16 — Forge’s second button is refused for the whole o
 
 /**
  * The render half of the log. The lines are Forge's own game log, worded per
- * player by the bridge (`PlayBridge.GameLogForward`); this is what they LOOK like.
+ * player by the bridge (`BridgeGui.GameLogForward`); this is what they LOOK like.
  */
 describe('§A.11 — the log marks what happened and whose it was, and its card names reveal the card', () => {
   const says = (text: string) => parseServerFrame({ kind: 'notify', method: 'message', message: text, title: '' });
@@ -3832,7 +3849,6 @@ describe('R16 — Victory, Defeat or Draw, and how it ended (pure logic)', () =>
       title: 't',
       turn: 5,
       phase: null,
-      phaseLabel: '',
       activePlayerId: null,
       players,
       stack: [],
@@ -6062,7 +6078,7 @@ describe('the priority ring is gated on a real decision, not drawn from Forge’
     };
   }
   function fakeView(players: BoardPlayer[]): BoardView {
-    return { seq: 1, title: 't', turn: 5, phase: 'UPKEEP', phaseLabel: '', activePlayerId: null, players, stack: [], gameOver: false, missingCardIds: [] };
+    return { seq: 1, title: 't', turn: 5, phase: 'UPKEEP', activePlayerId: null, players, stack: [], gameOver: false, missingCardIds: [] };
   }
 
   describe('withGatedPriority', () => {

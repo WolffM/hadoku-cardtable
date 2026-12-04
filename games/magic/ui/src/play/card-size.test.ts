@@ -89,7 +89,7 @@ describe('one source of truth for a card’s size (the operator, 2026-10-09)', (
         targetCardIds: [], targetPlayerIds: [], targetStackItemId: null,
       }) as StackEntry;
     const view = {
-      seq: 1, title: 't', turn: 1, phase: null, phaseLabel: '', activePlayerId: null,
+      seq: 1, title: 't', turn: 1, phase: null, activePlayerId: null,
       players: [{ id: 0, name: 'Alice', isViewer: true, battlefield: [], graveyard: [], exile: [] }, { id: 1, name: 'Bob', isViewer: false, battlefield: [], graveyard: [], exile: [] }],
       stack: [entry(9, false), entry(10, true)],
     } as unknown as BoardView;

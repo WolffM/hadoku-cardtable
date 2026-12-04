@@ -102,7 +102,7 @@ const DESIGNATION_CARD: Readonly<Record<string, Designation>> = { 'The Monarch':
 const DESIGNATION_WORD: Readonly<Record<Designation, string>> = { monarch: 'The monarch', initiative: 'The initiative' };
 
 /** Which of the two this player holds, monarch first. */
-export function designationsOf(player: BoardPlayer): Designation[] {
+function designationsOf(player: BoardPlayer): Designation[] {
   const held = new Set((player.command ?? []).flatMap((c) => DESIGNATION_CARD[c.card.name] ?? []));
   return (['monarch', 'initiative'] as const).filter((d) => held.has(d));
 }

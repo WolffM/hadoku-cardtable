@@ -94,7 +94,6 @@ const VIEW: BoardView = {
   title: 'inspector test',
   turn: 3,
   phase: 'MAIN1',
-  phaseLabel: 'Main 1',
   activePlayerId: 1,
   players: [YOU, THEM],
   stack: [

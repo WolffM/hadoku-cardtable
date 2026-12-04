@@ -60,7 +60,6 @@ function view(me: BoardPlayer): BoardView {
     title: 't',
     turn: 1,
     phase: 'MAIN1',
-    phaseLabel: '',
     activePlayerId: me.id,
     players: [me, { ...player(), id: 1, isViewer: false, name: 'Bob' }],
     stack: [],

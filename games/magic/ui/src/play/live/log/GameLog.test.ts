@@ -170,7 +170,7 @@ describe('a replay names its people as they are now, in Forge\'s own words too',
 describe('the log rebuilds when what it shows moves, not with every frame', () => {
   const player = (id: number, life: number): BoardPlayer =>
     ({ id, name: id === 0 ? 'alice' : 'bob', isViewer: id === 0, life, hand: null, battlefield: [], graveyard: [], exile: [] }) as unknown as BoardPlayer;
-  const frame = (life: number): BoardView => ({ seq: 1, title: 't', turn: 4, phase: null, phaseLabel: '', activePlayerId: 0, players: [player(0, life), player(1, 20)], stack: [], gameOver: false, missingCardIds: [] });
+  const frame = (life: number): BoardView => ({ seq: 1, title: 't', turn: 4, phase: null, activePlayerId: 0, players: [player(0, life), player(1, 20)], stack: [], gameOver: false, missingCardIds: [] });
 
   it('fifty frames that change nothing it reads rebuild it never; a life total that moves, once', () => {
     const { rerender } = render(createElement(GameLog, { says: SAYS, view: frame(20) }));

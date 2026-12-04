@@ -65,9 +65,9 @@
  *     AC8 reservation (`Board.tsx`'s `notePlayedTo`/`expectPlacement`) is
  *     already drawing its arrival there, and drawing it twice is the bug
  *     this wave exists to retire.
- *   - A counter or a fizzle (AE27): the WIRE says which departed stack items
+ *   - A counter or a fizzle: the WIRE says which departed stack items
  *     left this way, never resolving cleanly (`BoardView.counteredStackItems`,
- *     `PlayBridge.java`'s `EffectJournal` — a direct counter has no
+ *     `BridgeGui.java`'s `EffectJournal` — a direct counter has no
  *     `GameEventSpellResolved` of its own; a fizzle has one with
  *     `hasFizzled`). Every such item cracks and fades in place
  *     (`data-placed-countered`), never the house glide `data-placed-leaving`
@@ -100,7 +100,7 @@ import { CardTile } from '../../components/CardTile.tsx';
 import { artistsReady } from '../../draft/artists.ts';
 import { artReady, cardImageUrl } from '../../draft/cardImage.ts';
 import { battlefieldCardWidth, handCardWidth, onCardWidthsChanged, sizeAsCard } from '../card-size.ts';
-import { CUE, GLIDE_MS, HOUSE_DURATIONS, PLACEMENT_WAIT_MS } from '../motion.ts';
+import { CUE, GLIDE_MS, HOUSE_DURATIONS, loopPhase, PLACEMENT_WAIT_MS } from '../motion.ts';
 import { nextFrame, prefersReducedMotion, restartMark, Stage, timerSet, writeDurations } from '@hadoku/ui-shell/motion';
 import { AbilityChip } from './AbilityChip.tsx';
 import { resolvedTempo } from './tempo.ts';
@@ -1014,8 +1014,7 @@ type Shown = { readonly item: StackEntry; readonly index: number; readonly d: Dr
  * so two cards never bob in step and the same item is in the same phase on both screens.
  */
 function setHoverPhase(el: HTMLElement, id: number): void {
-  const phase = (((id * 0.618034) % 1) + 1) % 1;
-  el.style.setProperty('--stack-phase', phase.toFixed(4));
+  el.style.setProperty('--stack-phase', loopPhase(id).toFixed(4));
 }
 
 /** Overlay-relative centre of a box. */

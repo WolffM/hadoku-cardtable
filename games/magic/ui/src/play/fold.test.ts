@@ -18,6 +18,7 @@ import { manaCostTokens, toBoardView } from './adapter.ts';
 import { emptyFold, foldPackets, sideTables, type FoldablePacket } from './fold.ts';
 import { expectWirePackets } from './wire.ts';
 import { loadPackets, PLAY_FIXTURES } from './fixtures.ts';
+import { PHASE_LABEL } from './live/phase-segments.ts';
 
 /** The spike writes a `// DeltaPacket[...]` header line above the JSON. */
 function committedSample(name: string): unknown {
@@ -42,7 +43,6 @@ describe('the committed opening sync', () => {
       ['Alice (Host AI)', 20, 2, 58],
     ]);
     expect(view.phase).toBeNull();
-    expect(view.phaseLabel).toBe('Not started');
     // The sample kept 3 objects of 243, so the viewer's hand ids name cards
     // that never arrived — reported, not invented.
     expect(view.missingCardIds).toHaveLength(7);
@@ -78,7 +78,7 @@ describe("Forge's fold rules, on the committed delta", () => {
   it('adapts the phase through our own label', () => {
     const view = toBoardView(state, 8, { viewerPlayerId: 0 });
     expect(view.phase).toBe('DRAW');
-    expect(view.phaseLabel).toBe('Draw');
+    expect(PHASE_LABEL[view.phase!]).toBe('Draw');
     expect(view.turn).toBe(4);
     expect(view.players.find((p) => p.id === 1)!.hasPriority).toBe(true);
     expect(view.players.find((p) => p.id === 0)!.hasPriority).toBe(false);

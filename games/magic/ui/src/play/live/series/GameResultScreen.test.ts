@@ -103,7 +103,7 @@ describe('a watcher’s result screen', () => {
   });
   /** A finished game watched from the side of `bottom`, the player drawn at the bottom. */
   const watched = (bottom: BoardPlayer, top: BoardPlayer): LiveMatch => {
-    const view: BoardView = { seq: 1, title: 't', turn: 5, phase: null, phaseLabel: '', activePlayerId: null, players: [bottom, top], stack: [], gameOver: true, missingCardIds: [] };
+    const view: BoardView = { seq: 1, title: 't', turn: 5, phase: null, activePlayerId: null, players: [bottom, top], stack: [], gameOver: true, missingCardIds: [] };
     return { matchId: 'm-watched', view, role: 'watcher', source: 'socket', finished: true, losers: null, lost: null, endedBy: null, clockByPlayerId: null } as unknown as LiveMatch;
   };
 

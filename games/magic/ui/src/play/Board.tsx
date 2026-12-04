@@ -287,7 +287,7 @@ import {
 import { CardOnBoard, HoldsContext, type BoardHolds } from './CardOnBoard.tsx';
 import { usePortraitHandPeek, usePortraitLanes, usePortraitLayout, usePortraitZoom } from './portrait.ts';
 import { PlayerName } from '@hadoku/game-ui/room/look.tsx';
-import { battlefieldEntry, onOwnBattlefield, type BoardCard, type BoardPlayer, type BoardView, type StackEntry, viewerOf } from './board-view.ts';
+import { battlefieldEntry, onOwnBattlefield, POISON, poisonOf, type BoardCard, type BoardPlayer, type BoardView, type StackEntry, viewerOf } from './board-view.ts';
 import { mountInspector } from './inspect/index.ts';
 import { mountTips } from './tip/index.ts';
 import { TopLayer } from '@hadoku/game-ui/topLayer.tsx';
@@ -697,17 +697,6 @@ function HiddenHand({ player, ownerSide, interaction }: { player: BoardPlayer; o
   );
 }
 
-/** The counter Forge names poison (`CounterEnumType.POISON`), the one player counter drawn on the face rather than the counts line. */
-const POISON = 'Poison';
-
-/** Forge's `GameRules.poisonCountersToLose` for a two-player game. */
-export const POISON_TO_LOSE = 10;
-
-/** How many poison counters the seat has; 0 for none. */
-export function poisonOf(player: BoardPlayer): number {
-  return player.counters?.find((c) => c.name === POISON)?.count ?? 0;
-}
-
 /** A seat's player counters, for its face and its counts line or its portrait chip: poison apart, and only the other kinds that are not nought. */
 function playerCounters(player: BoardPlayer): SeatCounters {
   return { poison: poisonOf(player), others: (player.counters ?? []).filter((c) => c.count !== 0 && c.name !== POISON) };
@@ -981,51 +970,38 @@ function StagingArea({ card, interaction }: { card: BoardCard; interaction: Boar
   );
 }
 
-/**
- * The stack's own zone — a NON-VISUAL anchor (the placed-cards
- * layer, `live/placed.ts`, draws every item as a card at a point, both seats',
- * replacing the thumbnail row and the lone band outright). What used to be
- * read off the row — "is anything on the stack", "how many" — is still read
- * off this element, because nothing else names the fact: `data-count` is
- * every item Forge's own stack holds (`view.stack.length`); `data-carried` is
- * how many of those a played card is ALSO currently standing in for, in the
- * gap between its release and the moment `live/placed.ts` takes over drawing
- * it at that same point (`carryCastOffStack`, `gestures/install.ts`) — kept
- * for the readers that still check it (`e2e/played-card.spec.ts`), though
- * nothing visual depends on it any more: every item is drawn once, by
- * `placed.ts`, whether or not a played card is also standing in for it.
- *
- * `data-zone`/`data-owner="table"` is the whole of what makes this a zone at
- * all — no label, no box, nothing drawn (`board.css` keeps it invisible).
- */
 /** No rolls: one array, so a board given none draws the same as one given an empty list. */
 const NO_ROLLS: readonly ShownRoll[] = [];
 
+/**
+ * The stack's own zone, drawn as nothing (`board.css` keeps it invisible): the placed-cards layer
+ * (`live/placed.ts`) draws every item, both seats', as a card at a point. It is where "is anything on
+ * the stack" and "how many" are read: `data-count` is every item Forge's stack holds; `data-carried` is
+ * how many of those a played card also stands in for, between its release and the moment `placed.ts`
+ * draws it at that point (`placement.ts`'s `carryCastOffStack`), which `e2e/played-card.spec.ts` reads.
+ * `data-zone`/`data-owner="table"` make it a zone.
+ */
 function StackView({ count, carried }: { count: number; carried: number }) {
   return <section className="stack" aria-label="Stack" data-zone="stack" data-owner="table" data-count={count} data-carried={carried > 0 ? carried : undefined} />;
 }
 
 /** One row of {@link StackSheet}: its own display name, and how many stack items share it. */
-/** Exported for `Board.test.ts` only. */
-export interface StackGroup {
+interface StackRow {
   key: string;
   label: string;
   count: number;
 }
 
 /**
- * Settled 2: "Identical items group into one row with ×N." The same grouping concept
- * `copiesIn`/`sameCard` use for a battlefield pile's own ×N (above), adapted to the stack: two items
- * are the same row when they are both abilities or both spells, share a source card (or neither has
- * one), and share Forge's own stack text. That text is identical for every one of ten untargeted
- * Valakut triggers — the scenario Settled 2 was written against — and starts to differ the moment
- * any one of them is given a target, which is correct: they are no longer identical once that
- * happens. Order preserved: `items` is already top-of-stack-first (`placed.ts`'s own `drawArrows`
- * reads it the same way), so is this.
+ * The stack's items as {@link StackSheet}'s rows: identical items are one row with ×N, as a battlefield
+ * pile's copies are (`arrangement.ts`'s `copiesIn`). Two items are one row when both are abilities or
+ * both spells, share a source card (or neither has one), and share Forge's stack text: ten untargeted
+ * Valakut triggers are one row, and one of them given a target is its own. Top of the stack first, as
+ * `items` is.
  */
-export function groupedStack(items: readonly StackEntry[]): readonly StackGroup[] {
+export function groupedStack(items: readonly StackEntry[]): readonly StackRow[] {
   const order: string[] = [];
-  const byKey = new Map<string, StackGroup>();
+  const byKey = new Map<string, StackRow>();
   for (const item of items) {
     const key = `${item.isAbility}:${item.sourceCardId ?? `id:${item.id}`}:${item.description}`;
     const existing = byKey.get(key);

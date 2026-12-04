@@ -90,6 +90,14 @@ export function damageSize(power: number): number {
 /** A move's pace and its way home at `power` (the operator, 2026-10-16: "weaker creatures can start faster but have less accelleration. stronger creatures start slower with more accelleration. that way the time to complete the animation is still the same"). */
 export { weightEase as powerEase, homeEase } from '@hadoku/ui-shell/motion';
 
+/**
+ * Where in a loop a card's own motion starts, 0 to 1 (a flyer's bob, a protection shimmer, a stack card's
+ * hover): from its id by the golden ratio, so neighbouring ids never move in step, and the same on both screens.
+ */
+export function loopPhase(id: number): number {
+  return (((id * 0.618034) % 1) + 1) % 1;
+}
+
 /** Between two created permanents of one resolution. */
 export const BEAT_STAGGER_MS = 120;
 /** Between two bolts of one resolution: each slam, and the death it causes, on its own. */

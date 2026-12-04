@@ -5,7 +5,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { stubBox, stubLayout, type Box } from '@hadoku/game-ui/fake-layout.testing.ts';
+import { stubBox } from '@hadoku/game-ui/fake-layout.testing.ts';
 import { readSheet, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 import type { BoardCard, BoardPlayer, BoardView, StackEntry } from '../board-view.ts';
@@ -63,7 +63,7 @@ function player(id: number, life: number, opts: { battlefield?: BoardCard[]; gra
 }
 
 function view(players: BoardPlayer[], stack: StackEntry[] = [], turn = 1): BoardView {
-  return { seq: 1, title: 't', turn, phase: null, phaseLabel: '', activePlayerId: null, players, stack, gameOver: false, missingCardIds: [] };
+  return { seq: 1, title: 't', turn, phase: null, activePlayerId: null, players, stack, gameOver: false, missingCardIds: [] };
 }
 
 function ability(id: number, sourceCardId: number, sourceName: string, abilityText: string): StackEntry {
@@ -222,13 +222,6 @@ function boardDom(): { canvas: HTMLElement; overlay: HTMLElement } {
       <div class="board__overlay" data-board-overlay=""></div>
     </div>`;
   document.body.append(canvas);
-  const boxes: Record<string, Box> = {
-    '[data-board-overlay]': { left: 0, top: 0, width: 1000, height: 800 },
-    '[data-player-face][data-player-id="0"]': { left: 100, top: 700, width: 60, height: 60 },
-    '[data-player-face][data-player-id="1"]': { left: 100, top: 20, width: 60, height: 60 },
-    '[data-board-card="8"]': { left: 600, top: 500, width: 60, height: 84 },
-  };
-  stubLayout(canvas, boxes);
   return { canvas, overlay: canvas.querySelector<HTMLElement>('[data-board-overlay]')! };
 }
 

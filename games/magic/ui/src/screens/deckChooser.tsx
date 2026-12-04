@@ -186,7 +186,7 @@ const SET_BLOCKS: Readonly<Record<string, SetBlock>> = {
 };
 
 /** One block's worth of an era: the block, and the era's sets that belong to it. */
-export interface SetBlockGroup {
+interface SetBlockGroup {
   readonly block: string;
   readonly blockCode: string;
   readonly codes: string[];

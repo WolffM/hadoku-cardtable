@@ -51,7 +51,6 @@ const view: BoardView = {
   title: '',
   turn: 1,
   phase: 'MAIN1',
-  phaseLabel: 'Main 1',
   activePlayerId: 1,
   players: [me, them],
   stack: [],

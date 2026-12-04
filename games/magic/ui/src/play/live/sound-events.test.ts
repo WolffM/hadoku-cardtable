@@ -60,7 +60,6 @@ function view(seq: number, me: Partial<BoardPlayer>, them: Partial<BoardPlayer> 
     title: '',
     turn: 3,
     phase: 'MAIN1',
-    phaseLabel: 'Main',
     activePlayerId: 1,
     players: [player(1, true, me), player(2, false, them)],
     stack: [],

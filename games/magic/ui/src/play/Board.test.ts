@@ -19,7 +19,7 @@ import { readSheet, styled, withoutComments } from '@hadoku/game-ui/css-source.t
 
 import { createProjector, type StateFrame } from '../../../server/src/play/visibility.ts';
 import { EXIT_MOTIONS, LEAVING_GAP_ATTR } from './live/departures.ts';
-import { HIT_MS, UNLOCK_BEAT_MS } from './motion.ts';
+import { HIT_MS, loopPhase, UNLOCK_BEAT_MS } from './motion.ts';
 import { forgetCardWidths } from './card-size.ts';
 import { cardImageUrl } from '../draft/cardImage.ts';
 import { artFrom, withServerArt } from './art.testing.ts';
@@ -3429,7 +3429,7 @@ describe('keyword tags and the flyer’s float', () => {
     expect(tagsOf(container)).toEqual(['flying', 'lifelink']);
     const li = container.querySelector<HTMLElement>('[data-card-id="99"]')!;
     expect(li.hasAttribute('data-flying')).toBe(true);
-    expect(li.style.getPropertyValue('--fly-phase')).toBe(((99 * 0.618034) % 1).toFixed(4));
+    expect(li.style.getPropertyValue('--fly-phase')).toBe(loopPhase(99).toFixed(4));
   });
 
   it('draws every keyword as its Mana glyph in a chip, the word in its tip and in the rail’s label', () => {
@@ -3629,7 +3629,7 @@ describe('a hasty creature does not claim to be summoning sick (#17)', () => {
           : {
               ...p,
               battlefield: p.battlefield.map((c) =>
-                c.id !== 21 ? c : { ...c, arrivedThisTurn: true, summoningSick: false, keywords: ['Haste'] },
+                c.id !== 21 ? c : { ...c, summoningSick: false, keywords: ['Haste'] },
               ),
             },
       ),
@@ -4074,7 +4074,7 @@ describe('§A.15 — a card’s state is drawn', () => {
   });
 
   /**
-   * R15, the ADAPTER's own half: `toBoardCard` reading Forge's `printedTypes` (`PlayBridge.java`)
+   * R15, the ADAPTER's own half: `toBoardCard` reading Forge's `printedTypes` (`BoardFacts.java`)
    * onto `changedFrom`. The fixture's Izzet Guildgate (id 8, current type line "Land — Gate") stands
    * in for a changed permanent: the printed line is whatever the bridge names for its id.
    */

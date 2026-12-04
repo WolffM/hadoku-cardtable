@@ -100,7 +100,6 @@ function view(stack: StackEntry[], battlefield: { id: number }[] = [], countered
     title: 't',
     turn: 1,
     phase: null,
-    phaseLabel: '',
     activePlayerId: null,
     players: [
       {
@@ -1782,7 +1781,7 @@ describe('installPlaced: a counter (AE27)', () => {
     const handle = installPlaced(canvas, { reducedMotion: () => false });
     handle.notify(view([stackItem(10, { sourceCardId: 302, targetStackItemId: 9 }), stackItem(9, { sourceCardId: 301 })]));
     // Ward's own run on the claws: the spell went to its graveyard first, and the next view named no
-    // pairing for the counter still resolving (`PlayBridge.stackTargetSpellsJson` reads the live stack) —
+    // pairing for the counter still resolving (`BoardFacts.stackTargetSpellsJson` reads the live stack) —
     // but it DOES say item 9 was countered, the moment it departs.
     handle.notify(view([stackItem(10, { sourceCardId: 302 })], [], [9]));
     const target = canvas.querySelector<HTMLElement>('[data-placed-spell="9"]')!;

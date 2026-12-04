@@ -1,29 +1,14 @@
 /*
- * Wave 89 §B. The portrait phase bar shows 5 segments (Settled 2: Begin, Main,
- * Combat, Main 2, End) instead of the desktop rail's thirteen (sometimes
- * eight, with combat collapsed — `LiveBoard.tsx`'s `railRows`) rows. This is a
- * SEPARATE grouping from `railRows`, not a replacement of it: `railRows`
- * decides what the DESKTOP rail draws (and must keep doing, unchanged, so its
- * one-shot-stop clicks stay per-step), while this file decides what the
- * portrait bar's five boxes say. Both read the same `PHASE_ORDER` — the one
- * list of Forge's `PhaseType` constants in turn order — so the two never
- * drift apart on what step belongs to what part of the turn.
+ * The turn's steps in order, our words for them, and the portrait phase bar's five segments (Begin,
+ * Main, Combat, Main 2, End). The desktop rail (`PhaseRail.tsx`'s `railRows`) draws every step, with
+ * combat as one row outside combat; the portrait bar groups them into five. Both read `PHASE_ORDER`, so
+ * the two never disagree on which step belongs to which part of the turn, and both name a step by
+ * `PHASE_LABEL`.
  *
- * Pure and framework-free on purpose: `LiveBoard.tsx`'s `PhaseRail` is the only
- * caller, and it hands this the view's current phase and its own `rowLabel`
- * (so the step's NAME stays the one place that already knows Forge's wording,
- * `../board-view.ts`'s `PHASE_LABEL` — this file invents no words of its own).
+ * Pure and framework-free: `PhaseRail.tsx` is its only caller.
  */
 
-/**
- * Forge's `PhaseType` constants in turn order, grouped the way a turn is.
- *
- * Moved here from `LiveBoard.tsx` (wave 89 §B) so the portrait segmenting and
- * the desktop rail read one list rather than two that could disagree about
- * which step is in which part of the turn. The constant names are Forge's
- * (`PhaseType.java:16-28`); the words for them are `PHASE_LABEL`'s, in
- * `../adapter.ts`.
- */
+/** Forge's `PhaseType` constants (`PhaseType.java:16-28`) in turn order, grouped the way a turn is. */
 export const PHASE_ORDER: ReadonlyArray<{ phase: string; group: string }> = [
   { phase: 'UNTAP', group: 'begin' },
   { phase: 'UPKEEP', group: 'begin' },
@@ -39,6 +24,23 @@ export const PHASE_ORDER: ReadonlyArray<{ phase: string; group: string }> = [
   { phase: 'END_OF_TURN', group: 'end' },
   { phase: 'CLEANUP', group: 'end' },
 ];
+
+/** Our words for Forge's `PhaseType` constants: the rail's names for its steps. */
+export const PHASE_LABEL: Readonly<Record<string, string>> = {
+  UNTAP: 'Untap',
+  UPKEEP: 'Upkeep',
+  DRAW: 'Draw',
+  MAIN1: 'Main 1',
+  COMBAT_BEGIN: 'Beginning of combat',
+  COMBAT_DECLARE_ATTACKERS: 'Declare attackers',
+  COMBAT_DECLARE_BLOCKERS: 'Declare blockers',
+  COMBAT_FIRST_STRIKE_DAMAGE: 'First-strike damage',
+  COMBAT_DAMAGE: 'Combat damage',
+  COMBAT_END: 'End of combat',
+  MAIN2: 'Main 2',
+  END_OF_TURN: 'End step',
+  CLEANUP: 'Cleanup',
+};
 
 /** The five groups the portrait bar always shows, in turn order — never more, never fewer. */
 const SEGMENT_GROUPS = ['begin', 'main1', 'combat', 'main2', 'end'] as const;
@@ -59,7 +61,7 @@ export interface PhaseSegment {
   group: SegmentGroup;
   /** "Begin" / "Main" / "Combat" / "Main 2" / "End" — Settled 2's words, never Forge's. */
   label: string;
-  /** This segment's steps, in turn order (1 for Begin's none — wait, see note: Begin has 3, Main 1, Combat 6, Main 2 1, End 2). */
+  /** This segment's steps, in turn order: Begin has 3, Main 1, Combat 6, Main 2 1, End 2. */
   steps: readonly string[];
   /** Whether the view's current phase is one of this segment's steps. Exactly one segment is current, or none (an unknown phase, or no view yet). */
   current: boolean;
@@ -78,8 +80,8 @@ export interface PhaseSegment {
  * `current: false` — the bar shows all five labels and nothing is widened,
  * same honesty `PhaseRail`'s `at < 0` case already keeps for the desktop rail.
  *
- * `rowLabel` is the caller's own step-name function (`LiveBoard.tsx`'s), so
- * this file never duplicates `PHASE_LABEL`'s wording.
+ * `rowLabel` is the caller's own step-name function (`PhaseRail.tsx`'s, which
+ * reads `PHASE_LABEL`).
  */
 export function phaseSegmentsOf(currentPhase: string | null, rowLabel: (phase: string) => string): PhaseSegment[] {
   return SEGMENT_GROUPS.map((group) => {

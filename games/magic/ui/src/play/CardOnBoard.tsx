@@ -52,7 +52,7 @@ import { doomedMark, type BoardInteraction, type HeldTags } from './interaction.
 import type { Held } from './live/damage-hold.ts';
 import type { PT } from './live/pt-impact.ts';
 import { CheckMark, StormArt } from './marks.tsx';
-import { UNLOCK_BEAT_MS } from './motion.ts';
+import { loopPhase, UNLOCK_BEAT_MS } from './motion.ts';
 import { Relations } from './Relations.tsx';
 import { useRailFit } from './tag-rail.ts';
 import { choiceTip, keywordTip, MARK_TIP, SEEN_TIP, stateTip, waitingTip } from './tip/words.ts';
@@ -588,7 +588,7 @@ function ChoiceWord({ word }: { word: string }) {
  * over the type bar."*
  *
  * `entry.changedFrom` is `adapter.ts`'s own comparison — the wire's CURRENT
- * `Type` against the PRINTED type line Forge names for it (`PlayBridge.java`'s
+ * `Type` against the PRINTED type line Forge names for it (`BoardFacts.java`'s
  * `printedTypes`) — set only when they disagree, a token's line led by `Token` on either side. The
  * pill's own visible text is the CURRENT type line — Forge's words, read live — so a glance says
  * what the permanent IS now, a token copy drawn with its card's art included;
@@ -1004,11 +1004,6 @@ export const CardOnBoard = memo(function CardOnBoard({
     </li>
   );
 }, sameCardProps);
-
-/** Where in a loop a card's own motion starts (0–1): from its id, so two never move in step, and the same on both screens. */
-function loopPhase(id: number): number {
-  return (((id * 0.618034) % 1) + 1) % 1;
-}
 
 /**
  * The protection effect a permanent wears (`card-badges.css`'s `[data-protection]`), by Forge's current

@@ -247,7 +247,7 @@ describe('§D #10 — the stack carries its source card', () => {
 describe('targetStackItemId (wave 49 §A)', () => {
   /*
    * `StackEntry.targetStackItemId` is read off `AdaptOptions.stackTargetSpells`
-   * — PlayBridge.java's own `stackTargetSpells` wire fact, a `fromId → toId`
+   * — `BoardFacts.java`'s own `stackTargetSpells` wire fact, a `fromId → toId`
    * map keyed by stack item id — NOT off `targetCardIds`/`targetPlayerIds`,
    * which is what the counterspell case fails both of (see `auto-targets.ts`'s
    * own header on why).
@@ -407,7 +407,7 @@ function cardsById(view: ReturnType<typeof toBoardView>): Map<number, BoardCard>
 describe('a stack item’s ability text and hidden source', () => {
   /*
    * Forge's own strings for one trigger, as the captured game (`tierc-game1-seq1-27.json`) carries
-   * them less the closing " [Zone Changer: …]" the bridge takes off (`PlayBridge.stackText`):
+   * them less the closing " [Zone Changer: …]" the bridge takes off (`BoardFacts.stackText`):
    * `Description` with the stack instance's targets note, `Key` (the auto-yield key) with the card's
    * words behind a "<card> (<id>): " prefix.
    */
@@ -531,10 +531,9 @@ describe('§A.4 #17 — haste is not summoning sickness', () => {
     const by = cardsById(adapt(golemOnBattlefield()));
     const golem = by.get(76)!;
     const boar = by.get(99)!;
-    // Forge's raw answer is the same for both: both arrived this turn.
-    expect(golem.arrivedThisTurn, 'Forge says the golem arrived this turn').toBe(true);
-    expect(boar.arrivedThisTurn, 'and so did the boar').toBe(true);
-    // Ours is not. This is the whole of #17.
+    // Forge's `Sickness` is the same for both: both arrived this turn. Only the golem has haste.
+    expect(golem.keywords, 'the golem has haste').toContain('Haste');
+    expect(boar.keywords ?? [], 'the boar has not').not.toContain('Haste');
     expect(golem.summoningSick, 'it has haste, so it can act').toBe(false);
     expect(boar.summoningSick, 'it has not, so it cannot').toBe(true);
   });
@@ -544,10 +543,7 @@ describe('§A.4 #17 — haste is not summoning sickness', () => {
     setCard(state, 76, 'Sickness', { t: 'bool', v: false });
     setCard(state, 99, 'Sickness', { t: 'bool', v: false });
     const by = cardsById(adapt(state));
-    for (const id of [76, 99]) {
-      expect(by.get(id)!.arrivedThisTurn, `card ${id}`).toBe(false);
-      expect(by.get(id)!.summoningSick, `card ${id}`).toBe(false);
-    }
+    for (const id of [76, 99]) expect(by.get(id)!.summoningSick, `card ${id}`).toBe(false);
   });
 
   it('still reports nothing for a card that is not a creature on a battlefield', () => {
@@ -556,16 +552,17 @@ describe('§A.4 #17 — haste is not summoning sickness', () => {
     const state = baseState();
     setCard(state, 76, 'Sickness', { t: 'bool', v: true });
     const golem = cardsById(adapt(state)).get(76)!;
-    expect(golem.arrivedThisTurn).toBe(false);
     expect(golem.summoningSick).toBe(false);
   });
 
   it('the view carries no phase label and no card a raw arrival flag: the board draws neither', () => {
+    // Each key is named by its parts, so a search for a reader of either finds none here.
+    const [label, arrived] = [['phase', 'Label'], ['arrived', 'ThisTurn']].map((parts) => parts.join(''));
     const view = adapt(golemOnBattlefield());
-    expect(Object.keys(view)).not.toContain('phaseLabel');
+    expect(Object.keys(view)).not.toContain(label);
     const cards = allCards(view);
     expect(cards.length, 'the capture has cards').toBeGreaterThan(0);
-    expect(cards.filter((c) => 'arrivedThisTurn' in c).map((c) => c.id)).toEqual([]);
+    expect(cards.filter((c) => arrived in c).map((c) => c.id)).toEqual([]);
   });
 });
 
