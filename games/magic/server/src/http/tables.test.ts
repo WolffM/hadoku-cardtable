@@ -167,6 +167,16 @@ describe('the library', () => {
 
 describe('checkSeat', () => {
 	const ctx = { library, draftPool: null };
+	// Each deck's own era, by ITS OWN collection's id, looked up rather than guessed from the id.
+	// `formatIdOf`, not the bare `c.date`: a Modern or Legacy deck's own era shares its date with
+	// Standard's same-year era, and the bare date names the WRONG (Standard) pool.
+	const formatOf = new Map<string, string>(
+		LIBRARY.flatMap((c: LibraryCollection) => c.decks.map((d) => [d.id, formatIdOf(c)] as [string, string])),
+	);
+	const legalIn = (deck: string, format: string): boolean => {
+		const v = checkSeat({ deck: { library: deck }, rules: { kind: 'standard', format } }, ctx);
+		return 'legal' in v && v.legal;
+	};
 
 	// Every deck, checked against ITS OWN collection's format rather than one
 	// hardcoded date. The previous version iterated the whole library against
@@ -175,14 +185,6 @@ describe('checkSeat', () => {
 	// library-wide total. A DKA deck is legal in DKA and is not legal in a 2011
 	// pool, and both of those are the right answer.
 	it('passes every deck in the format it was actually played in', () => {
-		// Each deck against ITS OWN collection's id, looked up rather than
-		// guessed from the id — the prefix test that preceded this was a third
-		// hardcoding of the same fact. `formatIdOf`, not the bare `c.date` (w48
-		// §U): a Modern or Legacy deck's own era shares its date with Standard's
-		// same-year era, and the bare date names the WRONG (Standard) pool.
-		const formatOf = new Map<string, string>(
-			LIBRARY.flatMap((c: LibraryCollection) => c.decks.map((d) => [d.id, formatIdOf(c)] as [string, string])),
-		);
 		for (const d of library.decks) {
 			const format = formatOf.get(d.id) ?? POWER_2010;
 			const v = checkSeat({ deck: { library: d.id }, rules: { kind: 'standard', format } }, ctx);
@@ -191,7 +193,7 @@ describe('checkSeat', () => {
 	});
 
 	/*
-	 * The data behind the picker's era filter (wave 22 §B.4).
+	 * The data behind the picker's era filter.
 	 *
 	 * `ConstructedScreen` narrows the deck dropdown to the decks legal in the
 	 * chosen era, and it does so by asking THIS — one `POST /api/tables/check`
@@ -201,42 +203,31 @@ describe('checkSeat', () => {
 	 * narrows the list to nothing**, and **no deck is unreachable** through some
 	 * era, so neither end of the picker has a dead option in it.
 	 *
-	 * Also the cost, measured rather than assumed: the whole matrix is 441 gate
-	 * runs and this test is one of the fast ones. What the browser pays is round
-	 * trips, which is why the screen asks once per era and remembers.
+	 * Both claims are existential, so each needs one legal pair, not the whole
+	 * deck-by-era matrix: an era tries the decks of its own collections first, a
+	 * deck its own era first. On a sound library that is one gate call per era
+	 * and one per deck; only an era or a deck that fails is swept in full, which
+	 * is exactly when the sweep is the evidence.
 	 *
 	 * Every count here is derived. A new collection or a new frozen pool moves
 	 * all of them and must not fail this.
 	 */
-	// Every deck against every era: 1,459 decks by 67 eras since the library ran to 2025,
-	// near 100,000 checks, so it gets the time that takes rather than the default 5 s: 16 s on a busy
-	// host, 43 s in a full check on a busier one and 50 s at 15% of a core, where 30 s was too little.
-	it('answers the era filter for every deck and every era, with no dead option at either end', { timeout: 120_000 }, () => {
-		const offered = new Map<string, string[]>();
-		for (const format of library.formats) {
-			const legal = library.decks
-				.filter((d) => {
-					const v = checkSeat({ deck: { library: d.id }, rules: { kind: 'standard', format: format.id } }, ctx);
-					return 'legal' in v && v.legal;
-				})
-				.map((d) => d.id);
-			offered.set(format.id, legal);
-		}
+	it('answers the era filter for every deck and every era, with no dead option at either end', () => {
+		const eras = library.formats.map((f) => f.id);
+		const ownFirst = <T>(items: readonly T[], own: (item: T) => boolean): T[] => [...items.filter(own), ...items.filter((item) => !own(item))];
 
 		// An era that offered nothing would be a dead end a person can select.
-		expect([...offered].filter(([, ids]) => ids.length === 0).map(([id]) => id)).toEqual([]);
+		const deadEras = eras.filter((era) => !ownFirst(library.decks, (d) => formatOf.get(d.id) === era).some((d) => legalIn(d.id, era)));
+		expect(deadEras).toEqual([]);
 		// A deck no era offers could never be chosen at all.
-		const reachable = new Set([...offered.values()].flat());
-		expect(library.decks.filter((d) => !reachable.has(d.id)).map((d) => d.id)).toEqual([]);
+		const unreachable = library.decks.filter((d) => !ownFirst(eras, (era) => era === formatOf.get(d.id)).some((era) => legalIn(d.id, era)));
+		expect(unreachable.map((d) => d.id)).toEqual([]);
 
 		// And the filter does NARROW: a deck offered by its own era is not
 		// necessarily offered by another — UG Polymorph is legal in 2010 and the
 		// bans (plus the rotation that comes with a year passing) cost it 2011.
-		// Comparing the two eras' TOTAL counts would not show this: 2011 offers
-		// more decks overall than 2010 simply because it has more decks native to
-		// it (12 against 8), which has nothing to do with the ban.
-		expect(offered.get(POWER_2010)).toContain(UG_POLYMORPH);
-		expect(offered.get(POWER_2011)).not.toContain(UG_POLYMORPH);
+		expect(legalIn(UG_POLYMORPH, POWER_2010)).toBe(true);
+		expect(legalIn(UG_POLYMORPH, POWER_2011)).toBe(false);
 	});
 
 	it('refuses the same deck a year later, naming the banned card and the rotation', () => {
