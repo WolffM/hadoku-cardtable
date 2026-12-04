@@ -140,6 +140,10 @@ function stringArray(items: readonly string[], indent: string): string {
   return `[\n${body}\n${indent}]`;
 }
 
+function inlineArray(items: readonly string[]): string {
+  return `[${items.map(quote).join(', ')}]`;
+}
+
 /** The casual formats transcribed: those Forge ships with deck rules a format pool cannot say by sets alone. */
 const CASUAL_FORMATS = [{ file: 'Canadian Highlander.txt', constant: 'CANADIAN_HIGHLANDER' }] as const;
 
@@ -324,21 +328,14 @@ function main(): void {
     sanctioned.forgeSets.join(',') === newest.parsed.forgeSets.join(',') &&
     sanctioned.banned.join(';') === newest.parsed.banned.join(';');
 
+  // One snapshot per line: a table holds hundreds of snapshots of up to hundreds of sets each.
   const body = rows
-    .map((r) => {
-      const p = r.parsed;
-      return [
-        '  {',
-        `    effective: ${quote(p.effective as string)},`,
-        `    name: ${quote(p.name)},`,
-        `    sets: ${stringArray(r.scryfallSets, '    ')},`,
-        `    banned: ${stringArray(p.banned, '    ')},`,
-        `    restricted: ${stringArray(p.restricted, '    ')},`,
-        `    restrictedLegendary: ${String(p.restrictedLegendary)},`,
-        `    source: ${quote(r.source)},`,
-        '  },',
-      ].join('\n');
-    })
+    .map(
+      ({ parsed: p, source, scryfallSets }) =>
+        `  { effective: ${quote(p.effective as string)}, name: ${quote(p.name)}, sets: ${inlineArray(scryfallSets)}, ` +
+        `banned: ${inlineArray(p.banned)}, restricted: ${inlineArray(p.restricted)}, ` +
+        `restrictedLegendary: ${String(p.restrictedLegendary)}, source: ${quote(source)} },`,
+    )
     .join('\n');
 
   // Standard's table predates the others and keeps its own wording and
