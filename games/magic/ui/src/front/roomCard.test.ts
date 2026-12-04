@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import type { PodView } from '@hadoku/shared';
 import { AI_SEAT, CLOSED_SEAT, DEFAULT_ROOM_SETTINGS, OPEN_ROOM_LOCKS } from '@hadoku/shared';
 
-import { parseRoomView, type RoomView } from '../rooms/api.ts';
+import { parseRoomView, roomsClient, type Fetch, type RoomView } from '../rooms/api.ts';
 import { roomCardView, roomFamily } from './roomCard.ts';
 import { pod, room, table } from './rooms.testing.ts';
 
@@ -320,6 +320,16 @@ describe('roomCardView — a registered non-Magic room (the platform card)', () 
     expect(view.series).toBeNull();
     expect(view.tournament).toBe(false);
     expect(roomFamily(bomberman())).toBe('other');
+  });
+
+  it('names a hosted game as the loaded list labels it, not by its id', async () => {
+    const lists: Fetch = async () =>
+      new Response(JSON.stringify({ games: [{ id: 'e2e-toy-relay', label: 'Toy Relay Game', embedSrc: '/e2e/toy-relay-embed.js', relay: true, friendsOnly: false }] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    await roomsClient(lists, '/cardtable/api/').externalGames();
+    expect(roomCardView(room({ gameType: 'e2e-toy-relay', mode: null, modeOptions: null }), false).mode).toEqual({ icon: null, text: 'Toy Relay Game' });
   });
 
   it('draws every member as a filled seat — faces, not a Magic table or pod', () => {
