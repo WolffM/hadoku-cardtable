@@ -53,9 +53,8 @@
  *    whose component fails to draw (`LiveBoard`'s boundary calls `abortAsk`).
  *    Closing the match with questions still open sends `cancelled` for each.
  *
- * Every answer leaves by ONE path: `answerAsk` → `replyFrame` → `forge:c2s`,
- * the seam Wave 9 proved with `showConfirmDialog`. `answerConfirm` is that
- * call with the method filled in.
+ * Every answer leaves by ONE path: `answerAsk` → `replyFrame` → `forge:c2s`.
+ * `answerConfirm` is that call with the method filled in.
  *
  * ## Clicking the board: Forge's inputs, never our rules
  *
@@ -63,13 +62,10 @@
  * on Forge's side each is an `Input` (`forge-gui/.../match/input/`) that takes
  * `selectCard` / `selectPlayer` and decides for itself what a click means.
  *
- * **Nothing is offered that Forge did not name.** Until Wave 19 this file
- * offered every card in view whenever `setSelectables` was silent, and the
- * operator hit it at once: *"why are cards clickable when i can't even do
- * anything with them?"* The blue outline was ours, not the rules engine's.
+ * **Nothing is offered that Forge did not name.** A card the board outlines
+ * when Forge has offered nothing invites a click the rules engine will ignore.
  *
- * Forge names entities through THREE wire methods. The first two were said to
- * cover every input; Wave 22 found the input they do not (below):
+ * Forge names entities through THREE wire methods:
  *
  *  - **a selection** — `InputSelectTargets` (`:68`, `:454`) and
  *    `InputSelectEntitiesFromList` (`:57`, `:171`) — calls
@@ -86,53 +82,27 @@
  *  - **a mark** — `setHighlighted(entities, on)`, incremental and signed, for
  *    the entities an input is already tracking: the targets chosen so far
  *    (`InputSelectManyBase.java:127`, `InputSelectTargets.java:409`), the cards
- *    set aside for a London mulligan (`InputLondonMulligan.java:138`). Added by
- *    Wave 22 lane L. A mark is NOT an offer, and `boardInteraction` keeps the
- *    two apart — read its header before touching that.
+ *    set aside for a London mulligan (`InputLondonMulligan.java:138`). A mark
+ *    is NOT an offer, and `boardInteraction` keeps the two apart — read its
+ *    header before touching that.
  *
  * When Forge has named none of them, the board offers **nothing**. We implement
  * no rules: every id `boardInteraction` returns came off one of those frames.
  *
- * ### The input the first two do not cover
+ * ### Clicks Forge takes that its offer does not name
  *
- * `InputLondonMulligan` publishes no selectable set and no actionable set —
- * `setSelectables` has exactly two call sites and `setWeaklySelectable` four,
- * and none of the six is that input. It speaks per-card only through
- * `setHighlighted`. So the seat got the prose, the OK/Auto bar and no entity at
- * all, which is what the operator reported: *"mulligan said 'return a card to
- * the bottom' and the cards were not clickable — had to press Auto."*
+ * Some inputs accept a click on a card none of the three frames names, under a
+ * condition that is on the state channel. Each is transcribed from Forge, and
+ * the function's own doc carries the argument:
  *
- * Carrying the mark is what lets that seat UN-mark a card it marked. It does
- * not by itself make the FIRST card clickable, because Forge marks a card only
- * after a click it accepted (`InputLondonMulligan.onCardSelected`, `:112-123`).
- * The signal for that first click is `GameView`'s `Mulligan` flag
- * (`GameView.java:141-146`, set at `InputLondonMulligan.java:60` and cleared at
- * `:105`), which rides the state channel we already fold (`tier-c.ts`,
- * `Mulligan: 'BooleanType'`; the server's projection passes a `GameView` through
- * whole — `visibility.ts`'s `projectObject` redacts cards and card states and
- * nothing else). `mulliganHand` reads it, and its header is where the argument
- * that this transcribes Forge rather than inventing a rule is written down.
- *
- * ### The input the offered set does not cover either: blocking
- *
- * Wave 24 §B.3 found the same shape once more. `InputBlock.onCardSelected`
- * takes a click on any ATTACKING card and makes it the current attacker
- * (`InputBlock.java:112-115`), but `pushBlockerCandidates` publishes only the
- * defender's own creatures (`PlayerControllerHuman.java:1621-1647`) — so the
- * attacker was never in the offered set and every drop on one was silently
- * refused. `blockTargets` transcribes `combat.isAttacking`, which has been on
- * the state channel as the card's `Attacking` property all along, and gates it
- * on the two facts that identify the input rather than on its prose. Its own
- * header carries the argument.
- *
- * The SECOND click is missing the same way: `InputBlock` undoes a block when
- * the click lands on a creature already blocking the current attacker
- * (`InputBlock.java:132-146`, "lblRemoveFromCombat"), but
- * `pushBlockerCandidates` offers only LEGAL blocks for the current attacker
- * and drops a creature once it is already assigned to one — so the undo
- * click had nowhere to land either. `declaredBlockers` offers it back, off
- * the SAME wire fact `gestures/install.ts`'s `blockArrows` draws from: the
- * planned map (`board-view.ts`'s `CombatBand.plannedBlockers`).
+ *  - the London mulligan's bottom pick (`InputLondonMulligan` publishes no set
+ *    and marks a card only after a click it accepted): `mulliganHand`, off
+ *    `GameView`'s `Mulligan` flag;
+ *  - an attacker to block (`InputBlock` makes it the current attacker, but
+ *    `pushBlockerCandidates` offers only the defender's creatures):
+ *    `blockTargets`, off the card's `Attacking` property;
+ *  - a block or an attack undone by a second click: `declaredBlockers` and
+ *    `declaredAttackers`, off the planned blockers and the declared attackers.
  *
  * ### Players
  *
@@ -148,7 +118,7 @@
  * other two overrides, `InputAttack.java:169` and
  * `InputPayManaOfCostPayment.java:44`, publish `setWeaklySelectable`, which
  * the priority input publishes too — there is nothing on the wire that tells
- * them apart, and inventing one is exactly what this rewrite removes.)
+ * them apart, and this file invents nothing to do it.)
  *
  * What keeps a click from answering the wrong question is the button bar's
  * rule, applied per card: **a click is checked against Forge's state when it
@@ -183,16 +153,16 @@
  * ## The says: `message` frames are display, never input
  *
  * Forge's Tier-A `message` notify is how the server says a thing to this seat
- * with no question attached. Wave 19 lane C made that load-bearing: every stop
- * passed for the player ("auto-passed Upkeep step") and every payment
- * ("paid U — Volcanic Island") arrives as one, because an auto-pass nobody
- * can see is indistinguishable from a board that froze. The client holds the
- * whole game, generously bounded (`SAYS_KEPT`), and `LiveBoard` draws them.
+ * with no question attached. Every stop passed for the player ("auto-passed
+ * Upkeep step") and every payment ("paid U — Volcanic Island") arrives as one,
+ * because an auto-pass nobody can see is indistinguishable from a board that
+ * froze. The client holds the whole game, generously bounded (`SAYS_KEPT`),
+ * and `LiveBoard` draws them.
  *
  * The rule that keeps this honest: **a `message` frame changes nothing but the
  * log.** It is not an input frame — it does not set `inputLive`, does not
  * unspend, does not touch a selection, answers nothing. A say never makes a
- * card clickable, which is the whole of §B item 1's discipline.
+ * card clickable.
  *
  * A snapshot CLEARS the log, exactly as it clears asks and selections: the
  * snapshot carries the server's kept says after its state frames, so the lines
@@ -201,9 +171,9 @@
  *
  * ## Full control
  *
- * The seat's escape hatch (§C.4): `forge:full-control` turns lane C's
- * auto-pass and single-answer shortcuts off for this seat, and back on. It is
- * a preference, not a frame — it goes on its own event, and `setFullControl`
+ * The seat's escape hatch: `forge:full-control` turns the server's auto-pass
+ * and single-answer shortcuts off for this seat, and back on. It is a
+ * preference, not a frame — it goes on its own event, and `setFullControl`
  * is the one sender.
  *
  * **The event travels both ways, and the server has the last word.** After
@@ -369,11 +339,10 @@ export const DISCONNECT_GRACE_MS = 100;
  * How many `message` lines this client holds — a log of the whole game,
  * bounded only so the CLIENT's own memory stays finite over a long one.
  *
- * This used to equal the server's own per-seat cap (`games/magic/server/src/play/match.ts`'s
- * `SAYS_KEPT`) on purpose, so a snapshot's clear-and-re-send reproduced the log
- * it cleared exactly. That coupling is gone: the two numbers answer different
- * questions now (how much the server re-sends on a resync vs. how much the
- * client keeps once it has it), so this is free to be generous.
+ * It is not the server's own per-seat cap (`games/magic/server/src/play/match.ts`'s
+ * `SAYS_KEPT`): the two answer different questions (how much the server re-sends
+ * on a resync vs. how much the client keeps once it has it), so this is free to
+ * be generous.
  *
  * The server's own cap still governs what a RECONNECT refills with — this
  * constant only bounds what already arrived, never the catch-up a resync
@@ -434,7 +403,7 @@ export function socketIoMatchTransport(options: SocketIoMatchOptions = {}): Matc
       raw.emit(event, payload);
     },
     // Timed from when it leaves on a connected socket: the ack timeout measures the server, and a
-    // request queued behind a slow connect was otherwise dropped just as its answer arrived.
+    // request queued behind a slow connect would otherwise be dropped just as its answer arrived.
     request: (event, payload, onAck) => {
       const send = (): void => {
         raw.timeout(timeoutMs).emit(event, payload, (err, response) => {
@@ -499,12 +468,12 @@ export interface LiveClickables {
    * Forge has an OPEN SELECTION — `setSelectables` without its `clearSelectables`
    * yet. Exactly `match.selectables !== null`, and nothing else.
    *
-   * It exists so lane A's arrange gesture (§A.1) can stand down while Forge is
-   * asking without `Board.tsx` reasoning about Forge's inputs itself. It is NOT
-   * the same question as `selectable.has(id)`: at ordinary priority Forge names
-   * most of a player's own permanents through the ACTIONABLE set — *"you could
-   * do something with this"* — and standing arranging down for those is what
-   * turned `e2e/table-fit.spec.ts` red. An open selection is Forge asking.
+   * It lets the arrange gesture stand down while Forge is asking without
+   * `Board.tsx` reasoning about Forge's inputs itself. It is NOT the same
+   * question as `selectable.has(id)`: at ordinary priority Forge names most of a
+   * player's own permanents through the ACTIONABLE set — *"you could do
+   * something with this"* — and arranging must not stand down for those
+   * (`e2e/table-fit.spec.ts`). An open selection is Forge asking.
    *
    * It is deliberately independent of whether anything is clickable right now:
    * a queued ask or a dropped socket makes `selectable` empty while the
@@ -617,8 +586,7 @@ export interface LiveMatch extends Omit<FoldResult, 'seq'> {
    * Forge's current prompt line and button bar, from the `notify` frames
    * `showPromptMessage` and `updateButtons`.
    *
-   * These are NOT a blocking ask — no `callId`, nothing to reply to — and that
-   * is why the board ignored them until now. But the coin toss, the mulligan
+   * These are NOT a blocking ask — no `callId`, nothing to reply to. But the coin toss, the mulligan
    * and every "pass priority?" come through here, so a board that draws only
    * `asks` shows an empty table and the match never starts. The server already
    * stores and replays both on join (`match.ts`'s `resendAfterSnapshot`).
@@ -626,15 +594,14 @@ export interface LiveMatch extends Omit<FoldResult, 'seq'> {
   prompt: string | null;
   /**
    * The CARD `showPromptMessage` named, or null — Forge's third argument
-   * (`IGuiGame.java:77`, `ProtocolMethod.java:39`), on our wire since the bridge
-   * was written (`PlayBridge.java:737-742`, and `serializeNulls` there exists
-   * precisely so this key survives as a null).
+   * (`IGuiGame.java:77`, `ProtocolMethod.java:39`), sent by `SeatGuiOffers.java`'s
+   * `showPromptMessage` (`PlayBridge.java`'s `serializeNulls` exists so this key
+   * survives as a null).
    *
-   * We parsed it and threw it away until wave 24. It is the one part of an input's
-   * announcement that is FRESH: it arrives with the prompt, in the same frame,
-   * whereas Forge's button bar is emitted BEFORE the prompt and so lags it — lane
-   * E measured a priority prompt arriving under a stale Yes/No bar against the
-   * real jar. `payingMana` is built on that difference.
+   * It is the one part of an input's announcement that is FRESH: it arrives with
+   * the prompt, in the same frame, whereas Forge's button bar is emitted BEFORE
+   * the prompt and so lags it — against the real jar a priority prompt arrives
+   * under a stale Yes/No bar. `payingMana` is built on that difference.
    */
   promptCard: number | null;
   /**
@@ -648,19 +615,19 @@ export interface LiveMatch extends Omit<FoldResult, 'seq'> {
   /** At a Keep/Mulligan, where every other player's opening hand stands (`MulliganSoFar`), or null. From the same frame. */
   promptMulligans: readonly MulliganSoFar[] | null;
   /**
-   * The floating pool's colours a press pays part of the open payment with (`PlayBridge.java`'s
+   * The floating pool's colours a press pays part of the open payment with (`SeatGuiOffers.java`'s
    * `poolPays`), or null. From the same frame as {@link prompt}; spent ({@link payFromPool}) until
    * Forge's next one.
    */
   promptPoolPays: readonly PoolColor[] | null;
-  /** The pool pays the open payment more than one way (`PlayBridge.java`'s `poolHasChoice`), from the same frame. */
+  /** The pool pays the open payment more than one way (`SeatGuiOffers.java`'s `poolHasChoice`), from the same frame. */
   promptPoolChoice: boolean;
   /**
-   * Forge's yes/no that is a choice of two colours (`PlayBridge.java`'s `manaColorsAsked`): OK's colour, then
+   * Forge's yes/no that is a choice of two colours (`SeatGuiOffers.java`'s `manaColorsAsked`): OK's colour, then
    * Cancel's. From the same frame as {@link prompt}; the mana ring answers it.
    */
   promptManaColors: readonly [PoolColor, PoolColor] | null;
-  /** The costs and rules of the ability that yes/no is about (`PlayBridge.java`'s `pickedManaMarks`), drawn on its discs. */
+  /** The costs and rules of the ability that yes/no is about (`SeatGuiOffers.java`'s `pickedManaMarks`), drawn on its discs. */
   promptManaMarks: Extract<ServerFrame, { method: 'showPromptMessage' }>['manaMarks'] | null;
   /**
    * The colours a pick on the mana ring showed for an ability that asks its colour next (`./mana-ring.ts`'s
@@ -696,9 +663,8 @@ export interface LiveMatch extends Omit<FoldResult, 'seq'> {
   /**
    * A selection Forge has published whose own buttons have not come yet: Forge sends `setSelectables`
    * as the input starts and that input's `updateButtons` as it shows (`InputSelectTargets.java:68`,
-   * then `:133-147`). Its pop-up waits for them, so it draws once, whole — Cancel and Done with it
-   * (the operator, 2026-11-04: "the cancel button doesn't appear immediately"). Cleared by the
-   * `updateButtons`, and never standing longer than `HOLD_MAX_MS`.
+   * then `:133-147`). Its pop-up waits for them, so it draws once, whole, with Cancel and Done
+   * already on it. Cleared by the `updateButtons`, and never standing longer than `HOLD_MAX_MS`.
    */
   selectionAwaitsBar: TimedHold | null;
   /**
@@ -745,7 +711,7 @@ export interface LiveMatch extends Omit<FoldResult, 'seq'> {
    */
   weaklySelectableInput: number | null;
   /**
-   * Wave 53 T: w52 §S's `manaOnly`, carried on the SAME `setWeaklySelectable`
+   * The bridge's `manaOnly`, carried on the SAME `setWeaklySelectable`
    * frame (`games/magic/packages/forge-wire/src/tier-b.ts`) — the offered cards with no
    * non-mana play the seat can make now (a land, a mana rock like a Signet, a
    * man-land whose animation it cannot pay for), read by the bridge off Forge's
@@ -802,8 +768,7 @@ export interface LiveMatch extends Omit<FoldResult, 'seq'> {
    * (`InputSelectTargets.java:72`, `invokeInEdtNowOrLater`), while its own `done()` unmarks them on
    * the game thread at once; when the selection finishes first, the late mark arrives after its
    * `clearSelectables` and nothing ever unmarks it. Marked outside a selection, the card read as
-   * clickable for turns, and every click on it was Forge's to refuse (monkey run 42393623986:
-   * Inkmoth Nexus, 25 refusals from turn 17 to 18). So a mark for a card the closed selection
+   * clickable for turns, and every click on it was Forge's to refuse. So a mark for a card the closed selection
    * marked, arriving before Forge shows the next input, is that selection's and is dropped.
    */
   selectionMarks: { open: Set<number>; closed: ReadonlySet<number> | null };
@@ -833,9 +798,8 @@ export interface LiveMatch extends Omit<FoldResult, 'seq'> {
   /**
    * The attackers this seat has POINTED AT, and the turn it pointed in.
    *
-   * Wave 24 §B.1: the operator wants an attacker marked AT SELECTION rather
-   * than after Forge's declaration lands, so the intent is held here. It is an
-   * INTENT and nothing more — it never claims Forge's tapped state, and
+   * An attacker is marked AT SELECTION rather than after Forge's declaration
+   * lands, so the intent is held here. It is an INTENT and nothing more — it never claims Forge's tapped state, and
    * `attackIntents` is the one reader (see its note on the disagreement).
    *
    * Keyed by turn because declare-attackers comes round again: an id from turn
@@ -845,7 +809,7 @@ export interface LiveMatch extends Omit<FoldResult, 'seq'> {
   /**
    * The card this seat most recently sent a `selectCard` for.
    *
-   * §B.4's tail. A drag anchors its arrow to the card it was picked up from;
+   * A drag anchors its arrow to the card it was picked up from;
    * a CLICK has no such anchor, and the thing the player pointed at last is
    * what the arrow should come out of. Cleared by `clearSelectables` — the
    * input that took the click has stopped — and when the board is replaced (`dropOpenInput`).
@@ -876,19 +840,19 @@ export interface LiveMatch extends Omit<FoldResult, 'seq'> {
    */
   mistake: { key: MistakeKey; seq: number } | null;
   /**
-   * The latest damage hits each `applyDelta` carried (`PlayBridge.java`'s `damage`), numbered as they
+   * The latest damage hits each `applyDelta` carried (`BridgeGui.java`'s `damage`), numbered as they
    * came (`DamageHit.seq`) and kept to the last {@link HITS_KEPT}: an event, never folded into state,
    * so a view drawn after several frames at once still holds every one of their hits.
    */
   hits: readonly DamageHit[];
-  /** The same for the damage dealt to players (`PlayBridge.java`'s `faceDamage`), numbered with `hits`. */
+  /** The same for the damage dealt to players (`BridgeGui.java`'s `faceDamage`), numbered with `hits`. */
   faceHits: readonly FaceHit[];
   /** The `seq` the next hit gets. */
   nextHitSeq: number;
-  /** Why each permanent that died lately died (`PlayBridge.java`'s `deaths`), by card id, the last {@link HITS_KEPT}. */
+  /** Why each permanent that died lately died (`BridgeGui.java`'s `deaths`), by card id, the last {@link HITS_KEPT}. */
   deathCauses: ReadonlyMap<number, DeathCause>;
   /**
-   * AE27 — stack item ids that left the stack lately not by resolving cleanly (`PlayBridge.java`'s
+   * Stack item ids that left the stack lately not by resolving cleanly (`BridgeGui.java`'s
    * `counteredStackItems`): a direct counter, or a fizzle (its own target gone when its turn to
    * resolve came). An event, never folded into state, kept to the last {@link HITS_KEPT} — the same
    * shape as {@link deathCauses}, since `live/placed.ts` only ever needs to know this ONCE, the
@@ -906,8 +870,8 @@ export interface LiveMatch extends Omit<FoldResult, 'seq'> {
    * false for any other pick — a cost's sacrifice or discard. `aimed` is what the ability that pick pays for
    * is already aimed at. Null for a prompt with no selection, or a bridge that could not tell.
    *
-   * `sacrifice`, `offBattlefield` and `keepOne` are AF397's own fields (`PlayBridge.java`'s
-   * `openSelection`) — see {@link doomAskOf}, the one place this client reads any of them.
+   * `sacrifice`, `offBattlefield` and `keepOne` say what the selection takes off the battlefield
+   * (`SeatGuiOffers.java`'s `openSelection`) — see {@link doomAskOf}, the one place this client reads any of them.
    */
   promptSelection: {
     targets: boolean;
@@ -959,12 +923,11 @@ export interface LiveMatch extends Omit<FoldResult, 'seq'> {
    */
   restart: RestartState | null;
   /**
-   * Every seat's identity, keyed by Forge PLAYER id — item 4 (wave 29 §A.6-8),
-   * the render half. `seats[].playerId` is the join key `D-avatar-field.md` §2
-   * traced (the same id `BoardPlayer.id` already is), and this map carries only
+   * Every seat's identity, keyed by Forge PLAYER id. `seats[].playerId` is the
+   * join key (the same id `BoardPlayer.id` already is), and this map carries only
    * the seats that had a non-blank `avatarId`: a seat with none is simply
    * absent from it, which is what `redraw` turns into `BoardPlayer.avatarId`
-   * being absent too (§3's two-state rule, end to end).
+   * being absent too.
    *
    * **`null` until `forge:seats` has landed at least once, and a real (possibly
    * empty) `Map` after.** That is the whole of the three-state rule this field
@@ -980,19 +943,19 @@ export interface LiveMatch extends Omit<FoldResult, 'seq'> {
   lookByPlayerId: ReadonlyMap<number, Look> | null;
   /**
    * The face of the seat nobody holds — Forge's AI, playing as one of the room's
-   * characters (2026-10-19). It never opens a view, so `forge:seats` never names
+   * characters. It never opens a view, so `forge:seats` never names
    * its Forge player: the board gives it to the player no seat has named.
    */
   unclaimedAvatar: string | null;
   /**
-   * The name Forge shows for each seat, keyed by Forge PLAYER id — wave 31 §S,
-   * from `forge:seats`' `name`. Same three-state rule as
+   * The name Forge shows for each seat, keyed by Forge PLAYER id, from
+   * `forge:seats`' `name`. Same three-state rule as
    * {@link LiveMatch.avatarByPlayerId}: `null` until the seat table has
    * arrived, then a real Map holding only the seats the server named.
    */
   nameByPlayerId: ReadonlyMap<number, string> | null;
   /**
-   * Each SEAT's Forge player id, from `forge:seats`' `playerId` (2026-10-12).
+   * Each SEAT's Forge player id, from `forge:seats`' `playerId`.
    * The join key for anything the server stamps with a seat and the board
    * keeps by player — an arrangement or a placement echo
    * (`arrangement-sync.ts`, `presence.ts`). A player's own window could read
@@ -1056,10 +1019,8 @@ export interface LiveMatch extends Omit<FoldResult, 'seq'> {
   perspective: number | null;
   /**
    * The bottom follows the turn: whoever's turn it is is drawn there, and the table cannot be turned
-   * by hand. Only the front page's card (`../../front/FeaturedMatch.tsx`) — the operator, 2026-11-01:
-   * *"The 'auto-switch' should only be for the front-page recorded games showing the focused bottom
-   * left region. Spectators should be able to have the switch perspective button, but it shouldn't
-   * auto-swap for them."*
+   * by hand. Only the front page's card (`../../front/FeaturedMatch.tsx`): a spectator keeps the
+   * switch-perspective button and is never swapped on its own.
    */
   followsTurn: boolean;
   /**
@@ -1154,8 +1115,8 @@ export interface LiveMatchOptions {
   tabId?: string;
   /**
    * Trouble before the board has a snapshot, told somewhere other than the socket — which is the
-   * thing in trouble. A watcher's page sat on "Connecting…" and the server had no line about it
-   * (the operator, 2026-10-20: *"we absolutely need logging"*).
+   * thing in trouble. Without it, a watcher's page can sit on "Connecting…" with no line about it on
+   * the server.
    */
   report?: (what: MatchTrouble, detail: Record<string, unknown>) => void;
   /** The front page's card: the bottom follows the turn ({@link LiveMatch.followsTurn}). */
@@ -1254,12 +1215,12 @@ function notify(match: LiveMatch): void {
 }
 
 /**
- * The table's layout moved with no frame from Forge (wave 51: the stack band
- * hangs from the decision pop-up's measured top, `LiveBoard.tsx`'s
- * `questionTopOf`). Wakes every subscriber WITHOUT a new revision: React's own
- * snapshot is unchanged and redraws nothing, and the gesture layer repaints
- * Forge's arcs against the boxes where they are now — it otherwise paints only
- * on a frame, and an arc drawn before the band moved stayed where the band was.
+ * The table's layout moved with no frame from Forge (the stack band hangs from
+ * the decision pop-up's measured top, `LiveBoard.tsx`'s `questionTopOf`). Wakes
+ * every subscriber WITHOUT a new revision: React's own snapshot is unchanged and
+ * redraws nothing, and the gesture layer repaints Forge's arcs against the boxes
+ * where they are now — it otherwise paints only on a frame, and an arc drawn
+ * before the band moved would stay where the band was.
  */
 export function relayout(match: LiveMatch): void {
   for (const listener of match.listeners) listener();
@@ -1276,7 +1237,7 @@ export function subscribe(match: LiveMatch, listener: () => void): () => void {
 function send(match: LiveMatch, frame: ClientEnvelope['frame'], placement?: Placement): void {
   // A reply or an abort settles its ask: one answer per callId leaves this client.
   if (frame.kind !== 'act') match.settled.add(frame.callId);
-  // An act names the input of the window it was made on: one Forge has moved past is dropped, never applied to the next (#40).
+  // An act names the input of the window it was made on: one Forge has moved past is dropped, never applied to the next.
   const input = frame.kind === 'act' && CHECKED_ACTS.has(frame.method) && match.inputId !== null ? { input: match.inputId } : {};
   const envelope: ClientEnvelope = { matchId: match.matchId, frame, ...(placement === undefined ? {} : { placement }), ...input };
   if (frame.kind === 'act' && !match.connected) {
@@ -1554,9 +1515,8 @@ export function reportClient(match: Pick<LiveMatch, 'matchId' | 'transport'>, ki
 }
 
 /**
- * The 2026-11-12 Lotus Cobra report (`m-c359d9fbf8b9`): a one-ability "Play land" the browser answers
- * itself took 2.9 s, and nothing could say where — the server sent it at once, the pacer reported no
- * hold, the frame rate was steady. So every ask this seat closes says: `paceMs`, from the socket to the
+ * Where an ask's time went, which neither the server's log nor the pacer can say alone. Every ask
+ * this seat closes says: `paceMs`, from the socket to the
  * board (the pacer, a resync's buffer); `openMs`, on the board until it closed; `agoMs`, since the
  * socket handed it over — the event's server log time less `agoMs` is when it arrived, on the server's
  * clock, to read against its `ask-forwarded`. `-1` where the frame did not come off a socket.
@@ -1855,10 +1815,9 @@ function adoptFullControl(match: LiveMatch, payload: unknown): void {
 }
 
 /**
- * `forge:seats` arriving FROM the server — item 4, wave 29 §B's own event
- * (see `MATCH_EVENTS.seats`'s note). Sent on every join and every resync, and —
- * since wave 32 (Q6) — to every socket in the match whenever a seat's avatar
- * changes mid-game (`ForgeSession.seatAvatarChanged`), so this is the one place
+ * `forge:seats` arriving FROM the server (see `MATCH_EVENTS.seats`'s note).
+ * Sent on every join and every resync, and to every socket in the match
+ * whenever a seat's avatar changes mid-game (`ForgeSession.seatAvatarChanged`), so this is the one place
  * `avatarByPlayerId` is ever written and a later event simply replaces the map.
  *
  * A malformed payload or one for another match is recorded and changes
@@ -2056,7 +2015,7 @@ function nothingClickable(match: LiveMatch): LiveClickables {
  *
  * ## Why `highlighted` sits BESIDE `selectables` and is not folded into it
  *
- * Wave 22 lane L. The two are different claims. `setSelectables` is an OFFER:
+ * The two are different claims. `setSelectables` is an OFFER:
  * "my selection will take a click on exactly these, and it wants between min
  * and max of them". `setHighlighted` is a MARK: "my input is tracking this
  * entity" — `InputSelectManyBase.java:127` uses it for the entities already
@@ -2133,23 +2092,23 @@ export function drawnOffer(match: LiveMatch): LiveClickables {
 }
 
 /**
- * AF397 (doomed cards) — what an OPEN choice on this board would send off the battlefield if
- * answered as it now stands, derived from the choice itself, never a card name:
+ * The doomed cards: what an OPEN choice on this board would send off the battlefield if answered as
+ * it now stands, derived from the choice itself, never a card name:
  *
- *  - the legend rule: `selection.keepOne` (`PlayBridge.java`'s own note on why this, and not the
- *    `chooseSingleEntityForEffect` RPC the engine source alone suggests, is where it actually
+ *  - the legend rule: `selection.keepOne` (`SeatGuiOffers.java`'s `openSelection` says why this, and
+ *    not the `chooseSingleEntityForEffect` RPC the engine source alone suggests, is where it actually
  *    arrives — proven against real Forge, `af397-legend-rule.jvm.test.ts`) — every legendary of the
  *    one name Forge is asking about; `keep-one`, because answering sends every OTHER one to the
  *    graveyard;
  *  - a sacrifice: `selection.sacrifice`, already flagged server-side by the ability's own API
- *    (`PlayBridge.java`'s `sacrificeAsked`, `ApiType.Sacrifice`) — `chosen-goes`, because answering
+ *    (`PromptFacts.java`'s `sacrificeAsked`, `ApiType.Sacrifice`) — `chosen-goes`, because answering
  *    sends the ONE chosen;
  *  - a destroy or exile target: `selection.offBattlefield`, from the open target's own API and
- *    params (`PlayBridge.java`'s `leavesBattlefield`: `Destroy` always, `ChangeZone` only to
+ *    params (`PromptFacts.java`'s `leavesBattlefield`: `Destroy` always, `ChangeZone` only to
  *    Graveyard or Exile) — `chosen-goes`, same shape as a sacrifice.
  *
  * At most one of the three is ever set at once (one open input, one `selection`). Discard and mill
- * choices (hand, library) are deliberately left out — AF397 is battlefield departures only.
+ * choices (hand, library) are left out: only a departure from the battlefield is marked.
  */
 export function doomAskOf(match: LiveMatch): { candidates: ReadonlySet<number>; fate: 'keep-one' | 'chosen-goes' } | undefined {
   const selection = match.promptSelection;
@@ -2223,7 +2182,7 @@ const ALPHA_STRIKE_LABEL = 'Alpha Strike';
  * active seat while nothing about attacking is open: after End Turn, Forge's
  * own yield skips the step without ever running `InputAttack` for this seat,
  * yet the state update and a `setWeaklySelectable` for the seat's OWN
- * creatures still arrive — and those alone used to light every opponent.
+ * creatures still arrive — and those alone would light every opponent.
  *
  * A bare "some button is enabled" is not enough either, confirmed against a
  * real jar: Forge's own yield-suggestion prompt (`InputPassPriority
@@ -2299,11 +2258,10 @@ export function asksForHandCards(match: LiveMatch): boolean {
  *
  * ## Why this exists, and why it is not "we invented an affordance"
  *
- * Wave 22 lane L, second pass. `InputLondonMulligan` publishes no selection and
- * no actionable set, and it marks a card only AFTER a click it already accepted
+ * `InputLondonMulligan` publishes no selection and no actionable set, and it
+ * marks a card only AFTER a click it already accepted
  * (`InputLondonMulligan.java:112-123`) — so the mark alone cannot start the
- * loop, and the seat was stuck with prose and an OK/Auto bar. That is the
- * operator's report: *"the cards were not clickable — had to press Auto."*
+ * loop, and the seat would be left with prose and an OK/Auto bar.
  *
  * Forge does publish the state this input is in, just not through an entity
  * frame: `GameView.updateIsMulligan(true)` at `InputLondonMulligan.java:60`,
@@ -2314,10 +2272,9 @@ export function asksForHandCards(match: LiveMatch): boolean {
  *
  * The set of cards that input accepts is not a guess either: `onCardSelected`
  * takes a click only when `player.getZone(ZoneType.Hand).contains(c0)`
- * (`:113`), and `player` is the seat's own player. So "this seat's hand, while
- * that flag is up" is Forge's condition transcribed, not a rule of ours. Which
- * of those cards Forge will actually act on stays Forge's to decide — a click
- * past `toReturn` is a no-op on its side (`:117-119`), and we do not count.
+ * (`:113`), and `player` is the seat's own player. Which of those cards Forge
+ * acts on stays Forge's to decide — a click past `toReturn` is a no-op on its
+ * side (`:117-119`), and we do not count.
  *
  * ## The hidden-information line, twice over
  *
@@ -2403,8 +2360,8 @@ export function selectCard(match: LiveMatch, cardId: number, placement?: Placeme
  * Forge's actionable set, while the window drawn is the one of the input that offered it; null under any
  * other. Forge's yield prompt after End Turn (`PlayerControllerHuman.applyYieldUpdate` →
  * `updateAutoPassPrompt`) is shown with no input open, before the set is cleared: a click on a card it
- * still named went out naming no input, waited in Forge's act gate for the next input and was refused
- * there (monkey run 44985866898, #90: Seething Song, refused at an auto-passed End of Combat).
+ * still named would go out naming no input, wait in Forge's act gate for the next input and be refused
+ * there.
  */
 function offerOfThisWindow(match: LiveMatch): ReadonlySet<number> | null {
   return match.weaklySelectableInput === match.inputId ? match.weaklySelectable : null;
@@ -2424,14 +2381,14 @@ function refusal(match: LiveMatch, cardId: number): string {
 }
 
 /**
- * A board click turned away is logged (the operator's Eldrazi Spawn, 2026-10-24: a click refused
- * here sent nothing, so the match log could not say it was ever made): the card, why, and what
- * was open. A watcher sends nothing, as for every other client event.
+ * A board click turned away is logged, since a click refused here sends nothing and the match log
+ * could not otherwise say it was ever made: the card, why, and what was open. A watcher sends
+ * nothing, as for every other client event.
  *
- * the same reason feeds `mistakes.ts`'s classifier, and `said` stamps what it found onto
- * this telemetry — so the match log keeps saying what this seat was told, next to why, and
- * `-` when the refusal is nobody's mistake: a `null` there failed the schema and the server
- * dropped the whole event (#20).
+ * The same reason feeds `mistakes.ts`'s classifier, and `said` stamps what it found onto this
+ * telemetry — so the match log says what this seat was told, next to why, and `-` when the
+ * refusal is nobody's mistake (the schema refuses a `null` there, and the server would drop the
+ * whole event).
  */
 export function reportRefusedClick(match: LiveMatch, cardId: number): void {
   if (match.role === 'watcher') return;
@@ -2522,15 +2479,15 @@ function sendAct(match: LiveMatch, frame: Extract<ClientEnvelope['frame'], { kin
 }
 
 /**
- * Give up. `IGameController.concede` — the wire has carried it since the
- * beginning (`forge-wire/src/tier-a.ts:52,199-202`, `IGameController.java:22`)
- * and until now had no sender.
+ * Give up. `IGameController.concede` — the wire carries it
+ * (`forge-wire/src/tier-a.ts:52,199-202`, `IGameController.java:22`) and this
+ * is its one sender on the socket.
  *
  * NOT gated on `boardInteraction`: conceding is not an answer to anything Forge
  * is waiting on, so — like `setFullControl` — it is legal whenever the match is
  * live, including at a moment when nothing on the board is clickable. That is
  * the whole point of a concede button. The confirmation belongs to whoever
- * draws the button (lane C); this is only the send.
+ * draws the button; this is only the send.
  */
 export function concede(match: LiveMatch): boolean {
   return sendAct(match, { kind: 'act', method: 'concede' });
@@ -2553,8 +2510,8 @@ export function restartTurn(match: LiveMatch, act: RestartAct, kind: TakeBackKin
  *
  * Read off the state channel (`GameView.Phase`, `PlayerTurn` — `adapter.ts`
  * surfaces them as `view.phase` / `view.activePlayerId`), never off Forge's
- * prompt text: the wave's rule §0b forbids a regex over prose, and a phase is
- * a structured fact that has been on the wire all along.
+ * prompt text: a regex over prose breaks with Forge's wording, and a phase is
+ * a structured fact on the wire.
  */
 export function declaringAttackers(match: LiveMatch): boolean {
   const view = match.view;
@@ -2628,18 +2585,15 @@ export function pickedOf(match: LiveMatch): ReadonlySet<number> {
 }
 
 /**
- * `InputPayMana`'s label for button 1 (`lblAuto`). Lane E's `auto.ts` keys
- * `autoPayReason` on the same string; this is the repo's existing practice for
- * this exact fact, and it is a BUTTON LABEL rather than a regex over prompt
- * prose — §0b's rule forbids the latter, not the former.
+ * `InputPayMana`'s label for button 1 (`lblAuto`). The server's `auto.ts` keys
+ * `autoPayReason` on the same string. It is a BUTTON LABEL, not a regex over
+ * prompt prose.
  */
 export const AUTO_PAY_LABEL = 'Auto';
 
 /**
  * Forge is parked on a MANA PAYMENT — so a press on one of this seat's own
  * battlefield cards is "tap this to pay", not "tidy the battlefield".
- *
- * ## Why this exists
  *
  * `e2e/play.spec.ts:970-972` pays for a spell it just cast by dragging a land
  * that is ALREADY on the battlefield, and `e2e/table-fit.spec.ts` drags an
@@ -2652,7 +2606,7 @@ export const AUTO_PAY_LABEL = 'Auto';
  *  - **`promptCard !== null`** is the load-bearing one, and it is the FRESH one.
  *    `InputPayMana.updateMessage` announces itself with the ability being paid
  *    for — `showMessage(getMessage(), saPaidFor.getView())`, `InputPayMana.java:410`
- *    — while `InputPassPriority` passes no card at all. Lane E measured that
+ *    — while `InputPassPriority` passes no card at all. Measured against the jar,
  *    Forge's button bar is emitted BEFORE the prompt and therefore LAGS it
  *    (`InputConfirm.java:107-121`), so a lingering `Auto` bar can outlive its
  *    input; the prompt cannot, because the next input overwrites `promptCard`
@@ -2715,17 +2669,15 @@ export function payWithLife(match: LiveMatch): boolean {
 
 /**
  * The colours of the viewer's floating pool a press pays the open payment with, while a payment is
- * open, else empty. The operator, 2026-10-22: *"i had BBB in the pool. all i could do was click
- * auto to make payment. i should have been able to click on my black mana to pay for the spell"*.
+ * open, else empty: mana already floating pays by a press on its symbol, not only through Auto.
  */
 export function poolPays(match: LiveMatch): readonly PoolColor[] {
   return payingMana(match) ? (match.promptPoolPays ?? []) : [];
 }
 
 /**
- * The pool pays the open payment more than one way, so it is highlighted: the operator,
- * 2026-10-21, *"if there is more mana in the pool than is needed, we should require the player to
- * click on the mana symbols in their pool … lets highlight the mana pool area when this happens"*.
+ * The pool pays the open payment more than one way, so it is highlighted: the player picks which
+ * of its mana to spend by pressing its symbols.
  */
 export function poolChoice(match: LiveMatch): boolean {
   return match.promptPoolChoice && poolPays(match).length > 0;
@@ -2752,11 +2704,10 @@ export function lifePayer(match: LiveMatch): number | null {
 
 /**
  * `id` is one of the viewer's OWN battlefield permanents, and it is a land —
- * `nothingToDecide`'s one approximation, added once lane F's land-tapping fix
- * put every untapped land with a mana ability into `weaklySelectable` at
- * ordinary priority (wave 35, follow-up to shape 3): without this, End Turn
- * would almost never highlight on the viewer's own turn, since an untapped
- * land is the common case, not the exception.
+ * `nothingToDecide`'s one approximation. Every untapped land with a mana
+ * ability is in `weaklySelectable` at ordinary priority, so without this End
+ * Turn would almost never highlight on the viewer's own turn, since an
+ * untapped land is the common case, not the exception.
  *
  * "Land" is read off the CURRENT type line (`card.typeLine`, live off the
  * wire's `Type` — the same field `changedFrom` already reads), never the
@@ -2795,7 +2746,7 @@ export function landsOffered(match: LiveMatch): BoardCard[] {
  * click on one of the seat's own hand cards sets it aside or takes it back.
  * `mulliganHand` is what puts the hand in the offer; this is the same flag for
  * a reader that needs the INPUT, not the cards — the gesture layer, which must
- * not aim an arrow from a card the player is merely choosing (ledger Z3).
+ * not aim an arrow from a card the player is merely choosing.
  */
 export function choosingMulligan(match: LiveMatch): boolean {
   return readGameBool(match.state, 'Mulligan');
@@ -2829,8 +2780,8 @@ export function attackersLeft(view: BoardView): boolean {
 }
 
 /**
- * Nothing is left for this seat to decide right now — wave 35 §S shape 3, the
- * seam L's End Turn highlight (R5) reads.
+ * Nothing is left for this seat to decide right now: what the End Turn
+ * highlight reads.
  *
  * Three facts, all Forge's own:
  *
@@ -2849,27 +2800,19 @@ export function attackersLeft(view: BoardView): boolean {
  *
  *    A published set that names only the viewer's OWN lands is Forge's
  *    "tap one of these for mana" offer — true at nearly every ordinary
- *    priority window since lane F's land-tapping fix, and not a decision this
- *    highlight should chase: tapping a land for mana is never, by itself, the
- *    reason to hold priority. **Approximation, on purpose**: a MANLAND (a
- *    land with its own non-mana activated ability — an animate effect, say)
- *    is filtered out exactly the same as a plain one, so `nothingToDecide`
- *    can read `true` while that ability is technically still available. This
- *    predicate only ever feeds a HIGHLIGHT (a hint that End Turn is a
- *    reasonable next click), never a gate on an action, so an occasional
- *    false "nothing to decide" costs nothing it could not already cost
- *    before Forge offered any actionable set at all.
+ *    priority window, and not a decision this highlight should chase:
+ *    tapping a land for mana is never, by itself, the reason to hold
+ *    priority. **Approximation, on purpose**: a MANLAND (a land with its own
+ *    non-mana activated ability) is filtered out exactly the same as a plain
+ *    one. This predicate only ever feeds a HIGHLIGHT, never a gate on an
+ *    action, so an occasional false "nothing to decide" costs nothing.
  *
- *    **Wave 53 T**: a card that is NOT one of the viewer's own battlefield
- *    lands clears the same way when `weaklySelectableManaOnly` names it — w52
- *    §S's own fact, "every playable ability here is a mana ability", which
- *    covers a mana ROCK (a Signet) the same way the land check covers a
- *    land. Without this, a seat whose only offer was a Signet never got the
- *    End Turn highlight at all (the operator, Playtest 9, after w52 shipped
- *    the Signet click itself). `manaOnly` only ever excuses a card that is
- *    ALSO in `weaklySelectable` — it is never read on its own, and it is
- *    `null` (not an empty set) exactly when Forge's bridge could not tell,
- *    the same non-claim `weaklySelectable: null` already makes.
+ *    A card that is NOT one of the viewer's own battlefield lands clears the
+ *    same way when `weaklySelectableManaOnly` names it ("every playable
+ *    ability here is a mana ability"), which covers a mana ROCK (a Signet)
+ *    the way the land check covers a land. `manaOnly` only ever excuses a
+ *    card that is ALSO in `weaklySelectable`, and it is `null` (not an empty
+ *    set) exactly when the bridge could not tell.
  *
  * `view !== null` guards the moment before any state has folded at all, when
  * every field above still reads its unset default and would otherwise agree
@@ -2918,8 +2861,8 @@ export function genuinelyAsked(
  * This seat is declaring attackers or blockers — the two moments when a press on
  * one of its OWN battlefield cards is an answer to Forge rather than a tidy-up.
  *
- * This is the predicate that partitions the press with lane A's arrange gesture
- * (§A.1), and it is deliberately NOT `selectionOpen`: **Forge publishes no
+ * This is the predicate that partitions the press with the arrange gesture,
+ * and it is deliberately NOT `selectionOpen`: **Forge publishes no
  * selection during combat declaration.** `setSelectables` has exactly two
  * game-side call sites — `InputSelectTargets.java:68` and
  * `InputSelectEntitiesFromList.java:57` — and `InputAttack`
@@ -2946,8 +2889,7 @@ export function declaringCombat(match: LiveMatch): boolean {
  * assigned to (`InputBlock.java:112-115`). But `pushBlockerCandidates`
  * (`PlayerControllerHuman.java:1621-1647`) puts only the DEFENDER's own
  * creatures in `setWeaklySelectable`, so an attacker never reaches
- * `boardInteraction` through the offered set and every drop on one was refused
- * — the gap `./combat-drag.jvm.test.ts` records rather than works around.
+ * `boardInteraction` through the offered set (`./combat-drag.jvm.test.ts`).
  *
  * So this transcribes `isAttacking`, which rides the state channel as the
  * card's own `Attacking` property (`adapter.ts:351`), and gates it on the two
@@ -2998,9 +2940,7 @@ function soleAttacker(match: LiveMatch): number | null {
  * "lblRemoveFromCombat"). But `pushBlockerCandidates`
  * (`PlayerControllerHuman.java:1621-1647`) names only LEGAL blocks for the
  * current attacker and drops a creature the moment it is already assigned to
- * one, so that click never reached `boardInteraction` and `selectCard`
- * refused it — the same shape {@link declaredAttackers} found for the undo on
- * an attacker.
+ * one — the same shape as {@link declaredAttackers}' undo on an attacker.
  *
  * So this offers every creature the viewer's own that the wire already says
  * is blocking SOMETHING, read off `view.combat`'s planned map
@@ -3037,13 +2977,13 @@ export const CALL_BACK_LABEL = 'Call Back';
  * The viewer's own already-declared attackers, offered while `InputAttack` is
  * running — or null when it is not.
  *
- * ## Why this exists (wave 32, Q14)
+ * ## Why this exists
  *
  * `InputAttack.onCardSelected` UNDECLARES an attacker the seat clicks again
  * (`InputAttack.java:208-218`: `combat.isAttacking(card, currentDefender)` →
  * `undeclareAttacker`), but `pushAttackerCandidates` drops every declared attacker
- * from the actionable set (`PlayerControllerHuman.java:1613-1614`), so such a click
- * never reached `boardInteraction` and `selectCard` refused it. The same shape as
+ * from the actionable set (`PlayerControllerHuman.java:1613-1614`), so without this
+ * such a click never reaches Forge. The same shape as
  * {@link blockTargets}: Forge accepts a click its own offer does not name, and the
  * condition it accepts it under is on the wire.
  *
@@ -3073,8 +3013,8 @@ function declaredAttackers(match: LiveMatch, view: BoardView): ReadonlySet<numbe
  * Forge publishes no actionable set for them, yet a click on one is how its own
  * UI picks what the next attacker attacks: `InputAttack.onCardSelected` makes a
  * card in `combat.getDefenders()` the current defender (`InputAttack.java:230-235`)
- * and highlights it. Without the offer, a drag onto a planeswalker found no
- * target and fell back to attacking the player (playtest 7 W14, playtest 8 X1).
+ * and highlights it. Without the offer, a drag onto a planeswalker finds no
+ * target and falls back to attacking the player.
  * Opponents' planeswalkers and every battle: a battle sits on its CASTER's
  * battlefield and is attacked by them, and Forge refuses a click on one this
  * seat protects (`:237-258` returns false), so the over-offer costs nothing.
@@ -3151,9 +3091,9 @@ export function isMarked(match: LiveMatch, target: { kind: 'card' | 'player'; id
  * runs every incoming client message on a thread of its own
  * (`GameProtocolHandler.channelRead` → `FThreads.invokeInBackgroundThread`, a
  * `new Thread` per message). A planeswalker drag is defender-then-attacker and a
- * block is attacker-then-blocker; when the second thread won, the attack went to
- * the player or the block to the wrong attacker (playtest 8 X1, one drag in five
- * against real Forge). Forge marks the new current defender or attacker
+ * block is attacker-then-blocker; when the second thread wins, the attack goes to
+ * the player or the block to the wrong attacker (one drag in five against real
+ * Forge). Forge marks the new current defender or attacker
  * (`InputAttack.setCurrentDefender`, `InputBlock.setCurrentAttacker`), so the
  * second click waits for that mark. If the mark never comes, Forge refused the
  * first click, and the second is not sent: sending it would act on whatever was
@@ -3192,7 +3132,7 @@ const MANA_CHOICE_TITLE = 'Select Mana to Produce';
  * The seat's own permanent whose mana ability asks `ask`'s colour, when giving the question up can
  * untap it — or null.
  *
- * The operator, 2026-10-17: *"mox opal: should be able to 'cancel' choosing a color to untap it"*.
+ * Giving up the colour question is how a seat takes back a mana source it tapped by mistake.
  * Forge has tapped the source before it asks and takes no cancel; but while the mana floats a click
  * on the source untaps it and takes the mana back (`InputPassPriority.onCardSelected` → `tryUndo`).
  * So only at priority: under a payment (Forge's `Auto` bar) the mana pays the cost the moment it is
@@ -3233,10 +3173,10 @@ export function undoManaChoice(match: LiveMatch, ask: Extract<LiveAsk, { method:
 
 /**
  * Whether `attacker` is one this seat can drag a blocker onto while `InputBlock` runs, `blocker` is
- * its own, and Forge's pair rule lets it block that attacker (`canBlock`, `PlayBridge.java`'s
+ * its own, and Forge's pair rule lets it block that attacker (`canBlock`, `BoardFacts.java`'s
  * `canBlockJson`: protection, flying, "can't be blocked by …"). `InputBlock` refuses an illegal pair
  * without a word (`CombatUtil.canBlock(currentAttacker, card, combat)`), so an arrow that snapped
- * to one drew a block that then vanished. An attacker the snapshot does not name yet is left to
+ * to one would draw a block that then vanished. An attacker the snapshot does not name yet is left to
  * Forge.
  */
 export function isBlockAssignment(match: LiveMatch, blocker: number, attacker: number): boolean {
@@ -3380,8 +3320,8 @@ function noteAttackIntent(match: LiveMatch, cardId: number): void {
 }
 
 /**
- * The intent marks to draw, keyed by card id — §B.1, and the place the
- * disagreement is kept visible rather than papered over.
+ * The intent marks to draw, keyed by card id — the place the disagreement
+ * is kept visible rather than papered over.
  *
  * Three answers, and the third is the point:
  *
@@ -3732,7 +3672,7 @@ function noteDeaths(match: LiveMatch, deaths: readonly (readonly [number, DeathC
   match.deathCauses = new Map([...next].slice(-HITS_KEPT));
 }
 
-/** AE27 — `deaths`'s own pattern, for stack item ids that left the stack not by resolving cleanly. */
+/** `deaths`'s own pattern, for stack item ids that left the stack not by resolving cleanly. */
 function noteCountered(match: LiveMatch, ids: readonly number[]): void {
   const next = new Set(match.counteredStackItems);
   for (const id of ids) next.add(id);
@@ -3923,13 +3863,12 @@ function dropDeferredSelect(match: LiveMatch, why: 'bar-pressed' | 'hold-ended' 
  * `drawsFaceUp`). Any card it does not draw — a library searched, cards
  * revealed and put back unseen — and the notice shows the whole reveal.
  *
- * `forceNotice` (the envelope's own field, AF403) skips that `drawsFaceUp`
- * check entirely: the server already found that whatever the SAME
- * resolution did right behind this reveal (`DigUntilEffect`'s move to the
- * bottom) takes these cards off the position that made them look
- * already-visible, so trusting the board here would show the seat nothing
- * — the very bug this flag exists to catch. A persistent look grant
- * (Courser of Kruphix) never sets it, since nothing moves those cards.
+ * `forceNotice` (the envelope's own field) skips that `drawsFaceUp` check
+ * entirely: the server already found that whatever the SAME resolution did
+ * right behind this reveal (`DigUntilEffect`'s move to the bottom) takes these
+ * cards off the position that made them look already-visible, so trusting the
+ * board here would show the seat nothing. A persistent look grant (Courser of
+ * Kruphix) never sets it, since nothing moves those cards.
  */
 function showReveal(match: LiveMatch, frame: ServerFrame, forceNotice: boolean): void {
   if (frame.kind !== 'ask' || frame.method !== 'getChoices') {
@@ -3942,7 +3881,6 @@ function showReveal(match: LiveMatch, frame: ServerFrame, forceNotice: boolean):
   match.revealed = { ask: frame, cardIds, at: Date.now() };
 }
 
-/** The reveal notice has been seen (its time ran out, or the player clicked it away). */
 /** The open damage window's assignment changed: the board echoes it ({@link damagePreviewOf}). */
 export function previewDamage(match: LiveMatch, callId: string, amounts: ReadonlyMap<number, number>): void {
   match.damagePreview = { callId, amounts };
@@ -3956,6 +3894,7 @@ export function damagePreviewOf(match: LiveMatch): ReadonlyMap<number, number> |
   return preview.amounts;
 }
 
+/** The reveal notice has been seen (its time ran out, or the player clicked it away). */
 export function dismissReveal(match: LiveMatch, callId: string): void {
   if (match.reveal?.callId !== callId) return;
   match.reveal = null;
@@ -3963,7 +3902,7 @@ export function dismissReveal(match: LiveMatch, callId: string): void {
 }
 
 /**
- * J12 (wave 64): the three ask methods whose own wire schema carries no card
+ * The three ask methods whose own wire schema carries no card
  * at all — `showConfirmDialog`/`showOptionDialog`/`showInputDialog`
  * (`games/magic/packages/forge-wire/src/tier-a.ts`), never `getChoices` or the others,
  * which sometimes do. A NEW one of these opening is "a prompt without a
@@ -4128,7 +4067,7 @@ function applyFrame(match: LiveMatch, frame: ServerFrame): void {
     match.weaklySelectable = new Set(frame.cards.map((c) => c.id));
     // `deliverFrame` has just set `inputId` from this frame's own envelope.
     match.weaklySelectableInput = match.inputId;
-    // Wave 53 T: the SAME frame's `manaOnly` (w52 §S), read alongside it.
+    // The SAME frame's `manaOnly`, read alongside it.
     // `undefined` (the bridge could not classify) stays `null`, never an
     // empty set — see the field's own note on `LiveMatch`.
     match.weaklySelectableManaOnly = frame.manaOnly === undefined ? null : new Set(frame.manaOnly.map((c) => c.id));
@@ -4148,8 +4087,8 @@ function applyFrame(match: LiveMatch, frame: ServerFrame): void {
     match.inputLive = true;
     match.offerHold = null;
   } else if (frame.kind === 'notify' && frame.method === 'finishGame') {
-    // Whatever Forge asked before the end can no longer be answered: a concede that met the coin
-    // toss left its Play/Draw open under the result (#19).
+    // Whatever Forge asked before the end can no longer be answered: a concede that meets the coin
+    // toss would leave its Play/Draw open under the result.
     match.finished = true;
     match.over = true;
     dropOpenInput(match);
