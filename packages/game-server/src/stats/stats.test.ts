@@ -190,6 +190,20 @@ describe('relayOutcomeReport', () => {
 		const alone = { ...room, seats: ['p-ada', null, null] };
 		expect(relayOutcomeReport({ ...base, room: alone, winners: [0] })).toBeNull();
 	});
+
+	it('rates a round only with two signed-in people in it, and never with a test identity: a bot or a guest neither counts nor blocks', () => {
+		const rated = (seats: (string | null)[], keys: [string, string][], names: { id: string; name: string }[] = room.members) =>
+			relayOutcomeReport({ ...base, room: { seats, members: names }, userKeys: new Map(keys), winners: [0] })?.rated;
+		const people: [string, string][] = [
+			['p-ada', 'ada-key'],
+			['p-bo', 'bo-key'],
+		];
+		expect(rated(['p-bo', 'ai'], people), 'one person and a bot').toBe(false);
+		expect(rated(['p-ada', 'p-bo', 'ai'], people), 'two people and a bot').toBe(true);
+		expect(rated(['p-ada', 'p-bo', 'p-cy'], people), 'two people and a guest').toBe(true);
+		const tester = [{ id: 'p-ada', name: 'wp-ada' }, ...room.members.slice(1)];
+		expect(rated(['p-ada', 'p-bo'], people, tester), 'two people, one a test identity').toBe(false);
+	});
 });
 
 describe('attachResultRoute', () => {
