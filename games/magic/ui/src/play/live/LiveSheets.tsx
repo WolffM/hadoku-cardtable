@@ -5,11 +5,11 @@
  * other seat's take-back ask. Each is a pure function of its props and the match; the board decides when
  * each is up.
  */
-import { Component, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { Component, useId, useLayoutEffect, useRef, type ReactNode, type Ref } from 'react';
 
 import type { TakeBackKind } from '@hadoku/shared';
-import { colorWordToken, ManaPip } from '../../components/ManaPip.tsx';
-import { ConfirmPrompt, type ConfirmPromptButton } from '../prompts/ConfirmPrompt.tsx';
+import { ManaPip } from '../../components/ManaPip.tsx';
+import { AnswerButton, ConfirmPrompt, type ConfirmPromptButton, type ConfirmPromptProps } from '../prompts/ConfirmPrompt.tsx';
 import { useIdleMark } from '../prompts/idle.ts';
 import { isPromptMethod, PromptFor, type AskOf, type PromptMethod } from '../prompts/index.ts';
 import { lookupFromState, offeredAbilityLabel, promptLines, withAbilityLabels } from '../prompts/lookup.ts';
@@ -57,30 +57,11 @@ export function BarAnswer({ testId, message, context, button1, button2, secondFi
         <span className="confirm__message">{message}</span>
         {context !== null && context !== '' && <span className="action-bar__context"> {context}</span>}
       </p>
-      {[button2, button1].map((b, i) => {
-        if (b === undefined) return null;
-        const button = (
-          <button
-            key={i}
-            type="button"
-            className={i === 1 ? 'action-bar__answer action-bar__answer--go' : 'action-bar__answer'}
-            data-testid={b.testId}
-            data-highlight={b.highlight || undefined}
-            data-confirm-key={i === 1 && b.danger !== true ? '' : undefined}
-            aria-label={b.label}
-            disabled={!b.enabled}
-            onClick={b.onClick}
-          >
-            {colorWordToken(b.label) === null ? b.label : <ManaPip token={colorWordToken(b.label)!} />}
-          </button>
-        );
-        // A disabled button takes no pointer, so its words ride on a wrapper the board's tooltip finds.
-        return b.tip === undefined ? button : (
-          <span key={i} className="action-bar__tip" data-tip={b.tip}>
-            {button}
-          </span>
-        );
-      })}
+      {[button2, button1].map((b, i) =>
+        b === undefined ? null : (
+          <AnswerButton key={i} button={b} first={i === 1} className={i === 1 ? 'action-bar__answer action-bar__answer--go' : 'action-bar__answer'} tipClassName="action-bar__tip" />
+        ),
+      )}
     </div>
   );
 }
@@ -228,6 +209,27 @@ export function offersSecondButton(match: LiveMatch): boolean {
   return !declaringAttackers(match);
 }
 
+/* ── This side's own questions ──────────────────────────────────────── */
+
+/**
+ * A question this side asks over the table (mana floating, Concede, the other seat's take-back), not an
+ * answer to Forge: an `alertdialog` in its host (`live-…-ask`, `.live__ask`), and Escape as its way out.
+ */
+function AskSheet({ host, hostRef, onEscape, ...prompt }: Omit<ConfirmPromptProps, 'role'> & { host: string; hostRef?: Ref<HTMLDivElement>; onEscape: () => void }) {
+  return (
+    <div
+      ref={hostRef}
+      className="live__ask"
+      data-testid={host}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') onEscape();
+      }}
+    >
+      <ConfirmPrompt {...prompt} role="alertdialog" />
+    </div>
+  );
+}
+
 /** How far over a finger's press the mana-floating ask's bottom edge stands, in px. */
 const OVER_FINGER_PX = 16;
 
@@ -262,27 +264,20 @@ export function ManaFloatingAsk({ canUntap, onUntap, onPass, onStay }: { canUnta
     return () => window.removeEventListener('resize', place);
   }, []);
   return (
-    <div
-      ref={hostRef}
-      className="live__ask"
-      data-testid="live-mana-ask"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') onStay();
-      }}
-    >
-      <ConfirmPrompt
-        testId="live-mana-sheet"
-        role="alertdialog"
-        title="Mana floating"
-        message="It empties when this step ends."
-        button1={{ label: 'Pass anyway', enabled: true, testId: 'live-mana-pass', onClick: onPass }}
-        button2={
-          canUntap
-            ? { label: 'Untap', enabled: true, testId: 'live-mana-untap', isDefault: true, onClick: onUntap }
-            : { label: 'Cancel', enabled: true, testId: 'live-mana-stay', isDefault: true, onClick: onStay }
-        }
-      />
-    </div>
+    <AskSheet
+      host="live-mana-ask"
+      hostRef={hostRef}
+      onEscape={onStay}
+      testId="live-mana-sheet"
+      title="Mana floating"
+      message="It empties when this step ends."
+      button1={{ label: 'Pass anyway', enabled: true, testId: 'live-mana-pass', onClick: onPass }}
+      button2={
+        canUntap
+          ? { label: 'Untap', enabled: true, testId: 'live-mana-untap', isDefault: true, onClick: onUntap }
+          : { label: 'Cancel', enabled: true, testId: 'live-mana-stay', isDefault: true, onClick: onStay }
+      }
+    />
   );
 }
 
@@ -298,22 +293,15 @@ export function ManaFloatingAsk({ canUntap, onUntap, onPass, onStay }: { canUnta
  */
 export function ConcedeAsk({ onConcede, onCancel }: { onConcede: () => void; onCancel: () => void }) {
   return (
-    <div
-      className="live__ask"
-      data-testid="live-concede-ask"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') onCancel();
-      }}
-    >
-      <ConfirmPrompt
-        testId="live-concede-sheet"
-        role="alertdialog"
-        title="Concede"
-        message="You lose this game."
-        button1={{ label: 'Concede', enabled: true, testId: 'live-concede-yes', danger: true, onClick: onConcede }}
-        button2={{ label: 'Cancel', enabled: true, testId: 'live-concede-no', isDefault: true, onClick: onCancel }}
-      />
-    </div>
+    <AskSheet
+      host="live-concede-ask"
+      onEscape={onCancel}
+      testId="live-concede-sheet"
+      title="Concede"
+      message="You lose this game."
+      button1={{ label: 'Concede', enabled: true, testId: 'live-concede-yes', danger: true, onClick: onConcede }}
+      button2={{ label: 'Cancel', enabled: true, testId: 'live-concede-no', isDefault: true, onClick: onCancel }}
+    />
   );
 }
 
@@ -328,22 +316,15 @@ export function ConcedeAsk({ onConcede, onCancel }: { onConcede: () => void; onC
  */
 export function RestartAsk({ who, turn, kind, onAllow, onDecline }: { who: string; turn: number; kind: TakeBackKind; onAllow: () => void; onDecline: () => void }) {
   return (
-    <div
-      className="live__ask"
-      data-testid="live-restart-ask"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') onDecline();
-      }}
-    >
-      <ConfirmPrompt
-        testId="live-restart-sheet"
-        role="alertdialog"
-        title={kind === 'undo' ? 'Undo?' : 'Restart turn'}
-        message={kind === 'undo' ? who : `${who} asks to restart turn ${turn}.`}
-        button1={{ label: 'Allow', enabled: true, testId: 'live-restart-allow', onClick: onAllow }}
-        button2={{ label: 'Decline', enabled: true, testId: 'live-restart-decline', isDefault: true, onClick: onDecline }}
-      />
-    </div>
+    <AskSheet
+      host="live-restart-ask"
+      onEscape={onDecline}
+      testId="live-restart-sheet"
+      title={kind === 'undo' ? 'Undo?' : 'Restart turn'}
+      message={kind === 'undo' ? who : `${who} asks to restart turn ${turn}.`}
+      button1={{ label: 'Allow', enabled: true, testId: 'live-restart-allow', onClick: onAllow }}
+      button2={{ label: 'Decline', enabled: true, testId: 'live-restart-decline', isDefault: true, onClick: onDecline }}
+    />
   );
 }
 

@@ -103,7 +103,7 @@
  * `docs/spikes/itoclient.md`, answered the opposite of the default both ways;
  * a dialog that pre-answered would have failed it).
  */
-import { Fragment, useId, useLayoutEffect, useRef, type RefObject } from 'react';
+import { useId, useLayoutEffect, useRef, type RefObject } from 'react';
 import type { DraftCard } from '@hadoku/shared';
 
 import { CardTile } from '../../components/CardTile.tsx';
@@ -369,6 +369,40 @@ function paddingX(el: HTMLElement): number {
 }
 
 /**
+ * One answer's button, wherever a decision is drawn (this sheet, portrait's bar): Forge's own label, a
+ * colour name drawn as its pip (a colour choice such as Underground River's reaches the bar with the two
+ * colour names as its labels), and Enter's key on button one unless it cannot be taken back. A disabled
+ * button takes no pointer, so its reason rides on a wrapper the board's tooltip finds (`tip/index.ts`).
+ */
+export function AnswerButton({ button: b, first, className, tipClassName }: { button: ConfirmPromptButton; first: boolean; className: string; tipClassName: string }) {
+  const token = colorWordToken(b.label);
+  const button = (
+    <button
+      type="button"
+      className={className}
+      data-testid={b.testId}
+      data-answer={b.answer}
+      data-default={b.isDefault || undefined}
+      data-highlight={b.highlight || undefined}
+      data-confirm-key={first && b.danger !== true ? '' : undefined}
+      aria-label={b.label}
+      autoFocus={b.isDefault === true}
+      disabled={!b.enabled}
+      onClick={b.onClick}
+    >
+      {token === null ? b.label : <ManaPip token={token} />}
+    </button>
+  );
+  return b.tip === undefined ? (
+    button
+  ) : (
+    <span className={tipClassName} data-tip={b.tip}>
+      {button}
+    </span>
+  );
+}
+
+/**
  * Presentational only — never touches `LiveMatch` or the wire. `LiveBoard.tsx`
  * mounts this for every one of its two-button questions: `isConfirmPrompt`'s
  * bar yes/no, `isPlayOrDrawPrompt`'s coin toss, `ask.method ===
@@ -418,42 +452,17 @@ export function ConfirmPrompt({ testId, role = 'dialog', title, message, context
         secondFirst={secondFirst}
         aside={check !== undefined && <PromptCheckBox check={check} />}
       >
-        {[button1, button2].map((b, i) => {
-          if (b === undefined) return null;
-          const button = (
-            <button
-              type="button"
+        {[button1, button2].map((b, i) =>
+          b === undefined ? null : (
+            <AnswerButton
+              key={i}
+              button={b}
+              first={i === 0}
               className={b.danger === true ? 'button confirm__button confirm__button--danger' : 'button confirm__button'}
-              data-testid={b.testId}
-              data-answer={b.answer}
-              data-default={b.isDefault || undefined}
-              data-highlight={b.highlight || undefined}
-              data-confirm-key={i === 0 && b.danger !== true ? '' : undefined}
-              aria-label={b.label}
-              autoFocus={b.isDefault === true}
-              disabled={!b.enabled}
-              onClick={b.onClick}
-            >
-              {/*
-               * The operator, repeated (Z10, Y23, AD6, 2026-10-08): Underground
-               * River's colour choice reaches THIS bar, through
-               * `InputConfirm`'s non-libgdx branch (`showMessage`/`updateButtons`,
-               * never `getGui().confirm()` — this bridge is not libgdx), with the
-               * two colour NAMES as Forge's own button labels. Same table every
-               * other colour choice in this lane reads now.
-               */}
-              {colorWordToken(b.label) === null ? b.label : <ManaPip token={colorWordToken(b.label)!} />}
-            </button>
-          );
-          // A disabled button takes no pointer, so its words ride on a wrapper the board's tooltip finds (`tip/index.ts`).
-          return b.tip === undefined ? (
-            <Fragment key={i}>{button}</Fragment>
-          ) : (
-            <span key={i} className="confirm__tip" data-tip={b.tip}>
-              {button}
-            </span>
-          );
-        })}
+              tipClassName="confirm__tip"
+            />
+          ),
+        )}
       </AnswerRow>
     </section>
   );

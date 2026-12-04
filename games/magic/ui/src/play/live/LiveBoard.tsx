@@ -166,7 +166,7 @@
  * component asked, not one Forge is parked on.
  */
 
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 import { selfAnswer, type ClientEvent, type RestartState } from '@hadoku/shared';
 import { isPriorityPrompt } from '@hadoku/forge-wire';
@@ -262,7 +262,7 @@ import { fetchOwnDeck, OwnDeckPeek, type OwnDeck } from './own-deck.tsx';
 import { HostDrawsSettingsProvider, SettingsGear, useHostDrawsSettings } from '@hadoku/game-ui/settings/Settings.tsx';
 import { usePortraitLayout } from '../portrait.ts';
 import { usePublishLiveMatchSettings } from '../../settings/liveMatch.ts';
-import { eventTarget } from '@hadoku/game-ui/dom.ts';
+import { useDismiss } from '@hadoku/game-ui/popover.ts';
 import { castForbiddenTip, costTip, keywordTip, mulliganSaid } from '../tip/words.ts';
 import './live.css';
 import './series/result.css';
@@ -278,7 +278,7 @@ import { answerFromIntent, intentReply, ringFor } from './mana-ring.ts';
 import { ManaRings } from './ManaRing.tsx';
 import { GameLog } from './log/GameLog.tsx';
 import { LogWindow } from './log/LogWindow.tsx';
-import { liveStatus, statusText } from './status.ts';
+import { liveStatus, statusText, type LiveStatus } from './status.ts';
 import { isWaitingForOpponent, openWindows, opponentHoldsAWindow, theirWaitingOn, theyLeft, waitingSentence } from './waiting.ts';
 import { nextStepName, PhaseRail, whoseTurn } from './PhaseRail.tsx';
 import { endTurn, listField, pressWithSound, reportClient, reportSound, soundThrow, stillEndingTurn, tossSounds, UI_TALLY_EVERY_MS, useBarStuckReport } from './live-report.ts';
@@ -589,6 +589,9 @@ function attackAll(match: LiveMatch, target: { defenderId: number; ids: number[]
   attackWith(match, target.ids, { kind: 'player', id: target.defenderId });
 }
 
+/** What the menu's outside press leaves open: its toggle and its items. */
+const keepsMenu = (target: Node): boolean => !(target instanceof Element) || target.closest('[data-testid="action-menu"], .live__menu-items') !== null;
+
 /** What a watching window is offered: nothing. */
 const INERT_CLICKABLES: LiveClickables = {
   selectable: EMPTY_CARD_IDS,
@@ -606,6 +609,19 @@ export interface LiveBoardProps {
   roomId?: string | null;
   /** Takes the seat back after a newer window took it: the route opens the match again. Absent (the front page's card): no button. */
   onPlayHere?: () => void;
+}
+
+/**
+ * The one line about where the match is (`statusText`). `data-live-line` marks it as a line the board draws
+ * about itself, so a test can count them; `data-perch` is where it sits: over the board's top-left corner,
+ * or in the table's own space when no board is drawn.
+ */
+function StatusLine({ status, perch, title, children }: { status: LiveStatus; perch: 'table' | 'corner'; title: string | null; children: ReactNode }) {
+  return (
+    <p className="live__status" role="status" data-testid="live-status" data-live-line="" data-status={status} data-perch={perch} title={title ?? undefined}>
+      {children}
+    </p>
+  );
 }
 
 /** The board draws this card whole: a permanent on a battlefield, or a spell on the stack. */
@@ -1208,38 +1224,16 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   const portrait = usePortraitLayout();
   const menuDrawsSettings = hostDrawsSettings && portrait;
   /*
-   * The log closes the way a menu does (the operator, 2026-10-07: "clicking
-   * outside of the log should close the log, also clicking ESC could close
-   * the log"): a press anywhere outside the panel and its own toggle, or
-   * Escape. Capture phase, so the press still goes on to whatever it was
-   * on; and Escape is not consumed, so a prompt or a cast that also wants it
-   * still gets it (`inspect/index.ts` makes the same call).
-   *
-   * Wave 89 §B: `action-menu`'s own popover (Settled 7's Game log / End turn /
-   * Full control / Concede) closes the exact same way, off the same
-   * listeners — one outside-press/Escape handler for both disclosures rather
-   * than a second copy of it.
+   * The log and the menu close as every popover does (`useDismiss`): a press anywhere outside the panel
+   * and its own toggle, or Escape. The press still goes on to whatever it landed on, and Escape is not
+   * consumed, so a prompt or a cast that also wants it still gets it.
    */
-  useEffect(() => {
-    if (!logOpen && !menuOpen) return undefined;
-    const outside = (event: PointerEvent): void => {
-      const target = eventTarget(event);
-      if (!(target instanceof Element)) return;
-      if (target.closest(`#${CSS.escape(logbookId)}, [data-testid="live-log-toggle"]`) === null) setLogOpen(false);
-      if (target.closest(`[data-testid="action-menu"], .live__menu-items`) === null) setMenuOpen(false);
-    };
-    const escape = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return;
-      setLogOpen(false);
-      setMenuOpen(false);
-    };
-    document.addEventListener('pointerdown', outside, true);
-    document.addEventListener('keydown', escape);
-    return () => {
-      document.removeEventListener('pointerdown', outside, true);
-      document.removeEventListener('keydown', escape);
-    };
-  }, [logOpen, menuOpen, logbookId]);
+  const keepsLog = useCallback(
+    (target: Node): boolean => !(target instanceof Element) || target.closest(`#${CSS.escape(logbookId)}, [data-testid="live-log-toggle"]`) !== null,
+    [logbookId],
+  );
+  useDismiss(useCallback(() => setLogOpen(false), []), keepsLog);
+  useDismiss(useCallback(() => setMenuOpen(false), []), keepsMenu);
   /*
    * The logbook is scrollable and keeps the newest line in view. The game
    * log's `.game-log__scroll` (`./log/log.css`) is the scroll owner — a bounded flex child with
@@ -1627,17 +1621,9 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
      */
     return (
       <div className="live live--gone" ref={rootRef} data-testid={status === 'elsewhere' ? 'live-elsewhere' : 'live-gone'}>
-        <p
-          className="live__status"
-          role="status"
-          data-testid="live-status"
-          data-live-line=""
-          data-status={status}
-          data-perch="table"
-          title={match.lastError ?? undefined}
-        >
+        <StatusLine status={status} perch="table" title={match.lastError}>
           {statusLine}
-        </p>
+        </StatusLine>
         {status === 'elsewhere' && onPlayHere !== undefined && (
           <ActionButton action="play-here" className="button" data-testid="live-play-here" data-highlight="true" onPress={onPlayHere}>
             Play here
@@ -1733,29 +1719,14 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
       {/* No seat (2026-10-12): the one word and the switch, between the two avatars (`WatcherStatus.tsx`). Not on the front page's card. */}
       {watcher && !match.followsTurn && <WatcherStatus match={match} />}
       {/*
-       * `data-live-line` marks every row of text this component draws about
-       * itself, so a test can count them: three at once was the bug.
-       * `data-perch` is where the line sits — over the board's top-left corner
-       * when there is a table under it, or in the table's own space when there is
-       * none.
-       *
-       * A LIVE match has no line (§B.5): `statusText` returns `null` for that one
-       * state and nothing is rendered. Every other state keeps it: with no board
-       * this line is the whole page, and over a board (`reconnecting`, or an
-       * outcome arriving on a table already up) it is the one thing that changed.
+       * A live match has no status line (`statusText` is null). Every other state keeps it: with no board it
+       * is the whole page, and over a board (`reconnecting`, an outcome on a table already up) it is the one
+       * thing that changed.
        */}
       {statusLine !== null && (
-        <p
-          className="live__status"
-          role="status"
-          data-testid="live-status"
-          data-live-line=""
-          data-status={status}
-          data-perch={match.view === null ? 'table' : 'corner'}
-          title={match.lastError ?? undefined}
-        >
+        <StatusLine status={status} perch={match.view === null ? 'table' : 'corner'} title={match.lastError}>
           {statusLine}
-        </p>
+        </StatusLine>
       )}
       {alert !== null && (
         <p className="ct-error live__error" role="alert" data-testid="live-error" data-live-line="">
@@ -2085,14 +2056,10 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
        * precedent). `barRoute` routes this bar nowhere else, so the control
        * box's two game buttons stay greyed while it is up.
        */}
-      {confirmPrompt && bar !== null && match.promptManaColors === null && !confirmInBar && (
+      {confirmAnswer !== null && match.promptManaColors === null && !confirmInBar && (
         <QuestionHost data-testid="live-confirm-host">
           <ConfirmPrompt
-            testId="live-confirm"
-            message={promptText(question)}
-            context={confirmContext}
-            button1={{ label: bar.label1, enabled: bar.enable1, testId: 'prompt-confirm-yes', onClick: () => answerTrigger('ok') }}
-            button2={{ label: bar.label2, enabled: bar.enable2, testId: 'prompt-confirm-no', onClick: () => answerTrigger('cancel') }}
+            {...confirmAnswer}
             check={match.promptTrigger === null ? undefined : { label: 'Always', testId: 'live-confirm-always', checked: always, onChange: setAlways }}
             card={confirmCard}
           />
@@ -2131,16 +2098,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
           data-pass={route === 'pass' || undefined}
           spot={interaction.stagedCardId !== undefined ? 'staged' : undefined}
         >
-          <ConfirmPrompt
-            testId={decisionAnswer.testId}
-            message={decisionAnswer.message}
-            context={decisionAnswer.context}
-            start={combatDone !== null}
-            button1={decisionAnswer.button1}
-            button2={decisionAnswer.button2}
-            secondFirst={decisionAnswer.secondFirst}
-            check={sameTargetCheck}
-          />
+          <ConfirmPrompt {...decisionAnswer} start={combatDone !== null} check={sameTargetCheck} />
         </QuestionHost>
       )}
       {/* A trigger's target with identical ones waiting and no sheet of its own to sit in: the box alone, under Forge's own line. */}
