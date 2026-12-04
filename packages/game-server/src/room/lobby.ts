@@ -49,6 +49,8 @@ import { addMember, createMembershipLedger, setReady as ledgerSetReady } from '@
 import { seatsOpenAt } from '@hadoku/platform-wire/events';
 import { sameLook, type Look } from '@hadoku/platform-wire/look';
 import { ROOM_ID_RE } from '@hadoku/platform-wire/room-feed';
+import type { PlatformRoomViewSchema, RoomMemberSchema } from '@hadoku/platform-wire/room-view';
+import type { z } from 'zod';
 
 import { moveIds, namesAny, replaceIds, type IdMove } from '../erase/anonymise.ts';
 import { avatarIdOf } from './avatar.ts';
@@ -96,33 +98,10 @@ export interface RoomCreateInput {
 }
 
 /** A member as every room's view names them. */
-export interface LobbyMemberView {
-	id: string;
-	name: string;
-	joinedAt: string;
-	ready: boolean;
-	avatarId?: string;
-	look?: Look;
-}
+export type LobbyMemberView = z.output<typeof RoomMemberSchema>;
 
-/** A room's view as every game's room has it (`@hadoku/shared`'s `roomBaseFields`); the game type's part is spread over it. */
-export interface PlatformRoomView {
-	id: string;
-	name: string;
-	creator: string;
-	leader: string;
-	gameType: string;
-	/** Whether a password is set: never the password, never any hash of it. */
-	locked: boolean;
-	members: LobbyMemberView[];
-	/** Who holds each game seat, by seat number; a member in none is watching. */
-	seats: (string | null)[];
-	createdAt: string;
-	testing: boolean;
-	scheduledFor: string | null;
-	/** The room's own tier floor (`tier-floor.ts`); absent for a room anyone at the app's floor may see. */
-	minTier?: string;
-}
+/** A room's view as every game's room has it (`@hadoku/platform-wire/room-view`); the game type's part is spread over it. */
+export type PlatformRoomView = z.output<typeof PlatformRoomViewSchema>;
 
 /** The room-level `app` blob as the store keeps it: the platform's fields, the game seats, and the game's own part under `game`. */
 export interface StoredRoomApp {

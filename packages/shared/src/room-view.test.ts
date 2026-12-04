@@ -11,7 +11,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { magicGame, magicRoomFields, roomAiOf, RoomBodySchema, RoomViewSchema } from './magic-room.ts';
-import { roomBaseFields } from './room-view.ts';
+import { roomBaseFields } from '@hadoku/platform-wire/room-view';
 
 const FIXTURE_VIEW = {
   id: 'r-abc123',

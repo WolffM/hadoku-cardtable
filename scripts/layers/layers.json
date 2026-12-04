@@ -8,8 +8,7 @@
     "packages/game-server/**",
     "packages/game-ui/**",
     "packages/devkit/**",
-    "apps/agent/src/*.ts",
-    "packages/shared/src/room-view.ts"
+    "apps/agent/src/*.ts"
   ],
   "magic": [
     "games/magic/packages/forge-wire/**",

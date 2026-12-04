@@ -20,6 +20,7 @@
     "./tiers": "./src/tiers.ts",
     "./room-settings": "./src/room-settings.ts",
     "./room-requests": "./src/room-requests.ts",
+    "./room-view": "./src/room-view.ts",
     "./external-game-manifest": "./src/external-game-manifest.ts",
     "./external-game-spec": "./src/external-game-spec.ts",
     "./game-type-spec": "./src/game-type-spec.ts"
