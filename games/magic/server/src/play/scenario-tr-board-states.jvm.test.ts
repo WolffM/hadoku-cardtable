@@ -72,17 +72,6 @@ function offered(s: Scenario): number[] {
 	return [];
 }
 
-/**
- * This player's life total, off their `Life` property as `viewer` sees it. An AI seat has no view of its own and is
- * never told its player id, so it is the one player in the viewer's view that is not the viewer.
- */
-function life(s: Scenario, seat: number, viewer = seat): number {
-	const theirs = s.match.seats[seat]?.playerId ?? null;
-	const mine = s.match.seats[viewer]?.playerId ?? null;
-	const obj = [...s.state(viewer).values()].find((o) => o._type === 1 && (theirs !== null ? o._id === theirs : o._id !== mine));
-	return ((obj?.Life as { v?: number } | undefined)?.v) ?? -1;
-}
-
 forgeDescribe('the board-state testing rooms, against real Forge', (config) => {
 	it(
 		'tr-midgame: both sides built out — tapped and untapped creatures, an equipped and an enchanted one, a +1/+1 counter, a token, a planeswalker, hands and graveyards, life not 20',
@@ -98,8 +87,8 @@ forgeDescribe('the board-state testing rooms, against real Forge', (config) => {
 				expect(s.zone(1, 'Hand').map((c) => c.name)).toEqual(['Shock']);
 				expect(s.zone(0, 'Graveyard').map((c) => c.name).sort()).toEqual(['Lightning Bolt', 'Mountain'].sort());
 				expect(s.zone(1, 'Graveyard').map((c) => c.name).sort()).toEqual(['Forest', 'Shock'].sort());
-				expect(life(s, 0)).toBe(14);
-				expect(life(s, 1)).toBe(11);
+				expect(s.life(0)).toBe(14);
+				expect(s.life(1)).toBe(11);
 				// The planeswalker's loyalty.
 				expect(counters(cardState(s, 0, "Elspeth, Sun's Champion"))).toEqual([['Loyalty', 5]]);
 				// The +1/+1 counter and the equipment riding along with it (`AttachedCards`).
@@ -235,8 +224,8 @@ forgeDescribe('the board-state testing rooms, against real Forge', (config) => {
 					expect(s.zone(0, 'Battlefield').some((c) => c.name === name), name).toBe(true);
 				}
 				expect(s.zone(0, 'Hand').map((c) => c.name)).toEqual(['Pyroclasm', 'Lightning Bolt', 'Raise the Alarm', 'Siege-Gang Commander']);
-				expect(life(s, 0)).toBe(40);
-				expect(life(s, 1)).toBe(40);
+				expect(s.life(0)).toBe(40);
+				expect(s.life(1)).toBe(40);
 			} finally {
 				await s.stop();
 			}
@@ -268,8 +257,8 @@ forgeDescribe('the board-state testing rooms, against real Forge', (config) => {
 				expect(s.zone(0, 'Battlefield').map((c) => c.name).sort()).toEqual([...LANDS, 'Swamp', 'Swamp', 'Plains', 'Island'].sort());
 				for (const card of s.zone(0, 'Battlefield')) expect(card.tapped, card.name).toBe(false);
 				expect(s.zone(0, 'Battlefield', 1).map((c) => c.name)).toEqual(['Mountain', 'Mountain', 'Mountain']);
-				expect(life(s, 0)).toBe(20);
-				expect(life(s, 1, 0)).toBe(20);
+				expect(s.life(0)).toBe(20);
+				expect(s.life(0, 1)).toBe(20);
 				const hand = s.zone(0, 'Hand');
 				expect(hand.map((c) => c.name).sort()).toEqual(['Castle Locthwain', 'Hallowed Fountain']);
 

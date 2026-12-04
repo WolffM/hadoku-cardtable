@@ -28,13 +28,6 @@ type Side = 'me' | 'ai';
 type Zone = 'Hand' | 'Battlefield' | 'Graveyard' | 'Exile';
 type Ask = ServerFrame & Record<string, unknown>;
 
-/** Seat 0's life, or the AI's: the one player in seat 0's view that is not seat 0. */
-function life(s: Scenario, who: Side): number {
-	const mine = s.match.seats[0]?.playerId ?? -1;
-	const obj = [...s.state(0).values()].find((o) => o._type === 1 && (who === 'me') === (o._id === mine));
-	return (obj?.Life as { v?: number } | undefined)?.v ?? -1;
-}
-
 const cards = (s: Scenario, side: Side, zone: Zone): Card[] => s.zone(0, zone, side === 'me' ? 0 : 1);
 const names = (s: Scenario, side: Side, zone: Zone): string[] => cards(s, side, zone).map((c) => c.name).sort();
 const count = (s: Scenario, side: Side, zone: Zone, name: string): number => cards(s, side, zone).filter((c) => c.name === name).length;
@@ -304,7 +297,7 @@ forgeDescribe('Bloomburrow mechanics do what the card says, against real Forge',
 	it('gift a Treasure: Blooming Blast promised kills the Bears, deals 3 to their controller, and gives them a Treasure', { timeout: T }, async () => {
 		await withBoard(config, 2914, { hand: ['Blooming Blast'], battlefield: n('Mountain', 2), aiBattlefield: ['Grizzly Bears'] }, [PROMISE], async (s) => {
 			const bears = one(s, 'ai', 'Battlefield', 'Grizzly Bears');
-			await cast(s, 'Blooming Blast', () => life(s, 'ai') === 17 && count(s, 'ai', 'Battlefield', 'Treasure Token') === 1, { picks: [{ when: /Select target creature/, ids: [bears.id] }] });
+			await cast(s, 'Blooming Blast', () => s.life(0, 1) === 17 && count(s, 'ai', 'Battlefield', 'Treasure Token') === 1, { picks: [{ when: /Select target creature/, ids: [bears.id] }] });
 			expect(names(s, 'ai', 'Graveyard')).toEqual(['Grizzly Bears']);
 		});
 	});
@@ -339,8 +332,8 @@ forgeDescribe('Bloomburrow mechanics do what the card says, against real Forge',
 				[1, 1],
 				[2, 2],
 			]);
-			await cast(s, 'Mind Stone', () => life(s, 'ai') === 18);
-			expect(life(s, 'ai'), 'one damage from each Mage').toBe(18);
+			await cast(s, 'Mind Stone', () => s.life(0, 1) === 18);
+			expect(s.life(0, 1), 'one damage from each Mage').toBe(18);
 		});
 	});
 
@@ -484,10 +477,10 @@ forgeDescribe('Bloomburrow mechanics do what the card says, against real Forge',
 			[season],
 			async (s, asked) => {
 				const mine = cards(s, 'me', 'Battlefield').filter((c) => c.creature);
-				await cast(s, 'Season of Loss', () => life(s, 'ai') === 18, { picks: [{ when: /to sacrifice|Select 1 creature/, ids: mine.map((c) => c.id) }] });
+				await cast(s, 'Season of Loss', () => s.life(0, 1) === 18, { picks: [{ when: /to sacrifice|Select 1 creature/, ids: mine.map((c) => c.id) }] });
 				expect(cards(s, 'me', 'Battlefield').filter((c) => c.creature), 'two sacrifices each').toHaveLength(0);
 				expect(cards(s, 'ai', 'Battlefield').filter((c) => c.creature)).toHaveLength(0);
-				expect(life(s, 'ai'), 'two creature cards in the graveyard').toBe(18);
+				expect(s.life(0, 1), 'two creature cards in the graveyard').toBe(18);
 				const modeAsks = asked.filter((f) => f.method === 'getChoices' && /Choose a mode/.test(String(f.message)));
 				expect(modeAsks.length, 'five pawprints spent in three picks, asked once').toBe(1);
 				expect(modeAsks[0], 'up to five pawprints, a mode picked again').toMatchObject({ min: 0, max: 5, modes: { repeat: true, costs: [1, 2, 3] } });
@@ -521,8 +514,8 @@ forgeDescribe('Bloomburrow mechanics do what the card says, against real Forge',
 				const forest = one(s, 'me', 'Exile', 'Forest');
 				await activate(s, forest.id, 'the exiled Forest played', () => count(s, 'me', 'Battlefield', 'Forest') === 1);
 				expect(names(s, 'me', 'Exile')).toEqual(['Plains']);
-				await drive(s, 'the end step: 2 damage for the card still exiled', () => life(s, 'ai') === 18, { pass: true }, 90_000);
-				expect(life(s, 'ai')).toBe(18);
+				await drive(s, 'the end step: 2 damage for the card still exiled', () => s.life(0, 1) === 18, { pass: true }, 90_000);
+				expect(s.life(0, 1)).toBe(18);
 			},
 		);
 	});
@@ -544,7 +537,7 @@ forgeDescribe('Bloomburrow mechanics do what the card says, against real Forge',
 			const cleric = one(s, 'me', 'Battlefield', 'Starscape Cleric');
 			const harbinger = one(s, 'me', 'Battlefield', 'Moonstone Harbinger');
 			const food = one(s, 'me', 'Battlefield', 'Food Token');
-			await activate(s, food.id, 'the Food eaten', () => life(s, 'me') === 23 && life(s, 'ai') === 19 && pt(s, harbinger.id)[0] === 2);
+			await activate(s, food.id, 'the Food eaten', () => s.life(0) === 23 && s.life(0, 1) === 19 && pt(s, harbinger.id)[0] === 2);
 			expect(pt(s, cleric.id), 'a Bat: +1/+0').toEqual([3, 1]);
 			expect(pt(s, harbinger.id)).toEqual([2, 3]);
 		});
@@ -554,7 +547,7 @@ forgeDescribe('Bloomburrow mechanics do what the card says, against real Forge',
 		await withBoard(config, 2926, { battlefield: [...n('Forest', 2), 'Ygra, Eater of All', 'Grizzly Bears'] }, [ability(/gain 3 life/i)], async (s) => {
 			const ygra = one(s, 'me', 'Battlefield', 'Ygra, Eater of All');
 			const bears = one(s, 'me', 'Battlefield', 'Grizzly Bears');
-			await activate(s, bears.id, 'the Bears eaten', () => life(s, 'me') === 23 && counters(s, ygra.id, /p1p1|\+1\/\+1/i) === 2);
+			await activate(s, bears.id, 'the Bears eaten', () => s.life(0) === 23 && counters(s, ygra.id, /p1p1|\+1\/\+1/i) === 2);
 			expect(names(s, 'me', 'Graveyard')).toEqual(['Grizzly Bears']);
 		});
 	});
@@ -577,7 +570,7 @@ forgeDescribe('Bloomburrow mechanics do what the card says, against real Forge',
 		await withBoard(config, 2928, { battlefield: [...n('Plains', 3), 'Fountainport'] }, [ability(/Fish/)], async (s) => {
 			const port = one(s, 'me', 'Battlefield', 'Fountainport');
 			await activate(s, port.id, 'the Fish made', () => count(s, 'me', 'Battlefield', 'Fish Token') === 1);
-			expect(life(s, 'me')).toBe(19);
+			expect(s.life(0)).toBe(19);
 			expect(one(s, 'me', 'Battlefield', 'Fountainport').tapped).toBe(true);
 		});
 	});

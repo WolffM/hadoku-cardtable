@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { cardName, ClientFrameSchema, coreTypes, deltaKey, deltaKeyId, deltaKeyType, DELTA_TYPE, idsOf, isPriorityPrompt, type ServerFrame } from '@hadoku/forge-wire';
+import { cardName, ClientFrameSchema, coreTypes, deltaKey, deltaKeyId, deltaKeyType, DELTA_TYPE, idsOf, intOf, isPriorityPrompt, type ServerFrame } from '@hadoku/forge-wire';
 import { afterAll, afterEach, beforeAll, describe } from 'vitest';
 
 import { playWorkDir } from '@hadoku/game-server/play/local-jvm';
@@ -166,12 +166,6 @@ export function deck(name: string, lines: readonly string[]): string {
 }
 
 /**
- * Wave 33 §S, shape 1 — the text of `scenarios/<name>.state`, read fresh every
- * call (these are tiny files read once per test, not a hot path). `name` is
- * the file's basename without `.state`; see `scenarios/README.md` for the key
- * format and what each one proves.
- */
-/**
  * A seat's Forge player id (`theirs`) as another seat's view knows it. An AI seat is never told its own id
  * (`seat-opened` is a human's), so for it this is the one player in the view that is not `mine`.
  */
@@ -184,6 +178,11 @@ function playerIdOf(state: Map<string, unknown>, mine: number | null, theirs: nu
 	return -1;
 }
 
+/**
+ * The text of `scenarios/<name>.state`, read fresh every call (these are tiny files read once per
+ * test, not a hot path). `name` is the file's basename without `.state`; see `scenarios/README.md`
+ * for the key format and what each one proves.
+ */
 export function scenarioText(name: string): string {
 	const here = dirname(fileURLToPath(import.meta.url));
 	return readFileSync(join(here, 'scenarios', `${name}.state`), 'utf8');
@@ -414,6 +413,13 @@ export interface Scenario {
 	state(seat: number): Map<string, WireObj>;
 	/** `of`'s zone (default `seat`'s own) as `seat`'s wire shows it — an AI seat has no wire, so its board is read through seat 0's. */
 	zone(seat: number, name: 'Hand' | 'Battlefield' | 'Graveyard' | 'Exile' | 'Command', of?: number): Card[];
+	/**
+	 * `of`'s player object (default `seat`'s own) as `seat`'s wire holds it; undefined before that wire names it. An AI
+	 * seat is never told its player id, so its player is the one player in the view that is not `seat`'s.
+	 */
+	player(seat: number, of?: number): WireObj | undefined;
+	/** That player's `Life` (see {@link Scenario.player}), or null when the object or its life is not on the wire. */
+	life(seat: number, of?: number): number | null;
 	/** `Turn: N (Owner)` off this seat's last prompt. */
 	turn(seat: number): { n: number; owner: string } | null;
 	phase(seat: number): string | null;
@@ -617,6 +623,9 @@ export async function startScenario(config: JvmHostConfig, options: ScenarioOpti
 
 	const last = <T>(seat: number, method: string): T | null =>
 		([...live()].reverse().find((s) => s.seat === seat && s.envelope.frame.method === method)?.envelope.frame as T | undefined) ?? null;
+	/** {@link Scenario.player} in a state already folded, so {@link Scenario.zone} folds the wire once. */
+	const playerIn = (state: Map<string, WireObj>, seat: number, of: number): WireObj | undefined =>
+		state.get(deltaKey(DELTA_TYPE.player, playerIdOf(state, current().seats[seat]?.playerId ?? null, current().seats[of]?.playerId ?? null)));
 
 	const self: Scenario = {
 		get match() {
@@ -644,10 +653,11 @@ export async function startScenario(config: JvmHostConfig, options: ScenarioOpti
 					.map((x) => x.envelope.frame as unknown as StateFrame)
 					.filter((f) => f.method === 'setGameView' || f.method === 'applyDelta' || f.method === 'openView'),
 			),
+		player: (seat, of = seat) => playerIn(self.state(seat), seat, of),
+		life: (seat, of = seat) => intOf(self.player(seat, of), 'Life'),
 		zone(seat, name, of = seat) {
 			const state = self.state(seat);
-			const player = state.get(deltaKey(DELTA_TYPE.player, playerIdOf(state, current().seats[seat]?.playerId ?? null, current().seats[of]?.playerId ?? null)));
-			return idsOf(player, name).map((id) => {
+			return idsOf(playerIn(state, seat, of), name).map((id) => {
 				const view = state.get(deltaKey(DELTA_TYPE.card, id));
 				const core = coreTypes(state, id) ?? [];
 				return {

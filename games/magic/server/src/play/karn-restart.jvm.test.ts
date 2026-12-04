@@ -43,13 +43,6 @@ const ULTIMATE = /Restart the game/;
 /** The opening's two questions; `finishMulligan` waits on both seats' prompts, and an AI seat has none. */
 const OPENING = /keep your hand|play or draw/i;
 
-/** Seat 0's life total, or the AI's: the one player in seat 0's view that is not seat 0 (an AI seat is never told its own id). */
-function life(s: Scenario, who: 'me' | 'ai'): number {
-	const mine = s.match.seats[0]?.playerId ?? -1;
-	const obj = [...s.state(0).values()].find((o) => o._type === 1 && (who === 'me') === (o._id === mine));
-	return (obj?.Life as { v?: number } | undefined)?.v ?? -1;
-}
-
 const names = (s: Scenario, seat: number, zone: 'Hand' | 'Battlefield' | 'Exile', of?: number): string[] => s.zone(seat, zone, of).map((c) => c.name);
 
 forgeDescribe('Karn Liberated’s ultimate restarts the game once, without the scenario, against real Forge', (config) => {
@@ -78,8 +71,8 @@ forgeDescribe('Karn Liberated’s ultimate restarts the game once, without the s
 					60_000,
 					s,
 				);
-				expect(life(s, 'me')).toBe(7);
-				expect(life(s, 'ai')).toBe(9);
+				expect(s.life(0)).toBe(7);
+				expect(s.life(0, 1)).toBe(9);
 				expect(names(s, 0, 'Battlefield', 1)).toContain('Grizzly Bears');
 
 				const karn = s.zone(0, 'Battlefield').find((c) => c.name === 'Karn Liberated');
@@ -88,13 +81,13 @@ forgeDescribe('Karn Liberated’s ultimate restarts the game once, without the s
 				s.select(0, karn.id);
 				await passUntil(
 					s,
-					() => inOwnMain(s, 0, 1) && life(s, 'me') === 20,
+					() => inOwnMain(s, 0, 1) && s.life(0) === 20,
 					'the restarted game’s turn 1 to reach seat 0’s main',
 					120_000,
 				);
 
-				expect(life(s, 'me'), 'seat 0 starts the new game at 20, not the scenario’s 7').toBe(20);
-				expect(life(s, 'ai'), 'and so does the AI, not at the scenario’s 9').toBe(20);
+				expect(s.life(0), 'seat 0 starts the new game at 20, not the scenario’s 7').toBe(20);
+				expect(s.life(0, 1), 'and so does the AI, not at the scenario’s 9').toBe(20);
 				expect(names(s, 0, 'Battlefield'), 'Karn went back into the library with everything else').not.toContain('Karn Liberated');
 				expect(names(s, 0, 'Battlefield', 1), 'the scenario’s Grizzly Bears are not put back').not.toContain('Grizzly Bears');
 				expect(s.zone(0, 'Hand').length, 'seat 0 drew a new opening hand').toBe(7);
@@ -109,14 +102,6 @@ forgeDescribe('Karn Liberated’s ultimate restarts the game once, without the s
 		240_000,
 	);
 });
-
-/** The AI's player id: the one player in seat 0's view that is not seat 0. */
-function aiId(s: Scenario): number {
-	const mine = s.match.seats[0]?.playerId ?? -1;
-	const obj = [...s.state(0).values()].find((o) => o._type === 1 && o._id !== mine);
-	if (obj === undefined) throw new Error('no other player in seat 0’s view');
-	return obj._id as number;
-}
 
 /** A card's loyalty as seat 0 holds it, or null when the card is not in its view. */
 function loyalty(s: Scenario, id: number): number | null {
@@ -147,7 +132,7 @@ forgeDescribe('Karn Liberated’s ultimate brings back the permanents he exiled,
 	async function ultimate(s: Scenario, karn: number): Promise<void> {
 		want = ULTIMATE;
 		s.select(0, karn);
-		await passUntil(s, () => inOwnMain(s, 0, 1) && life(s, 'me') === 20, 'the restarted game’s turn 1 to reach seat 0’s main', 120_000);
+		await passUntil(s, () => inOwnMain(s, 0, 1) && s.life(0) === 20, 'the restarted game’s turn 1 to reach seat 0’s main', 120_000);
 	}
 
 	it(
@@ -185,8 +170,8 @@ forgeDescribe('Karn Liberated’s ultimate brings back the permanents he exiled,
 				expect(names(s, 0, 'Battlefield').sort(), 'Karn’s exiled permanents, under seat 0').toEqual(['Serra Angel', 'Sol Ring']);
 				expect(names(s, 0, 'Battlefield', 1), 'the AI starts the new game with nothing out').toEqual([]);
 				expect(both(s, 'Exile'), 'nothing stays in exile: the Aura, the instant and the card Karn never touched are shuffled in').toEqual([]);
-				expect(life(s, 'me')).toBe(20);
-				expect(life(s, 'ai')).toBe(20);
+				expect(s.life(0)).toBe(20);
+				expect(s.life(0, 1)).toBe(20);
 			} finally {
 				await s.stop();
 			}
@@ -247,11 +232,11 @@ forgeDescribe('Karn Liberated’s ultimate brings back the permanents he exiled,
 				await passUntil(
 					s,
 					() => {
-						if (inOwnMain(s, 0, 1) && life(s, 'me') === 20 && names(s, 0, 'Battlefield').length === 2) return true;
+						if (inOwnMain(s, 0, 1) && s.life(0) === 20 && names(s, 0, 'Battlefield').length === 2) return true;
 						s.sent.forEach((x, i) => {
 							if (i < since || x.seat !== 0 || targeted.has(i) || (x.envelope.frame as { method?: string }).method !== 'setSelectables') return;
 							targeted.add(i);
-							s.match.session.fromClient(0, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: aiId(s) }, triggerEvent: null } as never);
+							s.match.session.fromClient(0, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: s.player(0, 1)!._id }, triggerEvent: null } as never);
 						});
 						if (/target/i.test(s.prompt(0)) && s.buttons(0)?.enable1 === true) s.ok(0);
 						return false;
@@ -261,7 +246,7 @@ forgeDescribe('Karn Liberated’s ultimate brings back the permanents he exiled,
 				);
 				expect(names(s, 0, 'Battlefield').sort(), 'Karn’s exiled creatures, under seat 0').toEqual(['Skyclave Apparition', 'Vendilion Clique']);
 				expect(names(s, 0, 'Battlefield', 1), 'the scenario’s Grizzly Bears are not put back').not.toContain('Grizzly Bears');
-				expect(life(s, 'ai'), 'the AI is at 20, not the scenario’s 9').toBe(20);
+				expect(s.life(0, 1), 'the AI is at 20, not the scenario’s 9').toBe(20);
 				expect(targeted.size, 'an enter trigger asked seat 0 for its target').toBeGreaterThan(0);
 
 				await passUntil(s, () => inOwnMain(s, 0, 3), 'the restarted game’s turn 3', 120_000);
@@ -323,7 +308,7 @@ forgeDescribe('Karn Liberated’s ultimate brings back the permanents he exiled,
 			};
 			try {
 				let karn = await toMain(s, 3);
-				await activate(karn, /Target player exiles/, { player: aiId(s) }, 17);
+				await activate(karn, /Target player exiles/, { player: s.player(0, 1)!._id }, 17);
 				await waitUntil(() => (s.answerAsks(), names(s, 0, 'Exile', 1).includes('Grizzly Bears')), 'Grizzly Bears exiled from the AI’s hand', 30_000, s);
 
 				karn = await toMain(s, 5);

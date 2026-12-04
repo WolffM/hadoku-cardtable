@@ -17,7 +17,7 @@
 
 import { expect, it } from 'vitest';
 
-import { deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
+import { DELTA_TYPE } from '@hadoku/forge-wire';
 
 import { deck, finishMulligan, forgeDescribe, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 
@@ -25,11 +25,6 @@ const DECKS: [string, string] = [deck('YN A', ['40 Mountain']), deck('YN B', ['4
 const ATTACKER = 0;
 const DEFENDER = 1;
 const BLOCKS = /^Select creatures to block|declare blockers/i;
-
-function lifeOf(s: Scenario, seat: number): number {
-	const player = s.state(seat).get(deltaKey(DELTA_TYPE.player, s.match.seats[seat]?.playerId ?? -1));
-	return ((player?.Life as { v?: number } | undefined)?.v) ?? -1;
-}
 
 async function creatureOf(s: Scenario, seat: number): Promise<number> {
 	await waitUntil(
@@ -84,7 +79,7 @@ async function attack(s: Scenario, creature: number): Promise<void> {
 }
 
 /** Seat 1 blocks with `blocker` and presses OK itself; both Memnites die, and seat 1's life is untouched. */
-async function blockAndTrade(s: Scenario, blocker: number, life: number): Promise<void> {
+async function blockAndTrade(s: Scenario, blocker: number, life: number | null): Promise<void> {
 	s.select(DEFENDER, blocker);
 	await waitUntil(
 		() => {
@@ -106,7 +101,7 @@ async function blockAndTrade(s: Scenario, blocker: number, life: number): Promis
 		30_000,
 		s,
 	);
-	expect(lifeOf(s, DEFENDER), 'the block stopped the damage').toBe(life);
+	expect(s.life(DEFENDER), 'the block stopped the damage').toBe(life);
 }
 
 /** Whatever Forge and the server send right behind a decision has arrived. */
@@ -121,7 +116,7 @@ forgeDescribe('Auto Yield never passes the Declare Blockers window, against real
 				await finishMulligan(s);
 				const attacker = await creatureOf(s, ATTACKER);
 				const blocker = await creatureOf(s, DEFENDER);
-				const life = lifeOf(s, DEFENDER);
+				const life = s.life(DEFENDER);
 				await attack(s, attacker);
 				expect(s.buttons(DEFENDER)?.enable2, 'the block window is a notice: Cancel dead').toBe(false);
 
@@ -146,7 +141,7 @@ forgeDescribe('Auto Yield never passes the Declare Blockers window, against real
 				await finishMulligan(s);
 				const attacker = await creatureOf(s, ATTACKER);
 				const blocker = await creatureOf(s, DEFENDER);
-				const life = lifeOf(s, DEFENDER);
+				const life = s.life(DEFENDER);
 				expect(s.match.session.setAutoYield(DEFENDER, true)).toEqual({ ok: true });
 				await attack(s, attacker);
 				await settle();

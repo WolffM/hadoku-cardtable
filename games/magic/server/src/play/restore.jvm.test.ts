@@ -36,13 +36,6 @@ function zoneNames(state: string, key: string): string[] {
 	return (normalized(state)[key] ?? []).map((e) => e.split('|')[0]!.replace(/^t:/, '').replace(/\+$/, ''));
 }
 
-/** This seat's life, off its own player object on its own wire. */
-function life(s: Scenario, seat: number): number {
-	const playerId = s.match.seats[seat]?.playerId ?? -1;
-	const obj = [...s.state(seat).values()].find((o) => o._type === 1 && o._id === playerId);
-	return ((obj?.Life as { v?: number } | undefined)?.v) ?? -1;
-}
-
 /**
  * Kill the match's JVM while turn `turn` is under way, restore it, and wait for the restored game's
  * own snapshot of that turn. Returns the snapshot the restore came from and the restored game's.
@@ -150,7 +143,7 @@ forgeDescribe(title, (config) => {
 
 				await passUntil(s, noAttacks(s, () => inOwnMain(s, active, 3)), 'the restored turn 3, its first main', 120_000);
 				const p = normalized(from.state);
-				expect([life(s, 0), life(s, 1)]).toEqual([Number(p.p0life?.[0]), Number(p.p1life?.[0])]);
+				expect([s.life(0), s.life(1)]).toEqual([Number(p.p0life?.[0]), Number(p.p1life?.[0])]);
 				expect(s.zone(0, 'Battlefield').map((c) => c.name).sort()).toEqual(zoneNames(from.state, 'p0battlefield').sort());
 				expect(s.zone(1, 'Battlefield').map((c) => c.name).sort()).toEqual(zoneNames(from.state, 'p1battlefield').sort());
 				expect(s.zone(1 - active, 'Hand').map((c) => c.name)).toEqual(zoneNames(from.state, `p${1 - active}hand`));
@@ -197,7 +190,7 @@ forgeDescribe(title, (config) => {
 				expect(p.p1battlefield).toEqual(expect.arrayContaining([expect.stringMatching(/^Colossal Dreadmaw\|.*\|Counters:P1P1=1/), expect.stringMatching(/^t:/)]));
 
 				await passUntil(s, noAttacks(s, () => inOwnMain(s, 1, 7)), 'the restored turn 7, its first main', 120_000);
-				expect([life(s, 0), life(s, 1)]).toEqual([14, 11]);
+				expect([s.life(0), s.life(1)]).toEqual([14, 11]);
 				const named = (seat: number, name: string): Record<string, unknown> => {
 					const id = s.zone(seat, 'Battlefield').find((c) => c.name === name)?.id;
 					return [...s.state(seat).values()].find((o) => o._type === 0 && o._id === id) as Record<string, unknown>;
@@ -417,7 +410,7 @@ forgeDescribe(title, (config) => {
 				expect((wurm()?.ImageKey as { v?: string } | undefined)?.v).toMatch(/^t:g_5_5_wurm_trample\|RTR\|/);
 				const p = normalized(from.state);
 				const want = [Number(p.p0life?.[0]), Number(p.p1life?.[0])];
-				await waitUntil(() => life(s, 0) === want[0] && life(s, 1) === want[1], `life ${want.join('/')} on the wire`, 20_000, s);
+				await waitUntil(() => s.life(0) === want[0] && s.life(1) === want[1], `life ${want.join('/')} on the wire`, 20_000, s);
 			} finally {
 				await s.stop();
 			}
@@ -454,7 +447,7 @@ forgeDescribe(title, (config) => {
 				expect(zoneNames(from.state, 'p0library')).toHaveLength(60);
 				expect(zoneNames(from.state, 'p1library')).toHaveLength(60);
 				await passUntil(s, noAttacks(s, () => inOwnMain(s, 1, 10)), 'the restored turn 10, its first main', 120_000);
-				expect([life(s, 0), life(s, 1)]).toEqual([9, 13]);
+				expect([s.life(0), s.life(1)]).toEqual([9, 13]);
 			} finally {
 				await s.stop();
 			}
@@ -506,7 +499,7 @@ forgeDescribe(title, (config) => {
 				const { from, again } = await killAndRestore(s, 4);
 				expect(normalized(again.state)).toEqual(normalized(from.state));
 				await passUntil(s, noAttacks(s, () => inOwnMain(s, 1, 4)), 'the restored turn 4, its first main', 120_000);
-				expect([life(s, 0), life(s, 1)]).toEqual([17, 13]);
+				expect([s.life(0), s.life(1)]).toEqual([17, 13]);
 				expect(instigators().map((c) => c.token).sort(), 'both Instigators came back, one a token').toEqual([false, true]);
 				const tokenAfter = tokenFace();
 				console.log(`[jvm] Offspring copy after the restore: ${JSON.stringify(tokenAfter)}`);

@@ -26,7 +26,7 @@ const DECKS: [string, string] = [deck('Any A', ['40 Plains']), deck('Any B', ['4
 /** The Command zone of `seat`'s player as seat 0 sees it: each card's wire object, raw, and its name. */
 function commandZone(s: Scenario, seat: number): { id: number; name: string | null; raw: unknown }[] {
   const state = s.state(0);
-  const player = state.get(deltaKey(DELTA_TYPE.player, s.match.seats[seat]?.playerId ?? -1));
+  const player = s.player(0, seat);
   return idsOf(player, 'Command').map((id) => {
     const card = state.get(deltaKey(DELTA_TYPE.card, id));
     return { id, name: cardName(state, id), raw: { card, face: currentFace(state, id) } };

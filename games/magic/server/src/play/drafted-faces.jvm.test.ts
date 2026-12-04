@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { basicLand, cardRequestOf, moveToMain, newDeck, setBasicLand, toDeckFile, writeDck } from '@hadoku/deck';
 import { expect, it } from 'vitest';
 
-import { DELTA_TYPE, deltaKey, idsOf } from '@hadoku/forge-wire';
+import { idsOf } from '@hadoku/forge-wire';
 
 import { loadPool } from '../room/pool.js';
 import { deck, finishMulligan, forgeDescribe, inOwnMain, landPayer, passUntil, startScenario, waitUntil, type Scenario } from './scenario.js';
@@ -48,7 +48,7 @@ function offered(s: Scenario, seat: number): number[] {
 
 /** Alice's library and hand together, off her own projection of her player. */
 function cardsHeld(s: Scenario): number {
-	const self = s.state(0).get(deltaKey(DELTA_TYPE.player, s.match.seats[0]?.playerId ?? -1));
+	const self = s.player(0);
 	return idsOf(self, 'Library').length + idsOf(self, 'Hand').length;
 }
 

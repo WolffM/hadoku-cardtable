@@ -40,8 +40,7 @@ forgeDescribe('the scenario harness, against real Forge', (config) => {
 				expect(s.zone(0, 'Battlefield')).toEqual([]);
 				expect(s.turn(0)).toEqual({ n: 1, owner: s.names[0] });
 				expect(s.phase(0)).toBe('Main phase, precombat');
-				const life = [...s.state(0).values()].find((o) => o._type === 1 && o._id === (s.match.seats[0]?.playerId ?? -1));
-				expect((life?.Life as { v?: number } | undefined)?.v).toBe(20);
+				expect(s.life(0)).toBe(20);
 			} finally {
 				await s.stop();
 			}

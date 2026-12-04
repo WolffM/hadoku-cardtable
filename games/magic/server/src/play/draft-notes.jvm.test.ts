@@ -14,7 +14,7 @@
 
 import { withDraftNotes } from '@hadoku/deck';
 import type { ServerFrame } from '@hadoku/forge-wire';
-import { currentFace, DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
+import { currentFace } from '@hadoku/forge-wire';
 import { expect, it } from 'vitest';
 
 import { castNamed, deck, finishMulligan, forgeDescribe, inOwnMain, passUntil, startScenario, toDeclareAttackers, waitUntil, type Scenario } from './scenario.js';
@@ -94,10 +94,6 @@ function theirs(s: Scenario, name: string, zone: 'Battlefield' | 'Graveyard' = '
 function nameOf(s: Scenario, id: number): string {
 	for (const seat of [0, 1]) for (const c of s.zone(seat, 'Battlefield')) if (c.id === id) return c.name;
 	return `#${id}`;
-}
-
-function life(s: Scenario, seat: number): number | undefined {
-	return (s.state(0).get(deltaKey(DELTA_TYPE.player, s.match.seats[seat]?.playerId ?? -1))?.Life as { v?: number } | undefined)?.v;
 }
 
 /**
@@ -316,7 +312,7 @@ forgeDescribe("a drafted deck's notes are read in the match, against real Forge"
 				expect(refusals()).toBe(0);
 				s.ok(0);
 				await waitUntil(() => refusals() === 1, 'Forge to refuse an attack without the Tracker', 20_000, s);
-				expect(life(s, 1)).toBe(20);
+				expect(s.life(0, 1)).toBe(20);
 
 				const prompted = (): number => s.sent.filter((x) => x.seat === 0 && x.envelope.frame.method === 'showPromptMessage').length;
 				await waitUntil(() => /^Select creatures to attack/.test(s.prompt(0)) && s.buttons(0)?.enable1 === true, 'the declaration to be open again', 20_000, s);
@@ -324,7 +320,7 @@ forgeDescribe("a drafted deck's notes are read in the match, against real Forge"
 				s.select(0, mine(s, 'Cogwork Tracker')[0]!.id);
 				await waitUntil(() => prompted() > before && s.buttons(0)?.enable1 === true, 'the Tracker to be declared', 20_000, s);
 				s.ok(0);
-				await passUntil(s, () => life(s, 1) === 16, 'the Tracker to hit for four', 60_000);
+				await passUntil(s, () => s.life(0, 1) === 16, 'the Tracker to hit for four', 60_000);
 				expect(refusals()).toBe(1);
 			} finally {
 				await s.stop();

@@ -272,7 +272,7 @@ forgeDescribe('sets chosen at once, against real Forge', (config) => {
 				validSet,
 			];
 			// Every land on the battlefield, either player's, as seat 0 sees it; read as each ask arrives.
-			const field = () => [0, 1].flatMap((seat) => zoneIds(at.s!.state(0).get(deltaKey(DELTA_TYPE.player, at.s!.match.seats[seat]?.playerId ?? -1)), 'Battlefield'));
+			const field = () => [0, 1].flatMap((seat) => zoneIds(at.s!.player(0, seat), 'Battlefield'));
 			const fieldAt: number[][] = [];
 			const reply = (frame: Record<string, unknown>): unknown => {
 				const f = frame as Ask;

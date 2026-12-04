@@ -14,18 +14,11 @@
  */
 import { expect, it } from 'vitest';
 
-import { deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
-
 import { deck, finishMulligan, forgeDescribe, inOwnMain, passUntil, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Y A', ['40 Mountain']), deck('Y B', ['40 Mountain'])];
 const ALICE = 0;
 const BOB = 1;
-
-function lifeOf(s: Scenario, seat: number): number {
-	const player = s.state(seat).get(deltaKey(DELTA_TYPE.player, s.match.seats[seat]?.playerId ?? -1));
-	return (player?.Life as { v?: number } | undefined)?.v ?? -1;
-}
 
 /** Bob's wire since `from`, one line per frame, for the record. */
 function bobWire(s: Scenario, from: number): string[] {
@@ -54,7 +47,7 @@ async function boltAliceLikeTheBoard(s: Scenario, label: string): Promise<void> 
 	if (bolt === undefined) throw new Error('no Lightning Bolt in bob’s hand');
 	const aliceId = s.match.seats[ALICE]?.playerId as number;
 	const sentMark = s.sent.length;
-	const lifeBefore = lifeOf(s, ALICE);
+	const lifeBefore = s.life(ALICE)!;
 	s.select(BOB, bolt.id);
 	const t0 = performance.now();
 	// The board's own condition for offering a player: a live `setSelectables` on this seat's wire.
@@ -81,13 +74,13 @@ async function boltAliceLikeTheBoard(s: Scenario, label: string): Promise<void> 
 				alicePressed = aliceMsg;
 				s.ok(ALICE);
 			}
-			return lifeOf(s, ALICE) === lifeBefore - 3;
+			return s.life(ALICE) === lifeBefore - 3;
 		},
 		`${label}: the Bolt to resolve at alice (bob's wire: ${bobWire(s, sentMark).join(' | ')})`,
 		20_000,
 		s,
 	);
-	console.log(`[w65-yield-wire] ${label}: setSelectables on bob's wire ${Math.round(tSel)} ms after the click; alice ${lifeBefore} → ${lifeOf(s, ALICE)}`);
+	console.log(`[w65-yield-wire] ${label}: setSelectables on bob's wire ${Math.round(tSel)} ms after the click; alice ${lifeBefore} → ${s.life(ALICE)}`);
 }
 
 forgeDescribe('auto-yield, measured on the wire the board reads (w63-yield’s reds)', (config) => {

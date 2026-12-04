@@ -20,7 +20,6 @@
 import { expect, it } from 'vitest';
 
 import { selfAnswer } from '@hadoku/shared';
-import { deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
 
 import { deck, finishMulligan, forgeDescribe, forgeFrames, inOwnMain, passUntil, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 import { onlyAnswer } from './auto.js';
@@ -28,11 +27,6 @@ import { onlyAnswer } from './auto.js';
 const DECKS: [string, string] = [deck('Y A', ['40 Mountain']), deck('Y B', ['40 Mountain'])];
 const ALICE = 0;
 const BOB = 1;
-
-function lifeOf(s: Scenario, seat: number): number {
-	const player = s.state(seat).get(deltaKey(DELTA_TYPE.player, s.match.seats[seat]?.playerId ?? -1));
-	return ((player?.Life as { v?: number } | undefined)?.v) ?? -1;
-}
 
 /** Select bob's next Lightning Bolt, target alice, and wait for it to resolve. */
 async function boltAlice(s: Scenario): Promise<void> {
@@ -109,7 +103,7 @@ function boltEvidenceRows(s: Scenario, logFrom: number): string {
 			return JSON.stringify(rest).slice(0, 220);
 		});
 	const graves = [ALICE, BOB].map((seat) => s.zone(seat, 'Graveyard').map((c) => c.name).join(',') || '-');
-	return `lives alice ${lifeOf(s, ALICE)} bob ${lifeOf(s, BOB)}; graveyards alice [${graves[0]}] bob [${graves[1]}]; rows:\n${rows.join('\n')}`;
+	return `lives alice ${s.life(ALICE)} bob ${s.life(BOB)}; graveyards alice [${graves[0]}] bob [${graves[1]}]; rows:\n${rows.join('\n')}`;
 }
 
 /**
@@ -159,10 +153,10 @@ forgeDescribe('Auto Yield hides a real response window, against real Forge', (co
 				const lineMark = s.lines.length;
 				const sentMark = s.sent.length;
 				const logMark = s.logs.length;
-				const aliceLifeBefore = lifeOf(s, ALICE);
+				const aliceLifeBefore = s.life(ALICE)!;
 				await boltAlice(s);
 
-				expect(lifeOf(s, ALICE), `bob's Bolt resolved for 3 — ${boltEvidence(s, logMark, lineMark)}`).toBe(aliceLifeBefore - 3);
+				expect(s.life(ALICE), `bob's Bolt resolved for 3 — ${boltEvidence(s, logMark, lineMark)}`).toBe(aliceLifeBefore - 3);
 				// The precondition, so the claim below is not vacuous: FORGE really
 				// did open alice's own priority window with bob's spell on the
 				// stack — `showPromptMessage` named for alice herself, the shape
@@ -188,9 +182,9 @@ forgeDescribe('Auto Yield hides a real response window, against real Forge', (co
 				const sentMark2 = s.sent.length;
 				const logMark2 = s.logs.length;
 				const lineMark2 = s.lines.length;
-				const aliceLifeBefore2 = lifeOf(s, ALICE);
+				const aliceLifeBefore2 = s.life(ALICE)!;
 				await boltAlice(s);
-				expect(lifeOf(s, ALICE), `bob's second Bolt resolved for 3 — ${boltEvidence(s, logMark2, lineMark2)}`).toBe(aliceLifeBefore2 - 3);
+				expect(s.life(ALICE), `bob's second Bolt resolved for 3 — ${boltEvidence(s, logMark2, lineMark2)}`).toBe(aliceLifeBefore2 - 3);
 				expect(aliceBars(s, sentMark2).length, 'without auto-yield, alice’s own wire gets a real bar this time').toBeGreaterThan(0);
 			} finally {
 				await s.stop();
@@ -229,10 +223,10 @@ forgeDescribe('Auto Yield hides a real response window, against real Forge', (co
 
 				const lineMark = s.lines.length;
 				const sentMark = s.sent.length;
-				const aliceLifeBefore = lifeOf(s, ALICE);
+				const aliceLifeBefore = s.life(ALICE)!;
 				await boltAlice(s);
 
-				expect(lifeOf(s, ALICE), "bob's Bolt resolved for 3").toBe(aliceLifeBefore - 3);
+				expect(s.life(ALICE), "bob's Bolt resolved for 3").toBe(aliceLifeBefore - 3);
 				const forgeSaidAlice = forgeFrames(s, ALICE, lineMark);
 				const aliceOffered = forgeSaidAlice.some(
 					(f) => f.method === 'showPromptMessage' && /^Priority: alice/.test(f.message ?? '') && /Stack: 1 to Resolve/.test(f.message ?? ''),

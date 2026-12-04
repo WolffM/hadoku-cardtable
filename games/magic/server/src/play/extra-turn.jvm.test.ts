@@ -16,7 +16,7 @@
 
 import { expect, it } from 'vitest';
 
-import { deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
+import { DELTA_TYPE } from '@hadoku/forge-wire';
 
 import { castNamed, deck, everySeat, finishMulligan, forgeDescribe, inOwnMain, passUntil, startScenario, waitUntil, type Scenario } from './scenario.js';
 
@@ -46,9 +46,8 @@ interface Turns {
  * default (0, false) leaves the folded state rather than holding it, which is what absent means here.
  */
 function turnsOn(s: Scenario, seat: number): [Turns, Turns] {
-	const state = s.state(seat);
 	const read = (who: number): Turns => {
-		const p = state.get(deltaKey(DELTA_TYPE.player, s.match.seats[who]!.playerId ?? -1));
+		const p = s.player(seat, who);
 		return { count: (p?.ExtraTurnCount as { v?: number } | undefined)?.v ?? 0, isExtra: (p?.IsExtraTurn as { v?: boolean } | undefined)?.v ?? false };
 	};
 	return [read(0), read(1)];

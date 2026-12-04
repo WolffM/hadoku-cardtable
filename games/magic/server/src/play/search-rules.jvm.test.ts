@@ -16,7 +16,7 @@
 
 import { expect, it } from 'vitest';
 
-import { deltaKey, DELTA_TYPE, idsOf, strOf, type SearchRule } from '@hadoku/forge-wire';
+import { deltaKey, DELTA_TYPE, strOf, type SearchRule } from '@hadoku/forge-wire';
 
 import { castResolved, deck, forgeDescribe, landPayer, passUntil, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 
@@ -49,15 +49,6 @@ function brokenSet(ask: Ask): Ref[] {
 	const options = ask.optionList ?? [];
 	for (const a of options) for (const b of options) if (a.id < b.id && (clashing(rules, a.id, b.id) || over(rules, [a.id, b.id]))) return [a, b];
 	throw new Error(`no two options break ${JSON.stringify(rules)}`);
-}
-
-/** The names in the other player's zone, as seat 0's state has them (an AI seat has no state of its own). */
-function theirZone(s: Scenario, zone: string): string[] {
-	const state = s.state(0);
-	const mine = deltaKey(DELTA_TYPE.player, s.match.seats[0]?.playerId ?? -1);
-	const theirs = [...state.entries()].find(([key, obj]) => key !== mine && obj._type === DELTA_TYPE.player)?.[1];
-	if (theirs === undefined) throw new Error('seat 0 has no other player in its state');
-	return idsOf(theirs, zone).map((id) => nameOf(s, 0, id));
 }
 
 /** A card's name as this seat's state has it. */
@@ -241,7 +232,7 @@ forgeDescribe('constrained searches, against real Forge', (config) => {
 		async () => {
 			const s = await startScenario(config, { seed: 4, decks: DECKS, scenario: scenarioText('mp-ai-landscape'), skipOpening: true, aiOpponent: true });
 			try {
-				const theirs = () => theirZone(s, 'Battlefield');
+				const theirs = () => s.zone(0, 'Battlefield', 1).map((c) => c.name);
 				await passUntil(s, () => theirs().includes('Myriad Landscape'), 'the AI’s board', 30_000);
 				await passUntil(s, () => !theirs().some((n) => n === 'Myriad Landscape'), 'the AI to use Myriad Landscape', 120_000);
 				await passUntil(s, () => theirs().length >= 4, 'the lands it found to arrive', 30_000);
