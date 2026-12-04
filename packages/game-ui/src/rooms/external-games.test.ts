@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The client half of cardtable's external-game room types — the wiring only. What `<BundleSlot>`
  * itself does with what it is handed is `BundleSlot.test.ts`'s own proof; this file proves
@@ -5,14 +6,47 @@
  * forwarding the right props, with no `setup`, and no client spec (the server reads the seats). Ported from the old
  * `bomberman.test.ts`, proved generically (wave 119 §U) rather than by bomberman's name alone.
  */
-import { isValidElement } from 'react';
-import { describe, expect, it } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import { createElement, Fragment, isValidElement } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { gameTypeSpec } from '@hadoku/platform-wire/game-type-spec';
 
 import { BundleSlot } from './BundleSlot.tsx';
 import { gameRoomUiFor } from './game-setup.ts';
 import type { GameSetupProps } from './game-setup.ts';
 import { EXTERNAL_GAMES } from './external-games.tsx';
+
+// The slot itself is `BundleSlot.test.ts`'s: here it only says which bundle it was handed.
+vi.mock('./BundleSlot.tsx', () => ({
+  BundleSlot: (p: { src: string; relay: boolean }) => createElement('div', { 'data-testid': 'bundle-slot', 'data-src': p.src, 'data-relay': String(p.relay) }),
+}));
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+/** The server's `GET /api/external-games`, answering `games`. */
+function serverLists(games: readonly Record<string, unknown>[]): void {
+  vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ games }), { status: 200, headers: { 'content-type': 'application/json' } }));
+}
+
+const propsFor = (gameType: string): GameSetupProps => ({
+  view: { id: `r-${gameType}`, name: 'Boom room', gameType, members: [{ id: 'm1', name: 'alice' }], seats: ['m1'], you: { id: 'm1', leader: true } },
+  me: { userId: 'm1', seat: null, isLeader: true },
+  underway: true,
+  onLive: () => {},
+  leave: () => {},
+});
+
+describe('a hosted room draws the game the server lists, and nothing else', () => {
+  it('draws nothing for the e2e toy when the server lists only a real game', async () => {
+    serverLists([{ id: 'bomberman', label: 'Bomberman', embedSrc: '/bomberman/embed/bomberman-embed.js', relay: false, friendsOnly: false }]);
+    render(createElement(Fragment, null, gameRoomUiFor('e2e-toy-relay')?.game(propsFor('e2e-toy-relay')), gameRoomUiFor('bomberman')?.game(propsFor('bomberman'))));
+    await screen.findAllByTestId('bundle-slot');
+    expect(screen.getAllByTestId('bundle-slot').map((slot) => slot.dataset.src)).toEqual(['/bomberman/embed/bomberman-embed.js']);
+  });
+});
 
 describe('rooms/external-games.tsx', () => {
   it('EXTERNAL_GAMES names at least bomberman, so deleting its one entry is what removes it', () => {
