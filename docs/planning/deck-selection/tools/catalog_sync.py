@@ -12,8 +12,9 @@ sys.path.insert(0, os.path.dirname(__file__))
 from eras import selection_path
 
 CATALOG = os.path.join(os.path.dirname(__file__), '..', '..', '..', '..', 'games', 'magic', 'packages', 'deck', 'src', 'library', 'catalog.ts')
-FAMILY = {'STANDARD': 'ST', 'MODERN': 'MO', 'LEGACY': 'LE', 'VINTAGE': 'VI'}
-BLOCK = re.compile(r"export const POWER_SUMMER_(\d{4})_(" + '|'.join(FAMILY) + r") = powerSummer\('[a-z]+', \d{4}, \{\n((?:(?!\n\}\);)[\s\S])*)\n\}\);")
+FAMILY = {'standard': 'ST', 'modern': 'MO', 'legacy': 'LE', 'vintage': 'VI'}
+# One era as `LIBRARY` holds it: `  powerSummer('<family>', <year>, {` … `  }),`.
+BLOCK = re.compile(r"^  powerSummer\('(" + '|'.join(FAMILY) + r")', (\d{4}), \{\n((?:(?!\n  \}\),)[\s\S])*)\n  \}\),", re.M)
 
 
 def slug(s):
@@ -36,12 +37,12 @@ def file_name(d):
 
 def sync(src):
     def one(m):
-        year, fam = int(m.group(1)), m.group(2)
+        fam, year = m.group(1), int(m.group(2))
         sel = json.load(open(selection_path(FAMILY[fam], year)))
-        decks = ''.join(f'    "{file_name(d)}",\n' for d in sel['chosen'])
-        body, k = re.subn(r'  decks: \[\n.*?  \],', lambda _: f'  decks: [\n{decks}  ],', m.group(3), flags=re.S)
+        decks = ''.join(f'      "{file_name(d)}",\n' for d in sel['chosen'])
+        body, k = re.subn(r'    decks: \[\n.*?    \],', lambda _: f'    decks: [\n{decks}    ],', m.group(3), flags=re.S)
         assert k == 1, f'{fam} {year}: no decks list'
-        return m.group(0)[:m.start(3) - m.start(0)] + body + '\n});'
+        return m.group(0)[:m.start(3) - m.start(0)] + body + '\n  }),'
     return BLOCK.subn(one, src)
 
 
