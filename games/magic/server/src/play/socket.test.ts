@@ -365,19 +365,11 @@ describe('POST /api/play/matches', () => {
 		});
 
 	// Match m-13e598202544 (2026-11-07): a page older than the server could not tell it was.
-	it('tells every socket the server build on connect, on its own event, and logs a page reloading for it', async () => {
+	it('tells every socket the server build on connect, on its own event', async () => {
 		const h = await boot({ build: 'v0.57.0+915f1d2f7' });
 		const alice = await connect(h.port, edgeHeaders('alice'));
 		await waitUntil(() => alice.builds.length > 0, 'the build');
 		expect(alice.builds).toEqual([{ build: 'v0.57.0+915f1d2f7' }]);
-
-		const res = await fetch(`http://127.0.0.1:${h.port}/api/play/matches/m-stale/report`, {
-			method: 'POST',
-			headers: { ...edgeHeaders('alice'), 'content-type': 'application/json' },
-			body: JSON.stringify({ what: 'stale-build-reload', ui: 'v0.56.0+91a313c62', detail: { page: 'v0.56.0+91a313c62', server: 'v0.57.0+915f1d2f7', cause: 'newer-release' } }),
-		});
-		expect(res.status).toBe(204);
-		expect(h.logs.find((l) => l.evt === 'client-report')).toMatchObject({ matchId: 'm-stale', what: 'stale-build-reload', ui: 'v0.56.0+91a313c62', detail: { cause: 'newer-release' } });
 	});
 
 	it('a server with no build to tell sends no build event', async () => {

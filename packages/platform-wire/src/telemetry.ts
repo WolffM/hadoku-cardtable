@@ -5,10 +5,15 @@
  */
 import { z } from 'zod';
 
-const ScalarSchema = z.union([z.string().max(80), z.number().finite(), z.boolean()]);
+/** The longest string fact, the longest fact name and the most facts one event carries. */
+export const CLIENT_TEXT_MAX = 80;
+export const CLIENT_KEY_MAX = 32;
+export const CLIENT_FIELDS_MAX = 16;
+
+const ScalarSchema = z.union([z.string().max(CLIENT_TEXT_MAX), z.number().finite(), z.boolean()]);
 
 /** An event's facts: flat scalars, a bounded field set. */
-export const ClientDataSchema = z.record(z.string().min(1).max(32), ScalarSchema).refine((d) => Object.keys(d).length <= 16, 'at most 16 fields');
+export const ClientDataSchema = z.record(z.string().min(1).max(CLIENT_KEY_MAX), ScalarSchema).refine((d) => Object.keys(d).length <= CLIENT_FIELDS_MAX, `at most ${CLIENT_FIELDS_MAX} fields`);
 
 /** One event from a match's socket, of one of the game's own `kinds`. */
 export const clientEventSchema = <const K extends readonly [string, ...string[]]>(kinds: K) =>
@@ -22,8 +27,10 @@ export const PAGE_EVENT_PATH = 'client-events';
  * into the server's log as a `client` event keyed by page and user. `kind: 'perf'`: on `page: 'front'`,
  * a list's scroll smoothness, one summary per scroll burst; on `'front'` and `'draft'`, the screen's frame
  * rate, the same events a match's frame watch sends (bad stretches, long frames, summaries, the machine).
+ * `kind: 'trouble'`: on `page: 'match'` and `'replay'`, a board that could not connect or play, told over
+ * HTTP because the socket is what is in trouble; `data.what` names it.
  */
-export const PageEventSchema = z.object({ page: z.enum(['front', 'draft']), kind: z.enum(['perf']), data: ClientDataSchema }).strict();
+export const PageEventSchema = z.object({ page: z.enum(['front', 'draft', 'match', 'replay']), kind: z.enum(['perf', 'trouble']), data: ClientDataSchema }).strict();
 
 export type PageEvent = z.output<typeof PageEventSchema>;
 

@@ -691,25 +691,6 @@ async function start(
 
 const standard = (deck: string, format: string) => ({ deck: { library: deck }, rules: { kind: 'standard', format } });
 
-// The operator, 2026-10-20, after a watcher sat on "Connecting…" with nothing logged: "we absolutely need logging".
-describe('POST /api/play/matches/:id/report', () => {
-	it("logs a board's trouble with who sent it, and refuses a report it does not know", async () => {
-		const h = await boot();
-		try {
-			const ok = await call(h, 'POST', '/api/play/matches/m-0123456789ab/report', { what: 'no-snapshot', ui: '0.32.404', detail: { connected: false, afterMs: 10000 } });
-			expect(ok.status).toBe(204);
-			expect(h.playLogs.filter((e) => e.evt === 'client-report')).toEqual([
-				expect.objectContaining({ matchId: 'm-0123456789ab', what: 'no-snapshot', ui: '0.32.404', detail: { connected: false, afterMs: 10000 }, participantId: expect.any(String) }),
-			]);
-			const bad = await call(h, 'POST', '/api/play/matches/m-0123456789ab/report', { what: 'anything', detail: {} });
-			expect(bad.status).toBe(400);
-			expect(h.playLogs.filter((e) => e.evt === 'client-report')).toHaveLength(1);
-		} finally {
-			await h.close();
-		}
-	});
-});
-
 describe('POST /api/play/matches, gated', () => {
 	it('starts a match against the AI with two legal library decks, handing Forge the files byte for byte', async () => {
 		const h = await boot();

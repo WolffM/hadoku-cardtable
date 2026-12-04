@@ -114,7 +114,7 @@ describe('FeaturedMatch', () => {
     const reports: unknown[] = [];
     const fetchImpl: Fetch = (input, init) => {
       const url = String(input);
-      if (url.includes('replays/report')) {
+      if (url.includes('client-events')) {
         reports.push(JSON.parse(String(init?.body)));
         return Promise.resolve(json(200, {}));
       }
@@ -131,7 +131,7 @@ describe('FeaturedMatch', () => {
       expect(onSettled).toHaveBeenCalledTimes(1);
       expect(queryByTestId('featured-match-loading'), 'the slot gives its place back').toBeNull();
       expect(queryByTestId('featured-match')).toBeNull();
-      await waitFor(() => expect(reports).toContainEqual(expect.objectContaining({ what: 'load-failed', matchId: 'm-replay' })));
+      await waitFor(() => expect(reports).toContainEqual(expect.objectContaining({ page: 'replay', kind: 'trouble', data: expect.objectContaining({ what: 'load-failed', matchId: 'm-replay' }) })));
       expect(escaped, 'no rejection escapes').toEqual([]);
     } finally {
       process.off('unhandledRejection', onEscape);

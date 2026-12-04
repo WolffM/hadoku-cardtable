@@ -97,7 +97,6 @@ import {
 	type RelayedEvent,
 	fullControlFrame,
 	MATCH_EVENTS,
-	MATCH_REPORT_KINDS,
 	StartMatchBodySchema,
 	parseAutoYield,
 	parseClientEnvelope,
@@ -894,32 +893,6 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 		const deck = seat === null ? null : (spec?.seats[seat]?.deck ?? null);
 		if (deck === null) return refuse(res, 404, 'no deck of yours in that match');
 		res.json(deckListOf(deck, deckCosts(spec?.format)));
-	});
-
-	/*
-	 * A board's trouble before its first snapshot, told over HTTP because the socket is what is in
-	 * trouble (the operator, 2026-10-20, after a watcher sat on "Connecting…" with no line here: *"we
-	 * absolutely need logging"*). Logged and nothing else; bounded so a stuck page cannot flood the log.
-	 */
-	const REPORT_KINDS = new Set<string>(MATCH_REPORT_KINDS);
-	const REPORT_MAX_CHARS = 2000;
-	const REPORTS_PER_MINUTE = 20;
-	const reported = new Map<string, { minute: number; count: number }>();
-	router.post('/matches/:id/report', (req: Request, res: Response) => {
-		const body = (req.body ?? {}) as { what?: unknown; ui?: unknown; detail?: unknown };
-		const detail = typeof body.detail === 'object' && body.detail !== null && !Array.isArray(body.detail) ? body.detail : {};
-		const text = JSON.stringify(detail);
-		if (typeof body.what !== 'string' || !REPORT_KINDS.has(body.what) || text.length > REPORT_MAX_CHARS) return refuse(res, 400, 'a report is { what, ui, detail } with a known what');
-		const participantId = httpCaller(req);
-		const minute = Math.floor(Date.now() / 60_000);
-		const seen = reported.get(participantId);
-		const count = seen !== undefined && seen.minute === minute ? seen.count + 1 : 1;
-		reported.set(participantId, { minute, count });
-		if (reported.size > 1000) reported.clear();
-		if (count <= REPORTS_PER_MINUTE) {
-			log({ evt: 'client-report', matchId: String(req.params.id), participantId, what: body.what, ui: typeof body.ui === 'string' ? body.ui.slice(0, 40) : null, detail });
-		}
-		res.status(204).end();
 	});
 
 	if (deps.probe === true) {

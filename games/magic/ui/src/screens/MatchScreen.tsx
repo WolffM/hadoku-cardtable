@@ -60,20 +60,13 @@ import {
   subscribe,
   type LiveMatch,
   type MatchTransport,
-  type MatchTrouble,
   type StaleBuildReload,
 } from '../play/live/match.ts';
 import { claimReload } from '@hadoku/game-ui/stale-build.ts';
 import { isEmbedded } from '@hadoku/game-ui/dom.ts';
-import { apiUrl, sendJson } from '@hadoku/game-ui/http.ts';
+import { sendPageTrouble } from '@hadoku/game-ui/page-trouble.ts';
 import { useChromeShell } from '@hadoku/ui-shell/chrome/shell';
 import { useFollowReplacedGame } from './matchFollow.ts';
-
-/** A board's trouble, to the server over HTTP: the socket is what is in trouble. */
-function reportTrouble(matchId: string, what: MatchTrouble, detail: Record<string, unknown>): void {
-  const url = apiUrl(`play/matches/${encodeURIComponent(matchId)}/report`);
-  void sendJson(url, 'POST', { what, ui: __HADOKU_UI_VERSION__, detail }, undefined, { keepalive: true }).catch((err: unknown) => console.warn('[match] could not report', what, err));
-}
 
 /** The standalone page reloads to meet a newer server; an embed's bundle is its host page's, which a reload would not change. */
 const staleBuildReload: StaleBuildReload = { page: __HADOKU_UI_VERSION__, claim: (target) => claimReload(target), reload: () => location.reload() };
@@ -83,7 +76,7 @@ function openMatch(matchId: string, transport?: MatchTransport): LiveMatch {
   return startMatch({
     matchId,
     transport: transport ?? pacedMatchTransport(socketIoMatchTransport(), { initialFast: PLAY_PREFS_DEFAULTS.gameSpeed === 'instant' }),
-    report: (what, detail) => reportTrouble(matchId, what, detail),
+    report: (what, detail) => sendPageTrouble('match', what, detail, { matchId, ui: __HADOKU_UI_VERSION__ }),
     ...(isEmbedded() ? {} : { staleBuild: staleBuildReload }),
   });
 }

@@ -170,9 +170,9 @@ export const ServerBuildSchema = z.object({ build: z.string().min(1) });
 export type ServerBuild = z.infer<typeof ServerBuildSchema>;
 
 /**
- * What a board reports over HTTP (`POST /api/play/matches/:id/report`), when the socket is the
- * thing in trouble or is about to go: the server logs each as a `client-report` line and refuses
- * any other `what`.
+ * What a board reports over HTTP when the socket is the thing in trouble or is about to go: a page
+ * event (`@hadoku/platform-wire/telemetry`, `page: 'match'`, `kind: 'trouble'`) whose `what` is one
+ * of these, logged as a `client` line.
  */
 export const MATCH_REPORT_KINDS = ['connect-error', 'disconnected', 'snapshot-failed', 'no-snapshot', 'stale-build-reload', 'slow-connect'] as const;
 export type MatchReportKind = (typeof MATCH_REPORT_KINDS)[number];

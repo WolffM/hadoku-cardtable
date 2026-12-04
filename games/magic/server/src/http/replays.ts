@@ -103,10 +103,6 @@ function replayCache(req: Request): string {
 }
 /** The list changes with every finished match: short-lived. */
 const LIST_CACHE = 'private, max-age=15';
-/** What a viewer may report about a replay it could not play (`POST /api/replays/report`). */
-const REPORT_KINDS: ReadonlySet<string> = new Set(['load-failed', 'player-error', 'replay-art']);
-const REPORT_MAX_CHARS = 2_000;
-const REPORTS_PER_MINUTE = 30;
 
 const DEFAULT_LIST_LIMIT = 20;
 const MAX_LIST_LIMIT = 100;
@@ -333,20 +329,6 @@ export function attachReplays(api: Router, deps: ReplaysDeps): void {
 		res.json({ stored });
 	});
 
-	// A viewer's trouble with a replay, in the server log: the board shows none, so this is where it is seen.
-	let reports = { minute: 0, count: 0 };
-	replays.post('/report', (req: Request, res: Response) => {
-		const body = (req.body ?? {}) as { what?: unknown; matchId?: unknown; ui?: unknown; detail?: unknown };
-		const detail = typeof body.detail === 'object' && body.detail !== null && !Array.isArray(body.detail) ? body.detail : {};
-		if (typeof body.what !== 'string' || !REPORT_KINDS.has(body.what) || JSON.stringify(detail).length > REPORT_MAX_CHARS) return refuse(res, 400, 'a report is { what, matchId, ui, detail } with a known what');
-		const minute = Math.floor(Date.now() / 60_000);
-		reports = reports.minute === minute ? { minute, count: reports.count + 1 } : { minute, count: 1 };
-		if (reports.count <= REPORTS_PER_MINUTE) {
-			const matchId = typeof body.matchId === 'string' && MATCH_ID_RE.test(body.matchId) ? body.matchId : null;
-			log({ evt: 'replay-report', what: body.what, matchId, ui: typeof body.ui === 'string' ? body.ui.slice(0, 40) : null, detail });
-		}
-		res.status(204).end();
-	});
 
 	/**
 	 * `GET /:matchId/people` → `{ people: { [seat]: { name?, avatarId?, look? } } }`: each seat holder

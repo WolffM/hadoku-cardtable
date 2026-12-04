@@ -11,7 +11,7 @@ import { parseServerFrame } from '@hadoku/forge-wire';
 import { REPLAY_BODY_VERSION } from '@hadoku/shared';
 
 import type { Fetch } from '@hadoku/game-ui/http.ts';
-import { fetchRandomReplay, fetchReplay, replayWeight, fetchReplays, parseReplayData, type ReplayListing } from './transport.ts';
+import { fetchRandomReplay, fetchReplay, replayWeight, fetchReplays, parseReplayData, reportReplayTrouble, type ReplayListing } from './transport.ts';
 
 const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -184,5 +184,19 @@ describe('fetchReplays / fetchRandomReplay', () => {
     const { fetchImpl } = stub(() => json(200, { replays: [{ ...LISTING, source: 'mystery' }] }));
     const list = await fetchReplays(1, fetchImpl);
     expect(list[0]!.source).toBe('none');
+  });
+});
+
+describe('reportReplayTrouble', () => {
+  it('tells the page-event route, as a replay page’s trouble named by its what and match', () => {
+    const bodies: unknown[] = [];
+    const fetchImpl: Fetch = (input, init) => {
+      bodies.push({ url: String(input), body: JSON.parse(String(init?.body)) });
+      return Promise.resolve(new Response(null, { status: 204 }));
+    };
+    reportReplayTrouble('player-error', 'm-1', { error: 'boom', at: 1200 }, fetchImpl);
+    expect(bodies).toEqual([
+      { url: expect.stringMatching(/api\/client-events$/), body: { page: 'replay', kind: 'trouble', data: expect.objectContaining({ what: 'player-error', matchId: 'm-1', error: 'boom', at: 1200 }) } },
+    ]);
   });
 });

@@ -1,11 +1,12 @@
 /**
- * Adapter: cardtable's binding of `@hadoku/service-kernel/relays`'s `attachClientEvents`
- * (w93-K3). `POST /api/client-events`: client telemetry from a screen with no match
+ * Adapter: cardtable's binding of `@hadoku/service-kernel/relays`'s `attachClientEvents`.
+ * `POST /api/client-events`: client telemetry from a screen with no match
  * (`@hadoku/platform-wire/telemetry`'s `PageEventSchema`). A match's screen sends its telemetry over the match
  * socket and it lands in the play log (`play/socket.ts`, `forge:client`); a page outside a match
  * has no such socket, so it sends the same flat facts here, and they land in the same stdout log
- * as `client` events, under `svc: 'cardtable-client'`, keyed by page and user. Nothing is stored
- * and nothing is answered but 204; `perf` lines are also rolled up into the 5-minute `frames` event.
+ * as `client` events, under `svc: 'cardtable-client'`, keyed by page and user; so does a board's
+ * trouble, live or replayed (`kind: 'trouble'`). Nothing is stored and nothing is answered but 204;
+ * `perf` lines are also rolled up into the 5-minute `frames` event.
  *
  * The cardtable-specific bits are `@hadoku/platform-wire/telemetry`'s schema, path and per-second cap, bound here — the kernel itself
  * never imports it.

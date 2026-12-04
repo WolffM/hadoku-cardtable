@@ -27,7 +27,8 @@ import { safeParseServerFrame } from '@hadoku/forge-wire';
 import { z } from 'zod';
 import { ArtIdSchema, REPLAY_BODY_VERSION, isRelayedEvent, PersonFaceSchema, PresenceSchema, RELAYED_ECHO_SCHEMAS, type PersonFace, type PresenceMessage, type RelayedEvent } from '@hadoku/shared';
 
-import { apiUrl, bodyOf, getJson, isRecord, readJson, sendJson, serverMessage, type Fetch } from '@hadoku/game-ui/http.ts';
+import { apiUrl, bodyOf, getJson, isRecord, readJson, serverMessage, type Fetch } from '@hadoku/game-ui/http.ts';
+import { sendPageTrouble } from '@hadoku/game-ui/page-trouble.ts';
 import { parseServerEnvelope, type ServerEnvelope } from '../play/live/transport.ts';
 
 /** The recorded public stream's header line (contract 1), as contract 2 serves it back. */
@@ -339,9 +340,7 @@ export async function fetchReplay(matchId: string, fetchImpl: Fetch = defaultFet
 
 export type ReplayTrouble = 'load-failed' | 'player-error' | 'replay-art';
 
-/** A replay this viewer could not play, or how its art drew, told to the server log (`POST /api/replays/report`): the page shows nothing. */
+/** A replay this viewer could not play, or how its art drew, told to the server log as a page event: the page shows nothing. */
 export function reportReplayTrouble(what: ReplayTrouble, matchId: string | null, detail: Record<string, unknown>, fetchImpl: Fetch = defaultFetch): void {
-  void sendJson(apiUrl('replays/report'), 'POST', { what, matchId, ui: __HADOKU_UI_VERSION__, detail }, fetchImpl, { keepalive: true }).catch((err: unknown) =>
-    console.warn('[replay] could not report', what, err),
-  );
+  sendPageTrouble('replay', what, detail, { matchId, ui: __HADOKU_UI_VERSION__ }, fetchImpl);
 }

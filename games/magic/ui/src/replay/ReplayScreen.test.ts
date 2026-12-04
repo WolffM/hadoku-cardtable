@@ -58,7 +58,7 @@ describe('ReplayScreen', () => {
   it('a replay that will not load is reported to the server once, by its match', async () => {
     const reports: unknown[] = [];
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-      if (String(url).includes('replays/report')) {
+      if (String(url).includes('client-events')) {
         reports.push(JSON.parse(String(init?.body)));
         return new Response('{}', { status: 200 });
       }
@@ -66,6 +66,6 @@ describe('ReplayScreen', () => {
     });
     const { getByText } = render(createElement(ReplayScreen, { matchId: 'm-1' }));
     await waitFor(() => expect(getByText(/boom/)).toBeTruthy());
-    await waitFor(() => expect(reports).toEqual([expect.objectContaining({ what: 'load-failed', matchId: 'm-1' })]));
+    await waitFor(() => expect(reports).toEqual([expect.objectContaining({ page: 'replay', kind: 'trouble', data: expect.objectContaining({ what: 'load-failed', matchId: 'm-1' }) })]));
   });
 });
