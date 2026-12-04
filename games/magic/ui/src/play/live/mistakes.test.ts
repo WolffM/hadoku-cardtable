@@ -7,6 +7,8 @@
 import { describe, expect, it } from 'vitest';
 
 import type { BoardCard, BoardPlayer, BoardView } from '../board-view.ts';
+import { COMBAT_REFUSALS } from '@hadoku/forge-wire';
+
 import { mistakeOfClick, MISTAKE_LINES, type MistakeKey } from './mistakes.ts';
 
 function card(id: number, typeLine: string, extra: Partial<BoardCard> = {}): BoardCard {
@@ -162,13 +164,25 @@ describe('mistakeOfClick: only the shapes Forge’s own state answers for certai
 });
 
 describe('MISTAKE_LINES: the operator’s own words, one per key, first person', () => {
-  it('has exactly the four keys, each a non-empty line', () => {
-    const keys: MistakeKey[] = ['land', 'priority', 'sick', 'mana'];
+  it('has exactly the four click keys and one per combat refusal, each a non-empty line', () => {
+    const keys: MistakeKey[] = ['land', 'priority', 'sick', 'mana', ...COMBAT_REFUSALS];
     expect(Object.keys(MISTAKE_LINES).sort()).toEqual([...keys].sort());
     for (const k of keys) expect(MISTAKE_LINES[k].length).toBeGreaterThan(0);
   });
 
   it('is the operator’s wording for "sick", replacing the preview’s own', () => {
     expect(MISTAKE_LINES.sick).toBe('Give that creature a turn to get ready.');
+  });
+
+  it('says a refused attack or block in the same plain voice (2026-12-04, the operator)', () => {
+    expect(MISTAKE_LINES['must-attack']).toBe('That creature has to attack.');
+    expect(MISTAKE_LINES['attack-not-alone']).toBe("That one can't attack alone.");
+    expect(MISTAKE_LINES['attack-only-alone']).toBe('That one has to attack alone.');
+    expect(MISTAKE_LINES.attack).toBe("That attack isn't allowed.");
+    expect(MISTAKE_LINES['must-block']).toBe('That creature has to block.');
+    expect(MISTAKE_LINES['block-not-alone']).toBe("That one can't block alone.");
+    expect(MISTAKE_LINES['block-too-few']).toBe('That attacker needs more blockers.');
+    expect(MISTAKE_LINES['block-too-many']).toBe("That attacker can't take that many blockers.");
+    expect(MISTAKE_LINES.block).toBe("That block isn't allowed.");
   });
 });

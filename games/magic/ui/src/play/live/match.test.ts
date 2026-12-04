@@ -2801,6 +2801,25 @@ describe('payingMana: the payment input, and not a bar that outlived it', () => 
     expect(m.mistake).toEqual({ key: 'mana', seq: 1 });
   });
 
+  // #12053 (2026-12-04): Forge's InputAttack refuses an illegal OK itself, with a warning dialog the bridge answers
+  // for the seat; the bridge names the broken rule on the flash it sends instead, and the seat says it.
+  it('a combat refusal on the flash is that refusal’s mistake', async () => {
+    const { s, m } = await fullGame();
+    await sendAndApply(s, m, [promptFrame('Select creatures to attack'), buttonsFrame({ enable1: true, enable2: false })]);
+    await sendAndApply(s, m, [parseServerFrame({ kind: 'notify', method: 'flashIncorrectAction', cause: 'must-attack' })]);
+    expect(m.mistake).toEqual({ key: 'must-attack', seq: 1 });
+  });
+
+  // A bar Forge would refuse (`refusal1`) keeps its OK from Forge; a press on it says which rule, and sends nothing.
+  it('a press on an OK Forge would refuse says the bar’s refusal and sends nothing', async () => {
+    const { s, m } = await fullGame();
+    const refused = parseServerFrame({ ...buttonsFrame({ enable1: true, enable2: false }), refusal1: 'Attack declaration invalid', refusalCause1: 'attack-not-alone' });
+    await sendAndApply(s, m, [promptFrame('Select creatures to attack'), refused]);
+    expect(pressButton(m, 'ok')).toBe(false);
+    expect(m.mistake).toEqual({ key: 'attack-not-alone', seq: 1 });
+    expect(s.clientFrames()).toEqual([]);
+  });
+
   it('Forge’s own flash, with no cause, says nothing — even mid-payment', async () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);

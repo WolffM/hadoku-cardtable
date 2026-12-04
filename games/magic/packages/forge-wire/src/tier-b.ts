@@ -82,6 +82,7 @@ import {
   AskSourceSchema,
   CardRefSchema,
   ChoiceOptionSchema,
+  CombatRefusalSchema,
   DelayedRevealSchema,
   GameEntityRefSchema,
   JavaByteSchema,
@@ -328,6 +329,8 @@ export const UpdateButtonsSchema = z.strictObject({
    * checks it only once pressed. Absent when the press would be taken.
    */
   refusal1: z.string().min(1).optional(),
+  /** Ours: which rule {@link refusal1} names, as the seat speaks it (`CombatRefusalSchema`). Set with it, on a combat bar. */
+  refusalCause1: CombatRefusalSchema.optional(),
   /**
    * Ours: how much of the owner's floating mana the end of the current step would take, by Forge's own
    * rules for emptying the pool (`PromptFacts.java`'s `manaLostAtStepEnd`): mana a card says stays

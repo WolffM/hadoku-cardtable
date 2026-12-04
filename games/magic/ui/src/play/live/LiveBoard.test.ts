@@ -2624,10 +2624,11 @@ describe('§A.6 / item 16 — Forge’s second button is refused for the whole o
   /*
    * The operator: *"when a menace creature is attacking, if i only assign one creature to block then
    * it should not allow me to click 'Done Blocking'"*. Forge enables `InputBlock`'s OK whatever the
-   * blocks are; the bridge sends what `CombatUtil.validateBlocks` says (`refusal1`), and Done
-   * Blocking is off while it is set, saying why on hover.
+   * blocks are; the bridge sends what `CombatUtil.validateBlocks` says (`refusal1`) and which rule
+   * that is (`refusalCause1`). Done Blocking is drawn refused while it is set, with no tooltip (the
+   * operator, 2026-10-27), and a press on it sends nothing and says the rule (#12053, 2026-12-04).
    */
-  it('Done Blocking is off while Forge would refuse the blocks, and says why on hover; on again once it would take them', async () => {
+  it('Done Blocking is refused while Forge would refuse the blocks, and a press says why; on again once it would take them', async () => {
     const { s, m, getByTestId } = await liveBoard();
     const opponent = m.view!.players.find((p) => !p.isViewer)!;
     const blockBar = (refusal1?: string) =>
@@ -2640,22 +2641,23 @@ describe('§A.6 / item 16 — Forge’s second button is refused for the whole o
         enable1: true,
         enable2: false,
         focus1: true,
-        ...(refusal1 === undefined ? {} : { refusal1 }),
+        ...(refusal1 === undefined ? {} : { refusal1, refusalCause1: 'block-too-few' }),
       });
     const done = () => getByTestId('live-decision-ok') as HTMLButtonElement;
 
     s.send(notify(phaseDelta(m.view!.seq + 1, 'COMBAT_DECLARE_BLOCKERS', opponent.id)));
     s.send(blockBar("Boggart Brute (57) cannot be blocked with 1 creatures you've assigned"));
-    await waitFor(() => expect(done().disabled, 'one blocker on a menace attacker').toBe(true));
+    await waitFor(() => expect(done().getAttribute('aria-disabled'), 'one blocker on a menace attacker').toBe('true'));
     expect(done().textContent).toBe('Done Blocking');
-    expect(done().closest('[data-tip]')?.getAttribute('data-tip'), 'Forge’s reason, without its card id').toBe(
-      "Boggart Brute cannot be blocked with 1 creatures you've assigned",
-    );
-    expect(pressButton(m, 'ok'), 'no press is sent while Forge would refuse it').toBe(false);
+    expect(done().disabled, 'pressable, so the press can say why').toBe(false);
+    expect(done().closest('[data-tip]'), 'no tooltip').toBeNull();
+    const sent = s.clientFrames().length;
+    done().click();
+    await waitFor(() => expect(m.mistake?.key).toBe('block-too-few'));
+    expect(s.clientFrames().length, 'no press is sent while Forge would refuse it').toBe(sent);
 
     s.send(blockBar());
-    await waitFor(() => expect(done().disabled, 'a second blocker, or none').toBe(false));
-    expect(done().closest('[data-tip]'), 'nothing to explain').toBeNull();
+    await waitFor(() => expect(done().hasAttribute('aria-disabled'), 'a second blocker, or none').toBe(false));
     expect(pressButton(m, 'ok')).toBe(true);
   });
 

@@ -184,6 +184,7 @@ forgeDescribe('Declare Blockers, set up by a scenario, against real Forge', (con
 		async () => {
 			const s = await startScenario(config, { seed: 13, decks: DECKS, scenario: scenarioText('menace-block') });
 			const refusal = (): string | undefined => s.buttons(0)?.refusal1;
+			const cause = (): string | undefined => (s.buttons(0) as { refusalCause1?: string } | undefined)?.refusalCause1;
 			const blocking = (id: number): boolean => {
 				const view = [...s.state(0).values()].find((o) => o._type === 0 && o._id === id);
 				return (view?.Blocking as { v?: boolean } | undefined)?.v === true;
@@ -217,27 +218,30 @@ forgeDescribe('Declare Blockers, set up by a scenario, against real Forge', (con
 
 				s.select(0, x.id);
 				await waitUntil(() => blocking(x.id), 'the wall to be assigned', 10_000, s);
-				// What Forge does with the press: refuses it with a message, and keeps the block window open.
-				const linesBeforeRefusedOk = s.lines.length;
+				// What Forge does with the press: refuses it with a message of its validator's words, and keeps the
+				// block window open. The bridge sends the seat the rule instead of the words.
+				const sentBeforeRefusedOk = s.sent.length;
 				s.ok(0);
-				await waitUntil(
-					() => forgeFrames(s, 0, linesBeforeRefusedOk).some((f) => f.method === 'message'),
-					"Forge's answer to OK with one blocker on the menace attacker",
-					10_000,
-					s,
-				);
-				const answer = forgeFrames(s, 0, linesBeforeRefusedOk).map((f) => `${f.method}${f.method === 'message' ? ` "${String(f.message)}"` : ''}`);
-				console.log(`[menace-block] OK with one blocker: ${JSON.stringify(answer)} | prompt ${JSON.stringify(s.prompt(0))}`);
-				expect(answer.find((a) => a.startsWith('message'))).toMatch(/Boggart Brute \(\d+\) cannot be blocked with 1 creatures/);
+				const toSeat = (): { method?: string; cause?: string }[] =>
+					s.sent
+						.slice(sentBeforeRefusedOk)
+						.filter((x) => x.seat === 0 && x.envelope.frame.kind === 'notify')
+						.map((x) => x.envelope.frame as { method?: string; cause?: string });
+				await waitUntil(() => toSeat().some((f) => f.method === 'flashIncorrectAction'), "Forge's refusal of OK with one blocker on the menace attacker", 10_000, s);
+				console.log(`[menace-block] OK with one blocker: ${JSON.stringify(toSeat().map((f) => f.method))} | prompt ${JSON.stringify(s.prompt(0))}`);
+				expect(toSeat().find((f) => f.method === 'flashIncorrectAction')?.cause, 'the flash names the rule').toBe('block-too-few');
+				expect(toSeat().filter((f) => f.method === 'message'), "Forge's words never reach the seat").toEqual([]);
 				expect(s.prompt(0), 'the block window stays open').toMatch(/^Select creatures to block/);
 				expect(blocking(x.id), 'with the wall still assigned').toBe(true);
 				await waitUntil(() => refusal() !== undefined, 'one blocker on the menace attacker to be refused', 10_000, s);
 				say('one blocker');
 				expect(refusal()).toMatch(/^Boggart Brute \(\d+\) cannot be blocked with 1 creatures/);
+				expect(cause(), 'the bar names the rule').toBe('block-too-few');
 
 				s.select(0, y.id);
 				await waitUntil(() => blocking(y.id) && refusal() === undefined, 'a second blocker to make the block legal', 10_000, s);
 				say('two blockers');
+				expect(cause(), 'no rule once the block is legal').toBeUndefined();
 
 				s.select(0, y.id);
 				await waitUntil(() => !blocking(y.id) && refusal() !== undefined, 'the block to be refused again with one blocker', 10_000, s);

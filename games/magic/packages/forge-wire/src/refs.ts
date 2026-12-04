@@ -230,3 +230,24 @@ export type AskSource = z.infer<typeof AskSourceSchema>;
  * carries `MagicColor`'s bit flags, and Java bytes are signed.
  */
 export const JavaByteSchema = z.number().int().min(-128).max(127);
+
+/**
+ * Ours: which rule a combat declaration Forge refuses breaks, as the bridge classifies it from Forge's own
+ * constraints (`CombatRefusal.java`), never from its text: the attack's `AttackConstraints` (a requirement left
+ * unmet, a restriction on attacking alone or only alone), the block's `CombatUtil.validateBlocks` branches (a
+ * creature that must block, one that can't block alone, an attacker with too few or too many blockers). `attack` and
+ * `block` are every other refusal. The seat speaks it as a mistake (`mistakes.ts`).
+ */
+export const COMBAT_REFUSALS = [
+  'must-attack',
+  'attack-not-alone',
+  'attack-only-alone',
+  'attack',
+  'must-block',
+  'block-not-alone',
+  'block-too-few',
+  'block-too-many',
+  'block',
+] as const;
+export const CombatRefusalSchema = z.enum(COMBAT_REFUSALS);
+export type CombatRefusal = z.infer<typeof CombatRefusalSchema>;

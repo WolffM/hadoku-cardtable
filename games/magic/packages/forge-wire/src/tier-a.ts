@@ -33,7 +33,7 @@
 
 import { z } from 'zod';
 
-import { AskSourceSchema, CardRefSchema, JavaByteSchema, PlayerRefSchema, SkinPropSchema } from './refs.ts';
+import { AskSourceSchema, CardRefSchema, CombatRefusalSchema, JavaByteSchema, PlayerRefSchema, SkinPropSchema } from './refs.ts';
 
 /** `GameLogEntryType` (forge-game/.../game/GameLogEntryType.java:4-22) — 19 constants. */
 const GameLogEntryTypeSchema = z.enum([
@@ -146,11 +146,13 @@ export const ClearWeaklySelectableSchema = z.strictObject({
  * frame when it cancels a payment nothing can pay (`Match.maybeCancelUnpayable`),
  * so neither refusal is silent — with `cause: 'unpayable'`, because it withholds
  * that payment window and the seat could not otherwise tell the two apart.
+ * The bridge sends it too, with a {@link CombatRefusalSchema} cause, for the OK
+ * `InputAttack` refuses itself (its warning dialog, which the seat never sees).
  */
 export const FlashIncorrectActionSchema = z.strictObject({
   kind: z.literal('notify'),
   method: z.literal('flashIncorrectAction'),
-  cause: z.literal('unpayable').optional(),
+  cause: z.union([z.literal('unpayable'), CombatRefusalSchema]).optional(),
 });
 
 /**

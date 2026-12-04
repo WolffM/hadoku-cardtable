@@ -130,10 +130,11 @@ forgeDescribe('the live declare-attackers window, set up by a scenario, against 
 	);
 
 	it(
-		"Juggernaut must attack: the attacker's OK carries Forge's refusal until Juggernaut is declared, and Forge takes it then",
+		"Juggernaut must attack: the attacker's OK carries Forge's refusal and its rule until Juggernaut is declared, a press before says the rule, and Forge takes it then",
 		async () => {
 			const s = await startScenario(config, { seed: 31, decks: DECKS, scenario: scenarioText('must-attack') });
 			const refusal = (): string | undefined => s.buttons(0)?.refusal1;
+			const cause = (): string | undefined => (s.buttons(0) as { refusalCause1?: string } | undefined)?.refusalCause1;
 			const say = (step: string): void => console.log(`[must-attack] ${step} | ${JSON.stringify(s.buttons(0))}`);
 			try {
 				await finishMulligan(s);
@@ -152,31 +153,36 @@ forgeDescribe('the live declare-attackers window, set up by a scenario, against 
 				say('opened');
 				expect(promptBar(s, 0)?.enable1, 'Forge enables its OK').toBe(true);
 
-				// What Forge does with the press: PhaseHandler finds the declaration invalid and asks again.
-				const linesBeforeRefusedOk = s.lines.length;
+				// What Forge does with the press: InputAttack refuses it itself (#12053) with a warning dialog. The
+				// bridge answers that dialog for the seat, which gets no question, only the flash naming the rule.
+				const sentBeforeRefusedOk = s.sent.length;
 				s.ok(0);
-				await waitUntil(
-					() => {
-						s.answerAsks();
-						return forgeFrames(s, 0, linesBeforeRefusedOk).some((f) => f.method === 'showPromptMessage' && /^Select creatures to attack/.test(f.message ?? ''));
-					},
-					"Forge's answer to OK with Juggernaut not attacking",
-					10_000,
-					s,
-				);
-				console.log(`[must-attack] OK with nothing declared: ${JSON.stringify(forgeFrames(s, 0, linesBeforeRefusedOk).map((f) => f.method))} | prompt ${JSON.stringify(s.prompt(0))}`);
+				const flashes = (): { cause?: string }[] =>
+					s.sent
+						.slice(sentBeforeRefusedOk)
+						.filter((x) => x.seat === 0 && x.envelope.frame.kind === 'notify' && x.envelope.frame.method === 'flashIncorrectAction')
+						.map((x) => x.envelope.frame as { cause?: string });
+				await waitUntil(() => flashes().length > 0, "Forge's refusal of OK with Juggernaut not attacking", 10_000, s);
+				console.log(`[must-attack] OK with nothing declared: ${JSON.stringify(flashes())} | prompt ${JSON.stringify(s.prompt(0))}`);
+				expect(flashes()[0]?.cause, 'the flash names the rule').toBe('must-attack');
+				const asked = s.sent.slice(sentBeforeRefusedOk).filter((x) => x.seat === 0 && x.envelope.frame.kind === 'ask');
+				expect(asked.map((x) => (x.envelope.frame as { method: string }).method), "Forge's warning dialog never reaches the seat").toEqual([]);
+				expect(s.prompt(0), "the prompt carries none of Forge's explanation").toMatch(/^Select creatures to attack[^\n]*$/);
 
 				await waitUntil(() => refusal() !== undefined, 'nothing declared to be refused', 10_000, s);
 				say('nothing declared');
 				expect(refusal()).toBe('Attack declaration invalid');
+				expect(cause(), 'the bar names the rule').toBe('must-attack');
 
 				s.select(0, bears.id);
 				await waitUntil(() => attackingOnWire(s, bears.id) && refusal() !== undefined, 'the Bears alone to be refused', 10_000, s);
 				say('bears only');
+				expect(cause(), 'Juggernaut still home').toBe('must-attack');
 
 				s.select(0, juggernaut.id);
 				await waitUntil(() => attackingOnWire(s, juggernaut.id) && refusal() === undefined, 'Juggernaut attacking to make the declaration valid', 10_000, s);
 				say('juggernaut declared');
+				expect(cause(), 'no rule once the declaration is valid').toBeUndefined();
 
 				const linesBeforeOk = s.lines.length;
 				s.ok(0);
