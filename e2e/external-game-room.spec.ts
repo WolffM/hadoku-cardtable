@@ -10,15 +10,13 @@
  * revert of that fix turns red.
  *
  * This is deliberately NOT a bomberman-named test: it proves the GENERIC mechanism — the
- * `CARDTABLE_EXPERIMENTAL_GAMES`-gated `EXTERNAL_GAMES` config
- * (`apps/server/src/plugins/external-games.ts`, `@hadoku/game-ui/rooms/external-games.tsx`) and
- * the Experimental-features-gated create-room radio (`RoomList.tsx`) — using a toy stub bundle
- * (`fixtures/external-game-embed.fixture.js`), not hadoku-bomberman's own code (never copied
- * here) or its old by-name spec (`e2e/bomberman.spec.ts`, deleted this wave: "no bomberman code
- * in cardtable"). Wave 120 §F: this spec rides on `EXTERNAL_GAMES`' own `e2e-toy-relay` entry
- * (`e2eOnly: true`, `packages/game-ui/src/rooms/external-games-config.ts`), never on `bomberman`
- * by name or by position — deleting the `bomberman` entry (bomberman's own wave `bm1` is expected
- * to) deletes nothing this spec depends on.
+ * `CARDTABLE_EXPERIMENTAL_GAMES`-gated hosted list (`apps/server/src/plugins/external-games.json`,
+ * read by `external-games.ts` beside it and drawn from the server's answer by
+ * `@hadoku/game-ui/rooms/external-games.tsx`) and the Experimental-features-gated create-room
+ * radio (`RoomList.tsx`) — using a toy stub bundle (`fixtures/external-game-embed.fixture.js`),
+ * not hadoku-bomberman's own code (never copied here). This spec rides on the list's own
+ * `e2e-toy-relay` entry (`e2eOnly: true`), never on `bomberman` by name or by position — deleting
+ * the `bomberman` entry deletes nothing this spec depends on.
  *
  * Covers everything `bomberman.spec.ts` did (both seats get a channel and talk, a seat drops and
  * returns inside its seat hold, the leader's `over` is the room's result, reloading after the end
@@ -46,10 +44,8 @@ const PREFIX = '/cardtable';
 const FIXTURE_PATH = resolve(dirname(fileURLToPath(import.meta.url)), 'fixtures/external-game-embed.fixture.js');
 
 /**
- * `EXTERNAL_GAMES`' own e2e-only entry (`packages/game-ui/src/rooms/external-games-config.ts`) —
- * read off that config's own shape below, not asserted as a fact this spec depends on bomberman
- * being named any particular thing or holding any particular position in the array. Its own seat
- * hold, carried to the relay.
+ * The hosted list's own e2e-only entry (`apps/server/src/plugins/external-games.json`), never
+ * bomberman by name or by its place in the list. Its own seat hold, carried to the relay.
  */
 const EXTERNAL_GAME_TYPE = 'e2e-toy-relay';
 const SEAT_HOLD_MS = 120_000;

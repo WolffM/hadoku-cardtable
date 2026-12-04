@@ -2,9 +2,9 @@
  * An external game is a registered room type, end to end through a REAL express app — the same
  * shape `games/magic/server/src/http/rooms.test.ts` proves Magic's two types with (that file is
  * not this lane's to edit, so this one builds its own small harness rather than importing its
- * helpers). Ported from the old `bomberman.test.ts` (wave 119 §U: "no bomberman code in
- * cardtable" — bomberman is now one entry in `EXTERNAL_GAMES`, proved generically here rather
- * than by name) plus the flag itself: unset, the type never registers at all.
+ * helpers), over a fixture list of its own rather than the site's: no real game is proved by name
+ * here, and the site's own list is proved only to parse and to be the default. Plus the flag
+ * itself: unset, the type never registers at all.
  */
 
 import express from 'express';
@@ -12,20 +12,31 @@ import { createServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { externalGameSpec } from '@hadoku/platform-wire/external-game-spec';
+import type { ExternalGameConfig } from '@hadoku/platform-wire/external-game-spec';
 import { DEFAULT_SEAT_REJOIN_GRACE_MS } from '@hadoku/platform-wire/external-game-manifest';
 import { tempDirs } from '@hadoku/game-server/temp-dirs.testing';
-import { EXTERNAL_GAMES as EXTERNAL_GAMES_CONFIG } from '@hadoku/game-ui/rooms/external-games-config.ts';
 
 const EDGE_SECRET = 'test-edge-auth-secret';
 const SERVICE_KEY = 'test-service-key';
+
+/** The hosted list these tests boot with: one game of each shape the site's own list may hold. */
+const GAMES: readonly ExternalGameConfig[] = [
+	{ id: 'relay-game', runtime: 'relay', embedSrc: '/games/relay-game/embed.js' },
+	{ id: 'own-server-game', embedSrc: '/own-server/embed/own-server-embed.js' },
+	{ id: 'friends-game', runtime: 'relay', embedSrc: '/games/friends-game/embed.js', minTier: 'friend' },
+	{ id: 'e2e-toy-relay', runtime: 'relay', embedSrc: '/e2e/toy-relay-embed.js', e2eOnly: true, manifest: { label: 'Toy Relay Game', seats: { min: 2, max: 4 }, seatRejoinGraceMs: 120_000 } },
+];
+const EXTERNAL_GAME_TYPE = GAMES[0]!.id;
+const E2E_TOY = GAMES[3]!.id;
 
 /**
  * The edge, as far as manifests go: each real game's `manifest.json` beside its embed entry, only
  * to a caller with the service key. A test changes `MANIFESTS` to release a new one.
  */
 const MANIFESTS = new Map<string, unknown>([
-	['/bomberman/embed/manifest.json', { label: 'Bomberman', seats: { min: 2, max: 10 } }],
-	['/games/crossover-cards/manifest.json', { label: 'Crossover Cards', seats: { min: 1, max: 4 } }],
+	['/games/relay-game/manifest.json', { label: 'Relay Game', seats: { min: 2, max: 10 } }],
+	['/own-server/embed/manifest.json', { label: 'Own Server Game', seats: { min: 2, max: 8 } }],
+	['/games/friends-game/manifest.json', { label: 'Friends Game', seats: { min: 1, max: 4 } }],
 ]);
 const manifestEdge = createServer((req, res) => {
 	const body = req.headers['x-user-key'] === SERVICE_KEY ? MANIFESTS.get(req.url ?? '') : undefined;
@@ -37,7 +48,7 @@ const cacheDir = tempDirs('cardtable-external-game-manifests-');
 
 /** Boots a fresh `external-games.ts` against the stand-in edge, as `index.ts` boots the real one. */
 async function boot(mod: typeof import('./external-games.ts'), opts: import('./external-games.ts').ExternalGamesOptions = {}) {
-	const hosted = mod.externalGames({ origin: manifestOrigin, serviceKey: SERVICE_KEY, cacheDir: await cacheDir(), log: () => {}, ...opts });
+	const hosted = mod.externalGames({ games: GAMES, origin: manifestOrigin, serviceKey: SERVICE_KEY, cacheDir: await cacheDir(), log: () => {}, ...opts });
 	await hosted.configPlugin.setup({} as never);
 	return hosted;
 }
@@ -46,7 +57,6 @@ let roomsMod: typeof import('@hadoku/magic-server/http/rooms');
 let lobbyMod: typeof import('@hadoku/magic-server/room/lobby');
 let edgeMod: typeof import('@hadoku/game-server/edge-auth');
 let registry: typeof import('@hadoku/platform-wire/game-type-spec');
-let EXTERNAL_GAME_TYPE: string;
 let externalGamesMod: typeof import('./external-games.ts');
 let hostedGames: Awaited<ReturnType<typeof boot>>;
 
@@ -69,7 +79,6 @@ beforeAll(async () => {
 	// read back "not a registered game type" — the registry is a plain module-level `Map`, one
 	// per graph.
 	externalGamesMod = await import('./external-games.ts');
-	EXTERNAL_GAME_TYPE = externalGamesMod.EXTERNAL_GAMES[0]!.id;
 	// What the plugin's own `setup` does at boot — called directly, since this
 	// harness never runs the kernel's boot sequence.
 	hostedGames = await boot(externalGamesMod);
@@ -155,8 +164,8 @@ describe('an external game is a registered game type', () => {
 			await call(h, 'POST', '/api/rooms', { as: 'alice', body: { name: 'Boom room', gameType: EXTERNAL_GAME_TYPE } })
 		).json() as import('@hadoku/magic-server/room/lobby').RoomView;
 		expect(created.gameType).toBe(EXTERNAL_GAME_TYPE);
-		// The hosted room type (`@hadoku/game-server/room/lobby`) seats the room: its game seats, up to
-		// the spec's `seats.max` (10), are the room's `seats`.
+		// The hosted room type (`@hadoku/game-server/room/lobby`) seats a relay game's room: its game
+		// seats, up to the spec's `seats.max` (10), are the room's `seats`.
 		expect(created.seats[0]).toBe(created.creator);
 		// No Magic table, nothing of Magic's at all.
 		expect(created.tables).toBeUndefined();
@@ -247,34 +256,36 @@ describe('an external game is a registered game type', () => {
 });
 
 describe("each game's own manifest.json decides its seats, its hold and its name", () => {
-	it('crossover-cards starts with its leader alone, for a game against its own in-bundle bots', () => {
-		expect(registry.gameTypeSpec('crossover-cards')!.seats).toEqual({ min: 1, max: 4 });
+	it('a game whose manifest says one seat starts with its leader alone, for a game against its own in-bundle bots', () => {
+		expect(registry.gameTypeSpec('friends-game')!.seats).toEqual({ min: 1, max: 4 });
 	});
 
 	it("registers exactly what externalGameSpec makes of the host's entry and the game's manifest", () => {
-		const entry = EXTERNAL_GAMES_CONFIG.find((g) => g.id === 'crossover-cards')!;
-		const manifest = { label: 'Crossover Cards', seats: { min: 1, max: 4 }, seatRejoinGraceMs: DEFAULT_SEAT_REJOIN_GRACE_MS };
-		expect(registry.gameTypeSpec('crossover-cards')).toEqual(externalGameSpec(entry, manifest));
+		const manifest = { label: 'Friends Game', seats: { min: 1, max: 4 }, seatRejoinGraceMs: DEFAULT_SEAT_REJOIN_GRACE_MS };
+		expect(registry.gameTypeSpec('friends-game')).toEqual(externalGameSpec(GAMES[2]!, manifest));
 	});
 
-	it("lists the games a caller may play, named by their manifests, and a friends-only one only to a friend", async () => {
+	it('lists the games a caller may play, named by their manifests, with what a browser draws each from, and a friends-only one only to a friend', async () => {
 		const h = await openApp(await tempDir());
+		const relayGame = { id: 'relay-game', label: 'Relay Game', embedSrc: '/games/relay-game/embed.js', relay: true, friendsOnly: false };
+		const ownServer = { id: 'own-server-game', label: 'Own Server Game', embedSrc: '/own-server/embed/own-server-embed.js', relay: false, friendsOnly: false };
+		const friendsGame = { id: 'friends-game', label: 'Friends Game', embedSrc: '/games/friends-game/embed.js', relay: true, friendsOnly: true };
 		const asFriend = (await call(h, 'GET', '/api/external-games', { as: 'alice' })).json();
-		expect(asFriend).toEqual({ games: [{ id: 'bomberman', label: 'Bomberman' }, { id: 'crossover-cards', label: 'Crossover Cards' }] });
+		expect(asFriend).toEqual({ games: [relayGame, ownServer, friendsGame] });
 		const asMember = (await call(h, 'GET', '/api/external-games', { as: 'gus', headers: { 'x-hadoku-tier': 'member' } })).json();
-		expect(asMember).toEqual({ games: [{ id: 'bomberman', label: 'Bomberman' }] });
+		expect(asMember).toEqual({ games: [relayGame, ownServer] });
 	});
 
 	it('takes a new release\'s manifest on the next refresh, with no change on our side', async () => {
-		MANIFESTS.set('/games/crossover-cards/manifest.json', { label: 'Crossover Cards', seats: { min: 1, max: 6 }, seatRejoinGraceMs: 30_000 });
+		MANIFESTS.set('/games/friends-game/manifest.json', { label: 'Friends Game', seats: { min: 1, max: 6 }, seatRejoinGraceMs: 30_000 });
 		try {
 			await hostedGames.refresh();
-			expect(registry.gameTypeSpec('crossover-cards')).toMatchObject({ seats: { min: 1, max: 6 }, seatRejoinGraceMs: 30_000 });
+			expect(registry.gameTypeSpec('friends-game')).toMatchObject({ seats: { min: 1, max: 6 }, seatRejoinGraceMs: 30_000 });
 		} finally {
-			MANIFESTS.set('/games/crossover-cards/manifest.json', { label: 'Crossover Cards', seats: { min: 1, max: 4 } });
+			MANIFESTS.set('/games/friends-game/manifest.json', { label: 'Friends Game', seats: { min: 1, max: 4 } });
 			await hostedGames.refresh();
 		}
-		expect(registry.gameTypeSpec('crossover-cards')!.seats).toEqual({ min: 1, max: 4 });
+		expect(registry.gameTypeSpec('friends-game')!.seats).toEqual({ min: 1, max: 4 });
 	});
 
 	it('keeps a game registered from its saved copy when the edge cannot be reached, and alerts on one never read', async () => {
@@ -285,10 +296,11 @@ describe("each game's own manifest.json decides its seats, its hold and its name
 		const types = await import('@hadoku/platform-wire/game-type-spec');
 		const fresh = await import('./external-games.ts');
 		await boot(fresh, { cacheDir: dir, origin: 'http://127.0.0.1:1', log: (e) => entries.push(e) });
-		expect(types.gameTypeSpec('crossover-cards')!.seats).toEqual({ min: 1, max: 4 });
+		expect(types.gameTypeSpec('friends-game')!.seats).toEqual({ min: 1, max: 4 });
 		expect(entries.filter((e) => e.evt === 'external-game-registered').map((e) => [e.gameType, e.source])).toEqual([
-			['bomberman', 'cached'],
-			['crossover-cards', 'cached'],
+			['relay-game', 'cached'],
+			['own-server-game', 'cached'],
+			['friends-game', 'cached'],
 		]);
 
 		vi.resetModules();
@@ -296,17 +308,26 @@ describe("each game's own manifest.json decides its seats, its hold and its name
 		const never = await import('./external-games.ts');
 		const alerts: Record<string, unknown>[] = [];
 		await boot(never, { origin: 'http://127.0.0.1:1', log: (e) => alerts.push(e) });
-		expect(types2.isRegisteredGameType('crossover-cards')).toBe(false);
-		expect(alerts.filter((e) => e.evt === 'alert').map((e) => e.key)).toEqual(['external-game-unavailable:bomberman', 'external-game-unavailable:crossover-cards']);
+		expect(types2.isRegisteredGameType('friends-game')).toBe(false);
+		expect(alerts.filter((e) => e.evt === 'alert').map((e) => e.key)).toEqual(['external-game-unavailable:relay-game', 'external-game-unavailable:own-server-game', 'external-game-unavailable:friends-game']);
+	});
+});
+
+describe("the site's own list", () => {
+	it('parses, and is what a boot with no list of its own hosts: every entry but the e2e fixtures', async () => {
+		vi.resetModules();
+		const fresh = await import('./external-games.ts');
+		expect(fresh.HOSTED_GAMES.length).toBeGreaterThan(0);
+		const alerts: Record<string, unknown>[] = [];
+		await fresh.externalGames({ origin: 'http://127.0.0.1:1', serviceKey: SERVICE_KEY, cacheDir: await cacheDir(), log: (e) => alerts.push(e) }).configPlugin.setup({} as never);
+		const hosted = fresh.HOSTED_GAMES.filter((g) => g.e2eOnly !== true).map((g) => `external-game-unavailable:${g.id}`);
+		expect(hosted.length).toBeGreaterThan(0);
+		expect(alerts.filter((e) => e.evt === 'alert').map((e) => e.key)).toEqual(hosted);
 	});
 });
 
 describe("an entry with minTier: 'friend' is friends-only, whatever the app's floor", () => {
-	const friendsOnly = (): string => {
-		const game = EXTERNAL_GAMES_CONFIG.find((g) => g.minTier === 'friend' && g.e2eOnly !== true);
-		if (game === undefined) throw new Error('external-games-config.ts has no friends-only entry to test against');
-		return game.id;
-	};
+	const friendsOnly = (): string => GAMES[2]!.id;
 
 	it.each(['guest', 'member'])('a %s cannot create one', async (tier) => {
 		const h = await openApp(await tempDir());
@@ -362,7 +383,7 @@ describe('CARDTABLE_EXPERIMENTAL_GAMES unset: no external game registers at all'
 		const { port } = server.address() as AddressInfo;
 		const h: Harness = { base: `http://127.0.0.1:${port}` };
 
-		const res = await call(h, 'POST', '/api/rooms', { as: 'alice', body: { name: 'Boom room', gameType: externalGamesMod.EXTERNAL_GAMES[0]!.id } });
+		const res = await call(h, 'POST', '/api/rooms', { as: 'alice', body: { name: 'Boom room', gameType: EXTERNAL_GAME_TYPE } });
 		expect(res.status).toBe(400);
 
 		// Restore the flag and the registry for any test after this one in the same process.
@@ -386,14 +407,10 @@ describe('an e2eOnly entry needs its own second gate (w120 §K)', () => {
 		vi.resetModules();
 		const types = await import('@hadoku/platform-wire/game-type-spec');
 		const externalGamesMod = await import('./external-games.ts');
-		const e2eEntry = externalGamesMod.EXTERNAL_GAMES.find((g) => g.e2eOnly === true);
-		expect(e2eEntry, 'external-games-config.ts still has an e2eOnly entry to test against').toBeDefined();
-		const nonE2eEntry = externalGamesMod.EXTERNAL_GAMES.find((g) => g.e2eOnly !== true);
-		expect(nonE2eEntry, 'and at least one entry without the flag, to prove the filter is selective').toBeDefined();
 		await boot(externalGamesMod);
-		expect(types.isRegisteredGameType(e2eEntry!.id)).toBe(false);
+		expect(types.isRegisteredGameType(E2E_TOY)).toBe(false);
 		// The ordinary gate alone still works: a non-`e2eOnly` entry registers as it always did.
-		expect(types.isRegisteredGameType(nonE2eEntry!.id)).toBe(true);
+		expect(types.isRegisteredGameType(EXTERNAL_GAME_TYPE)).toBe(true);
 	});
 
 	it('registers only with CARDTABLE_E2E_TOY_GAMES=1 on top of CARDTABLE_EXPERIMENTAL_GAMES=1', async () => {
@@ -401,9 +418,8 @@ describe('an e2eOnly entry needs its own second gate (w120 §K)', () => {
 		vi.resetModules();
 		const types = await import('@hadoku/platform-wire/game-type-spec');
 		const externalGamesMod = await import('./external-games.ts');
-		const e2eEntry = externalGamesMod.EXTERNAL_GAMES.find((g) => g.e2eOnly === true)!;
 		await boot(externalGamesMod);
-		expect(types.isRegisteredGameType(e2eEntry.id)).toBe(true);
+		expect(types.isRegisteredGameType(E2E_TOY)).toBe(true);
 	});
 
 	it('registers nothing at all with CARDTABLE_E2E_TOY_GAMES=1 but CARDTABLE_EXPERIMENTAL_GAMES unset — the first gate still rules', async () => {
@@ -413,9 +429,8 @@ describe('an e2eOnly entry needs its own second gate (w120 §K)', () => {
 		vi.resetModules();
 		const types = await import('@hadoku/platform-wire/game-type-spec');
 		const externalGamesMod = await import('./external-games.ts');
-		const e2eEntry = externalGamesMod.EXTERNAL_GAMES.find((g) => g.e2eOnly === true)!;
 		await boot(externalGamesMod);
-		expect(types.isRegisteredGameType(e2eEntry.id)).toBe(false);
+		expect(types.isRegisteredGameType(E2E_TOY)).toBe(false);
 		if (saved !== undefined) process.env.CARDTABLE_EXPERIMENTAL_GAMES = saved;
 	});
 });

@@ -7,7 +7,7 @@
  * End's winners are `window.__relayFixture.overWinners` when set, else the sender's own seat.
  *
  * Served same-origin as the `e2e-toy-relay` game's embed (`/e2e/toy-relay-embed.js`,
- * `packages/game-ui/src/rooms/external-games-config.ts`) by Playwright's `context.route`: no
+ * `apps/server/src/plugins/external-games.json`) by Playwright's `context.route`: no
  * server or harness change needed, `BundleSlot.tsx` loads its bundle by a plain `import(src)` the
  * browser resolves as an ordinary same-origin request.
  */

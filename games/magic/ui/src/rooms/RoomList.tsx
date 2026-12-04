@@ -62,7 +62,6 @@ import { CreateEventDialog } from './CreateEventDialog.tsx';
 import { roomCardView } from '../front/roomCard.ts';
 import { loadRoomFilters, matchesRoomFilters, saveRoomFilters, type RoomFilters } from '../front/roomFilters.ts';
 import { defaultRoomName } from './roomName.ts';
-import { EXTERNAL_GAMES } from '@hadoku/game-ui/rooms/external-games.tsx';
 import { mountTips } from '../play/tip/index.ts';
 import { watchScroll } from './scroll-watch.ts';
 import { playRole } from '@hadoku/game-ui/sound/index.ts';
@@ -106,6 +105,7 @@ function toFrontRoom(room: RoomView): FrontRoom {
 /** `api.ts`'s own `GAME_TYPES` ({ value, label }), as the settled contract's `{ id, label }`. */
 const MAGIC_GAME_TYPES: readonly RoomFrontGameType[] = GAME_TYPES.map((g) => ({ id: g.value, label: g.label }));
 const CHALLENGE_TYPE: RoomFrontGameType = { id: 'challenge', label: 'Challenge' };
+const NO_GAMES: Awaited<ReturnType<RoomsClient['externalGames']>> = [];
 
 /** A card's wash, by its format family: the colour-pie hues (`styles.css`), the same in every theme. */
 const FAMILY_TINT: Readonly<Record<string, string>> = {
@@ -133,11 +133,6 @@ function rowVars(family: string, state: string): NonNullable<RoomFrontRowExtras[
     ...(dot === undefined ? {} : { '--room-front-dot': dot }),
     ...(state === 'done' ? { '--room-front-state-ink': 'var(--color-text-secondary)' } : {}),
   };
-}
-
-/** Whether every room of `gameType` is friends-only already, so the switch has nothing to choose. */
-function friendsOnlyGame(gameType: string): boolean {
-  return EXTERNAL_GAMES.some((g) => g.id === gameType && g.minTier !== undefined);
 }
 
 export function RoomList({ client: given, feed, onFeatured }: RoomListProps) {
@@ -188,21 +183,12 @@ export function RoomList({ client: given, feed, onFeatured }: RoomListProps) {
 
   const experimental = usePrefs(getPlayPrefsClient()).prefs?.experimental ?? PLAY_PREFS_DEFAULTS.experimental;
   const friend = atLeastFriend(useWhoami());
-  // The external games the server hosts and this caller may play, named by each game's manifest,
-  // offered only with Experimental features on (the same gate Challenge uses).
-  const externalTypes =
-    useLoad(
-      experimental
-        ? () =>
-            client.externalGames().catch((err: unknown): readonly RoomFrontGameType[] => {
-              // The radio offers Magic's own kinds and Challenge either way; no external game is offered.
-              console.warn('[rooms] external games not loaded:', err instanceof Error ? err.message : err);
-              return [];
-            })
-        : null,
-      [experimental, client],
-    ).value ?? [];
-  const gameTypes: readonly RoomFrontGameType[] = experimental ? [...MAGIC_GAME_TYPES, ...externalTypes, CHALLENGE_TYPE] : MAGIC_GAME_TYPES;
+  // The external games the server hosts and this caller may play, named by each game's manifest:
+  // read always, since every card of one is named from it, and offered only with Experimental
+  // features on (the same gate Challenge uses). Unreadable, it is none: the radio offers Magic's
+  // own kinds and Challenge either way.
+  const hosted = useLoad(() => client.externalGames(), [client]).value ?? NO_GAMES;
+  const gameTypes: readonly RoomFrontGameType[] = experimental ? [...MAGIC_GAME_TYPES, ...hosted, CHALLENGE_TYPE] : MAGIC_GAME_TYPES;
 
   /* ── Create room's own fields, and Challenge's wholly different creation ───────────────────── */
 
@@ -239,18 +225,20 @@ export function RoomList({ client: given, feed, onFeatured }: RoomListProps) {
           submit: () => client.createChallenge(choice) as unknown as Promise<RoomFrontCreateOutcome<never>>,
         };
       }
-      const offerFriendsOnly = friend && !friendsOnlyGame(kind);
+      // Every room of a friends-only game is friends-only already, so the switch has nothing to choose.
+      const offerFriendsOnly = friend && !hosted.some((g) => g.id === kind && g.friendsOnly);
       const value: RoomFieldValues = { ...fields, gameType: kind, friendsOnly: offerFriendsOnly && fields.friendsOnly };
       return {
         node: <RoomFields idPrefix="room-create" value={value} onChange={setFields} showType={false} offerFriendsOnly={offerFriendsOnly} />,
         body: roomRequest(value),
       };
     },
-    [events, choice, fields, client, friend],
+    [events, choice, fields, client, friend, hosted],
   );
 
   /* ── the row's own icons and chips ──────────────────────────────────────────────────────────── */
 
+  // On `hosted`: a hosted game's card is named from the list (`roomCardView`), so it is drawn again once the list lands.
   const rowExtras = useCallback((room: FrontRoom): RoomFrontRowExtras => {
     const view = roomCardView(room, isMine(room));
     return {
@@ -281,7 +269,7 @@ export function RoomList({ client: given, feed, onFeatured }: RoomListProps) {
       family: view.family,
       vars: rowVars(view.family, room.view.state.key),
     };
-  }, []);
+  }, [hosted]);
 
   const matches = useCallback((room: FrontRoom): boolean => matchesRoomFilters(room, roomCardView(room, isMine(room)), filters), [filters]);
 

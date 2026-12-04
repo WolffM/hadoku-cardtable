@@ -1,7 +1,7 @@
 /**
  * The relay's client half, end to end, through the real UI and the real relay socket
  * (`packages/game-server/src/play/relay-socket.ts`, `packages/game-server/src/play/runtimes/relay-match.ts`),
- * on the same `e2e-toy-relay` game `external-game-room.spec.ts` plays (`EXTERNAL_GAMES`' e2e-only
+ * on the same `e2e-toy-relay` game `external-game-room.spec.ts` plays (the hosted list's e2e-only
  * entry, four seats), so one game type proves the relay. That spec covers making the room through
  * the create form, a seat dropping and returning, the leader's result and leaving; this one covers
  * what a full room adds.

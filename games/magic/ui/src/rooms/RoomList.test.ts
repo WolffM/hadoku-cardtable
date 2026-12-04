@@ -3,9 +3,8 @@
  * The two things `RoomList.tsx` decides on its own (everything else is `rooms.test.ts`'s, which
  * this file does not duplicate):
  *
- *   - the e2e-only `e2e-toy-relay` entry is never offered by Create room's radio in a real
- *     browser, even with Experimental features on — `window.__cardtableE2eToyGames` is the one
- *     escape, set only by `e2e/external-game-room.spec.ts`'s own `addInitScript`;
+ *   - Create room offers exactly the hosted games the server lists for this caller, and only with
+ *     Experimental features on; a friends-only one has no friends-only switch to choose;
  *   - the room list's own scroll telemetry (`./scroll-watch.ts`) is still wired onto the list's
  *     real `<section>` — moved out of this file's own `useEffect` into `onSectionRef`
  *     (`@hadoku/game-ui/front/RoomFront.tsx`'s own escape hatch) during wave 120 §F, and a red
@@ -102,15 +101,26 @@ describe('the external games on Create room, with Experimental features on', () 
 
   it('offers exactly the games the server lists for this caller, by the labels their manifests give', async () => {
     savedPrefs.current = { experimental: true };
-    externalGames = { status: 200, body: { games: [{ id: 'e2e-toy-relay', label: 'Toy Relay Game' }] } };
+    externalGames = { status: 200, body: { games: [{ id: 'e2e-toy-relay', label: 'Toy Relay Game', embedSrc: '/e2e/toy-relay-embed.js', relay: true, friendsOnly: false }] } };
     mount();
     await screen.findByTestId('rooms-empty');
     fireEvent.click(screen.getByTestId('room-create-open'));
     const toy = await screen.findByTestId('room-create-type-e2e-toy-relay');
     expect(toy.closest('label')?.textContent).toContain('Toy Relay Game');
-    // Bomberman is in cardtable's config, but the server did not list it: not offered.
+    // A game the server did not list is not offered.
     expect(screen.queryByTestId('room-create-type-bomberman')).toBeNull();
     expect(screen.getByTestId('room-create-type-challenge')).toBeTruthy();
+  });
+
+  it('offers no friends-only switch for a game every room of which is friends-only already', async () => {
+    savedPrefs.current = { experimental: true };
+    externalGames = { status: 200, body: { games: [{ id: 'friends-game', label: 'Friends Game', embedSrc: '/games/friends-game/embed.js', relay: true, friendsOnly: true }] } };
+    mount();
+    await screen.findByTestId('rooms-empty');
+    fireEvent.click(screen.getByTestId('room-create-open'));
+    await screen.findByTestId('room-create-friends-only');
+    fireEvent.click(await screen.findByTestId('room-create-type-friends-game'));
+    await waitFor(() => expect(screen.queryByTestId('room-create-friends-only')).toBeNull());
   });
 
   it("offers Magic's own kinds and Challenge, and no external game, when the list cannot be loaded", async () => {

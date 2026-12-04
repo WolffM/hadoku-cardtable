@@ -4,10 +4,11 @@
  * The platform room screen (`screen/PlatformRoomScreen.tsx`) owns what every room has: the read of
  * the room record and the join, the password gate, the title, Leave and the host's tools. What a
  * game type draws INSIDE that room is registered here, by its `gameType` string, so the screen
- * never imports a game's own file to find out what to render. The screen is the registry's reader;
- * its registrants are the external games (`external-games.tsx`, one per game the site hosts) and any
- * second game, each calling `registerGameRoomUi` from ITS OWN module, once, at import, and reading
- * the room's injected clients from `game-clients.tsx` rather than closing over the screen's props.
+ * never imports a game's own file to find out what to render. The screen is the registry's reader.
+ * Its registrants are any second game, calling `registerGameRoomUi` from ITS OWN module, once, at
+ * import, and the hosted games (`external-games.tsx`), one UI for every type nothing registered by
+ * name (`registerHostedGameRoomUi`). Each reads the room's injected clients from `game-clients.tsx`
+ * rather than closing over the screen's props.
  *
  * `view` is nullable: a room whose record could not be read still draws its game's parts once the
  * screen has stopped waiting, so a game's `setup`/`game` handles `view === null` (optional
@@ -88,7 +89,15 @@ export function registerGameRoomUi(gameType: string, ui: GameRoomUi): void {
   registry.set(gameType, ui);
 }
 
-/** The UI registered for a `gameType`, or null for one nothing has registered. */
+/** What draws a room of any type nothing registered: a game the site hosts from its list. */
+let hosted: GameRoomUi | null = null;
+
+/** Registers (or replaces) the UI for every room type nothing registered by name. Called once, at module scope. */
+export function registerHostedGameRoomUi(ui: GameRoomUi): void {
+  hosted = ui;
+}
+
+/** The UI registered for a `gameType`, else the hosted games' UI, else null. */
 export function gameRoomUiFor(gameType: string): GameRoomUi | null {
-  return registry.get(gameType) ?? null;
+  return registry.get(gameType) ?? hosted;
 }

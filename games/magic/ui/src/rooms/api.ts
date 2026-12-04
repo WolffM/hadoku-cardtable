@@ -67,6 +67,7 @@ import { z } from 'zod';
 
 import { apiBase, appBase, bodyOf, forgetRead, isRecord, pageFetch, readJson, readOnce, replyAs, sendJson, serverMessage, writeJson, type Fetch } from '@hadoku/game-ui/http.ts';
 import { roomCoreClient } from '@hadoku/game-ui/rooms/room-core-client.ts';
+import { loadHostedGames } from '@hadoku/game-ui/rooms/hosted-games.ts';
 import { clearJoined, markJoined } from './joined.ts';
 
 export type { ClientMode, Fetch, GameType, RoomSettings };
@@ -243,9 +244,10 @@ export interface RoomsClient {
   challenges(): Promise<ChallengeEvent[]>;
   /**
    * The external games this caller may make a room of (`GET /api/external-games`), named as each
-   * game's own manifest names it. Throws a sentence when they cannot be read.
+   * game's own manifest names it, read once for the page (`@hadoku/game-ui/rooms/hosted-games.ts`).
+   * None, with a warning, when they cannot be read.
    */
-  externalGames(): Promise<Array<{ id: string; label: string }>>;
+  externalGames(): Promise<ReadonlyArray<{ id: string; label: string; friendsOnly: boolean }>>;
   /** A new Challenge room, the caller in `player`'s seat. */
   createChallenge(req: ChallengeCreateBody): Promise<CreateOutcome>;
   join(roomId: string, password?: string): Promise<JoinOutcome>;
@@ -381,10 +383,7 @@ export function roomsClient(
       return (await readJson(`${base}rooms/challenges`, z.object({ challenges: z.array(z.unknown()) }), what, fetchImpl)).challenges as ChallengeEvent[];
     },
 
-    async externalGames() {
-      const what = { failed: 'Could not load the games', miss: 'Could not load the games: the server sent something that is not a list of games.' };
-      return (await readJson(`${base}external-games`, z.object({ games: z.array(z.object({ id: z.string(), label: z.string() })) }), what, fetchImpl)).games;
-    },
+    externalGames: () => loadHostedGames(fetchImpl, base),
 
     async createChallenge(req) {
       const outcome = await core.write('/challenge', req, 'Could not create the room');

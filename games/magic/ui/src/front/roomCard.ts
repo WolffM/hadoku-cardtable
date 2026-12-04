@@ -19,6 +19,7 @@ import { CLOSED_SEAT, CONSTRUCTED_GAME_TYPE, FORMAT_FAMILIES, FORMAT_FAMILY_LABE
 
 import type { RoomView } from '../rooms/api.ts';
 import { countdown } from '@hadoku/game-ui/front/countdown.ts';
+import { hostedGame } from '@hadoku/game-ui/rooms/hosted-games.ts';
 
 export type RoomStateKey = 'lobby' | 'drafting' | 'building' | 'playing' | 'sideboarding' | 'rounds' | 'done';
 
@@ -119,9 +120,10 @@ function capitalize(s: string): string {
 
 /** The mode chip: Classic/Gauntlet/All Random with their format or pool, Free play by name, or the draft's cube — no mode icon there. */
 function modeChip(room: RoomView): RoomModeChip {
-  // A non-Magic room has no mode to unset: the chip names the game itself instead of the
-  // Magic-only "Mode unset" fallback below, which would otherwise read as a Magic room gone wrong.
-  if (!isMagicRoom(room)) return { icon: null, text: capitalize(room.gameType) };
+  // A non-Magic room has no mode to unset: the chip names the game itself, as the server's list
+  // names it, instead of the Magic-only "Mode unset" fallback below, which would otherwise read as a
+  // Magic room gone wrong. Its id stands in until the list has loaded.
+  if (!isMagicRoom(room)) return { icon: null, text: hostedGame(room.gameType)?.label ?? capitalize(room.gameType) };
   const { pod, mode, modeOptions, format } = magicGame(room);
   if (room.gameType === 'draft') {
     const text = pod !== null && pod.plan !== null && pod.roundNames !== null ? planDisplayName(pod.plan, pod.roundNames) : 'Draft';

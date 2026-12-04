@@ -1,32 +1,27 @@
 /*
- * The client half of cardtable's external-game room types — configuration, not code, per the
- * operator's 2026-11-16 ruling ("no bomberman code in cardtable"). Registers the room UI's `game`
- * slot for each entry in `./external-games-config.ts`'s `EXTERNAL_GAMES`: a `BundleSlot` loading
- * the game's own bundle (over the relay, for a `runtime: 'relay'` entry). The bundle's `setLive`
- * reaches the room screen as `onLive`, and its `close()` is the room's own leave.
+ * The client half of the games this site hosts besides its own — configuration, not code, per the
+ * operator's 2026-11-16 ruling ("no bomberman code in cardtable"). Registers ONE room UI for every
+ * room type nothing registered by name: its `game` slot reads the server's list (`./hosted-games.ts`)
+ * and draws a `BundleSlot` loading the room's game's own bundle (over the relay, for a relay game).
+ * The bundle's `setLive` reaches the room screen as `onLive`, and its `close()` is the room's own
+ * leave.
  *
- * Registered at module scope, once, the moment this module is imported (Magic's own two types
- * are drawn by its room screen, not registered), and unconditionally: a room of one of these types already
- * exists the moment someone follows its invite link, whatever today's deployment flag says, and
- * the room screen still needs to know how to draw it. What may be CREATED is the server's answer
- * to `GET /api/external-games` (`apps/server/src/plugins/external-games.ts`: registered, and
- * playable at the caller's tier), behind `games/magic/ui/src/rooms/RoomList.tsx`'s own
- * Experimental-features check — not this file, which only ever draws a room already made.
- *
- * No `GameTypeSpec` is registered here: a game's seats and hold are the server's to read from the
- * game's own manifest, and nothing on this side reads them.
+ * The list is the server's, not this file's: what a deployment hosts is what it lists, so a page
+ * never draws a game its server does not host (prod never draws the e2e toy), and a game the list
+ * gains needs no change here. While the list loads, or for a type it does not hold, the slot draws
+ * nothing. Registered at module scope, once, the moment this module is imported.
  */
 
 import { BundleSlot } from './BundleSlot.tsx';
-import { registerGameRoomUi } from './game-setup.ts';
-import { EXTERNAL_GAMES } from './external-games-config.ts';
+import { registerHostedGameRoomUi, type GameSetupProps } from './game-setup.ts';
+import { loadHostedGames } from './hosted-games.ts';
+import { useLoad } from '../load.ts';
 
-export { EXTERNAL_GAMES, type ExternalGameConfig } from './external-games-config.ts';
-
-for (const game of EXTERNAL_GAMES) {
-  registerGameRoomUi(game.id, {
-    game: (p) => (
-      <BundleSlot src={game.embedSrc} view={p.view} me={p.me} relay={game.runtime === 'relay'} onLive={p.onLive} onClose={p.leave} />
-    ),
-  });
+function HostedGameSlot(p: GameSetupProps) {
+  const games = useLoad(() => loadHostedGames(), []).value;
+  const game = games?.find((g) => g.id === p.view?.gameType);
+  if (game === undefined) return null;
+  return <BundleSlot src={game.embedSrc} view={p.view} me={p.me} relay={game.relay} onLive={p.onLive} onClose={p.leave} />;
 }
+
+registerHostedGameRoomUi({ game: (p) => <HostedGameSlot {...p} /> });

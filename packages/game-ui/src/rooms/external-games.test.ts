@@ -1,35 +1,46 @@
 // @vitest-environment jsdom
 /**
- * The client half of cardtable's external-game room types — the wiring only. What `<BundleSlot>`
- * itself does with what it is handed is `BundleSlot.test.ts`'s own proof; this file proves
- * `rooms/external-games.tsx` registers each `EXTERNAL_GAMES` entry's room UI under its own id,
- * forwarding the right props, with no `setup`, and no client spec (the server reads the seats). Ported from the old
- * `bomberman.test.ts`, proved generically (wave 119 §U) rather than by bomberman's name alone.
+ * The client half of the games the site hosts — the wiring only. What `<BundleSlot>` itself does
+ * with what it is handed is `BundleSlot.test.ts`'s own proof; this file proves `rooms/external-games.tsx`
+ * draws a room of a type the server lists as that game's bundle, forwarding the right props, with
+ * no `setup` and no client spec (the server reads the seats), and draws nothing for a type the
+ * server does not list.
  */
 import { cleanup, render, screen } from '@testing-library/react';
-import { createElement, Fragment, isValidElement } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createElement, Fragment } from 'react';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { gameTypeSpec } from '@hadoku/platform-wire/game-type-spec';
 
-import { BundleSlot } from './BundleSlot.tsx';
-import { gameRoomUiFor } from './game-setup.ts';
-import type { GameSetupProps } from './game-setup.ts';
-import { EXTERNAL_GAMES } from './external-games.tsx';
+import { gameRoomUiFor, type GameSetupProps } from './game-setup.ts';
+import './external-games.tsx';
+
+/** What each drawn slot was handed. */
+const handed = vi.hoisted(() => [] as Record<string, unknown>[]);
 
 // The slot itself is `BundleSlot.test.ts`'s: here it only says which bundle it was handed.
 vi.mock('./BundleSlot.tsx', () => ({
-  BundleSlot: (p: { src: string; relay: boolean }) => createElement('div', { 'data-testid': 'bundle-slot', 'data-src': p.src, 'data-relay': String(p.relay) }),
+  BundleSlot: (p: { src: string; relay: boolean }) => {
+    handed.push(p);
+    return createElement('div', { 'data-testid': 'bundle-slot', 'data-src': p.src, 'data-relay': String(p.relay) });
+  },
 }));
+
+/** What the server's `GET /api/external-games` answers for the whole file: the page reads it once. */
+const OWN_SERVER = { id: 'own-server-game', label: 'Own Server Game', embedSrc: '/own-server/embed/own-server-embed.js', relay: false, friendsOnly: false };
+const RELAY = { id: 'relay-game', label: 'Relay Game', embedSrc: '/games/relay-game/embed.js', relay: true, friendsOnly: true };
+
+beforeAll(() => {
+  vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ games: [OWN_SERVER, RELAY] }), { status: 200, headers: { 'content-type': 'application/json' } }));
+});
 
 afterEach(() => {
   cleanup();
-  vi.unstubAllGlobals();
+  handed.length = 0;
 });
 
-/** The server's `GET /api/external-games`, answering `games`. */
-function serverLists(games: readonly Record<string, unknown>[]): void {
-  vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ games }), { status: 200, headers: { 'content-type': 'application/json' } }));
-}
+afterAll(() => {
+  vi.unstubAllGlobals();
+});
 
 const propsFor = (gameType: string): GameSetupProps => ({
   view: { id: `r-${gameType}`, name: 'Boom room', gameType, members: [{ id: 'm1', name: 'alice' }], seats: ['m1'], you: { id: 'm1', leader: true } },
@@ -40,49 +51,33 @@ const propsFor = (gameType: string): GameSetupProps => ({
 });
 
 describe('a hosted room draws the game the server lists, and nothing else', () => {
-  it('draws nothing for the e2e toy when the server lists only a real game', async () => {
-    serverLists([{ id: 'bomberman', label: 'Bomberman', embedSrc: '/bomberman/embed/bomberman-embed.js', relay: false, friendsOnly: false }]);
-    render(createElement(Fragment, null, gameRoomUiFor('e2e-toy-relay')?.game(propsFor('e2e-toy-relay')), gameRoomUiFor('bomberman')?.game(propsFor('bomberman'))));
+  it('draws nothing for the e2e toy when the server lists only real games', async () => {
+    render(createElement(Fragment, null, gameRoomUiFor('e2e-toy-relay')?.game(propsFor('e2e-toy-relay')), gameRoomUiFor(OWN_SERVER.id)?.game(propsFor(OWN_SERVER.id))));
     await screen.findAllByTestId('bundle-slot');
-    expect(screen.getAllByTestId('bundle-slot').map((slot) => slot.dataset.src)).toEqual(['/bomberman/embed/bomberman-embed.js']);
-  });
-});
-
-describe('rooms/external-games.tsx', () => {
-  it('EXTERNAL_GAMES names at least bomberman, so deleting its one entry is what removes it', () => {
-    expect(EXTERNAL_GAMES.some((g) => g.id === 'bomberman')).toBe(true);
+    expect(screen.getAllByTestId('bundle-slot').map((slot) => slot.dataset.src)).toEqual([OWN_SERVER.embedSrc]);
   });
 
-  it('runs bomberman on its own server, not the relay: its bundle binds a room of its own from ctx.roomKey', () => {
-    expect(EXTERNAL_GAMES.find((g) => g.id === 'bomberman')?.runtime).toBeUndefined();
-    expect(EXTERNAL_GAMES.find((g) => g.e2eOnly === true)?.runtime).toBe('relay');
+  it('draws a listed game as its bundle, on the relay only when the list says so, with the room and its way out', async () => {
+    const props = propsFor(RELAY.id);
+    render(createElement(Fragment, null, gameRoomUiFor(RELAY.id)?.game(props), gameRoomUiFor(OWN_SERVER.id)?.game(propsFor(OWN_SERVER.id))));
+    await screen.findAllByTestId('bundle-slot');
+    expect(screen.getAllByTestId('bundle-slot').map((slot) => [slot.dataset.src, slot.dataset.relay])).toEqual([
+      [RELAY.embedSrc, 'true'],
+      [OWN_SERVER.embedSrc, 'false'],
+    ]);
+    expect(handed.find((p) => p.src === RELAY.embedSrc)).toEqual({ src: RELAY.embedSrc, view: props.view, me: props.me, relay: true, onLive: props.onLive, onClose: props.leave });
   });
 
-  for (const game of EXTERNAL_GAMES) {
-    describe(`"${game.id}"`, () => {
-      it('registers no spec on the client: its seat range is the server\'s, from the game\'s own manifest', () => {
-        expect(gameTypeSpec(game.id)).toBeUndefined();
-      });
+  it('has no setup (nothing above the seats) and registers no spec on the client: its seat range is the server\'s, from the game\'s own manifest', () => {
+    expect(gameRoomUiFor(RELAY.id)?.setup).toBeUndefined();
+    expect(gameTypeSpec(RELAY.id)).toBeUndefined();
+  });
 
-      it('registers with no setup (nothing above the seats) and a game that is a BundleSlot at the embed path', () => {
-        const ui = gameRoomUiFor(game.id);
-        expect(ui).not.toBeNull();
-        expect(ui?.setup).toBeUndefined();
-
-        const props: GameSetupProps = {
-          view: { id: 'r-1', name: 'Boom room', gameType: game.id, members: [{ id: 'm1', name: 'alice' }], seats: ['m1'], you: { id: 'm1', leader: true } },
-          me: { userId: 'm1', seat: null, isLeader: true },
-          underway: true,
-          onLive: () => {},
-          leave: () => {},
-        };
-        const node = ui?.game(props);
-        expect(isValidElement(node)).toBe(true);
-        if (!isValidElement(node)) throw new Error('not an element');
-        expect(node.type).toBe(BundleSlot);
-        // On the relay only when the entry says so; the bundle's live and close are the room's.
-        expect(node.props).toEqual({ src: game.embedSrc, view: props.view, me: props.me, relay: game.runtime === 'relay', onLive: props.onLive, onClose: props.leave });
-      });
-    });
-  }
+  it('draws nothing while the room has not been read', async () => {
+    const { container } = render(createElement(Fragment, null, gameRoomUiFor(RELAY.id)?.game({ ...propsFor(RELAY.id), view: null })));
+    // The list has landed by the time the other slot shows.
+    render(createElement(Fragment, null, gameRoomUiFor(OWN_SERVER.id)?.game(propsFor(OWN_SERVER.id))));
+    await screen.findByTestId('bundle-slot');
+    expect(container.innerHTML).toBe('');
+  });
 });

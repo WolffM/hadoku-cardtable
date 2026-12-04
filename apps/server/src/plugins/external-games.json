@@ -1,0 +1,19 @@
+[
+	{
+		"id": "bomberman",
+		"embedSrc": "/bomberman/embed/bomberman-embed.js"
+	},
+	{
+		"id": "crossover-cards",
+		"runtime": "relay",
+		"embedSrc": "/games/crossover-cards/embed.js",
+		"minTier": "friend"
+	},
+	{
+		"id": "e2e-toy-relay",
+		"runtime": "relay",
+		"embedSrc": "/e2e/toy-relay-embed.js",
+		"e2eOnly": true,
+		"manifest": { "label": "Toy Relay Game", "seats": { "min": 2, "max": 4 }, "seatRejoinGraceMs": 120000 }
+	}
+]

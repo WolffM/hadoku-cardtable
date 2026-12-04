@@ -3,16 +3,21 @@
  * operator's 2026-11-16 ruling: "no bomberman code in cardtable." None of an external game's own
  * code runs here or anywhere else in this repo: its match plays on cardtable's relay runtime
  * (`packages/game-server/src/play/runtimes/relay.ts`), and its UI is one `BundleSlot` loading the
- * game's own same-origin bundle (`packages/game-ui/src/rooms/external-games.tsx` registers that
- * half).
+ * game's own same-origin bundle, drawn for any room type this server lists
+ * (`packages/game-ui/src/rooms/external-games.tsx`).
  *
  * Each game's room type is two halves. The host's — id, relay runtime, embed path, tier floor — is
- * `EXTERNAL_GAMES` in `packages/game-ui/src/rooms/external-games-config.ts`. The game's — its name,
- * seat range and seat hold — is the `manifest.json` it publishes beside its embed entry, read here
- * through the edge with the server's service key (`@hadoku/game-server/external-game-manifests`),
- * at boot and every ten minutes after, so a game changes its own seats by releasing, not by a
- * cardtable commit. The last good manifest is kept under the data dir and stands in when the edge
- * or a release fails, since a type that does not register at boot quarantines its saved rooms.
+ * one entry of `./external-games.json`, the site's own data, read through
+ * `@hadoku/platform-wire/external-game-spec`'s `ExternalGameConfigSchema` when this module loads,
+ * so a bad file fails the boot (and this file's test) rather than hosting half a list. Deleting a
+ * game's entry is what removes it. Bomberman's bundle binds a room on bomberman's own server from
+ * `ctx.roomKey`, so it takes no relay; crossover-cards is an outside author's game, friends-only
+ * because it carries other publishers' card data. The game's half — its name, seat range and seat
+ * hold — is the `manifest.json` it publishes beside its embed entry, read here through the edge
+ * with the server's service key (`@hadoku/game-server/external-game-manifests`), at boot and every
+ * ten minutes after, so a game changes its own seats by releasing, not by a cardtable commit. The
+ * last good manifest is kept under the data dir and stands in when the edge or a release fails,
+ * since a type that does not register at boot quarantines its saved rooms.
  *
  * Gated on `CARDTABLE_EXPERIMENTAL_GAMES=1`, read here rather than `config.ts` because the whole
  * feature is itself optional configuration, not a platform setting every deployment reads: unset
@@ -20,17 +25,17 @@
  * creating or joining one then refuses the same way any unregistered game type always has
  * (`isRegisteredGameType`).
  *
- * `e2eOnly` entries (`external-games-config.ts`'s `e2e-toy-relay`, wave 120 §F's proof fixture)
- * are filtered OUT unless `CARDTABLE_E2E_TOY_GAMES=1`, a SECOND, dedicated gate on top of
- * `CARDTABLE_EXPERIMENTAL_GAMES` — so prod never lists the toy, and only the e2e stack that
- * explicitly asks for it (by setting this var on `startPlayStack`'s own env) ever sees it. Its
- * manifest is inline in the config, since nothing publishes one.
+ * `e2eOnly` entries (the `e2e-toy-relay` fixture the e2e specs play) are filtered OUT unless
+ * `CARDTABLE_E2E_TOY_GAMES=1`, a SECOND, dedicated gate on top of `CARDTABLE_EXPERIMENTAL_GAMES` —
+ * so prod never hosts the toy, and only the e2e stack that explicitly asks for it (by setting this
+ * var on `startPlayStack`'s own env) ever sees it. Its manifest is inline in the list, since
+ * nothing publishes one.
  *
- * `GET /api/external-games` lists the registered games the caller's tier may play, by id and the
- * label their manifest gives: the create form's radio.
+ * `GET /api/external-games` lists the registered games the caller's tier may play: the create
+ * form's radio, and what a browser draws a hosted room from (`HostedGameEntry`).
  */
 import { join } from 'node:path';
-import { externalGameSpec } from '@hadoku/platform-wire/external-game-spec';
+import { ExternalGameConfigSchema, externalGameSpec, type ExternalGameConfig, type HostedGameEntry } from '@hadoku/platform-wire/external-game-spec';
 import { registerGameType } from '@hadoku/platform-wire/game-type-spec';
 import { edgeTierOf } from '@hadoku/game-server/edge-auth';
 import { jsonLogger, type JsonLog } from '@hadoku/service-kernel/log';
@@ -39,9 +44,10 @@ import { manifestReader, type ReadManifest } from '@hadoku/game-server/external-
 import { tierAdmits } from '@hadoku/game-server/room/tier-floor';
 import { reportingAlerts } from '@hadoku/game-server/telemetry';
 import type { SitePlugin } from '@hadoku/game-server/room-site';
-import { EXTERNAL_GAMES, type ExternalGameConfig } from '@hadoku/game-ui/rooms/external-games-config.ts';
+import list from './external-games.json' with { type: 'json' };
 
-export { EXTERNAL_GAMES, type ExternalGameConfig } from '@hadoku/game-ui/rooms/external-games-config.ts';
+/** Every game this site may host, in the order the create form lists them. */
+export const HOSTED_GAMES: readonly ExternalGameConfig[] = ExternalGameConfigSchema.array().parse(list);
 
 const REFRESH_MS = 10 * 60_000;
 
@@ -59,15 +65,9 @@ export interface ExternalGamesOptions {
 	log?: JsonLog;
 }
 
-/** One registered game, as the create form lists it. */
-interface Offered {
-	label: string;
-	minTier?: ExternalGameConfig['minTier'];
-}
-
 /** The two plugins (`config`: read and register; `routes`: the list) and a refresh a test can await. */
 export function externalGames(opts: ExternalGamesOptions = {}): { configPlugin: SitePlugin; routesPlugin: SitePlugin; refresh: () => Promise<void> } {
-	const offered = new Map<string, Offered>();
+	const offered = new Map<string, { entry: HostedGameEntry; minTier: ExternalGameConfig['minTier'] }>();
 	const current = new Map<string, string>();
 	let hosted: readonly ExternalGameConfig[] = [];
 	let read: ((game: ExternalGameConfig) => Promise<ReadManifest | null>) | null = null;
@@ -76,7 +76,10 @@ export function externalGames(opts: ExternalGamesOptions = {}): { configPlugin: 
 
 	const register = (game: ExternalGameConfig, got: ReadManifest): void => {
 		registerGameType(externalGameSpec(game, got.manifest));
-		offered.set(game.id, { label: got.manifest.label, ...(game.minTier === undefined ? {} : { minTier: game.minTier }) });
+		offered.set(game.id, {
+			entry: { id: game.id, label: got.manifest.label, embedSrc: game.embedSrc, relay: game.runtime === 'relay', friendsOnly: game.minTier !== undefined },
+			minTier: game.minTier,
+		});
 		current.set(game.id, JSON.stringify(got.manifest));
 		log({ evt: 'external-game-registered', gameType: game.id, source: got.source, label: got.manifest.label, seats: got.manifest.seats, seatRejoinGraceMs: got.manifest.seatRejoinGraceMs });
 	};
@@ -108,7 +111,7 @@ export function externalGames(opts: ExternalGamesOptions = {}): { configPlugin: 
 		async setup() {
 			if (process.env.CARDTABLE_EXPERIMENTAL_GAMES !== '1') return;
 			const e2eToyGames = process.env.CARDTABLE_E2E_TOY_GAMES === '1';
-			hosted = (opts.games ?? EXTERNAL_GAMES).filter((game) => game.e2eOnly !== true || e2eToyGames);
+			hosted = (opts.games ?? HOSTED_GAMES).filter((game) => game.e2eOnly !== true || e2eToyGames);
 			const serviceKey = opts.serviceKey ?? process.env.CARDTABLE_SERVICE_KEY;
 			read = manifestReader({
 				origin: opts.origin ?? process.env.CARDTABLE_EXTERNAL_GAMES_ORIGIN ?? 'https://hadoku.me',
@@ -137,7 +140,7 @@ export function externalGames(opts: ExternalGamesOptions = {}): { configPlugin: 
 		setup({ api }) {
 			api.get('/external-games', (req, res) => {
 				const tier = edgeTierOf(req);
-				const games = [...offered].filter(([, game]) => tierAdmits(game.minTier, tier)).map(([id, game]) => ({ id, label: game.label }));
+				const games = [...offered.values()].filter((game) => tierAdmits(game.minTier, tier)).map((game) => game.entry);
 				res.json({ games });
 			});
 		},

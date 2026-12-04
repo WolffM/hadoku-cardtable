@@ -135,7 +135,7 @@ function server(rooms: RoomView[], opts: { password?: string; listStatus?: numbe
     }
     if (method === 'GET' && path === 'rooms/challenges') return json(200, { challenges: CHALLENGES });
     // What the server hosts for this caller, each named by its own manifest.
-    if (method === 'GET' && path === 'external-games') return json(200, { games: [{ id: 'bomberman', label: 'Bomberman Arena' }] });
+    if (method === 'GET' && path === 'external-games') return json(200, { games: [{ id: 'bomberman', label: 'Bomberman Arena', embedSrc: '/bomberman/embed/bomberman-embed.js', relay: false, friendsOnly: false }] });
     if (method === 'POST' && path === 'rooms/challenge') return json(201, room({ id: 'r-challenge', name: 'Legacy Challenge 32 Top 8, 2026-02-07', gameType: 'constructed-1v1' }));
     if (method === 'POST' && path === 'rooms') {
       const b = body ?? {};

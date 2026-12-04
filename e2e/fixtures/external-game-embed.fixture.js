@@ -1,10 +1,10 @@
 /**
  * A minimal `GameBundleModule` (`@wolffm/rooms-protocol`) standing in for a configured external
  * game's real embed, for `e2e/external-game-room.spec.ts`. A toy, not bomberman's own fixture:
- * this proves the GENERIC mechanism (`@hadoku/game-ui/rooms/external-games.tsx`'s `EXTERNAL_GAMES`
- * loop, and `RoomTableScreen`'s generic room-join — wave 119 §U's 1a) rather than anything
- * bomberman-specific, even though the one configured entry it rides on today happens to be
- * bomberman's (`apps/server/src/plugins/external-games.ts`).
+ * this proves the GENERIC mechanism (`@hadoku/game-ui/rooms/external-games.tsx`, which draws a
+ * room of any type the server's hosted list holds, and `RoomTableScreen`'s generic room-join)
+ * rather than anything bomberman-specific: the entry it rides on is the list's e2e-only toy
+ * (`apps/server/src/plugins/external-games.json`).
  *
  * Served same-origin by intercepting the configured entry's own embed path with Playwright's
  * `page.route`/`context.route` and fulfilling with this file's own bytes — no server or harness

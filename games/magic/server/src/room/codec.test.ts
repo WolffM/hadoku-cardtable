@@ -15,7 +15,6 @@ import { FileRoomStore, type RoomSnapshot } from '@wolffm/rooms-server/store';
 import { MAGIC_ROOM_STORED_KEYS } from '@hadoku/shared';
 import { externalGameSpec } from '@hadoku/platform-wire/external-game-spec';
 import { registerGameType } from '@hadoku/platform-wire/game-type-spec';
-import { EXTERNAL_GAMES } from '@hadoku/game-ui/rooms/external-games-config.ts';
 
 import { openLobby } from './lobby.ts';
 
@@ -29,9 +28,8 @@ const fixturesOf = (version: string) => {
 const v1 = fixturesOf('v1');
 const v2 = fixturesOf('v2');
 
-/** Bomberman's room type, built the way the site builds every external game (`externalGameSpec`). */
-const bomberman = EXTERNAL_GAMES.find((g) => g.id === 'bomberman')!;
-beforeAll(() => registerGameType(externalGameSpec(bomberman, { label: 'Bomberman', seats: { min: 2, max: 10 }, seatRejoinGraceMs: 120_000 })));
+/** The room type the `bomberman` fixtures were saved under, built the way the site builds every external game (`externalGameSpec`). */
+beforeAll(() => registerGameType(externalGameSpec({ id: 'bomberman' }, { label: 'Bomberman', seats: { min: 2, max: 10 }, seatRejoinGraceMs: 120_000 })));
 
 const CAROL = { id: 'fk:cccccccccccccccc', name: 'carol', userId: 'uid-carol' };
 type Raw = Record<string, unknown> & { game: Record<string, unknown> };
