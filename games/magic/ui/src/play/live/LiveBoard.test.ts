@@ -19,7 +19,6 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
  * changes, only the time each is allowed.
  */
 vi.setConfig({ testTimeout: 30_000 });
-import { resolve } from 'node:path';
 import { declarations, readSheet, styled, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 import { createElement, Fragment, type ComponentType, type ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';

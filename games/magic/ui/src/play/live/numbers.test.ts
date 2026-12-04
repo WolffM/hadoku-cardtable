@@ -7,7 +7,6 @@
  * `presence.test.ts` uses for the same reason.
  */
 
-import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeRect, stubBox, stubLayout, type Box } from '@hadoku/game-ui/fake-layout.testing.ts';
 import { readSheet, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';

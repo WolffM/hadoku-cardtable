@@ -13,7 +13,6 @@
  * `createElement` costs one line and keeps the test inside the gate.
  */
 
-import { resolve } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readSheet, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
