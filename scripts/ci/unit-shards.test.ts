@@ -16,56 +16,57 @@ const seconds = (files: string[]) => Object.values(unitWeights(files)).reduce((a
 const LIVE_BOARD = 'games/magic/ui/src/play/live/LiveBoard.test.ts';
 const GESTURES = 'games/magic/ui/src/play/live/gestures/gestures.test.ts';
 const CI = readFileSync(join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
-/** ci.yml's `unit` matrix, e.g. `[1, 2]`. */
-const matrix = (): number[] => JSON.parse(/^ {2}unit:\n(?: {4}.*\n|\n)*? {8}shard: (\[[\d, ]*\])$/m.exec(CI)![1]) as number[];
+/** ci.yml's `unit` matrix, e.g. `[1, 2, 3, 4]`. */
+const MATRIX = JSON.parse(/^ {2}unit:\n(?: {4}.*\n|\n)*? {8}shard: (\[[\d, ]*\])$/m.exec(CI)![1]) as number[];
+const COUNT = MATRIX.length;
 
-/** What `vitest run --shard=<index>/2` keeps of every tracked unit file, through the configured sequencer. */
+/** What `vitest run --shard=<index>/<COUNT>` keeps of every tracked unit file, through the configured sequencer. */
 async function shardOf(index: number): Promise<string[]> {
-  const sequencer = new UnitSequencer({ config: { root: ROOT, shard: { index, count: 2 } } } as never);
+  const sequencer = new UnitSequencer({ config: { root: ROOT, shard: { index, count: COUNT } } } as never);
   const specs = tracked.map((f) => ({ moduleId: join(ROOT, f) }));
   const log = vi.spyOn(console, 'log').mockImplementation(() => {});
   const kept = await sequencer.shard(specs as never);
-  expect(log).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`^unit shard ${index}/2: \\d+ files, \\d+ s planned$`)));
+  expect(log).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`^unit shard ${index}/${COUNT}: \\d+ files, \\d+ s planned$`)));
   log.mockRestore();
   return kept.map((s) => (s as unknown as { moduleId: string }).moduleId.slice(ROOT.length + 1));
 }
 
 describe('unit-shards', () => {
-  it('splits the tracked unit files into two disjoint shards that cover them all', async () => {
-    const [one, two] = [await shardOf(1), await shardOf(2)];
-    expect(one.filter((f) => two.includes(f))).toEqual([]);
-    expect([...one, ...two].sort()).toEqual([...tracked].sort());
+  it("splits the tracked unit files into ci.yml's count of disjoint shards that cover them all", async () => {
+    const all: string[] = [];
+    for (const i of MATRIX) all.push(...(await shardOf(i)));
+    expect(new Set(all).size).toBe(all.length);
+    expect(all.sort()).toEqual([...tracked].sort());
   });
 
   it("keeps on each shard exactly the packer's pick for this tree", async () => {
-    expect((await shardOf(1)).sort()).toEqual(unitShard(tracked, 1, 2));
-    expect((await shardOf(2)).sort()).toEqual(unitShard(tracked, 2, 2));
+    for (const i of MATRIX) expect((await shardOf(i)).sort()).toEqual(unitShard(tracked, i, COUNT));
   });
 
   it('puts LiveBoard.test.ts and gestures.test.ts on different shards', () => {
     expect(tracked).toEqual(expect.arrayContaining([LIVE_BOARD, GESTURES]));
-    const one = unitShard(tracked, 1, 2);
-    expect(one.includes(LIVE_BOARD)).not.toBe(one.includes(GESTURES));
+    const shardWith = (file: string) => MATRIX.find((i) => unitShard(tracked, i, COUNT).includes(file));
+    expect(shardWith(LIVE_BOARD)).not.toBe(shardWith(GESTURES));
   });
 
-  it("holds the two shards' measured seconds within 10 % of each other", () => {
-    const [one, two] = [seconds(unitShard(tracked, 1, 2)), seconds(unitShard(tracked, 2, 2))];
-    expect(Math.abs(one - two) / Math.max(one, two)).toBeLessThanOrEqual(0.1);
+  it("holds every shard's measured seconds within 10 % of the heaviest", () => {
+    const planned = MATRIX.map((i) => seconds(unitShard(tracked, i, COUNT)));
+    expect((Math.max(...planned) - Math.min(...planned)) / Math.max(...planned)).toBeLessThanOrEqual(0.1);
   });
 
   it('no shard plans a *.jvm.test.ts: pick lists every other unit file, since jar suites run only in forge.yml', () => {
     const pick = (index: number) =>
-      execFileSync(process.execPath, [join(import.meta.dirname, 'unit-shards.ts'), 'pick', String(index), '2'], { cwd: ROOT, encoding: 'utf8' })
+      execFileSync(process.execPath, [join(import.meta.dirname, 'unit-shards.ts'), 'pick', String(index), String(COUNT)], { cwd: ROOT, encoding: 'utf8' })
         .split('\n')
         .filter((f) => f !== '');
-    const picked = [...pick(1), ...pick(2)];
+    const picked = MATRIX.flatMap((i) => pick(i));
     expect(picked.filter((f) => JAR_SUITE.test(f))).toEqual([]);
     expect(picked.sort()).toEqual([...tracked].sort());
   });
 
   it(`ci.yml's unit matrix is the fewest shards that each take at most ${UNIT_SHARD_WALL} s on ${W_MIN} workers`, () => {
     const n = unitShardCount(tracked);
-    expect(matrix()).toEqual(Array.from({ length: n }, (_, i) => i + 1));
+    expect(MATRIX).toEqual(Array.from({ length: n }, (_, i) => i + 1));
     for (let i = 1; i <= n; i++) expect(makespan(unitShard(tracked, i, n), W_MIN)).toBeLessThanOrEqual(UNIT_SHARD_WALL);
   });
 

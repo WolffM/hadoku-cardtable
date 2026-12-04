@@ -47,12 +47,9 @@ export default defineConfig({
     // `[vitest-worker]: Timeout calling "onTaskUpdate"` after every test passed
     // (51d7d22 and 69ee77b, 2026-10-08, the deploy gate both times). The turn
     // itself is `test-setup.ts`'s.
-    // Under CI, sized to the runner's memory: one worker per 4 GB, at most four.
-    // A shard peaks at 3.4–4.1 GB with four workers (cgroup memory.peak,
-    // 2026-10-24), and the scheduler may put both shards on one claw beside other
-    // repos' jobs. Fixed at four, both shards on the 8 GB claw-2 thrashed and ran
-    // 7–9 min with 30 s timeouts across unrelated suites (fa620e4e, CI 40123902777).
-    // Sized this way two shards take about half of any claw's memory.
+    // Under CI, one worker per 4 GB, at most four: a shard peaks near 1 GB a worker (cgroup
+    // memory.peak), so it takes a quarter of any claw's memory and several share a claw with
+    // other repos' jobs; four fixed workers thrashed an 8 GB claw into 30 s timeouts (CI 40123902777).
     // Locally, half the cores rather than vitest's all-but-one: this host also
     // carries CI, Forge and other agents, and against the same twelve busy loops
     // (2026-10-16) eleven workers took 596 s with four first-in-file server cases

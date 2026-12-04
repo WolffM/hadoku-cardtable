@@ -32,7 +32,7 @@ on:
 # `check` is what `redeploy.yml` deploys on, what `release.yml` gates on, and
 # the required status: a job that only collects the jobs that do the work in
 # parallel (`static`, which also builds the bundle and holds the image
-# boundary, and two `unit` shards). Every browser e2e runs nightly in
+# boundary, and four `unit` shards). Every browser e2e runs nightly in
 # `forge.yml` (the draft e2e in `e2e-nightly`, the Forge specs in
 # `forge-e2e`), off every push since 2026-11-25 (operator: heavy e2e off the
 # mainline; the draft e2e was ~15 runner-minutes on every push and the
@@ -190,23 +190,21 @@ jobs:
       - name: Image boundary (D13/D15) — the CDN hosts, we do not
         run: bash scripts/d13-gate.sh apps/ui/dist
 
-  # The unit suites, on two runners (vitest `--shard`). The shards are packed by
-  # each file's measured seconds, not by file count: `UnitSequencer`
-  # (`scripts/ci/unit-shards.ts`) over `scripts/ci/unit-seconds.json`. The jar
-  # suites (`*.jvm.test.ts`) are not collected here: without Forge they only
-  # skip, and they run in forge.yml's `forge-jvm`.
+  # The unit suites, on four runners (vitest `--shard`): the fewest shards that each
+  # take at most 360 claw-4 s on a 2-worker claw (`unitShardCount`, whose test holds
+  # this matrix to it). Files are packed by measured seconds, not by count:
+  # `UnitSequencer` (`scripts/ci/unit-shards.ts`) over `unit-seconds.json`. The jar
+  # suites (`*.jvm.test.ts`) only skip without Forge; forge.yml's `forge-jvm` runs them.
   unit:
-    name: unit (${{ matrix.shard }}/2)
+    name: unit (${{ matrix.shard }}/4)
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ${{ contains(vars.CI_RUNNER, 'self-hosted') && fromJSON('["self-hosted","hadoku-builder","lane-ci"]') || fromJSON(vars.CI_RUNNER) }}
-    # 25, not 15: a shard placed on hokon when every claw is full takes 12-14 min
-    # quiet (p50 709 s vs 308 s on a claw), and under load both shards of run
-    # 42164074468 crossed 15 and were cancelled mid-run. 25 still fails a hang.
+    # 25, not 15: a loaded runner has taken a shard past 15 min (run 42164074468); 25 still fails a hang.
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v6
       # As in `static`: setup-pnpm asserts the registry credential, and the token
@@ -232,7 +230,7 @@ jobs:
 
       # vitest also writes `reports/vitest.json` (the root `vitest.config.ts` reporters).
       - name: Test
-        run: pnpm exec vitest run --passWithNoTests --shard=${{ matrix.shard }}/2 --exclude '**/*.jvm.test.ts'
+        run: pnpm exec vitest run --passWithNoTests --shard=${{ matrix.shard }}/4 --exclude '**/*.jvm.test.ts'
 
       # Every test, red runs too, into the fleet test store (hadoku_site
       # docs/planning/unified-test-reporting-2026-11-23.md). One suite per shard: the

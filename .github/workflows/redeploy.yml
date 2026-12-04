@@ -70,8 +70,8 @@ name: Redeploy on hadoku_site
 # `workflow_dispatch` is the operator's override: it deploys main's head to PPE
 # with no gate.
 
-# `CI` gates on `check`, which collects three parallel jobs (typecheck, lint
-# and the image boundary; two unit shards). A docs-only push runs no CI and so
+# `CI` gates on `check`, which collects five parallel jobs (`static`: typecheck,
+# lint and the image boundary; four unit shards). A docs-only push runs no CI and so
 # deploys nothing. Every e2e runs nightly in `forge.yml` and gates no deploy.
 on:
   workflow_run:
