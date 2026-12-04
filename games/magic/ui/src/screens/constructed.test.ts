@@ -3359,7 +3359,7 @@ describe('the room’s mode', () => {
   });
 
   it('a Gauntlet against the AI draws the AI in its seat between games, by the Gauntlet’s own character', async () => {
-    await mountModeRoom({
+    const server = stubServer({
       players: [{ ...mySeat(), deck: null }],
       matchId: null,
       mode: { mode: 'gauntlet', modeOptions: { family: 'modern' } },
@@ -3382,6 +3382,14 @@ describe('the room’s mode', () => {
         winner: null,
       },
     });
+    // The Gauntlet's own read parked on the wire from the first: the room and the table land before it.
+    const release = server.holdNextGauntletRead();
+    render(createElement(ConstructedScreen, { client: server.client, deckRecords: server.deckRecords, rooms: server.rooms, myDecks: server.myDecks, roomId: ROOM, feed: steppedFeed().feed }));
+    await screen.findByTestId('pod-seat-0');
+    for (let turn = 0; turn < 5; turn += 1) await act(async () => {});
+    const early = screen.queryByTestId('pod-seat-1');
+    expect(early === null || early.hasAttribute('data-ai'), `seat 1 is not drawn open before the Gauntlet says who holds it: ${early?.outerHTML}`).toBe(true);
+    release();
     const seat = await screen.findByTestId('pod-seat-1');
     expect(seat.hasAttribute('data-ai')).toBe(true);
     expect(seat.querySelector('.pod-seats__label')?.textContent).toBe('Mentor');
