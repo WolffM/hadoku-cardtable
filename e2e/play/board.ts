@@ -778,13 +778,12 @@ async function drainCast(page: Page, cardId: number, watch: { stack: number; cas
 
 /**
  * `dragHandCard` with the retry a multi-screen, full-control chain needs
- * (T6, folded from `w59-stack.spec.ts`'s own, AD4 rule 2/3 — "placed by a
- * drag", never a plain click): a held drag from the hand to `to`, then
+ * (a card is "placed by a drag", never a plain click): a held drag from the hand to `to`, then
  * a plain mana payment if Forge asks for one, until `castWatch` says the
  * cast happened. Not before Forge offers the
  * card: a drag released before the offer is a no-op, and the first act
- * after a scenario start can be dropped outright (ledger AB15,
- * `PlayBridge.java`'s own `refreshActionable`), so the drag is repeated,
+ * after a scenario start can be dropped outright (`BridgeGui.java`'s
+ * `refreshActionable`), so the drag is repeated,
  * bounded, while the card is still in the hand and the cast has not
  * happened. A cast with a real target choice is the caller's.
  */
@@ -1158,7 +1157,7 @@ export const holdsLiveWindow = async (page: Page): Promise<boolean> => (await pa
 /**
  * Click a permanent once, and only once the click can be taken: the card is offered AND the
  * seat holds a live window. The offer alone does not prove that. A scenario's start pushes
- * the offer before Forge opens the first priority window (`PlayBridge.java`'s
+ * the offer before Forge opens the first priority window (`BridgeGui.java`'s
  * `refreshActionable`), so a card can read offered while no input of Forge's is up.
  * `false`, with nothing pressed, when that state does not come within `timeout`.
  */
@@ -1330,13 +1329,13 @@ export async function enterFromTablePage(page: Page, matchUrl: RegExp, timeout =
 }
 
 /**
- * Presses `link` until the page's URL matches `matchUrl`, where the room may also carry the player by
- * itself while a press is on its way. Every press is bounded and awaited, so none outlives this step: a
+ * Presses `link` until the page's URL matches `matchUrl` (a pattern of the whole URL, or a test of it),
+ * where the room may also carry the player by itself while a press is on its way. Every press is bounded and awaited, so none outlives this step: a
  * press left retrying keeps waiting for a link with the same selector and presses the next one drawn,
  * and the gate into a series' next game (`game-result-enter`) is `data-door="enter"` as well.
  */
-export async function pressUntilCarried(page: Page, link: Locator, matchUrl: RegExp, timeout: number, message: string): Promise<void> {
-  const arrived = (): boolean => matchUrl.test(page.url());
+export async function pressUntilCarried(page: Page, link: Locator, matchUrl: RegExp | ((url: URL) => boolean), timeout: number, message: string): Promise<void> {
+  const arrived = (): boolean => (matchUrl instanceof RegExp ? matchUrl.test(page.url()) : matchUrl(new URL(page.url())));
   await expect.poll(async () => {
     if (arrived()) return true;
     // A press that lands moves the page on; one that finds the link covered or gone lets the next round look again.
@@ -1368,8 +1367,7 @@ export async function intoReplacedGame(page: Page, fresh: (hash: string) => bool
   const arrived = (): boolean => fresh(new URL(page.url()).hash);
   const enter = door(page, 'enter');
   await expect.poll(async () => arrived() || (await enter.isVisible()), { timeout, message: 'the next game’s board, or its table’s Enter game' }).toBe(true);
-  if (!arrived()) await enter.click();
-  await page.waitForURL((url) => fresh(url.hash), { timeout });
+  await pressUntilCarried(page, enter, (url) => fresh(url.hash), timeout, 'into the next game: carried, or by Enter game');
 }
 
 /**
