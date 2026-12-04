@@ -40,12 +40,10 @@ function* citingFiles(dir: string): Generator<string> {
 
 /**
  * Stale cites that stay, each as the guard prints it. A scenario's comment is left as it is (an
- * edit to a `.state` selects every spec that names it), and the rest are files another change
+ * edit to a `.state` selects every spec that names it), and the rest are in a file another change
  * owns. The list only shrinks: a cite here that is gone or true fails as surely as a new one.
  */
 const KEPT = [
-	'e2e/play/board.ts: refreshActionable is not in PlayBridge.java',
-	'e2e/play/board.ts: refreshActionable is not in PlayBridge.java',
 	'games/magic/server/src/play/scenarios/land-only-pass.state: refreshActionable is not in PlayBridge.java',
 	'games/magic/server/src/play/scenarios/w136a-land-choices.state: withheld is not in PlayBridge.java',
 	'games/magic/ui/src/play/live/match.ts: serializeNulls is not in PlayBridge.java',
