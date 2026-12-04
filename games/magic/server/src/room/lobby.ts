@@ -203,12 +203,6 @@ type SetFormatResult =
 	| { ok: true; room: MagicRoomView }
 	| { ok: false; reason: 'no-room' | 'not-leader' | 'draft-started' | 'mode-locked' | 'historical' | 'free-play' };
 
-type AddTableResult = | { ok: true; room: MagicRoomView; table: RoomTable } | { ok: false; reason: 'no-room' | 'not-leader' };
-
-type RemoveTableResult =
-	| { ok: true; room: MagicRoomView }
-	| { ok: false; reason: 'no-room' | 'not-leader' | 'no-such-table' | 'first-table' | 'not-idle' };
-
 /** A table's series resolved from its card: the game it let go of, if one was in play, for the caller to stop. */
 type ResolveTableResult =
 	| { ok: true; matchId: string | null }
@@ -1913,49 +1907,6 @@ export class FileLobby extends RoomLobby<RoomView, CreateRoomInput> {
 			table.series = newSeries(room, unseat ? [null, null] : seatOrder(table), 'seating');
 		}
 		dropHolds(room, unseat);
-	}
-
-	/**
-	 * Leader only. Appends an empty table — `seating`, no seats, no match —
-	 * sized to the room's current `seriesFormatOf`. Answers the new
-	 * `RoomTable` (`POST /api/tables/rooms/:roomId/tables`'s own body).
-	 */
-	addTable(roomId: string, callerId: string): AddTableResult {
-		const room = this.#leaderRoom(roomId, callerId);
-		if ('reason' in room) return room;
-		const table: TableRecord = {
-			id: mintTableId(room.game.tables.map((t) => t.id)),
-			seats: [null, null],
-			ready: [false, false],
-			matchId: null,
-			series: newSeries(room, [null, null], 'seating'),
-		};
-		room.game.tables = [...room.game.tables, table];
-		this.persist(room);
-		this.log({ event: 'table-added', roomId, tableId: table.id });
-		return { ok: true, room: this.#view(room), table: tableView(table, room.members, room) };
-	}
-
-	/**
-	 * Leader only. Removes a table other than the first — the first is the
-	 * room's permanent constructed-1v1 case and is never removable — and only
-	 * one that is EMPTY (no seats held) and IDLE (no live match, and its series
-	 * is `seating` or `done`, never mid-series).
-	 */
-	removeTable(roomId: string, callerId: string, tableId: string): RemoveTableResult {
-		const room = this.#leaderRoom(roomId, callerId);
-		if ('reason' in room) return room;
-		if (room.game.tables[0]?.id === tableId) return { ok: false, reason: 'first-table' };
-		const index = room.game.tables.findIndex((t) => t.id === tableId);
-		if (index === -1) return { ok: false, reason: 'no-such-table' };
-		const table = room.game.tables[index]!;
-		const empty = table.seats.every((s) => s === null);
-		const idle = table.matchId === null && (table.series.phase === 'seating' || table.series.phase === 'done');
-		if (!empty || !idle) return { ok: false, reason: 'not-idle' };
-		room.game.tables = room.game.tables.filter((_, i) => i !== index);
-		this.persist(room);
-		this.log({ event: 'table-removed', roomId, tableId });
-		return { ok: true, room: this.#view(room) };
 	}
 
 	/**

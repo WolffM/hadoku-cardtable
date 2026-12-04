@@ -24,6 +24,7 @@ import { loadTablesLibrary } from './library.js';
 import { attachTables } from './routes.js';
 import { REPO_ROOT } from '../root.js';
 import { magicView } from '../room/magic-view.js';
+import { openSecondTable } from '../room/testing-seats.js';
 
 // @reads decks/
 const library = loadTablesLibrary(REPO_ROOT);
@@ -188,24 +189,22 @@ describe('a constructed table', () => {
 
 	it('moves a player who sits at another table, deck and ready left behind', async () => {
 		const s = await boot();
-		const second = s.lobby.addTable(s.roomId, ALICE.id);
-		if (!second.ok) throw new Error('addTable failed');
+		const second = openSecondTable(s.lobby, s.roomId);
 		await s.call('alice', 'PUT', '/deck', DECK);
 		await s.call('alice', 'POST', '/ready', { ready: true });
-		await s.call('alice', 'POST', '/sit', { table: second.table.id });
+		await s.call('alice', 'POST', '/sit', { table: second });
 		expect(await seats(s, 'alice')).toEqual({ players: [], locked: false });
-		expect(await seats(s, 'alice', second.table.id)).toEqual({ players: [['alice', false]], locked: false });
-		const at = await s.call('alice', 'GET', `?table=${second.table.id}`);
+		expect(await seats(s, 'alice', second)).toEqual({ players: [['alice', false]], locked: false });
+		const at = await s.call('alice', 'GET', `?table=${second}`);
 		expect((at.body.players as { deck: unknown }[])[0]!.deck).toBeNull();
 	});
 
 	it("keeps the room's own seats in step without a table read", async () => {
 		const s = await boot();
-		const second = s.lobby.addTable(s.roomId, ALICE.id);
-		if (!second.ok) throw new Error('addTable failed');
+		const second = openSecondTable(s.lobby, s.roomId);
 		await s.call('alice', 'POST', '/sit', {});
 		await s.call('bob', 'POST', '/sit', {});
-		await s.call('alice', 'POST', '/sit', { table: second.table.id });
+		await s.call('alice', 'POST', '/sit', { table: second });
 		expect(roomSeats(s)).toEqual([['bob'], ['alice']]);
 		s.lobby.leave(s.roomId, BOB.id);
 		expect(roomSeats(s)).toEqual([[], ['alice']]);

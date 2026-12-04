@@ -17,7 +17,7 @@
  */
 
 import { newGauntlet } from './gauntlet.ts';
-import { standAll } from './testing-seats.ts';
+import { openSecondTable, standAll } from './testing-seats.ts';
 import { FileRoomStore, STORE_VERSION, type RoomSnapshot } from '@wolffm/rooms-server/store';
 import { AVATAR_POOL, createSeatTable, humanSeats, seatOf } from '@wolffm/rooms-protocol';
 import { packOf, pick, pickNumberOf, type DraftState } from '@hadoku/draft';
@@ -1506,10 +1506,7 @@ describe('Lobby.releaseTableMatch', () => {
 		const table1 = made.room.tables[0]!.id;
 		expect(lobby.join(id, BOB).ok).toBe(true);
 		expect(lobby.join(id, CAROL).ok).toBe(true);
-		const added = lobby.addTable(id, ALICE.id);
-		expect(added.ok).toBe(true);
-		if (!added.ok) return;
-		const table2 = added.table.id;
+		const table2 = openSecondTable(lobby, id);
 
 		expect(lobby.sit(id, table1, ALICE.id) && lobby.sit(id, table1, BOB.id)).toBe(true);
 		expect(lobby.sit(id, table2, CAROL.id) && lobby.setSeatReady(id, table2, CAROL.id, true)).toBe(true);
@@ -2074,52 +2071,6 @@ describe('a room stored with the old match-length settings', () => {
 	});
 });
 
-describe('Lobby.addTable / removeTable', () => {
-	it('leader only; a new table starts seating, empty, sized to the room\'s series format', async () => {
-		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'Pod', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
-		expect(lobby.join(id, BOB).ok).toBe(true);
-
-		expect(lobby.addTable(id, BOB.id)).toEqual({ ok: false, reason: 'not-leader' });
-		expect(lobby.addTable('r-000000000000', ALICE.id)).toEqual({ ok: false, reason: 'no-room' });
-
-		const added = lobby.addTable(id, ALICE.id);
-		expect(added.ok).toBe(true);
-		if (!added.ok) return;
-		expect(added.table).toMatchObject({ players: [], matchId: null, series: { length: 1, wins: [0, 0], games: [], phase: 'seating' } });
-		expect(magicView(lobby.get(id))?.tables.map((t) => t.id)).toEqual([made.room.tables[0]!.id, added.table.id]);
-		// The first table's id never moves, even once a second exists.
-		expect(magicView(lobby.get(id))?.tables[0]?.id).toBe(made.room.tables[0]!.id);
-	});
-
-	it('removes an empty, idle table other than the first; refuses the first, an occupied one, and a mid-series one', async () => {
-		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'Pod', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
-		const added = lobby.addTable(id, ALICE.id);
-		if (!added.ok) throw new Error('addTable failed');
-		const emptyTable = added.table.id;
-
-		expect(lobby.removeTable(id, ALICE.id, made.room.tables[0]!.id)).toEqual({ ok: false, reason: 'first-table' });
-		expect(lobby.removeTable(id, ALICE.id, 'not-a-table')).toEqual({ ok: false, reason: 'no-such-table' });
-
-		expect(lobby.sit(id, emptyTable, ALICE.id)).toBe(true);
-		expect(lobby.removeTable(id, ALICE.id, emptyTable)).toEqual({ ok: false, reason: 'not-idle' });
-		expect(lobby.stand(id, emptyTable, ALICE.id)).toBe(true);
-
-		expect(lobby.setTableMatch(id, emptyTable, 'm-1')).toBe(true);
-		expect(lobby.removeTable(id, ALICE.id, emptyTable)).toEqual({ ok: false, reason: 'not-idle' });
-		lobby.recordGameResult(id, emptyTable, { matchId: 'm-1', winner: 0 });
-		// bo1, so the series is `done` now — idle again.
-		expect(magicView(lobby.get(id))?.tables[1]?.series.phase).toBe('done');
-		expect(lobby.removeTable(id, ALICE.id, emptyTable)).toMatchObject({ ok: true });
-		expect(magicView(lobby.get(id))?.tables).toHaveLength(1);
-	});
-});
-
 describe('Lobby.sit / stand / setSeatReady', () => {
 	it('seats newcomers as they come in, while a seat is open, and never re-seats a returning member', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
@@ -2259,17 +2210,16 @@ describe('Lobby.sit / stand / setSeatReady', () => {
 		const id = made.room.id;
 		lobby.join(id, BOB);
 		const first = made.room.tables[0]!.id;
-		const added = lobby.addTable(id, ALICE.id);
-		if (!added.ok) throw new Error('addTable failed');
+		const added = openSecondTable(lobby, id);
 		expect(lobby.sit(id, first, ALICE.id) && lobby.setSeatReady(id, first, ALICE.id, true)).toBe(true);
 		expect(lobby.sit(id, first, BOB.id)).toBe(true);
-		expect(lobby.sit(id, added.table.id, ALICE.id)).toBe(true);
+		expect(lobby.sit(id, added, ALICE.id)).toBe(true);
 		expect(lobby.seats(id, first)).toEqual([{ memberId: BOB.id, ready: false, seat: 1 }]);
-		expect(lobby.seats(id, added.table.id)).toEqual([{ memberId: ALICE.id, ready: false, seat: 0 }]);
+		expect(lobby.seats(id, added)).toEqual([{ memberId: ALICE.id, ready: false, seat: 0 }]);
 		expect(lobby.leave(id, BOB.id).ok).toBe(true);
 		expect(lobby.seats(id, first)).toEqual([]);
 		const second = await openLobby({ dir });
-		expect(second.seats(id, added.table.id)).toEqual([{ memberId: ALICE.id, ready: false, seat: 0 }]);
+		expect(second.seats(id, added)).toEqual([{ memberId: ALICE.id, ready: false, seat: 0 }]);
 	});
 
 	/**
@@ -4027,25 +3977,24 @@ describe('tournament mode — docs/planning/tournament-mode-plan.md', () => {
 			if (!made.ok) throw new Error('create failed');
 			const id = made.room.id;
 			const t1 = made.room.tables[0]!.id;
-			const t2 = lobby.addTable(id, ALICE.id);
-			if (!t2.ok) throw new Error('addTable failed');
+			const t2 = openSecondTable(lobby, id);
 
 			const g1 = { ...newGauntlet(), phase: 'reveal' as const, era: { id: 'e1', family: 'modern', title: 'e1' } };
 			const g2 = { ...newGauntlet(), phase: 'banpick' as const, era: { id: 'e2', family: 'modern', title: 'e2' } };
 			expect(lobby.setGauntlet(id, g1, t1)).toBe(true);
-			expect(lobby.setGauntlet(id, g2, t2.table.id)).toBe(true);
+			expect(lobby.setGauntlet(id, g2, t2)).toBe(true);
 			expect(lobby.gauntlet(id, t1)?.phase).toBe('reveal');
-			expect(lobby.gauntlet(id, t2.table.id)?.phase).toBe('banpick');
+			expect(lobby.gauntlet(id, t2)?.phase).toBe('banpick');
 			// The no-tableId default reads `tables[0]` — unaffected by the second table.
 			expect(lobby.gauntlet(id)?.phase).toBe('reveal');
 
 			const second = await openLobby({ dir, defaultFormat: POOLS[POOLS.length - 1] });
 			expect(second.gauntlet(id, t1)?.era?.id).toBe('e1');
-			expect(second.gauntlet(id, t2.table.id)?.era?.id).toBe('e2');
+			expect(second.gauntlet(id, t2)?.era?.id).toBe('e2');
 
 			expect(lobby.setGauntlet(id, null, t1)).toBe(true);
 			expect(lobby.gauntlet(id, t1)).toBeNull();
-			expect(lobby.gauntlet(id, t2.table.id)?.phase).toBe('banpick');
+			expect(lobby.gauntlet(id, t2)?.phase).toBe('banpick');
 		});
 
 		it('tournamentPairingOf: null outside a tournament, the pairing once locked, AI always last', async () => {
@@ -5010,7 +4959,6 @@ describe('Leader tools: DQ a player, reset a game', () => {
 		const { lobby, id } = await fourEntrants();
 		const NOBODY = 'fk:9999999999999999';
 		const OPERATOR = 'fk:0000000000000099';
-		const firstTable = magicView(lobby.get(id))!.tables[0]!.id;
 		const random = { mode: 'random', modeOptions: { pool: 'legacy' } } as const;
 		const ops = (roomId: string, caller: string, override = false) => ({
 			awardMatch: lobby.awardMatch(roomId, caller, 't-nope', 0, override),
@@ -5020,8 +4968,6 @@ describe('Leader tools: DQ a player, reset a game', () => {
 			resetRoom: lobby.resetRoom(roomId, caller, override),
 		});
 		const plain = (roomId: string, caller: string) => ({
-			addTable: lobby.addTable(roomId, caller),
-			removeTable: lobby.removeTable(roomId, caller, firstTable),
 			setGameType: lobby.setGameType(roomId, caller, 'draft'),
 			setFormat: lobby.setFormat(roomId, caller, POOLS[0]!),
 			setMode: lobby.setMode(roomId, caller, random),
@@ -5031,7 +4977,7 @@ describe('Leader tools: DQ a player, reset a game', () => {
 		const refused = (reason: string) => ({ ok: false, reason });
 		const all = (reason: string, names: string[]) => Object.fromEntries(names.map((n) => [n, refused(reason)]));
 		const OPS = ['awardMatch', 'replayMatch', 'resetGame', 'dqPlayer', 'resetRoom'];
-		const PLAIN = ['addTable', 'removeTable', 'setGameType', 'setFormat', 'setMode', 'setPickTimer', 'endAfterRound'];
+		const PLAIN = ['setGameType', 'setFormat', 'setMode', 'setPickTimer', 'endAfterRound'];
 		expect(ops('r-000000000000', ALICE.id, true)).toEqual(all('no-room', OPS));
 		expect(plain('r-000000000000', ALICE.id)).toEqual(all('no-room', PLAIN));
 		expect(ops(id, CAROL.id)).toEqual(all('not-leader', OPS));

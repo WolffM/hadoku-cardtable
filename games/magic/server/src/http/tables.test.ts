@@ -333,7 +333,7 @@ interface FakeLobby extends FakeRooms {
 	roomOfMatch(matchId: string): FakeRoom | undefined;
 }
 
-/** An empty, `seating` table — what a new room's first table, and `addTable`, both start as. */
+/** An empty, `seating` table, as a new room's first table starts. */
 function emptyTable(id: string, length: 1 | 3): RoomTable {
 	return { id, players: [], matchId: null, series: { length, wins: [0, 0], games: [], phase: 'seating' } };
 }
@@ -479,27 +479,6 @@ function fakeLobby(): FakeLobby {
 			if (converted === null) return false;
 			table.series = { length: converted.length, wins: converted.wins, games: converted.games, phase: converted.phase };
 			return true;
-		},
-		addTable(roomId, callerId) {
-			const room = held.get(roomId);
-			if (room === undefined) return { ok: false, reason: 'no-room' };
-			if (room.leader !== callerId) return { ok: false, reason: 'not-leader' };
-			const table = emptyTable(mintTable(), seriesFormatOf(seriesRoom(room)).length);
-			room.tables.push(table);
-			return { ok: true, table };
-		},
-		removeTable(roomId, callerId, tableId) {
-			const room = held.get(roomId);
-			if (room === undefined) return { ok: false, reason: 'no-room' };
-			if (room.leader !== callerId) return { ok: false, reason: 'not-leader' };
-			if (room.tables[0]?.id === tableId) return { ok: false, reason: 'first-table' };
-			const index = room.tables.findIndex((t) => t.id === tableId);
-			if (index === -1) return { ok: false, reason: 'no-such-table' };
-			const table = room.tables[index]!;
-			const idle = table.matchId === null && (table.series.phase === 'seating' || table.series.phase === 'done');
-			if (table.players.length > 0 || !idle) return { ok: false, reason: 'not-idle' };
-			room.tables.splice(index, 1);
-			return { ok: true };
 		},
 	};
 }
@@ -2630,38 +2609,17 @@ describe('a room table', () => {
 	});
 
 	/*
-	 * Wave 71 (`docs/planning/wave71-2026-10-17.md` §D): a room holds several
-	 * tables, each with its own series. The wire contract: a request naming no
-	 * `table` means `tables[0]`, so every test above (none of which ever names
-	 * one) is itself proof that an unedited caller sees no change at all.
+	 * A room holds several tables (a pod's rounds), each with its own series. A request naming no
+	 * `table` means `tables[0]`, so every test above (none of which ever names one) is itself proof
+	 * that a caller who never names one is unaffected.
 	 */
-	describe('wave 71: a second table, a series, sideboarding and the chooser', () => {
-		const addTable = (h: Harness, user: string) => call(h, 'POST', `/api/tables/rooms/${ROOM}/tables`, {}, edgeHeaders(user));
-		const removeTable = (h: Harness, user: string, tableId: string) =>
-			call(h, 'DELETE', `/api/tables/rooms/${ROOM}/tables/${tableId}`, undefined, edgeHeaders(user));
-
-		it('adds and removes a table, leader only; the first table can never be removed', async () => {
-			const h = await boot();
-			openRoom(h);
-			expect((await addTable(h, 'bob')).status).toBe(403);
-			const added = await addTable(h, 'alice');
-			expect(added.status).toBe(201);
-			const tableId = (added.body as { id: string }).id;
-			expect(added.body).toMatchObject({ players: [], matchId: null, series: { length: 1, wins: [0, 0], games: [], phase: 'seating' } });
-			expect(h.lobby.room(ROOM)?.tables.map((t) => t.id)).toEqual([h.lobby.room(ROOM)!.tables[0]!.id, tableId]);
-
-			expect((await removeTable(h, 'bob', tableId)).status).toBe(403);
-			expect((await removeTable(h, 'alice', tableId)).status).toBe(204);
-			expect(h.lobby.room(ROOM)?.tables).toHaveLength(1);
-			const firstId = h.lobby.room(ROOM)!.tables[0]!.id;
-			expect((await removeTable(h, 'alice', firstId)).status).toBe(409);
-		});
-
+	describe('several tables, a series, sideboarding and the chooser', () => {
 		it('sits and loads a deck at a SECOND table, independently of the first', async () => {
 			const h = await boot();
 			h.lobby.open(ROOM, [...MEMBERS, { id: CAROL, name: 'user-carol' }]);
-			const added = await addTable(h, 'alice');
-			const table2 = (added.body as { id: string }).id;
+			// A pod's round opens its tables itself; this fake takes one directly.
+			const table2 = 't-second00';
+			h.lobby.room(ROOM)!.tables.push(emptyTable(table2, 1));
 
 			await bothLoaded(h); // alice + bob at table 1, by omitting `table` entirely
 			expect((await call(h, 'POST', `/api/tables/rooms/${ROOM}/sit`, { table: table2 }, edgeHeaders('carol'))).status).toBe(200);

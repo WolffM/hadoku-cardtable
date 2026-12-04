@@ -220,7 +220,7 @@ export type TablesRooms = Pick<
 	Lobby,
 	| 'get' | 'list' | 'roomOfMatch' | 'playerState' | 'setPlayerState' | 'seats' | 'sit' | 'seatsShutUntil' | 'nextDeck' | 'deckEditsClosed'
 	| 'rulesetOf' | 'usersOf' | 'stand' | 'setSeatReady' | 'setTableMatch' | 'releaseTableMatch' | 'recordGameResult' | 'beginSideboarding'
-	| 'addTable' | 'removeTable' | 'onAvatarChange' | 'podDraft' | 'useGameHooks' | 'gauntlet' | 'setGauntlet' | 'tournamentPairingOf'
+	| 'onAvatarChange' | 'podDraft' | 'useGameHooks' | 'gauntlet' | 'setGauntlet' | 'tournamentPairingOf'
 >;
 
 /** Magic's part of the room, the fields of it a table reads: `format` and `pod` at their fallbacks for a room of another game. */
@@ -1762,54 +1762,6 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		}
 		log({ evt: 'room-stood', room: room.id, table: table.id, seat, hadDeck: players[seat]!.state.deck !== null });
 		answerTable(res, me, room, table);
-	});
-
-	/**
-	 * Leader only. `POST /api/tables/rooms/:roomId/tables` — the wire
-	 * contract's first table route: appends an empty table and answers its
-	 * `RoomTable`.
-	 */
-	tables.post('/rooms/:roomId/tables', (req: Request, res: Response) => {
-		const roomId = String(req.params.roomId);
-		const room = magicView(rooms.get(roomId));
-		const me = httpCaller(req);
-		if (room === undefined || !room.members.some((m) => m.id === me)) {
-			notFound(res);
-			return;
-		}
-		const result = rooms.addTable(roomId, me);
-		if (!result.ok) return refuse(res, 403, 'only the room leader can add a table');
-		log({ evt: 'table-added', room: roomId, table: result.table.id });
-		res.status(201).json(result.table);
-	});
-
-	/**
-	 * Leader only. `DELETE /api/tables/rooms/:roomId/tables/:tableId` — removes
-	 * an empty, idle table other than the first.
-	 */
-	tables.delete('/rooms/:roomId/tables/:tableId', (req: Request, res: Response) => {
-		const roomId = String(req.params.roomId);
-		const tableId = String(req.params.tableId);
-		const room = magicView(rooms.get(roomId));
-		const me = httpCaller(req);
-		if (room === undefined || !room.members.some((m) => m.id === me)) {
-			notFound(res);
-			return;
-		}
-		const result = rooms.removeTable(roomId, me, tableId);
-		if (!result.ok) {
-			const messages: Record<string, string> = {
-				'not-leader': 'only the room leader can remove a table',
-				'no-such-table': 'no such table',
-				'first-table': 'the first table cannot be removed',
-				'not-idle': 'a table can be removed only when it is empty and idle',
-			};
-			const status = result.reason === 'not-leader' ? 403 : result.reason === 'no-such-table' ? 404 : 409;
-			res.status(status).json({ error: messages[result.reason] });
-			return;
-		}
-		log({ evt: 'table-removed', room: roomId, table: tableId });
-		res.status(204).end();
 	});
 
 	api.use('/tables', tables);
