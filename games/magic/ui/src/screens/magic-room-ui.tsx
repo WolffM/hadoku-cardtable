@@ -657,10 +657,13 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   const podSeated = tournament && pod !== null && view !== null && pod.seats.some((s) => s?.memberId === view.you.id);
   // A Challenge's seat comes with its real player's list: nothing to pick, and Ready needs only the seat.
   const seatDeck = pod === null || view === null ? undefined : view.seatDecks?.[String(pod.seats.findIndex((s) => s?.memberId === view.you.id))];
+  /** A Gauntlet room before its own read answers: whether its AI holds an empty seat, and whether it takes a Ready, is not known yet, so no empty seat is drawn and Ready waits. */
+  const gauntletUnread = mode === 'gauntlet' && !tournament && gauntlet === null;
   /**
    * What stands between my seat and Ready: in Classic, a legal deck of my
    * own; in Gauntlet and All Random the room deals the decks, so only the seat
-   * (and a Gauntlet only before its draw, or once it is decided, to begin the next).
+   * (and a Gauntlet only once its read has answered, before its draw or once it is decided).
+   * A tournament's Gauntlet has no read between rounds, so its Ready is the pod's.
    */
   const canReady =
     seatDeck !== undefined
@@ -668,7 +671,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
       : picksOwnDeck(mode)
         ? deckId !== '' && myLegal
         : mode === 'gauntlet'
-          ? (tournament ? podSeated : seated) && ['options', 'done'].includes(gauntlet?.phase ?? 'options')
+          ? (tournament ? podSeated : seated && !gauntletUnread) && ['options', 'done'].includes(gauntlet?.phase ?? 'options')
           : tournament
             ? podSeated
             : seated;
@@ -720,8 +723,6 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   const gauntletAi = gauntlet?.players?.find((p) => p.memberId === null);
   const aiHolds = !tournament && players.length === 1 && (matchId !== null || (gauntletAi !== undefined && gauntlet?.phase !== 'done'));
   const aiSeat = aiHolds && botSeats.length === 1 ? { seat: botSeats[0]!, name: gauntletAi?.name ?? roomAi?.name ?? 'AI', avatarId: gauntletAi?.avatarId ?? roomAi?.avatarId } : null;
-  /** A Gauntlet room before its own read answers: whether its AI holds an empty seat is not known yet, so no empty seat is drawn. */
-  const gauntletUnread = mode === 'gauntlet' && !tournament && gauntlet === null;
   /**
    * The table's two seats as the platform's seat strip draws them (`SeatList`, as a pod's are): the
    * AI holding one, an open one, or the member in it, found by id because two members may share a
