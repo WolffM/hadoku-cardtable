@@ -319,7 +319,8 @@ describe('the list', () => {
     ['a failure', (resolve: (r: Response) => void) => resolve(json(503, {}))],
   ])('a list read the server answers after a newer one lands nothing: the newer list stays (older answer: %s)', async (_what, answerOlder) => {
     const held: ((r: Response) => void)[] = [];
-    const fetchImpl: Fetch = () => new Promise<Response>((resolve) => held.push(resolve));
+    // The hosted-games list answers at once: only the list reads are held.
+    const fetchImpl: Fetch = (url) => (url.endsWith('/external-games') ? Promise.resolve(json(200, { games: [] })) : new Promise<Response>((resolve) => held.push(resolve)));
     const feed = manualFeed();
     render(createElement(LobbyScreen, { rooms: roomsClient(fetchImpl, '/cardtable/api/'), feed }));
     await waitFor(() => expect(held).toHaveLength(1));
