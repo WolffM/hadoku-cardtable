@@ -35,8 +35,9 @@ const BOMBERMAN_BOT = 'bomberman-bot';
  * `Lobby.useGameHooks`).
  */
 const BOMBERMAN: GameTypeSpec = {
-	id: 'bomberman',
+	id: 'ten-seat-game',
 	seats: { min: 1, max: 10 },
+	runtime: 'relay',
 };
 registerGameType(BOMBERMAN);
 /** The game's own rules, which no spec holds: its bot fill and whether enough are seated to start. */
@@ -61,13 +62,13 @@ describe('a registered game type Magic never wrote', () => {
 	it('opens, seats at an index no 1v1 table could ever hold, fills its own open seats with its own bot, and answers its own canStart', async () => {
 		const lobby: Lobby = await openLobby({ dir: await tempDir() });
 
-		// open — no `GAME_TYPES` entry for 'bomberman', and no code change: the room registry asks
+		// open — no `GAME_TYPES` entry for 'ten-seat-game', and no code change: the room registry asks
 		// the spec registry, not a closed enum (`room-modes.ts`'s `GameTypeSchema`).
 		const made = lobby.create(ALICE, { name: 'Bomberman match', gameType: BOMBERMAN.id, clientMode: 'builtin' });
 		expect(made.ok).toBe(true);
 		if (!made.ok) throw new Error(made.reason);
 		const roomId = made.room.id;
-		expect(made.room.gameType).toBe('bomberman');
+		expect(made.room.gameType).toBe('ten-seat-game');
 
 		// seat 7 — past index 1, which is as far as a plain 1v1 table ever reaches.
 		expect(lobby.sitSeat(roomId, ALICE.id, 7).ok).toBe(true);
@@ -109,7 +110,7 @@ describe('a registered game type Magic never wrote', () => {
 	it('a type of fewer than eight seats survives a restart, its pod read back at its own size', async () => {
 		// The hosted room type opens a small type's seats at its own `seats.max`, and reads them
 		// back against the same type's range, not Magic's eight.
-		registerGameType({ id: 'four-seat', seats: { min: 2, max: 4 } });
+		registerGameType({ id: 'four-seat', seats: { min: 2, max: 4 }, runtime: 'relay' });
 		const dir = await tempDir();
 		const lobby = await openLobby({ dir });
 		const made = lobby.create(ALICE, { name: 'Four of us', gameType: 'four-seat', clientMode: 'builtin' });

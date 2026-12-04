@@ -112,13 +112,13 @@ describe('plainRoomType', () => {
 describe('hostedRoomType', () => {
 	const hosted = (spec: HostedRoomSpec) => hostedRoomType<RoomCreateInput>(spec) as unknown as RoomTypeHooks<unknown, RoomCreateInput>;
 
-	it('opens at eight seats, or at the game’s max when that is fewer, and grows to max', async () => {
-		const big = await roomOn(hosted({ seats: { max: 10 } }));
+	it('a relay game’s room opens at eight seats, or at the game’s max when that is fewer, and grows to max', async () => {
+		const big = await roomOn(hosted({ seats: { max: 10 }, runtime: 'relay' }));
 		expect(seatsOf(big.lobby, big.id)).toHaveLength(8);
 		for (const seat of [8, 9]) expect(big.lobby.aiSeat(big.id, ALICE.id, seat, true).ok, `seat ${seat}`).toBe(true);
 		expect(seatsOf(big.lobby, big.id)).toHaveLength(10);
 		expect(big.lobby.aiSeat(big.id, ALICE.id, 10, true)).toEqual({ ok: false, reason: 'bad-seat' });
-		const small = await roomOn(hosted({ seats: { max: 4 } }));
+		const small = await roomOn(hosted({ seats: { max: 4 }, runtime: 'relay' }));
 		expect(seatsOf(small.lobby, small.id)).toEqual([ALICE.id, null, null, null]);
 	});
 

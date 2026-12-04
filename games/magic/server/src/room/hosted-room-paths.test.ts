@@ -24,7 +24,7 @@ import { tableGamesOf } from '../play/table-game.ts';
 import { openLobby, type Lobby, type RoomView } from './lobby.ts';
 import { magicView } from './magic-view.ts';
 
-registerGameType({ id: 'hosted-paths-game', seats: { min: 1, max: 4 } });
+registerGameType({ id: 'hosted-paths-game', seats: { min: 1, max: 4 }, runtime: 'relay' });
 
 const EMPTY_LIBRARY: TablesLibrary = { formats: [], decks: [], faults: [], format: () => undefined, deck: () => undefined };
 

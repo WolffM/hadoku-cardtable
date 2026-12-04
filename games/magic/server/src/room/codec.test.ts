@@ -135,20 +135,16 @@ describe('a restored room', () => {
 		expect(Object.keys(view).filter((key) => key in view.game!)).toEqual([]);
 	});
 
-	it("seats a bomberman room through the platform's game seats", async () => {
+	it('brings a bomberman room back with its members and no seats: the game seats its players on its own server', async () => {
 		const { snapshot } = v2.find((f) => f.file === 'v2/bomberman.json')!;
-		const seats = (snapshot.app as Raw).seats as (string | null)[];
+		const members = snapshot.members.map((m) => m.participantId);
+		// Saved while this type still seated people: two of its members held a seat.
+		expect(((snapshot.app as Raw).seats as (string | null)[]).filter((s) => s !== null && members.includes(s))).toHaveLength(2);
 		const { lobby } = await restore([snapshot]);
-		const [alice, bob] = seats as [string, string];
-		const carol = snapshot.members.map((m) => m.participantId).find((id) => !seats.includes(id))!;
-		expect(lobby.gameSeatOf(snapshot.roomId, alice)).toBe(0);
-		expect(lobby.gameSeatOf(snapshot.roomId, bob)).toBe(1);
-		// The member who stood is watching; the AI's seat is nobody's.
-		expect(lobby.gameSeatOf(snapshot.roomId, carol)).toBeNull();
-		expect(lobby.get(snapshot.roomId)!.seats).toEqual(seats.map((s) => (s === 'ai' ? null : s)));
-		// Sitting takes the platform's first open seat.
-		expect(lobby.sitSeat(snapshot.roomId, carol).ok).toBe(true);
-		expect(lobby.gameSeatOf(snapshot.roomId, carol)).toBe(2);
+		expect(lobby.get(snapshot.roomId)!.members.map((m) => m.id)).toEqual(members);
+		expect(lobby.get(snapshot.roomId)!.seats).toEqual([]);
+		for (const id of members) expect(lobby.gameSeatOf(snapshot.roomId, id)).toBeNull();
+		expect(lobby.sitSeat(snapshot.roomId, members[2]!)).toEqual({ ok: false, reason: 'not-draft' });
 	});
 });
 

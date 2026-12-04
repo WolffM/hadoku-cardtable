@@ -181,6 +181,18 @@ describe('an external game is a registered game type', () => {
 		expect(third.seats.filter((s) => s !== null)).toHaveLength(3);
 	});
 
+	it('a game that seats its players on its own server: members join, and nobody is seated here', async () => {
+		const h = await openApp(await tempDir());
+		type View = import('@hadoku/magic-server/room/lobby').RoomView;
+		const created = (await call(h, 'POST', '/api/rooms', { as: 'alice', body: { name: 'Own room', gameType: GAMES[1]!.id } })).json() as View;
+		expect(created.gameType).toBe(GAMES[1]!.id);
+		expect(created.seats).toEqual([]);
+		await call(h, 'POST', `/api/rooms/${created.id}/join`, { as: 'bob' });
+		const third = (await call(h, 'POST', `/api/rooms/${created.id}/join`, { as: 'carol' })).json() as View;
+		expect(third.members).toHaveLength(3);
+		expect(third.seats).toEqual([]);
+	});
+
 	it('answers a view with no Magic field: it is hosted on the platform\'s plain room type', async () => {
 		const h = await openApp(await tempDir());
 		const created = (await call(h, 'POST', '/api/rooms', { as: 'alice', body: { name: 'Boom room', gameType: EXTERNAL_GAME_TYPE } })).json() as Record<string, unknown>;

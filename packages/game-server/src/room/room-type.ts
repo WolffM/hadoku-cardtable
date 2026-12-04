@@ -265,15 +265,19 @@ export interface HostedRoomSpec {
 }
 
 /**
- * The room type of a registered game the host does not play itself: `plainRoomType`, opened at eight
- * seats (or the game's `max`, if smaller) and growing to `max`. A relay game's room is its match, of
- * `table.seats` (every seat, when the game names no table). The game's tier floor is every room's.
+ * The room type of a registered game the host does not play itself. A relay game's room is its match:
+ * `plainRoomType`, opened at eight seats (or the game's `max`, if smaller), growing to `max`, its match
+ * of `table.seats` (every seat, when the game names no table). A game with no runtime here seats its
+ * players on its own server, so its room has no seats: nobody sits, and a stored room's are dropped.
+ * The game's tier floor is every room's.
  */
 export function hostedRoomType<I extends RoomCreateInput>(spec: HostedRoomSpec): RoomTypeHooks<PlainGame, I> {
-	const plain = plainRoomType<I>({
-		seats: Math.min(HOSTED_OPENING_SEATS, spec.seats.max),
-		max: spec.seats.max,
-		...(spec.runtime === 'relay' ? { relaySeats: spec.table?.seats ?? spec.seats.max } : {}),
-	});
-	return spec.minTier === undefined ? plain : { ...plain, minTier: spec.minTier };
+	const relay = spec.runtime === 'relay';
+	const plain = plainRoomType<I>(
+		relay ? { seats: Math.min(HOSTED_OPENING_SEATS, spec.seats.max), max: spec.seats.max, relaySeats: spec.table?.seats ?? spec.seats.max } : { seats: 0, max: 0 },
+	);
+	const hosted: RoomTypeHooks<PlainGame, I> = relay
+		? plain
+		: { ...plain, usesSeats: () => false, decode: (app, version, ctx) => ({ ...plain.decode(app, version, ctx), seats: [] }) };
+	return spec.minTier === undefined ? hosted : { ...hosted, minTier: spec.minTier };
 }
