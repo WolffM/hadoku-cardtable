@@ -30,9 +30,16 @@ async function roomOf(size: PlainRoomSize): Promise<{ lobby: RoomLobby<View, Roo
 	return roomOn(plainRoomType<RoomCreateInput>(size) as unknown as RoomTypeHooks<unknown, RoomCreateInput>);
 }
 
-async function roomOn(type: RoomTypeHooks<unknown, RoomCreateInput>): Promise<{ lobby: RoomLobby<View, RoomCreateInput>; id: string }> {
+async function roomOn(type: RoomTypeHooks<unknown, RoomCreateInput>): Promise<{ lobby: RoomLobby<View, RoomCreateInput>; id: string; dir: string }> {
 	const dir = await mkdtemp(join(tmpdir(), 'game-server-plain-'));
 	dirs.push(dir);
+	const lobby = await lobbyIn(dir, type);
+	const made = lobby.create(ALICE, { name: 'Plain night', gameType: PLAIN });
+	if (!made.ok) throw new Error(made.reason);
+	return { lobby, id: made.room.id, dir };
+}
+
+async function lobbyIn(dir: string, type: RoomTypeHooks<unknown, RoomCreateInput>): Promise<RoomLobby<View, RoomCreateInput>> {
 	const lobby = new RoomLobby<View, RoomCreateInput>({
 		store: new FileRoomStore(dir),
 		now: () => 1_800_000_000_000,
@@ -41,9 +48,7 @@ async function roomOn(type: RoomTypeHooks<unknown, RoomCreateInput>): Promise<{ 
 		watchpartyRoom: { name: 'Plain', gameType: PLAIN },
 	});
 	await lobby.open();
-	const made = lobby.create(ALICE, { name: 'Plain night', gameType: PLAIN });
-	if (!made.ok) throw new Error(made.reason);
-	return { lobby, id: made.room.id };
+	return lobby;
 }
 
 const seatsOf = (lobby: RoomLobby<View, RoomCreateInput>, id: string): (string | null)[] => lobby.get(id)!.seats;
@@ -115,6 +120,24 @@ describe('hostedRoomType', () => {
 		expect(big.lobby.aiSeat(big.id, ALICE.id, 10, true)).toEqual({ ok: false, reason: 'bad-seat' });
 		const small = await roomOn(hosted({ seats: { max: 4 } }));
 		expect(seatsOf(small.lobby, small.id)).toEqual([ALICE.id, null, null, null]);
+	});
+
+	it('a game that seats its players on its own server has no seats here: nobody sits on create or join, and a stored room comes back with none', async () => {
+		const own = hosted({ seats: { max: 8 } });
+		const { lobby, id } = await roomOn(own);
+		expect(seatsOf(lobby, id)).toEqual([]);
+		expect(lobby.join(id, BOB).ok).toBe(true);
+		expect(lobby.get(id)!.members.map((m) => m.id)).toEqual([ALICE.id, BOB.id]);
+		expect(seatsOf(lobby, id)).toEqual([]);
+
+		// A room saved while this type still seated people: both members held a seat.
+		const seated = await roomOn(plainRoomType<RoomCreateInput>({ seats: 8, max: 8 }) as unknown as RoomTypeHooks<unknown, RoomCreateInput>);
+		seated.lobby.join(seated.id, BOB);
+		expect(seatsOf(seated.lobby, seated.id).slice(0, 2)).toEqual([ALICE.id, BOB.id]);
+		await seated.lobby.flushed();
+		const restored = await lobbyIn(seated.dir, own);
+		expect(restored.get(seated.id)!.members.map((m) => m.id)).toEqual([ALICE.id, BOB.id]);
+		expect(seatsOf(restored, seated.id)).toEqual([]);
 	});
 
 	it('a relay game’s room is its match, of its table’s seats or else every seat', () => {
