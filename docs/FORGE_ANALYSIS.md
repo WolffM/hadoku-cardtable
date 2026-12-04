@@ -1412,3 +1412,57 @@ Verified at the pin (`1c2f48458`), `forge-game/src/main/java/forge/game/`:
 - The bridge reads those scripts (`BoardFacts.readsWhatItExiled`) and sends a face-up card's
   `ExiledWith` as null when its keeper reads none of them; a face-down card keeps it (it is tucked
   under the keeper). `e2e/af744-exile-chips.spec.ts`, `exile-keepers.jvm.test.ts`.
+
+## A mana ability's amount read off its own cost prices as 0 — 2026-12-04
+
+Food Chain's `X` is `Exiled$CardManaCost/Plus.1` and Priest of Yawgmoth's `Sacrificed$CardManaCost`
+(`forge-gui/res/cardsfolder/f/food_chain.txt`, `p/priest_of_yawgmoth.txt`): each reads the card its own
+cost took. The class, every `AB$ Mana … Amount$ X` whose `SVar:X` reads its own cost's paid list: Food Chain
+(`Exiled$`), Priest of Yawgmoth, Red Priest of Yawgmoth, Slobad, Iron Goblin, Soldevi Adnate, Illuminor
+Szeras (`Sacrificed$CardManaCost`). A creature only such a source can pay for is not playable from the hand;
+the player has to make the mana first. **Not fixed: the pin stays at `1c2f48458`.**
+
+- **VERIFIED (read, pin `1c2f48458`)** — a cost writes what it took to the ability's paid list under its
+  own key (`CostPartWithList.reportPaidCardsTo`, `forge-game/.../cost/CostPartWithList.java:74-86`; the keys
+  `CostExile.HashLKIListKey = "Exiled"` `:338`, `CostSacrifice.getHashForLKIList` `"Sacrificed"`
+  `:169-171`), and the amount reads it back off the root ability (`AbilityUtils.getPaidCards`,
+  `AbilityUtils.java:3971-3978`; `SpellAbility.getPaidList(key, true)` `:956-958`). Before the cost is
+  paid there is no list, so `calculateAmount` returns **0** without reaching `/Plus.1`
+  (`AbilityUtils.java:708-723`), and the AI payer skips the source: `ComputerUtilMana.chooseManaAbility`
+  (`forge-ai/.../ComputerUtilMana.java:366-369`, "wrong gamestate for variable amount").
+- **VERIFIED (read)** — the offer prices a spell with that payer (`AvailableActions.canAfford`,
+  `forge-ai/.../AvailableActions.java:460-482`), and none of its three fallbacks reads such a source. So the
+  spell is not in `setWeaklySelectable`, a click on it is refused (`InputPassPriority.onCardSelected`,
+  `forge-gui/.../match/input/InputPassPriority.java:357-366`), and the bridge's "not enough mana" mark agrees
+  (`SeatController.heldBackByCost` → `canAfford`, `games/magic/server/src/play/bridge/SeatController.java:502-508`).
+  Auto in a payment is lit only when the payer covers the whole cost (`InputPayMana.updateMessage`,
+  `ensureAutoPayManaSources`, `forge-gui/.../match/input/InputPayMana.java:426-486`), so it stays greyed too.
+- **VERIFIED (run 47301577615, pin `1c2f48458`)** — a jar case (alice's main, no land; Food Chain and a
+  Grizzly Bears with a Llanowar Elves, a Centaur Courser and a Giant Growth in hand; a Priest of Yawgmoth and
+  a Millstone with a Ravenous Rats): Forge offered the source alone. `the Llanowar Elves is in the set Forge
+  offers … expected [ 90 ] to include 81`; `the Ravenous Rats is in the set Forge offers … expected [ 88 ] to
+  include 81`. The server kept both windows (`stop-phase`).
+- **VERIFIED (built and run), not pinned** — a fork fix, `217a88b4829` on `WolffM/forge` branch
+  `cardtable/w158-cost-mana` (`AvailableActions.java` only, +89 −1): after the three fallbacks,
+  `canAffordWithCostScaledMana` finds each battlefield mana ability whose `Amount` SVar starts with its own
+  exile's or sacrifice's paid-list key, puts each card that cost could take on that list in thought (never
+  the spell's own card or one it targets), reads `amountOfManaGenerated` and puts the list back; where
+  `meetsManaRestrictions` lets the mana pay for the spell, it pays that much of one colour the source makes
+  and asks the payer about the rest without the source and the card. Its variant without the restriction
+  check (`63b97209ab7`, run 47302166599, built on the claw) offered the Elves, the Courser **and** the Giant
+  Growth (`expected [ 81, 82, 83, 90 ] to not include 83`): the offer half works, and the restriction check
+  is what keeps an instant out.
+- **VERIFIED (run 47302166599)** — the offer is not the whole fix. With the Ravenous Rats offered, a click
+  opened its payment, and the server cancelled it itself before the seat saw it:
+  `{"evt":"ask-unanswerable","card":81,"method":"payment","why":"nothing can pay {1}{B}"}`,
+  `{"evt":"auto-cancelled","cost":"{1}{B}","own":true}`, `{"evt":"prompt-withheld","kind":"payment","why":"auto-cancel"}`,
+  then a refusal flash. The rule is `noWayToPay` (`games/magic/server/src/play/auto.ts`, `PromptFacts`):
+  a payment whose Auto is greyed and whose highlighted sources plus floating mana number fewer than the
+  cost's symbols (`fewestManaToPay`) has no way to pay, so `answerability` cancels it. It counts each
+  highlighted source as one mana; Auto is greyed because the payer still skips the source. One source
+  against `{1}{B}` or `{2}{G}` is cancelled; a `{G}` would not be (**ASSUMED**: no run cast the Elves).
+- **What the whole fix needs** — the fork fix together with either a fact from the bridge that a highlighted
+  payment source's amount scales with its cost, which `noWayToPay` then does not count as one mana, or the
+  payer itself pricing these sources (its `amount <= 0` skip), which lights Auto and changes the AI's own
+  payments too. The fork fix alone would highlight the creature and then cancel its payment, which is worse
+  than refusing the click.
