@@ -25,6 +25,7 @@ import { ROOM_ID_RE } from '@hadoku/platform-wire/room-feed';
 import { edgeHeaders } from '../edge-headers.testing.ts';
 import * as gateMod from '../gate.ts';
 import * as peopleMod from '../people.ts';
+import { installTelemetry, type TelemetryContext } from '../telemetry.ts';
 import { MAX_TIMER_DELAY_MS } from '../timers.js';
 import * as identityMod from './identity.ts';
 import * as lobbyMod from './lobby.ts';
@@ -431,6 +432,48 @@ describe('attachServedRoom', () => {
 			// The account ids themselves never reach the wire.
 			expect(JSON.stringify(dave.history)).not.toMatch(/user-(alice|carol)/);
 		} finally {
+			await h.close();
+		}
+	});
+
+	it('one person’s lines, reactions and renames are rate limited at watchparty’s values, and their second tab shares the budget', async () => {
+		const reports: Array<[string, TelemetryContext]> = [];
+		installTelemetry((event, context) => reports.push([event, context]));
+		const h = await boot();
+		try {
+			h.lobby.join(h.roomId, { id: participantIdFor('alice'), name: 'alice', userId: 'user-alice' });
+			h.lobby.join(h.roomId, { id: participantIdFor('carol'), name: 'carol', userId: 'user-carol' });
+			const key = `${APP_ID}-${h.roomId}`;
+			const alice = await joinRoom(h.port, edgeHeaders('alice'), key);
+			const tab = await joinRoom(h.port, edgeHeaders('alice'), key);
+			const carol = await joinRoom(h.port, edgeHeaders('carol'), key);
+			await vi.waitFor(() => expect([alice, tab, carol].map((p) => p.historyEvents)).toEqual([1, 1, 1]));
+			const refused = (message: string): number => [...alice.errors, ...tab.errors].filter((e) => e.code === 'rate/limited' && e.message === message).length;
+
+			// Four lines within a second, two from each tab: three are heard, the fourth reaches nobody.
+			for (const [peer, n] of [[alice, 1], [alice, 2], [tab, 3], [tab, 4]] as const) peer.socket.emit('chat_send', { text: `flood ${n}` });
+			await vi.waitFor(() => expect(refused('chat rate limit')).toBe(1));
+			await vi.waitFor(() => expect(carol.broadcasts.filter((b) => String(b.text).startsWith('flood '))).toHaveLength(3));
+			expect((await h.served.chat.store.recentMessages(h.roomId)).filter((m) => m.text.startsWith('flood '))).toHaveLength(3);
+
+			// Nine reactions within two seconds: the ninth is refused.
+			const line = carol.broadcasts.find((b) => String(b.text).startsWith('flood '))!;
+			for (let i = 0; i < 9; i++) (i % 2 === 0 ? alice : tab).socket.emit('chat_react', { id: line.id, emoji: String.fromCodePoint(0x1f44d), on: true });
+			await vi.waitFor(() => expect(refused('reaction rate limit')).toBe(1));
+
+			// Six identity updates within ten seconds: the sixth is dropped.
+			for (let i = 0; i < 6; i++) (i % 2 === 0 ? alice : tab).socket.emit('identity_update', { avatar: true });
+			await vi.waitFor(() => expect(h.events.filter((e) => e.event === 'identity.rate_limit')).toHaveLength(1));
+
+			const limited = reports.filter(([event]) => event === 'rate-limited').map(([, context]) => [context.act, context.userId]);
+			expect(limited).toEqual([
+				['room-chat', 'user-alice'],
+				['room-react', 'user-alice'],
+				['room-rename', 'user-alice'],
+			]);
+			expect(carol.errors).toEqual([]);
+		} finally {
+			installTelemetry(() => {});
 			await h.close();
 		}
 	});
