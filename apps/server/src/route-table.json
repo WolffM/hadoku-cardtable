@@ -53,7 +53,6 @@
     "GET /api/sounds/audio/:folder/:file",
     "GET /api/sounds/catalogue",
     "GET /api/sounds/marks",
-    "GET /api/sounds/music-review",
     "GET /api/sounds/music-review/mine",
     "GET /api/sounds/pack",
     "GET /api/tables/decks",

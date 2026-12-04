@@ -436,9 +436,10 @@ is a slot reviewed without a choice. A row written before 2026-11-08 holds one `
 the one take that slot rated or picked (`liftSlotNote`), and is dropped when it spoke of several or none. A viewer's row is their current answer
 (`GET /api/sounds/music-review/mine`). An admin's submission goes live when it is stored: each reviewed slot's cell,
 `music.match.<code>|play`, keeps what it holds, gains the picks and loses every take rated no (`applyMusicReview`;
-the operator, 2026-11-09: *"submit should handle that already"*). A friend's changes no cell: list every row (admin
-`GET /api/sounds/music-review`) and put what the operator agrees with in its cell with the admin
-`PUT /api/sounds/assignments/<cell>` (the builder does the same). A cell
+the operator, 2026-11-09: *"submit should handle that already"*). A friend's changes no cell. There is no route that lists every row (the operator removed it,
+2026-12-04): a friend's review is their own `GET /api/sounds/music-review/mine`, or their prefs row itself;
+put what the operator agrees with in its cell with the admin `PUT /api/sounds/assignments/<cell>` (the
+builder does the same). A cell
 holding several takes lets each player choose among them by name in sound settings; until they do, one plays at
 random.
 

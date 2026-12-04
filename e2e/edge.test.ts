@@ -138,7 +138,6 @@ test('the edge serves the prefs stand-in to the server’s own review store: a p
     await store.save('bob-key', review);
     assert.deepEqual(await store.mine('bob-id'), review);
     assert.equal(await store.mine('carol-id'), null);
-    assert.deepEqual(await store.all(), [{ userId: 'bob-id', ...review }]);
     await assert.rejects(store.save('nobody', review), /does not sign anyone in/);
     assert.deepEqual(bad, []);
   } finally {

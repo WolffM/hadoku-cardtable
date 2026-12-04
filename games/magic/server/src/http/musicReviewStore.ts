@@ -12,15 +12,13 @@
 
 import { createServicePrefsClient } from '@wolffm/prefs-client/service';
 
-import { MUSIC_REVIEW_APP_ID, MusicReviewRecordSchema, type MusicReviewList, type MusicReviewRecord } from '@hadoku/shared';
+import { MUSIC_REVIEW_APP_ID, MusicReviewRecordSchema, type MusicReviewRecord } from '@hadoku/shared';
 
 export interface MusicReviewStore {
 	/** The person's review, or null when they have none. */
 	mine(userId: string): Promise<MusicReviewRecord | null>;
 	/** Replace the person's review with this one; `userKey` is their own live key, from this request. */
 	save(userKey: string, record: MusicReviewRecord): Promise<void>;
-	/** Every person's review. */
-	all(): Promise<MusicReviewList['reviews']>;
 }
 
 export interface MusicReviewStoreOptions {
@@ -58,14 +56,6 @@ export function createMusicReviewStore(opts: MusicReviewStoreOptions): MusicRevi
 			const result = await prefs.writeFor<ReviewBlob>(MUSIC_REVIEW_APP_ID, userKey, { at: record.at, slots: record.slots });
 			// No expectedVersion is sent, so prefs-api has nothing to refuse on: a conflict here is a contract break.
 			if (!result.ok) throw new Error('prefs-api refused an unversioned music-review write');
-		},
-		async all() {
-			const out: MusicReviewList['reviews'] = [];
-			for await (const row of prefs.all<ReviewBlob>(MUSIC_REVIEW_APP_ID)) {
-				const review = parse(row.userId, row.blob);
-				if (review !== null) out.push({ userId: row.userId, ...review });
-			}
-			return out;
 		},
 	};
 }

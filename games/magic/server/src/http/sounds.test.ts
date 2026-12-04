@@ -617,7 +617,6 @@ describe('every /api/sounds route is friend tier and above', () => {
 		{ method: 'PUT', path: '/api/sounds/marks', body: { file: TAKE.file, mark: 'keep' } },
 		{ method: 'POST', path: '/api/sounds/music-review', body: { slots: {} } },
 		{ method: 'GET', path: '/api/sounds/music-review/mine' },
-		{ method: 'GET', path: '/api/sounds/music-review' },
 	];
 
 	it('below friend is refused before any route runs; a member (read as friend) and above get past the gate', async () => {
@@ -676,7 +675,6 @@ describe('the music review is friend tier and above even when the app lets guest
 		const mine = await call(h, 'GET', '/api/sounds/music-review/mine', { tier: 'guest' });
 		expect(post.status).toBe(403);
 		expect(mine.status).toBe(403);
-		expect((await call(h, 'GET', '/api/sounds/music-review', { tier: 'guest' })).status).toBe(403);
 		expect(h.prefs.rows(MUSIC_REVIEW_APP_ID).size).toBe(0);
 		expect((await readdir(dir)).sort()).toEqual(['catalogue.json']);
 		expect((await call(h, 'GET', '/api/sounds/catalogue', { tier: 'guest' })).status).toBe(200);
@@ -696,8 +694,7 @@ describe('the music review is friend tier and above even when the app lets guest
 		// No X-Edge-Auth: the identity is stripped with the rest, and the floor answers first.
 		expect((await call(h, 'GET', '/api/sounds/music-review/mine', { tier: 'member', headers: { 'x-edge-auth': '' } })).status).toBe(404);
 		expect((await call(h, 'GET', '/api/sounds/music-review/mine', { tier: 'member', headers: { 'x-edge-auth': 'forged' } })).status).toBe(404);
-		// Admin stays admin's: a member is not promoted past friend (everyone's reviews, a mark).
-		expect((await call(h, 'GET', '/api/sounds/music-review', { tier: 'member' })).status).toBe(403);
+		// Admin stays admin's: a member is not promoted past friend (a mark).
 		expect((await call(h, 'PUT', '/api/sounds/marks', { tier: 'member', body: {} })).status).toBe(403);
 	});
 });
@@ -805,20 +802,6 @@ describe('POST /api/sounds/music-review and GET /mine', () => {
 		await call(h, 'POST', '/api/sounds/music-review', { tier: 'admin', user: 'alice', body: { slots: { [W]: { picks: [JIG.file], ratings: { [WEB.file]: 'no', [FANFARE.file]: 'no' } } } } });
 		expect(await cells()).toEqual({ [W]: [JIG.file], [WU]: [SENATE.file] });
 		expect(logged).toContainEqual(expect.objectContaining({ event: 'sounds-assignment-saved', cell: W, count: 1, from: 'music-review' }));
-	});
-
-	it('an admin lists every review by userId; a friend may not', async () => {
-		const dir = await reviewDir();
-		const h = await openApp(dir);
-		await call(h, 'POST', '/api/sounds/music-review', { user: 'bob', body: { slots: { [W]: { picks: [JIG.file] } } } });
-		await call(h, 'POST', '/api/sounds/music-review', { user: 'carol', body: { slots: { [WU]: { picks: [SENATE.file] } } } });
-		expect((await call(h, 'GET', '/api/sounds/music-review', { user: 'bob' })).status).toBe(403);
-		const list = (await call(h, 'GET', '/api/sounds/music-review', { tier: 'admin', user: 'alice' })).json() as { reviews: { userId: string; slots: unknown }[] };
-		expect(list.reviews.map((r) => [r.userId, r.slots])).toEqual([
-			['bob', { [W]: { picks: [JIG.file], ratings: {}, notes: {} } }],
-			['carol', { [WU]: { picks: [SENATE.file], ratings: {}, notes: {} } }],
-		]);
-		expect(list.reviews.every((r) => !('name' in r))).toBe(true);
 	});
 
 	it('refuses a slot that is not match music, a take its slot never offered, and a bad body — and stores nothing', async () => {

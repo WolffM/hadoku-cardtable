@@ -146,7 +146,6 @@ export {
   MusicReviewBodySchema,
   MusicReviewEntrySchema,
   MUSIC_REVIEW_APP_ID,
-  MusicReviewListSchema,
   MusicReviewMineSchema,
   MusicReviewRecordSchema,
   applyMusicReview,
@@ -158,7 +157,6 @@ export {
   type MusicReviewBody,
   type MusicReviewCandidate,
   type MusicReviewEntry,
-  type MusicReviewList,
   type MusicReviewRecord,
   type MusicReviewSlot,
 } from './music-review.ts';

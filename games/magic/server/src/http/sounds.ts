@@ -15,7 +15,6 @@
  *   PUT /api/sounds/assignments/:cell     { files: string[], gain?: number } → 200 { cell, files, gain } | 400 | 403
  *   POST /api/sounds/music-review         MusicReviewBody → 200 MusicReviewRecord | 400 | 403 | 502   (friend tier; an admin's also writes the cells it changes)
  *   GET /api/sounds/music-review/mine     → 200 { review: MusicReviewRecord | null } | 403 | 502      (friend tier)
- *   GET /api/sounds/music-review          → 200 MusicReviewList | 403 | 502                         (admin)
  *
  * The music-review routes check friend tier THEMSELVES rather than lean on
  * the app's floor: the floor drops to `member` for the public release, and the
@@ -592,15 +591,6 @@ export function attachSounds(api: Router, deps: SoundsDeps): void {
 			res.json({ review: await reviews.mine(userIdOf(req)) });
 		} catch (err) {
 			prefsFailed(res, 'mine', err);
-		}
-	});
-
-	sounds.get('/music-review', async (req: Request, res: Response) => {
-		if (!isAdmin(req)) return res.status(403).json({ error: 'admin tier required' });
-		try {
-			res.json({ reviews: await reviews.all() });
-		} catch (err) {
-			prefsFailed(res, 'all', err);
 		}
 	});
 

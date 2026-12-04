@@ -123,12 +123,6 @@ export type MusicReviewRecord = z.output<typeof MusicReviewRecordSchema>;
 /** `GET /api/sounds/music-review/mine`: the viewer's submission, or null. */
 export const MusicReviewMineSchema = z.object({ review: MusicReviewRecordSchema.nullable() });
 
-/** `GET /api/sounds/music-review` (admin): every person's review, by userId. Names are looked up where shown. */
-export const MusicReviewListSchema = z.object({
-	reviews: z.array(MusicReviewRecordSchema.extend({ userId: z.string() })),
-});
-export type MusicReviewList = z.output<typeof MusicReviewListSchema>;
-
 /**
  * Every pick, rating and note must name a candidate its slot offered. Returns the problems, empty when the
  * body is sound.
