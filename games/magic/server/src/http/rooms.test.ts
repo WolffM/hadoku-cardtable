@@ -1701,9 +1701,9 @@ describe('POST /api/rooms/:id/pod/split', () => {
 		expect(early.status).toBe(409);
 		expect((early.json() as { error: string }).error).toContain('every player ready');
 		await call(h, 'POST', `/api/rooms/${room.id}/ready`, { as: 'ivy', body: { ready: true } });
+		// A member who does not lead is refused as every room route refuses them: 403, in the route's own words.
 		const notLeader = await call(h, 'POST', `/api/rooms/${room.id}/pod/split`, { as: 'bob' });
-		expect(notLeader.status).toBe(409);
-		expect((notLeader.json() as { error: string }).error).toContain('room owner');
+		expect([notLeader.status, notLeader.json()]).toEqual([403, { error: 'only the room owner splits the pods' }]);
 		const start = await call(h, 'POST', `/api/rooms/${room.id}/start`, { as: 'bob' });
 		expect(start.status).toBe(409);
 		expect((start.json() as { error: string }).error).toContain('split');
@@ -1716,8 +1716,7 @@ describe('POST /api/rooms/:id/pod/split', () => {
 		// Locked: Bob cannot stand, and only Alice's Start draft deals.
 		expect((await call(h, 'POST', `/api/rooms/${room.id}/seats/stand`, { as: 'bob' })).status).toBe(409);
 		const bobStarts = await call(h, 'POST', `/api/rooms/${room.id}/start`, { as: 'bob' });
-		expect(bobStarts.status).toBe(409);
-		expect((bobStarts.json() as { error: string }).error).toContain('room owner');
+		expect([bobStarts.status, bobStarts.json()]).toEqual([403, { error: 'only the room owner starts the draft of a split room' }]);
 		expect((await call(h, 'POST', `/api/rooms/${room.id}/start`, { as: 'alice' })).status).toBe(200);
 	});
 });
