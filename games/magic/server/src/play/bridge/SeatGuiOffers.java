@@ -230,6 +230,8 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
             final JsonObject shown = marks != null ? marks : marksOfClicked();
             if (shown != null) { f.add("manaMarks", shown); }
         }
+        final JsonArray scaled = decoration("costScaled", this::costScaledSources);
+        if (scaled != null) { f.add("costScaled", scaled); }
         final JsonArray pays = decoration("poolPays", this::poolPays);
         if (pays != null) {
             f.add("poolPays", pays);
@@ -536,6 +538,25 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
     }
 
     /**
+     * The cards of this seat that could pay the open payment with a mana ability whose amount is read off
+     * the card its own cost exiles or sacrifices (Food Chain, Priest of Yawgmoth;
+     * {@code AvailableActions.scalesWithItsCost}), else null. Such a source makes as much as that card
+     * says, so it is never one mana: the server's "no way to pay" count leaves it out (auto.ts's {@code noWayToPay}).
+     */
+    private JsonArray costScaledSources() {
+        if (openPayment == null) { return null; }
+        final forge.game.player.Player mine = liveSelf(liveGame());
+        if (mine == null) { return null; }
+        final JsonArray out = new JsonArray();
+        for (final forge.game.card.Card c : mine.getCardsIn(ZoneType.Battlefield)) {
+            for (final SpellAbility ma : c.getManaAbilities()) {
+                if (forge.ai.AvailableActions.scalesWithItsCost(ma)) { out.add(c.getId()); break; }
+            }
+        }
+        return out.isEmpty() ? null : out;
+    }
+
+    /**
      * The colours in this seat's floating pool a press would pay part of the open payment with,
      * else null: whenever a payment is open, however many ways the pool pays it, so floating BBB pays
      * a black spell by a press, not only by Auto. A press is
@@ -667,6 +688,9 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
             }
             final JsonObject search = optionalSearch(sa, (String) field(input, forge.gamemodes.match.input.InputConfirm.class, "message"), mine);
             if (search != null) { o.add("search", search); }
+            @SuppressWarnings("unchecked")
+            final List<CardView> affected = (List<CardView>) field(input, forge.gamemodes.match.input.InputConfirm.class, "affectedCards");
+            if (affected != null && !affected.isEmpty()) { o.add("affected", BridgeJson.refs(affected)); }
             return o;
         } catch (final ReflectiveOperationException | RuntimeException e) {
             System.err.println("[bridge] confirmAbility: could not read the open confirm (" + e + "); it stays a question");

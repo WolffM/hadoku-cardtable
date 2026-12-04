@@ -1127,7 +1127,7 @@ const isSeat0Delta = (l: BridgeLine): boolean => l.t === 'frame' && l.seat === 0
 /** Seat 0's last recorded applyDelta: the turn, the phase, who holds priority, no card. */
 const SEAT0_DELTA = AFTER_PROBE.filter(isSeat0Delta).at(-1) as Extract<BridgeLine, { t: 'frame' }>;
 
-/** A recorded applyDelta with a property outside the 211 on the second player's object: the full parse refuses it, its envelope does not. */
+/** A recorded applyDelta with a property outside the 213 on the second player's object: the full parse refuses it, its envelope does not. */
 function brokenDelta(line: BridgeLine): BridgeLine {
 	const { seat, frame } = line as Extract<BridgeLine, { t: 'frame' }>;
 	const broken = structuredClone(frame) as { payload: { packet: Record<'newObjects' | 'objectDeltas', Record<string, Record<string, unknown>>> } };

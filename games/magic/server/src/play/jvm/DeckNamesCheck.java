@@ -55,7 +55,7 @@ public class DeckNamesCheck {
         new StaticData(
                 new CardStorageReader(res + "cardsfolder/", null, false), null,
                 res + "editions/", res + "editions/", res + "blockdata/",
-                "Latest Art All Editions", true, false);
+                "Latest Art All Editions", true);
 
         for (String line : Files.readAllLines(Path.of(args[1]), StandardCharsets.UTF_8)) {
             if (line.isBlank()) continue;

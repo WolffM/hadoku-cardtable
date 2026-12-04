@@ -13,15 +13,15 @@ kept with their derivations, and are dated where they are given.
 ## Headline
 
 **Forge's network layer is far more separable than its reputation suggests.**
-The entire client↔server protocol is one closed enum of 57 methods, and the
+The entire client↔server protocol is one closed enum of 60 methods, and the
 entire transport seam is a 3-method interface. The game logic never learns that
 a player is remote.
 
 | Question | Answer | Evidence |
 | --- | --- | --- |
-| Is the protocol a closed set? | **Yes — 57 methods**, 38 server→client, 16 client→server, 3 client macro calls | `net/ProtocolMethod.java` |
+| Is the protocol a closed set? | **Yes — 60 methods**, 41 server→client, 16 client→server, 3 client macro calls | `net/ProtocolMethod.java` |
 | How wide is the transport seam? | **3 methods** | `net/IRemote.java` |
-| Is the view layer a closed type space? | **Yes — 211 typed properties** | `trackable/TrackableProperty.java` |
+| Is the view layer a closed type space? | **Yes — 213 typed properties** | `trackable/TrackableProperty.java` |
 | Does the net stack need a GUI toolkit? | **No.** `FServerManager` imports zero Swing/AWT/libGDX | `net/server/FServerManager.java` |
 | Can Forge run headless? | **Yes, and it's regression-tested** | `HeadlessStartupTest.java` |
 | Is hidden information handled per-client? | **Yes, already** | `DeltaSyncManager`, `TrackableObject.hasConsumer` |
@@ -123,7 +123,7 @@ cancellation**. This is requirement #1 in the watchparty request.
 
 ## The view layer is a closed, typed property space
 
-`TrackableProperty` is an enum of **214 constants** at the September clone (211 at
+`TrackableProperty` is an enum of **214 constants** at the September clone (213 at
 the current pin), each declared with its type:
 
 ```java
@@ -1420,7 +1420,8 @@ Food Chain's `X` is `Exiled$CardManaCost/Plus.1` and Priest of Yawgmoth's `Sacri
 cost took. The class, every `AB$ Mana … Amount$ X` whose `SVar:X` reads its own cost's paid list: Food Chain
 (`Exiled$`), Priest of Yawgmoth, Red Priest of Yawgmoth, Slobad, Iron Goblin, Soldevi Adnate, Illuminor
 Szeras (`Sacrificed$CardManaCost`). A creature only such a source can pay for is not playable from the hand;
-the player has to make the mana first. **Not fixed: the pin stays at `1c2f48458`.**
+the player had to make the mana first. **Fixed by fork `1d7be7d96b4`, pinned at `bf4bce78725`** (the 2026-12-04 upstream sync,
+`docs/planning/forge-upstream-sync-2026-12-04.md`): the fork fix below plus the bridge fact, last bullet.
 
 - **VERIFIED (read, pin `1c2f48458`)** — a cost writes what it took to the ability's paid list under its
   own key (`CostPartWithList.reportPaidCardsTo`, `forge-game/.../cost/CostPartWithList.java:74-86`; the keys
@@ -1442,8 +1443,8 @@ the player has to make the mana first. **Not fixed: the pin stays at `1c2f48458`
   a Millstone with a Ravenous Rats): Forge offered the source alone. `the Llanowar Elves is in the set Forge
   offers … expected [ 90 ] to include 81`; `the Ravenous Rats is in the set Forge offers … expected [ 88 ] to
   include 81`. The server kept both windows (`stop-phase`).
-- **VERIFIED (built and run), not pinned** — a fork fix, `217a88b4829` on `WolffM/forge` branch
-  `cardtable/w158-cost-mana` (`AvailableActions.java` only, +89 −1): after the three fallbacks,
+- **VERIFIED (built and run)** — a fork fix, `217a88b4829` on `WolffM/forge` branch
+  `cardtable/w158-cost-mana`, re-applied as `1d7be7d96b4` on `cardtable/upstream-2026-12-04` (`AvailableActions.java` only, +89 −1): after the three fallbacks,
   `canAffordWithCostScaledMana` finds each battlefield mana ability whose `Amount` SVar starts with its own
   exile's or sacrifice's paid-list key, puts each card that cost could take on that list in thought (never
   the spell's own card or one it targets), reads `amountOfManaGenerated` and puts the list back; where
@@ -1466,3 +1467,10 @@ the player has to make the mana first. **Not fixed: the pin stays at `1c2f48458`
   payer itself pricing these sources (its `amount <= 0` skip), which lights Auto and changes the AI's own
   payments too. The fork fix alone would highlight the creature and then cancel its payment, which is worse
   than refusing the click.
+- **The bridge fact, chosen** — `AvailableActions.scalesWithItsCost(ma)` (fork `1d7be7d96b4`) says a mana
+  ability's amount reads its own cost. While a payment is open, `SeatGuiOffers` marks the payment prompt
+  with `costScaled`, the seat's battlefield cards holding such an ability (`tier-b` `ShowPromptMessage`), and
+  `noWayToPay` is false while any of the payment's actionable cards is one of them. The payer's
+  `amount <= 0` skip is unchanged, so Auto stays greyed in that payment and the AI pays as before; the
+  player clicks Food Chain. `cost-scaled-mana.jvm.test.ts` casts both creatures through it; `auto.test.ts`
+  holds the rule.

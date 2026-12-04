@@ -61,7 +61,7 @@ Forge does **not** ship raw game objects to clients. `forge-game/src/main/java/f
 holds a change-tracked view layer that `GameView`, `PlayerView`, `CardView`,
 `CardStateView` and `StackItemView` are built on.
 
-**Checked, and it's a go:** `TrackableProperty` is a **closed enum** (211
+**Checked, and it's a go:** `TrackableProperty` is a **closed enum** (213
 constants at the current pin; AGENTS.md's Forge table has every count and its
 command), each declared with its type. A JSON encoder is therefore a mechanical
 mapping over a fixed set of typed properties and 5 object types — not an

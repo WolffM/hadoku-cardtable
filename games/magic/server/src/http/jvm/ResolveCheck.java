@@ -96,7 +96,7 @@ public class ResolveCheck {
                 res + "editions/",
                 res + "blockdata/",
                 "Latest Art All Editions",
-                true, false);
+                true);
         CardDb db = staticData.getCommonCards();
 
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));

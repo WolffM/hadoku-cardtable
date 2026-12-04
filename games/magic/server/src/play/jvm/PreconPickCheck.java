@@ -53,7 +53,7 @@ public class PreconPickCheck {
         new StaticData(
                 new CardStorageReader(res + "cardsfolder/", null, false), null,
                 res + "editions/", res + "editions/", res + "blockdata/",
-                "Latest Art All Editions", true, false);
+                "Latest Art All Editions", true);
 
         File[] listed = new File(res + "quest/precons/").listFiles((d, n) -> n.endsWith(".dck"));
         List<File> reversed = new ArrayList<>(Arrays.asList(listed));

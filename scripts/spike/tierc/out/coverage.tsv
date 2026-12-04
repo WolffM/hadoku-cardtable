@@ -36,6 +36,7 @@ TokenCard	BooleanType	no
 IsCommander	BooleanType	no	
 IsRingBearer	BooleanType	no	
 CommanderAltType	StringType	no	
+LockedInCommandZone	BooleanType	no	
 Damage	IntegerType	yes	java.lang.Integer(int x36) null(null x11)
 AssignedDamage	IntegerType	yes	java.lang.Integer(int x2) null(null x37)
 LethalDamage	IntegerType	yes	java.lang.Integer(int x1052) null(null x8)
@@ -100,6 +101,7 @@ Rarity	EnumType	yes	forge.card.CardRarity(enum x2315)
 OracleText	StringType	yes	java.lang.String(str x2249)
 RulesText	StringType	no	
 HasPrintedPT	BooleanType	no	
+StationLevels	StringType	no	
 Power	IntegerType	yes	java.lang.Integer(int x1004) null(null x1)
 Toughness	IntegerType	yes	java.lang.Integer(int x1012) null(null x1)
 Loyalty	StringType	yes	java.lang.String(str x294)

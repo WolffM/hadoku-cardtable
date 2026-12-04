@@ -861,17 +861,19 @@ final class SeatGui extends SeatGuiOffers {
 
     @Override
     public List<CardView> manipulateCardList(final String title, final Iterable<CardView> cards,
-                                             final Iterable<CardView> manipulable, final boolean toTop,
-                                             final boolean toBottom, final boolean toAnywhere) {
+                                             final Iterable<CardView> manipulable, final ZoneType secondPile) {
         final JsonObject f = new JsonObject();
         final PlayBridge.PendingAsk ask = open("manipulateCardList", f);
         offer(ask, cards);
         f.addProperty("title", BridgeJson.str(title));
         f.add("cards", BridgeJson.refs(cards));
         f.add("manipulable", BridgeJson.refs(manipulable));
-        f.addProperty("toTop", toTop);
-        f.addProperty("toBottom", toBottom);
-        f.addProperty("toAnywhere", toAnywhere);
+        // Forge's two piles: the library's top and a second one (the library's bottom for a scry, the
+        // graveyard for a surveil), answered as the top pile, the cards left alone, then the second pile.
+        // Neither is reached while UI_SELECT_FROM_CARD_DISPLAYS is false (local-jvm.ts), so the wire keeps its flags.
+        f.addProperty("toTop", true);
+        f.addProperty("toBottom", secondPile != null);
+        f.addProperty("toAnywhere", false);
         final JsonElement r = await(ask, f);
         if (r == PlayBridge.ABORTED) { return null; }
         final List<CardView> out = new ArrayList<>();

@@ -893,23 +893,22 @@ final class BoardFacts {
      *
      * Storm and every other "copy it N times" ({@code CopySpellAbilityEffect.resolve}) makes all its
      * copies at once and hands them to {@code orderAndPlaySimultaneousSa}, which asks each copy's new
-     * targets in turn ({@code SpellAbility.setupNewTargets}). The stack is frozen while the effect
-     * resolves ({@code MagicStack.resolveStack}), so the effect is still the top of the stack and each
-     * copy already answered waits in {@code MagicStack.frozenStack}: the copies still to ask are the
-     * effect's own count, less those, less the one open now. A copy made by anything else (an effect
-     * that is not the resolving one) is 0, and asked on its own as before.
+     * targets in turn ({@code SpellAbility.setupNewTargets}) and puts it on the stack as it is answered
+     * ({@code MagicStack.add}; a copy goes on the stack when it is made, CR 707.10). The effect is the one
+     * resolving ({@code MagicStack.getResolvingAbility}), so the copies still to ask are the effect's own
+     * count, less the copies of {@code original} already on the stack, less the one open now. A copy made
+     * by anything else (an effect that is not the resolving one) is 0, and asked on its own as before.
      */
-    @SuppressWarnings("unchecked")
-    static int copiesStillToTarget(final Game game, final forge.game.card.Card original) throws ReflectiveOperationException {
+    static int copiesStillToTarget(final Game game, final forge.game.card.Card original) {
         final forge.game.zone.MagicStack stack = game.getStack();
-        if (stack.isEmpty()) { return 0; }
-        final SpellAbility top = stack.peekAbility();
-        SpellAbility effect = top instanceof WrappedAbility w ? w.getWrappedAbility() : top;
+        final SpellAbility resolving = stack.getResolvingAbility();
+        if (resolving == null) { return 0; }
+        SpellAbility effect = resolving instanceof WrappedAbility w ? w.getWrappedAbility() : resolving;
         while (effect != null && effect.getApi() != forge.game.ability.ApiType.CopySpellAbility) { effect = effect.getSubAbility(); }
         if (effect == null) { return 0; }
         final int total = effect.hasParam("Amount") ? forge.game.ability.AbilityUtils.calculateAmount(effect.getHostCard(), effect.getParam("Amount"), effect) : 1;
         int answered = 0;
-        for (final SpellAbilityStackInstance si : new ArrayList<>((java.util.Collection<SpellAbilityStackInstance>) SeatGui.field(stack, forge.game.zone.MagicStack.class, "frozenStack"))) {
+        for (final SpellAbilityStackInstance si : stack) {
             final forge.game.card.Card host = si.getSpellAbility().getHostCard();
             if (host != null && host.isCopiedSpell() && host.getCopiedPermanent() != null && host.getCopiedPermanent().getId() == original.getId()) { answered += 1; }
         }

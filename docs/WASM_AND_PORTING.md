@@ -31,28 +31,28 @@ Plus **33,755 files** under `res/cardsfolder` (the spike's loader counts
 There are **three** counts there, all real, all measuring different things.
 `c8a0aac` corrected the first conflation and introduced a milder one — "206
 classes, of which 202 are wired" reads as a 202-of-206 subset, and it isn't
-one. Re-counted 2026-11-30 at the pin `147a3cd` (first counted 2026-09-14, as
-206/202/199), with the commands, from the repo root of a checkout with the
+one. Re-counted 2026-12-04 at the pin `1d7be7d` (the upstream sync; 209/204/201 at
+`147a3cd` on 2026-11-30, first counted 2026-09-14 as 206/202/199), with the commands, from the repo root of a checkout with the
 `forge/` submodule. AGENTS.md's Forge table carries the same numbers:
 
 | Count | What it is | Command |
 | ---: | --- | --- |
-| **209** | `.java` files in `game/ability/effects/` | `find $E -maxdepth 1 -type f -name '*.java' -printf '.' \| wc -c` |
-| **204** | constants in `ApiType` | `grep -cE '^ *[A-Za-z][A-Za-z0-9_]* *\([A-Za-z][A-Za-z0-9_]*\.class' $A` |
-| **201** | *distinct* effect classes those 204 constants name | the `sort -u` below |
+| **213** | `.java` files in `game/ability/effects/` | `find $E -maxdepth 1 -type f -name '*.java' -printf '.' \| wc -c` |
+| **208** | constants in `ApiType` | `grep -cE '^ *[A-Za-z][A-Za-z0-9_]* *\([A-Za-z][A-Za-z0-9_]*\.class' $A` |
+| **205** | *distinct* effect classes those 208 constants name | the `sort -u` below |
 
 ```sh
 A=forge/forge-game/src/main/java/forge/game/ability/ApiType.java
 E=forge/forge-game/src/main/java/forge/game/ability/effects
 
 grep -oE '^ *[A-Za-z][A-Za-z0-9_]* *\(([A-Za-z][A-Za-z0-9_]*)\.class' $A \
-  | sed -E 's/.*\(([A-Za-z0-9_]*)\.class/\1/' | sort -u | wc -l   # 201
+  | sed -E 's/.*\(([A-Za-z0-9_]*)\.class/\1/' | sort -u | wc -l   # 205
 ```
 
-**204 > 201** because `CharmEffect.class` is named by four constants — `Charm`,
+**208 > 205** because `CharmEffect.class` is named by four constants — `Charm`,
 `CompanionChoose`, `InternalLegendaryRule`, `InternalIgnoreEffect`
-(`ApiType.java:48,218,219,220`) — and it is the only class named more than once,
-so 204 − 3 = 201:
+(`ApiType.java:48,222,223,224`) — and it is the only class named more than once,
+so 208 − 3 = 205:
 
 ```sh
 grep -oE '^ *[A-Za-z][A-Za-z0-9_]* *\(([A-Za-z][A-Za-z0-9_]*)\.class' $A \
@@ -60,7 +60,7 @@ grep -oE '^ *[A-Za-z][A-Za-z0-9_]* *\(([A-Za-z][A-Za-z0-9_]*)\.class' $A \
 #       4 CharmEffect
 ```
 
-**209 > 201** because **eight** files are never named by `ApiType`. Taking the
+**213 > 205** because **eight** files are never named by `ApiType`. Taking the
 set difference rather than trusting the subtraction:
 
 ```sh
@@ -94,7 +94,7 @@ and six.** Its constant exists but is **commented out**:
 A `.class` grep that is not anchored to the start of the line counts that
 comment, which yields exactly the old pair — 200 distinct, six unnamed. It is
 the only commented-out constant in the file (`grep -nE '^ *//.*\.class' $A`
-returns line 137 alone). A commented-out constant is not in the dispatch table,
+returns line 138 alone). A commented-out constant is not in the dispatch table,
 so it does not count, and the file on disk is dead code until someone
 uncomments it.
 
@@ -136,7 +136,7 @@ Java, debug Java, and hit a compiler that restricts the language. If the goal is
 "I don't want to touch Java", WASM is the wrong lever.
 
 **The architecture already solves that.** Per `FORGE_ANALYSIS.md`, the seam is a
-3-method interface and a closed protocol enum (57 methods at the current pin; the
+3-method interface and a closed protocol enum (60 methods at the current pin; the
 counts and their commands are AGENTS.md's Forge table). Java stays on the host; you
 write TypeScript and React; the only Java you ever touch is:
 
@@ -190,7 +190,7 @@ public enum ApiType {
     Abandon           (AbandonEffect.class),
     ActivateAbility   (ActivateAbilityEffect.class),
     AddOrRemoveCounter(CountersPutOrRemoveEffect.class),
-    ...  // 204 constants naming 201 distinct classes; 209 files on disk
+    ...  // 208 constants naming 205 distinct classes; 213 files on disk
 }
 ```
 

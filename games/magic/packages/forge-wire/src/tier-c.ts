@@ -17,7 +17,7 @@
  *   upstream Forge of 2026-11-08, which no longer sends `NeedsTapAnimation` or
  *   `NeedsUntapAnimation` (Forge #12500 derives animations in its GUI); those
  *   two rows, and the two flags in the UI's capture, were dropped then.
- * - `scripts/spike/tierc/out/coverage.tsv` — all 211 `TrackableProperty`
+ * - `scripts/spike/tierc/out/coverage.tsv` — all 213 `TrackableProperty`
  *   constants in declaration order, with each one's declared `TrackableType`.
  *
  * `tier-c.test.ts` loads all four and checks this file against them in both
@@ -304,7 +304,7 @@ export const UNOBSERVED_DECLARED_TYPES = [
 ] as const;
 
 /**
- * The 211 `TrackableProperty` constants, in declaration order — so a
+ * The 213 `TrackableProperty` constants, in declaration order — so a
  * property's index here is its ordinal, which is what `checksumProperties`
  * carries — each with its declared type. Transcribed from `coverage.tsv`;
  * `tier-c.test.ts` fails if the two ever differ.
@@ -347,6 +347,7 @@ export const STATE_PROPERTIES = {
   IsCommander: 'BooleanType',
   IsRingBearer: 'BooleanType',
   CommanderAltType: 'StringType',
+  LockedInCommandZone: 'BooleanType',
   Damage: 'IntegerType',
   AssignedDamage: 'IntegerType',
   LethalDamage: 'IntegerType',
@@ -411,6 +412,7 @@ export const STATE_PROPERTIES = {
   OracleText: 'StringType',
   RulesText: 'StringType',
   HasPrintedPT: 'BooleanType',
+  StationLevels: 'StringType',
   Power: 'IntegerType',
   Toughness: 'IntegerType',
   Loyalty: 'StringType',
@@ -567,7 +569,7 @@ const PROPERTY_SHAPE = Object.fromEntries(
 /**
  * What the server lays on a face beside Forge's own properties: which Scryfall id the card's art is
  * (`games/magic/server/src/play/art-ids.ts`), on a face the viewer may see whole and nowhere else. Not
- * Forge's, so not one of the 211 and never a checksum ordinal.
+ * Forge's, so not one of the 213 and never a checksum ordinal.
  */
 const SERVER_FACE_PROPERTIES = {
   ScryfallId: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#back)?$/i),
@@ -582,7 +584,7 @@ const SERVER_FACE_SHAPE = Object.fromEntries(
 /**
  * One tracked object's properties. `_type` and `_id` repeat what the delta key
  * already packs, so a client never has to bit-twiddle; the table schema checks
- * they agree with the key. Strict: a property name outside the 211 fails with
+ * they agree with the key. Strict: a property name outside the 213 fails with
  * that name in the path.
  */
 export const TrackedObjectSchema = z
@@ -686,7 +688,7 @@ export type DeltaPacket = z.infer<typeof DeltaPacketSchema>;
  * ability targeting an ability).
  *
  * Not a `TrackableProperty`: `STATE_PROPERTIES` above stays pinned at
- * Forge's real 211 (`tier-c.test.ts` cross-checks it against
+ * Forge's real 213 (`tier-c.test.ts` cross-checks it against
  * `coverage.tsv`), and `forge/` is stock upstream, not ours to add a 215th
  * constant to (`AGENTS.md`: "Don't modify `forge/` until the fork exists").
  * `StackItemView.java`'s own `TargetCards`/`TargetPlayers` are typed

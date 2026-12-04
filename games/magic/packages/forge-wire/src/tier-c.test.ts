@@ -9,7 +9,7 @@
  *
  * The census and coverage tables are held against `tier-c.ts` in both
  * directions: every property the spike saw, at the tag it saw, is accepted, and
- * the 211-property table is the spike's table, constant for constant.
+ * the 213-property table is the spike's table, constant for constant.
  */
 
 import { readFileSync } from 'node:fs';
@@ -246,9 +246,9 @@ function tagOf(property: StateProperty): string {
 }
 
 describe('Tier C — the property table is the spike’s table', () => {
-  it('is the 211 TrackableProperty constants, in coverage.tsv’s declaration order', () => {
-    expect(STATE_PROPERTY_COUNT).toBe(211);
-    expect(COVERAGE).toHaveLength(211);
+  it('is the 213 TrackableProperty constants, in coverage.tsv’s declaration order', () => {
+    expect(STATE_PROPERTY_COUNT).toBe(213);
+    expect(COVERAGE).toHaveLength(213);
     expect(Object.keys(STATE_PROPERTIES)).toEqual(COVERAGE.map((r) => r.property));
   });
 
@@ -334,7 +334,7 @@ describe('Tier C — a mutated capture fails, naming the path', () => {
     expect(issue.path).toEqual(['objectDeltas', GAME, 'Phase', 'v']);
   });
 
-  it('a property outside the 211 fails on its object, and names itself', () => {
+  it('a property outside the 213 fails on its object, and names itself', () => {
     const packet = clone(DELTA.packet);
     (packet.objectDeltas as Record<string, Json>)[PLAYER_0]!.Lifee = { t: 'int', v: 20 };
     const issue = onlyIssue(DeltaPacketSchema, packet);
@@ -378,9 +378,9 @@ describe('Tier C — a mutated capture fails, naming the path', () => {
     expect(onlyIssue(DeltaPacketSchema, packet).path).toEqual(['seq']);
   });
 
-  it('a checksum ordinal past the 211th property fails at its index', () => {
+  it('a checksum ordinal past the 213th property fails at its index', () => {
     const packet = clone(DELTA.packet);
-    packet.checksumProperties = [0, 211];
+    packet.checksumProperties = [0, 213];
     expect(onlyIssue(DeltaPacketSchema, packet).path).toEqual(['checksumProperties', 1]);
   });
 

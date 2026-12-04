@@ -175,6 +175,12 @@ export const ShowPromptMessageSchema = z.strictObject({
       cost: z.literal(true).optional(),
       trigger: z.strictObject({ key: z.string().min(1), name: z.string(), abilityId: z.number().int().optional() }).optional(),
       search: z.strictObject({ origin: z.array(ZoneTypeSchema).min(1), player: PlayerRefSchema, mayChooseNothing: z.boolean() }).optional(),
+      /**
+       * The cards the question is about, besides the host (`InputConfirm.affectedCards`, which Forge also
+       * hands `showAffectedCards`): a question about more than three of them reads "N affected cards"
+       * instead of their names (`PlayerControllerHuman.confirmWithAffectedCards`). Absent when it names none.
+       */
+      affected: z.array(CardRefSchema).min(1).optional(),
     })
     .optional(),
   /**
@@ -272,6 +278,12 @@ export const ShowPromptMessageSchema = z.strictObject({
    * pool pays none of it.
    */
   poolPays: z.array(PoolColorSchema).min(1).optional(),
+  /**
+   * Ours: on a payment, the seat's cards whose mana ability makes as much as the card its own cost exiles or
+   * sacrifices says (`SeatGuiOffers.java`'s `costScaledSources`: Food Chain, Priest of Yawgmoth). Such a
+   * source is not one mana, so the server never calls a payment it could make unpayable. Absent otherwise.
+   */
+  costScaled: z.array(z.number().int()).min(1).optional(),
   /**
    * Ours: {@link poolPays} again, sent only when the pool pays the cost more than one way
    * (`SeatGuiOffers.java`'s `poolHasChoice`): {R} or {G} for {1}. Spending it is then the player's —
@@ -999,8 +1011,9 @@ export const ChooseEntitiesForEffectReplySchema = z.array(GameEntityRefSchema);
 
 /**
  * `List<CardView> manipulateCardList(String title, Iterable<CardView> cards,
- * Iterable<CardView> manipulable, boolean toTop, boolean toBottom,
- * boolean toAnywhere)` — IGuiGame.java:255.
+ * Iterable<CardView> manipulable, ZoneType secondPile)` — IGuiGame.java:280. Forge's
+ * own flags became the second pile's zone; the bridge (`SeatGui.manipulateCardList`)
+ * still says them: `toTop` always, `toBottom` when there is a second pile.
  */
 export const ManipulateCardListSchema = z.strictObject({
   kind: z.literal('ask'),
