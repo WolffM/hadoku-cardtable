@@ -20,7 +20,7 @@
 
 import { expect, it } from 'vitest';
 
-import { deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
+import { currentFace, deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
 
 import { deck, finishMulligan, forgeDescribe, inOwnMain, startScenario, waitUntil, type Scenario } from './scenario.js';
 
@@ -69,8 +69,7 @@ const line = (t: CardType | undefined): string | undefined => (t === undefined ?
 function wireCard(s: Scenario, seat: number, id: number): { token: boolean; type: string | undefined } {
 	const state = s.state(seat);
 	const view = state.get(deltaKey(DELTA_TYPE.card, id));
-	const current = view?.CurrentState as { v?: number } | undefined;
-	const face = state.get(deltaKey(DELTA_TYPE.cardState, id * 16 + (current?.v ?? 0)));
+	const face = currentFace(state, id);
 	return { token: (view?.Token as { v?: boolean } | undefined)?.v === true, type: line(face?.Type as CardType | undefined) };
 }
 

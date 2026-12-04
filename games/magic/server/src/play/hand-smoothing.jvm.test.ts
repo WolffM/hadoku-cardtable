@@ -31,12 +31,12 @@
  */
 
 import { expect, it } from 'vitest';
-import { ClientFrameSchema, deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
+import { ClientFrameSchema, currentFace, deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
 
 import { jvmHostFactory } from '@hadoku/game-server/play/host';
 import { jvmHostConfig, liveJvmCount, type JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 import { createMatchRegistry } from './match.js';
-import { foldFrames, type StateFrame, type WireObj } from './visibility.js';
+import { foldFrames, type StateFrame } from './visibility.js';
 import type { ServerEnvelope } from '@hadoku/shared';
 import { BRIDGE_SOURCE } from '../root.js';
 import { forgeDescribe, waitUntil } from './scenario.js';
@@ -92,12 +92,7 @@ async function handsDealt(config: JvmHostConfig, seed: number, handSmoothing: bo
 				| Record<string, { v?: { v: number }[] }>
 				| undefined;
 			const ids = (player?.['Hand']?.v ?? []).map((x) => x.v);
-			const lands = ids.filter((id) => {
-				const view = state.get(deltaKey(DELTA_TYPE.card, id));
-				const current = (view?.CurrentState as { v?: number } | undefined)?.v ?? 0;
-				const face: WireObj | undefined = state.get(deltaKey(DELTA_TYPE.cardState, id * 16 + current));
-				return (face?.Name as { v?: string } | undefined)?.v === 'Forest';
-			}).length;
+			const lands = ids.filter((id) => (currentFace(state, id)?.Name as { v?: string } | undefined)?.v === 'Forest').length;
 			return { ids, lands };
 		};
 

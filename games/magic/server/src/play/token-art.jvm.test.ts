@@ -15,7 +15,7 @@
 
 import { expect, it } from 'vitest';
 
-import { deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
+import { currentFace } from '@hadoku/forge-wire';
 
 import { createArtIds } from './art-ids.js';
 import { castNamed, deck, finishMulligan, forgeDescribe, inOwnMain, startScenario, waitUntil } from './scenario.js';
@@ -69,9 +69,7 @@ forgeDescribe('token-art: a token arrives with its own tokenscript in its image 
 					const state = s.state(seat);
 					const str = (o: unknown): string | undefined => (o as { v?: string } | undefined)?.v;
 					const faces = ids.map((id) => {
-						const view = state.get(deltaKey(DELTA_TYPE.card, id));
-						const current = view?.CurrentState as { v?: number } | undefined;
-						const face = state.get(deltaKey(DELTA_TYPE.cardState, id * 16 + (current?.v ?? 0)));
+						const face = currentFace(state, id);
 						const imageKey = str(face?.ImageKey) ?? '';
 						const setCode = str(face?.SetCode) ?? '';
 						return { imageKey, setCode, art: ART_IDS.face({ name: str(face?.Name) ?? '', set: setCode, imageKey })?.scryfallId };

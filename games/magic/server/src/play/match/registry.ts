@@ -70,8 +70,8 @@ export class EndedMatch {
 	readonly seats: readonly Pick<SeatState, 'seat' | 'ai' | 'owner' | 'playerId' | 'deck'>[];
 
 	constructor(match: Match) {
-		// `match.spec` is `MatchShell`'s own field (platform-generic, bare `MatchSpec`); every match
-		// this registry builds is Forge's, so it is really a `ForgeMatchSpec` (w120 §K).
+		// `match.spec` is `MatchShell`'s own field, typed as the platform's bare `MatchSpec`; every match
+		// this registry builds is Forge's, made from a `ForgeMatchSpec`, so that is what the field holds.
 		const { scenario: _scenario, ...spec } = match.spec as ForgeMatchSpec;
 		this.id = match.id;
 		this.status = match.status === 'failed' ? 'failed' : 'stopped';

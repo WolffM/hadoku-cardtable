@@ -19,7 +19,7 @@
 
 import { expect, it } from 'vitest';
 
-import { DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
+import { cardStateKey, DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
 
 import { deck, finishMulligan, forgeDescribe, inOwnMain, landPayer, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 import { type WireObj } from './visibility.js';
@@ -44,10 +44,10 @@ function doors(s: Scenario, seat: number, id: number): Record<string, unknown> {
 	const face = (k: string): string | null => {
 		const ord = tag(view, k);
 		if (typeof ord !== 'number') return null;
-		const name = tag(state.get(deltaKey(DELTA_TYPE.cardState, id * 16 + ord)), 'Name');
+		const name = tag(state.get(cardStateKey(id, ord)), 'Name');
 		return `${ord}:${typeof name === 'string' ? name : '?'}`;
 	};
-	const whole = tag(state.get(deltaKey(DELTA_TYPE.cardState, id * 16 + ORIGINAL)), 'Name');
+	const whole = tag(state.get(cardStateKey(id, ORIGINAL)), 'Name');
 	return { room: tag(view, 'Room'), current: face('CurrentState'), left: face('LeftSplitState'), right: face('RightSplitState'), whole: typeof whole === 'string' ? whole : null };
 }
 
