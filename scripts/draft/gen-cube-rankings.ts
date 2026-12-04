@@ -18,7 +18,7 @@ import { resolve } from 'node:path';
 
 const REPO = resolve(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 const DEFAULT_RANKINGS = resolve(REPO, 'forge', 'forge-gui', 'res', 'draft', 'rankings_cubecobra.txt');
-const OUT = resolve(REPO, 'packages', 'draft', 'src', 'cube-rankings.generated.ts');
+export const OUT = resolve(REPO, 'packages', 'draft', 'src', 'cube-rankings.generated.ts');
 
 /** Names in rank order. Throws on a row it cannot read or a gap in the ranks, rather than shipping a shifted order. */
 function parseRankings(text: string): string[] {
