@@ -1,6 +1,6 @@
 /*
- * The front page's hero (`FeaturedMatch.tsx`). One card-width of lane A's
- * banner grid: a title bar over a square window onto `LiveBoard`'s own
+ * The front page's hero (`FeaturedMatch.tsx`). One card-width of the
+ * banner grid (`front.css`'s `.front-banner`): a title bar over a square window onto `LiveBoard`'s own
  * 1280×800, its bottom-left corner scaled to the square by the board's own
  * units (below).
  *
@@ -121,7 +121,7 @@
   top: 0;
   left: 0;
   /* The camera moves this every frame (`useCamera`): on its own layer that is a move, not a repaint of
-     the whole scaled board. Traced 2026-11-29: the hero was half the page's raster, scrolling or not. */
+     the whole scaled board. Without it a trace shows the hero as half the page's raster, scrolling or not. */
   will-change: transform;
 }
 

@@ -258,7 +258,7 @@ button.swiss__row {
   margin-left: auto;
 }
 
-/* Lit only while pressed or keyboard-focused, never on hover (the operator, 2026-10-23: "can we have that only happen on click?"). */
+/* Lit only while pressed or keyboard-focused, never on hover: scrolling past a match would light it. */
 .swiss__card:has(.swiss__go:active),
 .swiss__card:has(.swiss__go:focus-visible) {
   background: var(--color-bg-hover);
@@ -342,8 +342,7 @@ button.swiss__row {
 }
 
 /*
- * My own table, waiting for me: lit, and it stays lit until I go (the operator, 2026-11-19: "when
- * your next match is ready it should light up"). The glow is a ring of its own whose opacity is all
+ * My own table, waiting for me: my next match is ready, so it is lit, and it stays lit until I go. The glow is a ring of its own whose opacity is all
  * that moves, so the card's box never does and the loop stays on the compositor.
  */
 .swiss__card[data-call] {

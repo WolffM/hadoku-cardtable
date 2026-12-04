@@ -1,6 +1,6 @@
 /*
  * The Gauntlet's screens (`GauntletScreen.tsx`). Theme tokens only; the tiles are the room's own
- * (`screens.css` `.deckpick__option`), and every length here is px or rem so the UI scale reaches
+ * (`deckChooser.css` `.deckpick__option`), and every length here is px or rem so the UI scale reaches
  * it. The board is sized by its width, never its content: ten tiles and six picks fit 1280×800
  * whatever is chosen.
  */
@@ -39,12 +39,12 @@
  * The era's title carries the turn pill beside it (`.gauntlet__head`), so the board below it is
  * never more than three tracks: P1's picks, the pool, P2's. A side column is exactly one pick tile
  * wide (`--gauntlet-tile-w`, the same 190px floor the room's own deck chooser uses —
- * `screens.css`'s `.deckpick`) rather than a fraction of the row, so it shrinks to what three picks
+ * `deckChooser.css`'s `.deckpick`) rather than a fraction of the row, so it shrinks to what three picks
  * need and the pool keeps the rest. The pool's own columns are `auto-fill`: however much width that
  * leaves, it is filled with tiles no narrower than the floor, never forced to a fixed count.
  *
- * Under 600px there is no row wide enough for three side-by-side tracks (the operator: both columns
- * ran off the screen's edges, and the pool's five columns left a tile too narrow for its own name).
+ * Under 600px there is no row wide enough for three side-by-side tracks: both columns would run off
+ * the screen's edges, and five pool columns leave a tile too narrow for its own name.
  * The board becomes two tracks — a player's badge and name, then their three picks as one compact
  * row beside it — stacked P1, the pool, P2, with the pool keeping two full-width columns instead of
  * thinning to fit five.
@@ -191,7 +191,8 @@
 
 /* Under 600px the pool is two tiles across the room's content box, which keeps a 16px edge on both
    sides (`chrome.css`): the gap and the name's inset are the room a long deck name needs to stay
-   whole (`w90d-gauntlet-board.phone.spec.ts`). */
+   whole (the e2e "the Gauntlet board at 390×844: no sideways scroll, both columns on screen, no pool
+   name or pilot clipped"). */
 @media (max-width: 600px) {
   .gauntlet__pool {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -260,8 +261,9 @@
 /*
  * At the floor's narrower tiles a five-colour deck's pips alone can run a third of the tile's own
  * width (measured: ~19px a pip, room's own size), leaving too little for even a short name. The
- * mark and the pips pack smaller here — only here, never `screens.css`'s own rule — so the name
- * keeps the width a deck's name and pilot need to stay unclipped (`w90d-gauntlet-board.spec.ts`).
+ * mark and the pips pack smaller here — only here, never the room's own rules (`DeckStyleTag.css`,
+ * `deckChooser.css`) — so the name keeps the width a deck's name and pilot need to stay unclipped
+ * (the e2e "the Gauntlet board at 1440×900: both columns on screen, no pool name or pilot clipped").
  */
 .gauntlet .deckpick__option .decktag--mark {
   padding-left: 3px;

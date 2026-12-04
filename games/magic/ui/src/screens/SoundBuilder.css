@@ -5,10 +5,8 @@
  * `var(--token, #fallback)` defaults (a fallback hides a broken token).
  *
  * Co-located and imported directly from `SoundBuilder.tsx`, not added to
- * `screens.css`: that file is owned by nobody this wave (wave 50's "owned by
- * nobody" list has no play-surface entry for it, but two lanes editing the
- * same shared file is still how a wave gets a merge conflict neither lane
- * asked for).
+ * `screens.css`: the screen's rules change with the screen, never in a file
+ * every screen shares.
  *
  * Phone width: `.sound-builder__panes` drops to one column and the bin gets a
  * height cap instead of sharing the viewport with the matrix; the matrix's
@@ -292,7 +290,7 @@ a.sound-builder__btn {
   align-items: center;
   gap: 4px;
   user-select: none;
-  /* One line, always (the operator, 2026-10-10: "Azorius spell · 1" wrapped to two): a cell that is too
+  /* One line, always, so a label like "Azorius spell · 1" never breaks in two: a cell that is too
      narrow wraps whole pills onto its next line, and the matrix's own wrapper scrolls if a column grows. */
   white-space: nowrap;
   flex: none;
@@ -472,9 +470,8 @@ a.sound-builder__btn {
 }
 
 /*
- * The Roles view in columns (the operator, 2026-10-10: "it's all just single
- * horizontal rows, can we make some columns so the page doesn't get so long"):
- * each role group is a card, as many side by side as the grid's width holds.
+ * The Roles view in columns, so the page stays short: each role group is a
+ * card, as many side by side as the grid's width holds.
  */
 .sound-builder__groups {
   display: grid;
@@ -498,7 +495,7 @@ a.sound-builder__btn {
   gap: 1px;
 }
 
-/* ── the queue: one cell at a time (2026-10-10) ───────────────────────── */
+/* ── the queue: one cell at a time ─────────────────────────────────────── */
 
 .sound-queue {
   display: flex;
@@ -695,7 +692,7 @@ a.sound-builder__btn {
   margin-bottom: 4px;
 }
 
-/* ── the match-music review (#/sounds/music, 2026-10-17) ─────────────── */
+/* ── the match-music review (#/sounds/music) ─────────────────────────── */
 
 .music-review__slots {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));

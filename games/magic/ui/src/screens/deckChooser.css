@@ -8,10 +8,8 @@
 }
 
 /*
- * *"the deck chooser dropdown is very ugly, needs a complete redesign. it should
- * have a partial art that represents the deck and the two colored symbols. we
- * cannot use a standard dropdown for this."* Operator again, later: *"deck
- * selection: every deck box the same size, whatever text is in it."*
+ * Not a dropdown: a deck shows a share of its art and its colour symbols, and
+ * every deck box is the same size whatever text is in it.
  *
  * A grid of card-like rows, one per legal deck. `auto-fill` with a `190px`
  * minimum is the same width the table's own card tiles use (`--card-w`), so a
@@ -21,7 +19,7 @@
  *
  * `grid-auto-rows` fixes every row — including a second row once decks wrap —
  * to the same track height, and `align-items: stretch` (the grid default, named
- * here because the old rule overrode it to `start`) makes each option fill that
+ * because the fill depends on it) makes each option fill that
  * track instead of sitting at its own content height inside it. Without a
  * one-line `.deckpick__name` a long title would still overflow the fixed
  * track, so the two rules below are one fix, not two.
@@ -58,16 +56,15 @@
 }
 
 /*
- * The art takes every pixel the footer does not (operator, 2026-10-09: *"allow
- * for the card art to take more of the box's space"*). The name, the play-style
+ * The art takes every pixel the footer does not. The name, the play-style
  * mark and the colours share the footer's first row, the player its second, and
  * the footer is a fixed height so every deck's art band is the same size whatever
  * its name's length and whether it has a player.
  *
  * The first row is a fixed track and its three cells are centred in it, with no
  * vertical offsets of their own: the name, the mark and the pips sit on one line
- * whatever their heights (the operator, 2026-10-21: "vertically justify the
- * decktype icon and deck name so that it looks better with the color icons").
+ * whatever their heights (the e2e "a deck tile’s name, style mark and colour
+ * pips share one centre line").
  */
 .deckpick__option {
   --deckpick-line: 26px;
@@ -113,7 +110,7 @@
   background: var(--color-bg-card);
 }
 
-/* Dead for the same reason the dropdown was: the pool has not answered yet. */
+/* Dead while the pool has not answered yet. */
 .deckpick__option:disabled,
 .deckpick__random:disabled {
   cursor: progress;
@@ -227,11 +224,10 @@
 }
 
 /*
- * One line, cut with an ellipsis: an unclamped name is what made a long deck's
- * box taller than the rest before `grid-auto-rows` gave every option a fixed
- * track to fill. The deck's player has the line below (the operator,
- * 2026-10-16: *"row1: deckname, deck type icon, color symbols. row2: player
- * name"*). `title` on the element carries the whole name (`ConstructedScreen.tsx`).
+ * One line, cut with an ellipsis: an unclamped name would make a long deck's
+ * box overflow the fixed track `grid-auto-rows` gives every option. The first
+ * line is the name, the style mark and the colour symbols; the deck's player has
+ * the line below. `title` on the element carries the whole name (`DeckTile.tsx`).
  */
 .deckpick__name {
   grid-area: name;

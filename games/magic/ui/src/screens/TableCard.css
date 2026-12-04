@@ -54,9 +54,8 @@
 }
 
 /*
- * Where the game stands is a label, never a pill: filled in the way-in's colour it read as a button
- * that did nothing (the operator, 2026-10-28: "why is there a 'start' button on the matches? that's a
- * useless button"). The phase it is at is full ink and bold, the others secondary; a chevron between
+ * Where the game stands is a label, never a pill: filled in the way-in's colour it reads as a button
+ * that does nothing. The phase it is at is full ink and bold, the others secondary; a chevron between
  * steps keeps the full card's row a sequence.
  */
 .table-card__phase {
@@ -224,8 +223,8 @@
   content: '';
 }
 
-/* Lit only while pressed or keyboard-focused, never on hover: scrolling a list of cards lit each one it
-   passed (the operator, 2026-10-23: "can we have that only happen on click?"). */
+/* Lit only while pressed or keyboard-focused, never on hover: scrolling a list of cards would light each
+   one it passed. */
 .table-card:has(.table-card__go:active),
 .table-card:has(.table-card__go:focus-visible) {
   border-color: var(--color-primary);

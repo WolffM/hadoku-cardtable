@@ -1,4 +1,4 @@
-/* `#/library` (wave 125): the tabs, the Decks tab's sections and tile marks, the Cubes tab's gallery, and a deck's name and actions over its editor (`DeckManage.tsx`). The deck grid itself is the room's (`.lobby__decks`, `.deckpick`, screens.css). */
+/* `#/library`: the tabs, the Decks tab's sections and tile marks, the Cubes tab's gallery, and a deck's name and actions over its editor (`DeckManage.tsx`). The deck grid itself is the room's (`.lobby__decks` in screens.css's `.lobby__card`, `.deckpick` in deckChooser.css). */
 
 .decks__manage {
   display: flex;

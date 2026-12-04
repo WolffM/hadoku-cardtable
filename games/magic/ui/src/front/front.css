@@ -1,7 +1,6 @@
 /*
- * The banner — a row of cards, each a raised surface with a 3px top border by kind
- * (`docs/planning/wave77-2026-10-27.md` §A: patch notes blue-ish, upcoming green-ish, wildcard
- * varies). Theme tokens only, never a literal colour (AGENTS.md).
+ * The banner — a row of cards, each a raised surface with a 3px top border by kind (patch notes
+ * blue-ish, upcoming green-ish, wildcard varies). Theme tokens only, never a literal colour (AGENTS.md).
  */
 
 .front-banner {
@@ -9,9 +8,9 @@
   grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
   gap: 14px;
   /*
-   * The operator's own cap: the banner stays at or under ~50% of the viewport height, ~380px (D-grade
-   * screenshot in the report). Per card, not on the banner: one row on a wide screen is the same cap,
-   * while a capped banner squeezed every stacked card on a phone into a share of 380px between them.
+   * The cap: the banner stays at or under ~50% of the viewport height, ~380px. Per card, not on the
+   * banner: one row on a wide screen is the same cap, while a cap on the banner would squeeze every
+   * stacked card on a phone into a share of 380px between them.
    */
 }
 
@@ -461,8 +460,8 @@
 }
 
 /*
- * The Discord's last messages, drawn as Discord's own dark client draws #general (the operator,
- * 2026-10-28: "make it look exactly like discord chat"). Its colours are Discord's, the `--discord-*`
+ * The Discord's last messages, drawn exactly as Discord's own dark client draws #general. Its
+ * colours are Discord's, the `--discord-*`
  * palette in `../styles.css`: the panel is a picture of Discord, so it does not follow the theme.
  * Newest last, opened at the bottom like the client, and scrolled up through the older ones.
  */

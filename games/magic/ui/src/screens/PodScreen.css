@@ -16,7 +16,7 @@
 
 /* In the draft's side column: the room's name (and the gear) on the first row, the pack's controls
    with Close on the next, what is drafted and who is at the table under them, the room's watchers
-   below (the operator, 2026-11-20: the name shared its row with the controls and wrapped). */
+   below. The name has a row of its own because beside the controls it wraps. */
 .pod__bar--side {
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr) auto;
