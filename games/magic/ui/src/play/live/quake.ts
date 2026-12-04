@@ -180,7 +180,7 @@ function outline(c: Crack, scale: number): string {
  * Cracks in the table running out from under the blow: they run outward in stages, hold, then
  * fade. Under the cards, not over them, and across the whole table: each battlefield draws the same
  * cracks in table coordinates, clipped to itself, below everything it holds — the two sides meet
- * (`board.css`'s `.zone--battlefield` seam), so a crack runs straight over onto the other side.
+ * (`zones.css`'s `.zone--battlefield` seam), so a crack runs straight over onto the other side.
  */
 function crackle(board: HTMLElement, at: Anchor, look: CrackLook, key: string, into: Running[], ctx: MotionContext): Promise<void> {
   const c = { width: at.w, height: at.h };

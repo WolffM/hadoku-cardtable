@@ -39,7 +39,7 @@
  * by scaling inside whichever zone it names, and smoothed by a short CSS
  * transition. A seat heard nothing from for `PRESENCE_STALE_MS` is drawn no
  * more. Nothing they send lays this board out: their hidden hand is drawn by
- * this screen's own room for it (`board.css`), like every other zone here.
+ * this screen's own room for it (`zones.css`), like every other zone here.
  *
  * ## The handoff
  *

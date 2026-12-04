@@ -29,7 +29,7 @@
  * pins `--card-w` to the viewer's own battlefield the moment a card lifts —
  * this module does not read or write that property at all), and the row's
  * own `data-arrange-indicator`/`data-arrange-target` marks (`Board.tsx`'s
- * `board.css`, already drawn for the battlefield's own rearrange) preview
+ * `zones.css`, already drawn for the battlefield's own rearrange) preview
  * where it would land. The moment the pointer leaves the hand, `install.ts`
  * falls back to the cast gesture's own cues — the handoff is that mode
  * change, nothing more, because the press, the lift and the element being
@@ -180,7 +180,7 @@ export function clearHandIndicator(): void {
 /**
  * The preview: mark the sibling `point` would land in front of (or the slot
  * itself, empty) and draw the SAME indicator bar `Board.tsx`'s own
- * battlefield rearrange already draws (`board.css`'s `[data-arrange-indicator]`
+ * battlefield rearrange already draws (`zones.css`'s `[data-arrange-indicator]`
  * — nothing new to style here, which is the whole point of reusing it).
  */
 export function updateHandIndicator(canvas: ParentNode, cardId: number, point: Point): void {

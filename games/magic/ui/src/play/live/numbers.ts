@@ -875,7 +875,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
   }
 
   /**
-   * A reveal's cards on the board wear {@link REVEAL_BEAT_ATTR} while its beat runs (`board.css`): the card
+   * A reveal's cards on the board wear {@link REVEAL_BEAT_ATTR} while its beat runs (`numbers.css`): the card
    * is seen before what it causes. Again on every view inside the beat, since a card that moves (Sorin's
    * revealed top card, into its owner's hand) is a new element where it lands. At the tempo of the resolution it
    * belongs to.
