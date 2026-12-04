@@ -12,7 +12,7 @@ const COMMENT = /\/\*[\s\S]*?\*\//g;
 
 /** `text` without its block comments, so prose about a rule never stands in for it; `keepLines` blanks them instead, so a failure's line and column still hold. */
 export function withoutComments(text: string, { keepLines = false }: { keepLines?: boolean } = {}): string {
-  return text.replace(COMMENT, keepLines ? (comment) => comment.replace(/[^\n]/g, ' ') : '');
+  return keepLines ? text.replace(COMMENT, (comment) => comment.replace(/[^\n]/g, ' ')) : text.replace(COMMENT, '');
 }
 
 /** The file `name` in `dir` (a sheet, or a module a source guard reads), comments kept: a test that reads the prose on purpose still can. */
