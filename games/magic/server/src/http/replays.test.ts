@@ -596,6 +596,18 @@ describe('POST /api/replays/report', () => {
 		expect(logged).toContainEqual({ evt: 'replay-report', what: 'player-error', matchId: 'm-1', ui: '0.1.0', detail: { error: 'x' } });
 		expect((await call(base, '/api/replays/report', 'friend', { what: 'anything', detail: {} })).status).toBe(400);
 	});
+
+	it("one viewer's flood does not silence another viewer's report in the same minute", async () => {
+		const base = await openApp(await recordingsDir());
+		const now = vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 11, 4, 12, 0, 30));
+		try {
+			for (let i = 0; i < 31; i += 1) await call(base, '/api/replays/report', 'friend', { what: 'player-error', matchId: 'm-1', ui: '0.1.0', detail: { error: `a${i}` } }, 'u-a');
+			await call(base, '/api/replays/report', 'friend', { what: 'player-error', matchId: 'm-1', ui: '0.1.0', detail: { error: 'b' } }, 'u-b');
+			expect(logged.filter((e) => (e.detail as { error?: string } | undefined)?.error === 'b'), "viewer B's report").toHaveLength(1);
+		} finally {
+			now.mockRestore();
+		}
+	});
 });
 
 describe("the list's bytes", () => {
