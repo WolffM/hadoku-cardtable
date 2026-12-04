@@ -1841,8 +1841,9 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
       );
   /*
    * A room of a game Magic does not play is the platform's room screen, drawn from the same read:
-   * its title, Leave, the password gate, and what that game registered for its type. Every hook
-   * above has run, so a room whose type turns out not to be Magic's changes no hook order.
+   * its title, Leave, the leader's Close (never Reset, which starts Magic's tables over), the password
+   * gate, and what that game registered for its type. Every hook above has run, so a room whose type
+   * turns out not to be Magic's changes no hook order.
    */
   if (isKnownNonMagicRoom) {
     return (
@@ -1851,7 +1852,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
         leave={() => rooms.leave(roomId)}
         headerTools={
           <>
-            {iAmLeader && <CloseRoom roomId={roomId} rooms={rooms} resettable={draftStartedAt === null} />}
+            {iAmLeader && <CloseRoom roomId={roomId} rooms={rooms} resettable={false} />}
             <SettingsGear />
           </>
         }
