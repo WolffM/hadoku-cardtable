@@ -4,12 +4,10 @@
  * length lives in one place (`FLIP_MS`) and reaches the stylesheet as `--flip-ms`; a late screen joins
  * the same flip part-way through rather than starting it over.
  */
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 
 import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
+import { readSheet, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 import { cleanup, render } from '@testing-library/react';
 import { Stage } from '@hadoku/ui-shell/motion';
 
@@ -20,8 +18,8 @@ import { QuestionHost } from './movable.tsx';
 import { ConfirmPrompt } from '../prompts/ConfirmPrompt.tsx';
 
 const HERE = import.meta.dirname ?? 'games/magic/ui/src/play/live';
-const CSS = readFileSync(resolve(HERE, 'coin-toss.css'), 'utf8');
-const LIVE_CSS = readFileSync(resolve(HERE, 'live.css'), 'utf8');
+const CSS = readSheet(HERE, 'coin-toss.css');
+const LIVE_CSS = readSheet(HERE, 'live.css');
 
 /** The selector of `live.css`'s one rule that draws the movable dialog's grip, without its `::before`. */
 function gripSelector(): string {

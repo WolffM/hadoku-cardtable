@@ -10,10 +10,6 @@ import { stubBox } from '@hadoku/game-ui/fake-layout.testing.ts';
 import { placeTip, tipAt } from './index.ts';
 import { castForbiddenTip, costTip, keywordTip, MARK_TIP, mulliganSaid } from './words.ts';
 
-function box(el: Element, left: number, top: number, width: number, height: number): void {
-  stubBox(el, { left, top, width, height });
-}
-
 function card(): { li: HTMLElement; face: HTMLElement; sick: HTMLElement; member: HTMLElement } {
   document.body.innerHTML = `
     <li class="board-card" data-board-card="1">
@@ -26,10 +22,10 @@ function card(): { li: HTMLElement; face: HTMLElement; sick: HTMLElement; member
   const face = li.querySelector<HTMLElement>(':scope > .board-card__face')!;
   const sick = li.querySelector<HTMLElement>('[data-mark="sick"]')!;
   const member = document.querySelector<HTMLElement>('[data-board-card="2"]')!;
-  box(li, 0, 0, 100, 140);
-  box(face, 0, 0, 100, 140);
-  box(sick, 2, 2, 14, 14);
-  box(member.querySelector('[data-mark="cantBlock"]')!, 10, 10, 14, 14);
+  stubBox(li, { left: 0, top: 0, width: 100, height: 140 });
+  stubBox(face, { left: 0, top: 0, width: 100, height: 140 });
+  stubBox(sick, { left: 2, top: 2, width: 14, height: 14 });
+  stubBox(member.querySelector('[data-mark="cantBlock"]')!, { left: 10, top: 10, width: 14, height: 14 });
   return { li, face, sick, member };
 }
 
@@ -60,7 +56,7 @@ describe('tipAt', () => {
     const { face } = card();
     face.innerHTML = '<span class="board-card__doors"><span class="board-card__door"><article class="card"><span class="card__door" data-tip="Locked door"></span></article></span></span>';
     const lock = face.querySelector<HTMLElement>('.card__door')!;
-    box(lock, 40, 20, 14, 14);
+    stubBox(lock, { left: 40, top: 20, width: 14, height: 14 });
     expect(tipAt(face, 45, 25)).toBe(lock);
     expect(tipAt(face, 50, 100), 'not elsewhere on the door').toBeNull();
   });
@@ -71,8 +67,8 @@ describe('tipAt', () => {
         <span class="board-card__marks"><span class="board-card__mark" data-mark="copy" data-tip="Clone, copying Grizzly Bears"></span></span></article></li></ul>`;
     const tile = document.querySelector<HTMLElement>('article.card')!;
     const mark = tile.querySelector<HTMLElement>('[data-mark="copy"]')!;
-    box(tile, 0, 0, 100, 140);
-    box(mark, 2, 2, 20, 20);
+    stubBox(tile, { left: 0, top: 0, width: 100, height: 140 });
+    stubBox(mark, { left: 2, top: 2, width: 20, height: 20 });
     expect(tipAt(tile, 12, 12)).toBe(mark);
     expect(tipAt(tile.querySelector('.card__name')!, 50, 70), 'not over the rest of the tile').toBeNull();
   });

@@ -5,14 +5,12 @@
  * (e2e/perf) counted 1,527 trail embers and 131 P/T glints a run animating `background` and
  * `background-position`, and every stack card's slide transitioning `left` and `top` (477).
  */
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
+import { readSheet, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 const COMPOSITED = new Set(['opacity', 'transform', 'translate', 'scale', 'rotate', 'animation-timing-function']);
 
-const sheetText = (sheet: string): string => withoutComments(readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play/live', sheet), 'utf8'));
+const sheetText = (sheet: string): string => withoutComments(readSheet(import.meta.dirname ?? 'games/magic/ui/src/play/live', sheet));
 
 /** Every property each `@keyframes` in `sheet` animates, by name. */
 function keyframes(sheet: string): Map<string, Set<string>> {

@@ -1,9 +1,4 @@
-/*
- * Boxes for a DOM a test builds. jsdom lays nothing out and gives every element a zero rect, so a
- * suite whose code measures (`getBoundingClientRect`) hands each element the box the case needs.
- *
- *   stubLayout(canvas, { '[data-board-overlay]': { left: 0, top: 0, width: 1000, height: 800 } });
- */
+/* Boxes for a DOM a test builds: jsdom lays nothing out, so a suite whose code measures hands each element the box the case needs. */
 
 /** Where an element is drawn, in viewport pixels. */
 export type Box = { left: number; top: number; width: number; height: number };

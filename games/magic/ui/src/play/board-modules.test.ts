@@ -4,13 +4,11 @@
  * modules the board is drawn from reaches back into `Board.tsx`, and the card's three sheets never declare the
  * same thing twice, so the order `Board.tsx` imports them in cannot change what a card looks like.
  */
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 
 import { act, cleanup, render } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
+import { readSheet, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 import { CardOnBoard } from './CardOnBoard.tsx';
 import { boardFromFixture, PLAY_FIXTURES } from './fixtures.ts';
@@ -32,7 +30,7 @@ vi.mock('./card-words.ts', async (importOriginal) => {
 afterEach(cleanup);
 
 const here = import.meta.dirname ?? 'games/magic/ui/src/play';
-const read = (file: string): string => readFileSync(resolve(here, file), 'utf8');
+const read = (file: string): string => readSheet(here, file);
 
 const noop = (): void => undefined;
 /** A new interaction object for every render, as the live board builds one; its callbacks are the same. */

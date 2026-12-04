@@ -1,9 +1,8 @@
 // @reads games/magic/ui/src/*.css apps/ui/src/*.css packages/ui-shell/src/*.css packages/game-ui/src/*.css
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
-import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
+import { readSheet, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 import { uiPath, uiSheets } from '../ui-sources.testing.ts';
 import { CARD_RATIO, MIN_CARD_W, MIN_FIT, PILE_PEEK, columnsOf, fitGrid, fitPiles, fitScale, gridAt, largestCard, pilesAt, settleFit } from './cardFit.ts';
@@ -119,7 +118,7 @@ describe('a column of controls fits its box: its lengths scale down instead of s
   });
 
   it("the draft's side column is such a column, and never shows a scroll bar", () => {
-    const sheet = (name: string): string => withoutComments(readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/components', name), 'utf8'));
+    const sheet = (name: string): string => withoutComments(readSheet(import.meta.dirname ?? 'games/magic/ui/src/components', name));
     const aside = /\.draft__aside \{([^}]*)\}/.exec(sheet('draft.css'))?.[1] ?? '';
     expect(aside).not.toMatch(/overflow(-y)?:\s*(auto|scroll)/);
     const fit = /\.fit-scale \{([^}]*)\}/.exec(sheet('../styles.css'))?.[1] ?? '';

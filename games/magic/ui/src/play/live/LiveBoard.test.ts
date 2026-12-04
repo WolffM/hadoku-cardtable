@@ -19,7 +19,6 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
  * changes, only the time each is allowed.
  */
 vi.setConfig({ testTimeout: 30_000 });
-import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { declarations, readSheet, styled, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 import { createElement, Fragment, type ComponentType, type ReactNode } from 'react';
@@ -1808,7 +1807,7 @@ describe('the controls are a cluster over the board, not a bar under it', () => 
    */
   it('the open logbook is over every layer the table declares, and under the overlay layer', () => {
     const dir = import.meta.dirname ?? 'games/magic/ui/src/play/live';
-    const tokens = new Map([...readFileSync(resolve(dir, '../../styles.css'), 'utf8').matchAll(/(--z-[a-z-]+):\s*(\d+)/g)].map((m) => [m[1]!, Number(m[2])]));
+    const tokens = new Map([...readSheet(dir, '../../styles.css').matchAll(/(--z-[a-z-]+):\s*(\d+)/g)].map((m) => [m[1]!, Number(m[2])]));
     /** A `z-index` value on the page's scale: a number, a `--z-*` token, or a token and an offset. */
     const level = (value: string): number => {
       const m = /^(?:calc\()?\s*(?:var\((--z-[a-z-]+)(?:,\s*\d+)?\)|(-?\d+))\s*(?:([+-])\s*(\d+))?\s*\)?$/.exec(value.trim());
@@ -1819,7 +1818,7 @@ describe('the controls are a cluster over the board, not a bar under it', () => 
     };
     const overlay = tokens.get('--z-overlay')!;
     const logbook = level(/z-index:\s*([^;]+);/.exec(declarations(liveCss(), '.live__logbook'))![1]!);
-    const table = [...['../board.css', '../seat.css', '../zones.css'].map((f) => readFileSync(resolve(dir, f), 'utf8')).join('\n').matchAll(/^\s*z-index:\s*([^;]+);/gm)].map((m) => level(m[1]!)).filter((z) => z < overlay);
+    const table = [...['../board.css', '../seat.css', '../zones.css'].map((f) => readSheet(dir, f)).join('\n').matchAll(/^\s*z-index:\s*([^;]+);/gm)].map((m) => level(m[1]!)).filter((z) => z < overlay);
     expect(table.length, 'the table declares layers of its own (a revealed library top, the focus layer)').toBeGreaterThan(0);
     expect(logbook, 'over the table').toBeGreaterThan(Math.max(...table));
     expect(logbook, 'under the overlay layer').toBeLessThan(overlay);
@@ -1927,7 +1926,7 @@ describe('the controls are a cluster over the board, not a bar under it', () => 
     s.send(parseServerFrame({ kind: 'notify', method: 'message', message: 'line 6', title: '' }));
     await waitFor(() => expect(list.querySelectorAll('li')).toHaveLength(6));
 
-    const decls = declarations(readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play/live', 'log/log.css'), 'utf8'), '.game-log__scroll');
+    const decls = declarations(readSheet(import.meta.dirname ?? 'games/magic/ui/src/play/live', 'log/log.css'), '.game-log__scroll');
     expect(decls).toContain('overflow-y: auto');
     expect(decls, 'scrolling needs a bounded box, not a content-sized one').toContain('flex: 1 1 0');
   });
@@ -2774,7 +2773,7 @@ describe('§A.11 — the log marks what happened and whose it was, and its card 
     expect(lines(container).map((li) => li.dataset.logKind)).toEqual(['damage', 'said', 'land', 'cast', 'said', 'trigger', 'life', 'discard']);
     expect(lines(container).map((li) => li.dataset.logType ?? null)).toEqual(['DAMAGE', null, 'LAND', 'STACK_ADD', null, 'STACK_ADD', 'LIFE', 'DISCARD']);
     // Each line's mark takes its seat's colour, and both are the theme's own inks (`log/log.css`).
-    const css = readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play/live', 'log/log.css'), 'utf8');
+    const css = readSheet(import.meta.dirname ?? 'games/magic/ui/src/play/live', 'log/log.css');
     expect(declarations(css, ".game-log__row[data-log-who='you'] .game-log__mark")).toContain('stroke: var(--game-log-you)');
     expect(declarations(css, ".game-log__row[data-log-who='them'] .game-log__mark")).toContain('stroke: var(--game-log-them)');
     expect(declarations(css, '.game-log')).toContain('--game-log-you: var(--accent-ink)');
@@ -3359,7 +3358,7 @@ describe('a decision window has the panel line of every other dialog', () => {
    * only along the straight edges, on the questions and the confirmation and nowhere else.
    */
   it('neither the question sheet nor the confirmation draws its border in the accent', () => {
-    const css = `${liveCss()}\n${readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play/live', '../prompts/ConfirmPrompt.css'), 'utf8')}`;
+    const css = `${liveCss()}\n${readSheet(import.meta.dirname ?? 'games/magic/ui/src/play/live', '../prompts/ConfirmPrompt.css')}`;
     const rule = (selector: string): string => css.slice(css.indexOf(`${selector} {`)).split('}')[0] ?? '';
     expect(rule('.live__prompt > .prompt,\n.live__prompt > .confirm')).not.toMatch(/border/);
     expect(rule('\n.confirm')).toMatch(/border: 1px solid var\(--line\);/);

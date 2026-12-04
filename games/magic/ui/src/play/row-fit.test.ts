@@ -11,15 +11,13 @@
  * in two lanes put the lands lane at 380px against the 384px its cards need, which is what this
  * model computes.
  */
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
-import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
+import { readSheet, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 import { writeZoneBox } from './zone-box.ts';
 
-const CSS = withoutComments(['board.css', 'seat.css', 'zones.css'].map((f) => readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play', f), 'utf8')).join('\n'));
+const CSS = withoutComments(['board.css', 'seat.css', 'zones.css'].map((f) => readSheet(import.meta.dirname ?? 'games/magic/ui/src/play', f)).join('\n'));
 const REM = 16;
 
 interface Block {

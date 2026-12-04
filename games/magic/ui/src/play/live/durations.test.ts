@@ -3,13 +3,11 @@
  * `--*-ms` its sheet reads with `var()`. A loop nobody waits on (`infinite`) is the sheet's own.
  */
 
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
+import { readSheet, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 const here = import.meta.dirname ?? 'games/magic/ui/src/play/live';
-const text = (file: string): string => readFileSync(resolve(here, file), 'utf8');
+const text = (file: string): string => readSheet(here, file);
 
 /** Each sheet, and the modules that write what it reads: its own, and `motion.ts`'s house durations. */
 const SHEETS: Record<string, readonly string[]> = {

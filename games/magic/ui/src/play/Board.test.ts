@@ -6,11 +6,9 @@
  * below moves and this file fails.
  */
 
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { stubBox as stubElementBox } from '@hadoku/game-ui/fake-layout.testing.ts';
+import { stubBox } from '@hadoku/game-ui/fake-layout.testing.ts';
 import { createElement } from 'react';
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react';
 
@@ -162,18 +160,14 @@ const forgeButtons = (container: HTMLElement) => container.querySelectorAll('but
 const CARD_W = 60;
 const CARD_H = 84;
 
-function stubBox(el: Element, left: number, top: number, width: number, height: number): void {
-  stubElementBox(el, { left, top, width, height });
-}
-
 function layOut(container: HTMLElement): void {
   const slots = [...container.querySelectorAll<HTMLElement>('.seat[data-viewer] [data-arrange-slot]')];
   slots.forEach((slot, i) => {
     const top = i * 200;
-    stubBox(slot, 0, top, 1000, 100);
+    stubBox(slot, { left: 0, top, width: 1000, height: 100 });
     const list = slot.matches('.zone__cards') ? slot : slot.querySelector<HTMLElement>(':scope > .zone__cards')!;
     // Every column, a gap (Z8) as much as a card: 70px of pitch.
-    [...list.querySelectorAll(':scope > li.board-card, :scope > li.zone__gap')].forEach((li, j) => stubBox(li, 10 + j * 70, top + 8, CARD_W, CARD_H));
+    [...list.querySelectorAll(':scope > li.board-card, :scope > li.zone__gap')].forEach((li, j) => stubBox(li, { left: 10 + j * 70, top: top + 8, width: CARD_W, height: CARD_H }));
   });
 }
 
@@ -4176,11 +4170,10 @@ describe('§A.15 — a card’s state is drawn', () => {
   it('hovering a counter names it: its kind and how many', () => {
     const { container } = renderBoard(withState({ counters: [{ name: '+1/+1', count: 3 }, { name: 'Shield', count: 1 }] }));
     const li = card(container).closest<HTMLElement>('.board-card')!;
-    const rect = (el: Element, left: number, top: number, width: number, height: number) => stubElementBox(el, { left, top, width, height });
-    rect(li, 0, 0, 70, 98);
+    stubBox(li, { left: 0, top: 0, width: 70, height: 98 });
     const [plus, shield] = [...li.querySelectorAll<HTMLElement>('.board-card__counter')];
-    rect(plus!, 2, 80, 16, 15);
-    rect(shield!, 20, 80, 16, 15);
+    stubBox(plus!, { left: 2, top: 80, width: 16, height: 15 });
+    stubBox(shield!, { left: 20, top: 80, width: 16, height: 15 });
     const face = li.querySelector<HTMLElement>(':scope > .board-card__face')!;
     expect(tipAt(face, 10, 88)?.dataset.tip).toBe('+1/+1 counter ×3');
     expect(tipAt(face, 28, 88)?.dataset.tip).toBe('Shield counter');
@@ -5349,7 +5342,7 @@ describe('wave 32 §B — Q4b: the drag that is ours', () => {
     expect(li.hasAttribute('data-arrange-card'), 'the seam the gestures layer stands down on').toBe(true);
     expect(li.hasAttribute('draggable'), 'the browser is never asked to drag it').toBe(false);
     for (const file of ['Board.tsx', 'CardOnBoard.tsx', 'useArrangeDrag.ts', 'interaction.ts', 'arrangement.ts', 'arrangement-store.ts', 'snap.ts', 'placement.ts']) {
-      const source = withoutComments(readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play', file), 'utf8')).replace(/^\s*\/\/.*$/gm, '');
+      const source = withoutComments(readSheet(import.meta.dirname ?? 'games/magic/ui/src/play', file)).replace(/^\s*\/\/.*$/gm, '');
       expect(source, file).not.toMatch(/draggable=|dataTransfer|onDrag|onDrop\b|dropEffect|effectAllowed|DragEvent/);
     }
   });
@@ -6240,7 +6233,7 @@ describe('seen — an eye on a card of yours the opponent was shown', () => {
  * the stats have been changed." Theme tokens only.
  */
 describe('2026-10-17 — the other seat’s marks in danger, a raised number in green', () => {
-  const RAIL_CSS = readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play', 'live/phase-rail.css'), 'utf8');
+  const RAIL_CSS = readSheet(import.meta.dirname ?? 'games/magic/ui/src/play', 'live/phase-rail.css');
   const rule = (css: string, selector: string): string => {
     const at = css.indexOf(`${selector} {`);
     expect(at, `${selector} has a rule`).toBeGreaterThanOrEqual(0);

@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
+import { readSheet, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 import { uiFiles, uiPath } from '../ui-sources.testing.ts';
 
@@ -52,13 +52,13 @@ function rulesOf(css: string): Rule[] {
   return out;
 }
 
-const rules = (sheet: string): Rule[] => rulesOf(readFileSync(resolve(HERE, sheet), 'utf8'));
+const rules = (sheet: string): Rule[] => rulesOf(readSheet(HERE, sheet));
 const blockOf = (cls: string): string => cls.split(/__|--/)[0]!;
 
 describe("the deck screens' sheets", () => {
   it('hold, together, exactly the rules screens.css held', () => {
     const key = (r: Rule): string => JSON.stringify([r.context, r.selector, r.declarations]);
-    const recorded = JSON.parse(readFileSync(resolve(HERE, 'screens-split.fixture.json'), 'utf8')) as Rule[];
+    const recorded = JSON.parse(readSheet(HERE, 'screens-split.fixture.json')) as Rule[];
     expect(SHEETS.flatMap(rules).map(key).sort()).toEqual(recorded.map(key).sort());
   });
 

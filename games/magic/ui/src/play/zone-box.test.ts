@@ -1,14 +1,12 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
-import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
+import { readSheet, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 import { CARD_BOXES, observeZoneBoxes, writeCardBox, writeZoneBox, ZONE_BOXES } from './zone-box.ts';
 
 const dir = import.meta.dirname ?? 'games/magic/ui/src/play';
-const rules = (file: string): string => withoutComments(readFileSync(resolve(dir, file), 'utf8'));
+const rules = (file: string): string => withoutComments(readSheet(dir, file));
 /** The board's three sheets, in the order `Board.tsx` imports them. */
 const board = (): string => ['board.css', 'seat.css', 'zones.css'].map(rules).join('\n');
 

@@ -7,11 +7,10 @@
  * `presence.test.ts` uses for the same reason.
  */
 
-import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeRect, stubBox, stubLayout, type Box } from '@hadoku/game-ui/fake-layout.testing.ts';
-import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
+import { readSheet, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 import type { BoardCard, BoardPlayer, BoardView, StackEntry } from '../board-view.ts';
 import { ATTACK_BEAT_MS, boardStage, BOLT_STAGGER_MS, CUE, HIT_MS, damageSize, damagePower, GLIDE_MS, REVEAL_BEAT_MS, type BoardSound } from '../motion.ts';
@@ -1579,7 +1578,7 @@ describe('installNumbers: a ram', () => {
 
 /* Each length `numbers.css` animates over is one of the constants, set on the canvas as a `--*-ms` (`durations.test.ts`: the sheet restates none). */
 describe('installNumbers: the stylesheet reads its durations', () => {
-  const css = withoutComments(readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play/live', 'numbers.css'), 'utf8'));
+  const css = withoutComments(readSheet(import.meta.dirname ?? 'games/magic/ui/src/play/live', 'numbers.css'));
 
   it('the canvas carries every duration the sheet reads, from the constants', () => {
     const { canvas } = board();
