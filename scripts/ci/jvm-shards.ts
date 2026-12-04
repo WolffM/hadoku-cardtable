@@ -22,10 +22,9 @@
  * `library-match` alone is 386 s of 1774, `prompts` 201, `scenario-start` 129,
  * and most files are 5–15 s, so a count split leaves one shard holding most
  * of the time. `jvm-seconds.json` is each file's duration in claw-8 seconds,
- * refreshed 2026-11-30 from full runs 46447528209 and 46461377122 (158 suites; shards on claw-4,
- * claw-9 and hokon): each shard's seconds are divided by its median slowdown against the previous
- * table (1.15–2.63×), so every machine reads in one unit, and a suite measured in both runs takes
- * the mean of the two. A file missing
+ * refreshed 2026-12-04 from full run 47277091821 (163 suites; shards on claw-4 and claw-9): each
+ * shard's seconds are divided by its median slowdown against the previous table (2.07–2.15×), so
+ * every machine reads in one unit. A file missing
  * from it weighs the table's median, a stale entry makes the split uneven,
  * and every file still lands in exactly one shard either way. Refresh it from
  * a full run's `✓ <file> (N tests) <ms>ms` lines when the split drifts.
