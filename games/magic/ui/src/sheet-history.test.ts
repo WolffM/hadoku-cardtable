@@ -5,7 +5,7 @@
  * and the next reader trusts it anyway. The match's sheets are held to that here, and two declarations a
  * later rule always overrode stay gone.
  */
-// @reads games/magic/ui/src/play/live/*.css games/magic/ui/src/play/*.css
+// @reads games/magic/ui/src/play/live/*.css games/magic/ui/src/play/*.css games/magic/ui/src/screens/screens.css
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,8 +13,20 @@ import { describe, expect, it } from 'vitest';
 
 const SRC = dirname(fileURLToPath(import.meta.url));
 
-/** The match's sheets: the table's frame and its overlays, a player's side and the zones. */
-const SHEETS = ['play/live/live.css', 'play/live/phase-rail.css', 'play/live/action-bar.css', 'play/live/series/result.css', 'play/seat.css', 'play/zones.css'];
+/** The match's sheets: the table's frame and its overlays, a player's side and the zones, the board, its cards and their badges, and the screens around it. */
+const SHEETS = [
+  'play/live/live.css',
+  'play/live/phase-rail.css',
+  'play/live/action-bar.css',
+  'play/live/series/result.css',
+  'play/seat.css',
+  'play/zones.css',
+  'play/board.css',
+  'play/card.css',
+  'play/card-badges.css',
+  'play/face.css',
+  'screens/screens.css',
+];
 
 /** What a history comment cites: a wave, a lane id, a date, the operator, a ledger row, a section, an item, a ruling. */
 const HISTORY = /[Ww]ave \d+|\bw\d{2,3}\b|20\d\d-\d\d-\d\d|operator|AF\d+|§|[Ii]tem \d+|\bR\d+\b|Settled \d/;

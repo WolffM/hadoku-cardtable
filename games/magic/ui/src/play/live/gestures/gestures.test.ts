@@ -2732,7 +2732,7 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
    * AD2: *"when card is dragged out of hand it should show a card that
    * matches the size of what's currently on board. sometimes cards in hand
    * can display bigger."* A hand row's own `--card-w` has no `--card-max`
-   * ceiling (`zones.css`'s T6 comment), so it can be bigger than the
+   * ceiling (`zones.css`, the comment on a hand card's size), so it can be bigger than the
    * battlefield's; `drawCastLift`'s `'lifted'` pins the battlefield's own
    * value onto the card the instant it lifts, not later.
    */
