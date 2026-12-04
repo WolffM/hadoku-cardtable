@@ -106,6 +106,9 @@ forgeTest(titled('a configured external-game room, made through Create room with
   // Both seats: the leader's own context, and the one it was handed to another member.
   await expect(fixturePanel(alice.page)).toHaveAttribute('data-room-key', roomId, { timeout: 15_000 });
   await expect(fixturePanel(alice.page)).toHaveAttribute('data-is-leader', 'true');
+  // The leader may close the room, and is offered no Reset: that resets Magic's tables, which this room has none of.
+  await expect(alice.page.getByTestId('room-close'), 'the leader can close the room').toBeVisible();
+  await expect(alice.page.getByTestId('room-reset'), 'a room of another game offers no Reset').toHaveCount(0);
   await expect(fixturePanel(bobPage)).toHaveAttribute('data-room-key', roomId, { timeout: 15_000 });
   await expect(fixturePanel(bobPage)).toHaveAttribute('data-is-leader', 'false');
   await assertNoRoomMissing(alice.page);
