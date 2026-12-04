@@ -1,24 +1,16 @@
 /* ── a player's side of the table ─────────────────────────────────── */
 
 /*
- * A seat is a grid of two columns and two `fr` rows, as the operator drew it
- * (`docs/planning/board-layout-2026-09-27.md`).
+ * A seat is a grid of two columns and two `fr` rows.
  *
- * ONE narrow left column (`--who-w`, ~5.6% of the canvas) holds everything that
- * is not a card, in two cells: the seat's furniture — portrait, life, name, mana
- * pool, counts — level with its BATTLEFIELD, and the piles — graveyard and exile
- * — level with its HAND. That is the whole of §A.2: the column used to span both
- * rows with a second pile column beside the battlefield, and the
- * battlefield has that width now.
+ * ONE narrow left column (`--who-w`, ~5.6% of the canvas) holds everything that is not a card: the
+ * seat's furniture (portrait, life, name, mana pool, counts) and its piles (`.seat__side`, below).
+ * The rest of both rows is the battlefield's and the hand's.
  *
- * The opponent's ROWS are mirrored, so the two battlefields face each other
- * across the centre line and each hand is as far from it as the canvas allows.
- * Both seats split 4 : 2.6 between battlefield and hand, and the two seats are
- * 1 : 1 — which puts the two battlefields the same size, 26% of the canvas each,
- * which is the operator's own number.
- *
- * There is no head row any more: the furniture is a vertical bar (see the
- * header), and its 2.5rem of height went to the battlefields.
+ * The opponent's ROWS are mirrored, so the two battlefields face each other across the centre line
+ * and each hand is as far from it as the canvas allows. Both seats split 4 : 2.6 between
+ * battlefield and hand, and the two seats are 1 : 1, which puts the two battlefields the same size,
+ * 26% of the canvas each. There is no head row: the furniture is the vertical bar.
  *
  * Every track is a named size or an `fr`: `auto` anywhere here would let a
  * card, a flag or a count move a sibling zone.
@@ -29,9 +21,9 @@
  */
 .board .seat {
   /*
-   * The left column. The operator drew it at 72px of 1280 — 5.6% — and that is
-   * also what it needs: a mark worth aiming at, a name under it, and a pile
-   * below. The rest of the row is the battlefield's.
+   * The left column: 72px of 1280, 5.6%, which is what it needs: a mark worth
+   * aiming at, a name under it, and a pile below. The rest of the row is the
+   * battlefield's.
    *
    * `--who-w` is what every other track on the table is proportioned against, and
    * `e2e/table-fit.spec.ts`'s crowd thresholds were derived at this width.
@@ -49,8 +41,8 @@
   --side-gap: 8px;
   /*
    * The column's boxes, weighted against its width: a pile is the column (1), the library's
-   * revealed top a little more (the operator, 2026-10-21: "revealed top of the deck area should be
-   * slightly larger than the graveyard area"), reaching into the gutter and never past it.
+   * revealed top a little more, so it reads as the larger of the two, reaching into the gutter and
+   * never past it.
    */
   --pile-weight: 1;
   --top-weight: 1.1;
@@ -110,11 +102,11 @@
 }
 
 /*
- * One table (operator, 2026-10-27): the viewer's seat loses its top edge and the LAST opponents'
- * seat loses its bottom edge — they face each other across the (now closed) centre line, so only
- * that one edge changes on each. Only the LAST opponents' seat: in multiplayer every seat above it
- * keeps today's look, its own border, radius and padding, because nothing else there faces the
- * viewer. Both rules have to come AFTER `.board .seat` above, not just carry a class more:
+ * One table: the viewer's seat loses its top edge and the LAST opponents' seat loses its bottom
+ * edge. They face each other across the closed centre line, so only that one edge changes on each.
+ * Only the LAST opponents' seat: in multiplayer every seat above it keeps its own border, radius
+ * and padding, because nothing else there faces the viewer.
+ * Both rules have to come AFTER `.board .seat` above, not just carry a class more:
  * `.board > .seat` ties that rule's specificity, and `.board__opponents > .seat:last-child`'s
  * higher specificity does not help in every CSS engine (this suite's jsdom cascades
  * var()-shorthand rules like `.board .seat`'s `border`/`padding` by LAST DECLARATION, not by
@@ -136,26 +128,21 @@
 }
 
 /*
- * Whose turn it is, felt rather than read. The operator, 2026-10-14, after an underline on the
- * active player's name: *"i dont really like the player underline for showing whos turn it is. i
- * think instead we should consider having some kind of ambient effect on their board"* — and of
- * five prototypes, the edge light with a subtle spotlight. One source: the section's `data-active`.
+ * Whose turn it is, felt rather than read: an ambient effect on the active side's board, not a mark
+ * on a name. One source: the section's `data-active`.
  *
  * - The EDGE LIGHT: a `--turn-line` along the active side's own table edge — the bottom of
  *   your seat, the top of theirs — with a soft `--turn-glow` inward from it. Inset shadows on the
  *   seat (`.board .seat`, above): they paint in the seat's own padding, under every child, and
  *   add no size. Your turn is the theme's success; theirs is its danger, like their priority ring
- *   and the phase rail (the operator, 2026-10-17: "make sure the curved board outline for the
- *   active player matches who's turn it is (danger for enemy)"). The line is `--danger-ink`, the
- *   danger mixed toward the ink: raw `--danger` is under 3:1 on the seat in some themes, and the
- *   ink clears 4.5:1 in all of them (`screens/tokens.test.ts`).
+ *   and the phase rail. The line is `--danger-ink`, the danger mixed toward the ink: raw `--danger`
+ *   is under 3:1 on the seat in some themes, and the ink clears 4.5:1 in all of them
+ *   (`screens/tokens.test.ts`). It is strong enough for a new player to tell whose turn it is: a 6px
+ *   line, and a glow reaching 70px in at 60% (`Board.test.ts`, `e2e/turn-edge.spec.ts`).
  * - The SPOTLIGHT: while someone is active, the OTHER side's surfaces — the seat, its battlefield,
  *   its hand tray — sit `--turn-step` darker. Surface colours, not a filter and not a layer: a
  *   filter would make the seat the containing block of a lifted card's `position: fixed`, and the
  *   cards themselves keep exactly their own contrast.
- *
- * The operator, 2026-10-24, chose the stronger of two edge lights for a new player who could not
- * tell whose turn it was: a 6px line, and a glow reaching 70px in at 60%.
  *
  * Both ride two registered numbers, so a turn passing eases across; reduced motion is the state.
  */
@@ -176,8 +163,8 @@
 }
 
 /*
- * Your own side on your turn takes a faint wash of the success colour — the operator, 2026-10-24,
- * of a slider from 0 to 30%: *"+2% 'Your side on your turn' is acceptable"*. `--turn-wash` is one
+ * Your own side on your turn takes a faint wash of the success colour, 2%: enough to tint, never
+ * enough to compete with the cards. `--turn-wash` is one
  * layer over each surface's own colour (the seat and its side column, its battlefield, its hand
  * tray's stripes), so the surfaces keep their shade rule; it rides `--turn-lit`, so it eases in and
  * out with the edge light.
@@ -189,9 +176,9 @@
 /*
  * One table: the seam fade (`--seam-seat`, `.board`) sits ON TOP of the turn wash — the first
  * layer in `background-image` paints over the ones after it — so the viewer's wash never shows
- * through as a second colour at the seam; the two sides meet in one. The battlefield's own fade
- * (`--seam-field`) is set below, beside the rest of its seam edge (padding, radius) — it has to
- * come after the shared battlefield padding rule, for the same reason as the rest of that group.
+ * through as a second colour at the seam; the two sides meet in one. The
+ * battlefield's own fade (`--seam-field`) is `zones.css`'s, beside the rest of its seam edge
+ * (padding, radius), after the battlefield's own padding rule.
  */
 .board .seat[data-viewer] {
   background-image: linear-gradient(to bottom, var(--seam-seat), transparent var(--seam-blend)), linear-gradient(var(--turn-wash), var(--turn-wash));
@@ -208,12 +195,9 @@
 }
 
 /*
- * ONE column, the seat's whole height (wave 32 Q9, and it REVERSES wave 26 §A.2's
- * two cells). The operator: *"please place avatar, then the two counts, then the
- * rest of the space graveyard"*, and, asked about the percentage, *"honestly it's
- * just a guess. take whatever space the avatar and the hand/deck counts need, and
- * give the rest to the graveyard."* So there is no figure: `.seat__who` is as tall
- * as its three fixed tracks and `.seat__piles` is `flex: 1`.
+ * ONE column, the seat's whole height: the avatar, then the counts, then the
+ * graveyard with the rest of the space. There is no figure: `.seat__who` is as
+ * tall as its fixed tracks and `.seat__piles` is `flex: 1`.
  *
  * The viewer's reads top to bottom as avatar, mana, counts, graveyard, exile. The
  * opponent's is the vertical MIRROR, which `column-reverse` does without touching
@@ -243,11 +227,9 @@
  *
  * Only the mana pool keeps room while it is empty (`--mana-h`), since it is so often in use. The
  * status line and the counts take what they draw, and an empty status line takes nothing, so the
- * deck mark sits right under the name and the graveyard below has the rest (the operator,
- * 2026-10-22: "can we squish the deck list / count button up to be below the name? … retain space
- * for the mana pool below that, but reclaim the other space if its not used so that graveyard can
- * expand more"). A chip or a counter arriving moves the graveyard's top, never a face: the face is
- * at the bar's outer end on both sides.
+ * deck mark sits right under the name and the graveyard below has every pixel the bar does not use.
+ * A chip or a counter arriving moves the graveyard's top, never a face: the face is at the bar's
+ * outer end on both sides.
  */
 .board .seat__who {
   flex: none;
@@ -274,7 +256,7 @@
   flex-direction: column;
   align-items: center;
   /*
-   * Room for the priority ring (`card.css`'s `.seat[data-priority] .seat__ring`,
+   * Room for the priority ring (`face.css`'s `.seat[data-priority] .seat__ring`,
    * a box-shadow extending 6px past the mark) inside the bar's clip
    * (`.seat__who`, `overflow: hidden`): 6px matches the ring's own extent
    * exactly. Only the VIEWER's own ring actually needs it — their
@@ -286,7 +268,7 @@
    * is harmless there too, so one value serves both.
    */
   padding-block: 6px;
-  /* The life total is in the face's own flow now, under the mark (wave 31 §A.1). */
+  /* The life total is in the face's own flow, under the mark. */
   gap: 2px;
   min-width: 0;
 }
@@ -309,11 +291,9 @@
 /*
  * The counts, and the flags the game raises, down the bar one per line.
  *
- * Item 10: *"can we get symbols to display hand/deck size instead of words?"* So
- * a count is a drawn mark and a number — `Board.tsx` draws both marks — and the
- * two of them fit on ONE line in a 72px column where `hand 7` and `library 46`
- * were two lines of nearly nothing else. The words are still in each count's
- * accessible name, which is where they belong: a symbol is for the eye.
+ * A count is a drawn mark and a number (`Board.tsx` draws both marks; `Board.test.ts`), so the hand
+ * and library counts fit on ONE line in a 72px column where two words would each take a line. The
+ * words are in each count's accessible name, which is where they belong: a symbol is for the eye.
  */
 .board .seat__counts {
   display: flex;
@@ -410,29 +390,27 @@
 }
 
 /*
- * Player-level counters (wave 33 item 4) — energy, experience. Same track, same
- * size as the hand/library counts beside them. Poison is the face's own
- * (`card.css`'s `.face__poison`).
+ * Player-level counters — energy, experience. Same track, same size as the
+ * hand/library counts beside them. Poison is the face's own (`face.css`'s
+ * `.face__poison`).
  */
 .seat__counter {
   font-variant-numeric: tabular-nums;
 }
 
 /*
- * The seat's floating mana, against its own portrait (§A.6). Nothing drew the
- * pool at all before wave 26, which is the defect: Forge applies it to a cost
- * before it asks for the rest, so mana the player could not see still paid — it
- * just paid invisibly.
+ * The seat's floating mana, against its own portrait. It has to be seen: Forge
+ * applies the pool to a cost before it asks for the rest, so mana the player
+ * cannot see still pays, invisibly.
  *
  * Chips as wide as what they say, wrapped: three single-digit chips to a row,
  * so the six mana types Forge's pool can hold (`ManaAtom.MANATYPES`) fit two
  * 14px rows deep inside `--mana-h` and the track never has to grow. A two-digit
- * count widens its own chip instead of being cut off at both ends, which a grid
- * of three equal columns did (the operator, 2026-10-20). Each entry reads like the hand and library counts beside it — the
- * Mana font's own symbol, then the count in `--ink` — on the same quiet chip the
- * prompts' rows sit on. The operator, 2026-10-14: *"mana color outline box is
- * ugly"*: an outline per colour drew the colour twice, once in the symbol's own
- * disc and again round the box, so the box carries no colour now.
+ * count widens its own chip rather than being cut off at both ends, as a grid of
+ * three equal columns would. Each entry reads like the hand and library counts
+ * beside it — the Mana font's own symbol, then the count in `--ink` — on the same
+ * quiet chip the prompts' rows sit on. The box carries no colour: an outline per
+ * colour would draw it twice, once in the symbol's own disc and again round the box.
  *
  * Colour is never the only signal: the symbol is the colour's own glyph, and the
  * whole pool is in the list's accessible name in words (`Board.tsx`).
@@ -474,13 +452,12 @@
 
 /*
  * The pool pays the open payment more than one way, so which mana to spend is the player's to
- * press (operator, 2026-10-21: "lets highlight the mana pool area when this happens"): the
- * library's can-act ring on the pool, the cards' can-act glow on each pressable pip. The ring is
+ * press, and the pool lights up to say so: the library's can-act ring on the pool, the cards'
+ * can-act glow on each pressable pip (`e2e/ch-pool-choice.spec.ts`). The ring is
  * inside the pool, because the column clips what is drawn outside it, and it is the pool's own
- * padding (`--pool-ring`) and painted under the pips: an outline is painted over them, and inset
- * on a pool its pips fill edge to edge it cut the tops off the first row's symbols (operator,
- * 2026-10-21). A full row of three still meets the ring's sides, and covers them, never the
- * other way round.
+ * padding (`--pool-ring`) painted under the pips: an outline paints over them, and inset on a pool
+ * whose pips fill it edge to edge it would cut the tops off the first row's symbols. A full row of
+ * three still meets the ring's sides, and covers them, never the other way round.
  */
 .board .seat__mana[data-pool-pays] {
   box-shadow: inset 0 0 0 var(--pool-ring) var(--accent);
@@ -502,12 +479,12 @@
 }
 
 /*
- * A containing block for the entry lane's crack layer (AF413), which draws one crack layer as the
- * first child of each battlefield. `position` only — no `z-index`, no `isolation`: either would
- * open a stacking context here, and a combat-ready card's can-act glow rises over the focus layer
- * (`data-focus`, above) from INSIDE a battlefield, so a battlefield may never own one of its own.
- * Checked: nothing absolutely positioned inside a battlefield anchors on the zone itself today —
- * card faces, P/T, marks and tags all anchor on their own `.board-card`.
+ * A containing block for the entry crack layer, drawn as the first child of each battlefield.
+ * `position` only — no `z-index`, no `isolation`: either would open a stacking context here, and a
+ * combat-ready card's can-act glow rises over the focus layer (`board.css`'s `.board[data-focus]`)
+ * from INSIDE a battlefield, so a battlefield may never own one of its own. Nothing absolutely
+ * positioned inside a battlefield anchors on the zone itself: card faces, P/T, marks and tags all
+ * anchor on their own `.board-card`.
  */
 .zone--battlefield {
   position: relative;
@@ -558,8 +535,7 @@
 }
 
 /*
- * Past two cards the row stays two cards wide (the operator, 2026-10-22: "what happens when there are
- * lots of things in the command zone, ideally it is expandable just liky gy/exile"): the last card
+ * Past two cards the row stays two cards wide, expandable like the graveyard and exile: the last card
  * whole, every one before it a strip of what is left, each under the next, and a click opens them
  * all as a pile (`PileView`).
  *
@@ -589,12 +565,11 @@
 
 /*
  * The piles: the graveyard and, under it, exile — the rest of the left column
- * after the avatar and the counts (wave 32 Q9). `flex: 1` is the whole rule: the
- * graveyard is as tall as the column leaves it, and nothing here is a fraction.
+ * after the avatar and the counts. `flex: 1` is the whole rule: the graveyard
+ * is as tall as the column leaves it, and nothing here is a fraction.
  *
  * Exile is a STRIP at the foot of the column that exists only while it holds a
- * card (the tracker's choice; the operator did not say) — `data-count` is the
- * zone's own, so a card arriving in exile makes it appear and the graveyard gives
+ * card — `data-count` is the zone's own, so a card arriving in exile makes it appear and the graveyard gives
  * up exactly that much. The mirrored column puts the strip at the top.
  *
  * The graveyard's pile hugs the counts: it starts under them for the viewer, and
@@ -633,8 +608,7 @@
 }
 
 /*
- * The library's top card while this screen may see it, under the avatar's block (the operator,
- * 2026-10-13: "when top of deck is revealed put it below the avatar") — between it and the piles, so
+ * The library's top card while this screen may see it, under the avatar's block — between it and the piles, so
  * the mirrored column puts it on the far side of the opponent's avatar from the centre line, as its
  * graveyard is. One card the box's width, measured like a pile (`zone-box.ts`); the box is
  * `--top-weight` of the column where a pile is `--pile-weight`, the difference taken from the gutter.

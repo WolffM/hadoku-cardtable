@@ -17,17 +17,16 @@
 }
 
 /*
- * A row zone: the battlefields and your hand. ONE column, all of it the cards' —
- * §A.3 deleted the zone's label and the `--gutter-w` column it sat in with it, so
- * a battlefield is now its four lanes and nothing else, each lane with a label
- * strip across its own top.
+ * A row zone: the battlefields and your hand. ONE column, all of it the cards': a
+ * battlefield is its four lanes and nothing else, each lane with a label strip
+ * across its own top.
  *
- * Its right end is RESERVED (`--right-gutter`, §A.5): the phase rail, the
- * controls and the log button float over it permanently, so a card may never come
- * to rest under them. The reservation is padding on the zone rather than a
- * narrower zone, so the row still runs the width of the table — which is the
- * operator's own drawing, where the rows are 86.9% wide and the overlays sit on
- * top of their right end.
+ * Its right end is RESERVED (`--right-gutter`): the phase rail, the controls and
+ * the log button float over it permanently, so a card may never come to rest
+ * under them. Each zone's own rule below writes the reservation as padding rather
+ * than a narrower zone, so the row still runs the width of the table and the
+ * overlays sit on top of its right end (`Board.test.ts`, every row the same pad;
+ * `e2e/table-fit.spec.ts` measures it against the real overlays).
  */
 .seat > .zone--battlefield,
 .seat[data-viewer] > .zone--hand {
@@ -48,11 +47,9 @@
 /* A battlefield is the table: the darkest surface here, sunken into the seat. */
 .seat > .zone--battlefield {
   /*
-   * T6 (wave 36) moved this off the shared rule above: it is the
-   * battlefield's own density limit against a crowded lane, and since T6 a
-   * hand card has no ceiling of this kind at all (`.zone__cards`' own
-   * `--card-w` override, below, no longer reads a `--card-max` for the hand
-   * — see its comment for why).
+   * The battlefield's own density limit against a crowded lane. A hand card has
+   * no ceiling of this kind: the hand's own `--card-w`, below, never reads
+   * `--card-max` (see its comment for why).
    */
   --card-max: 7.5rem;
   /*
@@ -62,8 +59,8 @@
   --group-empty-w: 3.4rem;
   /*
    * And what a lane costs before its first card: its border and the list's
-   * padding, now that the label is a strip over the lane rather than a column
-   * beside it. It is the lane's flex BASIS, so `flex-grow: n` shares out only
+   * padding, the label being a strip over the lane rather than a column beside
+   * it. It is the lane's flex BASIS, so `flex-grow: n` shares out only
    * the room the cards themselves need — without it a lane holding one card
    * pays the whole overhead out of its 1/20th and draws a 24px card beside a
    * 41px one (measured, `e2e/table-fit.spec.ts`).
@@ -93,25 +90,22 @@
   padding-right: var(--right-gutter);
   background: oklch(from var(--bg) calc(l - var(--turn-shade) * var(--turn-step)) c h);
   /*
-   * The operator: a creature ready to attack *"get[s] clipped by the field boundaries … let's make
-   * sure they can be on top."* No resting box here may grow to make that room, so the paint gets it
-   * instead: `clip` lets a card's emphasis reach `--emphasis-room` past the battlefield, over the
-   * seat around it, and unlike the shared rule's `auto` it is no scroll container, so nothing it
-   * draws there can make the battlefield scroll.
+   * A creature ready to attack paints over the field's edge rather than being clipped by it. No
+   * resting box here may grow to make that room, so the paint gets it instead: `clip` lets a card's
+   * emphasis reach `--emphasis-room` past the battlefield, over the seat around it, and unlike the
+   * hand's `auto` it is no scroll container, so nothing it draws there can make the battlefield
+   * scroll (`e2e/cr-combat-clip.spec.ts`).
    */
   overflow: clip;
   overflow-clip-margin: var(--emphasis-room);
 }
 
 /*
- * One table: the two facing battlefields — the viewer's and the LAST opponents' — square the
+ * One table: the two facing battlefields — the viewer's and the LAST opponent's — square the
  * corner that faces the other and fade to the half-way turn shade across the seam (`--seam-field`,
  * `.board`), the viewer's own turn wash kept UNDER that fade (the gradient's first layer paints on
  * top of the ones after it). Each also keeps `--seam-gutter` of its own padding off the seam, so
- * the surfaces still meet with no gap while the cards on each side stand apart (the operator,
- * after seeing it merge with none: *"it looks like the creatures are touching each other … increase
- * how much empty space is between the placed cards"*). Both rules have to come AFTER the shared
- * padding/radius rule above, for the same reason as the seat edges above.
+ * the surfaces meet with no gap while the cards on each side stand apart rather than touch.
  */
 .board > .seat > .zone--battlefield {
   border-top-left-radius: 0;
@@ -130,8 +124,8 @@
 /*
  * The four groups, as lanes across the slot. Each lane is its own measured
  * box, so the `--card-w` rule below reads the LANE's height — which is the
- * whole slot's, because the zone's label takes a column and no height at all —
- * and from which `--card-slack` then subtracts the lane's own label strip.
+ * whole slot's, because the lanes divide the width and not the height — and
+ * from which `--card-slack` then subtracts the lane's own label strip.
  *
  * ## `--cols`, and why a lane's share is not its card count
  *
@@ -141,15 +135,11 @@
  * `auto` flex basis there computes to zero. The count has to come from outside.
  *
  * A lane's share of the width is then the COLUMNS it draws — `ceil(cols / rows)`
- * — and not its piles, which is the wave-26 defect this replaces. A lane that
- * stepped to two rows kept asking for two rows' worth of width and spent one:
- * measured at 960 with sixteen lands and four creatures, the lands lane drew
- * 56px cards out of 478px while the creatures lane beside it drew **27px** cards
- * out of 124px, which is the unreadable row in
- * a wave 26 screenshot (since removed). With the share taken from
- * the columns both lanes come out at 56–57px. The same split with the lanes
- * evenly loaded (9/2/8/1, `e2e/table-fit.spec.ts`'s own crowd) went 59/33/61/35
- * and comes out 60/61/60/61.
+ * — and not its piles. A lane at two rows that asked for two rows' worth of width
+ * would spend one, and starve the lane beside it: at 960 with sixteen lands and
+ * four creatures, a share by piles draws 56px lands beside unreadable 27px
+ * creatures, and a share by columns draws both at 56–57px.
+ * `e2e/table-fit.spec.ts`'s own crowd (9/2/8/1) draws 60/61/60/61.
  */
 .zone__rows {
   display: flex;
@@ -193,8 +183,8 @@
 /*
  * The lane's label, across the top of the lane. Horizontal, and in mixed case
  * rather than the uppercase the zone labels use: a thin lane is only as wide as
- * its share, and uppercase at this size is both wider and the thing the
- * operator said they could not read. It clips with an ellipsis rather than
+ * its share, and uppercase at this size is both wider and harder to read. It
+ * clips with an ellipsis rather than
  * wrap, since a second line would be a track the four lanes do not all have.
  */
 .zone__row-head {
@@ -275,8 +265,8 @@
   grid-template-rows: repeat(var(--rows), auto);
   /*
    * A column is at most one card (`--card-w`) and at least a card whose name can
-   * be READ (`--card-min`) — wave 27 §A.1. `minmax(0, …)` was what let a full row
-   * go on narrowing until the names overlapped.
+   * be READ (`--card-min`): a floor of 0 would let a full row go on narrowing
+   * until the names overlapped.
    *
    * The floor gives way to the lane's own equal share when even that will not
    * fit, because the alternative is a lane that overflows, and a card clipped out
@@ -305,29 +295,25 @@
  *
  * The face is in flow and already as tall as the card it draws, portrait or
  * turned, at the width the grid ACTUALLY gave its column; the fan is the one
- * thing the face does not hold, so the `<li>` adds exactly that below it. It
- * used to be a floor computed from `--card-w`, which is the column's CEILING:
- * once a crowded row squeezed its columns under it (the grid's `minmax`), the
- * `<li>` stood taller than its card, and every badge anchored to the card's
- * bottom — the P/T, the counters — hung below the stack (the operator,
- * 2026-10-20: "the extra 1/1 below the stacks of tokens causing a new row").
+ * thing the face does not hold, so the `<li>` adds exactly that below it. Not a
+ * floor computed from `--card-w`: that is the column's CEILING, and once a
+ * crowded row squeezes its columns under it (the grid's `minmax`) the `<li>`
+ * would stand taller than its card, hanging every badge anchored to the card's
+ * bottom — the P/T, the counters — below the stack.
  */
 .board-card[data-pile-size] {
   padding-bottom: var(--pile-fan);
 }
 
 /*
- * The hand's label is a column, so it costs this list no height at all.
- *
- * T6 (wave 36), the operator's own words: *"a hand card is as tall as its
- * row allows."* The shared rule above wraps `--card-w` in `min(var(--card-max),
- * …)` — a ceiling the battlefield needs (`--card-max: 7.5rem`, its own density
- * limit against eleven permanents in one lane) and your hand does not: a hand
- * holds a handful of cards and the row it has earned is the size they should
+ * A hand card is as tall as its row allows. The shared rule above wraps `--card-w`
+ * in `min(var(--card-max), …)` — a ceiling the battlefield needs (`--card-max`,
+ * its own density limit against eleven permanents in one lane) and your hand does
+ * not: a hand holds a handful of cards, and the row it has is the size they should
  * draw at, not a fixed rem value smaller than that room. This redeclares
- * `--card-w` WITHOUT the cap — the identical formula, `var(--card-max)`
- * simply never appears in it — so the only ceiling left is the row's own
- * height, exactly the words above.
+ * `--card-w` with the identical formula WITHOUT the cap, so the only ceiling left
+ * is the row's own height (`Board.test.ts`, no ceiling on either hand). No label
+ * strip sits over the hand, so its slack is only a card's ring and lift.
  */
 .seat[data-viewer] > .zone--hand > .zone__cards,
 .seat > .zone--hand.zone--backs > .card-backs {
@@ -338,15 +324,12 @@
 }
 
 /*
- * The single layout's own list (item 11): this container IS the whole
- * battlefield slot, not one of four lanes sharing it, so there is no label
- * strip to subtract — just the same base `6px` the row variant above adds
- * its label height to. Without this rule (and the one above adding this
- * selector to the shared grid block) the list fell through to NO grid at
- * all: `<li>` flowed as plain block boxes, full width, one under another,
- * clipped at the lane's bottom the moment a pile or a tenth card needed the
- * room `--rows` exists to find — the regression the manager's read of
- * `A-board-1280x800.png` caught.
+ * The single layout's own list: this container IS the whole battlefield slot,
+ * not one of four lanes sharing it, so there is no label strip to subtract —
+ * just the same base `6px` the lane variant adds its label height to. It is in
+ * the shared grid block above too: without that, its `<li>` would flow as plain
+ * block boxes, full width, one under another, clipped at the slot's bottom the
+ * moment a pile or a tenth card needed the room `--rows` exists to find.
  */
 .seat > .zone--battlefield > .zone__cards {
   --card-slack: 6px;
@@ -355,7 +338,7 @@
 }
 
 /*
- * The default layout's TWO tiers (wave 32 Q4a): the back row is lands and the
+ * The default layout's TWO tiers: the back row is lands and the
  * front row is everything else, each filled left to right, and either is a slot a
  * card may be put in — including an empty one, which is why they are two lists
  * and not one grid with a row count (an empty row is a box to snap to).
@@ -401,27 +384,23 @@
  * and two rows are min(0.359·H, 2W/N), so a second row gives bigger cards once
  * N > 2.79·W/H and a third beats two once N > 8.37·W/H. A row does not take
  * the next one the moment that would be bigger, though: it squishes first, down
- * to THREE QUARTERS of the card the extra row would draw (the operator,
- * 2026-10-13: "let's squish cards a bit more before we make them take up
- * another row"). So the steps are 4/3 of those break-evens — N > 3.72·W/H for
- * two rows, N > 11.2·W/H for three. A shape narrower than band 3 (a phone, a tall window)
- * keeps the bare break-even: its row has no width to squish into, and a hand
- * there wraps at seven as it did. The shape W/H is the zone's
+ * to THREE QUARTERS of the card the extra row would draw
+ * (`e2e/row-squish.spec.ts`). So the steps are 4/3 of those break-evens —
+ * N > 3.72·W/H for two rows, N > 11.2·W/H for three. A shape narrower than band
+ * 3 (a phone, a tall window) keeps the bare break-even: its row has no width to
+ * squish into, and a hand there wraps at seven. The shape W/H is the zone's
  * `data-zone-aspect` (the band `zone-box.ts` measured: 3, 4, 5, 6, 8 or 10
- * and wider) and each band of shapes uses its midpoint's thresholds; N is
- * `--cols`, which `Board.tsx` writes.
+ * and wider) and each band of shapes uses its midpoint's thresholds
+ * (`zone-box.test.ts`); N is `--cols`, which `Board.tsx` writes.
  *
- * **Per battlefield, not per lane** (wave 27 §A.1). Wave 26 let each lane choose
- * its own row count from its own shape, and a lane that chose two rows then took
- * twice the width it drew — the 27px creatures lane beside a 56px lands lane. The
- * decision moves to `.zone__rows`, whose container is the ZONE, and the value
- * inherits into all four lanes and their lists; `flex-grow` above then divides by
- * it, so the lanes divide the width in the ratio they actually draw. A HAND is
- * one list and keeps its own decision, from its own zone — a hand of backs the
- * same as your hand of faces: every screen lays every hand out by ITS OWN room
- * for it, never by the shape another screen drew it in (the operator,
- * 2026-10-16, seven backs in two rows of small cards across a 1650px strip:
- * "i would guess up to 10 cards fit here until we need two rows").
+ * **Per battlefield, not per lane.** A lane choosing its own row count from its
+ * own shape would, at two rows, take twice the width it draws and starve the lane
+ * beside it. The decision is `.zone__rows`', whose container is the ZONE, and the
+ * value inherits into all four lanes and their lists; `flex-grow` above then
+ * divides by it, so the lanes divide the width in the ratio they actually draw. A
+ * HAND is one list and keeps its own decision, from its own zone — a hand of
+ * backs the same as your hand of faces: every screen lays every hand out by ITS
+ * OWN room for it, never by the shape another screen drew it in.
  *
  * `clamp(0, cols - (T - 1), 1)` is "one more row once `--cols` reaches T": the
  * inner subtraction is negative below T, is 1 at T and is clamped to 1 above it.
@@ -434,7 +413,8 @@
  * nothing of the zone's size. So `--cols-fit` is how many columns of
  * `--card-min` and a gap the row's width really holds, and a row with more than
  * that takes the second row whatever its shape says (16 permanents on a 784px
- * battlefield, band 4, drew one row of lanes 4–6px too narrow for their cards).
+ * battlefield in band 4 would draw one row of lanes 4–6px too narrow for their
+ * cards).
  * The shape's rows are kept when they are more: they are its squish rule.
  */
 
@@ -492,9 +472,9 @@
 
 /*
  * Each band's two thresholds on its zone, and one rule that counts the rows from them: each of its
- * selectors ends on its own class, so the browser tries it only on the lists it can match. Six
- * rules ending in an `:is()` list were tried on every element of the page at every restyle
- * (`e2e/combat-perf.spec.ts`'s selector stats, 2026-10-23).
+ * selectors ends on its own class, so the browser tries it only on the lists it can match. A rule
+ * ending in an `:is()` list is tried on every element of the page at every restyle
+ * (`e2e/combat-perf.spec.ts`'s selector stats).
  */
 [data-zone-aspect='3'] {
   --rows-two-at: 12;
@@ -536,29 +516,23 @@
 }
 
 /*
- * The opponent's hand is backs, and they are the SAME SIZE as yours (wave 32 Q2:
- * the operator wanted the opponent's hand drawn at the card size of their own,
- * mirrored to the top of the table). So its list is in the same rules the viewer's
- * hand of faces is — `--card-slack`, the `--zone-h`-derived `--card-w`, the grid's
- * `--card-min` floor and the `--rows` step — rather than a size of its own, and it is a size
- * container for the same reason: the card is sized from the BOX. The row is an
- * `fr` like yours (2.6 against the battlefield's 4), so their first draw moves
- * nothing, and its lit edge is at the foot (the mirror of yours at the top).
+ * The opponent's hand is backs, at the SAME SIZE as yours, mirrored to the top of
+ * the table. So its list is in the same rules the viewer's hand of faces is —
+ * `--card-slack`, the `--zone-h`-derived `--card-w` with no `--card-max` ceiling,
+ * the grid's `--card-min` floor and the `--rows` step — rather than a size of its
+ * own, and it is a size container for the same reason: the card is sized from the
+ * BOX. The row is an `fr` like yours (2.6 against the battlefield's 4), so their
+ * first draw moves nothing, and its lit edge is at the foot (the mirror of yours
+ * at the top).
  *
- * T6 (wave 36): the viewer's own `--card-w` dropped its `var(--card-max)`
- * ceiling — "a hand card is as tall as its row allows" — and this is the SAME
- * tokens the comment above promises, so it drops the identical ceiling the
- * identical way, never `--card-max` at all any more.
- *
- * Keyed on `zone--backs` (what `HiddenHand` renders), not on the side
- * (2026-10-12): a watcher is shown BOTH hands as backs, the perspective seat's
- * in the viewer's own hand slot at the bottom. Keyed on `:not([data-viewer])`,
- * that strip fell through to `card.css`'s bare flex row of half-width backs,
- * each a fraction of the slot it stood in — the "weirdly squished" hand the
- * operator saw from the crowd at the first party. The geometry is one rule for
- * either side; only the lit edge is the side's — at the foot for the seat
- * across the table, at the top for the one at the bottom, as the viewer's own
- * hand of faces has it.
+ * Keyed on `zone--backs` (what `HiddenHand` renders), not on the side: a watcher
+ * is shown BOTH hands as backs, the perspective seat's in the viewer's own hand
+ * slot at the bottom, and keyed on `:not([data-viewer])` that strip would fall
+ * through to `card.css`'s bare flex row of half-width backs, each a fraction of
+ * the slot it stands in (`Board.test.ts`, both strips keyed for the stylesheet).
+ * The geometry is one rule for either side; only the lit edge is the side's — at
+ * the foot for the seat across the table, at the top for the one at the bottom,
+ * as the viewer's own hand of faces has it.
  */
 .seat > .zone--hand.zone--backs {
   contain: size style;
@@ -605,18 +579,15 @@
  * growing. Hovering a buried card lifts it out.
  *
  * Selected by which zone it IS rather than by where it sits: both are in
- * `.seat__piles` now, side by side in the left column's lower cell, and they are
- * the same thing in both places this file has put them.
+ * `.seat__piles`, side by side in the left column's lower cell, and a pile is
+ * the same thing wherever the seat puts it.
  */
 .board .seat .zone--graveyard,
 .board .seat .zone--exile {
   /*
-   * A measured box (`--zone-w`), so the card inside can be sized from the BOX rather than
-   * from a fixed 2rem — item 9, and the whole of it: *"the graveyard is
-   * unecessarily small, i think the cards can expand to fit the width of that
-   * box."* The box is one of the two columns of `.seat__piles`, which is the
-   * `--who-w` cell divided in two; a pile used to draw a 2rem card inside
-   * it and leave the rest as air.
+   * A measured box (`--zone-w`), so the card inside is sized from the BOX and
+   * expands to fit its width. The box is one of the two columns of
+   * `.seat__piles`, which is the `--who-w` cell divided in two.
    */
   contain: inline-size style;
   display: flex;
@@ -637,8 +608,7 @@
   --pile-card-w: var(--zone-w);
   --card-w: var(--pile-card-w);
   /* The strip each buried card shows, in proportion to the card rather than a
-     fixed 1.15rem: a wider card deserves a taller name strip, and at the
-     previous 2rem/1.15rem ratio this is the same pile it always was. */
+     fixed height: a wider card deserves a taller name strip. */
   --peek: calc(var(--pile-card-w) * var(--pile-peek));
 
   flex: 0 1 auto;
@@ -704,12 +674,9 @@
 }
 
 /*
- * A card in a pile is NOT raised under the pointer. It used to be (`z-index: 1`
- * on hover), which covered the cards below it in the pile — the operator
- * (2026-10-06): *"when hovering items in the graveyard, it pulls their visual
- * forward … then its harder to see the items in the graveyard. just hovering
- * graveyard items should show the expanded view."* The inspector's enlarged
- * card is the whole of what a hover does here.
+ * A card in a pile is NOT raised under the pointer: raised, it would cover the
+ * cards below it in the pile. The inspector's enlarged card is the whole of what
+ * a hover does here (`Board.test.ts` reads every pile hover rule).
  */
 
 /*
@@ -717,12 +684,10 @@
  * state layer belongs on the card, not at the bottom of the row.
  *
  * Everything that layer draws — the P/T badge, the corner marks, the counters —
- * is positioned against THIS box and lives in `card.css`. It used to be a strip
- * of text chips and it is drawn now (wave 28 §A.15, `Board.tsx` has the table).
- * The rule the chips were taught by outlives them and is why every piece of it is
- * out of flow and clipped: a chip reading `summoning sick` is about 74px, a card
- * at eleven-to-a-row at 1280×800 is 71px, and the one that hung out of the last
- * card made the whole battlefield scroll sideways by 8px.
+ * is positioned against THIS box and lives in `card.css` and `card-badges.css`,
+ * every piece out of flow and clipped: a card at eleven-to-a-row at 1280×800 is
+ * 71px, and anything hanging out of the last card would make the whole
+ * battlefield scroll sideways.
  */
 .board-card {
   position: relative;
@@ -733,16 +698,13 @@
 }
 
 /*
- * A press on a card of this table is a GESTURE, and it selects no text.
- *
- * The operator, 2026-09-27: dragging a card highlighted its name, its type line
- * and whatever else the pointer crossed. This has to be STATIC, on the card
- * itself, and neither half of what was already here could be: the gesture
- * layer's own rule (`live/gestures/gestures.css`) is written on the canvas only
- * after the press passes the slop threshold, by which time the browser has
- * already begun selecting, and the arrangement's press is a native HTML5 drag
- * that no `preventDefault` may cancel — cancelling it is cancelling the drag.
- * So the first pixel of movement finds nothing selectable under it.
+ * A press on a card of this table is a GESTURE, and it selects no text: a drag
+ * must not highlight the card's name, its type line or whatever else the pointer
+ * crosses. This has to be STATIC, on the card itself: the gesture layer's own
+ * rule (`live/gestures/gestures.css`) is written on the canvas only after the
+ * press passes the slop threshold, by which time the browser has already begun
+ * selecting. So the first pixel of movement finds nothing selectable under it
+ * (`Board.test.ts`, a seat's card selects no text and a loose one still does).
  *
  * Scoped to the seat's own cards: `.board-card` is also styled by `card.css` and
  * by `prompts/prompts.css`, and a card in a prompt is read, not dragged.
@@ -751,7 +713,7 @@
   user-select: none;
 }
 
-/* ── the drag that is ours (wave 32 Q4b) ───────────────────────────── */
+/* ── the drag that is ours ────────────────────────────────────────── */
 
 /*
  * `Board.tsx` runs the drag from pointer events — no HTML5 drag, so no browser
@@ -800,7 +762,7 @@
 }
 
 /*
- * A gap (ledger Z8): a column the player left open. It holds its column in the
+ * A gap: a column the player left open. It holds its column in the
  * row's grid like a card does and draws nothing until a card is on the move.
  */
 .zone__gap {
@@ -813,14 +775,13 @@
 
 /*
  * The place a card leaving the battlefield keeps (`live/departures.ts`) is a card's shape: a row of
- * them must not collapse and move the rows below while the cards are drawn leaving (the operator,
- * 2026-10-15, of a Slagstorm: "all the cards drifted down").
+ * them must not collapse and move the rows below while the cards are drawn leaving.
  *
  * So is the column reserved for a card about to arrive (`data-expected`, `Board.tsx`): its stand-in
  * glides into that box and waits there (`expectedGapBox`, `gestures/cast.ts`), and in a row with no
- * card to stretch it the box had no height. The stand-in then had nowhere to go and sat at the
- * release point. The one-table seam (ea0dc9b2) moved a release at a battlefield's middle into such
- * an empty row, which is where this showed (w59-stack, w67-shaman).
+ * card to stretch it the box would have no height, leaving the stand-in at the release point. A
+ * release at a battlefield's middle lands in such an empty row (`e2e/played-card.spec.ts` measures
+ * the reserved box).
  */
 .zone__gap:is([data-leaving-gap], [data-expected]) {
   aspect-ratio: 1 / var(--card-tall);
