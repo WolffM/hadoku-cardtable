@@ -22,7 +22,7 @@
  */
 
 import { Router, type NextFunction, type Request, type Response } from 'express';
-import { MultiRateLimiter, type RateLimitConfig } from '@wolffm/rooms-server';
+import type { RateLimitConfig } from '@wolffm/rooms-server';
 import { isDurableParticipantId } from '@wolffm/rooms-protocol';
 import { SEATS_OPEN_BEFORE_MS } from '@hadoku/platform-wire/events';
 import { edgeTierOf, isAdmin } from '../edge-auth.js';
@@ -319,20 +319,17 @@ export function attachRoomCore<V extends RoomViewCore, C, P extends object, G = 
 	const { lobby, wire } = deps;
 	const log = deps.log ?? jsonLogger('cardtable-rooms');
 	const now = deps.now ?? Date.now;
-	/** A per-caller budget: false once its 429 (with `Retry-After`) is sent. */
-	const limitOf = (cfg: RateLimitConfig, event: string, error: string): ((callerId: string, res: Response) => boolean) => {
-		const limiter = new MultiRateLimiter<string>(cfg);
-		return (callerId, res) => {
-			if (limiter.allow(callerId, 1, now())) return true;
-			log({ event, reason: 'rate-limited' });
-			res.setHeader('Retry-After', String(Math.ceil(cfg.refillIntervalMs / 1000)));
-			res.status(429).json({ error });
-			return false;
-		};
-	};
-	const joinLimit = limitOf(deps.joinRateLimit ?? JOIN_RATE_LIMIT, 'room-join-refused', 'too many join attempts; wait a little and try again');
+	const joinLimit = perCallerLimit(deps.joinRateLimit ?? JOIN_RATE_LIMIT, 'too many join attempts; wait a little and try again', {
+		act: 'room-join',
+		now,
+		onRefused: () => log({ event: 'room-join-refused', reason: 'rate-limited' }),
+	});
 	/** The leader's own limit, spent whether the op succeeds or is refused for any reason but a bad body — a flood of refusals is still a flood. */
-	const seatOpLimit = limitOf(SEAT_OP_RATE_LIMIT, 'seat-op-refused', 'too many seat changes; wait a little and try again');
+	const seatOpLimit = perCallerLimit(SEAT_OP_RATE_LIMIT, 'too many seat changes; wait a little and try again', {
+		act: 'seat-op',
+		now,
+		onRefused: () => log({ event: 'seat-op-refused', reason: 'rate-limited' }),
+	});
 
 	const roomBody = (room: V, callerId: string): RoomBody<V, G> => {
 		const mine = room.members.find((m) => m.id === callerId);
@@ -387,7 +384,7 @@ export function attachRoomCore<V extends RoomViewCore, C, P extends object, G = 
 		const body = parseBody(wire.watchpartyBindBody, req, res);
 		if (body === null) return;
 		const caller = callerOf(req);
-		if (!lobby.isMember(watchpartyRoomId(body.room), caller.id) && !joinLimit(caller.id, res)) return;
+		if (!lobby.isMember(watchpartyRoomId(body.room), caller.id) && !joinLimit(req, res)) return;
 		const result = lobby.bindWatchparty(caller, body.room);
 		if (!result.ok) return notDurable(res);
 		deps.arrived?.(result.room.id, caller);
@@ -430,7 +427,7 @@ export function attachRoomCore<V extends RoomViewCore, C, P extends object, G = 
 				return res.json(roomBody(again.room, caller.id));
 			}
 		}
-		if (!joinLimit(caller.id, res)) return;
+		if (!joinLimit(req, res)) return;
 		const result = lobby.join(id, caller, body.password);
 		if (!result.ok) {
 			if (result.reason === 'not-durable') return notDurable(res);
@@ -516,7 +513,7 @@ export function attachRoomCore<V extends RoomViewCore, C, P extends object, G = 
 			const body = readBody(schema, req.body ?? {});
 			if (!body.ok) return void res.status(400).json({ error: body.error });
 			const caller = callerOf(req);
-			if (how.limited && !seatOpLimit(caller.id, res)) return;
+			if (how.limited && !seatOpLimit(req, res)) return;
 			const id = String(req.params.id);
 			const override = how.leader && deps.operator?.(req) === true;
 			const result = run(id, caller.id, body.value, override);
