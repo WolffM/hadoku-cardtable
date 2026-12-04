@@ -3,7 +3,7 @@
  * A comment in the code says why the code is what it is, in the present tense. When and by whom it
  * changed is git's: a comment that cites a wave, a date, an item or a ruling goes stale the day the code
  * moves on, and the next reader trusts it anyway. The files named here are held to that; the sheets
- * guard (`sheet-history.test.ts`) holds Magic's sheets to the same pattern.
+ * guard (`sheet-history.test.ts`) holds Magic's sheets to the same rule (`history-comments.testing.ts`).
  */
 // @reads games/magic/ui/src/play/live/LiveBoard.tsx games/magic/ui/src/play/live/match.ts
 import { readFileSync } from 'node:fs';
@@ -12,18 +12,12 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
+import { historyCited, type Comment } from './history-comments.testing.ts';
+
 const SRC = dirname(fileURLToPath(import.meta.url));
 
 /** The live table: its composition and the match it draws. */
 const FILES = ['play/live/LiveBoard.tsx', 'play/live/match.ts'];
-
-/** What a history comment cites: a wave, a lane id, a date, the operator, a ledger row, a section, an item, a ruling. The sheets guard holds the same. */
-const HISTORY = /[Ww]ave \d+|\bw\d{2,3}\b|20\d\d-\d\d-\d\d|operator|AF\d+|§|[Ii]tem \d+|\bR\d+\b|Settled \d/;
-
-interface Comment {
-  line: number;
-  text: string;
-}
 
 const isJsDoc = (kind: ts.SyntaxKind): boolean => kind >= ts.SyntaxKind.FirstJSDocNode && kind <= ts.SyntaxKind.LastJSDocNode;
 const isJsxText = (kind: ts.SyntaxKind): boolean => kind === ts.SyntaxKind.JsxText || kind === ts.SyntaxKind.JsxTextAllWhiteSpaces;
@@ -51,12 +45,7 @@ function commentsOf(file: string, source: string): Comment[] {
 }
 
 /** Every line of a comment in `file` that cites its history, as `file:line: words`. */
-function citedIn(file: string, source: string): string[] {
-  return commentsOf(file, source)
-    .flatMap(({ line, text }) => text.split('\n').map((words, i) => ({ line: line + i, words })))
-    .filter(({ words }) => HISTORY.test(words))
-    .map(({ line, words }) => `${file}:${line}: ${words.trim()}`);
-}
+const citedIn = (file: string, source: string): string[] => historyCited(file, commentsOf(file, source));
 
 describe("the live table's code says why, not when", () => {
   it.each(FILES)('no comment in %s cites its history', (file) => {

@@ -30,6 +30,7 @@
   "testSupport": [
     "apps/ui/src/test-setup.ts",
     "games/magic/ui/src/ui-sources.testing.ts",
+    "games/magic/ui/src/history-comments.testing.ts",
     "games/magic/ui/src/components/YearSlider.testing.ts",
     "games/magic/server/src/http/gate-fixture.ts",
     "games/magic/server/src/http/prefsRowsStandIn.ts",

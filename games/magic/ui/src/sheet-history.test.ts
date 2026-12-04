@@ -12,6 +12,7 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
+import { historyCited, type Comment } from './history-comments.testing.ts';
 import { uiSheets } from './ui-sources.testing.ts';
 
 const SRC = dirname(fileURLToPath(import.meta.url));
@@ -27,14 +28,6 @@ const MAGIC_SHEETS = uiSheets()
   .map((file) => relative(SRC, file))
   .filter((sheet) => !sheet.startsWith('..'));
 const SHEETS = MAGIC_SHEETS.filter((sheet) => !(sheet in VENDORED)).sort();
-
-/** What a history comment cites: a wave, a lane id, a date, the operator, a ledger row, a section, an item, a ruling. */
-const HISTORY = /[Ww]ave \d+|\bw\d{2,3}\b|20\d\d-\d\d-\d\d|operator|AF\d+|§|[Ii]tem \d+|\bR\d+\b|Settled \d/;
-
-interface Comment {
-  line: number;
-  text: string;
-}
 
 /** Every `/* … *\/` block in `css` with the line it opens on, and the sheet with each block blanked. */
 function scan(css: string): { comments: Comment[]; rules: string } {
@@ -72,11 +65,7 @@ describe("the match's sheets say why, not when", () => {
   });
 
   it.each(SHEETS)('no comment in %s cites its history', (sheet) => {
-    const cited = scan(read(sheet))
-      .comments.flatMap(({ line, text }) => text.split('\n').map((words, i) => ({ line: line + i, words })))
-      .filter(({ words }) => HISTORY.test(words))
-      .map(({ line, words }) => `${sheet}:${line}: ${words.trim()}`);
-    expect(cited).toEqual([]);
+    expect(historyCited(sheet, scan(read(sheet)).comments)).toEqual([]);
   });
 
   it('the shared row-zone rule leaves the right pad, the gap and the overflow to each zone', () => {
