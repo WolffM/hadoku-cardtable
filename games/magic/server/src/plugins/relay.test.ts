@@ -72,11 +72,9 @@ describe('relayPlugin', () => {
 		const { relayMatches } = await import('@hadoku/game-server/play/runtimes/relay-match');
 		const { externalGameSpec } = await import('@hadoku/platform-wire/external-game-spec');
 		const { registerGameType } = await import('@hadoku/platform-wire/game-type-spec');
-		// Built the way the site builds every external game (`externalGameSpec`), from the host's
-		// half of a relay entry in `EXTERNAL_GAMES` (the e2e toy, never a real game by name) and a
-		// manifest as a game publishes it.
-		const { EXTERNAL_GAMES } = await import('@hadoku/game-ui/rooms/external-games-config.ts');
-		const relayGame = EXTERNAL_GAMES.find((g) => g.runtime === 'relay' && g.e2eOnly === true)!;
+		// Built the way the site builds every external game (`externalGameSpec`), from a host's half
+		// of a relay entry and a manifest as a game publishes it.
+		const relayGame = { id: 'e2e-toy-relay', runtime: 'relay' as const };
 		registerGameType(externalGameSpec(relayGame, { label: 'Toy Relay Game', seats: { min: 2, max: 10 }, seatRejoinGraceMs: 120_000 }));
 		const ctx = fakeCtx();
 		const logged: Record<string, unknown>[] = [];
