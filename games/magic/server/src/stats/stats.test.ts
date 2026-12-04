@@ -297,6 +297,15 @@ describe('the report', () => {
 		expect(rated([user('Alice'), user('Bellamy')])).toBe(true);
 	});
 
+	it('ranks a match with two signed-in people in it, whatever bot sits beside them', () => {
+		const facts = matchFacts(finished().match)!;
+		const third = { ...facts.seats[1]!, seat: 2, ai: true, name: 'Forge AI' };
+		const user = (displayName: string) => ({ ...START.seats[0]!, displayName });
+		const report = buildMatchReport({ ...facts, seats: [...facts.seats, third] }, { ...START, seats: [user('Alice'), user('Carol'), { kind: 'bot', deck: null }] })!;
+		expect(report.seats.map((s) => s.kind)).toEqual(['user', 'user', 'bot']);
+		expect(report.rated).toBe(true);
+	});
+
 	it('is refused for an id the store would refuse', () => {
 		const facts = matchFacts(finished().match)!;
 		expect(buildMatchReport({ ...facts, matchId: 'short' }, START)).toBeNull();
