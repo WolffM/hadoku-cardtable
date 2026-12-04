@@ -95,6 +95,7 @@ vi.mock('./constructed-mode/freePlaySearch.ts', async (importOriginal) => {
 import type { DraftCard, GauntletView, RoomMode } from '@hadoku/shared';
 import { CONSTRUCTED_GAME_TYPE, DEFAULT_ROOM_SETTINGS, OPEN_ROOM_LOCKS, roomLiveFeedKey } from '@hadoku/shared';
 import { registerGameRoomUi } from '@hadoku/game-ui/rooms/game-setup.ts';
+import { styled } from '@hadoku/game-ui/css-source.testing.ts';
 import { parseDck } from '@hadoku/carddata/dck';
 import { BASIC_LAND_NAMES, deckColorsByName, mainDeckSize, manaValueOf } from '@hadoku/deck';
 import {
@@ -165,20 +166,6 @@ const SCREENS_CSS = ['DeckStyleTag.css', 'DeckPeek.css', 'deckChooser.css', 'Dec
   .join('\n');
 /** The pill's own paint: game-ui's, with `StatusPill`. */
 const PILL_CSS = readFileSync(createRequire(import.meta.url).resolve('@hadoku/game-ui/components/StatusPill.css'), 'utf8');
-
-/**
- * The screens' sheets and the pill's on the document for this test, and a reader of what the
- * cascade gives a rendered element — so "colour is not the only signal" is asserted on the pills
- * actually drawn. jsdom resolves the cascade but lays nothing out.
- */
-function styled(): (el: Element, property: string) => string {
-  const sheet = document.createElement('style');
-  sheet.textContent = `${PILL_CSS}\n${SCREENS_CSS}`;
-  document.head.append(sheet);
-  onTestFinished(() => sheet.remove());
-  return (el, property) => getComputedStyle(el).getPropertyValue(property).trim();
-}
-
 
 /** Every pill state on the page, by the border it is drawn with: a second signal besides its colour. */
 function pillBorders(css: (el: Element, property: string) => string): Map<string, string> {
@@ -2641,6 +2628,16 @@ describe('a draft room', () => {
     expect(lastCall(server.calls, `/api/rooms/${ROOM}/ready`)?.body).toEqual({ ready: false });
   });
 
+  it('a Ready the room refuses says so beside the draft’s Ready, in the server’s words, not on the room’s card', async () => {
+    await mountDraft({ members: members(false, false), refuseRoomWrite: { status: 409, error: 'the draft has already been dealt' } });
+    const toggle = await screen.findByTestId('ready-toggle');
+    await act(async () => {
+      fireEvent.click(toggle);
+    });
+    expect((await screen.findByTestId('draft-error')).textContent).toContain('the draft has already been dealt');
+    expect(screen.queryByTestId('table-error')).toBeNull();
+  });
+
   /*
    * Wave 23's stated cost, paid off (w25).
    *
@@ -2661,7 +2658,7 @@ describe('a draft room', () => {
   it('draws every pill state in a border style of its own, so colour is never the only signal', async () => {
     await mountDraft({ members: members(true, false), pod: seatedPod('p-alice', 'p-1') });
     await screen.findByTestId('pod-seats');
-    const borders = pillBorders(styled());
+    const borders = pillBorders(styled(`${PILL_CSS}\n${SCREENS_CSS}`));
     expect([...borders.keys()].sort()).toEqual(['no', 'yes']);
     expect(new Set(borders.values()).size, JSON.stringify([...borders])).toBe(borders.size);
   });
@@ -4375,7 +4372,7 @@ describe('the deck chooser', () => {
     // colouring is not the only signal either — the chosen row is ringed.
     expect(deckRow(MONO_GREEN.id).querySelector('.deckpick__mark')?.textContent).toBe('chosen');
     expect(deckRow(UW_DELVER.id).querySelector('.deckpick__mark')).toBeNull();
-    const css = styled();
+    const css = styled(`${PILL_CSS}\n${SCREENS_CSS}`);
     expect(css(deckRow(MONO_GREEN.id), 'box-shadow'), 'the chosen row is ringed').not.toBe(css(deckRow(UW_DELVER.id), 'box-shadow'));
   });
 
@@ -4474,7 +4471,7 @@ describe('the deck chooser', () => {
     await deckPicker();
     // One fixed track for every row, the item stretched to fill it, and a long name ending in an ellipsis
     // rather than wrapping past the track; `boxes.md` (real Playwright, a built page) measured the boxes.
-    const css = styled();
+    const css = styled(`${PILL_CSS}\n${SCREENS_CSS}`);
     const list = document.querySelector('.deckpick')!;
     expect(css(list, 'grid-auto-rows'), 'a fixed track, not one per content').not.toMatch(/^(auto)?$/);
     expect(css(list, 'align-items')).toBe('stretch');

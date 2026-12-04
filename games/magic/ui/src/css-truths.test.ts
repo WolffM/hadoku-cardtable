@@ -9,9 +9,11 @@
  */
 // @reads games/magic/ui/src/ apps/ui/src/ packages/ui-shell/src/ packages/game-ui/src/
 import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+
+import { readSheet, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 import { uiPath, uiSheets } from './ui-sources.testing.ts';
 
@@ -33,7 +35,7 @@ const SHARED: readonly { names: readonly string[]; why: string }[] = [
 function bodies(files: readonly string[]): Map<string, string[]> {
   const out = new Map<string, string[]>();
   for (const file of files) {
-    const text = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const text = withoutComments(readFileSync(file, 'utf8'));
     for (const m of text.matchAll(/@keyframes\s+([\w-]+)\s*\{/g)) {
       let i = m.index + m[0].length;
       for (let depth = 1; depth > 0; i += 1) depth += text[i] === '{' ? 1 : text[i] === '}' ? -1 : 0;
@@ -74,7 +76,7 @@ function rulesOf(sheet: string): Rule[] {
   const out: Rule[] = [];
   const open: string[] = [];
   let text = '';
-  for (const ch of readFileSync(resolve(HERE, sheet), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')) {
+  for (const ch of withoutComments(readSheet(HERE, sheet))) {
     if (ch === '{') {
       open.push(squash(text.split(';').pop()!));
       text = '';
