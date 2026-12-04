@@ -47,7 +47,7 @@
   }
 }
 
-/* ── The desktop cluster, re-laid into `action-menu`'s popover (Settled 7) ── */
+/* ── The desktop cluster, re-laid into `action-menu`'s popover ── */
 
 :root[data-layout='portrait'] .live__log-button,
 :root[data-layout='portrait'] .live__leave,
@@ -85,8 +85,7 @@
 }
 
 /* `action-menu` (the action bar's own toggle) opens this, directly above
-   itself — Settled 7's "Game log, End turn, Full control, Concede" in that
-   order, which is the order these two elements are already written in
+   itself: "Game log, End turn, Full control, Concede" in that order, which is the order these two elements are already written in
    `LiveBoard.tsx`. A menu the player just opened is drawn over a docked
    decision (`dock.css`), which stands on the same band. */
 :root[data-layout='portrait'] .live__menu-items[data-open] {
@@ -165,7 +164,7 @@
 }
 
 /*
- * ── The one bottom bar (Mockup 2) ─────────────────────────────────────
+ * ── The one bottom bar ─────────────────────────────────────────────────
  * The open decision's buttons in OK's place with its question as one line, the other seat's turn as
  * one status line, and ⋯: a sheet over the bar's right end holding Chat, Menu and the zoom.
  */
@@ -403,8 +402,8 @@
 }
 
 /*
- * The zoom reads as information at 1× (the manager, wave 89 follow-up: *"the zoom pill '100%' renders
- * faded, like a disabled control … it must still be readable."*): `disabled` only stops the reset there.
+ * The zoom reads as information at 1×, not as a faded control: `disabled` only stops the reset there
+ * (`e2e/w89b-action-bar.phone.spec.ts`).
  */
 :root[data-layout='portrait'] .action-bar button.action-bar__zoom:disabled {
   opacity: 1;
@@ -417,7 +416,7 @@
   padding: 0;
 }
 
-/* ── The room's chat column, as a sheet (Settled 7 §B.3) ──────────────── */
+/* ── The room's chat column, as a sheet ─────────────────────────────────── */
 
 /*
  * `.wp-room-chrome-frame > aside.wp-room-chrome` is `@wolffm/watchparty-ui`'s
@@ -432,14 +431,10 @@
 }
 
 /*
- * `data-chat-sheet` lives on `<html>` (`LiveBoard.tsx`'s effect sets it on
- * `document.documentElement`, the same element `data-layout` is on), never on
- * `.room-shell` — so the two attributes are two separate selector STEPS, not
- * one element carrying both. Writing `.room-shell[data-chat-sheet='open']`
- * here instead (as this rule briefly did) matches no element at all, since no
- * single element in the tree has both: a found-and-fixed-before-commit bug,
- * caught by `e2e/w89b-action-bar.phone.spec.ts`'s own chat-sheet test against
- * real Forge, not by reading the selector.
+ * `data-chat-sheet` lives on `<html>` (`LiveBoard.tsx`'s effect sets it on `document.documentElement`,
+ * the element `data-layout` is on), never on `.room-shell`, so the two attributes are two separate
+ * selector STEPS: no single element carries both. `e2e/w89b-action-bar.phone.spec.ts`'s chat-sheet
+ * test pins it against real Forge.
  */
 /* It stands on the action bar's band, so the bar's own Chat toggle stays in reach to close it. */
 :root[data-layout='portrait'][data-chat-sheet='open'] .room-shell .wp-room-chrome-frame > .wp-room-chrome {
@@ -455,29 +450,22 @@
   box-shadow: 0 -4px 16px var(--shadow);
 }
 
-/* ── The site header, during a match (manager follow-up, wave 89) ────── */
+/* ── The site header, during a match ──────────────────────────────────── */
 
 /*
- * The manager, from the integrated frame: the fleet's own header ("Card
- * Table" plus the Discord/GitHub/theme/settings icons, `chrome/AppChrome.tsx`'s
- * `<AppHeader>`) took ~95px above the player chips, and Settled 2 wants both
- * chips inside the top 100px. `.cardtable-chrome[data-shell='match']` is
- * `chrome/chrome.css`'s own existing selector for exactly "a match is the
- * screen" — not a new seam this lane invented — so this is scoped to a
- * running match in portrait and never touches the lobby, the draft or a
- * match whose chrome (for whatever reason) is not yet `data-shell='match'`.
+ * The fleet's own header (the title and its icons, `chrome/AppChrome.tsx`'s `AppHeader`) takes ~95px
+ * above the player chips, and both chips belong inside the top 100px in portrait
+ * (`e2e/w89b-action-bar.phone.spec.ts`). `.cardtable-chrome[data-shell='match']` is `chrome/chrome.css`'s
+ * own selector for "a match is the screen", so this touches a running match in portrait only, never
+ * the lobby, the draft or a match whose chrome is not yet `data-shell='match'`.
  *
- * The header is this lane's to hide, not `chrome/`'s, because hiding it is
- * conditional on a wave-89-only state (`data-layout`) that file does not
- * know about, and `AppChrome.tsx`/`chrome.css` are not this lane's files —
- * see `RoomShell.tsx`'s own note on reaching into `@wolffm/watchparty-ui`'s
- * DOM the same way: this is a CSS-only reach into a sibling's class name,
- * never an edit of its file.
+ * It is hidden here rather than in `chrome.css` because the condition is the match's portrait layout
+ * (`data-layout`), which that file does not know about: a CSS-only reach into a sibling's class name,
+ * as `RoomShell.tsx` reaches into `@wolffm/watchparty-ui`'s DOM.
  *
- * Settings stays reachable: `LiveBoard.tsx` adds a `HostDrawsSettingsProvider
- * value={false}` override around a second `SettingsGear` instance inside the
- * menu, opening the exact same `CardtableSettings` panel the header's gear
- * would have.
+ * Settings stays reachable: `LiveBoard.tsx` puts a second `SettingsGear` in the menu with
+ * `HostDrawsSettingsProvider` overridden off, opening the same `CardtableSettings` panel the header's
+ * gear would (`LiveBoard.test.ts`).
  */
 :root[data-layout='portrait'] .cardtable-chrome[data-shell='match'] > .app-header {
   display: none;

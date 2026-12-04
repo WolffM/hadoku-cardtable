@@ -1,31 +1,22 @@
 /*
- * The phase rail (§C.2): which phase, which step, whose turn, down the side.
+ * The phase rail: which phase, which step, whose turn, down the right edge. It is 8.4% of the width
+ * (`--live-rail-w`, about 108px) so all thirteen step names are drawn inside it and the phases are read
+ * rather than decoded.
  *
- * Wave 25 §C.4 moved it to the RIGHT edge — the operator put it there. **Wave 26
- * §B.2 widened it from 32px to 8.4% of the width** (~108px on the operator's own
- * canvas) and put the step NAMES inside it. At 32px it could draw marks and the
- * current step's name only, hanging out over the board, with every other name
- * clipped; the operator widened it deliberately, so all thirteen are drawn and
- * the phases are to be read rather than decoded.
+ * It is placed by percentages: 31% down, at most 35% tall. The control cluster starts at 67%, eight
+ * pixels under it at 800px tall and proportionally under it everywhere else, and the log's button is
+ * eight pixels above it: the three are one strip in the right-hand gutter, in that order.
  *
- * It is placed by the drag's own percentages — 31% down, 35% tall — and the
- * control cluster starts at 67%, eight pixels under it at 800px tall and
- * proportionally under it everywhere else. The log's button is eight pixels above
- * it. The three of them are one strip in the right-hand gutter, in that order.
+ * Its height is DEFINITE, which is what holds the strip together: the cluster's `top` does not depend
+ * on how tall thirteen rows are at this font size. The rows take a pinned share each
+ * (`--rail-row-h`) and the rail clips rather than grows.
  *
- * The height is DEFINITE, which is what makes the strip hold together: the
- * cluster's `top` does not depend on how tall thirteen rows happen to be at this
- * font size. So the steps share it out between themselves (`.live__steps` below)
- * and the rail clips rather than growing.
+ * Out of flow and `pointer-events: none`: the canvas is static and an overlay cannot move a grid
+ * track, so the rail changes no box the fit spec measures; only a row that can take the seat's stop
+ * (`.live__step[data-stoppable]`, below) takes the pointer.
  *
- * Out of flow and `pointer-events: none`, which is what makes it legal here —
- * the canvas is static (w19, absolute) and an overlay cannot move a grid track,
- * so the rail changes no box the fit spec measures; only a row that can take
- * the seat's stop (`.live__step[data-stoppable]`, below) takes the pointer.
- *
- * `--z-overlay` puts it over the table's own cards (they are positioned with
- * `z-index: auto`, which paints below any positive layer) and under the
- * board's zoom layer (`--z-zoom`, `top-layer.css`) — so the
+ * `--z-overlay` puts it over the table's own cards (positioned at `z-index: auto`, which paints below
+ * any positive layer) and under the board's zoom layer (`--z-zoom`, `top-layer.css`), so the
  * inspector's enlarged card comes out on top of the rail.
  */
 .live__phases {
@@ -34,42 +25,19 @@
   top: 31%;
   right: var(--live-gutter);
   width: var(--live-rail-w);
-  /* Wave 32 Q3: the rail is as tall as its rows. Every row is the same height
-     (one thirteenth of the 35% a full turn takes, after the turn row and the
-     padding), so out of combat — eight rows — it is shorter, and when combat
-     begins it GROWS to 35% and shrinks back after it. Animated by CSS alone.
+  /* The rail is as tall as its rows. Every row is one thirteenth of the 35% a full turn takes, after
+     the turn row and the padding, so out of combat (eight rows) it is shorter, and when combat begins
+     it GROWS to 35% and shrinks back after it. The row's height is its OWN number, `--rail-row-h`,
+     rather than a flex share of what `.live__steps` has left: a share depends on how close the real
+     chrome comes to `--rail-chrome` and splits leftover pixels unevenly, so eight rows and thirteen
+     would land on different heights. The rail's e2e pins the rows equal in and out of combat.
 
-     Wave 33 §L1: that comment described the INTENT; `.live__step`'s own
-     height was never pinned to this number, only inferred by `flex: 1 1 0`
-     sharing out whatever `.live__steps` had left after the turn row — so the
-     row's actual size depended on how close the real rendered chrome (the
-     turn row's own box, the padding, the border, the 4px gap) came to the
-     `--rail-chrome` guess, and flex additionally splits leftover whole
-     pixels unevenly across however many siblings are sharing them. Both
-     errors scale with 1/n, so eight rows and thirteen rows landed on
-     different numbers (measured: 17.5px out of combat against 15.4px in it —
-     the operator's Q3 complaint, still open after that first attempt). Fixed
-     here by giving the row its OWN height, `--rail-row-h`, computed once and
-     applied literally rather than inferred.
-
-     `--live-h`, not `35%`: a percentage inside a custom property is not
-     resolved where it is declared, it re-resolves against whichever box
-     later reads it — so a `%` written here (relative to `.live`, this rule's
-     own containing block) would silently mean something else the moment
-     `.live__step` reads the same variable. A first pass swapped `%` for
-     `dvh` (the viewport), which has no containing block to re-resolve
-     against and so reaches every row meaning the same thing — but `.live`
-     is itself shorter than the viewport on the real match route (`live.css`'s
-     own `.live` rule, under the header, and inside watchparty's room frame
-     when one is mounted), so `dvh` overshot `.live`'s own height and the
-     rail grew tall enough to overlap the control cluster (measured ~23px at
-     1280×800 — `wave33-evidence/l1-rail-rows.md`). `--live-h` is `.live`'s
-     REAL resolved height in pixels, kept current by a `ResizeObserver` in
-     `LiveBoard.tsx` (set as an inline style there, which is what beats this
-     rule's own `100dvh` fallback on `.live`, below). A length has no
-     containing block either, so the fix for the first bug survives: the same
-     number still reaches every row, bit for bit — it is just `.live`'s own
-     height now, not the viewport's. */
+     `--live-h`, not `35%` or `dvh`: a percentage in a custom property re-resolves against whichever
+     box reads it, so it would mean something else on `.live__step`; and `.live` is shorter than the
+     viewport on the match route (under the header, inside watchparty's room frame), so `dvh` would
+     overshoot and the rail would overlap the control cluster. `--live-h` is `.live`'s real height in
+     pixels, kept current by a `ResizeObserver` in `LiveBoard.tsx` (an inline style, which beats the
+     `100dvh` fallback in `live.css`), and a length reaches every row meaning the same thing. */
   --rail-chrome: 29px;
   --rail-rows: 8;
   --rail-row-h: calc((var(--live-h) * 0.35 - var(--rail-chrome)) / 13);
@@ -93,15 +61,10 @@
 }
 
 /*
- * R6, wave 35: the End Turn flicker. `data-combat` flips on every turn, and
- * `endturn.jvm.test.ts` proves an End Turn click crawls Forge through its
- * phases under 50ms apart — several flips inside this rule's own 0.3s
- * transition window, which retargets it mid-flight on every one of them
- * rather than letting it finish, and THAT judder is what reads as a flicker
- * (see `LiveBoard.tsx`'s `useCrawlGuard` for the full diagnosis). Turning the
- * transition off for exactly that span converts a visibly thrashing resize
- * into an instant, unanimated snap — invisible at crawl speed — while a real,
- * human-paced combat entry still gets the smooth grow Q3 asked for, because
+ * An End Turn click crawls Forge through its phases under 50ms apart (`endturn.jvm.test.ts`), flipping
+ * `data-combat` several times inside the 0.3s transition and retargeting it mid-flight each time; that
+ * judder reads as a flicker (`PhaseRail.tsx`'s `useCrawlGuard`). While the crawl runs the resize snaps
+ * instead, invisible at that speed; a human-paced combat entry still grows smoothly, because
  * `data-crawl` never arms for a single ordinary phase change.
  */
 .live__phases[data-crawl] {
@@ -115,14 +78,9 @@
 }
 
 /*
- * Whose turn, and which one. The number is the only number here, and it is
- * Forge's own turn counter — nothing is chosen by it.
- *
- * Wave 35 R11 moved this out of `.live__phases` and into `.live__logbook`
- * (the operator: *"the log has it"*) — the rail kept the tight 8.4% column
- * for the thirteen step names and nothing else. `data-whose` lives on THIS
- * element now rather than being read off an ancestor, because its new parent
- * is the logbook, not the rail.
+ * Whose turn, and which one. The number is Forge's own turn counter. The row lives in the log
+ * (`.live__logbook`), not the rail, which keeps its narrow column for the thirteen step names; so
+ * `data-whose` is on this element rather than read off an ancestor.
  */
 .live__turn {
   flex: none;
@@ -142,12 +100,10 @@
 }
 
 /*
- * The list itself still takes whatever the rail's definite height leaves
- * after the turn row (`flex: 1 1 0`), and `overflow: hidden` on the rail is
- * the backstop if it doesn't. But the ROWS inside it no longer grow to fill
- * that space (wave 33 §L1) — each is pinned to `--rail-row-h`, so the rail's
- * box never depends on the font size or on where the game is, and a short
- * window clips the LAST rows rather than shrinking every row unevenly.
+ * The list takes whatever the rail's definite height leaves after the turn row (`flex: 1 1 0`), with
+ * the rail's `overflow: hidden` as the backstop. The rows inside it do not grow to fill that space:
+ * each is pinned to `--rail-row-h`, so the rail's box never depends on the font size or on where the
+ * game is, and a short window clips the LAST rows rather than shrinking every row unevenly.
  */
 .live__steps {
   flex: 1 1 0;
@@ -160,31 +116,19 @@
 }
 
 /*
- * The row's own budget, and it is measured rather than chosen — and wave 26
- * measured the wrong thing, which is wave 27 §B.2's finding.
- *
- * At the 108px the operator drew, a name had 108 − 2 border − 4 padding − 6 mark
- * − 2 gap = **94px**, and `Beginning of combat` at 9.5px type needs exactly 94.
- * So the budget was called met, with nothing left over — and the CURRENT step is
- * drawn at `font-weight: 600` (see `.live__step[data-current]`), where the same
- * word needs **97** and ellipsized to `Beginning of comba…` for the few frames a
- * turn spends in that step. Nothing could see it: a clipped label breaches no
- * box, and this rail's own check in `e2e/table-fit.spec.ts` was that the current
- * name stays inside the WINDOW, which a clipped one does perfectly.
- *
- * Measured in Chromium at the app's own font stack, both weights, all thirteen:
+ * The row's own budget, measured rather than chosen. A name has 108 − 2 border − 2 padding − 6 mark
+ * − 2 gap = 96px. The CURRENT step is drawn at `font-weight: 600` (`.live__step[data-current]`), which
+ * is wider than 400, so the budget is checked on that weight. Measured in Chromium at the app's own
+ * font stack, the widest of all thirteen names:
  *
  *   | type   | 400 | 600 |
  *   | 9px    |  89 |  92 |
  *   | 9.25px |  92 |  95 |
- *   | 9.5px  |  94 |  97 |   <- wave 26 read this row's left-hand cell
+ *   | 9.5px  |  94 |  97 |
  *   | 10px   |  99 | 103 |
  *
- * So the type is 9px and the rail's side padding is 1px rather than 2, which
- * makes the budget 96 against a worst case of 92: four pixels, on the weight
- * that is actually drawn, rather than zero on the weight that is not. The
- * operator's 108 is untouched — the type size was never theirs — and the
- * per-frame clip check in the fit spec now guards the number either way.
+ * So the type is 9px and the rail's side padding 1px: 96 against a worst case of 92. A clipped label
+ * breaches no box, so `e2e/table-fit.spec.ts` checks every frame that the current name is not clipped.
  */
 .live__step {
   flex: none;
@@ -198,16 +142,14 @@
 
 /* A turn's structure: a hairline where one phase ends and the next begins, so a
    column of thirteen steps reads as five phases. It is a border rather than a
-   margin because the rows now share the rail's height between them, and a margin
+   margin because the rows share the rail's height between them, and a margin
    would come out of the text's own room. */
 .live__step[data-group-start]:not(:first-child) {
   border-top: 1px solid var(--line);
 }
 
 /*
- * **Every step says its name** (§B.2). The rail is 8.4% wide for exactly this
- * reason, and what was a clipped label hanging over the board is a column of
- * thirteen words inside the rail.
+ * Every step says its name: the rail is 8.4% wide for exactly this reason.
  *
  * A name longer than the rail ellipsizes instead of wrapping: a wrapped name
  * would make one row taller than its share, and the rows' heights are what keep
@@ -236,21 +178,18 @@
 }
 
 /*
- * T5 (wave 36 §L): the current step's own highlight, stronger than text
- * weight and colour alone — a tinted row and an accent bar down its leading
- * edge, both on the ROW rather than the text, so they read at a glance
- * without the player stopping to read the word. `box-shadow` (`inset`), not
- * `border-left`: this row shares `--rail-row-h` with every other one
- * (wave 33 §L1's whole point), and a border would be one more pixel in the
- * box model for a browser to round differently than its neighbours. Theme
- * tokens only, same `color-mix` pattern the End Turn pulse already uses.
+ * The current step's own highlight, stronger than text weight and colour alone: a tinted row and an
+ * accent bar down its leading edge, both on the ROW, so they read at a glance without reading the
+ * word. `box-shadow` (`inset`), not `border-left`: this row shares `--rail-row-h` with every other one,
+ * and a border would be one more pixel in the box model for a browser to round differently than its
+ * neighbours. Theme tokens only, the same `color-mix` pattern the End Turn pulse uses.
  */
 .live__step[data-current] {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
   box-shadow: inset 3px 0 0 0 var(--accent);
 }
 
-/* On the other seat's turn the current step is in the theme's danger (the operator, 2026-10-17: "same with the phase counter"). */
+/* On the other seat's turn the current step is in the theme's danger, as their marks are (`Board.test.ts`). */
 .live__phases[data-whose='theirs'] .live__step[data-current] {
   background: color-mix(in srgb, var(--danger) 16%, transparent);
   box-shadow: inset 3px 0 0 0 var(--danger);
@@ -295,21 +234,21 @@
   color: var(--warn);
 }
 
-/* ── The phase bar: 5 segments, Settled 2 ("Begin, Main, Combat, Main 2, End") ── */
+/* ── The portrait phase bar: five segments, Begin, Main, Combat, Main 2, End ── */
 
 :root[data-layout='portrait'] .live__phases {
   position: absolute;
   /*
    * Under the top band (`.portrait-hud`'s z-index 3): the marks and mana hanging off a chip's bottom
-   * edge cover the line's ends, as Mockup 2 drew them. A bare line, none of the desktop rail's box.
+   * edge cover the line's ends. A bare line, none of the desktop rail's box.
    */
   z-index: 2;
   padding: 0;
   border: 0;
   border-radius: 0;
   background: none;
-  /* `--portrait-hud-h` already INCLUDES the phase row's own height (A's chips, then this bar's
-     reserved 30px) — this bar's own row starts `--portrait-phase-h` short of the HUD's bottom, not at it. */
+  /* `--portrait-hud-h` already INCLUDES the phase row's own height (the chips, then this bar's
+     reserved 30px), so this bar's own row starts `--portrait-phase-h` short of the HUD's bottom, not at it. */
   top: calc(var(--portrait-hud-h) - var(--portrait-phase-h));
   left: 0;
   right: 0;
@@ -318,14 +257,14 @@
   max-height: var(--portrait-phase-h);
 }
 
-/* The desktop 8-to-13-row column is still in the DOM (same `PhaseRail`, same
-   data — Settled 9: no copied render path) but portrait never lays it out. */
+/* The desktop 8-to-13-row column is still in the DOM (one `PhaseRail`, one
+   render path), but portrait never lays it out (`e2e/w89a-portrait-board.phone.spec.ts`). */
 :root[data-layout='portrait'] .live__steps {
   display: none;
 }
 
-/* The portrait bar is in the same rail on every layout (Settled 9), so desktop
-   hides it here; only the portrait rule below lays it out. */
+/* The portrait bar is in the same rail on every layout, so desktop hides it
+   here; only the portrait rule below lays it out. */
 .live__segments {
   display: none;
 }
@@ -342,7 +281,7 @@
   list-style: none;
 }
 
-/* Mockup 2's phase line: one thin line per phase, only the current one labelled. */
+/* The phase line: one thin line per phase, only the current one labelled. */
 :root[data-layout='portrait'] .live__segment {
   box-sizing: border-box;
   display: flex;
@@ -384,7 +323,7 @@
   text-overflow: ellipsis;
 }
 
-/* Ticks for the current segment's sub-steps (Settled 2). */
+/* Ticks for the current segment's sub-steps. */
 :root[data-layout='portrait'] .live__segment-ticks {
   display: inline-flex;
   flex: none;

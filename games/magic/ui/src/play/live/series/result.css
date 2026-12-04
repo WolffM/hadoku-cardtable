@@ -12,18 +12,11 @@
 }
 
 /*
- * R16: the result screen, in place of `Board`'s old `game over` toast
- * (`LiveBoard.tsx`'s `GameResultScreen`). `.board__over` is the class that
- * banner used to own — lane B deleted the banner and its rule, and the name is
- * kept here on purpose: five e2e checks read it as "the game has ended"
- * (`play.spec.ts`, `table-fit.spec.ts`, `w31.spec.ts`).
+ * The result screen. `.board__over` is the name five e2e checks read as "the game has ended"
+ * (`play.spec.ts`, `table-fit.spec.ts` among them), so it stays.
  *
- * Absolutely positioned over the WHOLE match box, same as `.live__ask`, so it
- * pushes no track the fit spec measures — the table underneath keeps its size
- * and stays visible through the dimmed backdrop, which is the "over the board,
- * which stays visible behind it" the brief asks for. The backdrop reuses the
- * same raw black-with-alpha the prompt sheet's own shadow already uses in this
- * file (`.live__prompt > .confirm`) rather than inventing a new token.
+ * Absolutely positioned over the WHOLE match box, same as `.live__ask`, so it pushes no track the fit
+ * spec measures: the table underneath keeps its size and stays visible through the scrim.
  */
 .board__over {
   position: absolute;

@@ -5,12 +5,11 @@
  *
  * ## The match is exactly one viewport tall
  *
- * *"This module can NEVER require a scroll bar"* (the operator, 2026-09-19).
- * The chrome around every route is `min-height: 100vh` and grows with its
- * content, which is right for the lobby and wrong here: a board that grows is
- * a page that scrolls. So on the match route — and only there, keyed on
- * `.shell--match` — the chrome is pinned to the viewport, and each box inside
- * it takes what is left and no more:
+ * The match never needs a scroll bar. The chrome around every route is
+ * `min-height: 100vh` and grows with its content, which is right for the lobby
+ * and wrong here: a board that grows is a page that scrolls. So on the match
+ * route — and only there, keyed on `.shell--match` — the chrome is pinned to the
+ * viewport, and each box inside it takes what is left and no more:
  *
  *   chrome (100dvh) → header · content → [watchparty's room frame] →
  *   .shell--match (100%) → .live (flex 1) → board (flex 1).
@@ -20,76 +19,53 @@
  * height, and `overflow: auto` — a scrollbar of its own if we overflow it),
  * and without the room the shell is the content box's own flex child.
  *
- * ## Everything but the table is out of flow (wave 24 §C.1)
+ * ## Everything but the table is out of flow
  *
  * The board is the ONLY thing in `.live`'s flex flow that takes height. The
  * controls, the phase rail, the logbook, the prompt sheet and the concede
  * confirmation are all absolutely positioned inside `.live`, so the table gets
- * the whole box:
- * the bar the operator called ugly used to eat 3.25rem of it under the canvas
- * and now sits over the board's bottom-right corner instead.
+ * the whole box.
  *
  * ## Nothing comes and goes
  *
  * The control cluster is always drawn (`LiveBoard.tsx`) and has a FIXED width
  * and height here, with a fixed slot for each thing in it. That is measured:
  * `e2e/table-fit.spec.ts` reads `live-buttons`'s box on every animation frame
- * of a real match and fails if a window size ever saw two different boxes —
- * *"a fixed home, not a bar on demand"*. So no slot in it may be sized by its
- * content.
+ * of a real match and fails if a window size ever saw two different boxes. So
+ * no slot in it may be sized by its content. Every child of the cluster is a
+ * button; Forge's message and the server's says are the logbook's, on the other
+ * side of the board and collapsed by default.
  *
- * Wave 25 §C emptied it of TEXT: every child of the cluster is a button now,
- * and the two rows that held Forge's message and the server's says are the
- * logbook's, on the other side of the board and collapsed by default.
+ * ## The blocking
  *
- * ## The blocking is the operator's own (wave 26 §B)
+ * The board layout spec (`docs/planning/board-layout-*.md`) was made by dragging
+ * the real regions on a 1280×800 canvas, and every overlay placed in this file
+ * is one row of its table. The percentages are the spec; the pixels are that
+ * canvas.
  *
- * `docs/planning/board-layout-2026-09-27.md` is a spec made by dragging the real
- * regions on a 1280×800 canvas, and every overlay placed in this file is one row
- * of its table. The percentages are the spec; the pixels are that canvas.
- *
- * | overlay | the drag | here |
- * | --- | --- | --- |
- * | question / payment | 59.4% across, 24% down, 24.1% × 48% | `--live-col-x` / `--live-col-w`, `.live__prompt` |
- * | phase rail | 8.4% wide, 31% down, 35% tall, right | `--live-rail-w`, `.live__phases` |
- * | controls | 112 × 84 → 112 × 110 → 112 × 84 → 112 × 110, 67% down, under the rail | `--live-controls-*`, `.live__buttons` |
- * | log button | 36 × 32, above the rail | `.live__log-button` |
- * | settings gear | 32 round, above the log button; inside a watchparty room only | `.live__settings` |
- *
- * ## The drawing's WIDTH is real and its HEIGHT was not (wave 27 §B.1)
+ * | overlay | here |
+ * | --- | --- |
+ * | question / payment | `--live-col-x` / `--live-col-w`, `.live__prompt` |
+ * | phase rail | `--live-rail-w`, `.live__phases` (`phase-rail.css`) |
+ * | controls | `--live-controls-*`, `.live__buttons` |
+ * | log button | `.live__log-button`, above the rail |
+ * | settings gear | `.live__settings`, above the log button; inside a watchparty room only |
  *
  * The canvas was 1280 wide and the table is not: `.wp-room-chrome` is a pinned
  * 320px aside, so the table gets **960 at a 1280 viewport and 1046 at 1366**.
- * The arrangement survives that intact — it is proportional — but the cluster's
- * two PIXEL numbers did not, and at 112 × 84 in two columns a slot is 49px wide
- * and `Full control` and `Concede` both ellipsized. The operator saw them as
- * `Full c…` and `Conc…` in a wave 26 screenshot (since removed).
+ * The arrangement is proportional and survives that; the cluster's PIXEL width
+ * is the one number that cannot move, because `board.css`'s `--right-gutter`
+ * is derived from it, and widening the cluster would take the reservation out
+ * of every row of a 960px table. So the cluster is ONE narrow column, where
+ * every label has 92px to be read in and none of them is clipped.
  *
- * The width is the one number that cannot move: `board.css`'s `--right-gutter`
- * is derived from it (`controls 6 + 112 = 118px  <- the widest`), and widening
- * the cluster would take the reservation out of every row of a 960px table for
- * two words. So the 112 stays and the cluster becomes what
- * `board-layout-2026-09-27.md` calls it in words — *"Five buttons — OK, Cancel,
- * Leave, Full control, Concede — in a narrow stack"* — ONE column of five, where
- * every label has 92px to be read in and none of them is clipped. The height is
- * the only thing that gives, 84 → 136, and it is the cheapest of the three
- * things that could: the gutter's width is unchanged, and the strip's order —
- * log button, rail, controls — is unchanged.
- *
- * Two more of them are worth saying in words:
- *
- *  - **a question has one home.** It used to be centred in the room above the
- *    cluster, which put it in a different place for every sheet height. It is a
- *    fixed column now — *"float over the board makes sense"* — so a player looks
- *    in one place. The column's top third is the STACK's in the operator's
- *    drawing; `.stack` is drawn inside `Board` and is lane A's, so the tokens
- *    here describe the whole column and the question takes its lower two thirds.
- *  - **the right-hand gutter is one column**, and the overlays in it are stacked
- *    in the order the operator drew them: the log's button, the rail, the
- *    controls. The drag left ~7% of empty canvas to the right of the rail and the
- *    controls with the 36px log button alone out in it; this file closes that gap
- *    and keeps the order, so the gutter is one strip rather than two. The
- *    reservation on the ROWS underneath is `board.css`'s (lane A, §A.5).
+ *  - **a question has one home**: a fixed column floating over the board, so a
+ *    player looks in one place whatever the sheet's height. The column's top
+ *    third is the stack's (`.stack`, drawn inside `Board`), so the tokens here
+ *    describe the whole column and the question takes its lower two thirds.
+ *  - **the right-hand gutter is one column**, stacked top to bottom: the log's
+ *    button, the rail, the controls. The reservation on the ROWS underneath is
+ *    `zones.css`'s, from `board.css`'s `--right-gutter`.
  */
 
 /*
@@ -99,57 +75,32 @@
  * The sizes every overlay in this file is placed against live HERE and
  * not on the shell, so the dev harness — which mounts `.live` with no shell
  * around it — resolves them too. A `var()` with no value is an invalid
- * declaration, and the cluster would have fallen back to a content-sized box:
+ * declaration, and the cluster would fall back to a content-sized box:
  * exactly the "two boxes at one window size" the fit spec fails on.
  *
  * The cluster's two sizes are in PIXELS and not rems, and that is not a style
  * preference. `--live-controls-h` is the cluster's `height`, and the cluster's
  * grid tracks are pixels (they must be — see its own rule), so the two have to
- * be the same number or the cluster does not fit its own box. It was once
- * `9.75rem`, which is that number at a 16px root font size and nothing else:
- * measured in Chrome, the same tracks that needed 153px were given 136px at a
- * 14px root (the bottom row clipped) and 195px at a 20px root (39px of dead
- * space under it). (The prompt host used to be placed by subtracting this same
- * token; wave 26 §B.1 gave the question a column of its own, so the token is the
- * cluster's own business again.)
- *
- * Wave 25 §C took the two text rows out of the cluster and wave 26 §B.3 shrank
- * it to the 112 × 84 the operator drew, with the log's button out of it
- * altogether — five buttons in three rows. **Wave 27 §B.1 gave each of the five
- * a row of its own**, because two columns of 49px clipped `Full control` and
- * `Concede` and the width is `board.css`'s to reserve (see the header). So the
- * number was 136 where wave 26 left 84, wave 25 left 102 and the original bar
- * had 153. **Item 5 (wave 30) deleted `Leave`, and item 7 (wave 30) put
- * `Settings` in the slot it vacated** — the cluster is still five rows and the
- * number is still 136:
+ * be the same number or the cluster does not fit its own box; a rem is that
+ * number at one root font size only. The cluster is four rows (End Turn, Full
+ * control, Undo | Restart turn, Concede):
  *
  *   4 + 4 padding + 1 + 1 border + (22 + 22 + 22 + 22) rows + 3 × 4 gaps = 110
  *
- * **Wave 32 took `Settings` out of the cluster** (Q15: it lives in the header's
- * gear now), so the cluster is OK, Cancel, Full control and Concede — four rows,
- * and 110, not 136. Cancel is drawn only while Forge enables it (Q15b); the box
- * stays four rows tall either way, because the rows are fixed tracks and the
- * height is the token, so a Cancel that comes and goes moves nothing.
+ * The rows are fixed tracks and the height is the token, so a button that comes
+ * and goes moves nothing. That arithmetic is asserted in `LiveBoard.test.ts`,
+ * off this file's own text.
  *
- * Today's four are End Turn, Full control, Restart turn and Concede
- * (`docs/planning/restart-turn-plan.md`): 110 again.
+ * The other tokens are percentages, so the blocking holds at any window size:
+ * the question's column starts 57% across and is 26.5% wide, so its right edge
+ * (83.5%) meets the rail's gutter.
  *
- * That arithmetic is asserted in `LiveBoard.test.ts`, off this file's own text.
- *
- * The other tokens are the operator's percentages and stay percentages, so the
- * blocking holds at any window size: the question's column starts 57% across
- * and is 26.5% wide. The drawing had 59.4% and 24.1%; the operator, 2026-10-16,
- * over a trigger's question whose card and words crowded its head: *"if this
- * box was slightly wider it would look better"*. It grew leftwards, over the
- * board, so its right edge (83.5%) still meets the rail's gutter where it did.
- *
- * The rail's is a `max()`, and the floor is the point of it. 8.4% is 108px on the
- * operator's 1280px canvas, which is what makes all thirteen step names fit — but
- * a match inside a watchparty ROOM has the chat beside it and `.live` is 944px
- * wide there, where 8.4% is 79px and "Beginning of combat" truncates. Measured in
- * a real room at 1280×800 (`e2e/table-fit.spec.ts`'s own screenshots). The
- * percentage is the proportion the operator drew; 6.75rem is the 108px they drew
- * it at, and the rail is never narrower than the thing it exists to be read at.
+ * The rail's is a `max()`, and the floor is the point of it. 8.4% is 108px on a
+ * 1280px canvas, which is what makes all thirteen step names fit — but a match
+ * inside a watchparty ROOM has the chat beside it and `.live` is 944px wide
+ * there, where 8.4% is 79px and "Beginning of combat" truncates
+ * (`e2e/table-fit.spec.ts`'s room screenshots). 6.75rem is those 108px, so the
+ * rail is never narrower than the thing it exists to be read at.
  */
 .live {
   --live-controls-h: 110px;
@@ -157,9 +108,8 @@
   --live-rail-w: max(8.4%, 6.75rem);
   /* In `.live`'s own width (`--live-w`, below), not a percentage: a question that grows past the column
      (`.live__prompt:has(.prompt__cards)`) still knows the column's width from inside a wider box. Not
-     `cqw` either: a size container on `.live` turned every move of the other seat's mirrored pointer
-     into a layout of the whole board, its share of a drag's work on that screen 0.05 to 0.3
-     (`e2e/w69-perf.spec.ts`). */
+     `cqw` either: a size container on `.live` makes every move of the other seat's mirrored pointer
+     a layout of the whole board (the mirrored-drag perf spec in `e2e/` measures it). */
   --live-col-x: calc(var(--live-w) * 0.57);
   --live-col-w: calc(var(--live-w) * 0.265);
   /* The gutter the three permanent overlays share, measured from the right edge
@@ -172,7 +122,7 @@
      reads this rather than `dvh`: `.live` is shorter than the viewport on the
      match route (under the header, and inside watchparty's room frame when
      one is mounted), so a viewport unit overshoots it — see that effect's own
-     comment and `wave33-evidence/l1-rail-rows.md` for the measured gap. */
+     comment. */
   --live-h: 100dvh;
   /* `.live`'s own real width, written by the same `ResizeObserver` as `--live-h`; the viewport's until then. */
   --live-w: 100vw;
@@ -194,23 +144,21 @@
 
 /*
  * The status line — the ONE line that says which state the match is in
- * (`LiveBoard.tsx`, §F.2), and it is **not drawn at all while the match is
- * live** (wave 26 §B.5): `Seat 1, live.` is deleted, and what replaced it as the
- * turn indicator is the rail's own `live-turn`.
+ * (`LiveBoard.tsx`), and it is **not drawn at all while the match is live**:
+ * the turn indicator then is the rail's own `live-turn`.
  *
- * So the states that remain are the ones with no board, plus a dropped socket,
- * and `data-perch` is down to one interesting case plus one corner case:
+ * So the states it shows are the ones with no board, plus a dropped socket,
+ * and `data-perch` has two cases:
  *
  *  - `table`: there is no board — connecting, waiting, refused, gone — so the
- *    line takes the space the board would have had. It is the same box the
- *    "waiting for the game state" line used to be, which is why nothing moves
- *    when the state resolves.
+ *    line takes the space the board would have had, the same box the board's
+ *    wait takes, so nothing moves when the state resolves.
  *  - `corner`: a board IS drawn and the state is still not `live` — a socket
  *    that dropped (`reconnecting`, a deploy mid-game), or a refusal or a gone
- *    match arriving on a table that was already up. It rides over the TOP of the board, out of flow, so it costs
- *    the table no height. Centred, because both edges are taken: the turn bar it
- *    used to ride in is gone (§A), the right-hand end is the overlay gutter's and
- *    the left is the logbook's. A player whose match just ended has to see this.
+ *    match arriving on a table that was already up. It rides over the TOP of the
+ *    board, out of flow, so it costs the table no height. Centred, because both
+ *    edges are taken: the right-hand end is the overlay gutter's and the left is
+ *    the logbook's. A player whose match just ended has to see this.
  */
 .live__status {
   flex: none;
@@ -368,34 +316,18 @@
 
 /*
  * Forge's controls. Not a prompt component — see `LiveBoard.tsx`: these arrive
- * as `notify` frames with no callId, and before this existed every match sat at
- * Turn 0 because the coin toss had nowhere to draw.
+ * as `notify` frames with no callId, and the coin toss among them needs
+ * somewhere to draw or the match never leaves Turn 0.
  *
- * §C.1: a cluster in the bottom-right corner, over the board, and out of the
- * flex flow — the operator accepted its contents and rejected its shape.
+ * A cluster in the bottom-right corner, over the board, and out of the flex
+ * flow, directly under the rail in the same column. Buttons only: the log's
+ * toggle is its own button further up the gutter.
  *
- * Wave 25 §C took its PROSE away and left every control where it was: *"the
- * corner box can still have the full-control toggle and some of the user control
- * like the buttons you had before. but i hate the log, the log must go somewhere
- * else."*
- *
- * Wave 26 §B.3 is the rest of that: 112 × 84, the size the operator drew, and
- * FIVE buttons in it. The log's toggle is not in it any more; the operator drew
- * that as its own 36 × 32 button further up the gutter, which is the same
- * decision as the size, seen from the other side. It sits directly under the
- * rail, in the same column, where the drag put it.
- *
- * **Wave 27 §B.1 made it ONE column of five.** Two columns of a 112px box give
- * a slot 49px wide and a label 39px to be read in; `Full control` needs 62 and
- * `Concede` 44, so both ellipsized — `Full c…` and `Conc…` in the operator's own
- * screenshot. A label clipped by `text-overflow` breaches nothing: its box is
- * exactly the width it was told to be, so no overflow check in the fit spec can
- * see it, which is why wave 27 §B.3 taught that spec to read `scrollWidth`
- * against `clientWidth` instead. One column gives every label 92px and clips
- * none of them, and it is what `board-layout-2026-09-27.md` calls this thing in
- * words: *"Five buttons … in a narrow stack"*. Item 5 (wave 30) deleted
- * `Leave` and item 7 put `Settings` in the slot it vacated, so the stack is
- * still five — the column shape and the 92px-per-label arithmetic unchanged.
+ * ONE column. Two columns of a 112px box give a slot 49px wide and a label 39px
+ * to be read in, where `Full control` needs 62 and `Concede` 44. A label clipped
+ * by `text-overflow` breaches nothing: its box is exactly the width it was told
+ * to be, which is why the fit spec reads `scrollWidth` against `clientWidth`.
+ * One column gives every label 92px and clips none of them.
  *
  * **Every track is a fixed length**, columns and rows both, and that is the
  * requirement rather than the taste: `e2e/table-fit.spec.ts` records this box
@@ -404,12 +336,10 @@
  * therefore floored by its own content. `height` is set from the token as well,
  * so even a child that overflows its row cannot change the box — it clips inside
  * its own slot instead. `text-overflow: ellipsis` stays on the buttons as the
- * last resort for a label FORGE chose (`label1`/`label2`, which have been `OK`,
- * `Cancel`, `Auto`, `Play` and `Draw`), never for one of ours.
+ * last resort for a label FORGE chose (`label1`/`label2`), never for one of ours.
  *
- * The areas are in the order the buttons are written in `LiveBoard.tsx`, so the
- * tab order and the reading order are the same order — in two columns they were
- * not, and a stack is the only shape where that is free.
+ * The rows are in the order the buttons are written in `LiveBoard.tsx`, so the
+ * tab order and the reading order are the same order.
  */
 .live__buttons {
   position: absolute;
@@ -433,13 +363,12 @@
 }
 
 /*
- * What Forge is waiting on, at the top of the logbook (§C.3).
+ * What Forge is waiting on, at the top of the logbook.
  *
  * Forge's message is a few short lines ("Priority: …", "Turn: …", "Phase: …",
- * "Stack: …"), which is why the operator called it useless in the corner: the
- * turn bar and the phase rail already say the same two things. It is kept
- * because it is the only place Forge's own words appear at all — and it is
- * capped and scrollable, so a long one cannot push the says out of the panel.
+ * "Stack: …"), most of which the phase rail already says. It is kept because it
+ * is the only place Forge's own words appear at all — and it is capped and
+ * scrollable, so a long one cannot push the says out of the panel.
  */
 .live__says {
   flex: none;
@@ -497,20 +426,18 @@
 }
 
 /*
- * R5: End Turn, highlighted when there is nothing left to decide
- * (`nothingToDecide`, `match.ts` shape 3 — `LiveBoard.tsx`'s `highlightEndTurn`).
+ * End Turn, highlighted when there is nothing left to decide
+ * (`nothingToDecide`, `match.ts` — `LiveBoard.tsx`'s `highlightEndTurn`).
  * The accent border every other "on" affordance in this file uses (Full
  * control pressed, the log open), plus a slow pulse so it reads as "nudging
  * you" rather than "selected" — guarded by `prefers-reduced-motion` like the
  * rail's own transition.
  *
  * The pulse is a ripple: a ring drawn once, just outside the edge, on `::after`, that grows a little as it
- * fades. Only its `opacity` and `scale` move, so the compositor runs it. It was a growing `box-shadow` until
- * 2026-11-21, which redrew the button (or the stack's next card) on every frame while a decision waited:
- * 379 ms/s of main thread and 410 of raster on each screen, where this ring costs 116 and 16 (perf
- * catalogue P28; the operator chose this look from the films, artifact JkVFbifeMkpSMaWnFXs4wh). The ring is
- * a `box-shadow` on a layer the box's own size and never scales past 1, so it adds nothing to a scroll
- * overflow (table-fit); `overflow: clip` with a margin keeps the label's ellipsis without clipping the ring.
+ * fades. Only its `opacity` and `scale` move, so the compositor runs it; a growing `box-shadow` would
+ * redraw the button (or the stack's next card) on every frame a decision waits. The ring is a `box-shadow`
+ * on a layer the box's own size and never scales past 1, so it adds nothing to a scroll overflow
+ * (table-fit); `overflow: clip` with a margin keeps the label's ellipsis without clipping the ring.
  */
 .live__buttons button[data-highlight] {
   /* `board.css`'s registered `<length>`: Chromium drops a `calc()` clip margin (which the UI scale makes of 4px) to 0. */
@@ -590,39 +517,33 @@
 }
 
 /*
- * The prompt: **a fixed column, floating over the board** (wave 26 §B.1).
+ * The prompt: **a fixed column, floating over the board**.
  *
- * It was centred in the room above the cluster (wave 20 §C.3, *"it should be
- * centred"*), which was right about not being a line along the bottom and wrong
- * about where: a centred sheet is in a different place for every sheet height, so
- * a question about a Mana Leak and a question about which creature to sacrifice
- * appear in two different parts of the table. The operator drew ONE column for
- * them — 59.4% across, 24.1% wide (widened since: `--live-col-*`), the lower two thirds of it — and chose for it
- * to float: *"float over the board makes sense"*. The board keeps its widths and
- * this covers them while a question is open.
+ * A centred sheet would be in a different place for every sheet height, so a
+ * question about a Mana Leak and a question about which creature to sacrifice
+ * would appear in two different parts of the table. ONE column holds them all
+ * (`--live-col-*`, the lower two thirds of it), floating: the board keeps its
+ * widths and this covers them while a question is open.
  *
  * Three things about the box, and all three are load-bearing:
  *
  *  - `top` and `height` are both set, so the host's height is DEFINITE and there
- *    is nothing for a tall sheet to grow. That is the same property the old
- *    `inset` shorthand bought, and it is why there is no `max-height` here: with
- *    `top`, `bottom` and a cap the box is over-constrained, `top` wins, `bottom`
- *    is ignored, and a window where the cap bit would put the bottom edge
- *    somewhere nobody placed it. Wave 20 measured that as the match shell
- *    overflowing its box (1063h > 719h) with `.prompt__actions` hanging out.
+ *    is nothing for a tall sheet to grow. That is why there is no `max-height`
+ *    here: with `top`, `bottom` and a cap the box is over-constrained, `top`
+ *    wins, `bottom` is ignored, and a window where the cap bit would put the
+ *    bottom edge somewhere nobody placed it — the match shell overflowing its
+ *    box with `.prompt__actions` hanging out.
  *  - the column CLEARS the gutter horizontally rather than stopping above the
  *    cluster vertically: it ends at 83.5% and the cluster starts at ~91%. That is
- *    what `e2e/table-fit.spec.ts` checks — the two boxes must not intersect —
- *    and it is checked as an intersection now, in both axes, because vertical
- *    clearance is no longer how this placement earns it.
+ *    what `e2e/table-fit.spec.ts` checks — the two boxes must not intersect, in
+ *    both axes.
  *  - the host covers the board, so it takes NO pointer events and the sheet
  *    inside it takes them back. Otherwise an open prompt would swallow every
  *    click on the table around it.
  *
- * The column's TOP THIRD (11.5% to 23%) is the stack's in the operator's drawing
- * and is not placed here: `.stack` is drawn inside `Board`, which is lane A's
- * file. `--live-col-x` and `--live-col-w` are the geometry both halves share, so
- * moving the stack into the column is one rule using two tokens that exist.
+ * The column's TOP THIRD (11.5% to 23%) is the stack's and is not placed here:
+ * `.stack` is drawn inside `Board`. `--live-col-x` and `--live-col-w` are the
+ * geometry both halves share.
  *
  * What the prompt looks like inside is `../prompts/prompts.css`'s; this file
  * places it and caps it.
@@ -653,11 +574,10 @@
 
 /*
  * A question that moves cards (`../prompts/MovePrompt.tsx`) draws every card whole, side by side at a
- * board card's size: the operator, 2026-10-19, on Ponder's three cards in a 236px column, *"the UI for
- * ponder is quite ugly"*. So its column runs from just past the seats' avatars to the column's own right
- * edge (clear of the phase rail), and up over the other seat's battlefield far enough for a row of whole
- * cards at 1280×720; its foot stays where the column's is, above this seat's hand. The sheet is as wide as
- * its rows, centred in it.
+ * board card's size, which a 236px column cannot hold (Ponder's three cards). So its column runs from
+ * just past the seats' avatars to the column's own right edge (clear of the phase rail), and up over the
+ * other seat's battlefield far enough for a row of whole cards at 1280×720; its foot stays where the
+ * column's is, above this seat's hand. The sheet is as wide as its rows, centred in it.
  */
 .live__prompt:has(.prompt__zones) {
   top: 12%;
@@ -674,11 +594,10 @@
 
 /*
  * A question over a card grid grows to its cards: a row runs across until the column's room runs out,
- * then the next row starts, and only past that room does its body scroll (the operator, 2026-10-23, on
- * Masticore's seven cards drawn one row tall in a 152px box: *"first show a row until we've reached the
- * horizontal limit, then start a new row"*). Its room is the moving question's; the sheet keeps the
- * column's own right edge and width at the least, so a short grid sits where every question does, and
- * its words wrap rather than choose the width.
+ * then the next row starts, and only past that room does its body scroll — a column-wide box would draw
+ * seven cards one row tall at 152px. Its room is the moving question's; the sheet keeps the column's own
+ * right edge and width at the least, so a short grid sits where every question does, and its words wrap
+ * rather than choose the width.
  *
  * Not a selection whose cards are all on the battlefield (`data-on-board`): those are pressed where they
  * lie, and a sheet grown over the board covers the very cards it offers (Nomads en-Kor's target, Kappa
@@ -706,9 +625,9 @@
 }
 
 /*
- * Wave 51: a played card staged for its target (`board.css`'s `.staging`) is
- * centred in this same column, so the decision pop-up that holds Forge's
- * `Cancel` for that target draws at the column's foot, under the card.
+ * A played card staged for its target (`board.css`'s `.staging`) is centred in
+ * this same column, so the decision pop-up that holds Forge's `Cancel` for that
+ * target draws at the column's foot, under the card.
  */
 .live__prompt[data-staged] {
   justify-content: flex-end;
@@ -773,18 +692,15 @@
 /*
  * The sheet SCROLLS inside the box; it never grows past it.
  *
- * `max-height: 100%` used to stand here and never capped anything: a
- * percentage max-height against an auto-height containing block computes to
- * `none` (CSS 2.1 §10.5), and `.live__prompt` is auto-height with a max-height
- * of its own. So `overflow-y: auto` had nothing to overflow, and a tall sheet —
- * wave 20's card grids are the first ones that get tall — pushed its own
- * actions row out of the match shell, which `e2e/table-fit.spec.ts` sees as the
- * shell breaching its box.
+ * A `max-height: 100%` would cap nothing: a percentage max-height against an
+ * auto-height containing block computes to `none` (CSS 2.1, section 10.5), and
+ * `.live__prompt` is auto-height with a max-height of its own. A tall sheet
+ * would push its own actions row out of the match shell, which
+ * `e2e/table-fit.spec.ts` sees as the shell breaching its box.
  *
  * What caps it is being a SHRINKABLE flex item in a column whose max-height is
  * definite, and that needs `min-height: 0`: a flex item's default
- * `min-height: auto` refuses to shrink below its content, which is exactly the
- * refusal that overflowed.
+ * `min-height: auto` refuses to shrink below its content.
  */
 .live__prompt > .prompt,
 .live__prompt > .confirm {
@@ -807,11 +723,9 @@
 }
 
 /*
- * A question's card is no wider than it needs to be, centred in the column: the operator, trailer cut 4,
- * *"i didn't realize the decision modal was so much wider than it needed to be. instead let's have it
- * display on one line, but just not be wider than is necessary"*. Its words wrap into balanced lines;
- * how many is `ConfirmPrompt.tsx`'s `useWrappedFit`, which folds them toward a squarer card (the operator,
- * 2026-11-09).
+ * A question's card is no wider than it needs to be, centred in the column, its words on as few lines
+ * as fit. Its words wrap into balanced lines; how many is `ConfirmPrompt.tsx`'s `useWrappedFit`, which
+ * folds them toward a squarer card.
  */
 .live__prompt > .confirm {
   align-self: center;
@@ -824,33 +738,29 @@
 }
 
 /*
- * The payment window (wave 25 §C.2). *"If an effect happens that is necessary,
- * it should popout into its own popover modal on top of the game not in some
- * text box."*
+ * The payment window: a necessary payment pops out over the game rather than
+ * sitting in a text line.
  *
  * It reuses the confirmation's own look and the prompt host's own placement,
- * because a payment IS a question — the only reason it was not drawn as one is
- * that Forge does not deliver it as an `ask`. Its text is Forge's message, which
- * carries the ability being paid for and then the cost, so it is a size up from
- * the corner line it replaces: it is the one thing on screen the player has to
- * read.
+ * because a payment IS a question — Forge just does not deliver it as an `ask`.
+ * Its text is Forge's message, which carries the ability being paid for and
+ * then the cost, so it is a size up: it is the one thing on screen the player
+ * has to read.
  */
 .live__payment .confirm__message {
   font-size: 14px;
 }
 
 /*
- * The targeter arrow, the marquee and the grabbing cursor are NOT here.
- *
- * Wave 24 moved the pointer layer into `./gestures/`, and its look went with it
- * (`gestures/gestures.css`): that file owns `.targeter`, `.targeter__shaft`,
- * `.targeter__head` and the `[data-gesture-canvas][data-dragging]` cursor,
- * which this file used to duplicate. One look, one owner.
+ * The targeter arrow, the marquee and the grabbing cursor are NOT here: the
+ * pointer layer's look is `gestures/gestures.css`'s (`.targeter`,
+ * `.targeter__shaft`, `.targeter__head` and the
+ * `[data-gesture-canvas][data-dragging]` cursor). One look, one owner.
  *
  * What stays here is the one declaration that is about the TABLE rather than
- * about a gesture: a drag must not scroll or select. The table never scrolls
- * (`board.css`), so taking the touch gesture costs nothing — and this is one of
- * the four canvas-reaching selectors the guard in `LiveBoard.test.ts` allows.
+ * about a gesture: a drag must not scroll or select. The table never scrolls,
+ * so taking the touch gesture costs nothing — and this is one of the two
+ * canvas-reaching selectors the guard in `LiveBoard.test.ts` allows.
  */
 .live .board {
   touch-action: none;
@@ -859,16 +769,15 @@
 /*
  * The logbook: Forge's current message and the last things the server said to
  * this seat, as a wide overlay over the main view rather than a narrow strip
- * pinned to one edge. It starts at the board's LEFT edge — the side the phase
- * rail vacated when it moved right — and `right` reaches across to just short
- * of the rail-and-controls gutter instead of stopping at a fixed `width`,
- * which is what makes it an overlay over the table rather than a column.
- * Because that gutter is exactly where `.live__buttons` lives too, the same
- * measurement is what keeps the open panel off the control bar, without a
- * second number to keep in sync with it.
+ * pinned to one edge. It starts at the board's LEFT edge and `right` reaches
+ * across to just short of the rail-and-controls gutter instead of stopping at a
+ * fixed `width`, which is what makes it an overlay over the table rather than a
+ * column. Because that gutter is exactly where `.live__buttons` lives too, the
+ * same measurement keeps the open panel off the control bar, without a second
+ * number to keep in sync with it.
  *
  * It carries `paid U — Volcanic Island`, and a cast that shows no payment
- * looks free, so it stays visible rather than being deleted outright.
+ * looks free, so it stays.
  *
  * Out of flow for the reason the phase rail is: the canvas is static, and an
  * overlay cannot move a grid track. The table is no stacking context of its
@@ -884,7 +793,7 @@
  * the pointer to be dragged or wheeled. `:not([hidden])` is the one legal
  * moment for `auto` — a closed panel is `display: none` regardless (below)
  * and takes no events either way, so this never reaches the board under a
- * collapsed log.
+ * collapsed log. `LiveBoard.test.ts` reads both declarations.
  *
  * **It opens to the full height of the match.** `top` and `bottom` are both
  * set, so the panel is the height of `.live` less its margins. That is a
@@ -917,7 +826,7 @@
   pointer-events: auto;
 }
 
-/* A phone held upright layers its own bands (`portrait.css`: the HUD, the hand, the stack sheet) over the panel, as before. */
+/* A phone held upright layers its own bands (`portrait.css`: the HUD, the hand, the stack sheet) over the panel. */
 :root[data-layout='portrait'] .live__logbook {
   z-index: 1;
 }
@@ -935,9 +844,8 @@
 /*
  * Inside the logbook the status block does not scroll on its own: `.live__says`'s
  * 5.2em cap is four lines at 1.3, exactly the four Forge sends at priority, and
- * any rounding past it drew a scrollbar a few pixels tall (the operator,
- * 2026-10-07: "why is there this tiny little scrollbar here?"). The list below
- * it is the panel's one scroll owner.
+ * any rounding past it would draw a scrollbar a few pixels tall. The list below
+ * it is the panel's one scroll owner (`LiveBoard.test.ts`).
  */
 .live__logbook > .live__says {
   max-height: none;
@@ -945,7 +853,7 @@
 }
 
 /*
- * The full-control toggle (§C.4). Styled by the `.live__buttons button` rules
+ * The full-control toggle. Styled by the `.live__buttons button` rules
  * like its neighbours; pressed is the accent border the selectable cards and
  * the bar's own state already use, so "on" reads as one affordance everywhere.
  */
@@ -955,13 +863,12 @@
 }
 
 /*
- * Concede (§C.4), last in the stack. It is the cluster's
- * one DESTRUCTIVE control, and Full control between it and Forge's two
- * answers is what keeps reaching for it from being a misclick on one of
- * theirs. It reads as the quietest thing in it until it is reached for:
- * `--ink-dim` at rest, the warning colour on hover and while its confirmation
- * is open. It sends nothing itself — the dialog below is the only path to the
- * wire (`LiveBoard.tsx`).
+ * Concede, last in the stack. It is the cluster's one DESTRUCTIVE control,
+ * and the rows between it and End Turn are what keep reaching for it from
+ * being a misclick. It reads as the quietest thing in it until it is reached
+ * for: `--ink-dim` at rest, the warning colour on hover and while its
+ * confirmation is open. It sends nothing itself — the dialog below is the only
+ * path to the wire (`LiveBoard.tsx`).
  */
 .live__buttons .live__concede {
   color: var(--ink-dim);
@@ -974,10 +881,8 @@
 }
 
 /*
- * The log's button (wave 26 §B.4): 36 × 32, its own overlay in the gutter, eight
- * pixels above the rail — which is where the operator drew it, and the reason it
- * is not in the cluster is that the cluster is 112px wide with five buttons
- * already in it.
+ * The log's button: 36 × 32, its own overlay in the gutter, eight pixels above
+ * the rail, out of the cluster, which is 112px wide and full.
  *
  * Its `top` is the rail's own `top` minus its own height and a gap, so the two
  * can never overlap at any window height. Anchoring it to a percentage of its own
@@ -1034,9 +939,9 @@
   color: var(--accent-ink);
 }
 
-/* R8: the button is an icon now — three equal blocks (the operator, 2026-10-17). `fill`
-   rather than `stroke` so it stays crisp at 16px; `currentColor` so the open
-   state's colour change (above) recolours the glyph with no rule of its own. */
+/* The button is an icon, three equal blocks. `fill` rather than `stroke` so it
+   stays crisp at 16px; `currentColor` so the open state's colour change (above)
+   recolours the glyph with no rule of its own. */
 .live__log-icon {
   width: 16px;
   height: 16px;
@@ -1044,10 +949,11 @@
 }
 
 /*
- * A confirmation this component asked, not one Forge is waiting on: today that
- * is Concede's, and the host is centred over the whole match box rather than
- * over the room above the cluster, because it is the one thing on screen that
- * matters while it is up. Above the prompt sheet (z 3) for the same reason.
+ * A confirmation this component asked, not one Forge is waiting on (Concede's,
+ * and the take-back and mana-floating questions): the host is centred over the
+ * whole match box, because it is the one thing on screen that matters while it
+ * is up, and it comes after the prompt host on the same layer, so it draws over
+ * the prompt sheet.
  *
  * Same `pointer-events` split as the prompt host: none on the host so the board
  * around it is not swallowed, back on for the dialog itself.
