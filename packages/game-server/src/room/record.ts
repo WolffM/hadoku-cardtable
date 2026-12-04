@@ -37,7 +37,7 @@ export interface PlatformRoomRecord<G, M extends PlatformMember = PlatformMember
 	 * can name that service's account here, and the lead moves by `passLeader` without it. Read `leader`.
 	 */
 	creator: string;
-	/** Mirrors `ledger.leaderId`, kept non-null; it moves only when the leader hands it on (`membership.ts`), never on a leave. */
+	/** Mirrors `ledger.leaderId`, kept non-null. It moves when the leader hands it on (`passRoomLeader`), and on a leave only in a `handOn` room no person owns (`membership.ts`). */
 	leader: string;
 	gameType: string;
 	/** A seeded, admin-only room: never swept (`room-list.ts`). */

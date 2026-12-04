@@ -13,6 +13,7 @@ import {
 	addRoomMember,
 	isMemberReady,
 	isRoomMember,
+	passRoomLeader,
 	passwordAdmits,
 	removeRoomMember,
 	setMemberReady,
@@ -77,6 +78,18 @@ describe('removeRoomMember', () => {
 		expect(room.leader).toBe('alice');
 	});
 
+	it('the leader keeps the lead by the ledger’s own rule: a leave never writes the ledger’s leader back from the room’s mirror', () => {
+		const room = roomOf('nobody-yet');
+		addRoomMember(room, { id: 'alice' }, 1000);
+		addRoomMember(room, { id: 'bob' }, 2000);
+		// A mirror out of step with the ledger: only `memberLeft` decides who leads after a leave.
+		room.leader = 'out-of-step';
+		removeRoomMember(room, 'alice');
+		expect(room.ledger.leaderId).toBe('alice');
+		removeRoomMember(room, 'bob');
+		expect(room.ledger.leaderId).toBe('alice');
+	});
+
 	it('handOn (a room no person owns): the lead passes to whoever joined earliest, and an emptied room\'s first arrival leads it', () => {
 		const room = roomOf('nobody-yet');
 		addRoomMember(room, { id: 'seed' }, 1000);
@@ -88,6 +101,18 @@ describe('removeRoomMember', () => {
 		removeRoomMember(room, 'bob', true);
 		addRoomMember(room, { id: 'dave' }, 4000);
 		expect(room.leader).toBe('dave');
+	});
+});
+
+describe('passRoomLeader', () => {
+	it('hands the lead to a member, ledger and mirror together, and to a non-member never', () => {
+		const room = roomOf('nobody-yet');
+		addRoomMember(room, { id: 'alice' }, 1000);
+		addRoomMember(room, { id: 'bob' }, 2000);
+		expect(passRoomLeader(room, 'carol')).toBe(false);
+		expect([room.leader, room.ledger.leaderId]).toEqual(['alice', 'alice']);
+		expect(passRoomLeader(room, 'bob')).toBe(true);
+		expect([room.leader, room.ledger.leaderId]).toEqual(['bob', 'bob']);
 	});
 });
 

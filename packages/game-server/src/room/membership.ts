@@ -8,10 +8,10 @@
  *
  * Split out of `room/lobby.ts`'s `join`/`leave`/`setReady`/`viewOf`/`#persist`.
  * These wrap `@wolffm/rooms-server`'s `MembershipLedger` functions, which
- * do the bookkeeping (who is in, readiness). The lead is permanent (the
- * operator, 2026-11-29): whoever leads a room keeps it until they pass it
- * (`passRoomLeader`). Leaving never hands it on, not even out of an emptied
- * room, so the ledger's own succession on a leave is undone here.
+ * do the bookkeeping (who is in, readiness, who leads). The lead is permanent
+ * (the operator, 2026-11-29): whoever leads a room keeps it until they pass it
+ * (`passRoomLeader`, the ledger's `passLead`). Leaving never hands it on, not
+ * even out of an emptied room: the ledger's `memberLeft` keeps it.
  *
  * Every mutator mutates in place and returns nothing but what the caller
  * cannot otherwise observe — the same discipline `lobby.ts`'s own mutators
@@ -19,7 +19,7 @@
  * member's GAME state (a pod seat, a table, a series) — this file only ever
  * touches `members`, `leader` and `ledger`.
  */
-import { addMember, earliestMember, memberLeft, isReady, setReady as ledgerSetReady, type MembershipLedger } from '@wolffm/rooms-server';
+import { addMember, earliestMember, memberLeft, isReady, passLead, setReady as ledgerSetReady, type MembershipLedger } from '@wolffm/rooms-server';
 
 import { passwordMatches, type Secret } from './provisioning.ts';
 
@@ -72,8 +72,7 @@ export function removeRoomMember<M extends MemberRow>(room: MembershipRoom<M>, i
 	room.members.splice(index, 1);
 	const leaderLeft = room.ledger.leaderId === id;
 	memberLeft(room.ledger, id);
-	if (!handOn) room.ledger.leaderId = room.leader;
-	else if (leaderLeft) {
+	if (handOn && leaderLeft) {
 		room.ledger.leaderId = earliestMember(room.ledger);
 		room.leader = room.ledger.leaderId ?? room.leader;
 	}
@@ -85,8 +84,7 @@ export function removeRoomMember<M extends MemberRow>(room: MembershipRoom<M>, i
  * member. The caller has checked the hand-off is the current leader's to make, and persists the room.
  */
 export function passRoomLeader<M extends MemberRow>(room: MembershipRoom<M>, to: string): boolean {
-	if (!isRoomMember(room, to)) return false;
-	room.ledger.leaderId = to;
+	if (!passLead(room.ledger, to)) return false;
 	room.leader = to;
 	return true;
 }
