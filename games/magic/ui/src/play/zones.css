@@ -42,11 +42,7 @@
   contain: size style;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
-  padding-right: var(--right-gutter);
   border-radius: var(--radius);
-  /* The last resort. The sizing above is meant never to need it. */
-  overflow: auto;
 }
 
 /* A battlefield is the table: the darkest surface here, sunken into the seat. */
@@ -92,7 +88,7 @@
   --emphasis-room: 28px;
 
   gap: 4px;
-  /* The right pad is the overlays' (`--right-gutter`, on the shared rule above). */
+  /* The right pad is the overlays' (`--right-gutter`). */
   padding: 0 0 0 2px;
   padding-right: var(--right-gutter);
   background: oklch(from var(--bg) calc(l - var(--turn-shade) * var(--turn-step)) c h);
@@ -236,7 +232,8 @@
  * than the seat, hatched, with a lit top edge where the cards come over it.
  */
 .seat[data-viewer] > .zone--hand {
-  /* The right pad is the overlays' (`--right-gutter`, on the shared rule above). */
+  gap: 6px;
+  /* The right pad is the overlays' (`--right-gutter`). */
   padding: 0 0 0 2px;
   padding-right: var(--right-gutter);
   background:
@@ -246,6 +243,8 @@
   border: 1px solid var(--line);
   border-top: 3px solid var(--line);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ink) 8%, transparent);
+  /* The last resort. The sizing below is meant never to need it. */
+  overflow: auto;
 }
 
 .seat > .zone--battlefield .zone__row > .zone__cards,

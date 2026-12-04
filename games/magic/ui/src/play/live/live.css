@@ -791,18 +791,19 @@
   /* The host is `pointer-events: none` (see above); the sheet is the part a
      person uses, so it takes them back. */
   pointer-events: auto;
-  /* The column IS the width now — 26.5% of the match, about 339px on the
-     operator's own canvas and 254px on the 960 the table actually gets
-     (wave 27) — so the sheet fills it rather than choosing a width of its own
-     (a question's card is the exception, below). What does not fit scrolls
-     inside the sheet's body (`prompts.css`). */
-  width: 100%;
-  max-width: none;
   min-height: 0;
   flex: 0 1 auto;
   margin: 0;
   overflow-y: auto;
   box-shadow: 0 6px 24px var(--shadow);
+}
+
+.live__prompt > .prompt {
+  /* The column IS the width — 26.5% of the match, about 254px on the 960 the
+     table gets — so the sheet fills it rather than choosing a width of its own.
+     What does not fit scrolls inside the sheet's body (`prompts.css`). */
+  width: 100%;
+  max-width: none;
 }
 
 /*
