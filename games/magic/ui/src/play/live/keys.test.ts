@@ -6,7 +6,7 @@
  */
 
 import { createElement } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 
 import { setDocumentScope } from '@hadoku/game-ui/dom.ts';
@@ -26,7 +26,7 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-function button(label: string, enabled = true, extra: Omit<Partial<ConfirmPromptButton>, 'onClick'> = {}): ConfirmPromptButton & { onClick: ReturnType<typeof vi.fn> } {
+function button(label: string, enabled = true, extra: Omit<Partial<ConfirmPromptButton>, 'onClick'> = {}): ConfirmPromptButton & { onClick: Mock<() => void> } {
   return { label, enabled, ...extra, onClick: vi.fn() };
 }
 
@@ -135,8 +135,8 @@ describe('the confirm key', () => {
 });
 
 /** A control box and a decision's Forge buttons as the board draws them, each counting its presses. */
-function boardButtons(testIds: readonly string[], disabled: readonly string[] = []): Record<string, ReturnType<typeof vi.fn>> {
-  const pressed: Record<string, ReturnType<typeof vi.fn>> = {};
+function boardButtons(testIds: readonly string[], disabled: readonly string[] = []): Record<string, Mock<() => void>> {
+  const pressed: Record<string, Mock<() => void>> = {};
   const box = document.createElement('div');
   for (const id of testIds) {
     const b = document.createElement('button');

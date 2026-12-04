@@ -2,7 +2,7 @@
  * `RelayMatch`: `RelaySession` composed with `HostedMatch`'s own seat/rejoin-grace/watcher
  * machinery — the end recorded by the shell, and a seat leaving past its own rejoin grace.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { tempDirs } from '@hadoku/game-server/temp-dirs.testing';
 import { registerGameType, type GameTypeSpec } from '@hadoku/platform-wire/game-type-spec';
 
@@ -19,7 +19,7 @@ function deps(overrides: Partial<RelayMatchDeps> = {}): RelayMatchDeps {
 	return { log: () => {}, roomSeatOf: (p) => (roomSeats.includes(p) ? roomSeats.indexOf(p) : null), leaderSeat: () => 0, ...overrides };
 }
 
-function sink(): { toSeat: ReturnType<typeof vi.fn>; toWatchers: ReturnType<typeof vi.fn> } {
+function sink(): { toSeat: Mock<(seat: number, msg: unknown) => void>; toWatchers: Mock<(msg: unknown) => void> } {
 	return { toSeat: vi.fn(), toWatchers: vi.fn() };
 }
 

@@ -1,8 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, type Mock } from 'vitest';
 
 import { RelaySession } from './relay.ts';
 
-function sink(): { toSeat: ReturnType<typeof vi.fn>; toWatchers: ReturnType<typeof vi.fn> } {
+function sink(): { toSeat: Mock<(seat: number, msg: unknown) => void>; toWatchers: Mock<(msg: unknown) => void> } {
 	return { toSeat: vi.fn(), toWatchers: vi.fn() };
 }
 

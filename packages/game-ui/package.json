@@ -35,8 +35,8 @@
     "@wolffm/task-ui-components": "npm:@hadoku/task-ui-components@4.23.52",
     "@wolffm/themes": "npm:@hadoku/themes@5.14.22",
     "@wolffm/watchparty-ui": "npm:@hadoku/watchparty-ui@0.45.154",
-    "socket.io-client": "^4.8.3",
-    "zod": "4.5.4"
+    "socket.io-client": "^4.8.4",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@testing-library/dom": "10.4.1",
@@ -45,7 +45,7 @@
     "@types/react-dom": "19.2.5",
     "react": "19.2.8",
     "react-dom": "19.2.8",
-    "socket.io": "^4.8.3",
-    "vite": "8.2.2"
+    "socket.io": "^4.8.4",
+    "vite": "8.2.6"
   }
 }
