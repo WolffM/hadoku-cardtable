@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef } from 'react';
 
-import { CLIENT_EVENT, type ClientEvent } from '@hadoku/shared';
+import type { ClientEvent } from '@hadoku/shared';
 import { YIELDING } from '@hadoku/forge-wire';
 import { playRole, playSoundEvents } from '@hadoku/game-ui/sound/index.ts';
 import { firstSounding } from '@hadoku/game-ui/sound/once.ts';
@@ -13,19 +13,10 @@ import { isMuted, type DelayedSoundEvent } from '@hadoku/ui-shell/sound';
 import { viewerOf, type BoardView } from '../board-view.ts';
 import { BAR_STUCK_MS, barStuck, type BarSurfaces } from './bar-hold.ts';
 import { FLIP_MS } from './CoinToss.tsx';
-import { pressButton, type LiveMatch, type MatchTransport } from './match.ts';
+import { pressButton, reportClient, type LiveMatch } from './match.ts';
 import { isPacedTransport } from './pace.ts';
 import type { ShownFlip, ShownRoll } from './shown.ts';
 import { thrownSoundEvents } from './sound-events.ts';
-
-/**
- * Client telemetry (`@hadoku/shared`'s `telemetry.ts`): the server writes it into the match's log beside its
- * own events. Settings on join and on each change; a played card's landing from the gesture layer. Who sends
- * what is `LiveBoard`'s `tells`.
- */
-export function reportClient(transport: Pick<MatchTransport, 'emit'>, matchId: string, kind: ClientEvent['kind'], data: ClientEvent['data']): void {
-  transport.emit(CLIENT_EVENT, { matchId, kind, data } satisfies ClientEvent);
-}
 
 /** How often the interface sound counts reach the match's log. */
 export const UI_TALLY_EVERY_MS = 30_000;
@@ -70,7 +61,7 @@ export function soundThrow(match: LiveMatch, thrown: ShownRoll | ShownFlip): voi
  */
 export function reportSound(match: LiveMatch, why: 'view' | 'phase' | 'decision' | 'priority' | 'press' | 'toss' | 'throw' | 'start', events: readonly DelayedSoundEvent[], extra: ClientEvent['data'] = {}): void {
   if (events.length === 0) return;
-  reportClient(match.transport, match.matchId, 'sound', {
+  reportClient(match, 'sound', {
     why,
     roles: listField(events.map((e) => (e.seat === 'opp' ? `${e.role}@opp` : e.role))),
     cells: listField(events.flatMap((e) => (e.colourCell == null ? [] : [e.colourCell]))),
@@ -106,7 +97,7 @@ export function useBarStuckReport(match: LiveMatch, surfaces: BarSurfaces | null
     const check = (): void => {
       if (stuckNowRef.current()) {
         reported = true;
-        reportClient(match.transport, match.matchId, 'bar-stuck', { phase: 'held', ms: Date.now() - from, ...detailRef.current() });
+        reportClient(match, 'bar-stuck', { phase: 'held', ms: Date.now() - from, ...detailRef.current() });
         return;
       }
       from = Date.now();
@@ -115,7 +106,7 @@ export function useBarStuckReport(match: LiveMatch, surfaces: BarSurfaces | null
     let timer = setTimeout(check, BAR_STUCK_MS);
     return () => {
       clearTimeout(timer);
-      if (reported) reportClient(match.transport, match.matchId, 'bar-stuck', { phase: 'cleared', ms: Date.now() - from, ...detailRef.current() });
+      if (reported) reportClient(match, 'bar-stuck', { phase: 'cleared', ms: Date.now() - from, ...detailRef.current() });
     };
   }, [stuck, match]);
 }
@@ -151,7 +142,7 @@ export function stillEndingTurn(match: LiveMatch, view: BoardView): boolean {
   }
   endingTurnFrom.delete(match);
   if (isPacedTransport(match.transport)) match.transport.setEndingTurn(false);
-  reportClient(match.transport, match.matchId, 'info', { what: 'end-turn', ms: Date.now() - ending.at, phases: ending.phases, turn: view.turn });
+  reportClient(match, 'info', { what: 'end-turn', ms: Date.now() - ending.at, phases: ending.phases, turn: view.turn });
   return false;
 }
 

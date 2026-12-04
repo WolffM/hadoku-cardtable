@@ -1546,6 +1546,14 @@ function startAskClock(match: LiveMatch, callId: string, rx: number | null): voi
 }
 
 /**
+ * Client telemetry (`@hadoku/shared`'s `telemetry.ts`): the server writes it into the match's log beside
+ * its own events. The one writer of the client-event envelope, so every event names its own match.
+ */
+export function reportClient(match: Pick<LiveMatch, 'matchId' | 'transport'>, kind: ClientEvent['kind'], data: ClientEvent['data']): void {
+  match.transport.emit(CLIENT_EVENT, { matchId: match.matchId, kind, data } satisfies ClientEvent);
+}
+
+/**
  * The 2026-11-12 Lotus Cobra report (`m-c359d9fbf8b9`): a one-ability "Play land" the browser answers
  * itself took 2.9 s, and nothing could say where — the server sent it at once, the pacer reported no
  * hold, the frame rate was steady. So every ask this seat closes says: `paceMs`, from the socket to the
@@ -1558,22 +1566,18 @@ function reportAskTiming(match: LiveMatch, ask: LiveAsk, how: 'answered' | 'abor
   match.askClock.delete(ask.callId);
   if (clock === undefined || match.role === 'watcher') return;
   const now = Date.now();
-  match.transport.emit(CLIENT_EVENT, {
-    matchId: match.matchId,
-    kind: 'info',
-    data: {
-      what: 'ask-timing',
-      callId: ask.callId,
-      method: ask.method,
-      how,
-      auto: selfAnswer(ask) !== null,
-      paceMs: clock.rx === null ? -1 : clock.applied - clock.rx,
-      openMs: now - clock.applied,
-      agoMs: clock.rx === null ? -1 : now - clock.rx,
-      behind: clock.behind,
-      resent: clock.resent,
-    },
-  } satisfies ClientEvent);
+  reportClient(match, 'info', {
+    what: 'ask-timing',
+    callId: ask.callId,
+    method: ask.method,
+    how,
+    auto: selfAnswer(ask) !== null,
+    paceMs: clock.rx === null ? -1 : clock.applied - clock.rx,
+    openMs: now - clock.applied,
+    agoMs: clock.rx === null ? -1 : now - clock.rx,
+    behind: clock.behind,
+    resent: clock.resent,
+  });
 }
 
 /** Every card id a frame names as `{ kind: 'card', id }`, at any depth. */
@@ -2434,23 +2438,19 @@ export function reportRefusedClick(match: LiveMatch, cardId: number): void {
   const reason = refusal(match, cardId);
   const said = mistakeOfClick(match.view, reason, cardId, match.unaffordable);
   setMistake(match, said);
-  match.transport.emit(CLIENT_EVENT, {
-    matchId: match.matchId,
-    kind: 'info',
-    data: {
-      what: 'click-refused',
-      card: cardId,
-      reason,
-      said: said ?? '-',
-      asks: match.asks.length,
-      ask: match.asks[0]?.method ?? '-',
-      selection: match.selectables !== null,
-      paying: payingMana(match),
-      offered: match.weaklySelectable?.has(cardId) ?? false,
-      manaOnly: match.weaklySelectableManaOnly?.has(cardId) ?? false,
-      prompt: (match.prompt ?? '').split('\n')[0]!.slice(0, 80),
-    },
-  } satisfies ClientEvent);
+  reportClient(match, 'info', {
+    what: 'click-refused',
+    card: cardId,
+    reason,
+    said: said ?? '-',
+    asks: match.asks.length,
+    ask: match.asks[0]?.method ?? '-',
+    selection: match.selectables !== null,
+    paying: payingMana(match),
+    offered: match.weaklySelectable?.has(cardId) ?? false,
+    manaOnly: match.weaklySelectableManaOnly?.has(cardId) ?? false,
+    prompt: (match.prompt ?? '').split('\n')[0]!.slice(0, 80),
+  });
 }
 
 /**
@@ -2460,19 +2460,15 @@ export function reportRefusedClick(match: LiveMatch, cardId: number): void {
  */
 export function reportSwallowedClick(match: LiveMatch, cardId: number, by: string): void {
   if (match.role === 'watcher') return;
-  match.transport.emit(CLIENT_EVENT, {
-    matchId: match.matchId,
-    kind: 'info',
-    data: {
-      what: 'click-swallowed',
-      card: cardId,
-      by,
-      selection: match.selectables !== null,
-      inSelection: match.selectables?.cards.has(cardId) ?? false,
-      asks: match.asks.length,
-      prompt: (match.prompt ?? '').split('\n')[0]!.slice(0, 80),
-    },
-  } satisfies ClientEvent);
+  reportClient(match, 'info', {
+    what: 'click-swallowed',
+    card: cardId,
+    by,
+    selection: match.selectables !== null,
+    inSelection: match.selectables?.cards.has(cardId) ?? false,
+    asks: match.asks.length,
+    prompt: (match.prompt ?? '').split('\n')[0]!.slice(0, 80),
+  });
 }
 
 /**
@@ -3559,11 +3555,7 @@ function reportRejoin(match: LiveMatch): void {
   const drop = drops.get(match);
   if (drop === undefined) return;
   drops.delete(match);
-  match.transport.emit(CLIENT_EVENT, {
-    matchId: match.matchId,
-    kind: 'connection',
-    data: { what: 'rejoined', reason: drop.reason.slice(0, 80), downMs: (drop.back ?? Date.now()) - drop.at, joins: match.stats.joins },
-  } satisfies ClientEvent);
+  reportClient(match, 'connection', { what: 'rejoined', reason: drop.reason.slice(0, 80), downMs: (drop.back ?? Date.now()) - drop.at, joins: match.stats.joins });
 }
 
 /**
@@ -3908,19 +3900,15 @@ function dropDeferredSelect(match: LiveMatch, why: 'bar-pressed' | 'hold-ended' 
   const chosen = match.selectables === null ? [] : [...match.selectables.cards];
   const onView = match.view === null ? new Set<number>() : drawnCardIds(match.view);
   const selection = chosen.length === 0 ? 'none' : chosen.some((id) => !onView.has(id)) ? 'off-board' : 'on-board';
-  match.transport.emit(CLIENT_EVENT, {
-    matchId: match.matchId,
-    kind: 'info',
-    data: {
-      what: 'click-dropped',
-      card: kept.cardId,
-      why,
-      selection,
-      inSelection: match.selectables?.cards.has(kept.cardId) ?? false,
-      ask: match.asks[0]?.method ?? '-',
-      prompt: (match.prompt ?? '').split('\n')[0]!.slice(0, 80),
-    },
-  } satisfies ClientEvent);
+  reportClient(match, 'info', {
+    what: 'click-dropped',
+    card: kept.cardId,
+    why,
+    selection,
+    inSelection: match.selectables?.cards.has(kept.cardId) ?? false,
+    ask: match.asks[0]?.method ?? '-',
+    prompt: (match.prompt ?? '').split('\n')[0]!.slice(0, 80),
+  });
 }
 
 /**

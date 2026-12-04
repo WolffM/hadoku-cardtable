@@ -239,6 +239,7 @@ import {
   pickedOf,
   pressButton,
   relayout,
+  reportClient,
   reportRefusedClick,
   selectCard,
   selectPlayer,
@@ -281,7 +282,7 @@ import { LogWindow } from './log/LogWindow.tsx';
 import { liveStatus, statusText, type LiveStatus } from './status.ts';
 import { isWaitingForOpponent, openWindows, opponentHoldsAWindow, theirWaitingOn, theyLeft, waitingSentence } from './waiting.ts';
 import { nextStepName, PhaseRail, whoseTurn } from './PhaseRail.tsx';
-import { endTurn, listField, pressWithSound, reportClient, reportSound, soundThrow, stillEndingTurn, tossSounds, UI_TALLY_EVERY_MS, useBarStuckReport } from './live-report.ts';
+import { endTurn, listField, pressWithSound, reportSound, soundThrow, stillEndingTurn, tossSounds, UI_TALLY_EVERY_MS, useBarStuckReport } from './live-report.ts';
 import { ConcedeAsk, LivePrompt, ManaFloatingAsk, PaymentWindow, PromptBoundary, RestartAsk, WaitingPop, type BarAnswerProps } from './LiveSheets.tsx';
 import { afterTheHits, END_ROLES, fromTheBoard, useAfterTheBoard, useGameEnded } from './board-sound.ts';
 import { ActionBar } from './ActionBar.tsx';
@@ -507,7 +508,7 @@ export function withGatedPriority(view: BoardView, viewerOpen: boolean, opponent
  * floating (a ritual's leftovers, a land a driver tapped) and were written before this ask, so every
  * e2e context sets it (`e2e/prefsLocal.ts`) and `e2e/mana-floating.spec.ts` clears it on its page.
  */
-export const PASS_WITH_MANA_GLOBAL = '__CARDTABLE_PASS_WITH_MANA__';
+const PASS_WITH_MANA_GLOBAL = '__CARDTABLE_PASS_WITH_MANA__';
 
 /**
  * What the Restart turn button does now, off the server's word for this turn:
@@ -515,7 +516,7 @@ export const PASS_WITH_MANA_GLOBAL = '__CARDTABLE_PASS_WITH_MANA__';
  * a press does nothing: pressing again to be sure took the ask back, 2026-11-29),
  * null when it may do neither (not its turn, an ask declined, no whole snapshot).
  */
-export function restartPress(restart: RestartState | null, seat: number | null, turn: number | null, myTurn: boolean): 'ask' | 'asked' | null {
+function restartPress(restart: RestartState | null, seat: number | null, turn: number | null, myTurn: boolean): 'ask' | 'asked' | null {
   if (restart === null || seat === null || turn === null || restart.turn !== turn || !myTurn) return null;
   if (restart.ask !== null) return restart.ask.from === seat && restart.ask.kind === 'restart' ? 'asked' : null;
   return restart.restorable && !restart.declined ? 'ask' : null;
@@ -527,7 +528,7 @@ export function restartPress(restart: RestartState | null, seat: number | null, 
  * open, `cancel` while its own undo ask is open, null otherwise (nothing to take
  * back, a decline not yet outgrown, another ask open).
  */
-export function undoPress(restart: RestartState | null, seat: number | null): 'ask' | 'cancel' | null {
+function undoPress(restart: RestartState | null, seat: number | null): 'ask' | 'cancel' | null {
   if (restart === null || seat === null) return null;
   if (restart.ask !== null) return restart.ask.from === seat && restart.ask.kind === 'undo' ? 'cancel' : null;
   return restart.undoable.includes(seat) ? 'ask' : null;
@@ -599,7 +600,7 @@ const INERT_CLICKABLES: LiveClickables = {
   selectionOpen: false,
 };
 
-export interface LiveBoardProps {
+interface LiveBoardProps {
   match: LiveMatch;
   /**
    * The room this match was started from, when the route knows it — the one way
@@ -776,7 +777,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
     if (!acts) return;
     const entry = matchEntry(match.matchId);
     if (matchStartSounded(match.matchId)) reportSound(match, 'start', [{ role: 'g.match-start' }], entry);
-    else if (entry !== undefined) reportClient(match.transport, match.matchId, 'info', { what: 'entry', ...entry });
+    else if (entry !== undefined) reportClient(match, 'info', { what: 'entry', ...entry });
   }, [match.matchId]);
   const tossAt = coinToss?.at ?? null;
   // The winner's Play/Draw question waits for the coin to land (the operator, 2026-10-11:
@@ -796,7 +797,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
     const flush = (): void => {
       const tally = takeUiTally();
       if (Object.keys(tally).length === 0) return;
-      reportClient(match.transport, match.matchId, 'sound', { why: 'tally', ...tally, turn: match.view?.turn ?? -1, muted: isMuted() });
+      reportClient(match, 'sound', { why: 'tally', ...tally, turn: match.view?.turn ?? -1, muted: isMuted() });
     };
     const timer = setInterval(flush, UI_TALLY_EVERY_MS);
     return () => {
@@ -816,7 +817,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   useEffect(() => {
     if (!tells) return undefined;
     const watch = watchFrames({
-      report: (data) => reportClient(match.transport, match.matchId, 'perf', data),
+      report: (data) => reportClient(match, 'perf', data),
       board: () => ({
         ...boardFacts(match.view),
         beats: stage.drawingCount,
@@ -953,7 +954,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
     const holds = pass === 'ok' ? route === 'pass' : offersEndTurn(bar);
     if (holds && floating > 0 && (globalThis as Record<string, unknown>)[PASS_WITH_MANA_GLOBAL] !== true) {
       setManaAsk(pass);
-      reportClient(match.transport, match.matchId, 'info', { what: 'mana-floating', phase: match.view?.phase ?? '', mana: floating, undo: offersUndo(bar), pass });
+      reportClient(match, 'info', { what: 'mana-floating', phase: match.view?.phase ?? '', mana: floating, undo: offersUndo(bar), pass });
       return;
     }
     if (pass === 'ok') pressWithSound(match, 'ok');
@@ -962,7 +963,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   const passWithMana = (choice: 'pass' | 'untap' | 'stay'): void => {
     const pass = manaAsk;
     setManaAsk(null);
-    reportClient(match.transport, match.matchId, 'info', { what: 'mana-floating-answer', choice, mana: floating });
+    reportClient(match, 'info', { what: 'mana-floating-answer', choice, mana: floating });
     if (choice === 'pass') {
       if (pass === 'end-turn') endTurn(match);
       else pressWithSound(match, 'ok');
@@ -1011,7 +1012,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   };
   useEffect(() => {
     if (pickKey === null) return;
-    const report = (at: string): void => reportClient(match.transport, match.matchId, 'info', { what: 'pick-drawn', at, ...pickFacts.current() });
+    const report = (at: string): void => reportClient(match, 'info', { what: 'pick-drawn', at, ...pickFacts.current() });
     report('open');
     const later = setTimeout(() => report('3s'), 3_000);
     return () => clearTimeout(later);
@@ -1350,7 +1351,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
     }
     fetchOwnDeck(match.matchId).then(
       (deck) => setOwnDeck(deck === null ? null : { deck, from }),
-      (error: unknown) => reportClient(match.transport, match.matchId, 'info', { what: 'own-deck', error: String(error) }),
+      (error: unknown) => reportClient(match, 'info', { what: 'own-deck', error: String(error) }),
     );
   };
   /*
@@ -1390,7 +1391,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   // snapshot is lost: prefs that read before the join wait for it.
   useEffect(() => {
     if (!tells || !prefsRead || !seated) return;
-    reportClient(match.transport, match.matchId, 'info', { ui: __HADOKU_UI_VERSION__, fastMode, gameSpeed, boardLayout, reducedMotion: prefersReducedMotion(), screenShake: motionState().screenShake, ambientMotion: motionState().ambientMotion, window: `${window.innerWidth}x${window.innerHeight}` });
+    reportClient(match, 'info', { ui: __HADOKU_UI_VERSION__, fastMode, gameSpeed, boardLayout, reducedMotion: prefersReducedMotion(), screenShake: motionState().screenShake, ambientMotion: motionState().ambientMotion, window: `${window.innerWidth}x${window.innerHeight}` });
   }, [match, tells, prefsRead, seated, fastMode, gameSpeed, boardLayout]);
   /*
    * The End step stop is the one preference the server hears of, and it remembers nothing: sent on
@@ -1424,12 +1425,12 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
     // A watcher's pointer belongs to nobody: no drag, no box, no aim. The combat it watches is drawn all the same.
     if (!acts) return watchCombat(canvas, match);
     // Read through a ref, so toggling Fast Mode mid-match does not tear the layer down mid-gesture.
-    const handle = installGestures({ canvas, match, report: (kind, data) => reportClient(match.transport, match.matchId, kind, data) });
+    const handle = installGestures({ canvas, match, report: (kind, data) => reportClient(match, kind, data) });
     return () => handle.dispose();
   }, [match, acts]);
   useEffect(() => {
     if (!acts) return undefined;
-    return reportStackDrags((data) => reportClient(match.transport, match.matchId, 'drag', data));
+    return reportStackDrags((data) => reportClient(match, 'drag', data));
   }, [match, acts]);
 
   /*
@@ -1488,7 +1489,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
         stackCardsOf: (side) => (match.view === null ? [] : stackCardsOf(match.view, side)),
         landingWeightOf: (cardId) => castLandingWeight(match.view, cardId),
         // A watcher sends no presence of its own, so it has none to report on.
-        report: acts ? (kind, data) => reportClient(match.transport, match.matchId, kind, data) : undefined,
+        report: acts ? (kind, data) => reportClient(match, kind, data) : undefined,
       },
     });
     return () => handle.dispose();
@@ -1744,7 +1745,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
           fastMode={fastMode}
           handAsked={acts && choosingMulligan(match)}
           onOpenDeck={acts ? toggleOwnDeck : undefined}
-          onEffect={tells ? (data) => reportClient(match.transport, match.matchId, 'effect', data) : undefined}
+          onEffect={tells ? (data) => reportClient(match, 'effect', data) : undefined}
         />
       )}
       {/* The seat's own avatar says what it got wrong; a spectator or watcher has no mistakes to say. */}
@@ -2008,7 +2009,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
           match={match}
           ask={ask}
           promptColors={confirmPrompt && bar !== null && match.manaIntent === null ? match.promptManaColors : null}
-          report={(data) => reportClient(match.transport, match.matchId, 'info', data)}
+          report={(data) => reportClient(match, 'info', data)}
         />
       )}
       {ask !== null && ringFor(ask) === null && (
