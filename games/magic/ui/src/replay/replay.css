@@ -1,8 +1,8 @@
 /*
  * `#/replay/<id>`'s own chrome: the error line, and the transport bar
  * overlaid on the board (`ReplayScreen.tsx`'s own note on why it is an
- * overlay rather than a flex sibling — the board's table-fit math is
- * `board.css`/`live.css`'s, neither of which this file touches).
+ * overlay rather than a flex sibling — the table-fit math belongs to the
+ * board's and the match's own sheets, none of which this file touches).
  *
  * Theme tokens only, same discipline as `screens.css`.
  */

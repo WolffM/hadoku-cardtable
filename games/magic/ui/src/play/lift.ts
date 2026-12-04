@@ -31,7 +31,7 @@ export interface At {
 /** The house curve — `live/gestures/gestures.css`'s lift and return use the same one. */
 export const HOUSE_CURVE = 'cubic-bezier(0.3, 0.7, 0.3, 1)';
 
-/** Marks the copy under the pointer; `board.css` gives it its lift (shadow, scale). */
+/** Marks the copy under the pointer; `lift.css` gives it its lift (shadow, scale). */
 export const GHOST_ATTR = 'data-arrange-ghost';
 
 /** Attributes a copy must not carry: anything that finds a card or a row by id or by test id, and the drag's own marks. */

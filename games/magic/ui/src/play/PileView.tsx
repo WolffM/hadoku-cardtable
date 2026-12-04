@@ -3,7 +3,7 @@
  * pile it came from. The operator, 2026-10-09: *"i need some solution for when the graveyard and exile
  * get very large. i dont necessarily want to make them scrollable, but i do need a way to reach certain
  * cards which is currently impossible."* — the pile on the board squeezes each buried card's name
- * strip toward nothing once it outgrows its box (`board.css`, the pile section), so a card in the
+ * strip toward nothing once it outgrows its box (`zones.css`, the pile section), so a card in the
  * middle could be neither read nor clicked.
  *
  * What it is and is not:

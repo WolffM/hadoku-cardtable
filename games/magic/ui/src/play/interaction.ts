@@ -97,7 +97,7 @@ export interface BoardInteraction {
    * moment `selectionOpen` is true, so it never claims the same cards
    * `selectable` already rings when Forge is asking a specific question.
    * *"You could do something with this"* is a different, weaker claim than
-   * *"answer with one of these"*, and `card.css` draws the two as different
+   * *"answer with one of these"*, and `card-badges.css` draws the two as different
    * channels (a ring, and a blur) so a card carrying both is read as both.
    *
    * **Absent means no glow anywhere** — the safe default, and the state every
@@ -207,7 +207,7 @@ export interface BoardInteraction {
 
 /**
  * What `data-doomed` this card gets right now, from the open choice and where the seat
- * points — `card.css`'s own contract (`[data-doomed='sure'|'maybe']`), never a third value.
+ * points — `card-badges.css`'s own contract (`[data-doomed='sure'|'maybe']`), never a third value.
  * `keep-one` (the legend rule): every candidate is `maybe` until a hover names one to keep, then
  * every OTHER candidate turns `sure` and the pointed-at one clears (it is the one staying).
  * `chosen-goes` (a sacrifice, a destroy/exile target): nothing is marked until a hover names the

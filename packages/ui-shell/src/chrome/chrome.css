@@ -299,9 +299,8 @@
 /*
  * The table is a dark island inside a themed page, deliberately.
  *
- * `styles.css` is the DRAFT TABLE's stylesheet, and `rooms.css`, `board.css`,
- * `live.css`, `prompts.css` and `spectate.css` are its neighbours. None of them
- * is this lane's, and all of them paint from the TABLE's palette — `--bg`,
+ * The game's own sheets (the table, its board, its prompts, its rooms) are not
+ * this package's, and all of them paint from the TABLE's palette — `--bg`,
  * `--bg-raised`, `--ink` — which is dark on purpose and for a reason that is
  * not taste: a draft is read for forty-five minutes at a stretch, and the
  * colour-pie hues are desaturated away from the printed ones so a pip reads as

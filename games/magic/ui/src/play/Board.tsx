@@ -134,7 +134,7 @@
  *     allows, which is also what keeps the two faces apart.
  *   - **the right end of every row is RESERVED** (`board.css`, `--right-gutter`).
  *     The phase rail, the controls and the log button are permanent overlays
- *     floating over that end (`live/live.css`), so a card may never come to rest
+ *     floating over that end (`live/phase-rail.css`, `live/live.css`), so a card may never come to rest
  *     under them. Transient overlays — the stack, a question — just cover what
  *     is beneath.
  *
@@ -156,7 +156,7 @@
  * (`zones.css`), so it reads straight and still cannot be pushed by what the lane
  * holds. `Board.test.ts` greps the stylesheet for `writing-mode` and `rotate` to
  * keep it that way; the one rotation left on the board is a TAPPED CARD, which is
- * a card turned sideways and not a word (`card.css`).
+ * a card turned sideways and not a word (`card-badges.css`).
  *
  * ## No prose
  *
@@ -667,7 +667,7 @@ function Battlefield({
  * Item 12: *"opponents hand should show like real card backs."* A back is a
  * CARD, so it is drawn as one — a card's proportion, a card's radius, a bordered
  * field with an inset panel inside it and a mark in the middle of that panel
- * (`card.css`). What it is NOT is Magic's own back: that is WotC art and this
+ * (`components/card-back.css`). What it is NOT is Magic's own back: that is WotC art and this
  * repo draws none of it (CLAUDE.md). Ours is a pattern we made, which is the
  * same trade `PlayerFace` makes against an avatar and `CardTile` makes against a
  * card frame.
@@ -768,7 +768,7 @@ function PlayerArea({
       data-viewer={player.isViewer || undefined}
       data-selectable={selectable || undefined}
       // The active side's edge light and the other's shade (`seat.css`'s `.seat[data-active]`),
-      // and the ring of the seat Forge is waiting on (`card.css`'s `.seat[data-priority]`).
+      // and the ring of the seat Forge is waiting on (`face.css`'s `.seat[data-priority]`).
       data-active={player.isActive || undefined}
       data-priority={player.hasPriority || undefined}
       aria-label={player.isViewer ? `${player.name} (you)` : player.name}

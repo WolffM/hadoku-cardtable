@@ -80,7 +80,7 @@
   flex-direction: column;
   height: 100dvh;
   box-sizing: border-box;
-  /* The bar's band, below the hand: the bar itself is `position: fixed` on that edge (`live.css`). */
+  /* The bar's band, below the hand: the bar itself is `position: fixed` on that edge (`live/action-bar.css`). */
   padding: 0 0 var(--portrait-bar-band);
   gap: 0;
 }
@@ -92,12 +92,12 @@
 
 /*
  * Each battlefield is two lanes; the two battlefields' four lanes share the room the HUD and the
- * hand leave. `padding-right: 0` resets `board.css`'s own `--right-gutter` reservation (7.5rem —
+ * hand leave. `padding-right: 0` resets `zones.css`'s `--right-gutter` reservation (7.5rem —
  * desktop's phase rail/controls/log float over a battlefield's right end permanently): portrait has
  * no such overlay, and left unreset this was the actual cause of lanes measuring only ~2/3 of a
  * 390px screen (252px of 390, not the ~120px of overlap the desktop reservation itself would
  * explain alone — `contain: size style` and `display: grid`, the same shared rule's, are also
- * `board.css`'s and are harmless here, so only the padding needed resetting).
+ * `zones.css`'s and are harmless here, so only the padding needed resetting).
  */
 :root[data-layout='portrait'] .seat > .zone--battlefield {
   flex: 1 1 0;
@@ -147,7 +147,7 @@
  * One lane: `[data-testid]` is present on exactly these FIVE `<ul>`s in portrait — the four board
  * lanes (`Board.tsx`'s `laneTestId`) and the hand (`lane-my-hand`, `Zone`, below — the operator,
  * after the look artifact: "cards are too small in hand, use a similar scrolling carousel") — and
- * raises this rule's specificity past `board.css`'s own `--card-w`/sizing rules for the same
+ * raises this rule's specificity past `zones.css`'s own `--card-w`/sizing rules for the same
  * elements, so it wins without depending on import order.
  *
  * `--card-w`, the prototype's `.slot`'s `--cw` verbatim: the lane's own content width, less its two
@@ -211,7 +211,7 @@
 :root[data-layout='portrait'] .zone__tiers > .zone__cards[data-testid$='-permanents'] {
   /*
    * The room a card rises into above its resting top: a creature offered to attack or block grows 6%
-   * from its bottom edge and lifts 4px (`card.css`'s `[data-combat-ready]`), a flyer rests 7px up and
+   * from its bottom edge and lifts 4px (`card-badges.css`'s `[data-combat-ready]`), a flyer rests 7px up and
    * lifts on hover. A lane scrolls sideways, so it clips up and down: without this the raise was cut
    * off at the lane's top, under the other half (the operator, 2026-11-04: "the tops of my creatures
    * are cut off by the enemy board").
@@ -291,7 +291,7 @@
  * A finger swiping sideways over a lane scrolls it, as it does the hand (`hand.css`), whatever card it
  * starts on: the browser keeps the sideways pan, and `gestures/install.ts` takes a press only once it
  * clearly goes up (`pansSideways`, `pastSlopUpward`) — an attacker, a blocker, a card carried to a
- * target. Desktop's `touch-action: none` on an arrangeable card (`board.css`) left a portrait lane
+ * target. Desktop's `touch-action: none` on an arrangeable card (`zones.css`) left a portrait lane
  * unscrollable wherever a card was under the finger (w89h).
  */
 :root[data-layout='portrait'] [data-testid^='lane-'] > li.board-card {
@@ -340,9 +340,9 @@
 }
 
 /*
- * Tapped (Settled 3): a creature (the front lane) keeps the desktop quarter-turn (`card.css`'s own
+ * Tapped (Settled 3): a creature (the front lane) keeps the desktop quarter-turn (`card-badges.css`'s own
  * rule, untouched); a LAND (the back lane, always — `laneTestId`) dims and tilts instead, never
- * rotates. The selector chain is `card.css`'s own, prefixed by the back lane, so it wins on
+ * rotates. The selector chain is `card-badges.css`'s own, prefixed by the back lane, so it wins on
  * specificity rather than import order — same reasoning as the lane sizing rule above.
  */
 :root[data-layout='portrait'] [data-testid$='-lands'] > .board-card:is([data-tapped]:not([data-untapped-pending]), [data-tapped-pending]) {
@@ -350,8 +350,8 @@
 }
 
 /*
- * A creature's quarter-turn (tapped, or attacking without vigilance) keeps `card.css`'s centring
- * step, sized from the card. `card.css` writes the step as a percentage, which resolves against the
+ * A creature's quarter-turn (tapped, or attacking without vigilance) keeps `card-badges.css`'s centring
+ * step, sized from the card. `card-badges.css` writes the step as a percentage, which resolves against the
  * containing block's width: on desktop the card's own grid column, in a portrait lane the whole lane
  * (~356px against a ~110px card). Each step came out ~120px, the turned card's margin box (~317px)
  * overflowed its lane, the lane aligned it from its top instead, and the card sat low: at declare
@@ -448,7 +448,7 @@
  * Three columns, avatar / life / the rest, mirrored on your own chip so the two avatars sit at the
  * band's two ends; two rows, life and name over the three zone buttons.
  *
- * `PlayerFace`'s `.face` (`card.css`) is the first row, laid on the chip's own columns (`subgrid`), so
+ * `PlayerFace`'s `.face` (`face.css`) is the first row, laid on the chip's own columns (`subgrid`), so
  * its box — the tap and target surface every arrow and drop aims at — is the life-and-name line, and
  * its centre is on it. The avatar is that row's first cell and hangs over the second row, 36px tall;
  * the hand badge sits on its corner. `PlayerFace` is no longer inside a `.seat` here (Settled 9's note
@@ -876,7 +876,7 @@
 }
 :root[data-layout='portrait'] .board[data-zoomed] .seat > .zone--battlefield {
   flex: 1 0 auto;
-  /* `board.css`'s `contain: size` would keep the zone at its share however tall its lanes grow. */
+  /* `zones.css`'s `contain: size` would keep the zone at its share however tall its lanes grow. */
   contain: style;
 }
 :root[data-layout='portrait'] .board[data-zoomed] .zone__tiers > [data-testid^='lane-'],

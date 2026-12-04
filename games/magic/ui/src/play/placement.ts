@@ -311,7 +311,7 @@ function cardsOf(slotEl: HTMLElement): HTMLElement | null {
 /**
  * The placement scaffold — the one thing drawn while a card the viewer moves could land on their
  * battlefield, a rearrange and a permanent carried out of the hand alike: every column of every one of
- * the VIEWER's rows (`board.css`, `[data-placing]`) — the gaps a row holds, and one empty column for each
+ * the VIEWER's rows (`zones.css`, `[data-placing]`) — the gaps a row holds, and one empty column for each
  * more that fits the row whole. The other seat's rows are never part of it: no card of theirs is ours to
  * place. Idempotent, so a gesture may call it on every move.
  */

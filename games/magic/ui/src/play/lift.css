@@ -2,7 +2,7 @@
  * The look of `./lift.ts`'s phantom and of the bar that says where it will
  * land — the board's rearrange, the hand and every ordering prompt draw the
  * same two. Where each sits is the drawer's: the phantom positions itself
- * (`liftGhost`, inline and fixed), the board places its bar in `board.css`,
+ * (`liftGhost`, inline and fixed), the board places its bar in `zones.css`,
  * a prompt places its own (`prompts/row-drag.ts`).
  */
 [data-arrange-ghost] {
