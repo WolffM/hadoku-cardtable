@@ -59,9 +59,9 @@
  * server importing UI source is the wrong direction for any app's layering.
  */
 
-import type { Server as SocketIOServer } from 'socket.io';
+import type { Server as SocketIOServer, Socket } from 'socket.io';
 import { participantHandle } from '@wolffm/rooms-protocol';
-import type { PresenceTracker } from '@wolffm/rooms-server';
+import { MultiRateLimiter, type PresenceTracker, type RateLimitConfig } from '@wolffm/rooms-server';
 import { createChatHistoryStore, type RoomChatMessage } from '@wolffm/rooms-server/chat';
 import { serveRoom, type AccountIdentity, type ServedRoom } from '@wolffm/rooms-server/room';
 import type { Look } from '@hadoku/platform-wire/look';
@@ -70,6 +70,7 @@ import { headerValue } from '@hadoku/service-kernel/auth';
 import { rankOf } from '../edge-auth.js';
 import { timerDelay } from '../timers.js';
 import { applyPerson, type People } from '../people.js';
+import { callerContext, report } from '../telemetry.js';
 import { handshakeEdgeTier, handshakeTier } from './socket-auth.js';
 import { roomAdmits } from './tier-floor.js';
 import { identityFromHeaders } from './identity.js';
@@ -92,6 +93,13 @@ export const CHAT_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
  * still enforces the 90 days it was asked for.
  */
 export const CHAT_WIPE_DELAY_MS = timerDelay(CHAT_RETENTION_MS);
+
+/** One person's chat lines: 3 a second, watchparty's limit for the same chat on the same `serveRoom`. */
+export const CHAT_RATE_LIMIT: RateLimitConfig = { capacity: 3, refillAmount: 3, refillIntervalMs: 1_000 };
+/** One person's reactions: 8 in 2 s, watchparty's; a bucket of their own, so reacting never costs a line. */
+export const REACT_RATE_LIMIT: RateLimitConfig = { capacity: 8, refillAmount: 8, refillIntervalMs: 2_000 };
+/** One person's name and character changes: 5 in 10 s, watchparty's, room for a join's two and a few corrections. */
+export const IDENTITY_RATE_LIMIT: RateLimitConfig = { capacity: 5, refillAmount: 5, refillIntervalMs: 10_000 };
 
 /** The minimal room-view shape this file touches, whatever the game. The real `PlatformRoomView` (and Magic's `RoomView`) satisfy it. */
 export interface ServeRoomView {
@@ -220,7 +228,19 @@ export async function attachServedRoom<V extends ServeRoomView>(io: SocketIOServ
 	// lobby room's joined connections by socket id.
 	const lobbyRoomOf = new WeakMap<object, string>();
 	const joined = new Map<string, Map<string, string>>();
-	gateRoomHandshake(io.of(deps.namespace ?? '/room'), deps.minTier, deps.onEvent);
+	const nsp = io.of(deps.namespace ?? '/room');
+	gateRoomHandshake(nsp, deps.minTier, deps.onEvent);
+	// Each limit is the person's (`admit`'s key), so a second tab gains no budget. serveRoom logs its own
+	// line for every refusal; telemetry hears of it here.
+	const limit = (cfg: RateLimitConfig, act: string): ((socket: Socket | undefined) => boolean) => {
+		const limiter = new MultiRateLimiter<string>(cfg);
+		return (socket) => {
+			if (socket === undefined || limiter.allow(identityFromHeaders(socket.request.headers, socket.id))) return true;
+			report('rate-limited', { act, ...callerContext(socket.request.headers) });
+			return false;
+		};
+	};
+	const [chatLimit, reactLimit] = [limit(CHAT_RATE_LIMIT, 'room-chat'), limit(REACT_RATE_LIMIT, 'room-react')];
 	const store = createChatHistoryStore<RoomChatMessage>({
 		stateDir: deps.stateDir,
 		maxMessages: MAX_MESSAGES_PER_ROOM,
@@ -238,6 +258,9 @@ export async function attachServedRoom<V extends ServeRoomView>(io: SocketIOServ
 		presence: deps.presence,
 		...(deps.namespace === undefined ? {} : { namespace: deps.namespace }),
 		...(deps.onEvent === undefined ? {} : { onEvent: deps.onEvent }),
+		allow: (socketId) => chatLimit(nsp.sockets.get(socketId)),
+		allowReact: (socketId) => reactLimit(nsp.sockets.get(socketId)),
+		allowIdentity: limit(IDENTITY_RATE_LIMIT, 'room-rename'),
 		admit(socket, join) {
 			// Provenance is sanitized engine-wide (`gate.ts`'s `gateSocketIo`, installed by the draft
 			// socket on this same `io`) before any namespace's `connection` fires.
