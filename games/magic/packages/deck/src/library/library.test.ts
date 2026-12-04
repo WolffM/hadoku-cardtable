@@ -343,21 +343,23 @@ describe('the failure path, named card by card', () => {
 
   // Vintage's restricted list is the one rule no other family's eras carry every year: a deck plays
   // one copy of each restricted card. It rides in every Vintage fixture as `restricted`, so a second
-  // Black Lotus is refused by the same gate that refuses a fifth copy anywhere else.
+  // Black Lotus is refused by the same gate that refuses a fifth copy anywhere else. Each untouched
+  // deck is legal in its own pool already ("validating the library against its own pool"), so only
+  // the tampered copy is checked here.
   it('holds every Vintage deck playing Black Lotus to one copy of it', () => {
     const vintage = LIBRARY.filter((c) => c.family === 'vintage');
     expect(vintage.length).toBeGreaterThan(0);
     let checked = 0;
     for (const c of vintage) {
-      const pool = fixture(c.date, 'vintage');
-      expect(pool.restricted, c.id).toContain('Black Lotus');
+      const fixed = fixture(c.date, 'vintage');
+      expect(fixed.restricted, c.id).toContain('Black Lotus');
+      const pool = poolFromFixture(fixed);
       for (const d of c.decks) {
         const original = read(deckPath(c, d));
         const tampered = original.replace(/^1 Black Lotus\|/m, '2 Black Lotus|');
         if (tampered === original) continue;
         checked++;
-        expect(libraryIssues(loadLibraryDeck(original), poolFromFixture(pool)), d.id).toEqual([]);
-        const issues = libraryIssues(loadLibraryDeck(tampered), poolFromFixture(pool));
+        const issues = libraryIssues(loadLibraryDeck(tampered), pool);
         expect(issues.map((i) => [i.kind, i.message]), d.id).toEqual([['restricted', `plays 2x Black Lotus, but ${c.format} restricts it to 1`]]);
       }
     }
