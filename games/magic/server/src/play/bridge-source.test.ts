@@ -23,7 +23,7 @@ const SOURCES: ReadonlyMap<string, string> = new Map(
 );
 
 /** The classes that are top-level files of their own, nested in no other bridge file. */
-const OWN_FILES = ['ConditionsOn', 'KeywordGrants', 'CostSteps', 'MatchContext', 'SeatController', 'BridgeGui', 'SeatGui', 'BridgeJson', 'BoardFacts', 'PromptFacts'];
+const OWN_FILES = ['ConditionsOn', 'KeywordGrants', 'CostSteps', 'MatchContext', 'SeatController', 'BridgeGui', 'SeatGui', 'BridgeJson', 'BoardFacts', 'PromptFacts', 'SeatGuiFrames', 'SeatGuiOffers'];
 
 const TOP_LEVEL = /^(?:(?:public|final|abstract|sealed|non-sealed|strictfp)\s+)*(?:class|interface|record|enum)\s+(\w+)/gm;
 
@@ -66,10 +66,10 @@ describe('the bridge source', () => {
 		for (const kind of kinds) expect(doc, kind).toContain(`{@code ${kind}}`);
 	});
 
-	it("keeps the bridge's statics once: no static method name in two of PlayBridge, BridgeJson, BoardFacts, PromptFacts and SeatGui, and no pure holder has instance state", () => {
+	it("keeps the bridge's statics once: no static method name in two of PlayBridge, BridgeJson, BoardFacts, PromptFacts and SeatGui's three links, and no pure holder has instance state", () => {
 		const DECL = /^ {4}(?:(?:public|private|protected|final|synchronized)\s+)*static\s+(?:(?:final|synchronized)\s+)*(?:<[^>]+>\s+)?[\w.<>[\], ?]+?\s+(\w+)\s*\(/gm;
 		const owners = new Map<string, string[]>();
-		for (const holder of ['PlayBridge', 'BridgeJson', 'BoardFacts', 'PromptFacts', 'SeatGui']) {
+		for (const holder of ['PlayBridge', 'BridgeJson', 'BoardFacts', 'PromptFacts', 'SeatGuiFrames', 'SeatGuiOffers', 'SeatGui']) {
 			const text = SOURCES.get(`${holder}.java`);
 			expect(text, `${holder}.java`).toBeDefined();
 			for (const name of new Set([...(text ?? '').matchAll(DECL)].map((m) => m[1]))) owners.set(name, [...(owners.get(name) ?? []), holder]);
