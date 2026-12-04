@@ -3,16 +3,12 @@
 /* ── a player's face ─────────────────────────────────────────────────── */
 
 /*
- * The operator, 2026-09-24: *"i dont even know how to select the opponent. i
- * guess we need a face in the center middle like arena"*. So: a mark for each
- * player where you look for one, big enough to hit, with their life on it.
- *
- * And 2026-09-25: *"avatar and number looks slick, but confusing which is
- * which"* — so the mark sits at the outer end of its seat's vertical bar, the
- * top of the board for the opponent and the bottom for the viewer
- * (`board.css`). The mark itself is unchanged; in a bar it is `--face-w`
- * smaller and its life badge is centred under it rather than hung off the
- * corner, because the bar is narrow and clips.
+ * A mark for each player where you look for one, big enough to hit (it is how
+ * a player is chosen as a target), with their life on it. It sits at the outer
+ * end of its seat's vertical bar, the top of the board for the opponent and the
+ * bottom for the viewer (`seat.css`), so whose mark is whose reads from where it
+ * is. In a bar it is `--face-w` smaller and its life badge is centred under it
+ * rather than hung off the corner, because the bar is narrow and clips.
  *
  * `e2e/table-fit.spec.ts` requires min(width, height) of `[data-player-face]`
  * to be at least 28px — a thing you can aim at — which the `--face-w` below
@@ -65,9 +61,8 @@
 
 /*
  * Who Forge is waiting on, on the thing you are already looking at: a ring
- * around the avatar (the operator, 2026-10-13: *"the circle around the avatar
- * should indicate priority"*). It adds no size — a seat's tracks do not move
- * when priority passes.
+ * around the avatar. It adds no size — a seat's tracks do not move when
+ * priority passes.
  *
  * The ring is its OWN element, `.seat__ring`, always in the markup over the
  * avatar's own box (`seat.tsx`'s `PlayerFace`), lit by a box-shadow exactly
@@ -88,7 +83,7 @@
     0 0 0 6px var(--accent);
 }
 
-/* The other seat holding priority rings in the theme's danger (the operator, 2026-10-17: "when enemy has circle make it color danger"). */
+/* The other seat holding priority rings in the theme's danger, so whose turn to act it is reads at a glance (`Board.test.ts`). */
 .seat[data-priority]:not([data-viewer]) .seat__ring {
   box-shadow:
     0 0 0 2px var(--bg-raised),
@@ -135,10 +130,10 @@
 }
 
 /*
- * In a seat's bar the mark is the bar's width less its padding, and — wave 31
- * §A.1, the operator's P3 — its life total sits BELOW the mark, in the flow,
- * rather than over the mark's lower edge. Over it, the number hid the avatar the
- * watchparty player had picked. `.face__hit` stops being a square box here and
+ * In a seat's bar the mark is the bar's width less its padding, and its life
+ * total sits BELOW the mark, in the flow, rather than over the mark's lower edge,
+ * where the number would hide the avatar the player picked. `.face__hit` stops
+ * being a square box here and
  * becomes a column of the mark (still `--face-w` square, which is what
  * `e2e/table-fit.spec.ts`'s 28px aim check reads) and the number under it.
  */
@@ -183,9 +178,8 @@
 
 /*
  * The line under the mark: the life total alone, centred — or, while the seat
- * has poison, two equal columns, life then poison, each centred in its own
- * (the operator, 2026-10-15). One line either way, so poison arriving moves
- * nothing above or below it.
+ * has poison, two equal columns, life then poison, each centred in its own.
+ * One line either way, so poison arriving moves nothing above or below it.
  */
 .seat__ident .face__vitals {
   display: grid;
@@ -199,10 +193,9 @@
 }
 
 /*
- * The opponent's bar mirrors the viewer's down to the face (the operator, 2026-10-30: "enemy time,
- * enemy life, enemy profile, my profile, my life, my time"): their mark is at the bottom, against
- * the centre line, with the life total and the clock above it, and the name outermost. The ring
- * and the emblems' orbit follow the mark to the bottom of its box.
+ * The opponent's bar mirrors the viewer's about the centre line: their mark is at the bottom,
+ * against the centre line, with the life total and the clock above it, and the name outermost. The
+ * ring and the emblems' orbit follow the mark to the bottom of its box.
  */
 .seat:not([data-viewer]) .seat__ident,
 .seat:not([data-viewer]) .seat__ident .face__hit {
@@ -404,11 +397,10 @@ button.face__hit:hover .face__art {
 /*
  * Keyboard focus rings the MARK, on `.seat__ring`'s own circle — never the
  * button. In a seat's bar the button is a column of the mark and the life number
- * under it, so an outline on it was a tall box around both, and the face read
- * as a square (the operator, 2026-10-10). Your own face keeps focus after the
- * press that closes the settings, so the next key anyone pressed drew that box
- * (`Board.test.ts`). While you are asked the ring is lit, so focus steps
- * outside it.
+ * under it, so an outline on it would be a tall box around both, and the face
+ * would read as a square. Your own face keeps focus after the press that closes
+ * the settings, so the next key pressed would draw that box (`Board.test.ts`).
+ * While you are asked the ring is lit, so focus steps outside it.
  */
 button.face__hit:focus-visible {
   outline: none;

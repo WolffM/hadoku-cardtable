@@ -3,34 +3,27 @@
 /* ── power and toughness, as the board knows them ────────────────────── */
 
 /*
- * The operator (#12, #18): *"3 (blue) / 1 (red)"* — blue for buffed, red for
- * hurt. The badge is the board's, not the tile's: the art covers `CardTile`'s
- * printed `.card__stat`, and the number that matters on a battlefield is the
- * current one.
+ * The current power and toughness, buffed in the success ink and hurt in the danger ink. The badge
+ * is the board's, not the tile's: the art covers `CardTile`'s printed `.card__stat`, and the number
+ * that matters on a battlefield is the current one.
  *
- * Each state is an ink and a heavier weight, and the badge's accessible name
- * says it in words. No marker glyph: the operator, 2026-10-19, *"i don't like
- * the triangles on the creatures power/toughness. just showing red/green
- * numbers and the counter pill is enough."* Damaged toughness also wears the
+ * Each state is an ink and a heavier weight, and the badge's accessible name says it in words; no
+ * marker glyph, the coloured number and the counter pill say it. Damaged toughness also wears the
  * whole badge's danger rule and tint below.
  *
- * Out of flow, clipped to the card, and `pointer-events: none`: it may not
- * change a card's box and it may not eat a click Forge offered.
+ * Out of flow, clipped to the card, and `pointer-events: none`: it may not change a card's box and
+ * it may not eat a click Forge offered.
  *
- * Always drawn, and always reads as OURS: it sits on the printed P/T box, so a
- * plain badge drawn as quietly as the print (dim ink, a hairline in the line
- * colour) passed for the card's own numbers, and only a buffed or hurt one was
- * seen at all (the operator, 2026-11-01: "the power/toughness indicator pill is
- * ALWAYS displayed on top of the card"). Full ink, a rule drawn from the ink and
- * a shadow lift it off the art.
+ * Always drawn, and always reads as OURS: it sits on the printed P/T box, so a plain badge drawn as
+ * quietly as the print (dim ink, a hairline in the line colour) would pass for the card's own
+ * numbers. Full ink, a rule drawn from the ink and a shadow lift it off the art.
  */
 .board-card__pt {
   position: absolute;
   /*
-   * Bottom-right, where a printed card has it (Q13, asked twice). The pile's
-   * box is `--pile-fan` taller than its top card's face (the fan hangs below
-   * it), so the badge keeps to the FACE's bottom, not the box's — a piled
-   * creature's P/T drew exactly the fan below its card (table-fit, 2026-10-07).
+   * Bottom-right, where a printed card has it. The pile's box is `--pile-fan` taller than its top
+   * card's face (the fan hangs below it), so the badge keeps to the FACE's bottom, not the box's, or
+   * a piled creature's P/T would sit the fan's depth below its card (`e2e/table-fit.spec.ts`).
    */
   bottom: calc(max(1px, var(--credit-strip) - 3px) + var(--pile-fan));
   right: calc(2px + var(--pile-fan));
@@ -59,8 +52,7 @@
 }
 
 /* A planeswalker's loyalty sits over the printed loyalty shield, a little further in than a
-   creature's P/T (the operator, 2026-10-10: "1% or 2%" left; 2026-10-12: "left a few px"). Both
-   badges sit 3px lower than the face's credit strip line (2026-10-12: "down a few px"). */
+   creature's P/T. Both badges sit 3px lower than the face's credit strip line. */
 .board-card__pt[data-pt='loyalty'] {
   right: calc(5px + 2% + var(--pile-fan));
 }
@@ -80,7 +72,7 @@
   transition: color 300ms ease-out;
 }
 
-/* The operator's "3 (blue) / 1 (red)", since 2026-10-17 green for buffed ("it should have shown the number in green if the stats have been changed"): the theme's own success and danger inks. */
+/* A changed number in the theme's own inks: success for buffed, danger for hurt or damaged. */
 .board-card__pt-n[data-pt-state='buffed'] {
   color: var(--success-ink);
   font-weight: 700;
@@ -102,11 +94,9 @@
 }
 
 /*
- * Damage, finished (wave 28 §A.15). The badge already drew the toughness that is
- * LEFT, in the danger ink; what it did not do was say at a glance
- * that the card had been hit — that was the `3 damage` chip's job, and the chip
- * is gone. So the badge itself reads hurt when damage is marked: the hurt ink on
- * its rule and a tint behind it, over whatever art is underneath.
+ * Damage. The badge draws the toughness that is LEFT, in the danger ink, and says at a glance that
+ * the card has been hit: the hurt ink on its rule and a tint behind it, over whatever art is
+ * underneath.
  *
  * The same rule paints the standalone damage badge, which is what a card with
  * damage and NO readable P/T draws instead (`PowerToughness`).
@@ -190,11 +180,8 @@
 /* ── the state layer: marks and counters ──────────────── */
 
 /*
- * Wave 28 §A.15, the operator: *"all the text you have written on the
- * card looks ugly, we need to find a way to handle all of that with effects."*
- *
- * `CardOnBoard.tsx` has the table of which state went into which channel and why. What
- * this file owes that table:
+ * A card's states are drawn as effects, not written as text on the card. `CardOnBoard.tsx` has the
+ * table of which state goes into which channel and why. What this file owes that table:
  *
  *   - every mark is a CAPSULE with its own opaque background, because the thing
  *     underneath is a photograph and an unbacked glyph over art is unreadable;
@@ -205,9 +192,8 @@
  *     a player stops being able to read any of them;
  *   - nothing here may change a card's box. Every one of these is out of flow and
  *     clipped to the card, like the P/T badge above, because a battlefield row is
- *     sized from the cards in it and a status that grew one would move the table.
- *     A status chip doing exactly that at 11 permanents is the regression
- *     `e2e/table-fit.spec.ts` was taught to catch.
+ *     sized from the cards in it and a status that grew one would move the table
+ *     (`e2e/table-fit.spec.ts` measures a crowded table).
  */
 
 /*
@@ -252,11 +238,9 @@
 }
 
 /*
- * Measured at
- * 14×14px with a 10×10px glyph (default UI scale, real browser `getBoundingClientRect` —
- * `e2e/w121b-mark-size.spec.ts`), too small to read at a glance against a photograph. Every mark
- * shares this one rule — sick and can't-block — so
- * this grows both together rather than special-casing the one that was reported.
+ * 20px with a 14px glyph: a 14px square is too small to read at a glance against a photograph
+ * (`e2e/w121b-mark-size.spec.ts` measures it in a browser). Every mark shares this one rule — sick
+ * and can't-block — so they are always one size.
  */
 .board-card__mark {
   display: grid;
@@ -293,8 +277,7 @@
 }
 
 /*
- * Counters, bottom-left: a badge with a number, which is the operator's own
- * instruction. `+1/+1` is compact and signed (`+3`), `-1/-1` is its mirror, and
+ * Counters, bottom-left: a badge with a number. `+1/+1` is compact and signed (`+3`), `-1/-1` is its mirror, and
  * anything else falls back to its count and its name, clipped here with the whole
  * of it in the list's accessible name.
  *
@@ -306,12 +289,11 @@
  * An exile pile's cards draw this layer too (a suspended card's own
  * Time counter — `CardOnBoard.tsx`'s `inExile`), and no rule here has to know
  * that: the badge is positioned against ITS OWN card box exactly as it is on
- * the battlefield (`bottom-left`'s own corner, below), and `board.css`'s pile
- * stacking already keeps each card's box as a real box, newest on top — the
- * SAME reason the state layer generally "needs no fan adjustment" (this
- * file's own note above `.board-card[data-pile-size]`) carries over to a
- * graveyard/exile pile's different stacking shape without a pile-specific
- * selector here.
+ * the battlefield (`bottom-left`'s own corner, below), and the pile stacking
+ * keeps each card's box as a real box, newest on top — the same reason the
+ * state layer needs no fan adjustment (`card.css`, above
+ * `.board-card[data-pile-size]`) carries over to a graveyard or exile pile
+ * without a pile-specific selector here.
  */
 .board-card__counters {
   /* To the face's bottom, as `.board-card__pt` — the pile box hangs `--pile-fan` below it. */
@@ -352,9 +334,7 @@
 
 /*
  * The tag rail (`CardOnBoard.tsx`'s `CardTags`, `tag-rail.ts`): ONE row, right-aligned, directly above
- * the P/T badge — the operator, 2026-10-28, on a turned creature whose keyword tags covered its
- * P/T: *"we gotta make sure that always shows"*; the approved design, *"don't put it at the top,
- * put it in the row above the Power/toughness"*. Its bottom is the badge's top (the badge's own
+ * the P/T badge, so the tags never cover the P/T on any card, turned or not. Its bottom is the badge's top (the badge's own
  * bottom, line and rule, `--pt-font` on a pile) and a gap, so it cannot reach the badge on any
  * card; a single counters row (bottom-left) ends a pixel below it. The row never wraps:
  * `tag-rail.ts` folds what the card's width cannot hold into a "+N" chip, and stops short of the
@@ -410,8 +390,8 @@
 }
 
 /*
- * What one of this permanent's resolved abilities left waiting (`CardOnBoard.tsx`'s `CardTags`, the
- * operator's "black chip on the planeswalker"): the tag family's one inverted chip — ink on the
+ * What one of this permanent's resolved abilities left waiting (`CardOnBoard.tsx`'s `CardTags`): the
+ * tag family's one inverted chip — ink on the
  * card, the card's colour on the glyph — so it reads apart from every word tag beside it.
  */
 .board-card__tag[data-effect] {
@@ -532,10 +512,8 @@
 }
 
 /*
- * A flyer is on the wing: the operator, 2026-10-15, *"for the card movement i'm envisioning a
- * side-ways 8 pattern. it should be a consistent movement sway, however still subtle. the card
- * distortion should be a diagonal tilt"* — read apart from a spell on the stack, which bobs and
- * drifts (`live/placed.css`).
+ * A flyer is on the wing: a steady, subtle sideways figure 8 with a diagonal tilt, read apart from a
+ * spell on the stack, which bobs and drifts (`live/placed.css`).
  *
  * The path is a lemniscate, the 1:2 Lissajous figure: x = −A·cos θ, y = B·sin 2θ — across once while
  * it rises and falls twice, one steady loop, which is what crosses the loop into an 8 rather than
@@ -553,19 +531,18 @@
  * The path, the tilt and the shadow are one animation each, of the compositor's own properties
  * (`translate`, `rotate`, `scale`, `opacity`), so the browser moves the drawn card off the main thread,
  * as it moves any transform. Each replaces its property, never `animation-composition: add`: Chromium
- * runs no effect that adds on the compositor, so the loops that once added onto the resting lift
- * restyled every part of every flyer on every frame, a cost that grew with each Thopter a combo made.
+ * runs no effect that adds on the compositor, so a loop that added onto the resting lift would
+ * restyle every part of every flyer on every frame, a cost that grows with each Thopter a combo makes.
  * The resting lift is a custom property the path's own frames add (`--fly-rest`). All of them run four
  * loops to an iteration from the same start: the main thread is woken at each iteration's end, so a
  * flyer wakes it once in four loops, not at every half and quarter loop of each of its parts. Never `transform`, which the turn rule owns: the
  * individual properties apply outside it, so a tapped flyer loops and tilts in the screen's frame and
  * its quarter turn stays intact. The `<li>` itself never moves — layout, drag
- * and arrange stand still — and the battlefield clips without scrolling (`board.css`), so a sideways
+ * and arrange stand still — and the battlefield clips without scrolling (`zones.css`), so a sideways
  * step at the edge of the table makes no scrollbar.
  *
  * The art, and every overlay the `<li>` lays out (marks, tags, counters, P/T, the type pill, copies,
- * relations, picked), run the same two motions with the same timing, so the pills ride the card (the
- * operator, 2026-10-15: "i just want to make sure the pills are actually on the card"). One clock for
+ * relations, picked), run the same two motions with the same timing, so the pills ride the card. One clock for
  * all of them, mounted whenever: `Board.tsx` starts every `fly-*` animation at the document's own
  * origin (`pinFlight`), so each runs at the same point of its loop as its card's art, wherever in the
  * loop it was mounted. An overlay centres itself with `transform`, never `translate`. The tilt is the
@@ -576,9 +553,9 @@
  * the card rises. `--fly-phase` (`CardOnBoard.tsx`, from the card's id) sets where in the loop each card
  * runs, so a row of flyers never moves in unison; every flyer keeps the same steady period.
  *
- * Until 2026-10-23 the path was five registered custom properties animated on the `<li>` and read by
- * every part: one clock, but one the main thread had to restyle the whole card by on every frame, for
- * every flyer on the table (`composited-loops.test.ts`).
+ * No part reads the path from custom properties animated on the `<li>`: that is one clock, but one the
+ * main thread would restyle the whole card by on every frame, for every flyer on the table
+ * (`composited-loops.test.ts`).
  */
 .board-card[data-flying] {
   --fly-loop: 5.6s;
@@ -648,10 +625,8 @@
 
 /*
  * Ward, shroud and hexproof, each drawn over the art by Forge's current keywords (`CardOnBoard.tsx`'s
- * `protectionOf`), the widest one only, as `::before`. The operator chose them from samples on
- * 2026-10-23: shroud's mist, hexproof's sweep, ward's steady edge glow. The glint all three shared on
- * the card's edge is gone (the operator, 2026-10-28: "remove the edge glint … just keep the animation
- * on the card itself").
+ * `protectionOf`), the widest one only, as `::before`: shroud's mist, hexproof's sweep, ward's steady
+ * edge glow. The animation is on the card itself, with no glint on its edge.
  *
  * Inside the face, so a tapped card's overlay is its turned box; the sway carries it with the art.
  */
@@ -686,8 +661,8 @@
 
 /*
  * Shroud: fog drifting across the art, clipped to the card's own corners. The fog is a layer half again
- * as wide as the card that slides under the clip — a `translate`, so the compositor moves it; it scrolled
- * its `background-position` until 2026-10-23, which drew every shrouded card again on every frame.
+ * as wide as the card that slides under the clip — a `translate`, so the compositor moves it; scrolling
+ * its `background-position` would draw every shrouded card again on every frame.
  */
 [data-protection='shroud'] > .board-card__face > .board-card__protection {
   overflow: clip;
@@ -734,20 +709,17 @@
 }
 
 /*
- * R15 (wave 53 T), the operator, Playtest 9: *"put one of our overlay pills
- * over the type bar."* Over the type bar means a new BAND, not a corner — the
- * four existing corners (marks top-left, counters bottom-left, the P/T badge
- * bottom-right with the tag rail above it) stay exactly where they were, and
- * this sits under the marks, roughly where
+ * A pill over the printed type bar: a BAND, not a corner — the four corners
+ * (marks top-left, counters bottom-left, the P/T badge bottom-right with the
+ * tag rail above it) keep their own, and this sits under the marks, roughly where
  * `CardTile`'s own `.card__type` sits under the name row (that text is
  * covered by art at board scale — see `CardTile.css`'s `.card__art`'s own
  * `z-index: 1` — so this is a deliberate proportion of the card's own box,
  * not a live measurement of an element nobody can see).
  *
- * `--accent-ink` is the same token wave 35's corner mark used for the same
- * fact — an informational mark's own ink, never the
- * gestures lane's raw `--accent` (an offer) or `--warn` (a danger), so it
- * cannot be misread as either.
+ * `--accent-ink` is an informational mark's own ink, never the gestures'
+ * raw `--accent` (an offer) or `--warn` (a danger), so it cannot be misread
+ * as either.
  *
  * Clipped exactly like the tag rail: `pointer-events:
  * none` (it may never eat a click Forge offered, nor move the card's own
@@ -777,8 +749,8 @@
 }
 
 /*
- * The operator: *"i played 'Cry of Contrition' which has haunt. i expect to
- * see the 'haunt' keyword on my creature."* `Relations.tsx` draws one pill
+ * A relation between cards, such as a haunting card on the creature it haunts.
+ * `Relations.tsx` draws one pill
  * per relation Forge's wire names generically (haunt, encode, imprint, a
  * must-block list — `adapter.ts`'s own table).
  *
@@ -790,8 +762,8 @@
  * rarely also wears a full counters row AND the P/T badge's longest form at
  * once, so a shared strip there is free in practice without taking either
  * corner's own space away. Same capsule language as the rest of the state
- * layer: each `<li>` is the `.board-card__counter` pill
- * (reused as-is, not redefined — the brief's own instruction), the wrapper
+ * layer: each `<li>` is the `.board-card__counter` pill, reused as it is
+ * rather than redefined, the wrapper
  * is out of flow, clipped to the card, and `pointer-events: none` so it may
  * never eat a click Forge offered nor move the card's own box
  * (`e2e/table-fit.spec.ts`).
@@ -842,12 +814,10 @@
 /*
  * ── selectable: Forge said this card may be chosen ────────────────────
  *
- * `.board-card__face` is always a `<button>` now (it used to
- * switch between `button` and `div`, which is what caused the flicker
- * `CardOnBoard.tsx`'s comment above the face explains) — a
- * `disabled` one when the card is not selectable. So these can no longer key
- * off the TAG; they key off `[data-selectable]`, the same attribute the `<li>`
- * already carried, which is unaffected by the element-type fix.
+ * `.board-card__face` is always a `<button>` (switching between `button` and
+ * `div` flickers, `CardOnBoard.tsx`'s comment above the face explains) — a
+ * `disabled` one when the card is not selectable. So these cannot key off the
+ * TAG; they key off `[data-selectable]`, the attribute the `<li>` carries.
  */
 .board-card[data-selectable] > .board-card__face {
   cursor: pointer;
@@ -866,12 +836,12 @@
 
 /*
  * Everything the card wears rises with the hovered art, as it does with a combat-ready lift
- * (below): the P/T, counters and tags are the face's siblings, so on a lifted card they stayed on
- * the table under it — the P/T hung past the art's bottom once cards were small enough that its
- * inset no longer covered the 3px (tg-tapped-overlays, after the one-table seam shrank them). A
+ * (below): the P/T, counters and tags are the face's siblings, so on a lifted card they would stay on
+ * the table under it, and on a small card the P/T would hang past the art's bottom
+ * (`e2e/tg-tapped-overlays.spec.ts`). A
  * flyer's badges already sit at the same -3px as its art. They are reached as the face's later
- * siblings (the face is always the card's first child, `CardOnBoard.tsx`), never with `:has(… :hover)`:
- * that made Chromium restyle the whole board on every node added anywhere under it
+ * siblings (the face is always the card's first child, `CardOnBoard.tsx`), never with `:has(… :hover)`,
+ * which makes Chromium restyle the whole board on every node added anywhere under it
  * (`has-invalidation.test.ts`).
  */
 .board-card[data-selectable]:not([data-flying]) > .board-card__face:hover ~ :not(.board-card__pile),
@@ -885,15 +855,14 @@
 }
 
 /*
- * ── doomed: AF397 — a card an open choice would take if answered as it now stands ──────
+ * ── doomed: a card an open choice would take if answered as it now stands ──────
  *
  * A card the open choice would destroy, sacrifice, or send to the graveyard or exile says so
  * while the choice is open. `data-doomed` (`interaction.ts`'s `doomedMark`, from `BoardInteraction.doomAsk`
  * and where the seat points): `maybe` — at stake (every legend-rule candidate before a hover);
  * `sure` — this one goes if the choice is made as it now points (the legend-rule copies NOT
- * hovered; the sacrifice/destroy/exile candidate that IS). Ember, the operator's pick (approved
- * 2026-10-27, preview "Doomed Cards" v2 — `docs/planning/effects-plan-2026-10-27.md` § AF397): one
- * outline per card, never two. No `filter` on a card (`cardImageRules.test.ts`).
+ * hovered; the sacrifice/destroy/exile candidate that IS). An ember: one outline per card, never
+ * two. No `filter` on a card (`cardImageRules.test.ts`).
  */
 .board-card[data-doomed] > .board-card__face {
   position: relative;
@@ -957,9 +926,8 @@
 /* ── block focus: the attacker the next blocker click goes to ───────────── */
 
 /*
- * The operator, 2026-10-09: "i just entered 'declare blockers' phase and i see a green checkmark on
- * one of the attackers? that's weird". It was Forge's current attacker (`InputBlock.setCurrentAttacker`)
- * drawn as PICKED. It is a focus, not a choice: a ring and glow in the accent, no badge.
+ * Forge's current attacker while blockers are declared (`InputBlock.setCurrentAttacker`). It is a
+ * focus, not a choice, so it is not drawn as picked: a ring and glow in the accent, no badge.
  */
 .board-card[data-block-focus] > .board-card__face {
   outline: 3px solid var(--accent);
@@ -970,9 +938,7 @@
 /* ── combat-ready: this creature can attack, or block, right now ─────────── */
 
 /*
- * The operator: *"maybe we need to have creatures animate or become larger …
- * the highlight isn't good enough because that highlight also happens
- * [elsewhere]"*. While this seat declares attackers or blockers, the creatures
+ * A highlight alone also means other things, so while this seat declares attackers or blockers, the creatures
  * Forge says can do it grow and rise off the table. Grown from the bottom edge
  * and lifted, so the extra size goes up and to the sides, never down out of
  * the battlefield.
@@ -989,9 +955,8 @@
 }
 
 /*
- * Everything the card wears rises with it. Only the face used to: on every creature that could
- * attack, the P/T stayed on the table 3px below the lifted face (found by `e2e/bd-pile-pills.spec.ts`
- * when its grind passed into the declare-attackers step). Grown from the bottom edge, the face only
+ * Everything the card wears rises with it, or the P/T would stay on the table below the lifted face
+ * (`e2e/bd-pile-pills.spec.ts`, in the declare-attackers step). Grown from the bottom edge, the face only
  * gains at its top and sides, so a badge lifted the same 4px is inside it wherever it is anchored.
  * A flyer's badges already follow its loop (above); they add the lift to it.
  */
@@ -1029,8 +994,8 @@
 /* ── refused: Forge turned this card's play away ────────────────────────── */
 
 /*
- * The operator, 2026-10-11: a play Forge refused used to come back with nothing said. A short shake
- * and a ring in the danger colour (`LiveMatch.refused`). The value alternates per refusal so a second
+ * A play Forge refused says so: a short shake and a ring in the danger colour
+ * (`LiveMatch.refused`). The value alternates per refusal so a second
  * one of the same card restarts the animation.
  */
 .board-card[data-refused='odd'] > .board-card__face {
@@ -1067,17 +1032,15 @@
 /* ── picked: this one of the offer is already chosen ───────────────────── */
 
 /*
- * The operator, Playtest 10: *"hard to tell when i have a card selected
- * because the background for all cards is green."* Every offered card —
+ * A picked card must read apart from the offered ones. Every offered card —
  * picked or not — keeps the ring above; Forge still answers a second click
  * on a picked card the same way it answers the first, so `data-selectable`
  * stays true for both. What a picked card gets ON TOP is a FILLED accent
  * badge, in a corner rather than a wash across the whole face: a flat check
  * glyph the player's own choices leave behind, in the SAME hue as the ring
  * so it reads as "this offer, taken" rather than a fourth, disagreeing
- * colour. `--on-accent` is the exact token this repo already keeps around for
- * writing ON an accent fill (verified 4.5:1 in every theme,
- * `prompts/PromptShell.test.ts`), not a new one invented here.
+ * colour. `--on-accent` is the token for writing ON an accent fill (4.5:1
+ * in every theme, `prompts/PromptShell.test.ts`).
  */
 .board-card__picked {
   position: absolute;
@@ -1099,23 +1062,15 @@
   fill: var(--on-accent);
 }
 
-/* ── can-act: Forge says this card could do something (item 16) ──────── */
+/* ── can-act: Forge says this card could do something ──────── */
 
 /*
- * The operator: *"things like morbid should be visible when they are active.
- * the 'orange glow' from hearthstone was always nice."* Only the buildable
- * half of that request (`interaction.ts`'s `BoardInteraction.actionable` has the
- * argument for why the other half — a named ability's CONDITION — is not this
- * wave's to ship): Forge's ACTIONABLE set, drawn as a soft warm BLUR rather
- * than a fourth outline colour.
+ * Forge's ACTIONABLE set (`interaction.ts`'s `BoardInteraction.actionable`), drawn as a soft warm
+ * BLUR rather than a fourth outline colour.
  *
- * `--warn` is the exact token wave 27 freed when the operator asked for the
- * old "orange outline" on a refused attack gone (`live/gestures/gestures.css`'s
- * header quotes it: *"lets get rid of the orange one"*). Reusing it here is
- * safe rather than a relapse, because the SHAPE of the mark is different on
- * purpose — a blur has no edge to be mistaken for the ring's or the intent
- * mark's hard one — and the two can never be read as the same instruction: a
- * refused attack draws nothing at all (that outline was deleted, not moved).
+ * It is in `--warn`, which no outline on a card uses: a refused attack draws nothing at all
+ * (`live/gestures/gestures.css`), and the SHAPE of the mark differs on purpose — a blur has no edge
+ * to be mistaken for the ring's or the intent mark's hard one.
  *
  * Two rules rather than one, because a box-shadow does not merge across
  * separate declarations — whichever selector wins the cascade replaces the
@@ -1124,8 +1079,8 @@
  * `LiveBoard.tsx`), so both cases are written out rather than assumed.
  *
  * The glow is one token, so whatever else Forge offers — a pile, the pool — wears the same one
- * (`inset` before it where a box clips what is drawn outside it). It is declared wherever
- * `styles.css` declares `--warn`, since a custom property resolves where it is declared.
+ * (`inset` before it where a box clips what is drawn outside it). It is declared in `styles.css`'s
+ * token block, beside `--warn`, since a custom property resolves where it is declared.
  */
 .board-card[data-can-act] .card {
   box-shadow: var(--can-act-glow);
@@ -1140,18 +1095,15 @@
 /* ── attacking: a committed attacker is marked, whether or not it taps ── */
 
 /*
- * The operator, Playtest 10: *"after declaring attackers there is no visible
- * change (Lightning Angel has vigilance, so nothing turns); mark committed
- * attackers, e.g. a red border."* The turn rule below draws nothing for a
- * vigilant attacker on purpose — Forge never taps it — so that alone leaves
- * exactly the card the operator named with no mark at all. This is a second,
+ * A committed attacker is marked. The turn rule below draws nothing for a
+ * vigilant attacker on purpose — Forge never taps it — so that alone would leave
+ * a vigilant attacker with no mark at all. This is a second,
  * independent rule, keyed on `[data-attacking]` with no `:not([data-vigilant])`,
- * so EVERY committed attacker gets it: an `outline` (the operator's own "e.g. a
- * red border"), in the theme's danger token rather than a hardcoded colour, and
+ * so EVERY committed attacker gets it: an `outline`, in the theme's danger token rather than a hardcoded colour, and
  * never the accent — the accent ring already means "Forge is offering this"
  * and a third meaning in the same hue is how a player stops being able to read
  * either. `outline` rather than `box-shadow` so it never collides with the
- * selectable ring or the item-16 glow, which are both `box-shadow` on the SAME
+ * selectable ring or the can-act glow, which are both `box-shadow` on the SAME
  * element and would otherwise replace each other outright.
  */
 .board-card[data-attacking] > .board-card__face {
@@ -1160,8 +1112,7 @@
 }
 
 /*
- * Wave 76 §C. The operator, 2026-10-26: *"red attacking outline should hover with flying
- * creatures"* — a flyer's art floats on its OWN `translate`/`animation` (`.board-card__face > .card`,
+ * The attacking outline rides with a flyer: a flyer's art floats on its OWN `translate`/`animation` (`.board-card__face > .card`,
  * below), and `outline` paints along `.board-card__face`'s OWN box, which the flight loop never
  * moves (`flight.ts`'s module header: each part of a flyer runs its OWN `fly-*` animation rather
  * than the face being moved and its children inheriting that move — moving the face itself would
@@ -1189,9 +1140,8 @@
 }
 
 /*
- * The operator, 2026-10-10: *"when things are assigned as blockers can we give them a different
- * color? lets make sure we use a color from the theme system."* Forge's own `Blocking`, on both
- * screens, from the first assignment: the theme's success, which no other card outline uses.
+ * A blocker reads apart from an attacker: Forge's own `Blocking`, on both screens, from the first
+ * assignment, in the theme's success, which no other card outline uses.
  */
 .board-card[data-blocking] > .board-card__face {
   outline: 2px solid var(--success);
@@ -1202,14 +1152,12 @@
 
 /*
  * Two facts, one drawing. `data-tapped` is Forge's own `Tapped`; `data-attacking`
- * is its own `Attacking`, and wave 28 item 6 is the operator asking for the
- * second to read like the first: *"creatures should tap when they are
- * attacking"*. Forge taps an attacker itself a moment later, so this is the
+ * is its own `Attacking`, and an attacker is drawn turned like a tapped card.
+ * Forge taps an attacker itself a moment later, so this is the
  * board agreeing with the engine early rather than inventing a state.
  *
- * Except a creature with vigilance, which Forge never taps for attacking: it
- * was drawn turned for the whole of combat and "untapped itself" afterwards
- * (the operator, 2026-10-06, on Lightning Angel). `data-vigilant` is the
+ * Except a creature with vigilance, which Forge never taps for attacking:
+ * drawn turned, it would seem to untap itself after combat. `data-vigilant` is the
  * card's own `Vigilance` keyword off the wire, so an attacker that will not
  * tap is not drawn as if it had.
  *
@@ -1218,16 +1166,14 @@
  * "you pointed at this" is not "this is attacking".
  *
  * The card's OWN face only (`>`): the cards piled behind it are nested inside
- * its `<li>` (`.board-card__pile`), and a descendant selector turned every
- * one of them with it — the operator, 2026-10-07: *"when an untapped card is
- * put behind a tapped card, it displays as tapped."* Each card in a pile is
+ * its `<li>` (`.board-card__pile`), and a descendant selector would turn every
+ * one of them with it, an untapped card behind a tapped one included. Each card in a pile is
  * turned by its own `data-tapped`, nobody else's.
  *
  * `data-tapped-pending` (`live/gestures/commit.ts`) draws
  * the same turn. It is the optimistic mark a box-draw's release puts on
- * EVERY land it swept at once, before Forge has confirmed any one of them —
- * the operator, 2026-10-08: *"when drawing a box to tap lands, can we have
- * them all tap simultaneously rather than one at a time?"* Forge is still
+ * EVERY land it swept at once, before Forge has confirmed any one of them, so
+ * they all turn together. Forge is still
  * sent one `selectCard` at a time; only the DRAWN state stops waiting on it.
  * `data-untapped-pending` is the same mark for a box that untaps: the card is
  * drawn upright from the release, whatever its `data-tapped` still says.
@@ -1238,24 +1184,22 @@
 
 /*
  * A turned card's `<li>` IS the turned card: the face is the `<li>`'s whole box, and the step that
- * centres it in its row (the operator, 2026-10-08: "let's vertically center tapped cards") is a
+ * centres it in its row is a
  * margin on the `<li>`, above and below. Every overlay the card wears — the corner marks, the tag
  * column, the counters, the P/T badge, the copies count, the type pill, the relations — is laid out
  * against the `<li>`, so they all sit on the turned card's own corners and stay upright and
- * readable. The step used to be a margin on the FACE inside the `<li>`, which left the `<li>` a
- * portrait box with the card drawn in its lower part: everything anchored to its top (a granted
- * Deathtouch tag, the summoning-sick mark) hung above the card it belonged to (the operator,
- * 2026-10-14, asked twice).
+ * readable. A margin on the FACE inside the `<li>` would leave the `<li>` a
+ * portrait box with the card drawn in its lower part, and everything anchored to its top (a granted
+ * Deathtouch tag, the summoning-sick mark) would hang above the card it belongs to.
  *
  * The step is half the difference between the portrait and the landscape heights of the FACE,
  * whose width is the `<li>`'s less a pile's fan; a margin's percentage is of the containing
  * block's width, which is the grid column for a card in a row and the pile's own box for a card
  * stacked in one — the base card's width either way. Below, the same step again, so a turned card
  * still claims a portrait card's height in its row: without it a row of nothing but turned cards
- * was shorter than a card, and anything that made the row a card tall again — a drag's placement
- * columns, an untapped card joining it — re-centred the row and moved every turned card in it by
- * 11px (the operator, 2026-10-11: "when dragging cards i notice tapped cards shift down
- * slightly").
+ * would be shorter than a card, and anything that made the row a card tall again — a drag's placement
+ * columns, an untapped card joining it — would re-centre the row and move every turned card in it by
+ * 11px.
  */
 .board-card:is([data-tapped]:not([data-untapped-pending]), [data-tapped-pending], [data-attacking]:not([data-vigilant])) {
   margin-block: calc((680 / 488 - 488 / 680) / 2 * (100% - var(--pile-fan)));
@@ -1286,10 +1230,9 @@
 /* ── an ability that resolved with nobody stopping it ───────────────── */
 
 /*
- * The operator, 2026-10-09: *"abilities don't really need to go on the stack … if there is no
- * response. … just making the actual card do a shimmering glow effect as to indicate their effect
- * triggered would be good."* `live/placed.ts` puts `data-shimmer` on the source card for
- * one turn: an accent sheen runs once round the card's edge (`ae29-options.html`, option 3 — a
+ * An ability nobody responded to does not go on the stack: its card shimmers instead.
+ * `live/placed.ts` puts `data-shimmer` on the source card for
+ * one turn: an accent sheen runs once round the card's edge (a
  * conic gradient masked to the border). The face is the box in either orientation, so a tapped card's
  * sheen follows its landscape edge. Reduced motion: a still glow that fades, never a sweep.
  */

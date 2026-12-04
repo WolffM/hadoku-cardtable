@@ -12,12 +12,11 @@
  * Our chrome only: no card frames and no Magic card back. The art `<img>` itself
  * is `CardTile.css`'s `.card__art`, unfiltered.
  *
- * Mana, tap and set SYMBOLS are no longer ours and are not styled here: D20
- * (operator, 2026-09-27) ships them from the Mana and Keyrune fonts, and
- * `components/ManaPip.tsx` emits the vendored `ms-…` / `ss-…` classes that
- * `styles.css` imports. They size off the inherited `font-size`, so a board card
- * shrinking `--card-w` shrinks its pips with it and this file needs no rule for
- * them. See `docs/LICENSING.md` §3.2 before changing what ships.
+ * Mana, tap and set symbols are not styled here: they ship from the Mana and
+ * Keyrune fonts, and `components/ManaPip.tsx` emits the vendored `ms-…` / `ss-…`
+ * classes that `styles.css` imports. They size off the inherited `font-size`, so
+ * a board card shrinking `--card-w` shrinks its pips with it and this file needs
+ * no rule for them. `docs/LICENSING.md` says what may ship, and why.
  */
 
 .board-card {
@@ -33,10 +32,10 @@
   --credit-strip: calc(var(--card-w, 5.5rem) * 0.1);
 
   /*
-   * Q16: every card is its own stacking context, so the marks, the badge and the
+   * Every card is its own stacking context, so the marks, the badge and the
    * counters inside it (`--z-card-badge`, `styles.css`) are ordered among
-   * themselves and can no longer paint over the stack, a prompt or a menu —
-   * their z-indexes used to be 6 on the page's own scale.
+   * themselves and cannot paint over the stack, a prompt or a menu on the
+   * page's own scale (`Board.test.ts` refuses a z-index above 1 in these sheets).
    */
   isolation: isolate;
   width: var(--card-w, 5.5rem);
@@ -58,10 +57,10 @@
   text-align: inherit;
   /*
    * The face is always a `<button>` (`CardOnBoard.tsx`), and every button on the page wears
-   * the pointer (`styles.css`) — so every card on the board, the opponent's planeswalker among them,
-   * read as a click Forge would take. The card's own cursor is its `<li>`'s: a grab where the
-   * arrangement takes the press (`board.css`), and the pointer only where Forge offers the card
-   * (`[data-selectable]`, below).
+   * the pointer (`styles.css`), which would make every card on the board, the opponent's
+   * planeswalker among them, read as a click Forge would take. The card's own cursor is its
+   * `<li>`'s: a grab where the arrangement takes the press, and the pointer only where Forge
+   * offers the card (`[data-selectable]`).
    */
   cursor: inherit;
 }
@@ -78,9 +77,8 @@
 /* ── a pile: cards stacked, fanned INSIDE one card's box ─────────────── */
 
 /*
- * The operator, 2026-09-27: *"put cards wherever they want… snap above/below
- * each other in any order"*, and #11: an equipped creature and its gear draw as
- * one stack.
+ * A player may stack cards on each other in any order, and an equipped creature
+ * and its gear draw as one stack.
  *
  * The whole pile occupies exactly the box ONE card would, and that is the
  * property the static canvas rests on: a lane's `flex-grow` counts piles
@@ -114,9 +112,9 @@
  * One stacking context per pile in its row, so the order below is the pile's own
  * business and no card of it can paint over a neighbouring lane. Not on a pile's
  * stand-in (`[data-cast-lift]`, `live/gestures/gestures.css`): this selector
- * outranks that rule's `position: fixed`, and an equipped token's arriving copy
- * was laid out IN `.board`'s two-track grid — a third track for its flight, and
- * both battlefields shrank to make room.
+ * would outrank that rule's `position: fixed` and lay the arriving copy out IN
+ * `.board`'s two-track grid, a third track for its flight that shrinks both
+ * battlefields.
  */
 .board-card[data-pile-size]:not([data-cast-lift]) {
   position: relative;
@@ -139,11 +137,10 @@
  * Out of flow and behind the card it is stacked on: the list adds no height.
  *
  * And it takes no press. Its box is the whole pile's, laid over the base card's
- * face, so while it could be hit EVERY click on a pile landed on this list and
- * on no card's button: a piled land could not be tapped at all (the operator,
- * 2026-10-06: "lands are not tappable if they are stacked on top of
- * eachother"), and a drag from anywhere on a pile picked up its base. The
- * cards in it take their own presses back, in the rule below.
+ * face, so if it could be hit EVERY click on a pile would land on this list and
+ * on no card's button: a piled land could not be tapped, and a drag from
+ * anywhere on a pile would pick up its base. The cards in it take their own
+ * presses back, in the rule below.
  */
 .board-card__pile {
   position: absolute;
@@ -171,9 +168,9 @@
 /*
  * A card IN the pile is already drawn at its face's width (the rule above), so
  * nothing inside it may pay the fan a second time. Its own `--pile-fan` stays
- * set — that width reads it — but its badges read zero: a member's P/T was
- * drawn the whole fan in from its own corner, which on a crowded board's
- * 45 px card put it in the card's left half (table-fit, 2026-10-16).
+ * set — that width reads it — but its badges read zero: otherwise a member's
+ * P/T is drawn the whole fan in from its own corner, which on a crowded board's
+ * 45 px card puts it in the card's left half.
  */
 .board-card__pile > .board-card > * {
   --pile-fan: 0px;
@@ -194,10 +191,8 @@
  * it sits inside the card whatever the fan, and the same capsule as the P/T
  * badge, a size up, so it reads over art.
  *
- * On a small card the middle IS the P/T's band, and the count covered the
- * creature's numbers (the operator, 2026-10-20: "the stacks of tokens have
- * become very small and cannot fit both the 2x and the 1/1"). So on a pile the
- * two capsules are sized from the face they are drawn on, never over their
+ * On a small card the middle IS the P/T's band, where the count would cover the
+ * creature's numbers. So on a pile the two capsules are sized from the face they are drawn on, never over their
  * own sizes here, and the count stacks ABOVE the P/T once the middle would
  * reach it; turned, where the card is short and wide, it sits on the P/T's
  * line at the face's left instead. Both stay inside the face at every width the
@@ -277,7 +272,7 @@
  */
 
 /*
- * Forge said this card is attached to something (#11) — a second signal beside
+ * Forge said this card is attached to something — a second signal beside
  * the stacking itself, so an equip stack is not merely "two cards near each
  * other": a lit leading edge, which is ours and is not a colour on its own.
  */
