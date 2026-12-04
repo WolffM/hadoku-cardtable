@@ -1494,6 +1494,33 @@ describe('the lobby', () => {
 
 /* ── readiness and the start, over the wire ──────────────────────────── */
 
+describe('a room route a non-member calls', () => {
+	it.each([
+		['ready', 'POST', { ready: true }],
+		['leave', 'POST', undefined],
+		['start', 'POST', undefined],
+	] as const)('the %s route answers a non-member with the SAME 404 as a missing room and a malformed id', async (route, method, body) => {
+		const h = await openApp(await tempDir());
+		const room = (await call(h, 'POST', '/api/rooms', { as: 'alice', body: { name: 'Cube night', gameType: 'draft' } }))
+			.json() as import('../room/lobby.ts').MagicRoomView;
+
+		// carol is friend tier and can SEE the room in the list. She is not a
+		// member of it, and the answer must not tell her the difference between
+		// that and a room that does not exist — a 403 here would be an oracle.
+		const ask = (id: string) => call(h, method, `/api/rooms/${id}/${route}`, { as: 'carol', body });
+		const [nonMember, missing, malformed] = [await ask(room.id), await ask('r-000000000000'), await ask('NOT_AN_ID')];
+		expect([nonMember.status, missing.status, malformed.status]).toEqual([404, 404, 404]);
+		// Byte-identical, not merely equal-looking.
+		expect(nonMember.text).toBe(missing.text);
+		expect(nonMember.text).toBe(malformed.text);
+		expect(nonMember.json()).toEqual(roomsMod.NO_MATCH);
+		// And nothing was written: alice is still the only member, still not ready, and no draft began.
+		const after = (await call(h, 'GET', `/api/rooms/${room.id}`)).json() as import('../room/lobby.ts').MagicRoomView;
+		expect(after.members.map((m) => [m.name, m.ready])).toEqual([['user-alice', false]]);
+		expect(after.game!.draftStartedAt).toBeNull();
+	});
+});
+
 describe('POST /api/rooms/:id/ready', () => {
 	it('sets a member’s flag and returns the whole room', async () => {
 		const h = await openApp(await tempDir());
@@ -1511,28 +1538,6 @@ describe('POST /api/rooms/:id/ready', () => {
 		// Standing down again is the same route.
 		const down = await call(h, 'POST', `/api/rooms/${room.id}/ready`, { as: 'bob', body: { ready: false } });
 		expect((down.json() as import('../room/lobby.ts').MagicRoomView).members.map((m) => m.ready)).toEqual([false, false]);
-	});
-
-	it('answers a non-member with the SAME 404 as a missing room and a malformed id', async () => {
-		const h = await openApp(await tempDir());
-		const room = (await call(h, 'POST', '/api/rooms', { as: 'alice', body: { name: 'Cube night', gameType: 'draft' } }))
-			.json() as import('../room/lobby.ts').MagicRoomView;
-
-		// carol is friend tier and can SEE the room in the list. She is not a
-		// member of it, and the answer must not tell her the difference between
-		// that and a room that does not exist — a 403 here would be an oracle.
-		const nonMember = await call(h, 'POST', `/api/rooms/${room.id}/ready`, { as: 'carol', body: { ready: true } });
-		const missing = await call(h, 'POST', '/api/rooms/r-000000000000/ready', { as: 'carol', body: { ready: true } });
-		const malformed = await call(h, 'POST', '/api/rooms/NOT_AN_ID/ready', { as: 'carol', body: { ready: true } });
-		expect([nonMember.status, missing.status, malformed.status]).toEqual([404, 404, 404]);
-		// Byte-identical, not merely equal-looking.
-		expect(nonMember.text).toBe(missing.text);
-		expect(nonMember.text).toBe(malformed.text);
-		expect(nonMember.json()).toEqual(roomsMod.NO_MATCH);
-		// And nothing was written: alice is still the only member, still not ready.
-		expect(
-			((await call(h, 'GET', `/api/rooms/${room.id}`)).json() as import('../room/lobby.ts').MagicRoomView).members,
-		).toHaveLength(1);
 	});
 
 	it('allow-lists its body, and refuses a caller the edge could not name', async () => {
@@ -1642,24 +1647,6 @@ describe('POST /api/rooms/:id/leave', () => {
 			you: { leader: boolean };
 		};
 		expect(asAlice.you.leader).toBe(true);
-	});
-
-	it('answers a non-member with the SAME 404 as a missing room and a malformed id', async () => {
-		const h = await openApp(await tempDir());
-		const room = (await call(h, 'POST', '/api/rooms', { as: 'alice', body: { name: 'Cube night' } })).json() as
-			import('../room/lobby.ts').MagicRoomView;
-
-		const nonMember = await call(h, 'POST', `/api/rooms/${room.id}/leave`, { as: 'carol' });
-		const missing = await call(h, 'POST', '/api/rooms/r-000000000000/leave', { as: 'carol' });
-		const malformed = await call(h, 'POST', '/api/rooms/NOT_AN_ID/leave', { as: 'carol' });
-		expect([nonMember.status, missing.status, malformed.status]).toEqual([404, 404, 404]);
-		expect(nonMember.text).toBe(missing.text);
-		expect(nonMember.text).toBe(malformed.text);
-		expect(nonMember.json()).toEqual(roomsMod.NO_MATCH);
-		// Nothing was written: alice is still the only member.
-		expect(
-			((await call(h, 'GET', `/api/rooms/${room.id}`)).json() as import('../room/lobby.ts').MagicRoomView).members,
-		).toHaveLength(1);
 	});
 
 	it('refuses an unexpected body field, and a caller the edge could not name', async () => {
@@ -1777,11 +1764,6 @@ describe('POST /api/rooms/:id/start', () => {
 		const wrongGame = await call(h, 'POST', `/api/rooms/${table.id}/start`, { as: 'alice' });
 		expect(wrongGame.status).toBe(409);
 		expect((wrongGame.json() as { error: string }).error).toContain('not playing a draft');
-
-		const nonMember = await call(h, 'POST', `/api/rooms/${table.id}/start`, { as: 'carol' });
-		expect(nonMember.status).toBe(404);
-		expect(nonMember.json()).toEqual(roomsMod.NO_MATCH);
-		expect((await call(h, 'POST', '/api/rooms/r-000000000000/start', { as: 'carol' })).text).toBe(nonMember.text);
 
 		const withBody = await call(h, 'POST', `/api/rooms/${table.id}/start`, { as: 'alice', body: { gameType: 'draft' } });
 		expect(withBody.status).toBe(400);
