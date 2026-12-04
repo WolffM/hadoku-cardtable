@@ -6,7 +6,7 @@
  * 42402522231's Magpie clicked Faerie Conclave and Morphling off windows superseded 4 and 18 ms
  * earlier, and Forge flashed a refusal at the next one. Every window frame now names the input it
  * was shown for, the seat's act names it back, and the bridge drops an act whose input is not the
- * one open where Forge applies it (`PlayBridge.java`'s `MatchContext.actInputs`).
+ * one open where Forge applies it (`MatchContext.java`'s `actInputs`).
  *
  *   CARDTABLE_FORGE_JAR=… CARDTABLE_FORGE_RES=… CARDTABLE_PLAY_WORK_DIR=$HOME/.cache/cardtable-play-work/stale \
  *   pnpm exec vitest run games/magic/server/src/play/stale-act.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true

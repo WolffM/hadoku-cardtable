@@ -6,7 +6,7 @@
  * 42137472274: a probe suite that clicked 31 kinds of source on a claw):
  *
  * 1. `getAbilityToPlay`: which of the source's abilities (a dual's W and U, a pain land's {C} and
- *    W-or-U). The bridge puts each mana ability's results on the offer (`mana`, `PlayBridge.java`'s
+ *    W-or-U). The bridge puts each mana ability's results on the offer (`mana`, `SeatGui.java`'s
  *    `manaFacts`), so the ring draws every result at once: one disc per colour an ability can make.
  * 2. The colour inside the chosen ability: `getChoices` of colours (three or more), a yes/no whose two
  *    buttons are colours (exactly two: the prompt's `manaColors`), or `assignGenericAmount` over

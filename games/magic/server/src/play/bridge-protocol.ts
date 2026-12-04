@@ -20,15 +20,15 @@ export type BridgeCommand =
 	/**
 	 * `input`: the id of the input the seat made this act on (the `input` its window's frame lines
 	 * carried); the bridge drops an act whose input is no longer the one open when Forge applies it
-	 * (`PlayBridge.java`'s `MatchContext.actInputs`). Absent: applied as Forge applies it.
+	 * (`MatchContext.java`'s `actInputs`). Absent: applied as Forge applies it.
 	 */
 	| { t: 'act'; seat: number; frame: ClientAction | SendYieldUpdate; input?: number }
 	/** Re-send every ask the seat is parked on, original callIds (`match.ts`'s `armActWatch`). */
 	| { t: 'resend-pending'; seat: number }
-	/** Forge's Cancel on the seat's open mana payment only, never on an input opened after it (`PlayBridge.java`'s `cancelPayment`). */
+	/** Forge's Cancel on the seat's open mana payment only, never on an input opened after it (`SeatGui.java`'s `cancelPayment`). */
 	| { t: 'cancel-payment'; seat: number }
 	/**
-	 * Take back the seat's last action (`PlayBridge.java`'s `rewind`, Forge's `UndoManager`), if its history is
+	 * Take back the seat's last action (`SeatGui.java`'s `rewind`, Forge's `UndoManager`), if its history is
 	 * still at `version` (the `undo` line's): what the opponent allowed. Answered by a `rewind` line.
 	 */
 	| { t: 'rewind'; seat: number; version: number }
@@ -51,7 +51,7 @@ export type BridgeLine =
 	 * (`PlayBridge.java`'s `unsupportedIn`). Absent from a line an older bridge wrote.
 	 */
 	| { t: 'ready'; forgePort: number; bootMs: number; startMs?: number; seats: { seat: number; ai: boolean; deck: string; removed?: string[] }[] }
-	/** `input`: the id of the input open on the seat when the frame was shown (`PlayBridge.java`'s `MatchContext.inputId`); absent when none is. */
+	/** `input`: the id of the input open on the seat when the frame was shown (`MatchContext.java`'s `inputId`); absent when none is. */
 	| { t: 'frame'; seat: number; frame: unknown; input?: number }
 	| { t: 'probe'; probeId: string; seat: number; answer?: boolean; ms?: number; error?: string }
 	/**
@@ -62,7 +62,7 @@ export type BridgeLine =
 	 */
 	| { t: 'gameover'; winner: string | null; losers?: number[]; lost?: Loss[]; seat?: number | null; ms?: number }
 	/**
-	 * One entry of Forge's own game log (`PlayBridge.GameLogForward`), worded once
+	 * One entry of Forge's own game log (`BridgeGui.GameLogForward`), worded once
 	 * per player: `text` is null when the line names a card that player may not
 	 * see in a way the bridge could not reword; `cards` are the ones they may.
 	 * `meta` is the line's public half, the same for every player (`GameLogMeta`).
@@ -89,7 +89,7 @@ export type BridgeLine =
 	/**
 	 * Wave 78 §A — Forge actually applied this seat's act to an open input, in
 	 * APPLIED order (`seq`, one counter shared by both seats of a match —
-	 * `PlayBridge.java`'s `SeatController.applied`). `act` is in the same shape
+	 * `SeatController.java`'s `applied`). `act` is in the same shape
 	 * this file's own `BridgeCommand`'s `act` frame sent it (`kind`/`method` plus
 	 * that method's own fields); `input` is the open input's simple class name,
 	 * for a log a human can read. An act Forge drops (no input was open, or its
@@ -100,7 +100,7 @@ export type BridgeLine =
 	| { t: 'applied'; seat: number; seq: number; input: string; act: ClientAction }
 	/**
 	 * Wave 78 §A, second pass — this seat's own `InputQueue` just opened or closed an input
-	 * (`PlayBridge.java`'s `SeatController.emitInputState`, a second `Observer` on that queue).
+	 * (`SeatController.java`'s `emitInputState`, a second `Observer` on that queue).
 	 * `input` (the open input's simple class name) is present only when `open` is true. Exists so
 	 * a rebuild can wait for "this seat HAS an open input" before ever sending an act, rather than
 	 * sending into the gap and letting `ActGate`'s own `BETWEEN_INPUTS_MS` hold-or-drop decide —
@@ -124,7 +124,7 @@ export type BridgeLine =
 	/** A seat's input finished while its offer scan held the seat's controller swapped for an AI's (`SeatController.pushActionableCards`). */
 	| { t: 'scan-overtaken'; seat: number; input: string }
 	/**
-	 * The game as its turn's upkeep begins (`PlayBridge.TurnSnapshot`): Forge's `GameState` text, a
+	 * The game as its turn's upkeep begins (`BridgeGui.TurnSnapshot`): Forge's `GameState` text, a
 	 * scenario that restores the match to the start of that turn (`match.ts`'s `restoredSpec`).
 	 * `ms` is how long the bridge took to write it. `lossy` names what the game held that the text
 	 * cannot (`docs/planning/restart-turn-plan.md` part 2); absent or empty is the whole game.
@@ -139,7 +139,7 @@ export type BridgeLine =
 	| { t: 'undo'; seat: number; can: boolean; version: number; bytes?: number }
 	/** The answer to a `rewind` command: whether Forge took the action back, and the history it was asked to rewind. */
 	| { t: 'rewind'; seat: number; ok: boolean; version: number }
-	/** A rewind put the game back, and every seat has been sent the whole state again (`PlayBridge.java`'s `Rewound`). */
+	/** A rewind put the game back, and every seat has been sent the whole state again (`BridgeGui.java`'s `Rewound`). */
 	| { t: 'rewound' }
 	/** A rewind took back the log lines sent since: the first `keep` stay (`GameLogForward.truncated`). */
 	| { t: 'log-truncated'; keep: number };

@@ -150,8 +150,8 @@ function isYesNoPair(b1: ConfirmPromptButton | undefined, b2: ConfirmPromptButto
 
 /**
  * `InputPassPriority`'s second button at an ordinary priority window
- * (`lblEndTurn`, `InputPassPriority.java:174`) — PlayBridge's own
- * `END_TURN_LABEL`, which it reads for the same fact (`PlayBridge.java:767`).
+ * (`lblEndTurn`, `InputPassPriority.java:174`) — the bridge's own
+ * `END_TURN_LABEL` (`SeatGuiFrames.java`), which it reads for the same fact.
  * The one input that puts it there, so it identifies the priority pass.
  */
 const END_TURN_LABEL = 'End Turn';

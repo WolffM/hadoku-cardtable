@@ -58,8 +58,8 @@ export interface ActionsHeader {
 
 /**
  * One `cmd` line of the action log — contract 1, `v:2`. `cmd` is the raw `BridgeCommand`: a
- * `reply`/`abort`, or an `act` built from the bridge's own `applied` echo (`PlayBridge.java`'s
- * `SeatController.applied`, wired in `recorder.ts`'s `line` hook) rather than the browser's act at
+ * `reply`/`abort`, or an `act` built from the bridge's own `applied` echo (`SeatController.java`'s
+ * `applied`, wired in `recorder.ts`'s `line` hook) rather than the browser's act at
  * send time — `docs/planning/front-page-and-replay-plan.md`'s "Wave 77 results" is why: Forge can
  * drop a sent act (no input was open) or apply two in a different order than they were sent, so a
  * log of what was SENT is not a log of what the game did.

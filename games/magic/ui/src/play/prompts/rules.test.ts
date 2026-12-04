@@ -94,8 +94,8 @@ describe('getChoices', () => {
  * `chooseNumber`/`getInteger` (announce X, `NumTimes`, keyword-cost counts)
  * never leaves the wire as anything but a `getChoices` whose `choices` LABEL
  * the integers themselves (first list item 13) — the KEY is never the
- * integer: `PlayBridge.choices()` keys every entry `"c" + index`, positional,
- * regardless of what it means (`PlayBridge.java:1186`; measured against a
+ * integer: `SeatGui.choices()` keys every entry `"c" + index`, positional,
+ * regardless of what it means (`SeatGui.java`; measured against a
  * real match, `docs/planning/wave34-evidence/g1-choose-x-slider.md`). Nothing
  * marks the ask as numeric, so this is read structurally from the LABELS —
  * and these are the shapes that must, and must not, read as one.

@@ -130,7 +130,7 @@ import { MAGIC_CONFIG } from '../config.js';
  * seat's avatar is not here: it is its holder's, asked on every roster
  * ({@link MatchDeps.seatAvatar}).
  *
- * Read `games/magic/server/src/play/bridge/PlayBridge.java`'s `configFrom` to confirm — it pulls
+ * Read `games/magic/server/src/play/bridge/MatchContext.java`'s constructor to confirm — it pulls
  * `name`/`ai`/`deck` off each seat's JSON object by key and ignores anything else, so the extra
  * property `bridgeConfig`'s `...spec` spread carries into `config.json` is inert there: Forge
  * never reads it and never shows it.

@@ -7,7 +7,7 @@
  * Lightning Bolt, Divination and Grizzly Bears in hand — no Storm card, so no storm count. She
  * activates Ral's emblem ability. The emblem's static gives the instants and sorceries she casts
  * storm on the stack (`AffectedZone$ Stack`), so nothing on her hand cards' own keywords changes:
- * the bridge asks Forge's own `Affected$` test of each held card as cast (`PlayBridge.java`'s
+ * the bridge asks Forge's own `Affected$` test of each held card as cast (`PromptFacts.java`'s
  * `onceCast`). Then the Bolt and the Divination wear a Storm tag naming Ral, the Bears does not, and
  * her seat's status zone carries the storm count (0: Ral's ability is no spell). Bob's screen shows
  * neither.

@@ -12,7 +12,7 @@
  * next look's five were fanned there again.
  *
  * The bridge reads the resolving ability, its `Repeat` and its sub-abilities, for a look followed by
- * a part that moves library cards (`PlayBridge.java`'s `looksThenMoves`): such a reveal does not stay
+ * a part that moves library cards (`PromptFacts.java`'s `looksThenMoves`): such a reveal does not stay
  * at the top (`staysVisible: false`), and the server marks it `forceNotice`, so the seat draws it as
  * a notice. A confirm opens no input the reveal ends on (`opensAnInput`): the notice stays through the
  * question and closes on the `order` ask. A look nothing moves (Mishra's Bauble) is unchanged.

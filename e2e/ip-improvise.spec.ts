@@ -5,7 +5,7 @@
  *
  * Forge asks which artifacts to tap for improvise (and which creatures for convoke) through
  * `InputSelectCardsForConvokeOrImprovise`, which never names its cards to the GUI; the bridge now
- * publishes them (`PlayBridge.java`'s `syncConvokeSelectables`). Scenario `ip-improvise`: alice holds
+ * publishes them (`SeatGuiOffers.java`'s `syncConvokeSelectables`). Scenario `ip-improvise`: alice holds
  * Kappa Cannoneer ({5}{U}, improvise) with six Islands and four Mishra's Baubles; `ip-convoke`: Siege
  * Wurm ({5}{G}{G}, convoke) with seven Forests and three Grizzly Bears. She casts it, the pick pops up
  * offering every one of them, she taps them all, presses Done, and the spell resolves with only the

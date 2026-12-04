@@ -165,7 +165,7 @@ export const ShowPromptMessageSchema = z.strictObject({
    * wraps (the one `targetAbility.abilityId` names while its targets are chosen).
    *
    * `search` is present on the "Search {player's} {zones}?" an optional hidden-zone ChangeZone asks
-   * before its card choice (`PlayBridge.java`'s `optionalSearch`): the zones searched, whose they
+   * before its card choice (`SeatGuiOffers.java`'s `optionalSearch`): the zones searched, whose they
    * are, and whether the card choice after a Yes lets the decider pick nothing.
    */
   confirmAbility: z
@@ -178,7 +178,7 @@ export const ShowPromptMessageSchema = z.strictObject({
     })
     .optional(),
   /**
-   * Ours: the trigger or spell copy an open target selection is for (`PlayBridge.java`'s
+   * Ours: the trigger or spell copy an open target selection is for (`SeatGuiOffers.java`'s
    * `targetAbility`). `abilityId` is the targeted ability, the same one a "Do you want to …" confirm
    * names on resolution; `trigger` is shared by identical triggers of one card, or by the copies one
    * effect makes of one spell (storm); `more` counts those still to be asked for their targets
@@ -195,21 +195,21 @@ export const ShowPromptMessageSchema = z.strictObject({
     })
     .optional(),
   /**
-   * Ours: what the open selection is choosing (`PlayBridge.java`'s `openSelection`), read while it is
+   * Ours: what the open selection is choosing (`SeatGuiOffers.java`'s `openSelection`), read while it is
    * the open input — `setSelectables` is sent before it is, so it cannot say. `targets` is true for a
    * target choice, false for any other pick (a cost's sacrifice or discard, a "choose a creature").
    * `aimed`, on a pick that pays for an ability whose targets are already chosen (a creature to tap or
    * a card to exile for a cost, picked after the targets), is what that ability is aimed at. `sacrifice`,
    * on a pick of what to sacrifice — a sacrifice cost of a spell the seat casts or an ability it
-   * activates, or an edict it must obey (`PlayBridge.java`'s `sacrificeAsked`) — is the cards it may
+   * activates, or an edict it must obey (`PromptFacts.java`'s `sacrificeAsked`) — is the cards it may
    * sacrifice and how many it must. `offBattlefield` — AF397 — is, while `targets` is true, the cards
    * this target choice would send to a graveyard or exile if answered with them as it now stands
-   * (`PlayBridge.java`'s `leavesBattlefield`): the ability's own API and params, never a card name —
+   * (`PromptFacts.java`'s `leavesBattlefield`): the ability's own API and params, never a card name —
    * `Destroy` always, `ChangeZone` only when its own `Destination` is `Graveyard` or `Exile`. Most
    * targeted abilities (a bounce, a tap, a counter added) do not set it. `keepOne` — AF397 — is the
    * legend rule's own ask (`ApiType.InternalLegendaryRule`, always offered through THIS selection on
    * our headless server, never the `chooseSingleEntityForEffect` RPC — see the field's own note in
-   * `PlayBridge.java`): every legendary of the one name it is asking about, the opposite of
+   * `SeatGuiOffers.java`): every legendary of the one name it is asking about, the opposite of
    * `sacrifice` in what answering it does (every card but the one picked goes, not the one picked).
    * Absent on every other prompt.
    */
@@ -239,7 +239,7 @@ export const ShowPromptMessageSchema = z.strictObject({
   /**
    * Ours: `message` split into the decision the input asks for (`question`) and the ability text
    * Forge wrote in front of it (`context`), found by the input's own `SpellAbility`
-   * (`PlayBridge.java`'s `promptParts`). `input` is which input asked. Absent when the prompt holds
+   * (`SeatGuiOffers.java`'s `promptParts`). `input` is which input asked. Absent when the prompt holds
    * no ability text: a priority window, a mulligan, an input with no ability.
    */
   parts: z
@@ -251,7 +251,7 @@ export const ShowPromptMessageSchema = z.strictObject({
     .optional(),
   /**
    * Ours: on the Keep/Mulligan question, where every other player's opening hand stands
-   * (`PlayBridge.java`'s `mulligansSoFar`): the mulligans each has taken, and `kept`, the cards in
+   * (`SeatGuiOffers.java`'s `mulligansSoFar`): the mulligans each has taken, and `kept`, the cards in
    * the hand they kept, once they have. A player who has neither answered nor mulliganed is left
    * out. Absent on every other prompt.
    */
@@ -267,20 +267,20 @@ export const ShowPromptMessageSchema = z.strictObject({
     .optional(),
   /**
    * Ours: the colours in the seat's floating pool a press pays part of the open payment with
-   * (`PlayBridge.java`'s `poolPays`), however many ways the pool pays it: {B} of {B}{B}{B} for
+   * (`SeatGuiOffers.java`'s `poolPays`), however many ways the pool pays it: {B} of {B}{B}{B} for
    * Doomsday's {B}{B}{B}. A press is Forge's own `useMana`. Absent when no payment is open or the
    * pool pays none of it.
    */
   poolPays: z.array(PoolColorSchema).min(1).optional(),
   /**
    * Ours: {@link poolPays} again, sent only when the pool pays the cost more than one way
-   * (`PlayBridge.java`'s `poolHasChoice`): {R} or {G} for {1}. Spending it is then the player's —
+   * (`SeatGuiOffers.java`'s `poolHasChoice`): {R} or {G} for {1}. Spending it is then the player's —
    * the server never auto-pays over it — and the pool is highlighted.
    */
   poolChoice: z.array(PoolColorSchema).min(1).optional(),
   /**
    * Ours: a choice of exactly two colours, which Forge asks as a yes/no whose buttons are the
-   * colours (`PlayBridge.java`'s `manaColorsAsked`): OK's colour, then Cancel's. The seat's mana ring
+   * colours (`SeatGuiOffers.java`'s `manaColorsAsked`): OK's colour, then Cancel's. The seat's mana ring
    * answers it. Absent for every other prompt.
    */
   manaColors: z.tuple([PoolColorSchema, PoolColorSchema]).optional(),
@@ -312,13 +312,13 @@ export const UpdateButtonsSchema = z.strictObject({
   /**
    * Ours: why Forge would refuse button one if it were pressed now, in its own validator's words —
    * `CombatUtil.validateBlocks` while blocking, `validateAttackers` while attacking
-   * (`PlayBridge.java`'s `buttonOneRefusal`). Forge enables that OK whatever the declaration is and
+   * (`SeatGuiOffers.java`'s `buttonOneRefusal`). Forge enables that OK whatever the declaration is and
    * checks it only once pressed. Absent when the press would be taken.
    */
   refusal1: z.string().min(1).optional(),
   /**
    * Ours: how much of the owner's floating mana the end of the current step would take, by Forge's own
-   * rules for emptying the pool (`PlayBridge.java`'s `manaLostAtStepEnd`): mana a card says stays
+   * rules for emptying the pool (`PromptFacts.java`'s `manaLostAtStepEnd`): mana a card says stays
    * ("you don't lose this mana as steps and phases end", a colour kept, a pool that doesn't empty) is
    * not counted. Absent when none would be lost.
    */
@@ -412,7 +412,7 @@ export const SetWeaklySelectableSchema = z.strictObject({
   /**
    * Ours: each offered permanent of this seat's whose abilities give a choice (a colour, two mana
    * abilities, or at priority a non-mana ability beside its mana), with those abilities as a click's
-   * `getAbilityToPlay` carries them (`PlayBridge.java`'s `manaRings`). The seat draws the source's
+   * `getAbilityToPlay` carries them (`SeatGuiOffers.java`'s `manaRings`). The seat draws the source's
    * ring on the press, before anything is sent, unless one of them makes no mana: that source's click
    * is asked in the list of abilities.
    */
@@ -489,7 +489,7 @@ export type SendYieldUpdate = z.infer<typeof SendYieldUpdateSchema>;
 const ManaLettersSchema = z.string().regex(/^[WUBRGC]*$/);
 
 /**
- * Ours, never Forge's: what an offered MANA ability makes and costs (`PlayBridge.java`'s
+ * Ours, never Forge's: what an offered MANA ability makes and costs (`SeatGui.java`'s
  * `manaFacts`), so the seat's mana ring draws every result at the click and answers Forge's colour
  * question that follows from the same pick. Exactly one of `makes` (a fixed result), `choose` (the
  * colours one is picked from, or split among when `combination`) and `reflects` (Forge asks for the
@@ -521,7 +521,7 @@ export type ManaFacts = z.infer<typeof ManaFactsSchema>;
 
 /**
  * Ours: the costs and rules of the mana ability the seat just chose, on the colour question Forge asks
- * next about it (`PlayBridge.java`'s `pickedManaMarks`): City of Brass's 1 damage on each colour.
+ * next about it (`SeatGuiOffers.java`'s `pickedManaMarks`): City of Brass's 1 damage on each colour.
  */
 export const ManaMarksSchema = ManaFactsSchema.pick({ life: true, damage: true, cost: true, counter: true, sacrifice: true, tapType: true, spendOnly: true });
 
@@ -553,15 +553,15 @@ export const OfferedAbilitySchema = z.strictObject({
   label: z.string().optional(),
   /**
    * Ours, never Forge's: the name of the face the ability is on, when an offer's abilities come from
-   * more than one face — an adventure, a modal double-faced card, a split card (`PlayBridge.java`'s
+   * more than one face — an adventure, a modal double-faced card, a split card (`SeatGui.java`'s
    * `faceAbilities`). The seat draws those faces side by side to pick from.
    */
   face: z.string().optional(),
-  /** Ours, never Forge's: this ability plays its card as a land (`PlayBridge.java`'s `landFacts`). */
+  /** Ours, never Forge's: this ability plays its card as a land (`SeatGui.java`'s `landFacts`). */
   playsLand: z.literal(true).optional(),
   /**
    * Ours, never Forge's: what this SPELL costs to cast this way, in Forge's notation (`{3}{B}`,
-   * `Pay 1 life, Exile a blue card from your hand`) — `PlayBridge.java`'s `spellCosts`. A spell's
+   * `Pay 1 life, Exile a blue card from your hand`) — `SeatGui.java`'s `spellCosts`. A spell's
    * label is its description alone, so two ways to cast one card (Baleful Mastery's {3}{B} and
    * {1}{B}) read alike without it. Absent on an ability that is not a spell: its label starts with
    * its cost already.
@@ -574,7 +574,7 @@ export type OfferedAbility = z.infer<typeof OfferedAbilitySchema>;
 
 /**
  * Ours, never Forge's: an ability of the clicked permanent Forge left off an offer, because it cannot be
- * paid or activated now (`PlayBridge.java`'s `withheld`): a planeswalker's loyalty ability, with `at` its
+ * paid or activated now (`SeatGui.java`'s `withheld`): a planeswalker's loyalty ability, with `at` its
  * place among the card's loyalty abilities, or a land's or another mana source's non-mana ability at
  * priority, with `at` its place among the card's abilities on the battlefield. Drawn greyed beside the
  * offered ones; never a reply.
@@ -602,7 +602,7 @@ export const GetAbilityToPlaySchema = z.strictObject({
   triggerEvent: TriggerEventSchema.nullable(),
   /**
    * Ours, never Forge's: present when the host card is a land by its current types, with the
-   * Forge zone it is in (`Hand`, `Battlefield`, …) — `PlayBridge.java`'s `landFacts`.
+   * Forge zone it is in (`Hand`, `Battlefield`, …) — `SeatGui.java`'s `landFacts`.
    */
   hostLand: z.strictObject({ zone: z.string().min(1) }).optional(),
   withheld: z.array(WithheldAbilitySchema).optional(),
@@ -732,7 +732,7 @@ export const OrderDestinationSchema = z.strictObject({
  * empty: each name is its own key, so the reply quotes the chosen name back.
  *
  * `modes` is ours, never Forge's: the bridge sets it on the first of a modal
- * spell's mode questions (`PlayBridge.java`'s `ModeCounts`). Forge asks one
+ * spell's mode questions (`BridgeGui.java`'s `ModeCounts`). Forge asks one
  * mode per `getChoices` (`PlayerControllerHuman.chooseModeForAbility`); `min`
  * and `max` are the modes it will take in all, as `CharmEffect.makeChoices`
  * counted them, and `card` is the spell's own card. `repeat`: a mode may be
@@ -744,19 +744,19 @@ export const OrderDestinationSchema = z.strictObject({
  *
  * `eachType` is ours too: the bridge sets it on the first card-type question of
  * a `RepeatEach` over card types whose every turn is one optional `ChooseCard`
- * (`PlayBridge.java`'s `eachTypeOf`; Atraxa, Grand Unifier). `cards` is every
+ * (`SeatGui.java`'s `eachTypeOf`; Atraxa, Grand Unifier). `cards` is every
  * card a turn could offer, each with the types (of `choices`) it could be
  * picked for; `chosen` is where picked cards go, `rest` where the others go,
  * `text` the ability's own words. The server asks it as one `order`
  * (`games/magic/server/src/play/each-type.ts`) and answers Forge's later type and card
  * questions from that one reply.
  *
- * `affordable` is ours too: on a number ask for a mana X (`PlayBridge.java`'s
+ * `affordable` is ours too: on a number ask for a mana X (`SeatGui.java`'s
  * `numberAsk`, which lists on past Forge's ten numbers and "Other…" entry),
  * the most X the seat can pay, by Forge's own payer.
  *
  * `staysVisible` is ours too, and only on a plain reveal (`min === max ===
- * -1`, `AbstractGuiGame.reveal`'s own shape — `PlayBridge.java`'s
+ * -1`, `AbstractGuiGame.reveal`'s own shape — `SeatGui.java`'s
  * `revealStaysAtLibraryTop`): whether every one of `choices` that currently
  * sits in a library will still be a known card at that library's visible top
  * once the resolving ability finishes, read directly off Forge's live state
@@ -802,10 +802,10 @@ export const GetChoicesSchema = z.strictObject({
   staysVisible: z.boolean().optional(),
   /**
    * Ours, on a plain reveal only: the resolving ability will ask this seat to choose from these cards next
-   * (a `Reveal…YouChoose` discard: Thoughtseize, Duress — `PlayBridge.java`'s `revealChoiceFollows`).
+   * (a `Reveal…YouChoose` discard: Thoughtseize, Duress — `SeatGui.java`'s `revealChoiceFollows`).
    */
   choiceFollows: z.literal(true).optional(),
-  /** Ours: the colour of each choice, in order, when the list is colours (`PlayBridge.java`'s `colorsOf`). */
+  /** Ours: the colour of each choice, in order, when the list is colours (`PromptFacts.java`'s `colorsOf`). */
   colors: z.array(PoolColorSchema).min(1).optional(),
   /** Ours: {@link ManaMarksSchema}, with `colors`. */
   manaMarks: z.lazy(() => ManaMarksSchema).optional(),
@@ -824,7 +824,7 @@ export const GetChoicesReplySchema = z.array(z.string());
  * `ordered` as keys.
  *
  * `destination` is ours, never Forge's: where the answer's cards go, read by
- * the bridge (`PlayBridge.java`'s `orderDestination`) from what Forge is
+ * the bridge (`SeatGui.java`'s `orderDestination`) from what Forge is
  * doing when it asks — Forge's own caption (`top`, "Closest to top") says only
  * how Forge reads the list, not whether the cards go on top of the library or
  * under it. Absent when the items are not cards moving into a library or a
@@ -923,7 +923,7 @@ export const ChooseSingleEntityForEffectReplySchema = GameEntityRefSchema.nullab
 
 /**
  * A rule a SET chosen at once must meet (`ChooseEntitiesForEffectSchema`'s `rules`), ours, never
- * Forge's: set by the bridge (`PlayBridge.java`'s `searchRules`) from the choosing ability's own
+ * Forge's: set by the bridge (`SeatGui.java`'s `searchRules`) from the choosing ability's own
  * parameters (a search, a card of each type, a dig). Forge asks again until the set meets every one
  * (`ChosenSet.meets` in the fork); the seat uses them to grey what would break one. Card ids are the
  * offered cards'.
@@ -974,7 +974,7 @@ export type SearchRule = z.infer<typeof SearchRuleSchema>;
  * List<? extends GameEntityView> optionList, int min, int max,
  * DelayedReveal delayedReveal)` — IGuiGame.java:252.
  *
- * `dig` is ours, never Forge's: set by the bridge (`PlayBridge.java`'s
+ * `dig` is ours, never Forge's: set by the bridge (`SeatGui.java`'s
  * `digZones`) when a `Dig` is asking which of the cards it looked at go to its
  * first zone (`chosen`); the others go to `rest`. The server shows the seat one
  * prompt with both groups (`games/magic/server/src/play/arrange.ts`). `text` is the
@@ -1048,8 +1048,8 @@ export const SelectCardSchema = z.strictObject({
   sameTarget: z.literal(true).optional(),
   /**
    * Ours: the click answers a selection (Brainstorm's "up to 2 cards"), so the bridge applies it to
-   * that selection or not at all — never to whatever input Forge opens next (`PlayBridge.java`'s
-   * `MatchContext.selectionClicks`). Forge never sees it.
+   * that selection or not at all — never to whatever input Forge opens next (`MatchContext.java`'s
+   * `selectionClicks`). Forge never sees it.
    */
   forSelection: z.literal(true).optional(),
 });

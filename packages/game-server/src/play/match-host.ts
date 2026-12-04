@@ -54,7 +54,7 @@ export type MatchSpec<G = unknown> = {
 	 * (`game-adapter.ts`) — never read here. `fixtures/toy-game/rules.ts`'s `playToy` reads its own
 	 * JSON-encoded checkpoint back from this; Magic's `ForgeMatchSpec.scenario`
 	 * (`games/magic/server/src/play/forge-spec.ts`) is the Forge-shaped equivalent, kept
-	 * apart from this generic field because `PlayBridge.java`'s `configFrom` reads `scenario` by
+	 * apart from this generic field because `MatchContext.java`'s constructor reads `scenario` by
 	 * that exact key, not whatever a non-Forge `G` happens to call its own resume data.
 	 */
 	resumeData?: string;
@@ -67,7 +67,7 @@ export type MatchSpec<G = unknown> = {
 	/**
 	 * The room's hand smoothing setting (`@hadoku/shared`'s `RoomSettings`): the
 	 * opening hand is the closer of two to the deck's land ratio, and each
-	 * mulligan's redraw is weighted toward it. `PlayBridge.java`'s `configFrom`
+	 * mulligan's redraw is weighted toward it. `MatchContext.java`'s constructor
 	 * turns it into Forge's filtered hands. Absent is off, Forge's default — a
 	 * spec built directly, as the jvm suites build theirs, deals what it always did.
 	 */

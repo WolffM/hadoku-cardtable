@@ -2531,7 +2531,7 @@ describe('wave 35 §S, R4: a reveal the fold does not claim is never swallowed',
 	});
 
 	/**
-	 * AF403: `PlayBridge.java`'s `revealStaysAtLibraryTop` reads this fact
+	 * AF403: `SeatGui.java`'s `revealStaysAtLibraryTop` reads this fact
 	 * directly off Forge's LIVE state at the instant it builds the reveal
 	 * (never off anything synced to the wire, which — unlike these hand-built
 	 * frames — does not arrive on any fixed schedule relative to the reveal:
@@ -2611,7 +2611,7 @@ describe('wave 35 §S, R4: a reveal the fold does not claim is never swallowed',
 	 * #39, step 2: a real card (Gift of the Gargantuan, `DigMultipleEffect` —
 	 * "look at the top 4, you may take one of each named type") reaches this
 	 * exact STRUCTURAL shape (a reveal immediately followed by a `getChoices`
-	 * max 1 over a subset, same seat) without `PlayBridge.java`'s
+	 * max 1 over a subset, same seat) without `SeatGui.java`'s
 	 * `revealChoiceFollows` ever flagging it — that flag only covers
 	 * `DiscardEffect`'s `Reveal…YouChoose` family today. Since only a FLAGGED
 	 * reveal is ever held (no more generic 250 ms fold window to still catch

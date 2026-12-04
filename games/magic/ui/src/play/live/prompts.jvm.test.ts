@@ -59,7 +59,7 @@
  * - **What an open prompt does to the stream, measured.** `stateWhileOpen`
  *   counts the state frames a seat was sent while its ask sat unanswered. The
  *   bridge runs each seat's client calls on one serial thread
- *   (`PlayBridge.SeatGui.ui`), and a blocking ask holds that thread, so a
+ *   (`SeatGuiFrames.java`'s `ui`), and a blocking ask holds that thread, so a
  *   seat's own stream pauses behind its open ask; the summary line prints the
  *   count so a bridge change that lets frames through shows up here. Frames
  *   that DO arrive under an open prompt are folded — `./match.test.ts` and
@@ -169,8 +169,8 @@ function expectNoLeak(h: LiveHarness, mustHaveSecrets = true): void {
  * and for a reveal it has no display function at all, so each label is
  * `CardView.toString()` — `zoneText + name + " (" + id + ")"`
  * (`CardView.java:1214-1232`, via `AbstractGuiGame.reveal` →
- * `getChoices(message, -1, -1, items)` and `PlayBridge.java:947-964`'s null
- * `display`). A tile whose ART is looked up on that string can never resolve.
+ * `getChoices(message, -1, -1, items)` and `SeatGui.java`'s `choices` with a
+ * null `display`). A tile whose ART is looked up on that string can never resolve.
  *
  * The fix looks the art up on the card's OWN facts instead, which only works if
  * the client actually HOLDS them when the prompt renders. Forge calls

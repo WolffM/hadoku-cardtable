@@ -12,7 +12,7 @@
  * **Why waiting for the echo, not a board position, is enough.** `docs/planning/
  * front-page-and-replay-plan.md`'s "Wave 77 results": a log of what was SENT is not a log of what
  * the game did — Forge can drop a sent act (no input was open) or apply two sent in order in either
- * order (`PlayBridge.java`'s `setPhaseDelayOff` doc, and `ActGate`'s own doc on the fork side).
+ * order (`SeatGuiOffers.java`'s `setPhaseDelayOff` doc, and `ActGate`'s own doc on the fork side).
  * `ActGate` already takes every act of a game one at a time, in arrival order, holding one that
  * arrives between two inputs for the next (`ActGate`'s `BETWEEN_INPUTS_MS`) — so an act
  * this log holds WAS applied, live, against whatever input was open then. Resending the very same
@@ -279,7 +279,7 @@ async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOut
 	const appliedCount: [number, number] = [0, 0];
 	// The ask callIds each seat has been sent, in order, counted the same way.
 	const asks: [string[], string[]] = [[], []];
-	// Does this seat HAVE an open input right now (`PlayBridge.java`'s `SeatController
+	// Does this seat HAVE an open input right now (`SeatController.java`'s `SeatController
 	// .emitInputState`, a second `InputQueue` observer)? Gates every send, acts and the first one
 	// alike: a seat's `IGameController` is wired only once Forge's match-start runnable has
 	// actually run, which races this host's own `ready` line by milliseconds — sending the first
@@ -292,7 +292,7 @@ async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOut
 	// to hold or drop for an act this file sends.
 	const seatOpen: [boolean, boolean] = [false, false];
 	// Is this seat's game controller wired: Forge's client wires it on `openView` before the bridge's seat is shown it
-	// (`GameClientHandler.beforeCall`). A concede needs no input of its own (`PlayBridge.java`'s `actOnUi` sends it at
+	// (`GameClientHandler.beforeCall`). A concede needs no input of its own (`SeatGui.java`'s `actOnUi` sends it at
 	// once, and Forge runs it whatever the seat is waiting on, even with no input of the seat's ever open), only that.
 	const wired: [boolean, boolean] = [false, false];
 	// Each seat's last `undo` line and how many rewinds Forge has done for it: a logged rewind is sent at the

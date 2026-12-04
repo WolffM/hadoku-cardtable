@@ -7,7 +7,7 @@
  * reduction through `InputSelectCardsForConvokeOrImprovise`, which never calls
  * `IGuiGame.setSelectables` — only `InputSelectTargets` and `InputSelectEntitiesFromList` do — so the
  * seat was asked a question with nothing to answer it with. The bridge now publishes the input's
- * `availableCards` itself (`PlayBridge.java`'s `syncConvokeSelectables`).
+ * `availableCards` itself (`SeatGuiOffers.java`'s `syncConvokeSelectables`).
  */
 
 import { expect, it } from 'vitest';

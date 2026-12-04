@@ -76,9 +76,8 @@ export const poolLookup: PromptLookup = {
 };
 
 /**
- * Exactly the label `PlayBridge` sends for a card option of `getChoices` or
- * `order`: neither passes a display function (`PlayBridge.java:947-964`,
- * `:977-978`), so each option is `String.valueOf(item)` — `CardView.toString()`,
+ * Exactly the label the bridge sends for a card option of `getChoices` or
+ * `order`: neither passes a display function (`SeatGui.java`'s `choices`), so each option is `String.valueOf(item)` — `CardView.toString()`,
  * `zoneText + name + " (" + id + ")"` (`CardView.java:1214-1232`). For a card in
  * a library the zone text is empty, so it is literally `Mox Opal (130)`.
  */

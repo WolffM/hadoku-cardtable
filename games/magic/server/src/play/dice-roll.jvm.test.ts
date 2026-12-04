@@ -2,8 +2,8 @@
  * A die roll reaches both seats as one `message` frame that carries the roll itself: who rolled,
  * the die's sides, each result and the card it came from — what the board draws its die from.
  * Forge sends the roll's result only as prose (`RollDiceEffect`'s `notifyOfValue`, "Alice rolled
- * 14"), so the bridge reads it where Forge still holds the ability (`PlayBridge.java`'s
- * `SeatController.notifyOfValue`).
+ * 14"), so the bridge reads it where Forge still holds the ability (`SeatController.java`'s
+ * `notifyOfValue`).
  *
  * Nothing here is about one card: the bridge reads any roll `RollDiceEffect` tells (a `RollDice`
  * ability's own die, or a cost's). Against the real jar, `scenarios/wd-dice.state`: alice taps Wizard's

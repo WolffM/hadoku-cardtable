@@ -9,8 +9,8 @@
  * sets `GameView.Mulligan` correctly and then makes two `IGuiGame` calls
  * Forge's own `RemoteClientGuiGame` never syncs the trackable graph for
  * (`RemoteClientGuiGame.java:330-337` — the `card == null` fast path shared
- * with the live-game-thread auto-pass timer). `PlayBridge.java`'s
- * `SeatGui.syncMulliganFlag()` is the fix: it reads the SERVER's live
+ * with the live-game-thread auto-pass timer). `SeatGuiFrames.java`'s
+ * `syncMulliganFlag()` is the fix: it reads the SERVER's live
  * `GameView.isMulligan()` directly at those two calls (and at every
  * `applyDelta`) and, on a change the wire did not carry, emits a synthetic
  * one-property `applyDelta` in the exact encoding a real one would use.

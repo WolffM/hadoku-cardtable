@@ -12,13 +12,13 @@
  * Forge asks a mana X with `getInteger(title, 0, Integer.MAX_VALUE, 9)`
  * (`PlayerControllerHuman.announceRequirements`): left to Forge's own
  * `AbstractGuiGame`, that is `0..9` plus an "Other…" entry, which the slider
- * has no place for. The bridge lists on past it instead (`PlayBridge.java`'s
+ * has no place for. The bridge lists on past it instead (`SeatGui.java`'s
  * `numberAsk`): an open X reaches 20, and the ask carries the most X the seat
  * can pay — five Mountains minus Fireball's {R} is 4.
  *
  * Clicking the Fireball card does not go straight to the X announce: Forge
  * first asks `getAbilityToPlay` (the card's one spell ability). `getChoices`'
- * own keys are never the integers either — `PlayBridge.choices()` keys every
+ * own keys are never the integers either — `SeatGui.choices()` keys every
  * entry positionally, `"c" + index` — which is the OTHER real bug this item
  * found: `numericChoiceRange` used to require `key === label`, so it NEVER
  * matched a real ask and the slider never rendered at all against production

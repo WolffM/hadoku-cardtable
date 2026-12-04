@@ -8,7 +8,7 @@
  * state as `CurrentState`, beside `Room` and both halves (`CardView.updateState`).
  *
  * Scenario `rooms`: a Room put on the battlefield without being cast has both doors locked; Forge
- * offers its two unlocks as one choice, and the bridge must name each one's door (`PlayBridge.java`'s
+ * offers its two unlocks as one choice, and the bridge must name each one's door (`SeatGui.java`'s
  * `faceAbilities`) so the seat can draw the doors to pick. Then alice casts Walk-In Closet from her
  * hand and pays to unlock Forgotten Cellar. At each step both seats' state must say which doors are
  * unlocked.

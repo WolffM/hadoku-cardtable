@@ -101,8 +101,8 @@ describe('getChoices', () => {
    * First list item 13: "Choose X" / `NumTimes` / a keyword-cost count never
    * leaves the wire as anything but `getChoices` whose choices LABEL Forge's
    * own integers — see `rules.test.ts`'s `numericChoiceRange`. The KEY is
-   * never the integer: `PlayBridge.choices()` keys every entry positionally,
-   * `"c" + index` (`PlayBridge.java:1186`), measured against a real match
+   * never the integer: `SeatGui.choices()` keys every entry positionally,
+   * `"c" + index` (`SeatGui.java`), measured against a real match
    * (wave 34 §G item 1, `docs/planning/wave34-evidence/g1-choose-x-slider.md`)
    * — a fixture with `key === label` tests a shape Forge never actually sends.
    */

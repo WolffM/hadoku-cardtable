@@ -31,7 +31,7 @@
  * Except from a LAND card off the battlefield, unless the one ability plays it (the operator,
  * 2026-10-19: *"make it so you still have to select the cycling ability when playing lands"*). Once
  * the land drop is used, Forge offers a cycling land only its Cycling, and a click meant to play the
- * land would cycle it. `hostLand` and `playsLand` are the bridge's facts (`PlayBridge.java`'s
+ * land would cycle it. `hostLand` and `playsLand` are the bridge's facts (`SeatGui.java`'s
  * `landFacts`); {@link oneAbility} is the rule, and the server's `onlyAnswer` reads it too.
  *
  * ## A counterspell's lone stack target (wave 32 Q7)

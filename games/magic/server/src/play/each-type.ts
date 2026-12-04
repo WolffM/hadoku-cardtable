@@ -7,7 +7,7 @@
  * operator, 2026-10-20: *"would be much better if we just showed all 7 cards and let me pick all of
  * them at once rather than one at a time"*.
  *
- * The bridge marks the first type question with the whole of it (`eachType`, `PlayBridge.java`'s
+ * The bridge marks the first type question with the whole of it (`eachType`, `SeatGui.java`'s
  * `eachTypeOf`): every card a turn could offer and the types it could fill, where picked cards go
  * and where the rest go. The seat is asked one `order` of those cards, Hand and the rest's zone,
  * with the types as the answer's limits (`oneEach`: one card per type, a card filling one type).

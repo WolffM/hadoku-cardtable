@@ -722,7 +722,7 @@ export async function startPlayStack(forge: { jar: string; res: string }, given:
          *
          * With it here the deal is fixed: two cold matches on one seed produce
          * the same library permutation for both seats, measured through the real
-         * bridge (`MyRandom.setRandom` in `PlayBridge.java`, Forge's shuffle in
+         * bridge (`MyRandom.bind` in `PlayBridge.java`, Forge's shuffle in
          * `GameAction.java`). A red in `play.spec.ts` is now the product.
          */
         CARDTABLE_PLAY_SEED: String(PLAY_SEED),

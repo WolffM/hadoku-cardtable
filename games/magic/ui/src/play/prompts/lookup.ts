@@ -431,7 +431,7 @@ export function translateTargetWords(text: string): string {
  * hands `getGui().one(message, choicesFiltered)`. That `one()` is
  * `getChoices(message, 1, 1, choicesFiltered)` (`AbstractGuiGame.java:771-779`
  * — `one`/`oneOrNone` are both thin wrappers over `getChoices`), and
- * `PlayBridge.java`'s own `choices()` (`:1403-1425`) turns EVERY item in that
+ * `SeatGui.java`'s own `choices()` (`:1403-1425`) turns EVERY item in that
  * list into an ordinary `{key, label, ref}` option — the marker string
  * included, as `{label: "--CARDS ON BATTLEFIELD:--", ref: null}` — because it
  * has no way to know the string is not really an option. This is the

@@ -193,7 +193,7 @@ export type GameLogLine = z.infer<typeof GameLogLineSchema>;
 export type GameLogMeta = Omit<GameLogLine, 'type' | 'cards'>;
 
 /**
- * A die roll, read where Forge tells it (`PlayBridge.java`'s `SeatController.notifyOfValue`): Forge sends
+ * A die roll, read where Forge tells it (`SeatController.java`'s `notifyOfValue`): Forge sends
  * the roll only as prose, and the board draws the die. `sides` is null when the roll came from somewhere
  * the bridge cannot read a die's sides off; `results` are Forge's own, in its order (ascending), and
  * `ignored` the rolls it set aside, when any; `source` is the card the roll came from, when this seat
@@ -209,7 +209,7 @@ export const DieRollSchema = z.strictObject({
 export type DieRoll = z.infer<typeof DieRollSchema>;
 
 /**
- * A coin flip, read where Forge tells it, as a die roll is (`PlayBridge.java`'s `SeatController.notifyOfValue`):
+ * A coin flip, read where Forge tells it, as a die roll is (`SeatController.java`'s `notifyOfValue`):
  * Forge sends a flip only as a word. `outcome` is the face it came up, null when the flip was called by a
  * player whose call the bridge never saw; `won` whether the call was won, null when nobody called it;
  * `source` the card it came from, when this seat may see it.

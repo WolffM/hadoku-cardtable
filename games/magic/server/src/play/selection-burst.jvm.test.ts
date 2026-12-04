@@ -6,7 +6,7 @@
  * Brainstorm's "put two back", though, ran past the pick: the monkey's third click landed on the
  * priority window after it (2026-11-05, m-d83ea567b2b8), where a castable card would have been cast.
  * A click the browser marks `forSelection` is applied to the selection it was shown or dropped
- * (`PlayBridge.java`'s `MatchContext.selectionClicks`). All three clicks here are sent back to back,
+ * (`MatchContext.java`'s `selectionClicks`). All three clicks here are sent back to back,
  * synchronously, before Forge has taken the first.
  */
 

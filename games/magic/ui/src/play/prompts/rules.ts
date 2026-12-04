@@ -115,8 +115,8 @@ export interface NumericChoiceRange {
    * The wire `key` for each integer `min..max`, in order (`keys[0]` answers
    * `min`, `keys[keys.length - 1]` answers `max`). **Never the integer
    * itself** — wave 34 §G item 1, found against a real Forge match: every
-   * `getChoices` key is `PlayBridge.choices()`'s own `"c" + index`
-   * (`PlayBridge.java:1186`), positional in the list Forge sent, regardless of
+   * `getChoices` key is `SeatGui.choices()`'s own `"c" + index`
+   * (`SeatGui.java`), positional in the list Forge sent, regardless of
    * what the choice MEANS. A real ask for `Fireball`'s X measured
    * `choices: [{key:"c0",label:"0"},{key:"c1",label:"1"},…]` — no key is ever
    * the bare integer a fixture built by hand had always used
@@ -125,7 +125,7 @@ export interface NumericChoiceRange {
   keys: readonly string[];
   /**
    * The most X the seat can pay, when the ask is a mana X: the bridge tries the
-   * ability's cost at each X with Forge's own payer (`PlayBridge.java`'s
+   * ability's cost at each X with Forge's own payer (`SeatGui.java`'s
    * `affordableX`). Absent for any other number.
    */
   affordable?: number;
@@ -138,7 +138,7 @@ export interface NumericChoiceRange {
  * with `min=0, max=1` whose `choices` are the literal integers, AS LABELS —
  * the KEY is never the integer; see `NumericChoiceRange.keys`' doc. Forge lists
  * ten numbers and an "Other…" entry; the bridge lists on past them instead
- * (`PlayBridge.java`'s `numberAsk`): at least 20, and a mana X up to the most
+ * (`SeatGui.java`'s `numberAsk`): at least 20, and a mana X up to the most
  * the seat can pay.
  *
  * Nothing on the wire marks an ask as "this is a number" — so this is
@@ -527,7 +527,7 @@ export function sideboardProblems(ask: AskOf<'sideboard'>, reply: ReplyOf<'sideb
  * (`TargetSelection.java:299-343`), which calls `getGui().one(...)` — a
  * `getChoices` with `min = max = 1` (`oneOrNone` is `min 0, max 1`) — whose options are
  * `StackItemView`s, and which the bridge projects with `ref.kind === 'stackItem'`
- * (`PlayBridge.java:288`). `gestures/stack.ts` draws the arrow to the same items;
+ * (`BridgeJson.java`'s `ref`). `gestures/stack.ts` draws the arrow to the same items;
  * a lone one answers itself (`@hadoku/shared`'s `selfAnswer`).
  */
 export function stackItemChoices(ask: AskOf<BlockingMethod>): { key: string; stackItemId: number; label: string }[] | null {

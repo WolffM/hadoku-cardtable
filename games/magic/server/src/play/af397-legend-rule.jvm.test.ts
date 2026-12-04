@@ -7,7 +7,7 @@
  * `chooseSingleEntityForEffect` RPC. A first draft of this test waited on that RPC and timed out;
  * this is the fact that correction depends on, so it is pinned here rather than only in a comment.
  *
- * `PlayBridge.java`'s `openSelection` reads the open input's own ability — `sa.getApi() ==
+ * `SeatGuiOffers.java`'s `openSelection` reads the open input's own ability — `sa.getApi() ==
  * ApiType.InternalLegendaryRule` — and carries every legendary of that name as `selection.keepOne`,
  * never a card name. Answering the selection with one of them should keep exactly that one.
  */

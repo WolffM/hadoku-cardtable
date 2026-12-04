@@ -8,7 +8,7 @@
  * Forge's `InputBlock` enables its OK whatever the blocks are and checks them only once it is pressed
  * (`CombatUtil.validateBlocks`, `InputBlock.java:100-111`): the press is refused with a message and
  * the window stays open. The bridge sends that validator's verdict on every bar the input sends
- * (`refusal1`, `PlayBridge.java`'s `buttonOneRefusal`); Done Blocking is off while it is set, and its
+ * (`refusal1`, `SeatGuiOffers.java`'s `buttonOneRefusal`); Done Blocking is off while it is set, and its
  * hover says why.
  *
  * Scenario `menace-block`: bob (seat 1) attacks alice (seat 0) with Boggart Brute (3/2, menace);

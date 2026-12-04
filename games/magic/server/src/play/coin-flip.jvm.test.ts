@@ -3,7 +3,7 @@
  * face it came up, whether a call was won, and the card it came from — what the board draws its coin
  * from. Forge tells a flip only as a word (`FlipCoinEffect.flipCoin`'s `notifyOfValue`: "heads", or
  * "win" for a called flip), so the bridge reads it where Forge still holds the ability, the same way it
- * reads a die roll (`PlayBridge.java`'s `SeatController.notifyOfValue`), and a called flip's face from
+ * reads a die roll (`SeatController.java`'s `notifyOfValue`), and a called flip's face from
  * the call (`SeatController.chooseBinary`). Nothing here is about one card.
  *
  * Against the real jar, `scenarios/wd-coin.state`: alice casts Stitch in Time (one called flip), then

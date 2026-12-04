@@ -4,7 +4,7 @@
  * The same class of rule as a menace block: Forge's `InputAttack` enables its OK whatever is
  * declared, and `PhaseHandler` checks the declaration only after the press
  * (`CombatUtil.validateAttackers`, `PhaseHandler.java:545-550`), asking again on a failure. The
- * bridge sends that validator's verdict on every bar (`refusal1`, `PlayBridge.java`'s
+ * bridge sends that validator's verdict on every bar (`refusal1`, `SeatGuiOffers.java`'s
  * `buttonOneRefusal`); Done Attacking is off while it is set, and its hover says why.
  *
  * Scenario `must-attack`: alice (seat 0) holds Juggernaut ("attacks each combat if able") and

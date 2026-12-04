@@ -191,7 +191,7 @@ export interface JvmHostConfig {
  * `off` is the heuristic AI alone; `base` the AI profile's own search (450 ms a decision, 2 s a
  * turn); `lite` Forge's phone setting (600 ms, 2.5 s, plus its attack search and a look at the
  * opponent's next turn for small decisions); `max` its desktop setting (1.5 s, 6 s, more lines,
- * more samples, the opponent's turn always). `PlayBridge.java`'s `MatchContext.aiFlatMc`.
+ * more samples, the opponent's turn always). `MatchContext.java`'s `aiFlatMc`.
  */
 export type AiFlatMc = 'off' | 'base' | 'lite' | 'max';
 const AI_FLAT_MC_LEVELS: readonly AiFlatMc[] = ['off', 'base', 'lite', 'max'];

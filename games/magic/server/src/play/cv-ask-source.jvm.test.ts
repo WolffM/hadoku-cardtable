@@ -3,7 +3,7 @@
  * 2026-10-15, on Cavern of Souls: its creature-type question showed a bare "Choose 1", and the
  * land floated back to the hand while it was open. `chooseSomeType` asks `getGui().one(message,
  * types)` with no ability, so the bridge reads the source off the live game when it opens the ask
- * (`PlayBridge.java`'s `askSource`): here the "As … enters" replacement running.
+ * (`SeatGuiFrames.java`'s `askSource`): here the "As … enters" replacement running.
  *
  * Against the real jar, `scenarios/cv-cavern.state`: alice plays Cavern of Souls from her hand.
  *

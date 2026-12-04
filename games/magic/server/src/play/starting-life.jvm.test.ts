@@ -3,7 +3,7 @@
  *
  * `POST /api/play/matches`'s body carries `startingLife` (`StartMatchBodySchema`), `parseStartBody`
  * puts it on the spec, `bridgeConfig` spreads the spec onto the bridge's config, and
- * `PlayBridge.java`'s `MatchContext` reads it and sets it on every `RegisteredPlayer` before
+ * `MatchContext.java`'s `MatchContext` reads it and sets it on every `RegisteredPlayer` before
  * Forge builds the game (`Game` reads `RegisteredPlayer.getStartingLife`). This file starts a
  * match from the body, exactly as the route parses it, and reads both players' life from the first
  * state Forge sends seat 0 (its `setGameView`/`applyDelta` frames, folded as a client folds them),

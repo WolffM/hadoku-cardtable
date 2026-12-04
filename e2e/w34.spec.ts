@@ -402,7 +402,7 @@ forgeTest(titled('the Choose X slider renders (not a checkbox fallback), default
   test.setTimeout(3 * 60_000);
   // choose-x.state (lane S, §S item 4): Fireball + five untapped Mountains.
   // The slider reaches 20 (the bridge lists on past Forge's ten for an open X,
-  // `PlayBridge.java`'s `numberAsk`), defaults to the minimum, and OK is
+  // `SeatGui.java`'s `numberAsk`), defaults to the minimum, and OK is
   // enabled and legibly styled at every value up to its cap.
   const { alice, bob } = await startScenarioMatch(browser, stack, 'choose-x');
   void bob;

@@ -7,7 +7,7 @@
  * `selectButtonCancel`. The payment had ended by the time it landed, so it pressed the next
  * priority window's End Turn: alice yielded the turn and her put-back pick closed unpicked. The
  * cancel is now the bridge's `cancel-payment`, read against the input open when it arrives
- * (`PlayBridge.java`'s `cancelPayment`); `af68-unpayable-offer.spec.ts` holds that it still
+ * (`SeatGui.java`'s `cancelPayment`); `af68-unpayable-offer.spec.ts` holds that it still
  * cancels a payment that is open.
  */
 

@@ -12,7 +12,7 @@
  * `host.send`** (`docs/planning/front-page-and-replay-plan.md`'s "Wave 77
  * results"): a sent act Forge drops (no input was open) was landing in the
  * `v:1` log anyway, and two sent in order could be applied in either order.
- * `PlayBridge.java`'s `SeatController` now echoes an `applied` bridge line
+ * `SeatController.java`'s `SeatController` now echoes an `applied` bridge line
  * only for an act Forge actually consumed, in the order it consumed them, so
  * logging THAT — never the send — is what makes the log a log of what the
  * game did. A rewind (an undo the other seat allowed) is logged the same way, from the bridge's

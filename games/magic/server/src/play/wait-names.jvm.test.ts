@@ -1,8 +1,8 @@
 /**
  * A seat's "Waiting for {name}…" is composed from its view between updates, never in the middle of one.
  *
- * The seat composes its wait itself, 250 ms after the host's notice (`PlayBridge.java`'s
- * `SeatGui.awaitNextInput`). Forge's client applies an update that brings new objects by clearing
+ * The seat composes its wait itself, 250 ms after the host's notice (`SeatGuiOffers.java`'s
+ * `awaitNextInput`). Forge's client applies an update that brings new objects by clearing
  * every object it already holds and refilling it (`NetworkGuiGame.createObjectOnly`, then
  * `applyPropertyMap`), so for the length of that update the view has no players and nameless ones.
  * A wait composed off the seat's own thread could land in that gap and find nobody to name, and

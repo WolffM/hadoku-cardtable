@@ -157,7 +157,7 @@ forgeDescribe('R4: casting Thoughtseize, against real Forge', (config) => {
 				expect(seat0Asks.map((x) => (x.envelope.frame as { method: string }).method)).not.toContain('getChoices');
 				expect(seat0Asks.filter((x) => (x.envelope.frame as { method: string }).method === 'chooseSingleEntityForEffect')).toHaveLength(1);
 
-				// Forge's own word that the choice follows its reveal (`PlayBridge.java`'s `revealChoiceFollows`):
+				// Forge's own word that the choice follows its reveal (`SeatGui.java`'s `revealChoiceFollows`):
 				// the server holds the reveal for it rather than for a guess at Forge's speed.
 				const reveal = forgeFrames(s, 0).find((f) => f.method === 'getChoices' && (f as { min?: number }).min === -1) as { choiceFollows?: boolean } | undefined;
 				expect(reveal?.choiceFollows, 'the caster’s hand reveal says a choice follows').toBe(true);

@@ -225,7 +225,7 @@ export function newMatchId(): string {
 
 /**
  * How long a held reveal Forge said a choice follows (`choiceFollows`, read off Forge's live,
- * resolving ability by `PlayBridge.java`'s `revealChoiceFollows` — never a guess at Forge's
+ * resolving ability by `SeatGui.java`'s `revealChoiceFollows` — never a guess at Forge's
  * speed) waits for that choice. On a loaded host the choice came 295 ms after its reveal, and
  * the seat was shown the reveal and a bare choice apart (closing run 42354601891) under the
  * fixed 250 ms window this replaced (#39: `PENDING_REVEAL_FOLD_MS`, which held EVERY reveal —

@@ -9,7 +9,7 @@
  * another. ideally this is just a single step where you pick two."*
  *
  * The bridge marks the first question with Forge's own count (`modes`,
- * `PlayBridge.java`'s `ModeCounts`). The seat is asked that question once,
+ * `BridgeGui.java`'s `ModeCounts`). The seat is asked that question once,
  * picking `min`..`max` modes; Forge is sent the first pick, and every later
  * mode question is answered here from the same reply, never shown. A later
  * question that does not offer the mode next in line (Forge took modes away

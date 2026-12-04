@@ -3,7 +3,7 @@
  * real Forge.
  *
  * Swords to Plowshares (`Api$ChangeZone|Destination$Exile`) targeting a creature is the class this
- * proves: `PlayBridge.java`'s `leavesBattlefield` reads the open target input's own ability — its
+ * proves: `PromptFacts.java`'s `leavesBattlefield` reads the open target input's own ability — its
  * API and params, never the target's name — and the wire's `selection.offBattlefield` should name
  * exactly the legal targets while that choice stands open.
  */

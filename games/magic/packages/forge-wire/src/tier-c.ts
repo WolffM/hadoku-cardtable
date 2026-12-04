@@ -695,13 +695,13 @@ export type DeltaPacket = z.infer<typeof DeltaPacketSchema>;
  * which fails both of their runtime-type filters
  * (`scenario-w46-b-counterspell.jvm.test.ts`, confirmed against the real
  * jar) — so there is no wire fact for this at the per-object property-bag
- * layer at all. `PlayBridge.java` computes it itself, straight off the live
+ * layer at all. `BoardFacts.java` computes it itself, straight off the live
  * `MagicStack`, and sends it as a SIBLING of `gameView`/`packet` in the
  * frame's own payload — additive to the envelope, not to `STATE_PROPERTIES`.
  *
  * `[fromStackItemId, toStackItemId]` pairs, one per stack item that targets
  * another stack item, whether the target is the item's own or a
- * sub-instance's (a charm's chosen mode, `PlayBridge.java`'s
+ * sub-instance's (a charm's chosen mode, `BoardFacts.java`'s
  * `stackTargetOf`). Forge's own stack-target ask offers one choice at a
  * time, so a real game never has a second target to carry here.
  * Optional on the payload: a historical capture or fixture predating this
@@ -715,7 +715,7 @@ export type StackTargetSpells = z.infer<typeof StackTargetSpellsSchema>;
 
 /**
  * The card that set each triggered stack item off, when it is not the item's own card
- * (`PlayBridge.java`'s `stackTriggeredByJson`): the attacker a "whenever a creature attacks" trigger
+ * (`BoardFacts.java`'s `stackTriggeredByJson`): the attacker a "whenever a creature attacks" trigger
  * acts on, never as a target, so the view itself never links two identical triggers to their two
  * creatures. `[stackItemId, cardId]` pairs, on a battlefield or in a graveyard. A full snapshot each time.
  */
@@ -725,7 +725,7 @@ export type StackTriggeredBy = z.infer<typeof StackTriggeredBySchema>;
 
 /**
  * The bridge's own addition beside `stackTargetSpells`: the triggers Forge has collected and not
- * yet put on the stack (`PlayBridge.java`'s `pendingTriggersJson`, read off `MagicStack`'s
+ * yet put on the stack (`BoardFacts.java`'s `pendingTriggersJson`, read off `MagicStack`'s
  * `activePlayerSAs` and `simultaneousStackEntryList`). `id` is the trigger's own ability id (not a
  * stack id: it has none yet), `key` its auto-yield key (`WrappedAbility.yieldKey`, the card's words
  * the chip reads), `current` the one whose target question is open. A full snapshot each time.
@@ -746,7 +746,7 @@ export type PendingTriggers = z.infer<typeof PendingTriggersSchema>;
 
 /**
  * The bridge's third addition beside the packet: what a resolved ability left waiting on the card
- * that made it (`PlayBridge.java`'s `waitingEffectsJson`) — a delayed trigger Forge holds until it
+ * that made it (`BoardFacts.java`'s `waitingEffectsJson`) — a delayed trigger Forge holds until it
  * fires (`kind: 'trigger'`), or a command-zone effect naming its source (`kind: 'effect'`). `source`
  * is that card's id, `text` Forge's own description. A full snapshot each time.
  */
@@ -756,7 +756,7 @@ export type WaitingEffects = z.infer<typeof WaitingEffectsSchema>;
 
 /**
  * The bridge's fourth addition beside the packet: which card made each token on a battlefield
- * (`PlayBridge.java`'s `tokenSourcesJson`, off `Card.getTokenSpawningAbility`'s host) as
+ * (`BoardFacts.java`'s `tokenSourcesJson`, off `Card.getTokenSpawningAbility`'s host) as
  * `[tokenId, sourceId]` pairs — the view itself never says. A full snapshot each time.
  */
 export const TokenSourcesSchema = z.array(z.tuple([JavaInt, JavaInt]));
@@ -764,7 +764,7 @@ export const TokenSourcesSchema = z.array(z.tuple([JavaInt, JavaInt]));
 export type TokenSources = z.infer<typeof TokenSourcesSchema>;
 
 /**
- * Which card gave each keyword an effect gave a battlefield card (`PlayBridge.java`'s `KeywordGrants`):
+ * Which card gave each keyword an effect gave a battlefield card (`KeywordGrants.java`'s `KeywordGrants`):
  * `[cardId, keyword, sourceId]`, the keyword in Forge's own words — an aura's, an anthem's, a pump's. A
  * keyword whose source Forge's record does not say is left out. A full snapshot each time.
  */
@@ -773,7 +773,7 @@ export const KeywordSourcesSchema = z.array(z.tuple([JavaInt, z.string().min(1),
 export type KeywordSources = z.infer<typeof KeywordSourcesSchema>;
 
 /**
- * Which card made each effect card a trigger comes from (`PlayBridge.java`'s `effectSourcesJson`, off
+ * Which card made each effect card a trigger comes from (`BoardFacts.java`'s `effectSourcesJson`, off
  * `Card.getEffectSource`), as `[effectId, sourceId]` pairs: an effect card is named with Forge's own
  * card id in it and drawn nowhere, so a chip is named for its source instead. A full snapshot each time.
  */
@@ -783,7 +783,7 @@ export type EffectSources = z.infer<typeof EffectSourcesSchema>;
 
 /**
  * The bridge's fifth addition beside the packet: the ids of the creatures on a battlefield that
- * can't block (`PlayBridge.java`'s `cantBlockJson`, Forge's own `CombatUtil.canBlock(card, true)`:
+ * can't block (`BoardFacts.java`'s `cantBlockJson`, Forge's own `CombatUtil.canBlock(card, true)`:
  * the creature's restriction, not whether it is tapped) — the view itself never says. A full
  * snapshot each time.
  */
@@ -793,7 +793,7 @@ export type CantBlock = z.infer<typeof CantBlockSchema>;
 
 /**
  * Beside `cantBlock`: while there is combat, who may block whom, as `[attackerId, [blockerId, …]]`
- * for every attacker (`PlayBridge.java`'s `canBlockJson`, Forge's own pair rule
+ * for every attacker (`BoardFacts.java`'s `canBlockJson`, Forge's own pair rule
  * `CombatUtil.canBlock(attacker, blocker)` behind `canBeBlocked`: protection, flying, "can't be
  * blocked by …"). Empty out of combat. A full snapshot each time.
  */
@@ -803,7 +803,7 @@ export type CanBlock = z.infer<typeof CanBlockSchema>;
 
 /**
  * The bridge's eighth addition beside the packet: the permanents on a battlefield whose type line
- * or token-ness is not the printed card's, as `[cardId, printedType, printedToken]` (`PlayBridge.java`'s
+ * or token-ness is not the printed card's, as `[cardId, printedType, printedToken]` (`BoardFacts.java`'s
  * `printedTypesJson`: the face's own type before any effect, plus its characteristic-defining
  * abilities; a copy's is the copied card's, and a token copy of a card was printed as that card, not
  * a token). The view's `Type` and `Token` are only ever the current ones. A full snapshot each time.
@@ -814,7 +814,7 @@ export type PrintedTypes = z.infer<typeof PrintedTypesSchema>;
 
 /**
  * Beside `printedTypes`: the creatures on a battlefield whose power or toughness is not the printed
- * one, as `[cardId, printedPower, printedToughness]` (`PlayBridge.java`'s `printedPTJson`: the
+ * one, as `[cardId, printedPower, printedToughness]` (`BoardFacts.java`'s `printedPTJson`: the
  * face's own base, a copy's being the copied card's; a `*` base is left out). The view's `Power` and
  * `Toughness` are only ever the current numbers. A full snapshot each time.
  */
@@ -824,7 +824,7 @@ export type PrintedPT = z.infer<typeof PrintedPTSchema>;
 
 /**
  * The bridge's ninth addition beside the packet, for a payment in progress: the life each player has
- * committed to an open mana payment that Forge has not taken yet (`PlayBridge.java`'s
+ * committed to an open mana payment that Forge has not taken yet (`SeatGuiFrames.java`'s
  * `lifePaying`, the payment input's own `phyLifeToLose`), as `[playerId, life]`. Forge takes that
  * life in one go when the whole cost is paid, and none of it when the payment is cancelled. A full
  * snapshot each time; empty when nobody is paying with life.
@@ -836,7 +836,7 @@ export type LifePaying = z.infer<typeof LifePayingSchema>;
 /**
  * The bridge's tenth addition beside the packet: the ids of the cards in a hand, on a battlefield, in a
  * graveyard or in exile whose own conditional ability works there and is on right now — metalcraft,
- * threshold, delirium, hellbent, "as long as you control …" (`PlayBridge.java`'s `conditionMetJson`,
+ * threshold, delirium, hellbent, "as long as you control …" (`BoardFacts.java`'s `conditionMetJson`,
  * every verdict Forge's own check). The view itself never says. A full snapshot each time.
  */
 export const ConditionMetSchema = z.array(JavaInt);
@@ -845,7 +845,7 @@ export type ConditionMet = z.infer<typeof ConditionMetSchema>;
 
 /**
  * The bridge's sixth addition beside the packet: the damage dealt to cards since the seat's last
- * state frame (`PlayBridge.java`'s `DamageJournal`, Forge's own `GameEventCardDamaged`), oldest
+ * state frame (`BridgeGui.java`'s `EffectJournal`, Forge's own `GameEventCardDamaged`), oldest
  * first, as `[targetId, sourceId, amount]` — `sourceId` -1 when Forge names none. An event list, not
  * a snapshot, on a state frame drawn mid-game ({@link EffectsShape}): a creature killed by it is in its graveyard, its damage
  * wiped, by the time the frame is built, so the view alone never says it was hit.
@@ -861,7 +861,7 @@ export type DeathCause = z.infer<typeof DeathCauseSchema>;
 
 /**
  * The bridge's seventh addition beside the packet: why each permanent that went to its graveyard
- * since the seat's last state frame went there (`PlayBridge.java`'s `EffectJournal`, the fork's
+ * since the seat's last state frame went there (`BridgeGui.java`'s `EffectJournal`, the fork's
  * `GameEventCardDied`), oldest first, as `[cardId, cause]`. An event list ({@link EffectsShape}).
  */
 export const DeathsSchema = z.array(z.tuple([JavaInt, DeathCauseSchema]));
@@ -870,7 +870,7 @@ export type Deaths = z.infer<typeof DeathsSchema>;
 
 /**
  * The bridge's eighth addition beside the packet: the damage dealt to players since the seat's last
- * state frame (`PlayBridge.java`'s `EffectJournal`, Forge's own `GameEventPlayerDamaged`), oldest
+ * state frame (`BridgeGui.java`'s `EffectJournal`, Forge's own `GameEventPlayerDamaged`), oldest
  * first, as `[playerId, sourceId, amount, combat]` — `sourceId` -1 when Forge names none. The life
  * total says how much was lost; this says who dealt it. An event list ({@link EffectsShape}).
  */
@@ -880,7 +880,7 @@ export type FaceDamage = z.infer<typeof FaceDamageSchema>;
 
 /**
  * AE27 — the bridge's ninth addition beside `applyDelta`'s packet: the stack item ids that left the
- * stack since the seat's last state frame NOT by resolving cleanly (`PlayBridge.java`'s
+ * stack since the seat's last state frame NOT by resolving cleanly (`BridgeGui.java`'s
  * `EffectJournal`) — a direct counter (`GameEventSpellRemovedFromStack` with no
  * `GameEventSpellResolved` of its own ever having fired for that id: `CounterEffect.
  * removeFromStack` removes its TARGET from the stack directly, mid-resolution of the countering
@@ -897,7 +897,7 @@ export type CounteredStackItems = z.infer<typeof CounteredStackItemsSchema>;
 /**
  * What happened since the seat's last state frame that the view cannot say, on every `applyDelta` and on a
  * `setGameView` Forge sends mid-game: the damage it shows may have come in no delta before it. A new game's
- * first `setGameView` carries none (`PlayBridge.java`'s `effectsSince`).
+ * first `setGameView` carries none (`SeatGuiFrames.java`'s `effectsSince`).
  */
 const EffectsShape = {
   damage: DamageSchema.optional(),

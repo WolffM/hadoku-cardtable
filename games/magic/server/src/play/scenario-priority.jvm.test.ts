@@ -13,7 +13,7 @@
  * hand, and caches that (correctly empty, for UNTAP) result —
  * `InputPassPriority.showNormalPrompt()` (what sends `setWeaklySelectable`
  * for an ordinary priority window) reuses that stale cache rather than
- * rescanning. Fixed in `PlayBridge.java`'s `hostMatch()`: `refreshActionable`
+ * rescanning. Fixed in `BridgeGui.java`'s `hostMatch()`: `refreshActionable`
  * forces one fresh `pushActionableCards(false)` per human seat right after
  * the scenario applies, before the game thread ever reaches a real priority
  * window. Mutation-tested: reverting that one call times out this exact
@@ -47,7 +47,7 @@ forgeDescribe('priority on the stack, set up by a scenario, against real Forge',
 					20_000,
 				).then(() => s.zone(0, 'Hand').find((c) => c.name === 'Memnite'));
 				if (memnite === undefined) throw new Error('no Memnite in hand');
-				// The precondition §S's bridge fix (`PlayBridge.java`'s
+				// The precondition §S's bridge fix (`BridgeGui.java`'s
 				// `refreshActionable`) exists for: the scripted hand card is actually
 				// offered as actionable BEFORE anything selects it — not merely legal
 				// to select. Without the fix this times out (every `setWeaklySelectable`

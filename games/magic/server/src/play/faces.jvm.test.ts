@@ -4,7 +4,7 @@
  * The operator, 2026-10-17: *"flip cards should show both art and let you pick left/right"*. Forge
  * offers an adventure's two spells, a modal double-faced card's spell and land, and a split card's
  * halves as one `getAbilityToPlay`, and its labels do not say which face is which. The bridge names
- * each ability's face (`PlayBridge.java`'s `faceAbilities`), and the seat draws those faces side by
+ * each ability's face (`SeatGui.java`'s `faceAbilities`), and the seat draws those faces side by
  * side (`games/magic/ui/src/play/prompts/ChoicePrompts.tsx`'s `facedAbilities`).
  *
  * Scenario `faces`: alice selects each card in turn; the offer must name both faces, one per ability.

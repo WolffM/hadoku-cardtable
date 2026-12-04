@@ -242,7 +242,7 @@ function isProbe(ask: Frame | undefined): boolean {
  * Every ask this browser has been sent and has not replied to or aborted.
  *
  * The probe reaches a seat on that seat's ONE client thread
- * (`PlayBridge.SeatGui.ui` — `BridgeGui`'s whole reason to exist), so an ask
+ * (`SeatGuiFrames.java`'s `ui` — `BridgeGui`'s whole reason to exist), so an ask
  * already open on that seat holds the probe behind it and the probe's own text
  * never reaches the page. That is the first thing to know about a probe that did
  * not arrive, and it is a property of the moment the probe was raised, so it is

@@ -47,7 +47,7 @@ export interface ForgeSpecFields {
 	 * `activephase=`, … — `GameState.parseLine` in the deploy tree's forge-build
 	 * cache has the full key list), with `human…` keys applying to seat 0 and
 	 * `ai…` keys to seat 1. `bridgeConfig` spreads it onto `config.json` like every
-	 * other field; `PlayBridge.java`'s `configFrom` reads it and
+	 * other field; `MatchContext.java`'s constructor reads it and
 	 * `BridgeGui.hostMatch` applies it from `HostedMatch`'s own start-game hook —
 	 * see that method's doc. Omitted in play: `socket.ts`'s `parseStartBody`
 	 * accepts this key only behind `CARDTABLE_PLAY_PROBE=1` and refuses it

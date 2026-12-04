@@ -99,7 +99,7 @@ export const ANSWER_SILENCE_MS = 1_500;
 
 /**
  * The asks an abort may close: for these the bridge answers Forge with the
- * ask's own default, never a null (`PlayBridge.java`'s `showConfirmDialog`
+ * ask's own default, never a null (`SeatGui.java`'s `showConfirmDialog`
  * :1407, `showOptionDialog` :1421, `confirm` :1448). Every other ask returns
  * null on an abort, and a null is an answer many Forge effects do not check.
  */
@@ -1030,7 +1030,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand>, Ros
 			// whatever comes next until this is answered, so "hold it and see
 			// what follows" is not an option the way it is for an ordinary ask.
 			// Only a reveal the bridge FLAGS (`choiceFollows`, read off Forge's
-			// live, resolving ability — `PlayBridge.java`'s `revealChoiceFollows`,
+			// live, resolving ability — `SeatGui.java`'s `revealChoiceFollows`,
 			// never a guess at Forge's speed) is held, for that choice. Every
 			// other reveal has nothing coming and is shown at once (#39: a fixed
 			// 250 ms wait on every one of those, `PENDING_REVEAL_FOLD_MS`, is gone —
@@ -1302,7 +1302,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand>, Ros
 		return this.undo.get(seat) ?? null;
 	}
 
-	/** Take back this seat's last action, at the history the other seat allowed (`PlayBridge.java`'s `rewind`). */
+	/** Take back this seat's last action, at the history the other seat allowed (`SeatGui.java`'s `rewind`). */
 	rewind(seat: number, version: number): void {
 		this.command({ t: 'rewind', seat, version });
 	}
@@ -1418,7 +1418,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand>, Ros
 	/**
 	 * Whether `frame`'s revealed cards must be SHOWN to the seat even though `games/magic/ui/src/play/board-view.ts`'s
 	 * `drawsFaceUp` or `adapter.ts`'s `knownTop` might read them as already on the board: `frame.staysVisible === false`,
-	 * which `PlayBridge.java`'s `revealStaysAtLibraryTop` computes off Forge's live state (the resolving ability's own
+	 * which `SeatGui.java`'s `revealStaysAtLibraryTop` computes off Forge's live state (the resolving ability's own
 	 * destination) on the same call that builds the reveal, before either seat's reply unblocks Forge. What the seat's wire
 	 * already holds cannot say it: only one of the two seats is re-synced right behind a reveal. `staysVisible` is absent
 	 * for a reveal with nothing in a library (a hand, Fact or Fiction's five), and a lasting look grant (Courser of

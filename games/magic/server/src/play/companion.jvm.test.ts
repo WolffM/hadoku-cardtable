@@ -6,7 +6,7 @@
  * answer to the command zone without checking for none: a "None" threw inside `moveTo` and the game
  * thread died at the first frame. And "None" was all the seat could pick: the companions are sideboard
  * cards Forge's net client never tracked, so the option list reached the seat empty. The bridge
- * (`PlayBridge.java`'s `chooseCompanion`) reads the companions off the live game and asks a required
+ * (`SeatGui.java`'s `chooseCompanion`) reads the companions off the live game and asks a required
  * `getChoices` naming them — choosing one obliges nothing.
  *
  * Seat 0's deck is forty Plains with Jegantha, the Wellspring and Lurrus of the Dream-Den in its

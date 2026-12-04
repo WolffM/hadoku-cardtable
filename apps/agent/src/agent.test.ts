@@ -1,7 +1,7 @@
 /**
  * The agent and the coordinator's remote launcher over a real socket, with a
  * stand-in `java` (a shell script that says `warm` and echoes its stdin), so
- * no JDK or Forge is needed. The real-jar run is `scripts/agent/local-e2e.mjs`.
+ * no JDK or Forge is needed. The real-jar run is `scripts/agent/local-e2e.ts`.
  */
 
 import { spawn, spawnSync } from 'node:child_process';

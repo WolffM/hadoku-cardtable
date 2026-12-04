@@ -7,7 +7,7 @@
  * 200 ms, `FControlGamePlayback.java:49`) at every phase an auto-passing player
  * is not set up to skip, unless `YIELD_SKIP_PHASE_DELAY` is true
  * (`PlayerControllerHuman.java:1685-1691`). The bridge
- * (`PlayBridge.java`, `SeatGui.setPhaseDelayOff`) turns that preference on with
+ * (`SeatGuiOffers.java`'s `setPhaseDelayOff`) turns that preference on with
  * the End Turn click and off again when the yield is over.
  *
  * **No clock decides it.** Forge's sleep decision reads one value, the pref, on the

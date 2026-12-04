@@ -1,8 +1,8 @@
 /**
  * Undo (`docs/planning/undo-plan.md`), against real Forge: one press takes back one action, the last first, back to
  * when the opponent last had priority, once the opponent allows. Forge's `UndoManager` keeps a whole-game checkpoint
- * at each of the seat's priority prompts; `PlayBridge.java` tells the server whether each seat can take one back
- * (`undo` lines) and rewinds on `rewind`, which `Match.restartAct(seat, 'ask', 'undo')` sends once the other seat
+ * at each of the seat's priority prompts; the bridge tells the server whether each seat can take one back
+ * (`undo` lines, `SeatController.java`) and rewinds on `rewind` (`SeatGui.java`), which `Match.restartAct(seat, 'ask', 'undo')` sends once the other seat
  * (or, on the press, the AI) allows.
  *
  * The default stop policy passes the caster's priority on its own spell (Q17, `passOwnSpell`), so the opponent

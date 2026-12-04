@@ -16,7 +16,7 @@ const DIAGNOSTIC_LINE = /^(\[bridge\]|Exception in thread |(?:[\w$]+\.)+[\w$]*(?
  * Java throwable with its first frame, each kept once with how many times it came, in first-seen order.
  *
  * A clean end removes the run directory, and with it `bridge.stderr.txt`, which is where the bridge says a
- * read of Forge failed (`PlayBridge.java`'s `decoration`, `[bridge] … could not read …`). So the operator's
+ * read of Forge failed (`SeatGuiOffers.java`'s `decoration`, `[bridge] … could not read …`). So the operator's
  * dredge window, 2026-10-23 — a prompt whose read threw and never went out — left nothing in the logs to
  * find it by. This is what is kept of it.
  */

@@ -599,7 +599,7 @@ export function GetAbilityToPlayPrompt({ ask, onAnswer, lookup }: PromptProps<'g
 }
 
 /**
- * The offer's abilities with its `withheld` ones (`PlayBridge.java`'s `withheld`: a planeswalker's loyalty
+ * The offer's abilities with its `withheld` ones (`SeatGui.java`'s `withheld`: a planeswalker's loyalty
  * abilities, a land's abilities it cannot take now) put back at their places, so the picker lists them all
  * in card order and greys the ones Forge cannot take now. Never offered, so never an answer.
  */
@@ -615,7 +615,7 @@ export function listedAbilities(
 
 /**
  * The offer as faces to pick from — each ability with the card face it is on — when the bridge named
- * a face for every ability (`PlayBridge.java`'s `faceAbilities`), each face has exactly one, and this
+ * a face for every ability (`SeatGui.java`'s `faceAbilities`), each face has exactly one, and this
  * seat holds every one of those faces. Null otherwise: the offer is drawn as its list of abilities.
  */
 export function facedAbilities(

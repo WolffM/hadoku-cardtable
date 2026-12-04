@@ -908,7 +908,7 @@ export interface PromptFacts {
 	/** This payment offers a NON-mana alternative (life), so it has two answers. */
 	readonly alternativePayment: boolean;
 	/**
-	 * The floating pool pays this cost more than one way (`PlayBridge.java`'s `poolChoice`): which
+	 * The floating pool pays this cost more than one way (`SeatGuiOffers.java`'s `poolChoice`): which
 	 * mana to spend is the player's (the operator, 2026-10-21), so Forge's Auto, which would pick
 	 * for them, is never pressed over it.
 	 */
@@ -1034,7 +1034,7 @@ export interface PromptFacts {
 	readonly attackers: number | null;
 	/**
 	 * How much floating mana the end of this step would take: the bar's `manaLost`
-	 * (`PlayBridge.java`'s `manaLostAtStepEnd`, Forge's own rules for emptying the pool,
+	 * (`PromptFacts.java`'s `manaLostAtStepEnd`, Forge's own rules for emptying the pool,
 	 * so mana a card keeps is not counted); 0 when the bar says none.
 	 */
 	readonly manaLost: number;
@@ -1617,7 +1617,7 @@ export function answerability(q: Question): Answerability {
  * (`HumanCostDecision.java:1295-1310` → `PlayerControllerHuman.confirmPayment`
  * → `InputConfirm.confirm`), which reaches us as a `showPromptMessage` with
  * `card: null` plus a Yes/No `updateButtons`; the bridge names the ability the
- * confirm belongs to (`confirmAbility`, `PlayBridge.java`'s `confirmAbility`),
+ * confirm belongs to (`confirmAbility`, `SeatGuiOffers.java`'s `confirmAbility`),
  * and says when the confirm is that ability's own cost (`confirmAbility.cost`).
  *
  * `chosen` is the ability this seat picked from `getAbilityToPlay` since its
@@ -1673,7 +1673,7 @@ export function forcedSet(selectables: ServerFrame): boolean {
  * The operator's scope, 2026-10-20: a sacrifice COST of a spell the seat casts or an ability it
  * activates (Tinker, Bone Shards), and a sacrifice EFFECT it must obey (an edict, "each player
  * sacrifices a creature") — whenever the choice is forced. The bridge names both from the open
- * input itself (`PlayBridge.java`'s `sacrificeAsked`: Forge's cost-payment stack for a cost, the
+ * input itself (`PromptFacts.java`'s `sacrificeAsked`: Forge's cost-payment stack for a cost, the
  * input's ability for an effect), never from the prompt's words. A target, a discard, an "unless"
  * cost, a trigger's cost and a "you may sacrifice" (its `min` is 0) are never forced picks of
  * this kind, so they are still asked. For a cost, the seat already chose to cast or activate;

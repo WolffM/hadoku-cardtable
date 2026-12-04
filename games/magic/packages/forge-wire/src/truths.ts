@@ -2,7 +2,7 @@
  * Facts about Forge's wire that the server and the browser both act on, each said once.
  */
 
-/** The `why` of a bridge `dropped` line for an act made on an input Forge had moved past (`PlayBridge.java`'s `madeOnAnother`). */
+/** The `why` of a bridge `dropped` line for an act made on an input Forge had moved past (`SeatController.java`'s `madeOnAnother`). */
 export const STALE_ACT = 'made on an input Forge has moved past';
 
 /** The frames that show a seat its window: the ones whose input an act made on them names. */
@@ -22,7 +22,7 @@ export const INPUT_FRAMES: ReadonlySet<string> = new Set([
   'clearWeaklySelectable',
 ]);
 
-/** The acts the bridge checks were made on the input still open (`PlayBridge.java`'s `madeOnAnother`): the ones that name it. */
+/** The acts the bridge checks were made on the input still open (`SeatController.java`'s `madeOnAnother`): the ones that name it. */
 export const CHECKED_ACTS: ReadonlySet<string> = new Set(['selectCard', 'selectPlayer', 'selectButtonOk', 'selectButtonCancel']);
 
 /**

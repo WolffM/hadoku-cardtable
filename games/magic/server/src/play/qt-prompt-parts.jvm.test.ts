@@ -5,7 +5,7 @@
  *
  * Forge writes an ability's text into every prompt it asks for that ability (with
  * `UI_DETAILED_SPELLDESC_IN_PROMPT`, its default). The bridge hands each such prompt over split
- * (`PlayBridge.java`'s `promptParts`): `question` the decision, `context` the ability's text. This
+ * (`SeatGuiOffers.java`'s `promptParts`): `question` the decision, `context` the ability's text. This
  * casts Bone Shards (its sacrifice) and Thrill of Possibility (its discard) against the real jar and
  * reads every prompt the casts showed: the target, the sacrifice, the discard and any mana payment.
  *

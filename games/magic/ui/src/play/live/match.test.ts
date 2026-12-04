@@ -4531,7 +4531,7 @@ describe('a display-only reveal is a notice, never a question', () => {
 
 /*
  * AF397 (doomed cards): `doomAskOf` — hand-built `selection` frames, matching exactly what
- * `PlayBridge.java`'s `openSelection` puts on the wire (`games/magic/packages/forge-wire/src/tier-b.ts`'s own
+ * `SeatGuiOffers.java`'s `openSelection` puts on the wire (`games/magic/packages/forge-wire/src/tier-b.ts`'s own
  * schema), proven against real Forge for the legend rule (`af397-legend-rule.jvm.test.ts`) and a
  * destroy/exile target (`af397-destroy-target.jvm.test.ts`).
  */

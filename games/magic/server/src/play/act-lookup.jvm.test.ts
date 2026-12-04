@@ -3,8 +3,8 @@
  *
  * Node reads a card off a seat's frame and can name it in an act at once: the server's own
  * deciders do (an auto-pay's land, an auto-target), in the tick the frame arrives. The bridge
- * sends a seat's update to Node before Forge's client applies it (`PlayBridge.java`'s
- * `SeatGui.applyDelta`: the frame, then `super.applyDelta`), and the client's tracker gets an
+ * sends a seat's update to Node before Forge's client applies it (`SeatGuiFrames.java`'s
+ * `applyDelta`: the frame, then `super.applyDelta`), and the client's tracker gets an
  * update's new objects only in that apply, on the seat's `ui` thread. An act looked its cards up in
  * that tracker on the thread that read it from Node (`bridge-stdin`), so a card the update had just
  * brought was not there yet: `no card N in seat 0's view`, and the act was rejected. The same

@@ -1,7 +1,7 @@
 /**
  * The operator, 2026-11-28: hovering a keyword tag said "From an Effect"; it should name the card that
  * gave the keyword. Forge files a one-shot effect's keyword with no source (`Card.addChangedCardKeywords`
- * with no static ability), so the bridge journals which resolution made it (`PlayBridge.java`'s
+ * with no static ability), so the bridge journals which resolution made it (`KeywordGrants.java`'s
  * `KeywordGrants`), and a static's keyword names its ability's host.
  *
  * `kw-source`: alice's Grizzly Bears fly by Levitation, and the Flying tag's tip names Levitation, on

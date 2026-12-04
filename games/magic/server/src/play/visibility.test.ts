@@ -304,7 +304,7 @@ function project<M extends 'setGameView' | 'applyDelta'>(viewer: number, method:
 }
 
 /**
- * Wave 49 §A — `stackTargetSpells`, `PlayBridge.java`'s own addition. Passed
+ * Wave 49 §A — `stackTargetSpells`, `BoardFacts.java`'s own addition. Passed
  * through UNREDACTED (`visibility.ts`'s own note on `project`): both ids
  * name stack items, and the Stack zone is in `PUBLIC_ZONES`, so there is
  * nothing a card redaction elsewhere in the same frame has not already hid.
@@ -323,7 +323,7 @@ describe('stackTargetSpells (wave 49 §A)', () => {
 });
 
 /**
- * AE27 — `counteredStackItems`, `PlayBridge.java`'s `EffectJournal` addition. Passed through
+ * AE27 — `counteredStackItems`, `BridgeGui.java`'s `EffectJournal` addition. Passed through
  * UNREDACTED, the same reasoning as `stackTargetSpells` above: stack item ids, and the Stack zone
  * is public. An event, like `damage`/`deaths`, on `applyDelta` and on a `setGameView` mid-game.
  */

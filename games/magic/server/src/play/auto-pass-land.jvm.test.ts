@@ -39,7 +39,7 @@
  *
  * The scenario harness's own `setWeaklySelectable` push right after a
  * scenario applies is a known, pre-existing, timing-dependent race (see
- * `PlayBridge.java`'s `refreshActionable` doc) — confirmed separately that it
+ * `BridgeGui.java`'s `refreshActionable` doc) — confirmed separately that it
  * sometimes ships a stale empty set for several seconds with no further push
  * until an actual selection forces Forge to recompute, and separately again
  * that the SELECTION itself (not just the highlight) is occasionally a
@@ -115,7 +115,7 @@ forgeDescribe("wave 35 §S follow-up: a spell resolves unattended for the seat h
 				if (goblin === undefined) throw new Error('no Raging Goblin in hand');
 
 				// One select, sent once Forge's own offer names the Goblin — the scenario-start
-				// race (`PlayBridge.java`'s `refreshActionable`) is over then. Never a retry (the
+				// race (`BridgeGui.java`'s `refreshActionable`) is over then. Never a retry (the
 				// same driver as `mana-sources.jvm.test.ts`): a resend cannot tell a dropped click
 				// from one Forge is still taking. The single {R} is paid by `landPayer` (wave 53
 				// §E), which sends the next land only once the payment prompt has changed.

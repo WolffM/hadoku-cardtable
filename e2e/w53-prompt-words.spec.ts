@@ -19,7 +19,7 @@
  * its `message` is `tgt.getVTSelection()` with no card-name prefix at all
  * (`TargetSelection.java:265-266`), and its `choices` carry the zone-group
  * marker strings the SAME method splices in (`:228-250`) as ordinary
- * `{label, ref: null}` entries (`PlayBridge.java`'s own `choices()`,
+ * `{label, ref: null}` entries (`SeatGui.java`'s own `choices()`,
  * `:1403-1425`).
  *
  * ## The scenario

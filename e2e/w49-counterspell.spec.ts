@@ -23,7 +23,7 @@
  *    from this test (Forge's single-legal-choice ask auto-answers for him,
  *    same as alice's own cast auto-answers in test 1 when full control is
  *    off) — so alice, who answered no ask, can only see the arc from the
- *    BRIDGE's own wire fact (`PlayBridge.java`'s `stackTargetSpells`,
+ *    BRIDGE's own wire fact (`BoardFacts.java`'s `stackTargetSpells`,
  *    `games/magic/packages/forge-wire/src/tier-c.ts`'s `StackTargetSpellsSchema`, read by
  *    `adapter.ts` onto each `StackEntry.targetStackItemId` and drawn by
  *    `live/placed.ts`'s `.placed__arrow`s). Full control is ON for alice so

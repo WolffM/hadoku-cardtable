@@ -1,6 +1,6 @@
 /**
  * Where an order's cards go (`OrderSchema`'s `destination`), as the bridge
- * reads it off real Forge (`PlayBridge.java`'s `orderDestination`).
+ * reads it off real Forge (`SeatGui.java`'s `orderDestination`).
  *
  * The operator, 2026-10-16, over Tezzeret, Agent of Bolas's +1 ("… Put the
  * rest on the bottom of your library in any order"), which Forge captions
