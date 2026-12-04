@@ -1,26 +1,20 @@
 /*
  * The product shell: lobby, pod bar, invite, the deck builder.
  *
- * Co-located with the screens it styles and imported by `App.tsx`, NOT added to
- * `games/magic/ui/src/styles.css`. That file is the draft table's styling and is owned
- * by nobody this wave; a second lane editing it in the same tree is how a wave
- * ends up with a merge conflict in a file neither of them owns.
+ * Co-located with the screens it styles and imported by the site's `screens/Screen.tsx`, not
+ * added to `games/magic/ui/src/styles.css`, which is the table's styling.
  *
  * COLOUR COMES FROM `@wolffm/themes`, not from this app. Every value below is a
  * semantic token — `--color-text`, `--color-bg-card`, `--color-border` — which
- * names a ROLE and resolves light/dark from `data-theme`. It used to read the
- * draft table's own `--bg` / `--ink` / `--accent` from `styles.css`, which was
- * correct while this app had no theme picker and is a bug now that it has one:
- * a themed page with a hardcoded-dark lobby on it is the half-migrated look the
- * operator saw from the other side (a themed chat column beside an unthemed
- * app). `styles.css` keeps those names for the TABLE, which stays dark on
- * purpose — see the island rule in `chrome/chrome.css`.
+ * names a ROLE and resolves light/dark from `data-theme`, so the lobby follows the
+ * theme picker like the page around it; the table's own `--bg` / `--ink` / `--accent`
+ * in `styles.css` would leave an unthemed lobby on a themed page. `styles.css` keeps
+ * those names for the TABLE — see the island rule in `chrome/chrome.css`.
  *
  * No hex literals, and no `var(--token, #fallback)` defaults: a fallback hides
  * a broken token instead of failing loudly.
  *
- * `--color-text-secondary` is as dim as anything here gets, including the rules
- * that used to read `--ink-faint`. That is measured, not taste: against
+ * `--color-text-secondary` is as dim as anything here gets. That is measured, not taste: against
  * `--color-bg`, `--color-text-muted` clears 3:1 in NO light theme (worst 1.75,
  * pink-light) and `--color-text-tertiary` misses it in four (worst 2.60,
  * ocean-light), while `--color-text-secondary` is at 5.36 or better in all
@@ -30,7 +24,7 @@
  * Same two legal rules as the table: no `url()` anywhere, and no WotC trade
  * dress of our own drawing.
  *
- * The room screen draws Keyrune and Mana glyphs (D20 — third-party fonts, never a
+ * The room screen draws Keyrune and Mana glyphs (third-party fonts, never a
  * WotC file), and its deck chooser (`deckChooser.css`) one card image per deck
  * row. The `url()` rule holds in those sheets too, and is what keeps the image
  * legal AND repointable: the `src` is built by `cardImageUrl` as the server's art
@@ -558,13 +552,8 @@
 /* ── the era's sets, grouped by block ─────────────── */
 
 /*
- * Operator, 2026-09-28: *"this is ugly, just the symbols is okay. group them by
- * block and make them bigger."*
- *
- * It was a `<p>` with no rules at all — twelve glyph-plus-code pairs run
- * together at body size, which is the cramped look being complained about. Now:
- * the glyph is `2rem`, the codes are gone from the markup entirely
- * (`ConstructedScreen.tsx`'s `PoolSets` says why they are not merely hidden), and
+ * The era's set symbols, grouped by block and drawn large: the glyph is `2rem`,
+ * the set codes are not in the markup at all (`deckChooser.tsx`'s `PoolSets`), and
  * the gap INSIDE a block is a quarter of the gap BETWEEN blocks, which is what
  * makes the grouping readable without a heading.
  *
@@ -573,15 +562,12 @@
  * whose weight at `2rem` would otherwise out-shout the deck names below it.
  */
 /*
- * One row, scrolled sideways rather than wrapped (item 2b) — the operator: *"they go off the
- * page entirely. maybe we make this horizontall scrollable? do not display a scroll bar though,
- * just allow it to be dragged."* `flex-wrap: wrap` used to be the rule here, which reads as
- * "wrap the BLOCKS onto more rows", and does — but a single era's own block (`.lobby__block`,
- * below) never wraps its OWN glyphs, so one block longer than the viewport still ran off the
- * page before this ever got a chance to wrap anything. `overflow-x: auto` scrolls that block
- * (and every other) instead; `scrollbar-width: none` plus the `::-webkit-scrollbar` rule hide
- * the bar on every engine without hiding the scrolling itself. The drag that replaces it on a
- * mouse is `ConstructedScreen.tsx`'s `useDragScroll`; a touch's own swipe needs nothing added.
+ * One row, scrolled sideways rather than wrapped, with no scroll bar drawn. Wrapping would not
+ * help: a single era's block (`.lobby__block`, below) never wraps its OWN glyphs, so one block
+ * longer than the viewport would still run off the page. `overflow-x: auto` scrolls the row
+ * instead; `scrollbar-width: none` plus the `::-webkit-scrollbar` rule hide the bar on every
+ * engine without hiding the scrolling itself. A mouse drags it (`deckChooser.tsx`'s
+ * `useDragScroll`); a touch's own swipe needs nothing added.
  */
 .lobby__sets {
   margin: 0;
@@ -619,9 +605,9 @@
 }
 
 /*
- * The era's set symbols and the deck grid's filters share one wrapping row
- * (the operator, 2026-10-16: filters *"next to the set symbols"*); on a narrow
- * screen the filters drop under the symbols, and their own groups wrap too.
+ * The era's set symbols and the deck grid's filters share one wrapping row, the
+ * filters next to the symbols; on a narrow screen the filters drop under the
+ * symbols, and their own groups wrap too.
  */
 .lobby__setsrow {
   display: flex;
@@ -650,16 +636,13 @@
 /*
  * A room is rows, not columns, and it scrolls as one.
  *
- * The operator, 2026-10-10: *"inside a room, theres a lot of wasted space on
- * the leftside column. the 'at this table' section will never take up more
- * vertical space so i think we should instead stack these as rows"*. So the
- * room's `.lobby` is a column, each card a row at its content height.
+ * The room's `.lobby` is a column, each card a row at its content height: a side
+ * column would sit mostly empty, since "At the table" never grows taller.
  *
  * The deck grid is drawn at its full height and the room's screen
- * (`.shell--fit`) is the one box that scrolls: the operator, 2026-10-16, of the
- * grid as a scroller of its own, *"the grid has a scrollbar now, yea we gotta
- * fix that"* — at 1024x700 it was one tile row high, and on a phone not one
- * whole tile. The page itself still never grows (`e2e/lobby-fit.spec.ts`).
+ * (`.shell--fit`) is the one box that scrolls: a grid scrolling on its own is one
+ * tile row high at 1024x700, and not one whole tile on a phone. The page itself
+ * never grows (`e2e/lobby-fit.spec.ts`).
  */
 .lobby--room {
   display: flex;
@@ -699,12 +682,11 @@
 }
 
 /*
- * Every control in a room's top bar is one height, whatever the room plays (the operator, 2026-10-23:
- * "in classic, the top bar is very slightly bigger in height than the other modes. can we find a way
- * to keep the height consistent for all?"). Classic's era `<select>` stood 4px over the pills; now the
- * row is the token's height in every mode, and a control a mode adds later takes it too. Classic's tabs
- * name its year slider with no label beside them. The large mode tiles a room with no mode yet draws are
- * a different thing, not a bar.
+ * Every control in a room's top bar is one height, whatever the room plays: the row is the token's
+ * height in every mode (Classic's era `<select>` would otherwise stand 4px over the pills), and a
+ * control a mode adds later takes it too (`e2e/room-header-height.spec.ts`). Classic's tabs name its
+ * year slider with no label beside them. The large mode tiles a room with no mode yet draws are a
+ * different thing, not a bar.
  */
 .lobby__card {
   --lobby-control-h: calc(0.7rem + 2px + 12px * 1.4);
