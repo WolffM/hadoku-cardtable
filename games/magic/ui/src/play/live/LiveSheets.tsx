@@ -67,29 +67,11 @@ export function BarAnswer({ testId, message, context, button1, button2, secondFi
 }
 
 /**
- * The operator: *"the 'Waiting for Hadoku to decide for
- * Serum Visions...' text at the top is a bit easy to miss. can we instead
- * move text like that to the 'decision popout' area? similar to how it shows
- * 'Waiting for {opponent}...' during the mulligan phase? i think that would
- * be cleaner."*
- *
- * One component, one testid, for BOTH uses the old code drew separately: the
- * ordinary mid-game wait (the deleted `live__waiting` top line, out of flow
- * over the board) and the pregame wait (the coin toss, either seat's opening
- * mulligan — W1's own `live-pregame-wait`). Both now draw the exact same
- * `section.confirm[role=status]` shape, in the SAME `.live__prompt` slot every
- * other decision pop-up uses, carrying whatever sentence the caller already
- * computed (`waitingSentence`'s verb table for the mid-game case, or the
- * plain "Waiting for {name}…" pregame has no Forge text to extend). No
- * buttons: there is nothing on this seat's wire to answer with either way.
- *
- * **Made dead, deleted**: the top-line `live__waiting` element and its CSS
- * (`live.css`'s breathing dot); the two testids `live-pregame-wait` and
- * `live-pregame-wait-host` (collapsed into this component's one,
- * `live-waiting-pop`).
- *
- * It stands where every question does, and never moves itself: `QuestionHost` opens it clear of the stack's
- * cards, as it opens any other.
+ * The other seat's move, said where every decision stands: the ordinary mid-game wait (`waitingSentence`'s
+ * verb table) and the pregame wait (the coin toss, either seat's opening mulligan, a plain "Waiting for
+ * {name}…") draw the same `section.confirm[role=status]` in the `.live__prompt` slot, under one testid
+ * (`live-waiting-pop`). No buttons: nothing on this seat's wire answers it. `QuestionHost` opens it clear
+ * of the stack's cards, as it opens any other.
  */
 export function WaitingPop({ sentence }: { sentence: string }) {
   return (
@@ -234,16 +216,13 @@ function AskSheet({ host, hostRef, onEscape, ...prompt }: Omit<ConfirmPromptProp
 const OVER_FINGER_PX = 16;
 
 /**
- * A pass with mana floating, held for a word first (the operator, 2026-11-05, after a seat tapped an
- * Island in its draw step and passed: *"if they tapped a land to make mana and try to go next phase,
- * let's warn them with a prompt and give them a chance to untap"*). The pool empties when the step
- * ends. `Untap` is offered only while Forge can still take the tap back (its own `Undo (N)`); without
- * it the choice is to pass anyway or stay. Forge's own warning (`InputPassPriority.passPriority`,
- * `UI_MANA_LOST_PROMPT`) only ever asks Forge's local GUI player, which a seat here never is.
+ * A pass with mana floating, held for a word first: the pool empties when the step ends. `Untap` is
+ * offered only while Forge can still take the tap back (its own `Undo (N)`); without it the choice is to
+ * pass anyway or stay. Forge's own warning (`InputPassPriority.passPriority`, `UI_MANA_LOST_PROMPT`) only
+ * ever asks Forge's local GUI player, which a seat here never is.
  *
- * It opens at the press that opened it (the operator, 2026-11-05: *"the position should be centered on
- * where the players cursor is"*): centred on the pointer, or just above a finger, held whole inside its host
- * (the match box; above the bar on a phone). The press is the pointer's spot on the board as the ask opens
+ * It opens centred on the press that opened it, or just above a finger, held whole inside its host (the
+ * match box; above the bar on a phone). The press is the pointer's spot on the board as the ask opens
  * (`pointerAt`): a click's own, or where the pointer rests for a press from a key. With no pointer yet it
  * stays where `.live__ask` centres it.
  */

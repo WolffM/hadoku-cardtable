@@ -7,8 +7,9 @@
  * read off the `LiveMatch` handle (`./match.ts`), which re-renders it through
  * `useSyncExternalStore` on the handle's revision counter.
  *
- * What it draws with lives beside it: where the match is (`./status.ts`), what
- * this seat waits on (`./waiting.ts`), the phase rail (`./PhaseRail.tsx`), the
+ * What it draws with lives beside it: where the match is (`./status.ts`), which
+ * decision the seat is looking at (`./decisions.ts`), what this seat waits on
+ * (`./waiting.ts`), the phase rail (`./PhaseRail.tsx`), the
  * sheets it opens (`./LiveSheets.tsx`), portrait's bottom bar (`./ActionBar.tsx`),
  * when its sounds play (`./board-sound.ts`) and what it tells the match's log
  * (`./live-report.ts`). How a game ended is the result screen's
@@ -1608,17 +1609,10 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
 
   if (status === 'match-gone' || status === 'elsewhere') {
     /*
-     * A match that is gone has no table, and so none of the table's chrome: the
-     * operator, 2026-09-30, *"why can I still join this if the match is gone?"*.
-     * Before this, the page was the status line AND the log toggle, the OK /
-     * Cancel / Full control / Settings / Concede cluster and an empty logbook —
-     * a live-looking page with nothing behind it. Now: the server's own
-     * sentence, and ONE way back, an anchor to the room or else the lobby. No
-     * button, nothing Join-shaped.
-     *
-     * A seat a newer window took (`elsewhere`) is the same page: the operator, 2026-11-05,
-     * *"the active players should not be able to reach spectator mode for the game they are
-     * assigned to"*. So this window draws no table, only where the game is and Play here.
+     * A match that is gone has no table, and so none of the table's chrome: a live-looking page with nothing
+     * behind it would invite a join. It draws the server's own sentence and one way back, an anchor to the
+     * room or else the lobby; nothing Join-shaped. A seat a newer window took (`elsewhere`) is the same page
+     * with Play here: an active player never reaches watching the game they are seated in.
      */
     return (
       <div className="live live--gone" ref={rootRef} data-testid={status === 'elsewhere' ? 'live-elsewhere' : 'live-gone'}>
@@ -1782,7 +1776,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
          * ids (`live-turn`, `live-turn-n`) as before the move — only the
          * ELEMENT'S PARENT changed, not the name a spec finds it by. `data-whose`
          * is on this element directly (not inherited from `.live__phases`, which
-         * it no longer shares a parent with) so `live.css` can still colour the
+         * it no longer shares a parent with) so `phase-rail.css` can still colour the
          * number when it is the viewer's turn.
          */}
         {match.view !== null && (
@@ -2050,12 +2044,9 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
         </QuestionHost>
       )}
       {/*
-       * T4 (shape 1): every yes/no that is an ANSWER, in the decision area —
-       * the operator's *"i hate yes/no on control bar. should always be the
-       * big pop up."* `onYes`/`onNo` are `pressButton`, the one sender for
-       * Forge's two buttons (`ConfirmPrompt.tsx`'s own header has the
-       * precedent). `barRoute` routes this bar nowhere else, so the control
-       * box's two game buttons stay greyed while it is up.
+       * Every yes/no that is an answer, in the decision area, never on the control box: its buttons press
+       * Forge's own two through `pressButton`, and `barRoute` routes this bar nowhere else. Desktop draws the
+       * answer portrait's bar would (`confirmAnswer`), with the "Always" box and the card it is about.
        */}
       {confirmAnswer !== null && match.promptManaColors === null && !confirmInBar && (
         <QuestionHost data-testid="live-confirm-host">
@@ -2067,30 +2058,14 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
         </QuestionHost>
       )}
       {/*
-       * Wave 51: every other enabled bar button, in the decision area — priority
-       * with spells on the stack, attackers or blockers done, a target's
-       * `Cancel`, `OK` + `Undo (N)`. Forge's own words on Forge's own buttons,
-       * each drawn only where Forge enabled it; `End Turn` is the control box's
-       * and is never drawn here, and the attack step's second button is
-       * refused as it was on the bar (`offersSecondButton`). The London
-       * mulligan's bottom pick is `OK` alone: its message is the one
-       * sentence held in `mulliganPickText`, not Forge's current count-down.
-       * While a played card is staged for its target the pop-up draws under
-       * it (`data-staged`, `live.css`), and opens there whatever spot the
-       * player last moved a question to (`spot`).
-       *
-       * Wave 76 §C: button2's slot is never Forge's own second button
-       * during declare-attackers (`offersSecondButton` refuses it outright, so
-       * `decisionCancel` is always false there) — so "All" takes that same
-       * slot, the one place `ConfirmPrompt`'s own `AnswerRow` already lays out
-       * a button beside "Done Attacking". `decisionCancel` and `allTarget` can
-       * never both hold (the first requires `offersSecondButton`, the second
-       * requires its negation), so this never contests Forge's own Cancel.
-       * The operator, 2026-11-08: *"flip the position of 'All' and 'Done
-       * attacking' and add a bit of a gap between the buttons"* — so
-       * `secondFirst` draws All before Done Attacking, further apart, here
-       * and in portrait's bar alike. Only the drawing moves: Done Attacking is
-       * still button one, the OK that Enter and every reader press.
+       * Every other enabled bar button, in the decision area: priority with spells on the stack, attackers
+       * or blockers done, a target's `Cancel`. Forge's own words on Forge's own buttons, each drawn only
+       * where Forge enabled it; `End Turn` is the control box's, and declare-attackers draws no second
+       * button of Forge's (`offersSecondButton`). Its slot is "All" there instead, drawn before Done
+       * Attacking and further apart (`secondFirst`); Done Attacking is still button one, the OK Enter and
+       * every reader press. The bottom pick is OK alone, under the sentence `mulliganPickText` holds. While
+       * a played card is staged for its target the pop-up draws under it (`data-staged`, `live.css`) and
+       * opens there (`spot`). Desktop draws the answer portrait's bar would (`decisionAnswer`).
        */}
       {decisionAnswer !== null && !decisionInBar && (
         <QuestionHost
