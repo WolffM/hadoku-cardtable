@@ -169,7 +169,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import { selfAnswer, type ClientEvent, type RestartState } from '@hadoku/shared';
-import { isPriorityPrompt, YIELDING } from '@hadoku/forge-wire';
+import { isPriorityPrompt } from '@hadoku/forge-wire';
 import { usePrefs } from '@wolffm/prefs-client/react';
 
 import { routeHash } from '@hadoku/game-ui/screens/route.ts';
@@ -181,9 +181,9 @@ import type { BoardLayout } from '../arrangement.ts';
 import type { BoardInteraction, HeldTags } from '../interaction.ts';
 import { lookupFromState, plainRulesText, promptLines, promptText, selectionText } from '../prompts/lookup.ts';
 import { RevealNotice } from '../prompts/RevealNotice.tsx';
-import { ConfirmPrompt, DRAW_LABEL, PLAY_LABEL, barRoute, isConfirmPrompt, isPlayOrDrawPrompt, playOrDrawMessage, offersEndTurn, offersUndo, type BarRoute } from '../prompts/ConfirmPrompt.tsx';
+import { ConfirmPrompt, DRAW_LABEL, PLAY_LABEL, playOrDrawMessage, offersEndTurn, offersUndo, type BarRoute } from '../prompts/ConfirmPrompt.tsx';
 import { promptTileFor } from '../prompts/PromptShell.tsx';
-import { classifySelection, SelectionPrompt, type SelectionKind } from '../prompts/index.ts';
+import { SelectionPrompt } from '../prompts/index.ts';
 import { installGestures } from './gestures/index.ts';
 import { combatArrows } from './gestures/auto-targets.ts';
 import { blockArrows } from './gestures/install.ts';
@@ -233,7 +233,6 @@ import {
   nothingToDecide,
   choosingMulligan,
   clickCard,
-  payingMana,
   payFromPool,
   poolChoice,
   poolPays,
@@ -280,12 +279,13 @@ import { ManaRings } from './ManaRing.tsx';
 import { GameLog } from './log/GameLog.tsx';
 import { LogWindow } from './log/LogWindow.tsx';
 import { liveStatus, statusText } from './status.ts';
-import { isWaitingForOpponent, isWaitingForPregameDecision, openWindows, opponentHoldsAWindow, theirWaitingOn, theyLeft, waitingSentence } from './waiting.ts';
+import { isWaitingForOpponent, openWindows, opponentHoldsAWindow, theirWaitingOn, theyLeft, waitingSentence } from './waiting.ts';
 import { nextStepName, PhaseRail, whoseTurn } from './PhaseRail.tsx';
 import { endTurn, listField, pressWithSound, reportClient, reportSound, soundThrow, stillEndingTurn, tossSounds, UI_TALLY_EVERY_MS, useBarStuckReport } from './live-report.ts';
-import { ConcedeAsk, LivePrompt, ManaFloatingAsk, offersSecondButton, PaymentWindow, PromptBoundary, RestartAsk, WaitingPop, type BarAnswerProps } from './LiveSheets.tsx';
+import { ConcedeAsk, LivePrompt, ManaFloatingAsk, PaymentWindow, PromptBoundary, RestartAsk, WaitingPop, type BarAnswerProps } from './LiveSheets.tsx';
 import { afterTheHits, END_ROLES, fromTheBoard, useAfterTheBoard, useGameEnded } from './board-sound.ts';
 import { ActionBar } from './ActionBar.tsx';
+import { battlefieldCardIds, decisionsOf } from './decisions.ts';
 
 /* ── The stack sits right above the decision area ─────────────────────── */
 
@@ -406,21 +406,6 @@ function heldTags(match: LiveMatch): ReadonlyMap<number, HeldTags> | undefined {
       },
     ]),
   );
-}
-
-/**
- * Every id on a battlefield, either seat. This is `classifySelection`'s
- * (`../prompts/index.ts`, lane P's) own `boardCardIds` — "every id the board
- * can draw a clickable tile for" — and battlefield is the whole of that set
- * today: a hand or a graveyard pile draws as a pile, not a per-card
- * clickable tile, which is exactly why `setSelectables` naming a graveyard or
- * exile card (W18, Relentless Dead) had no board element to answer it with.
- */
-function battlefieldCardIds(view: BoardView | null): ReadonlySet<number> {
-  if (view === null) return EMPTY_CARD_IDS;
-  const ids = new Set<number>();
-  for (const p of view.players) for (const c of p.battlefield) ids.add(c.id);
-  return ids;
 }
 
 /**
@@ -741,26 +726,8 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
    */
   const alert = status === 'live' ? match.lastError : null;
   const askOpen = ask !== null;
-  /*
-   * Forge is parked on a mana payment (§C.2). `payingMana` is the whole
-   * predicate and it already refuses while any ask is queued, so the two can
-   * never be drawn at once; the `ask === null` here says that in one place
-   * rather than relying on it.
-   *
-   * It is read HERE, above the interaction, because the stack has to know that a
-   * question is in front of it (items 7 and 13) and this is one of the two
-   * things that can be.
-   */
-  const paying = acts && !askOpen && payingMana(match);
-  /*
-   * R2: the coin toss / play-draw question. Not an `ask` — Forge resolves the
-   * toss itself and asks only the winner one question through the same
-   * notify-only `prompt`/`buttons` channel every other yes/no in the control
-   * bar already uses (`PlayerControllerHuman.chooseStartingPlayer`).
-   * `isPlayOrDrawPrompt` (`../prompts/ConfirmPrompt.tsx`, presentational
-   * only) reads it off `bar` alone, the same field `barRoute` reads.
-   */
-  const playOrDraw = acts && !askOpen && isPlayOrDrawPrompt(bar);
+  // Which decision the seat is looking at (`./decisions.ts`), read above the interaction: the stack has to know a question is in front of it.
+  const { paying, playOrDraw, confirmPrompt, selectionKind, selectionPopup, pregameWait, route, mulliganPick, decisionOk, decisionCancel, decision, ownDecisionOpen } = decisionsOf(match, acts, ask, bar);
   /*
    * The coin toss on both screens (AE17 — `CoinToss.tsx`): the server's fact,
    * resolved to the winner's face and name by the roster the same `forge:seats`
@@ -859,17 +826,6 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   useEffect(() => {
     if (frameOver) frameWatch.current?.noteGameOver();
   }, [frameOver]);
-  /*
-   * T4 (shape 1, lane G): every Forge yes/no that is an ANSWER rather than a
-   * priority pass — the shockland's "pay 2 life?", the mulligan's
-   * Keep/Mulligan, a scry's Top/Bottom, any other `InputConfirm` text — moves
-   * to the decision area the same way R2 already moved the coin toss.
-   * `isConfirmPrompt` (`../prompts/ConfirmPrompt.tsx`, G's, presentational
-   * only) already excludes the coin toss by construction, so checking both
-   * here is belt-and-suspenders, not a real race: the two can never both be
-   * true for the same bar.
-   */
-  const confirmPrompt = acts && !askOpen && !playOrDraw && isConfirmPrompt(bar);
   const carriedColour = confirmPrompt && match.promptManaColors !== null && match.manaIntent !== null ? answerFromIntent({ manaColors: match.promptManaColors }, match.manaIntent.colors) : null;
   useEffect(() => {
     if (carriedColour === null || carriedColour.kind !== 'button') return;
@@ -924,20 +880,6 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
     setAlways(false);
     pressWithSound(match, which);
   };
-  /*
-   * W18/W16: a Forge SELECTION (`setSelectables`) that needs more than the
-   * board's own highlighted ring — the soft-lock (an off-board target, no
-   * board element to click) and Worldbreaker's own on-board choice
-   * (previously silent: no titled prompt text anywhere). `classifySelection`
-   * (`../prompts/index.ts`, lane P's) is the whole classifier; see
-   * `docs/planning/wave42-evidence/P-contract.md`. Sanctum of Ugin's own
-   * "may sacrifice yourself" is NOT this: measured (lane P) to be an
-   * ordinary bar confirm, already handled by `confirmPrompt` above — there
-   * is no `'confirm'` selection shape to mount here.
-   */
-  const selectionKind: SelectionKind = acts && !askOpen ? classifySelection(match.selectables, battlefieldCardIds(match.view)) : 'none';
-  // Drawn once its own buttons have come (`LiveMatch.selectionAwaitsBar`), never in two steps.
-  const selectionPopup = (selectionKind === 'off-board' || selectionKind === 'on-board') && match.selectionAwaitsBar === null;
   /** The board cards an on-board pick offers: its pop-up is never drawn over them (`QuestionHost`'s `keepClearOf`). */
   const onBoardCardIds = battlefieldCardIds(match.view);
   const onBoardChoices = match.selectables === null ? [] : [...match.selectables.cards].filter((id) => onBoardCardIds.has(id));
@@ -947,26 +889,6 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   const waitingForOpponent = isWaitingForOpponent(match);
   /** The fact the T2 banner's sentence is built from — present whenever `waitingForOpponent` is. */
   const theirAsk = theirWaitingOn(match);
-  /*
-   * W1: the PREGAME half of "waiting for opponent" — the coin toss and
-   * either seat's opening mulligan — gets the decision-area pop-up below
-   * instead of the small corner line; see `isWaitingForPregameDecision`'s
-   * own note for why `view.turn` is the signal. The small line (below) is
-   * for the ordinary mid-game case only, so the two are drawn as an
-   * if/else of each other, never both at once.
-   */
-  const pregameWait = isWaitingForPregameDecision(match);
-  /*
-   * What Forge's bar is, now that the control box only ever draws `End Turn`
-   * for it (`barRoute`'s own note). Every pop-up
-   * above keeps the input it already owned; whatever is left with an enabled
-   * button is the decision pop-up, in the same slot.
-   */
-  const route = !acts
-    ? 'none'
-    : barRoute(bar, (match.view?.stack.length ?? 0) === 0, askOpen || paying || selectionPopup || pregameWait);
-  // The bottom pick (Z2): Forge's own instruction ("Return N card(s) to the bottom of your library") in the
-  // decision pop-up, its OK as Forge enables it — off until a card is set aside, on after.
   /** Forge's message, an exact pick's count said as one (`selectionText`). Every place below that words the open decision reads this. */
   const prompt = selectionText(match.prompt ?? '', match.selectables);
   /** What every decision sheet below says: the question alone, and the ability's text under it where needed (`promptLines`). */
@@ -975,7 +897,6 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   const context = lines.context === null ? null : promptText(lines.context);
   /** A yes/no's line under its question: the ability's text, or at a Keep/Mulligan where each other player's hand stands. */
   const confirmContext = [context, mulligansSoFar(match)].filter((line) => line !== null).join('\n') || null;
-  const mulliganPick = acts && bar !== null && choosingMulligan(match) && !isConfirmPrompt(bar);
   /** The one sentence held for the whole bottom pick — see the note below. */
   const mulliganPickText = useRef<string | null>(null);
   /*
@@ -997,17 +918,6 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   } else {
     mulliganPickText.current = null;
   }
-  // After End Turn, Forge yields the rest of the turn and offers to cancel the yield ("Yielding until
-  // end of turn. You may cancel this…", `lblYieldingUntil*`). The operator, 2026-10-07: "i dont need a way to
-  // cancel my 'end turn' decision. if i click end turn i'm locked in" — no pop-up for it.
-  const yielding = YIELDING.test(match.prompt ?? '');
-  const decisionOk = !yielding && ((route !== 'none' && bar !== null && bar.enable1) || mulliganPick);
-  // No second button during the bottom pick (the operator: "remove the 'auto' button") — Forge's own `Auto`
-  // would otherwise draw beside OK the same way it does for every other decision-area bar.
-  // Forge's `Undo (N)` is never drawn: a land's tap is taken back by clicking the land, and the
-  // take-back of an action is the Undo button's (`docs/planning/undo-plan.md`).
-  const decisionCancel = !yielding && (route === 'decision' || route === 'resolve') && bar !== null && bar.enable2 && !offersEndTurn(bar) && !offersUndo(bar) && offersSecondButton(match) && !mulliganPick;
-  const decision = decisionOk || decisionCancel;
   const combatDone = combatDoneLabel(match, route);
   /** Null while there is nobody left for "All" to declare, or outside declare-attackers — {@link attackAllTarget}. */
   const allTarget = attackAllTarget(match);
@@ -1090,31 +1000,8 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
     const later = setTimeout(() => report('3s'), 3_000);
     return () => clearTimeout(later);
   }, [pickKey, match]);
-  /**
-   * Measured (`e2e/w62-condescend.spec.ts`, two real
-   * browsers): the server sequences bob's own payment window and alice's
-   * scry ask strictly — Forge never computes the second until the first is
-   * resolved (`w62-condescend.jvm.test.ts`'s own proof) — but a STALE
-   * `theirWaitingOn` fact can still outlive the frame that clears it on
-   * THIS seat's own wire, long enough for a render to show both: the
-   * caster's own new ask drawn, the pop-out STILL naming the seat whose
-   * business that ask is now the resolution of. It is never coherent to
-   * tell the viewer to wait for the other seat while this seat has its own
-   * live decision open — whichever one the wire's timing drew first, this
-   * seat's own is never the stale one. `pregameWait` is not in this list on
-   * purpose: it is a DEGENERATE CASE of `waitingForOpponent` itself (every
-   * pregame wait implies it), not a competing decision of the viewer's own.
-   */
-  const myOwnDecisionOpen = askOpen || paying || playOrDraw || confirmPrompt || selectionPopup || decision;
-  /*
-   * `genuinelyAsked` (`./match.ts`, T9) is now the one place that combines
-   * `myOwnDecisionOpen` with the one case it does not cover — a bare "your
-   * move, nothing on the stack" pass, Forge's bar simply live with no pop-up
-   * over it — and, for the other seat, with `waitingForOpponent` (never both
-   * at once: see that flag's own note on staleness). `withGatedPriority`
-   * turns the two into the avatar ring.
-   */
-  const asked = { ownDecisionOpen: myOwnDecisionOpen, waitingForOpponent: opponentHoldsAWindow(match) };
+  // The avatar ring: this seat's own open decision or a bare live bar, against the other seat's hold (`genuinelyAsked`, `withGatedPriority`).
+  const asked = { ownDecisionOpen, waitingForOpponent: opponentHoldsAWindow(match) };
   const viewerOpen = genuinelyAsked(match, 'you', asked);
   const opponentOpen = genuinelyAsked(match, 'them', asked);
   /* Someone must act with the stack as it is: an ability on it is drawn as its chip (`placed.ts`). The other
@@ -1454,7 +1341,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
    * (`forgeSeq`), the same actionable set and the same bar: a new delta, a new
    * input or a press restarts the wait.
    */
-  const nudgeEndTurn = useIdleNudge(endTurnHighlighted && (!myOwnDecisionOpen || route === 'pass'), [
+  const nudgeEndTurn = useIdleNudge(endTurnHighlighted && (!ownDecisionOpen || route === 'pass'), [
     match.forgeSeq,
     match.weaklySelectable,
     match.buttons,
@@ -2314,7 +2201,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
       {/* A coin flipped in the game: the same coin, landing on Forge's face (`coin-flip.tsx`). */}
       <CoinFlips flips={match.flips} viewer={viewerOf(match.view)?.id ?? null} onFlip={(flip) => soundThrow(match, flip)} stage={stage} />
       {/* The coin is its own fact, told before the lagged `waitingOn` — never gated on it. */}
-      {coinToss !== null && !playOrDraw && !myOwnDecisionOpen && !(match.view?.gameOver ?? false) && (
+      {coinToss !== null && !playOrDraw && !ownDecisionOpen && !(match.view?.gameOver ?? false) && (
         <QuestionHost data-testid="live-coin-toss-host">
           <TossCoin toss={coinToss} waiting={match.seat !== coinToss.winner} />
         </QuestionHost>

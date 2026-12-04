@@ -2896,17 +2896,14 @@ export function nothingToDecide(match: LiveMatch): boolean {
 /**
  * This seat genuinely has something to decide right now, rather than Forge's
  * raw per-frame `hasPriority` ping-ponging through an auto-passed exchange.
- * `LiveBoard.tsx`'s `withGatedPriority` turns it into the avatar ring;
- * `ownDecisionOpen` and `waitingForOpponent` are its own
- * `myOwnDecisionOpen`/`isWaitingForOpponent(match)` — both already computed
- * there for the pop-ups themselves, so this is the one place that COMBINES
- * them.
+ * `LiveBoard.tsx`'s `withGatedPriority` turns it into the avatar ring.
+ * `ownDecisionOpen` is `decisionsOf`'s (`./decisions.ts`), and
+ * `waitingForOpponent` the other seat's hold (`opponentHoldsAWindow`).
  *
- * `'you'`: that own-decision set, or the bare case neither covers — Forge's
- * bar simply live with nothing else open (an ordinary "your move, nothing on
- * the stack" priority pass). `'them'`: the viewer's own is false AND the
- * server's own `waitingForOpponent` fact is true — never both at once
- * (`isWaitingForOpponent`'s own note on staleness).
+ * `'you'`: an own decision, or Forge's bar simply live with nothing else open
+ * (an ordinary "your move, nothing on the stack" priority pass). `'them'`: the
+ * viewer's own is false and the other seat holds a window, so the two are
+ * never both true.
  */
 export function genuinelyAsked(
   match: LiveMatch,
