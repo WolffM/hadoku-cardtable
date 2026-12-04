@@ -195,6 +195,8 @@ forgeTest(titled('a configured external-game room, made through Create room with
   await expect
     .poll(() => alice.page.evaluate(() => (window as unknown as { __externalGameFixture?: { unmounts: number } }).__externalGameFixture?.unmounts ?? 0))
     .toBeGreaterThan(0);
+  // Home again, the room's card names its game as the server's list does, not by its id.
+  await expect(alice.page.locator(`[data-room-id="${roomId}"]`).getByTestId('room-mode-chip')).toHaveText('Toy Relay Game', { timeout: 15_000 });
 });
 
 // Wave s3 §G.3 (bm1-BR's regression: "a seat past its relay hold was muted"): a seat gone past its
