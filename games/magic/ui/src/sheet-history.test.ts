@@ -2,31 +2,31 @@
 /*
  * A sheet's comments say why a rule is what it is, in the present tense. When and by whom it changed is
  * git's: a comment that cites a wave, a date, an item or a ruling goes stale the day the rule moves on,
- * and the next reader trusts it anyway. The match's sheets are held to that here, and two declarations a
- * later rule always overrode stay gone.
+ * and the next reader trusts it anyway. Every sheet of Magic's UI is held to that here, found by walking
+ * the source rather than by a list, so a new sheet is held from its first commit; and two declarations
+ * a later rule always overrode stay gone.
  */
-// @reads games/magic/ui/src/play/live/*.css games/magic/ui/src/play/*.css games/magic/ui/src/screens/screens.css
+// @reads games/magic/ui/src/*.css
 import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
+import { uiSheets } from './ui-sources.testing.ts';
+
 const SRC = dirname(fileURLToPath(import.meta.url));
 
-/** The match's sheets: the table's frame and its overlays, a player's side and the zones, the board, its cards and their badges, and the screens around it. */
-const SHEETS = [
-  'play/live/live.css',
-  'play/live/phase-rail.css',
-  'play/live/action-bar.css',
-  'play/live/series/result.css',
-  'play/seat.css',
-  'play/zones.css',
-  'play/board.css',
-  'play/card.css',
-  'play/card-badges.css',
-  'play/face.css',
-  'screens/screens.css',
-];
+/** Sheets vendored from a third-party font pack, each with why it is left out: its headers carry the pack's licence and the record of what was edited, kept as written. */
+const VENDORED: Readonly<Record<string, string>> = {
+  'symbols/mana.css': 'the Mana pack, vendored with three edits',
+  'symbols/keyrune.css': 'the Keyrune pack, vendored with three edits',
+};
+
+/** Every sheet under Magic's UI source, by its path from there, less the vendored ones. */
+const MAGIC_SHEETS = uiSheets()
+  .map((file) => relative(SRC, file))
+  .filter((sheet) => !sheet.startsWith('..'));
+const SHEETS = MAGIC_SHEETS.filter((sheet) => !(sheet in VENDORED)).sort();
 
 /** What a history comment cites: a wave, a lane id, a date, the operator, a ledger row, a section, an item, a ruling. */
 const HISTORY = /[Ww]ave \d+|\bw\d{2,3}\b|20\d\d-\d\d-\d\d|operator|AF\d+|§|[Ii]tem \d+|\bR\d+\b|Settled \d/;
@@ -67,6 +67,10 @@ function propertiesOf(sheet: string, selector: string): string[] {
 }
 
 describe("the match's sheets say why, not when", () => {
+  it('the walk finds every vendored sheet it leaves out, so a stale exclusion goes', () => {
+    expect(Object.keys(VENDORED).filter((sheet) => !MAGIC_SHEETS.includes(sheet))).toEqual([]);
+  });
+
   it.each(SHEETS)('no comment in %s cites its history', (sheet) => {
     const cited = scan(read(sheet))
       .comments.flatMap(({ line, text }) => text.split('\n').map((words, i) => ({ line: line + i, words })))
