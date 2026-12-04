@@ -167,6 +167,7 @@ describe('relayOutcomeReport', () => {
 			matchId: 'm-relay-0001',
 			roomId: 'r1',
 			endedAt: 5,
+			rated: false,
 			seats: [
 				{ seat: 0, kind: 'guest', displayName: 'Ada', placement: 2 },
 				{ seat: 3, kind: 'user', userKey: 'bo-key', displayName: 'Bo', placement: 1 },
@@ -221,7 +222,8 @@ describe('attachResultRoute', () => {
 			stats: { enabled: true, report: (r) => void reports.push(r), idle: async () => {} },
 			toReport: (raw, ctx): ReportOutcome => {
 				handed.push({ raw, ctx });
-				return raw === 'bad' ? { ok: false, reason: 'bad-result' } : { ok: true, report: { ...REPORT, matchId: ctx.matchId, roomId: ctx.roomId } };
+				if (raw === 'bad') return { ok: false, reason: 'bad-result' };
+				return { ok: true, report: { ...REPORT, matchId: ctx.matchId, roomId: ctx.roomId, ...(raw === 'rated' ? { rated: true } : {}) } };
 			},
 			log: () => {},
 			now: () => 99,
@@ -253,6 +255,22 @@ describe('attachResultRoute', () => {
 			expect(s.reports.map((r) => r.matchId)).toEqual(['m-round-0003']);
 			expect(s.handed.at(-1)).toMatchObject({ raw: { any: 'thing' }, ctx: { matchId: 'm-round-0003', roomId: 'r1', endedAt: 99 } });
 			expect(s.handed.at(-1)?.ctx.seats.map((seat) => seat.clientId)).toEqual(['someone-else', hostId]);
+		} finally {
+			await s.close();
+		}
+	});
+
+	it('a report that says whether it rates is the game’s call; one that says nothing is rated by the platform’s rule', async () => {
+		const room: ResultRoom = { leader: hostId, seats: [hostId], members: [{ id: hostId, name: 'Host' }] };
+		const s = await serve(room);
+		try {
+			expect((await s.post({ matchId: 'm-round-0004', result: 'rated' })).status).toBe(200);
+			expect((await s.post({ matchId: 'm-round-0005', result: {} })).status).toBe(200);
+			// The game's report names one signed-in person: the default leaves it unrated.
+			expect(s.reports.map((r) => [r.matchId, r.rated])).toEqual([
+				['m-round-0004', true],
+				['m-round-0005', false],
+			]);
 		} finally {
 			await s.close();
 		}

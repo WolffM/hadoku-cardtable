@@ -11,6 +11,7 @@
 
 import { parseDck } from '@hadoku/carddata/dck';
 import { deckColorsByName, isBasicLand, type DeckColor } from '@hadoku/deck';
+import { ratedSeats } from '@hadoku/game-server/stats/rated';
 import { MATCH_ID_PATTERN, STAT_LIMITS, type MatchReport, type MatchSeatReport, type StatAttrs, type StatCounters } from '@wolffm/prefs-client/games';
 
 import type { MatchFacts, SeatFacts } from './facts.js';
@@ -88,11 +89,12 @@ const clip = (s: string): string => s.slice(0, STAT_LIMITS.stringLength);
 const TEST_ACCOUNT = /^(Bella$|wp-)/;
 
 /**
- * A match ranks only when every seat is a signed-in player: one with Forge's
- * AI, a guest or a test account in it is reported unrated, so the store keeps
- * it in every history and moves no rating or board with it.
+ * A match ranks with two or more signed-in people in it and no test account; Forge's AI and a
+ * guest neither count nor block (the platform's `ratedSeats`). The operator, 2026-12-04: *"if
+ * bomberman plays 6 player game with 3 real people and 3 bots, that should still get counted"*.
+ * An unrated match is still kept in every history; it moves no rating or board.
  */
-const ranks = (seat: MatchSeatReport): boolean => seat.kind === 'user' && !TEST_ACCOUNT.test(seat.displayName ?? '');
+const ranked = (seats: readonly MatchSeatReport[]): boolean => ratedSeats(seats, (name) => TEST_ACCOUNT.test(name));
 
 function seatAttrs(start: SeatStart | undefined, facts: SeatFacts): StatAttrs {
 	const attrs: StatAttrs = {};
@@ -161,7 +163,7 @@ export function buildMatchReport(facts: MatchFacts, start: MatchStart): MatchRep
 	return {
 		matchId: facts.matchId,
 		mode: start.mode,
-		rated: seats.every(ranks),
+		rated: ranked(seats),
 		...(start.roomId === undefined ? {} : { roomId: start.roomId }),
 		startedAt: start.startedAt,
 		endedAt: facts.endedAt,
@@ -221,7 +223,7 @@ export function buildSeriesReport(series: SeriesStart): MatchReport | null {
 	return {
 		matchId,
 		mode: seriesPoolOf(series.mode),
-		rated: seats.every(ranks),
+		rated: ranked(seats),
 		roomId: series.roomId,
 		endedAt: series.endedAt,
 		attrs: {
