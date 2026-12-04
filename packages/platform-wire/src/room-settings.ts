@@ -50,20 +50,12 @@ export interface ChoiceField<T extends string = string> extends FieldBase<T> {
 	choices: readonly { value: T; label: string }[];
 }
 
-/** A number in `[min, max]`, in steps of `step`. */
-export interface NumberField extends FieldBase<number> {
-	kind: 'number';
-	min: number;
-	max: number;
-	step: number;
-}
-
 /** Anything else (Magic's pick timer, an object). The panel cannot draw it: the game draws its own row. */
 export interface CustomField<T = unknown> extends FieldBase<T> {
 	kind: 'custom';
 }
 
-export type SettingField = ToggleField | ChoiceField | NumberField | CustomField;
+export type SettingField = ToggleField | ChoiceField | CustomField;
 
 export type SettingFields = Readonly<Record<string, SettingField>>;
 
@@ -89,23 +81,6 @@ export function choice<const T extends string>(values: readonly [T, ...T[]], fal
 		must: `must be one of: ${values.join(', ')}`,
 		schema: z.enum(values as unknown as [T, ...T[]]) as unknown as z.ZodType<T>,
 		...rest,
-	};
-}
-
-/** A whole number when `step` is (the default, 1); otherwise any number in range. */
-export function bounded(range: { min: number; max: number; step?: number }, fallback: number, opts: FieldOptions): NumberField {
-	const step = range.step ?? 1;
-	const whole = Number.isInteger(step);
-	const base = whole ? z.int() : z.number();
-	return {
-		kind: 'number',
-		default: fallback,
-		min: range.min,
-		max: range.max,
-		step,
-		must: `must be ${whole ? 'an integer' : 'a number'} ${range.min}–${range.max}`,
-		schema: base.min(range.min).max(range.max),
-		...opts,
 	};
 }
 

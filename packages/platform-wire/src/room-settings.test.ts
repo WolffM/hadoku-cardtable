@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
-import { LIVE, bounded, choice, custom, defineRoomSettings, toggle } from './room-settings.ts';
+import { LIVE, choice, custom, defineRoomSettings, toggle } from './room-settings.ts';
 
 // bomberman's, the first relay game to declare any.
 const spec = defineRoomSettings(
 	{
 		mode: choice(['classic', 'roguelike', 'sandbox'], 'classic', { label: 'Mode', lock: LIVE, labels: { roguelike: 'Roguelike' } }),
 		pickTimer: toggle(true, { label: 'Pick timer', lock: LIVE }),
-		lives: bounded({ min: 1, max: 9 }, 3, { label: 'Lives' }),
+		sounds: toggle(true, { label: 'Sounds' }),
 		rope: custom(z.strictObject({ on: z.boolean() }), { on: false }, { label: 'Rope', must: 'must be { on: boolean }', lock: 'event' }),
 	},
 	{ retired: ['oldThing'] },
@@ -16,7 +16,7 @@ const spec = defineRoomSettings(
 
 describe('defineRoomSettings', () => {
 	it('declares its fields in order, with labels for each choice', () => {
-		expect(spec.keys).toEqual(['mode', 'pickTimer', 'lives', 'rope']);
+		expect(spec.keys).toEqual(['mode', 'pickTimer', 'sounds', 'rope']);
 		expect(spec.fields.mode.choices).toEqual([
 			{ value: 'classic', label: 'classic' },
 			{ value: 'roguelike', label: 'Roguelike' },
@@ -26,7 +26,7 @@ describe('defineRoomSettings', () => {
 
 	it('hands out fresh defaults every time', () => {
 		const a = spec.defaults();
-		expect(a).toEqual({ mode: 'classic', pickTimer: true, lives: 3, rope: { on: false } });
+		expect(a).toEqual({ mode: 'classic', pickTimer: true, sounds: true, rope: { on: false } });
 		a.rope.on = true;
 		expect(spec.defaults().rope.on).toBe(false);
 	});
@@ -52,17 +52,9 @@ describe('parsePatch', () => {
 		[{ mode: 'chess', speed: 2 }, 'settings.mode must be one of: classic, roguelike, sandbox'],
 		[{ mode: 'chess' }, 'settings.mode must be one of: classic, roguelike, sandbox'],
 		[{ pickTimer: 'yes' }, 'settings.pickTimer must be a boolean'],
-		[{ lives: 10 }, 'settings.lives must be an integer 1–9'],
-		[{ lives: 2.5 }, 'settings.lives must be an integer 1–9'],
 		[{ rope: { on: 1 } }, 'settings.rope must be { on: boolean }'],
 	])('refuses %j: %s', (raw, error) => {
 		expect(spec.parsePatch(raw)).toEqual({ ok: false, error });
-	});
-
-	it('a fractional step takes any number in range', () => {
-		const s = defineRoomSettings({ speed: bounded({ min: 0.25, max: 4, step: 0.25 }, 1, { label: 'Speed' }) });
-		expect(s.parsePatch({ speed: 0.5 }).ok).toBe(true);
-		expect(s.parsePatch({ speed: 5 })).toEqual({ ok: false, error: 'settings.speed must be a number 0.25–4' });
 	});
 });
 
@@ -95,7 +87,7 @@ describe('apply', () => {
 
 	it('a moving field under a held lock refuses the whole patch', () => {
 		const asked: string[] = [];
-		const result = spec.apply(spec.defaults(), { lives: 5, mode: 'sandbox' }, (lock) => {
+		const result = spec.apply(spec.defaults(), { sounds: false, mode: 'sandbox' }, (lock) => {
 			asked.push(lock);
 			return lock === LIVE ? 'match-live' : null;
 		});
@@ -104,7 +96,7 @@ describe('apply', () => {
 	});
 
 	it('a field with no lock changes during a match', () => {
-		expect(spec.apply(spec.defaults(), { lives: 5 }, () => 'match-live')).toMatchObject({ ok: true, changed: ['lives'] });
+		expect(spec.apply(spec.defaults(), { sounds: false }, () => 'match-live')).toMatchObject({ ok: true, changed: ['sounds'] });
 	});
 
 	it('never shares a value with the patch', () => {

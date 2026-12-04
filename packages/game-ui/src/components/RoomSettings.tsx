@@ -109,9 +109,8 @@ export function SettingToggle({
 }
 
 /**
- * A declared field's control: a toggle, a row of cards for a choice, a number input for a bounded
- * number. Null for a `custom` field, which its game draws itself. `toggleClassName` adds to a
- * toggle's classes.
+ * A declared field's control: a toggle, or a row of cards for a choice. Null for a `custom` field,
+ * which its game draws itself. `toggleClassName` adds to a toggle's classes.
  */
 export function SettingControl({
   field,
@@ -146,25 +145,6 @@ export function SettingControl({
         onChange={onChange}
         testId={testId}
         className="room-settings__switch"
-      />
-    );
-  }
-  if (field.kind === 'number') {
-    return (
-      <input
-        type="number"
-        className="room-settings__number room-settings__switch"
-        aria-label={field.label}
-        data-testid={testId}
-        min={field.min}
-        max={field.max}
-        step={field.step}
-        value={typeof value === 'number' ? value : field.default}
-        disabled={disabled}
-        onChange={(event) => {
-          const next = event.currentTarget.valueAsNumber;
-          if (Number.isFinite(next) && next >= field.min && next <= field.max) onChange(next);
-        }}
       />
     );
   }
