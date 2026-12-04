@@ -20,6 +20,7 @@ import { edgeHeaders } from '../edge-headers.testing.ts';
 import * as identityMod from '../room/identity.ts';
 import * as lobbyMod from '../room/lobby.ts';
 import { NO_BUSY_HOOK } from '../room/room-list.ts';
+import { installTelemetry, type TelemetryContext } from '../telemetry.ts';
 import type { PlatformRoomView, RoomCreateInput } from '../room/lobby.ts';
 import type { RoomTypeHooks } from '../room/room-type.ts';
 import * as roomCoreMod from './room-core.ts';
@@ -282,6 +283,31 @@ describe('the leader’s seat-op routes', () => {
 			expect(statuses.slice(0, burst)).not.toContain(429);
 			expect(statuses[burst]).toBe(429);
 		} finally {
+			await h.close();
+		}
+	});
+
+	it('a join flood past JOIN_RATE_LIMIT and a seat-op burst past SEAT_OP_RATE_LIMIT each post `rate-limited`, named by act, with their 429 words', async () => {
+		const reports: Array<[string, TelemetryContext]> = [];
+		installTelemetry((event, context) => reports.push([event, context]));
+		const h = await boot();
+		try {
+			const { id, bob } = await fourSeatRoom(h);
+			const joins: Array<{ status: number; json: Record<string, unknown> }> = [];
+			for (let i = 0; i <= roomCoreMod.JOIN_RATE_LIMIT.capacity; i++) joins.push(await post(h, '/r-nosuchroom/join', edgeHeaders('dave'), {}));
+			const seatOps: Array<{ status: number; json: Record<string, unknown> }> = [];
+			for (let i = 0; i <= roomCoreMod.SEAT_OP_RATE_LIMIT.capacity; i++) seatOps.push(await post(h, `/${id}/seats/remove`, edgeHeaders('alice'), { memberId: bob }));
+			expect([joins.at(-1), seatOps.at(-1)]).toEqual([
+				{ status: 429, json: { error: 'too many join attempts; wait a little and try again' } },
+				{ status: 429, json: { error: 'too many seat changes; wait a little and try again' } },
+			]);
+			const limited = reports.filter(([event]) => event === 'rate-limited').map(([, context]) => [context.act, context.userId]);
+			expect(limited).toEqual([
+				['room-join', 'user-dave'],
+				['seat-op', 'user-alice'],
+			]);
+		} finally {
+			installTelemetry(() => {});
 			await h.close();
 		}
 	});
