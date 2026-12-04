@@ -907,8 +907,7 @@ final class SeatGui extends SeatGuiOffers {
      * the reply is read off {@code abilities} alone. Left out when nothing is withheld.
      * <ul>
      * <li>A planeswalker: the loyalty abilities it cannot pay or may not activate now (Karn
-     * Liberated's −3 at 1 loyalty). The operator, 2026-11-27: "for karn, and all planeswalkers …
-     * show all abilities every time but only make the ones that are payable clickable."</li>
+     * Liberated's −3 at 1 loyalty): every ability shows every time, only the payable ones clickable.</li>
      * <li>A land or another mana source, clicked at priority: its non-mana abilities Forge cannot
      * take now (Raging Ravine's animation with two lands out), among its abilities on the
      * battlefield. A click that offered its mana alone was answered with no question and tapped it;
@@ -939,9 +938,8 @@ final class SeatGui extends SeatGuiOffers {
      * adventure (Bonecrusher Giant or Stomp), a modal double-faced card (Shatterskull Smashing or
      * its land), a split card (Fire or Ice), a Room's two locked doors. Forge offers these as one {@code getAbilityToPlay}
      * whose labels do not say which face is which, so the seat could not draw the faces to pick
-     * from (the operator, 2026-10-17: "flip cards should show both art and let you pick
-     * left/right"). Read off each of the card's abilities, by id, from its own face; left out when any
-     * offered ability is on none of them, or all are on one face.
+     * from, both arts side by side. Read off each of the card's abilities, by id, from its own face;
+     * left out when any offered ability is on none of them, or all are on one face.
      */
     private void faceAbilities(final CardView hostCard, final JsonArray offered) {
         final Game game = liveGame();
@@ -1024,8 +1022,7 @@ final class SeatGui extends SeatGuiOffers {
 
     /**
      * What each offered MANA ability makes and what it costs ({@code mana}), read off Forge's own
-     * ability, so the seat's ring draws every result of a mana source at the click (the operator,
-     * 2026-11-05: "ideally it's a custom visual and it appears directly on the mouse-cursor").
+     * ability, so the seat's ring draws every result of a mana source at the click, at the cursor.
      * Forge asks in two steps (this offer, then the colour inside the ability); the ring answers
      * both from one pick, so it must know the colours before Forge asks for them.
      *
@@ -1066,10 +1063,9 @@ final class SeatGui extends SeatGuiOffers {
      * ({@code Cost.toSimpleString}). Forge's label for a spell is its description alone
      * ({@code SpellAbility.toUnsuppressedString}): an activated ability's label starts with its
      * cost, a spell's never does, so the ways to cast one card read alike. Baleful Mastery's two
-     * (CoffeeTraveler, 2026-11-27: "doesn't allow you to cast it for 4") were both "If the {1}{B}
-     * cost was paid, an opponent draws a card. Exile target creature or planeswalker." and the
-     * {3}{B} cast said its cost nowhere. Abilities that are not spells carry their cost in the
-     * label already and get nothing here.
+     * would both read "If the {1}{B} cost was paid, an opponent draws a card. Exile target creature
+     * or planeswalker.", the {3}{B} cast saying its cost nowhere. Abilities that are not spells
+     * carry their cost in the label already and get nothing here.
      */
     private void spellCosts(final List<SpellAbilityView> abilities, final JsonArray offered) {
         final Game game = liveGame();

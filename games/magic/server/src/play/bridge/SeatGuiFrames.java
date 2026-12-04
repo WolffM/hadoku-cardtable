@@ -221,17 +221,13 @@ abstract class SeatGuiFrames extends NetworkGuiGame {
      * bridge ever starts is End Turn ({@code InputPassPriority.onCancel} →
      * {@code autoPassUntilEndOfTurn}); every other pass is a click our own server makes
      * on a live prompt and sleeps in nobody's code. So the sleep only ever shows after
-     * an End Turn, and the operator's ruling — *"only when 'end turn' is clicked"* —
-     * is exactly "off while the yield runs, back on after".
+     * an End Turn, and the switch is: off while that yield runs, back on after.
      *
      * <p>The preference lives in the SERVER's {@code YieldController} (each match is its
-     * own JVM, and each seat has its own controller). It used to reach there as a
-     * {@code SetYieldPref} envelope sent over this seat's network channel, on the
-     * belief that one channel meant Forge would apply it before reading the click
-     * (ledger Y26 — wrong, see {@link SeatGui#setPhaseDelayOff}: both are void protocol
-     * methods, and the server races them). {@link SeatGui#setPhaseDelayOff} now writes the
+     * own JVM, and each seat has its own controller). {@link SeatGui#setPhaseDelayOff} writes the
      * override directly into the live {@code YieldController} the game thread itself
-     * reads, synchronously on this call, before the click is even sent.
+     * reads, synchronously on this call, before the click is even sent: sent over the
+     * seat's network channel it would race the click (that method says why).
      */
     volatile boolean phaseDelayOff;
     /** Button 2 as Forge last labelled it, to know that a cancel click IS an End Turn. */
@@ -518,8 +514,7 @@ abstract class SeatGuiFrames extends NetworkGuiGame {
         super.applyDelta(packet);
         // And also here: an ordinary applyDelta is every bit as good a moment as a
         // prompt or a button to notice the live flag moved without the wire saying
-        // so — the operator's report was that a stale hand stayed clickable-less
-        // through several of exactly these.
+        // so, and a stale flag would leave the hand unclickable through several of them.
         syncMulliganFlag();
     }
 

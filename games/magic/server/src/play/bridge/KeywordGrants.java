@@ -25,8 +25,8 @@ import forge.game.zone.ZoneType;
 import com.google.common.eventbus.Subscribe;
 
 /**
- * Which card gave each keyword a battlefield card has from an effect (the operator, 2026-11-28: a
- * keyword's tip said "from an effect" and should name the card). Forge keeps a layer-6 keyword change
+ * Which card gave each keyword a battlefield card has from an effect, so a keyword's tip names the
+ * card rather than "from an effect". Forge keeps a layer-6 keyword change
  * per {@code (timestamp, static ability id)} ({@code Card.changedCardKeywords},
  * {@code Card.addChangedCardKeywords}): a static's change names its ability, whose host is the source
  * (an aura, an equipment, an anthem), but a one-shot effect's ({@code PumpEffect}, {@code PumpAllEffect},

@@ -362,11 +362,10 @@ public final class PoolService {
     private static final int PACK_SIZE = 15;
 
     /**
-     * A booster as a draft pack (the operator, 2026-10-22: "i dont like the land/foil being in the
-     * packs. lets make sure all packs are 15 cards"): its basic land and its foils left out, then
-     * topped up to {@link #PACK_SIZE} with the set's commons not already in it, or cut to it by its
-     * last commons. A play booster (Bloomburrow: 14, a land and a foil wildcard among them) and a
-     * draft booster with a land slot (Dominaria United's 15th) both come out 15. The top-up is
+     * A booster as a draft pack, every one 15 cards with no land or foil: its basic land and its
+     * foils left out, then topped up to {@link #PACK_SIZE} with the set's commons not already in it,
+     * or cut to it by its last commons. A play booster (Bloomburrow: 14, a land and a foil wildcard
+     * among them) and a draft booster with a land slot (Dominaria United's 15th) both come out 15. The top-up is
      * never a double-faced card: a set that has them deals them in their own slot (Innistrad's
      * {@code 1 dfc}, its commons {@code !dfc}), so a common Delver of Secrets would be a second.
      */

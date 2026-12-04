@@ -84,8 +84,8 @@ final class BoardFacts {
      * {@code ChosenCards} until a {@code Cleanup} clears them ({@code ClearChosenCard}), and a
      * {@code ChooseCard} whose card never clears them leaves the last card it picked on the card for
      * good (Atraxa, Grand Unifier's last per-type pick; {@code CardDetailUtil} shows it as
-     * "(chosen card: …)"). The operator, 2026-10-20: <i>"it seems to show a pill of the chosen card on
-     * top of atraxa after she resolves"</i>. Such a choice is bookkeeping, so the board is sent none
+     * "(chosen card: …)"), so Atraxa would wear a pill of her last pick once she resolves. Such a
+     * choice is bookkeeping, so the board is sent none
      * of it ({@link #objectTable}); one a lasting ability reads (Tyrannical Pitlord's, Koh's) is a
      * fact about the permanent and is sent. False when the card cannot be read.
      */
@@ -262,8 +262,8 @@ final class BoardFacts {
      * attacker a "whenever a creature attacks" trigger acts on, the creature an "enters" or "dies"
      * trigger was for. Forge acts on it through the trigger's own triggering objects ({@code
      * Defined$ TriggeredAttackerLKICopy}), never a target, so {@code StackItemView} carries
-     * nothing that links two identical triggers to their two creatures (the operator, 2026-11-09:
-     * Jace, Architect of Thought's +1 met two attackers and drew two chips that looked one). As
+     * nothing that links two identical triggers to their two creatures (Jace, Architect of Thought's
+     * +1 meeting two attackers would draw two chips that look like one). As
      * {@code [stackItemId, cardId]} pairs, one per such card ({@link #triggeredByIds}).
      */
     static JsonArray stackTriggeredByJson(final Game game) {
@@ -353,7 +353,7 @@ final class BoardFacts {
      * One of the bridge's own reads of Forge beside a frame, or null when it throws: the frame goes without
      * it. The bridge reads Forge's live objects from a seat's thread while the game thread moves them, and
      * one read that threw took the whole frame with it — an optional replacement's confirm (a dredge) was
-     * never sent its question (the operator, 2026-10-23). Said on stderr, which the host logs
+     * never sent its question. Said on stderr, which the host logs
      * (`host.ts`'s `bridgeDiagnostics`).
      */
     static <T> T orNull(final String what, final java.util.function.Supplier<T> read) {
@@ -443,9 +443,8 @@ final class BoardFacts {
 
     /**
      * The creatures on a battlefield whose power or toughness is not the one printed on them, as
-     * {@code [cardId, printedPower, printedToughness]} (the operator, 2026-10-17: "creature gave +1/0
-     * to enhance a creatures power, it should have shown the number in green if the stats have been
-     * changed"). The view carries only the current numbers ({@code Power}, {@code Toughness}); the
+     * {@code [cardId, printedPower, printedToughness]}, so the board can mark a number an effect
+     * changed. The view carries only the current numbers ({@code Power}, {@code Toughness}); the
      * printed ones are the face's own base ({@code CardState.getBasePowerString}: a copy's is the
      * copied card's, and an effect that SETS power and toughness leaves it alone). It is the state's
      * string, not {@code Card.getBasePowerString}, because the card's falls back to "0" for a face
@@ -668,7 +667,7 @@ final class BoardFacts {
      * [effectId, sourceId]}, off {@code Card.getEffectSource}. An effect card is Forge's stand-in for
      * "until your next turn, whenever …" (Jace, Architect of Thought's +1): its trigger's source is the
      * effect, named {@code "<source> (<id>)'s Effect"} with Forge's own card id in it, and drawn
-     * nowhere. The operator, 2026-11-09: name the chip for the card that made it. Read off every
+     * nowhere. The chip is named for the card that made it, read off every
      * command zone and every trigger's host, so a trigger still on the stack after its effect ended
      * keeps its source. A full snapshot each time.
      */

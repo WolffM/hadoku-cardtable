@@ -252,8 +252,8 @@ final class BridgeGui extends GuiDesktop {
         });
         // Karn Liberated's restart runs this hook again on the same game: GameAction.playGame loops while
         // the game is RestartedByKarn and calls startFirstTurn(first, startGameHook) each time. A second run
-        // put the room's scenario back over the restarted game (the operator, 2026-11-21: "put me back earlier
-        // in the game") and subscribed every listener below a second time, so each log line went out twice.
+        // would put the room's scenario back over the restarted game, rewinding it, and subscribe every
+        // listener below a second time, so each log line would go out twice.
         final boolean[] started = { false };
         hm.setStartGameHook(() -> {
             if (started[0]) {
@@ -308,16 +308,16 @@ final class BridgeGui extends GuiDesktop {
      * <ul>
      * <li>{@code damage}: every point of damage dealt to a card ({@code GameEventCardDamaged},
      * {@code Card.java:6229}) as {@code [targetId, sourceId, amount]}. A creature that takes lethal
-     * damage is in its graveyard, its damage wiped, by the time the delta is built (the operator,
-     * 2026-10-15: Slagstorm and five creatures "instantly went to the graveyard").</li>
+     * damage is in its graveyard, its damage wiped, by the time the delta is built (a Slagstorm's five
+     * creatures would just vanish).</li>
      * <li>{@code deaths}: why each permanent went to its graveyard ({@code GameEventCardDied}, the
      * fork's, pin {@code b6b2deff}) as {@code [cardId, cause]}, cause one of its {@code Cause}
-     * names — the operator: "forge should tell the cause". Read by name and by reflection, so this
+     * names, so the board can say why. Read by name and by reflection, so this
      * file still compiles against a jar from before that event, where none ever comes.</li>
      * <li>{@code faceDamage}: every point of damage dealt to a player ({@code GameEventPlayerDamaged},
      * {@code Player.java:703}) as {@code [playerId, sourceId, amount, combat]} — the life total says
      * how much was lost, never who dealt it, and a creature's attack is drawn as that creature
-     * ramming its player (the operator, 2026-10-16).</li>
+     * ramming its player.</li>
      * <li>Damage to a planeswalker or a battle, combat or not, goes into {@code damage} too, though
      * Forge fires no {@code GameEventCardDamaged} for it (see {@link #countersLost}).</li>
      * </ul>
@@ -336,7 +336,7 @@ final class BridgeGui extends GuiDesktop {
         private final java.util.Map<forge.game.card.Card, Integer> watched = new java.util.IdentityHashMap<>();
 
         /**
-         * AE27: the SpellAbility id ({@code SpellAbilityView.getId()}, stable for a SpellAbility's whole
+         * The SpellAbility id ({@code SpellAbilityView.getId()}, stable for a SpellAbility's whole
          * life — {@code SpellAbility.getView()} always returns the same cached view) that each stack item
          * went on the stack as, by that SAME id — {@code GameEventSpellAbilityCast} is the one event that
          * carries both ({@code sa}, the ability; {@code si}, the stack item it was just pushed as:
@@ -399,14 +399,14 @@ final class BridgeGui extends GuiDesktop {
             add(null, null, hit, null);
         }
 
-        /** AE27: a spell or ability just went on the stack — remembers which stack item its own ability id became. */
+        /** A spell or ability just went on the stack — remembers which stack item its own ability id became. */
         @Subscribe
         public synchronized void cast(final forge.game.event.GameEventSpellAbilityCast ev) {
             if (ev.sa() != null && ev.si() != null) { stackIdOfSa.put(ev.sa().getId(), ev.si().getId()); }
         }
 
         /**
-         * AE27: a spell or ability resolving off the stack. {@code hasFizzled}: its own targets were gone
+         * A spell or ability resolving off the stack. {@code hasFizzled}: its own targets were gone
          * when it got there — a spell countered by circumstance rather than by another spell, drawn the
          * same as a direct counter ({@code placed.ts}'s wire-driven crack-and-fade), never the ordinary
          * glide a clean resolution gets.
@@ -422,7 +422,7 @@ final class BridgeGui extends GuiDesktop {
         }
 
         /**
-         * AE27: an item leaves the stack. One whose own {@code GameEventSpellResolved} never fired for
+         * An item leaves the stack. One whose own {@code GameEventSpellResolved} never fired for
          * it — {@link #resolved} would have marked its ability id in {@link #resolvedSaIds} — left by a
          * direct counter ({@code CounterEffect.removeFromStack}), never by resolving: journaled the same
          * as a fizzle, above.
@@ -435,8 +435,7 @@ final class BridgeGui extends GuiDesktop {
         }
 
         /**
-         * Damage to a planeswalker or a battle, from an attacker or a spell (the operator, 2026-10-17: "make
-         * sure that works when attacking planeswalkers also"; "cover spells too"). Forge fires
+         * Damage to a planeswalker or a battle, from an attacker or a spell. Forge fires
          * {@code GameEventCardDamaged} for a creature only ({@code Card.java:6207-6229}): on anything else the
          * damage just takes loyalty or defense counters off, before Forge records the hit on the card itself
          * ({@code GameEntity.receiveDamage}, from {@code CardDamageHistory.registerDamage}, with its source in

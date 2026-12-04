@@ -282,7 +282,7 @@ final class PromptFacts {
      * A permanent whose every non-mana ability plays cards it names, and that names none now: a
      * Mosswort Bridge whose hidden card was already played ({@code AB$ Play | Defined$ ExiledWith}).
      * The rules let it be activated to do nothing, so Forge still offers it and the click stays; but
-     * it is no reason to hold priority, and no more a play than a Forest (the operator, 2026-11-27).
+     * it is no reason to hold priority, and no more a play than a Forest.
      */
     static boolean playsOnlyWhatIsGone(final forge.game.card.Card c, final forge.game.player.Player mine) {
         boolean any = false;
@@ -341,7 +341,7 @@ final class PromptFacts {
         return a;
     }
 
-    /** The least an open number ask reaches past its minimum (the operator, 2026-10-15: X "should allow going up to 20"). */
+    /** The least an open number ask reaches past its minimum, so an X can go up to 20. */
     static final int OPEN_NUMBER_REACH = 20;
 
     /** The highest X {@link SeatGui#affordableX} tries: Forge's own hundred ({@code AbstractGuiGame.getInteger}). */
@@ -537,8 +537,7 @@ final class PromptFacts {
     /**
      * Forge's {@code Player.assignCompanion} (Player.java:3105) asks for a companion as an optional
      * choice and then moves whatever comes back without checking for none: a "None" threw inside
-     * {@code moveTo} and the game thread died, the game frozen at its first frame (the operator,
-     * 2026-10-17: "Choose a companion, None. Completely deadlocked the game"). And "None" was all a
+     * {@code moveTo} and the game thread died, the game frozen at its first frame. And "None" was all a
      * seat could pick: the companions are sideboard cards, which Forge's net client never tracked
      * ({@code TrackableSerializer.resolve}: "Could not resolve IdRef"), so the list arrived here as
      * nulls. Known by Forge's own message, the one thing this GUI call is given that says what is

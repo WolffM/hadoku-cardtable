@@ -210,9 +210,8 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
         f.add("card", BridgeJson.refOrNull(card != null ? card : decoration("confirmCard", this::confirmCard)));
         // What the bridge adds to Forge's prompt is reads of Forge's own objects, and one that throws
         // is left off: the prompt itself always goes out. An optional replacement's confirm (a dredge)
-        // threw from `promptParts`, whose ability has no activating player yet, and the seat was never
-        // sent its question (the operator, 2026-10-23: "why isn't it showing the dredge card and
-        // telling me the effect?").
+        // throws from `promptParts`, whose ability has no activating player yet, and would cost the
+        // seat its question.
         final JsonObject confirm = decoration("confirmAbility", this::confirmAbility);
         if (confirm != null) { f.add("confirmAbility", confirm); }
         final JsonObject target = decoration("targetAbility", this::targetAbility);
@@ -466,7 +465,7 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
      * {@code "<stack description>\n\n<question>"}, and
      * {@code InputSelectCardsForConvokeOrImprovise.getMessage} as
      * {@code "<stack description>\n<question>"}. A seat reading the one string reads the ability
-     * as the question (the operator, on Bone Shards' sacrifice: "Destroy target creature or
+     * as the question (Bone Shards' sacrifice: "Destroy target creature or
      * planeswalker. (Additional cost: Sacrifice a creature) Select creature to sacrifice (1
      * left)").
      *
@@ -538,9 +537,8 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
 
     /**
      * The colours in this seat's floating pool a press would pay part of the open payment with,
-     * else null: whenever a payment is open, however many ways the pool pays it. The operator,
-     * 2026-10-22: *"i had BBB in the pool. all i could do was click auto to make payment. i
-     * should have been able to click on my black mana to pay for the spell there."* A press is
+     * else null: whenever a payment is open, however many ways the pool pays it, so floating BBB pays
+     * a black spell by a press, not only by Auto. A press is
      * {@code useMana} ({@code InputPayMana.useManaFromPool}), Forge's own pool payment.
      */
     private JsonArray poolPays() {
@@ -563,9 +561,7 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
 
     /**
      * The pool pays the open payment more than one way, so spending it is the player's and the
-     * server never auto-pays over it. The operator, 2026-10-21: *"if there is more mana in the
-     * pool than is needed, we should require the player to click on the mana symbols in their
-     * pool to pay for the spell rather than auto-pay"*.
+     * server never auto-pays over it.
      *
      * "More than one way" is Forge's own arithmetic on the open {@code InputPayMana}'s cost:
      * every order of spending the pool one mana at a time ({@code ManaCostBeingPaid.ai_payMana},
@@ -827,11 +823,10 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
      * Forge asks which artifacts or creatures to tap through
      * {@code InputSelectCardsForConvokeOrImprovise} ({@code CostAdjustment.adjustCostByConvokeOrImprovise}),
      * an {@code InputSelectManyBase} that never calls {@code IGuiGame.setSelectables}: only
-     * {@code InputSelectTargets} and {@code InputSelectEntitiesFromList} do. The seat was shown
-     * "Choose artifact to tap for Improvise" with nothing to pick (the operator's match
-     * m-e6863c7810f1). The cards are the input's own {@code availableCards}, the ones its
-     * {@code onCardSelected} accepts; {@code min} is 0 and {@code max} the input's own, capped by
-     * Waterbend's {@code maxSelectable}. No player is ever accepted.
+     * {@code InputSelectTargets} and {@code InputSelectEntitiesFromList} do, so without this the
+     * seat is shown "Choose artifact to tap for Improvise" with nothing to pick. The cards are the
+     * input's own {@code availableCards}, the ones its {@code onCardSelected} accepts; {@code min}
+     * is 0 and {@code max} the input's own, capped by Waterbend's {@code maxSelectable}. No player is ever accepted.
      *
      * Called from {@link #showPromptMessage} and {@link #updateButtons}, which every input sends
      * as it is shown and while it is open, on this seat's channel thread with the game thread
@@ -913,9 +908,8 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
      * is neither speaks only through this method, and
      * {@code InputLondonMulligan} is exactly that one
      * ({@code InputLondonMulligan.java:138,144}): without this frame the
-     * seat got the prose and the OK/Auto bar and no entity at all, which is
-     * the bug the operator reported as "the cards were not clickable — had
-     * to press Auto".
+     * seat gets the prose and the OK/Auto bar and no entity at all: its cards
+     * are not clickable and only Auto answers.
      *
      * <p>Unlike the other two this is INCREMENTAL and signed: {@code true}
      * marks, {@code false} unmarks, one call per change against a set the
@@ -1135,8 +1129,7 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
      * ability's id and its colour. A choice is a colour, two mana abilities, or, at priority, a
      * non-mana ability beside the mana: every one the source can activate from the battlefield is
      * listed, and the seat then draws no ring for it, so the click's own offer is asked in the list of
-     * abilities (the operator, 2026-11-30: "i wanted lands with non-mana abilities to skip the mana
-     * ring entirely"), the ones it cannot take now named there {@link SeatGui#withheld}. Omitted when nothing
+     * abilities, the ones it cannot take now named there {@link SeatGui#withheld}. Omitted when nothing
      * has a choice or on failure.
      */
     private void manaRings(final JsonObject f, final Iterable<CardView> cards) {
@@ -1464,9 +1457,8 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
     /**
      * The costs and rules of the mana ability this seat just chose ({@link PromptFacts#manaOf}'s marks), for the
      * colour question Forge asks next about the same ability: that question (a list of colours, or the
-     * two-colour yes/no) carries none of them, and City of Brass's 1 damage belongs on each colour
-     * (the operator, 2026-11-05: "city of brass should show the red (1) on all 5 colors"). Taken by
-     * the next producing colour question, dropped by any other prompt.
+     * two-colour yes/no) carries none of them, and City of Brass's 1 damage belongs on each colour.
+     * Taken by the next producing colour question, dropped by any other prompt.
      */
     volatile JsonObject pickedManaMarks;
 
@@ -1576,7 +1568,7 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
      * Switch Forge's phase-pacing sleep for this seat's controller, and say so on the
      * protocol (a {@code pace} line) so a suite and a log can see when it flipped.
      *
-     * <p><b>Ledger Y26 — why this does not go over the network.</b> Every human seat is
+     * <p><b>Why this does not go over the network.</b> Every human seat is
      * a real {@link forge.gamemodes.net.client.FGameClient}; {@link #getGameController()}
      * returns that seat's {@code NetGameController}, and calling an {@code IGameController}
      * method on it sends a Netty message to the server rather than mutating anything here.
@@ -1594,9 +1586,8 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
      * {@code FThreads.invokeInBackgroundThread} ({@code gui/FThreads.java:55-61}), which
      * is a bare {@code new Thread(proc, …).start()} — a fresh, unsynchronized thread per
      * message, not a queue. Two messages decoded in order can still have their handler
-     * threads run in either order once dispatched, and worse under CPU load (observed:
-     * {@code known_flaky} 2 of 4 CI runs) — this is X1's finding, now with its exact
-     * mechanism. {@code PlayerControllerHuman.setYieldPref} is also a dead end for this
+     * threads run in either order once dispatched, more often under CPU load.
+     * {@code PlayerControllerHuman.setYieldPref} is also a dead end for this
      * pref on its own terms: its body is {@code if (pref != YIELD_AUTO_PASS_NO_ACTIONS ||
      * !parseBoolean(value)) return;} ({@code player/PlayerControllerHuman.java:3904-3910}),
      * so even a same-thread server call would do nothing for
