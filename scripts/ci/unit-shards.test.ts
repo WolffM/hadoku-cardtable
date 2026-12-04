@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { UnitSequencer, unitShard, unitWeights } from './unit-shards.ts';
+import { UNIT_SHARD_WALL, UnitSequencer, W_MIN, makespan, unitShard, unitShardCount, unitWeights } from './unit-shards.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..');
 const JAR_SUITE = /\.jvm\.test\.ts$/;
@@ -15,6 +15,9 @@ const tracked = execFileSync('git', ['ls-files', '*.test.ts', '*.test.tsx'], { c
 const seconds = (files: string[]) => Object.values(unitWeights(files)).reduce((a, b) => a + b, 0);
 const LIVE_BOARD = 'games/magic/ui/src/play/live/LiveBoard.test.ts';
 const GESTURES = 'games/magic/ui/src/play/live/gestures/gestures.test.ts';
+const CI = readFileSync(join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
+/** ci.yml's `unit` matrix, e.g. `[1, 2]`. */
+const matrix = (): number[] => JSON.parse(/^ {2}unit:\n(?: {4}.*\n|\n)*? {8}shard: (\[[\d, ]*\])$/m.exec(CI)![1]) as number[];
 
 /** What `vitest run --shard=<index>/2` keeps of every tracked unit file, through the configured sequencer. */
 async function shardOf(index: number): Promise<string[]> {
@@ -60,9 +63,14 @@ describe('unit-shards', () => {
     expect(picked.sort()).toEqual([...tracked].sort());
   });
 
+  it(`ci.yml's unit matrix is the fewest shards that each take at most ${UNIT_SHARD_WALL} s on ${W_MIN} workers`, () => {
+    const n = unitShardCount(tracked);
+    expect(matrix()).toEqual(Array.from({ length: n }, (_, i) => i + 1));
+    for (let i = 1; i <= n; i++) expect(makespan(unitShard(tracked, i, n), W_MIN)).toBeLessThanOrEqual(UNIT_SHARD_WALL);
+  });
+
   it("ci.yml's unit step does not collect a *.jvm.test.ts", () => {
-    const ci = readFileSync(join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
-    const step = ci.split('\n').filter((l) => /^\s*run: pnpm exec vitest run .*--shard=/.test(l));
+    const step = CI.split('\n').filter((l) => /^\s*run: pnpm exec vitest run .*--shard=/.test(l));
     expect(step).toHaveLength(1);
     expect(step[0]).toContain("--exclude '**/*.jvm.test.ts'");
   });
