@@ -124,7 +124,7 @@ export async function drawnText(page: Page, testId: string): Promise<string | nu
  * time.
  */
 export const BUTTON_ONE =
-  '[data-testid="live-decision-ok"]:enabled, [data-testid="live-payment-ok"]:enabled, [data-testid="selection-done"]:enabled';
+  '[data-testid="live-decision-ok"]:enabled:not([aria-disabled="true"]), [data-testid="live-payment-ok"]:enabled, [data-testid="selection-done"]:enabled';
 /** Forge's button two, the same way: the box's `End Turn`, or the pop-up that owns the input. */
 export const BUTTON_TWO =
   '[data-testid="live-button-end-turn"]:enabled, [data-testid="live-decision-cancel"]:enabled, [data-testid="live-payment-cancel"]:enabled, [data-testid="selection-cancel"]:enabled';

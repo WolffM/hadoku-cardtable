@@ -22,6 +22,15 @@
  *    two sources of the frame (`InputPassPriority.java:350`, a click with
  *    nothing left to offer, and `InputAttack.java:173`, an illegal attack
  *    target) carry no cause and say nothing.
+ *  - a combat refusal — an attack or block declaration Forge's rules refuse
+ *    (2026-12-04, the operator, with Forge's #12053). The bridge reads which
+ *    rule off Forge's own `AttackConstraints` / `validateBlocks`
+ *    (`games/magic/server/src/play/bridge/CombatRefusal.java`), never off its
+ *    text, and sends it twice: as `refusalCause1` beside `refusal1` on the bar,
+ *    which a press on the refused OK says (`match.ts`'s `pressButton`), and as
+ *    the `cause` of the `flashIncorrectAction` it sends in place of Forge's own
+ *    refusal dialog or message. `attack` and `block` are the classes nothing
+ *    finer names.
  *
  * `not-offered` on a plain spell (not a land, not a sick creature) is a
  * "mana" mistake only when the bridge names the card `unaffordable` for this
@@ -32,20 +41,30 @@
  * those is mana: a card the bridge does not name still says nothing.
  */
 
+import type { CombatRefusal } from '@hadoku/forge-wire';
 import { battlefieldEntry, type BoardView } from '../board-view.ts';
 
-export type MistakeKey = 'land' | 'priority' | 'sick' | 'mana';
+export type MistakeKey = 'land' | 'priority' | 'sick' | 'mana' | CombatRefusal;
 
 /** How long a line stays up, then how long its exit takes (the preview's own timing): the bubble's fade and `match.ts`'s clear of `match.mistake` both read them, and `mistake.css`'s `mistake-out` is the exit's length. */
 export const MISTAKE_SAY_MS = 3200;
 export const MISTAKE_EXIT_MS = 260;
 
-/** The operator's own words (2026-10-26) — "sick" replaces the preview's with the operator's wording. */
+/** The operator's own words (2026-10-26) — "sick" replaces the preview's with the operator's wording; the combat lines are the operator's of 2026-12-04. */
 export const MISTAKE_LINES: Readonly<Record<MistakeKey, string>> = {
   land: 'I already played a land this turn.',
   priority: 'I have to wait for priority.',
   sick: 'Give that creature a turn to get ready.',
   mana: "I don't have enough mana for that.",
+  'must-attack': 'That creature has to attack.',
+  'attack-not-alone': "That one can't attack alone.",
+  'attack-only-alone': 'That one has to attack alone.',
+  attack: "That attack isn't allowed.",
+  'must-block': 'That creature has to block.',
+  'block-not-alone': "That one can't block alone.",
+  'block-too-few': 'That attacker needs more blockers.',
+  'block-too-many': "That attacker can't take that many blockers.",
+  block: "That block isn't allowed.",
 };
 
 const LAND = /\bLand\b/;

@@ -57,6 +57,11 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
     // ------------------------------------------------ Tier A/B notifies
 
     @Override public void message(final String message, final String title) {
+        final String blockRule = blockRefused(message);
+        if (blockRule != null) {
+            flashRefusal(blockRule);
+            return;
+        }
         final JsonObject f = notify("message");
         f.addProperty("message", BridgeJson.str(message));
         f.addProperty("title", BridgeJson.str(title));
@@ -195,7 +200,7 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
         if (phaseDelayOff && message != null && message.startsWith("Priority:")) { setPhaseDelayOff(false); }
         final JsonObject f = notify("showPromptMessage");
         f.add("player", BridgeJson.ref("player", playerView.getId()));
-        f.addProperty("message", BridgeJson.str(message));
+        f.addProperty("message", BridgeJson.str(withoutAttackReason(message)));
         if (!ofInput) {
             openPayment = null;
             f.add("card", BridgeJson.refOrNull(card));
@@ -737,6 +742,24 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
         return null;
     }
 
+    /**
+     * {@code message} without the reason {@code InputAttack} appends to its prompt (its {@code rejectionReason},
+     * after a blank line, {@code InputAttack.updateMessage}, #12053): the seat says a refused attack as a mistake,
+     * never in Forge's explanation.
+     */
+    private String withoutAttackReason(final String message) {
+        final Object input = myInput();
+        if (message == null || !(input instanceof forge.gamemodes.match.input.InputAttack)) { return message; }
+        try {
+            final Object reason = field(input, forge.gamemodes.match.input.InputAttack.class, "rejectionReason");
+            final String tail = "\n\n" + reason;
+            return reason != null && message.endsWith(tail) ? message.substring(0, message.length() - tail.length()) : message;
+        } catch (final ReflectiveOperationException | RuntimeException e) {
+            System.err.println("[bridge] withoutAttackReason: could not read the open attack (" + e + "); the prompt goes out as Forge wrote it");
+            return message;
+        }
+    }
+
     /** This seat's open input, which the game thread is parked on; null when it has none or is not human. */
     Object myInput() {
         final PlayerControllerHuman human = liveHuman();
@@ -766,40 +789,49 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
         f.addProperty("enable1", enable1);
         f.addProperty("enable2", enable2);
         f.addProperty("focus1", focus1);
-        final String refusal = enable1 ? buttonOneRefusal() : null;
-        if (refusal != null) { f.addProperty("refusal1", refusal); }
+        final Refusal refusal = enable1 ? buttonOneRefusal() : null;
+        if (refusal != null) {
+            f.addProperty("refusal1", refusal.words());
+            f.addProperty("refusalCause1", refusal.cause());
+        }
         final int lost = PromptFacts.manaLostAtStepEnd(liveSelf(liveGame()));
         if (lost > 0) { f.addProperty("manaLost", lost); }
         frame(f);
     }
 
+    /** Forge's refusal of a combat declaration: its own words, and the rule they name ({@link CombatRefusal}). */
+    record Refusal(String words, String cause) { }
+
     /**
-     * Why Forge would refuse this seat's button one if it were pressed now, in Forge's own words;
-     * null when it would take it.
+     * Why Forge would refuse this seat's button one if it were pressed now, in Forge's own words and as the rule
+     * the seat says ({@link CombatRefusal}); null when it would take it.
      *
      * {@code InputBlock} enables its OK whatever the blocks are ({@code InputBlock.java:77}) and
      * only checks them once it is pressed: {@code onOk} runs {@code CombatUtil.validateBlocks}
      * and, on an error, shows it as a message and keeps the input open
      * ({@code InputBlock.java:100-111}) — a menace attacker with one blocker, a creature that
-     * must block, one that can't block alone. {@code InputAttack}'s OK stops the input and
-     * {@code PhaseHandler} then runs {@code CombatUtil.validateAttackers}, asking again on a
-     * failure ({@code PhaseHandler.java:545-550}). Both validators are read here, against the
+     * must block, one that can't block alone. {@code InputAttack}'s OK refuses an attack that can be
+     * made legal with a warning dialog ({@code InputAttack.onOk}, #12053), and {@code PhaseHandler}
+     * runs {@code CombatUtil.validateAttackers} once it stops ({@code PhaseHandler.java:545-550}).
+     * Both validators are read here, against the
      * input that is live right now, on every bar the input sends: each click re-sends it
      * ({@code InputBlock.onCardSelected} → {@code showMessage}), after the click has changed
      * the combat. The game thread is parked on the input, so its combat is stable for the read.
      */
-    private String buttonOneRefusal() {
+    private Refusal buttonOneRefusal() {
         final Object input = myInput();
         try {
             if (input instanceof forge.gamemodes.match.input.InputBlock) {
                 final var combat = (forge.game.combat.Combat) field(input, forge.gamemodes.match.input.InputBlock.class, "combat");
                 final var defender = (forge.game.player.Player) field(input, forge.gamemodes.match.input.InputBlock.class, "defender");
-                return combat == null ? null : forge.game.combat.CombatUtil.validateBlocks(combat, defender);
+                final String words = combat == null ? null : forge.game.combat.CombatUtil.validateBlocks(combat, defender);
+                return words == null ? null : new Refusal(words, CombatRefusal.ofBlock(combat, defender, words));
             }
             if (input instanceof forge.gamemodes.match.input.InputAttack) {
                 final var combat = (forge.game.combat.Combat) field(input, forge.gamemodes.match.input.InputAttack.class, "combat");
                 // PhaseHandler's own words for the same failure (`PhaseHandler.java:548`).
-                return combat == null || forge.game.combat.CombatUtil.validateAttackers(combat) ? null : "Attack declaration invalid";
+                return combat == null || forge.game.combat.CombatUtil.validateAttackers(combat) ? null
+                        : new Refusal("Attack declaration invalid", CombatRefusal.ofAttack(combat));
             }
         } catch (final ReflectiveOperationException | RuntimeException e) {
             System.err.println("[bridge] buttonOneRefusal: could not read the open input (" + e + "); button one stays as Forge set it");
@@ -1471,6 +1503,34 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
         if (state != forge.gamemodes.net.client.FGameClient.ReconnectState.CONNECTED) {
             match.seatDisconnected(seat);
         }
+    }
+
+    /**
+     * The rule a refused block's OK breaks, when {@code message} is {@code InputBlock.onOk}'s refusal: Forge's
+     * validator's own verdict for this seat's open block ({@code InputBlock.java:103-111}); null for any other message.
+     */
+    private String blockRefused(final String message) {
+        final Object input = myInput();
+        if (message == null || !(input instanceof forge.gamemodes.match.input.InputBlock)) { return null; }
+        try {
+            final var combat = (forge.game.combat.Combat) field(input, forge.gamemodes.match.input.InputBlock.class, "combat");
+            final var defender = (forge.game.player.Player) field(input, forge.gamemodes.match.input.InputBlock.class, "defender");
+            return combat != null && message.equals(forge.game.combat.CombatUtil.validateBlocks(combat, defender))
+                    ? CombatRefusal.ofBlock(combat, defender, message) : null;
+        } catch (final ReflectiveOperationException | RuntimeException e) {
+            System.err.println("[bridge] blockRefused: could not read the open block (" + e + "); Forge's message goes out as it is");
+            return null;
+        }
+    }
+
+    /**
+     * Forge refused this seat's combat declaration: the seat is told which rule ({@link CombatRefusal}) rather
+     * than Forge's explanation, and says it as a mistake.
+     */
+    void flashRefusal(final String rule) {
+        final JsonObject f = notify("flashIncorrectAction");
+        f.addProperty("cause", rule);
+        frame(f);
     }
 
     /** Forge turned the seat's act away (a click whose every ability it would refuse): the browser marks it. */

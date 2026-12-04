@@ -217,8 +217,11 @@ export interface ConfirmPromptButton {
   isDefault?: boolean;
   /** `showConfirmDialog`'s own answer shape — `data-answer`, read by `LiveBoard.test.ts`. */
   answer?: 'yes' | 'no';
-  /** Why the button is disabled, shown on hover by the board's tooltip (`data-tip`). */
-  tip?: string;
+  /**
+   * Forge would refuse this answer now (a combat declaration its rules don't allow): drawn as disabled, but a press
+   * still reaches `onClick`, which turns it away and says why.
+   */
+  refused?: boolean;
   /** An answer that cannot be taken back (Concede): drawn in the warning colour (`.confirm__button--danger`). */
   danger?: boolean;
   /** Nothing left to do but this answer: drawn glowing (`data-highlight`, `./ConfirmPrompt.css`). */
@@ -374,9 +377,9 @@ function paddingX(el: HTMLElement): number {
  * colour names as its labels), and Enter's key on button one unless it cannot be taken back. A disabled
  * button takes no pointer, so its reason rides on a wrapper the board's tooltip finds (`tip/index.ts`).
  */
-export function AnswerButton({ button: b, first, className, tipClassName }: { button: ConfirmPromptButton; first: boolean; className: string; tipClassName: string }) {
+export function AnswerButton({ button: b, first, className }: { button: ConfirmPromptButton; first: boolean; className: string }) {
   const token = colorWordToken(b.label);
-  const button = (
+  return (
     <button
       type="button"
       className={className}
@@ -388,17 +391,11 @@ export function AnswerButton({ button: b, first, className, tipClassName }: { bu
       aria-label={b.label}
       autoFocus={b.isDefault === true}
       disabled={!b.enabled}
+      aria-disabled={b.refused === true || undefined}
       onClick={b.onClick}
     >
       {token === null ? b.label : <ManaPip token={token} />}
     </button>
-  );
-  return b.tip === undefined ? (
-    button
-  ) : (
-    <span className={tipClassName} data-tip={b.tip}>
-      {button}
-    </span>
   );
 }
 
@@ -459,7 +456,6 @@ export function ConfirmPrompt({ testId, role = 'dialog', title, message, context
               button={b}
               first={i === 0}
               className={b.danger === true ? 'button confirm__button confirm__button--danger' : 'button confirm__button'}
-              tipClassName="confirm__tip"
             />
           ),
         )}

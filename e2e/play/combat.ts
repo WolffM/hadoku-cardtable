@@ -258,17 +258,24 @@ export function decisionOk(page: Page): Locator {
   return page.getByTestId('live-decision-ok');
 }
 
+/** Whether the decision pop-up's button one is drawn refused: a declaration Forge's rules would turn away (`refusal1`). */
+export async function decisionOkRefused(page: Page): Promise<boolean> {
+  return (await decisionOk(page).getAttribute('aria-disabled')) === 'true';
+}
+
 /**
- * The board's tooltip with the pointer over the decision pop-up's button one, or null when none shows.
- * A disabled button takes no pointer, so the pointer is moved there rather than hovering the button.
+ * Presses a refused button one and reads what the seat's mistake bubble says: its key (`data-mistake`) and its line,
+ * or null when no bubble shows within two seconds. The press reaches Forge with nothing (`match.ts`'s `pressButton`).
+ * Forced: Playwright counts `aria-disabled` as not enabled and would wait for it forever, while a browser delivers
+ * the click, which is the press this checks.
  */
-export async function decisionOkTip(page: Page): Promise<string | null> {
-  const box = await decisionOk(page).boundingBox();
-  if (box === null) return null;
-  await page.mouse.move(box.x + box.width / 2 - 3, box.y + box.height / 2);
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  return page
-    .waitForFunction(() => document.querySelector('[data-testid="board-tip"]')?.textContent ?? null, null, { timeout: 3_000 })
-    .then((h) => h.jsonValue())
-    .catch(() => null);
+export async function pressRefusedOk(page: Page): Promise<{ key: string | null; line: string } | null> {
+  await decisionOk(page).click({ force: true });
+  const bubble = page.getByTestId('mistake-bubble');
+  try {
+    await bubble.waitFor({ state: 'visible', timeout: 2_000 });
+  } catch {
+    return null;
+  }
+  return { key: await bubble.getAttribute('data-mistake'), line: ((await bubble.textContent()) ?? '').trim() };
 }

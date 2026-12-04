@@ -59,7 +59,7 @@ export function BarAnswer({ testId, message, context, button1, button2, secondFi
       </p>
       {[button2, button1].map((b, i) =>
         b === undefined ? null : (
-          <AnswerButton key={i} button={b} first={i === 1} className={i === 1 ? 'action-bar__answer action-bar__answer--go' : 'action-bar__answer'} tipClassName="action-bar__tip" />
+          <AnswerButton key={i} button={b} first={i === 1} className={i === 1 ? 'action-bar__answer action-bar__answer--go' : 'action-bar__answer'} />
         ),
       )}
     </div>

@@ -334,7 +334,9 @@ select:disabled {
   font-size: 12px;
 }
 
-.button:disabled {
+/* `aria-disabled`: an answer Forge would refuse, drawn disabled but still pressed to say why (`ConfirmPrompt.tsx`). */
+.button:disabled,
+.button[aria-disabled='true'] {
   opacity: 0.4;
   cursor: default;
 }

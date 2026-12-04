@@ -214,7 +214,8 @@
   cursor: pointer;
 }
 
-:root[data-layout='portrait'] .action-bar button:disabled {
+:root[data-layout='portrait'] .action-bar button:disabled,
+:root[data-layout='portrait'] .action-bar button[aria-disabled='true'] {
   opacity: 0.45;
   cursor: default;
 }
@@ -257,10 +258,6 @@
 
 :root[data-layout='portrait'] .action-bar__context {
   opacity: 0.8;
-}
-
-:root[data-layout='portrait'] .action-bar__tip {
-  display: contents;
 }
 
 :root[data-layout='portrait'] .action-bar .action-bar__answer--go {

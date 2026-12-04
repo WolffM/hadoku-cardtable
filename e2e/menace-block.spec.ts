@@ -8,13 +8,16 @@
  * Forge's `InputBlock` enables its OK whatever the blocks are and checks them only once it is pressed
  * (`CombatUtil.validateBlocks`, `InputBlock.java:100-111`): the press is refused with a message and
  * the window stays open. The bridge sends that validator's verdict on every bar the input sends
- * (`refusal1`, `SeatGuiOffers.java`'s `buttonOneRefusal`); Done Blocking is off while it is set, and its
- * hover says why.
+ * (`refusal1`, `SeatGuiOffers.java`'s `buttonOneRefusal`) with which rule it breaks (`refusalCause1`,
+ * `CombatRefusal.java`); Done Blocking is drawn refused while it is set, and a press on it sends nothing
+ * and says the rule in the seat's mistake bubble (#12053, 2026-12-04; no tooltip, the operator's ruling of
+ * 2026-10-27).
  *
  * Scenario `menace-block`: bob (seat 1) attacks alice (seat 0) with Boggart Brute (3/2, menace);
  * alice holds two Walls of Stone (0/8).
  *
- * - One wall on the Brute: Done Blocking is disabled, its tooltip names the Brute.
+ * - One wall on the Brute: Done Blocking is refused; a press says the Brute needs more
+ *   blockers, and the window stays open.
  * - The second wall joins: enabled; Done; at Combat Damage both walls block the Brute.
  * - Or the one wall leaves: enabled; Done; nothing blocks, and the Brute's 3 reach alice.
  *
@@ -31,7 +34,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { enabledOk, lifeOf, makeTitled, says } from './play/board.ts';
-import { assignBlock, attackingCards, decisionOk, decisionOkTip, ownBattlefieldCards, passDeclareAttackers, phaseOf, undoBlock } from './play/combat.ts';
+import { assignBlock, attackingCards, decisionOk, decisionOkRefused, ownBattlefieldCards, passDeclareAttackers, phaseOf, pressRefusedOk, undoBlock } from './play/combat.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -110,19 +113,21 @@ async function openBlockWindow(alice: Page, bob: Page): Promise<{ brute: number;
   return { brute, x, y };
 }
 
-/** One wall on the Brute: Done Blocking off, saying why on hover; its block arrow brittle, both screens. */
+/** One wall on the Brute: Done Blocking refused, a press saying why; its block arrow brittle, both screens. */
 async function oneBlockerRefused(alice: Page, bob: Page, brute: number, x: number): Promise<void> {
   await assignBlock(alice, x, brute);
   await expect.poll(() => blocks(alice), { timeout: 10_000, message: 'the wall blocks the Brute' }).toEqual([`${x}>${brute}`]);
   // Forge's next bar answers the block; read the button once it has.
   try {
-    await expect(decisionOk(alice), 'one blocker on a menace attacker: Done Blocking is off').toBeDisabled({ timeout: 5_000 });
+    await expect(decisionOk(alice), 'one blocker on a menace attacker: Done Blocking is drawn refused').toHaveAttribute('aria-disabled', 'true', { timeout: 5_000 });
   } finally {
-    log('one blocker', { disabled: await decisionOk(alice).isDisabled(), says: await says(alice) });
+    log('one blocker', { refused: await decisionOkRefused(alice), says: await says(alice) });
   }
-  const tip = await decisionOkTip(alice);
-  log('one blocker tip', tip);
-  expect(tip, 'the hover says why, in Forge’s words, by name').toMatch(/^Boggart Brute cannot be blocked with 1 creatures/);
+  const said = await pressRefusedOk(alice);
+  log('one blocker press', said);
+  expect(said, 'a press says why').toEqual({ key: 'block-too-few', line: 'That attacker needs more blockers.' });
+  await expect(decisionOk(alice), 'the block window is still open').toHaveText('Done Blocking');
+  await expect.poll(() => blocks(alice), { message: 'and the wall still blocks the Brute' }).toEqual([`${x}>${brute}`]);
 
   // The lone wall's arrow is brittle, on alice's screen AND bob's, and no chip says it instead.
   await expect.poll(() => blockArrow(alice, x, brute), { timeout: 10_000, message: "the lone wall's arrow is brittle on alice's screen" }).toBe('brittle');
@@ -157,7 +162,7 @@ async function declare(alice: Page, bob: Page): Promise<void> {
     .toBe('COMBAT_DAMAGE');
 }
 
-forgeTest(titled('a menace attacker with one blocker: Done Blocking is off and says why; a second blocker turns it on, and Forge declares both'), async ({ browser, stack, seat }) => {
+forgeTest(titled('a menace attacker with one blocker: Done Blocking is refused and a press says why; a second blocker turns it on, and Forge declares both'), async ({ browser, stack, seat }) => {
   test.setTimeout(4 * 60_000);
   const seated = seat(await startScenarioMatch(browser, stack, 'menace-block'));
   const alice = seated.alice.page;
@@ -167,10 +172,9 @@ forgeTest(titled('a menace attacker with one blocker: Done Blocking is off and s
 
   await assignBlock(alice, y, brute);
   await expect.poll(() => blocks(alice), { timeout: 10_000, message: 'both walls block the Brute' }).toEqual([`${x}>${brute}`, `${y}>${brute}`].sort());
-  await expect(decisionOk(alice), 'two blockers: Done Blocking is on').toBeEnabled({ timeout: 5_000 });
-  const tip = await decisionOkTip(alice);
-  log('two blockers', { disabled: await decisionOk(alice).isDisabled(), tip });
-  expect(tip, 'nothing to explain').toBeNull();
+  await expect(decisionOk(alice), 'two blockers: Done Blocking is on').not.toHaveAttribute('aria-disabled', 'true', { timeout: 5_000 });
+  await expect(decisionOk(alice)).toBeEnabled();
+  log('two blockers', { refused: await decisionOkRefused(alice) });
 
   // A second blocker knits the first wall's arrow into the ribbon: both arrows solid, on both screens.
   for (const [who, page] of [['alice', alice], ['bob', bob]] as const) {
@@ -195,8 +199,9 @@ forgeTest(titled('a menace attacker with one blocker: removing the blocker turns
 
   await undoBlock(alice, x);
   await expect.poll(() => blocks(alice), { timeout: 10_000, message: 'the wall leaves combat' }).toEqual([]);
-  await expect(decisionOk(alice), 'no blocker: Done Blocking is on').toBeEnabled({ timeout: 5_000 });
-  log('blocker removed', { disabled: await decisionOk(alice).isDisabled(), tip: await decisionOkTip(alice) });
+  await expect(decisionOk(alice), 'no blocker: Done Blocking is on').not.toHaveAttribute('aria-disabled', 'true', { timeout: 5_000 });
+  await expect(decisionOk(alice)).toBeEnabled();
+  log('blocker removed', { refused: await decisionOkRefused(alice) });
 
   // The wall left combat, so its arrow simply goes — both screens.
   await expect.poll(() => blockArrow(alice, x, brute), { timeout: 10_000, message: "the arrow goes on alice's screen once the blocker leaves" }).toBe('none');

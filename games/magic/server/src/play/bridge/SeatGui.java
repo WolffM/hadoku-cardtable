@@ -93,6 +93,12 @@ final class SeatGui extends SeatGuiOffers {
     @Override
     public int showOptionDialog(final String message, final String title, final FSkinProp icon,
                                 final List<String> options, final int defaultOption) {
+        final String attackRule = attackRefused(options);
+        if (attackRule != null) {
+            // InputAttack.onOk's warning (#12053): OK, which leaves the attack window open, and the seat says the rule.
+            flashRefusal(attackRule);
+            return 0;
+        }
         final JsonObject f = new JsonObject();
         final PlayBridge.PendingAsk ask = open("showOptionDialog", f);
         f.addProperty("message", BridgeJson.str(message));
@@ -102,6 +108,24 @@ final class SeatGui extends SeatGuiOffers {
         f.addProperty("defaultOption", defaultOption);
         final JsonElement r = await(ask, f);
         return r == PlayBridge.ABORTED ? defaultOption : r.getAsInt();
+    }
+
+    /**
+     * The rule a refused attack breaks, when {@code options} are {@code InputAttack.onOk}'s warning dialog's (OK, Show
+     * legal attacks) and this seat's open input is that attack; null for any other dialog.
+     */
+    private String attackRefused(final List<String> options) {
+        final Object input = myInput();
+        if (!(input instanceof forge.gamemodes.match.input.InputAttack)) { return null; }
+        final forge.util.Localizer loc = forge.util.Localizer.getInstance();
+        if (!List.of(loc.getMessage("lblOK"), loc.getMessage("lblShowLegalAttacks")).equals(options)) { return null; }
+        try {
+            final var combat = (forge.game.combat.Combat) field(input, forge.gamemodes.match.input.InputAttack.class, "combat");
+            return combat == null ? "attack" : CombatRefusal.ofAttack(combat);
+        } catch (final ReflectiveOperationException | RuntimeException e) {
+            System.err.println("[bridge] attackRefused: could not read the open attack (" + e + "); the refusal says the plain rule");
+            return "attack";
+        }
     }
 
     @Override

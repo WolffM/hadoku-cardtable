@@ -215,6 +215,7 @@ import {
   type BlockingMethod,
   type CardRef,
   type ClientAbort,
+  type CombatRefusal,
   type EndedBy,
   type GameEntityRef,
   type GameLogLine,
@@ -490,6 +491,8 @@ export interface LiveButtons {
   enable2: boolean;
   /** Why Forge would refuse button one now (the wire's `refusal1`): a press is not sent while it is set. */
   refusal1?: string;
+  /** Which combat rule that refusal is (the wire's `refusalCause1`): what a press on the refused button says. */
+  refusalCause1?: CombatRefusal;
   /** How much floating mana the end of this step would take (the wire's `manaLost`); absent, none. */
   manaLost?: number;
 }
@@ -1638,12 +1641,17 @@ export function answerAsk(match: LiveMatch, callId: string, method: BlockingMeth
  * Refuses when that button is disabled, so a stale bar cannot send an act the
  * game is not waiting for — the frame that disabled it is the authority, and
  * Forge would otherwise take the click as an answer to whatever it asks next.
- * Refuses button one while Forge says it would refuse it (`refusal1`).
+ * Refuses button one while Forge says it would refuse it (`refusal1`), and says which rule
+ * (`refusalCause1`) in the seat's mistake bubble.
  */
 export function pressButton(match: LiveMatch, which: 'ok' | 'cancel'): boolean {
   const bar = liveBar(match);
   if (bar === null) return false;
-  if (which === 'ok' ? !bar.enable1 || bar.refusal1 !== undefined : !bar.enable2) return false;
+  if (which === 'ok' && bar.refusal1 !== undefined) {
+    setMistake(match, bar.refusalCause1 ?? null);
+    return false;
+  }
+  if (which === 'ok' ? !bar.enable1 : !bar.enable2) return false;
   // Forge's game thread is parked on the open question; a press now would
   // reach whichever input is current once it is answered.
   if (match.asks.length > 0) return false;
@@ -4002,6 +4010,7 @@ function applyFrame(match: LiveMatch, frame: ServerFrame): void {
       enable1: frame.enable1 === true,
       enable2: frame.enable2 === true,
       ...(frame.refusal1 === undefined ? {} : { refusal1: frame.refusal1 }),
+      ...(frame.refusalCause1 === undefined ? {} : { refusalCause1: frame.refusalCause1 }),
       ...(frame.manaLost === undefined ? {} : { manaLost: frame.manaLost }),
     };
     match.barHold = null;
@@ -4115,7 +4124,7 @@ function applyFrame(match: LiveMatch, frame: ServerFrame): void {
       match.flips = [...match.flips, shownFlip(frame.flip, frame.message)].slice(-ROLLS_KEPT);
     }
   } else if (frame.kind === 'notify' && frame.method === 'flashIncorrectAction') {
-    if (frame.cause === 'unpayable') setMistake(match, 'mana');
+    if (frame.cause !== undefined) setMistake(match, frame.cause === 'unpayable' ? 'mana' : frame.cause);
     if (match.actCard !== null) refuse(match, match.actCard);
   } else if (frame.kind === 'notify' && frame.method === 'clearWeaklySelectable') {
     // The input that offered them has stopped. `inputLive` is NOT cleared

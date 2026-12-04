@@ -1618,8 +1618,9 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
           button1: decisionOk
             ? {
                 label: combatDone ?? passLabel(route) ?? bar.label1,
-                enabled: (!mulliganPick || bar.enable1) && bar.refusal1 === undefined,
-                ...(bar.refusal1 === undefined ? {} : { tip: promptText(bar.refusal1) }),
+                enabled: !mulliganPick || bar.enable1,
+                // Forge would refuse it: a press says why (`pressButton`), nothing is sent.
+                ...(bar.refusal1 === undefined ? {} : { refused: true }),
                 testId: 'live-decision-ok',
                 // The empty-stack pass glows whenever End Turn does: nothing left to do but move on.
                 highlight: route === 'pass' && endTurnHighlighted,
