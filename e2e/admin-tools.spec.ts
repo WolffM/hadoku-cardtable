@@ -19,7 +19,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { isPodAi } from '../packages/shared/src/pod.ts';
-import { door } from './play/board.ts';
+import { door, pressUntilCarried } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 
@@ -75,9 +75,7 @@ async function intoGame(p: Friend, origin: string, roomId: string, tableId: stri
   const way = door(p.page);
   const arrived = (): boolean => matchUrl.test(p.page.url());
   await expect.poll(async () => arrived() || (await way.count()) === 1, { timeout: UI_TIMEOUT, message: `${p.name}: carried into the game, or the table page's one way on` }).toBe(true);
-  // The carry may still land while the press is on its way (the link leaves with the page): the URL below decides.
-  if (!arrived()) await Promise.race([way.click().catch(() => undefined), p.page.waitForURL(matchUrl, { timeout: UI_TIMEOUT })]);
-  await p.page.waitForURL(matchUrl, { timeout: UI_TIMEOUT });
+  await pressUntilCarried(p.page, way, matchUrl, UI_TIMEOUT, `${p.name}: into the game, carried or by its way on`);
   await expect(p.page.locator('[aria-label="Game board"]'), `${p.name}: in the game`).toBeVisible({ timeout: UI_TIMEOUT });
   return matchUrl.exec(p.page.url())![1]!;
 }

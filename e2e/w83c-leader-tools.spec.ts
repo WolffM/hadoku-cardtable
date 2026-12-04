@@ -16,7 +16,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { door, intoReplacedGame } from './play/board.ts';
+import { door, intoReplacedGame, pressUntilCarried } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 
@@ -85,14 +85,13 @@ async function intoGame(p: Friend, origin: string, roomId: string, tableId: stri
   // Between games of the series, the sideboard step first, on its own screen (a later game: never carried in).
   const sideboarding = !arrived() && (await door(p.page, 'sideboard').count()) === 1;
   if (sideboarding) await way.click();
-  // The carry may still land while the press is on its way (the link leaves with the page): the URL below decides.
-  else if (!arrived()) await Promise.race([way.click().catch(() => undefined), p.page.waitForURL(matchUrl, { timeout: UI_TIMEOUT })]);
+  else await pressUntilCarried(p.page, way, matchUrl, UI_TIMEOUT, `${p.name}: into the game, carried or by its way on`);
   if (sideboarding) {
     await p.page.getByTestId('sideboard-ready').click({ timeout: UI_TIMEOUT });
     // Even alone against the AI, the next game does not open by itself.
     await p.page.getByTestId('game-result-enter').click({ timeout: UI_TIMEOUT });
+    await p.page.waitForURL(matchUrl, { timeout: UI_TIMEOUT });
   }
-  await p.page.waitForURL(matchUrl, { timeout: UI_TIMEOUT });
   await expect(p.page.locator('[aria-label="Game board"]'), `${p.name}: in the game`).toBeVisible({ timeout: UI_TIMEOUT });
   return matchUrl.exec(p.page.url())![1]!;
 }

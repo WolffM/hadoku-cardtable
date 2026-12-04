@@ -1326,11 +1326,23 @@ export async function enterFromTablePage(page: Page, matchUrl: RegExp, timeout =
   await expect.poll(async () => arrived() || (await page.getByTestId('table-page').isVisible()), { timeout, message: 'on the table page, or already carried into its game' }).toBe(true);
   const enter = door(page, 'enter');
   await expect.poll(async () => arrived() || (await enter.isVisible()), { timeout, message: 'carried into the game, or its Enter game offered' }).toBe(true);
-  // The carry may still take the player in while the press is on its way (the link leaves the page with
-  // it): whichever lands first, the board is where both go. The press that lost the race has nothing to
-  // press any more; the URL below is what this step answers for.
-  if (!arrived()) await Promise.race([enter.click({ timeout }).catch(() => undefined), page.waitForURL(matchUrl, { timeout })]);
-  await page.waitForURL(matchUrl, { timeout });
+  await pressUntilCarried(page, enter, matchUrl, timeout, 'into the game: carried, or by Enter game');
+}
+
+/**
+ * Presses `link` until the page's URL matches `matchUrl`, where the room may also carry the player by
+ * itself while a press is on its way. Every press is bounded and awaited, so none outlives this step: a
+ * press left retrying keeps waiting for a link with the same selector and presses the next one drawn,
+ * and the gate into a series' next game (`game-result-enter`) is `data-door="enter"` as well.
+ */
+export async function pressUntilCarried(page: Page, link: Locator, matchUrl: RegExp, timeout: number, message: string): Promise<void> {
+  const arrived = (): boolean => matchUrl.test(page.url());
+  await expect.poll(async () => {
+    if (arrived()) return true;
+    // A press that lands moves the page on; one that finds the link covered or gone lets the next round look again.
+    await link.click({ timeout: 1_000 }).then(() => page.waitForURL(matchUrl, { timeout: 2_000 })).catch(() => undefined);
+    return arrived();
+  }, { timeout, message }).toBe(true);
 }
 
 /**
