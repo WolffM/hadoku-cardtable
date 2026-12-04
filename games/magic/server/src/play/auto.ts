@@ -933,6 +933,11 @@ export interface PromptFacts {
 	 * the fewest mana that pays the cost is a payment nobody can finish; as many or more is a
 	 * payment the player may finish by hand, and it is theirs to make.
 	 *
+	 * A highlighted source whose mana is read off the card its own cost exiles or sacrifices (Food Chain,
+	 * Priest of Yawgmoth; the prompt's `costScaled`) is not one mana: the payer prices it at 0 before that
+	 * cost is paid, which is why Auto is dead, and it alone may pay the whole cost. A payment it is in is
+	 * never "no way to pay".
+	 *
 	 * Mana already floating counts as well: every mana in the pool of a colour the bridge says pays
 	 * part of the cost (`poolPays`) is one more. A human's payment does not spend the pool by
 	 * itself (`InputPayMana.useManaFromPool` is a press), and Forge's Auto is no witness for it
@@ -1222,7 +1227,11 @@ export function readPromptFacts(notes: SeatNotes): PromptFacts {
 		// Life is a second way to pay, and not a mana source: a prompt offering it has more than one payment however few lands are out.
 		alternativePayment: LIFE_PAYMENT.test(message),
 		poolChoice: prompt.poolChoice !== undefined,
-		noWayToPay: window === 'payment' && buttons.enable1 !== true && new Set(all ?? []).size + floating < fewestManaToPay(cost),
+		noWayToPay:
+			window === 'payment' &&
+			buttons.enable1 !== true &&
+			!(all ?? []).some((id) => prompt.costScaled?.includes(id)) &&
+			new Set(all ?? []).size + floating < fewestManaToPay(cost),
 		cancelLive: buttons.enable2 === true,
 		sources: all === null ? null : [...new Set(all)],
 		nonManaSources: all === null ? null : [...new Set(all)].filter((id) => !(manaOnly?.has(id) ?? false)),
