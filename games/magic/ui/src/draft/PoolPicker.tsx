@@ -76,6 +76,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { cubePoolKey, setPoolKey, type CubeSummary, type DraftPreset, type ImportCubeBody, type PoolSource, type PoolVerdict, type SetSummary } from '@hadoku/shared';
 
 import { SetSymbol } from '../components/ManaPip.tsx';
+import { FormatTabs, type FormatTab } from '../screens/constructed-mode/FormatTabs.tsx';
 import { Modal } from '@hadoku/game-ui/components/Modal.tsx';
 import { Popover, usePopover } from '@hadoku/game-ui/components/Popover.tsx';
 import { RadioCards, type RadioCard } from '@hadoku/game-ui/components/RadioCards.tsx';
@@ -112,7 +113,7 @@ const STYLE_OPTIONS: readonly RadioCard<SourceStyle>[] = [
   { value: 'set-cube', label: 'Set-cube' },
 ];
 
-const TABS: readonly { id: PoolTab; label: string }[] = [
+const TABS: readonly FormatTab<PoolTab>[] = [
   { id: 'cube', label: 'Cube' },
   { id: 'set', label: 'Set' },
   { id: 'custom', label: 'Custom' },
@@ -621,22 +622,7 @@ export function PoolPicker({
 
   return (
     <div className="pool-picker" data-testid="pool-picker">
-      <div className="lobby__format-tabs pool-picker__tabs" role="tablist" data-testid="pool-picker-tabs">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            className="ct-toggle"
-            role="tab"
-            aria-selected={tab === t.id}
-            data-testid={`pool-picker-tab-${t.id}`}
-            disabled={!leader}
-            onClick={() => onTabChange(t.id)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <FormatTabs testId="pool-picker" tabs={TABS} value={tab} disabled={!leader} onChoose={onTabChange} />
 
       {tab === 'cube' && (
         <>

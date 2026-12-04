@@ -1,22 +1,18 @@
 /*
- * `PoolPicker` — the cube/set gallery (AF305 §B). Theme tokens only.
+ * `PoolPicker`: the cube/set gallery. Theme tokens only. Its tab row is the shared
+ * `FormatTabs` row and takes that row's look and spacing from `screens/screens.css`.
  *
- * `.pool-picker__gallery > .radio-cards { display: contents }` is the one
- * trick this file leans on: `RadioCards` keeps drawing its own wrapping
- * `role="radiogroup"` div exactly as it always has (nothing in that
- * component changed), but `display: contents` removes that div's own box,
- * so its cards become direct children of `.pool-picker__gallery`'s grid —
- * which is how the Cube tab's import card sits as the grid's own LAST tile,
- * a sibling of that div rather than something bolted on after it.
+ * `display: contents` on `.pool-picker__gallery > .radio-cards` is the one trick
+ * this file leans on: `RadioCards` draws its own wrapping `role="radiogroup"` div,
+ * and `display: contents` removes that div's own box, so its cards become direct
+ * children of `.pool-picker__gallery`'s grid. That is how the Cube tab's import
+ * card sits as the grid's own LAST tile, a sibling of that div rather than
+ * something bolted on after it.
  */
 .pool-picker {
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-
-.pool-picker__tabs {
-  margin-bottom: 0;
 }
 
 /* ── the gallery grid (cube/set cards, Cube tab + Custom's active picker) ── */
