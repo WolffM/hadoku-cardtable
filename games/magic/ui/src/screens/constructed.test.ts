@@ -3396,6 +3396,19 @@ describe('the room’s mode', () => {
     expect(openSeat(1)).toBeNull();
   });
 
+  it('a Gauntlet seat cannot Ready before the Gauntlet’s own read says it is still taking Readies', async () => {
+    const server = stubServer({ players: [{ ...mySeat(), deck: null }, opponent()], matchId: null, mode: { mode: 'gauntlet', modeOptions: {} } });
+    // The Gauntlet's own read parked on the wire from the first: the room and the table land before it.
+    const release = server.holdNextGauntletRead();
+    render(createElement(ConstructedScreen, { client: server.client, deckRecords: server.deckRecords, rooms: server.rooms, myDecks: server.myDecks, roomId: ROOM, feed: steppedFeed().feed }));
+    await screen.findByTestId('ready-toggle');
+    await waitFor(() => expect(radio('gauntlet').checked).toBe(true));
+    for (let turn = 0; turn < 5; turn += 1) await act(async () => {});
+    expect(screen.getByTestId('ready-toggle'), 'Ready waits for the Gauntlet').toHaveProperty('disabled', true);
+    release();
+    await waitFor(() => expect(screen.getByTestId('ready-toggle')).toHaveProperty('disabled', false));
+  });
+
   /** A Gauntlet between two people, in `phase`, as the server's view for alice. */
   const gauntletAt = (phase: GauntletView['phase'], extra: Partial<GauntletView> = {}): GauntletView => ({
     phase,

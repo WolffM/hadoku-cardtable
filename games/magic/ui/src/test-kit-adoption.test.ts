@@ -21,9 +21,6 @@ const COPIES: Readonly<Record<string, string>> = {
 const EXCEPTIONS: Readonly<Record<string, string>> = {
   'packages/game-ui/src/css-source.testing.ts': 'the CSS kit itself',
   'packages/game-ui/src/fake-layout.testing.ts': 'the layout kit itself',
-  // Owned by another lane while the kits arrive; each adopts them, and leaves this list, in its own commit.
-  'games/magic/ui/src/css-truths.test.ts': 'held by the sheets lane that adds its cases beside this one',
-  'games/magic/ui/src/screens/constructed.test.ts': 'held by the lane fixing its Gauntlet intermittent',
 };
 /** ui-shell sits below game-ui and cannot import it: its suites keep their own. */
 const BELOW_GAME_UI = 'packages/ui-shell/';
