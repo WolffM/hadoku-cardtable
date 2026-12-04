@@ -44,6 +44,7 @@ import type { ForgeSession } from '../play/match/forge-session.js';
 import { jsonLogger } from '@hadoku/service-kernel/log';
 import { edgeTierOf, isOperator } from '@hadoku/service-kernel/auth';
 import { httpCaller } from '@hadoku/game-server/http/request';
+import { noMatch, refusalsOf } from '@hadoku/game-server/http/room-core';
 import { report } from '@hadoku/game-server/telemetry';
 import type { MatchInspection } from '../play/match.js';
 import { isAiEntrant } from '../room/pods.js';
@@ -78,8 +79,6 @@ export interface TableActionsDeps {
 	report?: (event: string, context: Record<string, string | number | boolean | null>) => void;
 }
 
-const NO_ROOM = { error: 'no such room' };
-
 /**
  * A game the room let go of as `loser`'s forfeit (a DQ, or leaving mid-tournament): conceded for their
  * seat, so Forge ends it and the other screen shows the win, or stopped when they hold none (an AI
@@ -92,9 +91,8 @@ export function endForfeitedGame(match: Pick<Match, 'seatOf' | 'concedeFor' | 'c
 	if (!conceded) match.stop();
 }
 
-/** The leader tools' refusals. */
-const LEADER_REFUSED: Record<string, [number, string]> = {
-	'no-room': [404, 'no such room'],
+/** The leader tools' refusals; a reason not named is a 409 that says it. */
+const refuse = refusalsOf({
 	'not-leader': [403, 'only the room leader can do that'],
 	'no-such-table': [404, 'no such table'],
 	'no-game': [409, 'there is no game in play at this table'],
@@ -107,18 +105,19 @@ const LEADER_REFUSED: Record<string, [number, string]> = {
 	'not-drafting': [409, 'there is no draft running in this room'],
 	'not-a-drafter': [404, 'that player is not drafting here'],
 	'no-clock': [409, 'this game has no clock running'],
-};
+	'*': [409],
+});
 
 /** Each refusal of `Lobby.abandonTable` / `dropTableMatch`, as a status and the words the card shows. */
-const REFUSED: Record<string, [number, string]> = {
-	'no-room': [404, 'no such room'],
+const REFUSED = refusalsOf({
 	'no-such-table': [404, 'no such table'],
 	'not-seated': [403, 'only a player at this table can do that'],
 	'pod-table': [409, 'a tournament or draft match is dropped, not abandoned'],
 	'not-pod-table': [409, 'only a tournament or draft match can be dropped'],
 	'nothing-to-abandon': [409, 'there is no series under way at this table'],
 	'nothing-to-drop': [409, 'this match is already over'],
-};
+	'*': [409],
+});
 
 /** One leader or operator act, done or refused: the server log, and an `admin-act` server event naming who did it and their tier. */
 export function adminActs(deps: Pick<TableActionsDeps, 'log' | 'report' | 'callerOf'>): (req: Request, act: string, roomId: string, outcome: Record<string, unknown>) => void {
@@ -150,16 +149,10 @@ export function attachTableActions(api: Router, deps: TableActionsDeps): void {
 		const me = callerOf(req);
 		const override = isOperator(req);
 		if (deps.lobby.get(roomId) === undefined || (!override && !deps.lobby.isMember(roomId, me))) {
-			res.status(404).json(NO_ROOM);
+			noMatch(res);
 			return null;
 		}
 		return { me, override };
-	};
-
-	/** A refusal of the lobby's, as its status and words. */
-	const refuse = (res: Response, reason: string): void => {
-		const [status, error] = LEADER_REFUSED[reason] ?? [409, reason];
-		res.status(status).json({ error });
 	};
 
 	/** The table a route names, read from the room as it is now. */
@@ -171,7 +164,7 @@ export function attachTableActions(api: Router, deps: TableActionsDeps): void {
 		const me = callerOf(req);
 		// A room of a game Magic does not play has no tables: no room here.
 		const room = magicView(deps.lobby.get(roomId));
-		if (room === undefined || !deps.lobby.isMember(roomId, me)) return res.status(404).json(NO_ROOM);
+		if (room === undefined || !deps.lobby.isMember(roomId, me)) return noMatch(res);
 		const table = room.tables.find((t) => t.id === tableId);
 		if (table === undefined) return res.status(404).json({ error: 'no such table' });
 		const match = table.matchId === null ? undefined : deps.match(table.matchId);
@@ -189,13 +182,10 @@ export function attachTableActions(api: Router, deps: TableActionsDeps): void {
 			const roomId = String(req.params.roomId);
 			const tableId = String(req.params.tableId);
 			const me = callerOf(req);
-			if (deps.lobby.get(roomId) === undefined || !deps.lobby.isMember(roomId, me)) return res.status(404).json(NO_ROOM);
+			if (deps.lobby.get(roomId) === undefined || !deps.lobby.isMember(roomId, me)) return noMatch(res);
 			const done = action === 'abandon' ? deps.lobby.abandonTable(roomId, me, tableId) : deps.lobby.dropTableMatch(roomId, me, tableId);
 			log({ evt: `table-${action}`, room: roomId, table: tableId, ok: done.ok, ...(done.ok ? { matchId: done.matchId } : { reason: done.reason }) });
-			if (!done.ok) {
-				const [status, error] = REFUSED[done.reason] ?? [409, done.reason];
-				return res.status(status).json({ error });
-			}
+			if (!done.ok) return REFUSED(res, done.reason);
 			if (done.matchId !== null) deps.match(done.matchId)?.stop();
 			deps.seriesEnded(roomId, tableId);
 			res.json({ ok: true });
@@ -462,7 +452,7 @@ export function attachTableActions(api: Router, deps: TableActionsDeps): void {
 		const who = authority(req, res, roomId);
 		if (who === null) return;
 		const room = magicView(deps.lobby.get(roomId));
-		if (room === undefined) return res.status(404).json(NO_ROOM);
+		if (room === undefined) return noMatch(res);
 		if (!who.override && room.leader !== who.me) return refuse(res, 'not-leader');
 		const now = Date.now();
 		// A pod's: the current round's tables, finished ones too. Any other room's: what is under way.

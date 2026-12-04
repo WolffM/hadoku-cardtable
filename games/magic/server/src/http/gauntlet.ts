@@ -31,7 +31,7 @@
  */
 
 import express, { type Request, type Response, type Router } from 'express';
-import { refuse } from '@hadoku/game-server/http/room-core';
+import { noMatch, refuse, refusalsOf } from '@hadoku/game-server/http/room-core';
 import { deckColorsByName } from '@hadoku/deck';
 import { CONSTRUCTED_GAME_TYPE, GAUNTLET_REVEAL_MS, GauntletActSchema, GauntletOptionsSchema, type GauntletPlayer, type GauntletSeatIndex, type RoomModeState } from '@hadoku/shared';
 
@@ -129,7 +129,8 @@ function isGauntlet(room: GauntletRoom): boolean {
 	return room.gameType === CONSTRUCTED_GAME_TYPE && room.game?.mode === 'gauntlet';
 }
 
-const REFUSALS: Record<string, [number, string]> = {
+/** A Gauntlet step's refusals, each answered with its reason; a reason not named is a 409 that says it. */
+const REFUSALS = refusalsOf({
 	drawn: [409, 'the Gauntlet has already been drawn'],
 	'no-era': [409, 'no era with ten decks matches the Gauntlet options'],
 	'not-banpick': [409, 'it is not time to ban or pick'],
@@ -141,7 +142,8 @@ const REFUSALS: Record<string, [number, string]> = {
 	'not-yours': [409, 'that is not one of your picks'],
 	played: [409, 'that deck has been played'],
 	'not-playing': [409, 'no Gauntlet game is under way'],
-};
+	'*': [409],
+}, { sayReason: true });
 
 export function attachGauntlet(tables: Router, deps: GauntletDeps): GauntletHandle {
 	const { rooms, library, log } = deps;
@@ -228,7 +230,7 @@ export function attachGauntlet(tables: Router, deps: GauntletDeps): GauntletHand
 		const room = rooms.get(String(req.params.roomId));
 		const me = deps.callerOf(req);
 		if (room === undefined || !room.members.some((m) => m.id === me)) {
-			res.status(404).json({ error: 'no such room' });
+			noMatch(res);
 			return null;
 		}
 		if (!isGauntlet(room)) {
@@ -255,19 +257,14 @@ export function attachGauntlet(tables: Router, deps: GauntletDeps): GauntletHand
 		res.json(viewOfGauntlet(state, viewer(room, tableId, state, me), [seated[0]?.ready === true, seated[1]?.ready === true], deckInfo(state.era?.id)));
 	}
 
-	function refuseResult(res: Response, out: Extract<GauntletResult, { ok: false }>): void {
-		const [status, error] = REFUSALS[out.reason] ?? [409, out.reason];
-		res.status(status).json({ error, reason: out.reason });
-	}
-
-	/** A seated player's ban, pick or choice (`step`): refused as {@link refuseResult} says, else committed, logged as `evt` and answered. */
+	/** A seated player's ban, pick or choice (`step`): refused as {@link REFUSALS} says, else committed, logged as `evt` and answered. */
 	function seatMove(req: Request, res: Response, rawTable: unknown, step: (state: GauntletState, seat: GauntletSeatIndex) => GauntletResult, evt: string, fields: Record<string, unknown> = {}): void {
 		const f = found(req, res, rawTable);
 		if (f === null) return;
 		const seat = seatOfMember(f.state, f.me);
 		if (seat === null) return refuse(res, 409, 'you are not playing this Gauntlet');
 		const out = step(f.state, seat);
-		if (!out.ok) return refuseResult(res, out);
+		if (!out.ok) return REFUSALS(res, out.reason);
 		commit(f.room, f.tableId, f.state, out.state);
 		log({ evt, room: f.room.id, table: f.tableId, seat, ...fields });
 		answer(res, f.room, f.tableId, f.me);
@@ -311,7 +308,7 @@ export function attachGauntlet(tables: Router, deps: GauntletDeps): GauntletHand
 		if ((body.ai === true || tournamentAi) && seated.length !== 1) return refuse(res, 409, 'the AI plays a table with one seated player');
 		const readied = readyFor(state);
 		if (!readied.ok) {
-			refuseResult(res, readied);
+			REFUSALS(res, readied.reason);
 			return;
 		}
 		const players: GauntletPlayer[] = seated.map((p) => ({ memberId: p.memberId, name: p.name }));
@@ -331,7 +328,7 @@ export function attachGauntlet(tables: Router, deps: GauntletDeps): GauntletHand
 		const opts = options.success ? options.data : {};
 		const drawn = drawGauntlet(readied.state, { players: players as [GauntletPlayer, GauntletPlayer], eras, options: opts, random: deps.random, now: now() });
 		if (!drawn.ok) {
-			refuseResult(res, drawn);
+			REFUSALS(res, drawn.reason);
 			return;
 		}
 		deps.setReady(room, me, true, tableId);

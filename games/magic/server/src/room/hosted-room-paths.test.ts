@@ -109,7 +109,7 @@ describe('a room of a game Magic does not play, through Magic’s readers', () =
 	it('a table’s concede: no room here', async () => {
 		const res = await fetch(`${base}/api/rooms/${hosted.id}/tables/t-anything/concede`, { method: 'POST' });
 		expect(res.status).toBe(404);
-		expect(await res.json()).toEqual({ error: 'no such room' });
+		expect(await res.json()).toEqual({ error: 'no room with that id and password' });
 	});
 
 	it('a hosted room’s leader changing settings on Magic’s server is told the room has no settings', () => {

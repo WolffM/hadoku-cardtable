@@ -63,6 +63,7 @@ import { installHeaders } from '@hadoku/service-kernel/install-id';
 import type { DiscordEvents } from '@hadoku/game-server/room/discord-events';
 import type { EventRecord, Events, FormRecord } from '@hadoku/game-server/room/events';
 import { callerOf, httpCaller, parseBody, perCallerLimit } from '@hadoku/game-server/http/request';
+import { refusalsOf } from '@hadoku/game-server/http/room-core';
 import { deriveParticipantId } from '@hadoku/game-server/room/identity';
 import { faceOfPerson, SCREEN_WAIT_MS, type People, type Person } from '@hadoku/game-server/people';
 import { type Lobby, type MagicRoomView } from '../room/lobby.js';
@@ -315,10 +316,7 @@ export function attachEvents(api: Router, deps: EventsDeps): void {
 		windows: availability?.best ?? [],
 	});
 
-	const refuse = (res: Response, reason: 'no-event' | 'not-organizer'): void => {
-		if (reason === 'no-event') res.status(404).json({ error: 'no such event' });
-		else res.status(403).json({ error: 'only the organizer can change this event' });
-	};
+	const refuse = refusalsOf({ 'no-event': [404, 'no such event'], '*': [403, 'only the organizer can change this event'] });
 
 	const createLimit = perCallerLimit(deps.createRateLimit === undefined ? EVENT_CREATE_RATE_LIMIT : deps.createRateLimit, 'too many new events; wait a little and try again', { act: 'event-create', now });
 

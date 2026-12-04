@@ -115,21 +115,22 @@ const emptyBody = field((v): v is Record<string, never> => isObject(v) && Object
 const closeSeatBody = field((v): v is { seat: number; closed: boolean } => isObject(v) && isSeat(v.seat) && typeof v.closed === 'boolean', 'seat must be a non-negative integer and closed a boolean');
 const botReplacesHumanBody = field((v): v is { seat: number } => isObject(v) && Number.isInteger(v.seat), 'seat must be an integer');
 
-/** Every seat op's own refusal, mapped to a status. `'no-room'`/`no such room` reuses the create/join answer on purpose: never telling a non-member whether a room id exists. */
-function seatOpStatus(res: Response, reason: string): void {
-	if (reason === 'no-room') return noMatch(res);
-	if (reason === 'not-member' || reason === 'target-not-member') return noMatch(res);
-	if (reason === 'not-leader') return refuse(res, 403, 'only the room leader can do that');
-	if (reason === 'not-draft' || reason === 'not-lobby') return refuse(res, 409, 'this room does not seat through game seats, or its seats are fixed right now');
-	if (reason === 'historical') return refuse(res, 409, 'a historical room’s field is the event’s, not the leader’s to change');
-	if (reason === 'too-few') return refuse(res, 400, `a room always keeps at least ${String(MIN_OPEN_SEATS)} seats open`);
-	if (reason === 'bad-seat') return refuse(res, 400, 'not a seat this room has');
-	if (reason === 'no-bot-seat') return refuse(res, 409, 'this room has no seat the bot can take');
-	if (reason === 'seat-taken') return refuse(res, 409, 'that seat is already taken');
-	if (reason === 'pod-full') return refuse(res, 409, 'every seat is taken');
-	if (reason === 'not-open') return refuse(res, 409, `seats open ${String(SEATS_OPEN_BEFORE_MS / 60_000)} minutes before the event starts`);
-	res.status(400).json({ error: reason });
-}
+/** Every seat op's own refusal, by the lobby's reason; a reason not named is a 400 that says it. */
+const seatOpStatus = refusalsOf({
+	'not-leader': [403, 'only the room leader can do that'],
+	'not-draft': [409, 'this room does not seat through game seats, or its seats are fixed right now'],
+	'not-lobby': [409, 'this room does not seat through game seats, or its seats are fixed right now'],
+	historical: [409, 'a historical room’s field is the event’s, not the leader’s to change'],
+	'too-few': [400, `a room always keeps at least ${String(MIN_OPEN_SEATS)} seats open`],
+	'bad-seat': [400, 'not a seat this room has'],
+	'no-bot-seat': [409, 'this room has no seat the bot can take'],
+	'seat-taken': [409, 'that seat is already taken'],
+	'pod-full': [409, 'every seat is taken'],
+	'not-open': [409, `seats open ${String(SEATS_OPEN_BEFORE_MS / 60_000)} minutes before the event starts`],
+	'*': [400],
+});
+
+const closeRefused = refusalsOf({ '*': [403, 'only the room owner can close it'] });
 
 /**
  * The leader's ops that act on another person or on the room's size, per caller: `seats/remove`,
@@ -254,6 +255,21 @@ function awayOf(members: readonly { id: string }[], seen: (memberId: string) => 
 /** A route's refusal: `status` with a body of exactly `{ error }`. A handler ends on it: `if (…) return refuse(res, 409, '…');`. */
 export function refuse(res: Response, status: number, error: string): void {
 	res.status(status).json({ error });
+}
+
+/** A route's refusals by the lobby's reason: a status and the words, or no words to say the reason itself; `'*'` answers any reason not named. */
+export type Refusals = { readonly '*': readonly [number, string?]; readonly [reason: string]: readonly [number, string?] };
+
+/**
+ * A route's refusal answerer from its table, ending the request with `{ error }` (and `reason`, when `sayReason`).
+ * A room that does not exist, or that the caller or the member they name is not in, is {@link NO_MATCH} whatever the table says.
+ */
+export function refusalsOf(table: Refusals, opts: { sayReason?: boolean } = {}): (res: Response, reason: string) => void {
+	return (res, reason) => {
+		if (reason === 'no-room' || reason === 'not-member' || reason === 'target-not-member') return noMatch(res);
+		const [status, error = reason] = table[reason] ?? table['*'];
+		res.status(status).json(opts.sayReason === true ? { error, reason } : { error });
+	};
 }
 
 export function badRequest(res: Response, error: string): void {
@@ -474,10 +490,7 @@ export function attachRoomCore<V extends RoomViewCore, C, P extends object, G = 
 		if (!lobby.isMember(id, caller.id)) return noMatch(res);
 		const wasTesting = lobby.get(id)?.testing === true;
 		const result = lobby.close(id, caller.id);
-		if (!result.ok) {
-			if (result.reason === 'no-room') return noMatch(res);
-			return res.status(403).json({ error: 'only the room owner can close it' });
-		}
+		if (!result.ok) return closeRefused(res, result.reason);
 		deps.closed?.(id, result.matches);
 		if (wasTesting) deps.reseedTesting?.();
 		res.json({ ok: true });

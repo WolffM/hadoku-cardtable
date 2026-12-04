@@ -675,3 +675,51 @@ describe('`refuse`', () => {
 		}
 	});
 });
+
+describe('`refusalsOf`', () => {
+	/** One route that refuses with the reason its query names, through `table`. */
+	async function refusingBy(table: roomCoreMod.Refusals, opts?: { sayReason?: boolean }): Promise<{ answer: (reason: string) => Promise<[number, unknown]>; close: () => Promise<void> }> {
+		const refuse = roomCoreMod.refusalsOf(table, opts);
+		const app = express();
+		app.get('/x', (req, res) => refuse(res, String(req.query.reason)));
+		const server = createServer(app);
+		await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+		const port = (server.address() as AddressInfo).port;
+		return {
+			answer: async (reason) => {
+				const res = await fetch(`http://127.0.0.1:${port}/x?reason=${encodeURIComponent(reason)}`);
+				return [res.status, await res.json()];
+			},
+			close: () => new Promise<void>((done) => server.close(() => done())),
+		};
+	}
+
+	it('answers a named reason by the table, any other by its default, and a room that is not the caller\'s as NO_MATCH whatever the table says', async () => {
+		const s = await refusingBy({
+			'not-leader': [403, 'only the room leader can do that'],
+			'not-member': [403, 'a table never answers this'],
+			'no-room': [410, 'nor this'],
+			'*': [409, 'not now'],
+		});
+		try {
+			expect(await s.answer('not-leader')).toStrictEqual([403, { error: 'only the room leader can do that' }]);
+			expect(await s.answer('seat-taken')).toStrictEqual([409, { error: 'not now' }]);
+			for (const reason of ['no-room', 'not-member', 'target-not-member']) expect(await s.answer(reason), reason).toStrictEqual([404, roomCoreMod.NO_MATCH]);
+		} finally {
+			await s.close();
+		}
+	});
+
+	it('a default with no words says the reason; `sayReason` adds the reason beside the words', async () => {
+		const plain = await refusingBy({ '*': [409] });
+		const said = await refusingBy({ taken: [409, 'that deck is already taken'], '*': [409] }, { sayReason: true });
+		try {
+			expect(await plain.answer('no-clock')).toStrictEqual([409, { error: 'no-clock' }]);
+			expect(await said.answer('taken')).toStrictEqual([409, { error: 'that deck is already taken', reason: 'taken' }]);
+			expect(await said.answer('played')).toStrictEqual([409, { error: 'played', reason: 'played' }]);
+		} finally {
+			await plain.close();
+			await said.close();
+		}
+	});
+});
