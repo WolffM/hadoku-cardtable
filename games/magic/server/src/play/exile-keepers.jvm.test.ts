@@ -13,8 +13,8 @@
  *   - the cards Banisher Priest and Portable Hole hold until they leave, Oblivion Ring's and the Cauldron's
  *     name their keeper;
  *   - a face-down card names its keeper, whatever the keeper reads: Hideaway's and Gonti's.
- * Then alice pays for her Llanowar Elves with Food Chain, exiling her Grizzly Bears, and the card it exiled
- * names no keeper either.
+ * Then alice activates Food Chain at priority, as a player floats its mana, exiling her Grizzly Bears, and
+ * the Bears in exile names no keeper either.
  *
  *   CARDTABLE_FORGE_JAR=… CARDTABLE_FORGE_RES=… CARDTABLE_PLAY_WORK_DIR=$HOME/.cache/cardtable-play-work/exile-keepers \
  *   pnpm exec vitest run games/magic/server/src/play/exile-keepers.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
@@ -87,29 +87,25 @@ forgeDescribe('a permanent holds the exiled cards it reads, and no other, on bot
 	});
 
 	it('Food Chain pays its cost mid-game: the creature it exiled names no keeper on either wire', async () => {
+		// Its own match: the suite's ends with the first case (scenario.ts stops every scenario after each test).
 		const live = await opened(config, 7441);
 		try {
-			const before = new Set(live.zone(0, 'Exile', 0).map((c) => c.id));
-			const added = (seat: number): number[] => live.zone(seat, 'Exile', 0).filter((c) => !before.has(c.id)).map((c) => c.id);
+			const bears = keeperIn(live, 'Grizzly Bears');
+			const exiledBears = (seat: number): number | undefined => live.zone(seat, 'Exile', 0).find((c) => c.name === 'Grizzly Bears')?.id;
 			const deltasFrom = live.sent.length;
-			let paying = false;
 			let picked = false;
-			live.select(0, live.zone(0, 'Hand').find((c) => c.name === 'Llanowar Elves')!.id);
+			live.select(0, keeperIn(live, 'Food Chain'));
 			await waitUntil(
 				() => {
 					live.answerAsks();
-					const said = live.prompt(0);
-					if (!paying && /Pay Mana Cost/.test(said)) {
-						paying = true;
-						live.select(0, keeperIn(live, 'Food Chain'));
-					} else if (paying && !picked && said !== '' && !/Pay Mana Cost|^Priority:|^Waiting for/.test(said)) {
-						// Food Chain's cost, whatever Forge words it: the one prompt between the payment and priority.
+					// Food Chain's cost, "Exile 1 card(s) from your Battlefield": the Bears, out of alice's creatures.
+					if (!picked && /exile/i.test(live.prompt(0))) {
 						picked = true;
-						live.select(0, keeperIn(live, 'Grizzly Bears'));
+						live.select(0, bears);
 					}
-					return SEATS.every((seat) => added(seat).length > 0);
+					return SEATS.every((seat) => exiledBears(seat) !== undefined);
 				},
-				'alice pays for Llanowar Elves with Food Chain, and the creature it exiled is in exile on both wires',
+				'alice exiles her Grizzly Bears to Food Chain, on both wires',
 				45_000,
 				live,
 			);
@@ -118,7 +114,7 @@ forgeDescribe('a permanent holds the exiled cards it reads, and no other, on bot
 					live.sent.slice(deltasFrom).some((x) => x.seat === seat && x.envelope.frame.method === 'applyDelta'),
 					`seat ${seat}: the exile reached its wire as a delta`,
 				).toBe(true);
-				for (const id of added(seat)) expect(heldIn(live, seat, id), `seat ${seat}: card ${id}, exiled by Food Chain's cost`).toBeNull();
+				expect(heldIn(live, seat, exiledBears(seat)!), `seat ${seat}: the Bears, exiled by Food Chain's cost`).toBeNull();
 			}
 		} finally {
 			await live.stop();
