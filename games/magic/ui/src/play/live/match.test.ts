@@ -82,7 +82,6 @@ import {
   setSameTarget,
   SAYS_KEPT,
   SLOW_CONNECT_REPORT_MS,
-  socketIoMatchTransport,
   startMatch,
   subscribe,
   type LiveMatch,
@@ -91,7 +90,7 @@ import {
 import { confirmAsk, fixtureFrames, startReplayServer, until, untilMatch, type ReplayServer } from './replay-server.ts';
 import { HOLD_MAX_MS } from './timed-hold.ts';
 import { diffViews, planRams } from './numbers.ts';
-import { MATCH_EVENTS, parseMatchAck, parseServerEnvelope } from './transport.ts';
+import { MATCH_EVENTS, parseMatchAck, parseServerEnvelope, socketIoMatchTransport } from './transport.ts';
 
 const FRAMES = fixtureFrames();
 const FIXTURE_VIEW = boardFromFixture(PLAY_FIXTURES[0]!);

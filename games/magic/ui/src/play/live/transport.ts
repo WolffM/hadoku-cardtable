@@ -48,6 +48,8 @@
  *
  * `POST <base>/api/play/matches` starts a match; its body is the server's,
  * and nothing in this client needs it.
+ *
+ * `socketIoMatchTransport` is the `MatchTransport` the live board talks through.
  */
 
 import {
@@ -93,6 +95,8 @@ import {
   type StopPhase,
   type WireCursor,
 } from '@hadoku/shared';
+import { defaultSocketPath, openSocket, socketOptions } from '@hadoku/game-ui/room/socket-options.ts';
+import type { MatchTransport } from './match-types.ts';
 
 export {
   MATCH_EVENTS,
@@ -156,4 +160,96 @@ export function abortFrame(
   detail?: string,
 ): ClientAbort {
   return detail === undefined ? { kind: 'abort', callId, reason } : { kind: 'abort', callId, reason, detail };
+}
+
+/* ── The socket.io transport ─────────────────────────────────────────── */
+
+export interface SocketIoMatchOptions {
+  /**
+   * The server's origin, e.g. `http://localhost:9008`. Omitted: same origin,
+   * which is production — the app is served by the server it talks to.
+   */
+  url?: string;
+  /** socket.io path. Defaults to the bundle's `/cardtable/socket.io/`. */
+  path?: string;
+  /**
+   * `['websocket']` for a cross-origin dev server: a websocket is not subject
+   * to CORS, where the long-polling handshake would be.
+   */
+  transports?: ('websocket' | 'polling')[];
+  /** How long a join or resync may go unanswered. */
+  ackTimeoutMs?: number;
+}
+
+export const DEFAULT_ACK_TIMEOUT_MS = 10_000;
+
+/**
+ * How long a hang-up waits so the frames emitted just before it arrive.
+ *
+ * Measured, not assumed: a socket.io SERVER dispatches an inbound event on the
+ * next tick and drops it if the socket disconnected in between ("ignore packet
+ * received after disconnection"). An abort emitted and immediately followed by
+ * `disconnect()` travels in the same flush as the DISCONNECT packet and is
+ * lost — `match.test.ts`'s "closing the board" case failed exactly that way
+ * before this grace existed. It is best effort by nature: a tab that is
+ * killed sends nothing at all, which is why the server must also treat a
+ * disconnect with a question open as an abort (`disconnected`).
+ */
+export const DISCONNECT_GRACE_MS = 100;
+
+/**
+ * When each `forge:s2c` payload came off the socket, before the pacer (`./pace.ts`) or a resync's
+ * buffer held it: the start of an ask's `ask-timing` report. Keyed by the payload itself, which every
+ * wrapper hands on unchanged.
+ */
+const received = new WeakMap<object, number>();
+
+/** When the socket handed this payload over, or null for one that did not come off a socket (a test's, a replay's). */
+export function receivedAt(raw: unknown): number | null {
+  return typeof raw === 'object' && raw !== null ? (received.get(raw) ?? null) : null;
+}
+
+export function socketIoMatchTransport(options: SocketIoMatchOptions = {}): MatchTransport {
+  const path = options.path ?? defaultSocketPath();
+  const settings = options.transports === undefined ? socketOptions(path) : { path, transports: options.transports };
+  const socket = openSocket(settings, options.url);
+  const timeoutMs = options.ackTimeoutMs ?? DEFAULT_ACK_TIMEOUT_MS;
+
+  // Same reasoning as the draft's transport: our events are declared and
+  // Zod-validated in this repo, not declared to socket.io, so the honest type
+  // of a payload at this boundary is `unknown`.
+  const raw = socket as unknown as {
+    on(event: string, handler: (payload?: unknown) => void): void;
+    emit(event: string, payload: unknown): void;
+    timeout(ms: number): {
+      emit(event: string, payload: unknown, ack: (err: Error | null, response?: unknown) => void): void;
+    };
+    disconnect(): void;
+  };
+
+  return {
+    on: (event, handler) => {
+      raw.on(event, (payload) => {
+        if (event === MATCH_EVENTS.serverToClient && typeof payload === 'object' && payload !== null) received.set(payload, Date.now());
+        handler(payload);
+      });
+    },
+    emit: (event, payload) => {
+      raw.emit(event, payload);
+    },
+    // Timed from when it leaves on a connected socket: the ack timeout measures the server, and a
+    // request queued behind a slow connect would otherwise be dropped just as its answer arrived.
+    request: (event, payload, onAck) => {
+      const send = (): void => {
+        raw.timeout(timeoutMs).emit(event, payload, (err, response) => {
+          onAck(err, response);
+        });
+      };
+      if (socket.connected) send();
+      else socket.once('connect', send);
+    },
+    disconnect: () => {
+      setTimeout(() => raw.disconnect(), DISCONNECT_GRACE_MS);
+    },
+  };
 }

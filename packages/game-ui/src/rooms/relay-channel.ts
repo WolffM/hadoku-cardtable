@@ -7,7 +7,7 @@
  *
  * Identity, the gate and the seal are the server's own `relay-socket.ts`'s job, exactly as the
  * play socket's own `attachPlay` — nothing here carries a credential of its own, same as
- * `play/live/match.ts`'s `socketIoMatchTransport`, whose connection shape this one mirrors.
+ * `play/live/transport.ts`'s `socketIoMatchTransport`, whose connection shape this one mirrors.
  *
  * Ordering and at-most-once delivery are `runtimes/relay.ts`'s `RelaySession`'s own guarantees;
  * this file adds nothing to either — it only opens the connection, joins, rejoins on every

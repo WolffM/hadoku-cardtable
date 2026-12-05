@@ -6,7 +6,8 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { closeMatch, socketIoMatchTransport, startMatch, type LiveMatch } from './match.ts';
+import { closeMatch, startMatch, type LiveMatch } from './match.ts';
+import { socketIoMatchTransport } from './transport.ts';
 import { startReplayServer, untilMatch, type ReplayServer } from './replay-server.ts';
 
 let server: ReplayServer | null = null;

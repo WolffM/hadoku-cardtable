@@ -60,7 +60,6 @@ import {
   MARK_WAIT_MS,
   selectCard,
   selectPlayer,
-  socketIoMatchTransport,
   startMatch,
   subscribe,
   type LiveMatch,
@@ -72,7 +71,7 @@ import { GLIDE_MS } from '../../motion.ts';
 import { TAPPED_PENDING_ATTR, UNTAPPED_PENDING_ATTR } from './commit.ts';
 import { TIP_INSET } from './arrow.ts';
 import { installGestures } from './index.ts';
-import { MATCH_EVENTS } from '../transport.ts';
+import { MATCH_EVENTS, socketIoMatchTransport } from '../transport.ts';
 import { PARK_UNANSWERED_MS } from './install.ts';
 import { RAMMING_ATTR } from '../ram.ts';
 import { heldManaPress, releaseHeldPress } from '../mana-press.ts';

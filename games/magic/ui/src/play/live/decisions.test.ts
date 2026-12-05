@@ -9,7 +9,8 @@ import { DELTA_TYPE, deltaKey, parseServerFrame } from '@hadoku/forge-wire';
 import { buttonsFrame, deltaFrame, promptFrame, selectablesFrame } from '../../../../packages/forge-wire/src/frames.testing.ts';
 
 import { decisionsOf } from './decisions.ts';
-import { closeMatch, liveBar, socketIoMatchTransport, startMatch, type LiveAsk, type LiveMatch } from './match.ts';
+import { closeMatch, liveBar, startMatch, type LiveAsk, type LiveMatch } from './match.ts';
+import { socketIoMatchTransport } from './transport.ts';
 import { confirmAsk, fixtureFrames, startReplayServer, until, type ReplayServer } from './replay-server.ts';
 
 let server: ReplayServer | null = null;

@@ -56,7 +56,6 @@ import {
   nothingToDecide,
   pressButton,
   selectCard,
-  socketIoMatchTransport,
   startMatch,
   subscribe,
   type LiveMatch,
@@ -69,7 +68,7 @@ import { CardtableSettings, HostDrawsSettingsProvider } from '@hadoku/game-ui/se
 import { confirmAsk, fixtureFrames, startReplayServer, untilMatch, type ReplayServer } from './replay-server.ts';
 import { BAR_STUCK_MS } from './bar-hold.ts';
 import { HOLD_MAX_MS } from './timed-hold.ts';
-import { parseMatchAck } from './transport.ts';
+import { parseMatchAck, socketIoMatchTransport } from './transport.ts';
 import { PHASE_SETTLE_MS } from './phase-sound.ts';
 import type { DeckRules, SeatChoice } from '../../screens/tables.ts';
 import { currentRoute } from '@hadoku/game-ui/screens/route.ts';

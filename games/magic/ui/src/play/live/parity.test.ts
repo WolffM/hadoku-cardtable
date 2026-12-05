@@ -14,7 +14,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import { Board } from '../Board.tsx';
 import { boardFromFixture, PLAY_FIXTURES } from '../fixtures.ts';
-import { closeMatch, socketIoMatchTransport, startMatch, type LiveMatch } from './match.ts';
+import { closeMatch, startMatch, type LiveMatch } from './match.ts';
+import { socketIoMatchTransport } from './transport.ts';
 import { fixtureFrames, startReplayServer, until, type ReplayServer } from './replay-server.ts';
 
 /** A board's markup, less each tile's faces key — a count of the tiles drawn so far, not the board's. */
