@@ -166,13 +166,14 @@ describe('/api/me', () => {
 
 	it('saves, lists, updates and deletes a built deck, by either spelling of its id', async () => {
 		let t = 10;
-		const { base } = await openApp({ now: () => t });
+		const { base, users } = await openApp({ now: () => t });
 		const deck = { name: 'Izzet Spells', format: 'modern', dck: '[metadata]\nName=Izzet Spells\n[Main]\n4 Lightning Bolt\n' };
 		const saved = await call(base, 'PUT', '/api/me/built/0f9c2d6e-1111-4222-8333-944455556666', ALICE, deck);
 		expect(saved).toEqual({ status: 200, json: { built: { id: 'built:0f9c2d6e-1111-4222-8333-944455556666', ...deck, createdAt: 10, updatedAt: 10 } } });
 		t = 20;
 		await call(base, 'PUT', '/api/me/built/built:0f9c2d6e-1111-4222-8333-944455556666', ALICE, { ...deck, name: 'Izzet Tempo' });
 		await call(base, 'PUT', '/api/me/favourites/built:0f9c2d6e-1111-4222-8333-944455556666', ALICE, { on: true });
+		await users.update(ALICE, (d) => void (d.decks['built:0f9c2d6e-1111-4222-8333-944455556666'] = { lastPlayedAt: 15 }));
 		const library = (await call(base, 'GET', '/api/me/library')).json;
 		expect(library.built).toEqual([{ id: 'built:0f9c2d6e-1111-4222-8333-944455556666', ...deck, name: 'Izzet Tempo', createdAt: 10, updatedAt: 20 }]);
 		expect((await call(base, 'GET', '/api/me/library', BOB)).json.built).toEqual([]);
@@ -180,7 +181,7 @@ describe('/api/me', () => {
 		expect((await call(base, 'DELETE', '/api/me/built/0f9c2d6e-1111-4222-8333-944455556666', BOB)).status).toBe(404);
 		expect((await call(base, 'DELETE', '/api/me/built/0f9c2d6e-1111-4222-8333-944455556666')).status).toBe(204);
 		const after = (await call(base, 'GET', '/api/me/library')).json;
-		// Its star goes with it.
+		// Its star and its last-played stamp go with it.
 		expect(after).toEqual({ favourites: {}, decks: {}, built: [], poolFavourites: {} });
 		expect((await call(base, 'DELETE', '/api/me/built/0f9c2d6e-1111-4222-8333-944455556666')).status).toBe(404);
 	});

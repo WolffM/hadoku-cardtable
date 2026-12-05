@@ -25,7 +25,7 @@ import { matchFacts } from './facts.js';
 import type { KeyBook } from './keys.js';
 import { buildMatchReport, buildSeriesReport, type MatchStart, type SeatStart, type SeriesSeatStart } from './report.js';
 import type { StatsReporter } from '@hadoku/game-server/stats/reporter';
-import type { MagicUserStore } from '../users/index.js';
+import { BUILT_ID_PREFIX, type MagicUserStore } from '../users/index.js';
 
 export { createKeyBook, type KeyBook } from './keys.js';
 export { statsPoolOf, summarizeDeck, type DeckSummary, type MatchStart } from './report.js';
@@ -67,6 +67,8 @@ export function createMatchStats(deps: {
 			if (userId === null) continue;
 			played.users
 				.update(userId, (doc) => {
+					// A built deck deleted while it was played keeps no trace: its stamp went with it.
+					if (deckId.startsWith(BUILT_ID_PREFIX) && doc.built[deckId] === undefined) return;
 					doc.decks[deckId] = { lastPlayedAt: Math.max(at, doc.decks[deckId]?.lastPlayedAt ?? 0) };
 				})
 				.catch((err: unknown) => deps.log({ evt: 'last-played-failed', matchId: match.id, deckId, reason: (err as Error).message }));

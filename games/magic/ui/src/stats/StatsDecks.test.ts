@@ -318,6 +318,20 @@ describe('deckLookup', () => {
     expect(mine.list).toHaveBeenCalledTimes(1);
   });
 
+  // A built deck is reported by the name in its list, with no id (`http/routes.ts`'s `matchStart`), so
+  // deleting it leaves the row as it was: its name, and no list to open.
+  it('draws a built deck by the name it was reported under, and finds no list for a built id', async () => {
+    const { source } = stub([{ value: 'Goblins I built', ...totals(1, 0), attrs: { colors: ['R'] } }]);
+    const { lookup, tables, mine } = lookupOf();
+    render(profile(source, lookup));
+    await screen.findByTestId('stats-decks-table');
+    expect([...document.querySelectorAll('.ct-stats-deck__name')].map((n) => n.textContent)).toEqual(['Goblins I built']);
+    expect(document.querySelector('[data-testid="stats-deck"]')?.hasAttribute('data-deck-id')).toBe(false);
+    expect(await lookup('built:0f9c2d6e-1111-4222-8333-944455556666')).toBeNull();
+    expect(mine.list, 'a built id is no pod').not.toHaveBeenCalled();
+    expect(tables.decks).toHaveBeenCalledTimes(1);
+  });
+
   it('a drafted deck with no saved build has no list to show', async () => {
     const lookup = deckLookup({ decks: async () => [] }, { list: async () => [{ ...MINE, deck: null }] });
     expect(await lookup(`draft:${POD}`)).toBeNull();

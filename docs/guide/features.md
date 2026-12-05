@@ -220,6 +220,7 @@ the list's main deck, sideboard and name filled in, ready to save. With the
 search box empty, the builder's top row is the sideboard: press a card to move
 it into the deck, or drag a deck card onto it. A named deck saves itself as it
 is built, and once it reaches 60 cards it is offered under a room's **My decks**.
+Deleting a deck you built keeps every match, replay and stat it played.
 
 **Art choices.** The Library's **Cards** tab picks which printing each card
 is drawn as. Search a card and open it: its printings line up oldest first,

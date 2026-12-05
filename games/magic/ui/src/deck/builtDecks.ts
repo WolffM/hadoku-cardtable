@@ -106,20 +106,9 @@ export function builtDecksClient(fetchImpl: Fetch = pageFetch, base: string = ap
   };
 }
 
-const live = (): BuiltDecksClient => builtDecksClient();
-
 /** The caller's built decks, newest change first. Throws when the server cannot answer. */
 export function listBuiltDecks(): Promise<BuiltDeck[]> {
-  return live().list();
-}
-
-/** Store a built deck; a draft with no id is a new deck and gets one. */
-export function saveBuiltDeck(deck: BuiltDeckDraft): Promise<BuiltSave> {
-  return live().save(deck);
-}
-
-export function deleteBuiltDeck(id: string): Promise<BuiltDelete> {
-  return live().remove(id);
+  return builtDecksClient().list();
 }
 
 /* ── the builder's card search: `GET /api/cards/search` (`server/src/http/cards.ts`) ── */
