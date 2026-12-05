@@ -173,7 +173,7 @@ import { clockOn, CONSTRUCTED_GAME_TYPE, DECK_EDITS_OFF, DEFAULT_ROOM_SETTINGS, 
 import { botPoolAt, notesAt, type DraftRooms } from '../room/draftRooms.js';
 import { botDeckText } from '../room/botDeck.js';
 import { httpCaller } from '@hadoku/game-server/http/request';
-import { refuse } from '@hadoku/game-server/http/room-core';
+import { noMatch, refuse } from '@hadoku/game-server/http/room-core';
 import { isAdmin } from '@hadoku/game-server/edge-auth';
 import { draftIdOfPool, draftPoolId } from '../room/format-id.js';
 import type { Lobby, MagicRoomView } from '../room/lobby.js';
@@ -337,9 +337,6 @@ export interface GameOverMatch {
 
 const defaultLog = jsonLogger('cardtable-tables');
 
-/** The same answer for a room that does not exist and one you are not in. */
-const NO_ROOM = 'no such room';
-
 export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	const log = deps.log ?? defaultLog;
 	const { library } = deps;
@@ -380,7 +377,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 */
 	tables.param('roomId', (req: Request, res: Response, next: NextFunction, roomId: string) => {
 		const room = magicView(rooms.get(roomId));
-		if (room !== undefined && room.testing === true && !isAdmin(req)) return notFound(res);
+		if (room !== undefined && room.testing === true && !isAdmin(req)) return noMatch(res);
 		next();
 	});
 
@@ -424,7 +421,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	gauntlets.resume();
 
 	/**
-	 * The room this caller may act in, or null with `NO_ROOM` answered. One
+	 * The room this caller may act in, or null with `noMatch` answered, as every room route does. One
 	 * answer covers "no such room" and "you are not in it": a different one
 	 * would say which rooms exist to someone who is in none of them.
 	 */
@@ -433,7 +430,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		const room = magicView(rooms.get(roomId));
 		const me = httpCaller(req);
 		if (room === undefined || !room.members.some((m) => m.id === me)) {
-			notFound(res);
+			noMatch(res);
 			return null;
 		}
 		return { room, me };
@@ -443,7 +440,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 * The table a request names, or `tables[0]` when it names none — the wire
 	 * contract's rule for every table-scoped route (`?table=` on a GET, a
 	 * `table` body field otherwise). A value that names no table of THIS room
-	 * is its own 404, distinct from `NO_ROOM`, so a client can tell "wrong
+	 * is its own 404, distinct from `noMatch`'s, so a client can tell "wrong
 	 * room" from "wrong table". Null once that refusal is answered.
 	 */
 	function resolveTable(res: Response, room: MagicRoomView, raw: unknown): RoomTable | null {
@@ -717,11 +714,6 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		// seen it once they have finished a match with it. A bye is not a match.
 		const lockedTournament = room.settings.tournament === true && room.settings.tournamentDecks === 'locked';
 		return !(lockedTournament && (gameOf(room).pod?.results ?? []).some((r) => r.playerB !== null && (r.playerA === memberId || r.playerB === memberId)));
-	}
-
-	/** Every room route answers this, and only this, when you may not act. */
-	function notFound(res: Response): void {
-		res.status(404).json({ error: NO_ROOM });
 	}
 
 	/** A room made for an event seats nobody until its seats open (`Lobby.seatsShutUntil`): answered 409 here. */
@@ -1058,7 +1050,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 			...(mine?.state.aiDeck === undefined ? {} : { aiDeck: mine.state.aiDeck }),
 		};
 		if ((!fieldOpen && !rooms.sit(room.id, table.id, me)) || !rooms.setPlayerState(room.id, me, state)) {
-			notFound(res);
+			noMatch(res);
 			return;
 		}
 		rooms.setSeatReady(room.id, table.id, me, false);
@@ -1096,7 +1088,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 			return;
 		}
 		if (!rooms.setSeatReady(room.id, table.id, me, body.ready)) {
-			notFound(res);
+			noMatch(res);
 			return;
 		}
 		// Rematch: whenever a `ready: true` leaves every seat of this table ready
@@ -1161,7 +1153,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		if (mine === undefined && players.length >= TABLE_SEATS) return refuse(res, 409, 'this table already has two players');
 		// A move keeps the deck the player already holds; only someone new to the table starts empty.
 		if (!rooms.sit(room.id, table.id, me, seat) || (mine === undefined && !rooms.setPlayerState(room.id, me, EMPTY_SEAT))) {
-			notFound(res);
+			noMatch(res);
 			return;
 		}
 		const sat = rooms.seats(room.id, table.id).find((s) => s.memberId === me)?.seat;
@@ -1194,7 +1186,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		}
 		if (tableLocked(room, players, matchId, table.id)) return refuse(res, 409, 'both players are ready — the table is locked');
 		if (!rooms.stand(room.id, table.id, me) || !rooms.setPlayerState(room.id, me, undefined)) {
-			notFound(res);
+			noMatch(res);
 			return;
 		}
 		log({ evt: 'room-stood', room: room.id, table: table.id, seat, hadDeck: players[seat]!.state.deck !== null });

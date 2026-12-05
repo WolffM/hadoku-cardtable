@@ -52,6 +52,7 @@ import { draftPoolId } from '../room/format-id.js';
 import { openLobby } from '../room/lobby.js';
 import * as edgeMod from '@hadoku/game-server/edge-auth';
 import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
+import { NO_MATCH } from '@hadoku/game-server/http/room-core';
 import { snapshotWriter } from '@hadoku/game-server/persist/snapshot-writer';
 import { convertToBo3, newSeries, recordGame, seriesFormatOf, type SeriesRoom } from '../room/series.js';
 import { leaveSeat, readySeat, seatList, sitAt, type TableSeats } from '@hadoku/game-server/room/seats';
@@ -1800,7 +1801,7 @@ describe('a room table', () => {
 		openRoom(h);
 		const missing = await view(h, 'alice', 'r-nope');
 		const outsider = await view(h, 'carol');
-		expect(missing).toEqual({ status: 404, body: { error: 'no such room' } });
+		expect(missing).toEqual({ status: 404, body: NO_MATCH });
 		expect(outsider).toEqual(missing);
 		expect(await call(h, 'PUT', '/api/tables/rooms/r-nope/deck', deckBody(UG_POLYMORPH), edgeHeaders('alice'))).toEqual(
 			missing,
@@ -2606,7 +2607,7 @@ describe('a room table', () => {
 		expect((await view(h, 'alice')).status).toBe(200);
 		const res = await call(h, 'GET', `/api/tables/rooms/${ROOM}`, undefined, edgeHeaders('alice', 'public'));
 		expect(res.status).toBe(404);
-		expect(res.body.error).not.toBe('no such room');
+		expect(res.body).not.toEqual(NO_MATCH);
 	});
 
 	/*
