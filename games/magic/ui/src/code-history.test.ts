@@ -10,6 +10,15 @@
 // @reads games/magic/server/src/room/lobby.ts games/magic/server/src/room/draftRooms.ts
 // @reads games/magic/server/src/play/recording/rebuild.ts games/magic/server/src/play/recording/recorder.ts
 // @reads packages/game-server/src/play/recording/writer.ts
+// @reads games/magic/server/src/http/routes.ts games/magic/server/src/http/table-state.ts games/magic/server/src/http/table-library.ts
+// @reads games/magic/server/src/http/table-hooks.ts games/magic/server/src/http/table-start.ts
+// @reads games/magic/ui/src/play/live/match-types.ts games/magic/ui/src/play/live/match-reports.ts
+// @reads games/magic/ui/src/play/live/combat.ts games/magic/ui/src/play/live/payment.ts
+// @reads games/magic/ui/src/screens/magic-room-ui.tsx games/magic/ui/src/screens/room-table/useRoomDeckOptions.ts
+// @reads games/magic/ui/src/screens/room-table/useGauntletRoom.ts games/magic/ui/src/screens/room-table/useTournamentTable.ts
+// @reads games/magic/ui/src/screens/room-table/useMatchFollow.ts
+// @reads packages/game-ui/src/rooms/StreamedSeats.tsx packages/game-ui/src/rooms/latest.ts
+// @reads packages/game-ui/src/rooms/screen/useRoomWrites.ts packages/game-ui/src/rooms/screen/followRoomRead.ts
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,6 +34,26 @@ const FILES = [
   // The live table: its composition and the match it draws.
   'games/magic/ui/src/play/live/LiveBoard.tsx',
   'games/magic/ui/src/play/live/match.ts',
+  'games/magic/ui/src/play/live/match-types.ts',
+  'games/magic/ui/src/play/live/match-reports.ts',
+  'games/magic/ui/src/play/live/combat.ts',
+  'games/magic/ui/src/play/live/payment.ts',
+  // The room's table screen and the platform's room pieces it stands on.
+  'games/magic/ui/src/screens/magic-room-ui.tsx',
+  'games/magic/ui/src/screens/room-table/useRoomDeckOptions.ts',
+  'games/magic/ui/src/screens/room-table/useGauntletRoom.ts',
+  'games/magic/ui/src/screens/room-table/useTournamentTable.ts',
+  'games/magic/ui/src/screens/room-table/useMatchFollow.ts',
+  'packages/game-ui/src/rooms/StreamedSeats.tsx',
+  'packages/game-ui/src/rooms/latest.ts',
+  'packages/game-ui/src/rooms/screen/useRoomWrites.ts',
+  'packages/game-ui/src/rooms/screen/followRoomRead.ts',
+  // The table routes.
+  'games/magic/server/src/http/routes.ts',
+  'games/magic/server/src/http/table-state.ts',
+  'games/magic/server/src/http/table-library.ts',
+  'games/magic/server/src/http/table-hooks.ts',
+  'games/magic/server/src/http/table-start.ts',
   // The server's interruption policy, what each seat may see, its rooms and its drafts.
   'games/magic/server/src/play/auto.ts',
   'games/magic/server/src/play/visibility.ts',
