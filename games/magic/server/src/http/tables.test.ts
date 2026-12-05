@@ -4011,6 +4011,9 @@ describe('a Gauntlet table', () => {
 
 		const picked = await call(h, 'PUT', `/api/tables/rooms/${ROOM}/deck`, { deck: { library: mine } }, edgeHeaders('alice'));
 		expect(picked.status, 'a Gauntlet deals its decks').toBe(409);
+		const early = await call(h, 'POST', '/api/play/matches', { room: ROOM, bot: true }, edgeHeaders('alice'));
+		expect(early, 'no game starts before both decks are chosen').toMatchObject({ status: 409, body: { error: 'a Gauntlet game starts once both decks are chosen' } });
+		expect(h.specs).toEqual([]);
 		const chosen = await call(h, 'POST', `/api/tables/rooms/${ROOM}/gauntlet/choose`, { deck: mine }, edgeHeaders('alice'));
 		expect(chosen.status).toBe(200);
 		expect(chosen.body.phase).toBe('playing');
