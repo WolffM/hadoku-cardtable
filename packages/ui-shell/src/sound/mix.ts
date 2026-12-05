@@ -13,6 +13,7 @@
  * repeating; a `reversed` role plays its target's cell backwards; an empty
  * cell falls back down its `fallback` chain.
  */
+import { pickNotLast } from '@hadoku/platform-wire/random';
 
 export type Seat = 'me' | 'opp';
 
@@ -105,14 +106,6 @@ export interface MixPlanner {
   cueTakes(): string[];
 }
 
-/** Pick one file at random, never the same one twice in a row — unless there is only one to pick. */
-function pickRandom(files: readonly string[], last: string | null, rng: () => number): string | null {
-  if (files.length === 0) return null;
-  const options = files.length > 1 && last !== null ? files.filter((f) => f !== last) : files;
-  const i = Math.floor(rng() * options.length);
-  return options[Math.min(i, options.length - 1)] ?? null;
-}
-
 function cueTakesOf(registry: RoleRegistry, cells: Readonly<Record<string, readonly string[]>>): string[] {
   const isMusic = (cell: string): boolean => registry.roles.get(cell.slice(0, cell.indexOf('|')))?.bus === 'music';
   return [...new Set(Object.entries(cells).flatMap(([cell, files]) => (isMusic(cell) ? [] : files)))].sort();
@@ -162,7 +155,7 @@ function buildPlanner(registry: RoleRegistry, rng: () => number): MixPlanner {
           result.skipped.push({ cell: layer.cell, reason: 'collapsed' });
           continue;
         }
-        const file = pickRandom(cells[layer.cell] ?? [], lastPick.get(layer.cell) ?? null, rng);
+        const file = pickNotLast(cells[layer.cell] ?? [], lastPick.get(layer.cell) ?? null, rng);
         if (file === null) {
           result.skipped.push({ cell: layer.cell, reason: 'empty' });
           continue;

@@ -26,6 +26,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Server as SocketIOServer } from 'socket.io';
 import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
+import { mulberry32 } from '@hadoku/platform-wire/random';
 import { DRAFT_CHANNEL, answerAsk, joinDraft, pickCard, safeParseServerMessage, splitPods, POD_SEATS, type DraftBots, type DraftCard, type DraftView, type PodView } from '@hadoku/shared';
 import { choosePick, waitingOn } from '@hadoku/draft';
 import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
@@ -66,18 +67,6 @@ beforeAll(async () => {
 afterAll(async () => {
 	for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true });
 });
-
-/** A seeded generator, so a red run is the same run again. */
-function rng(seed: number): () => number {
-	let s = seed >>> 0;
-	return () => {
-		s = (s + 0x6d2b79f5) >>> 0;
-		let t = s;
-		t = Math.imul(t ^ (t >>> 15), t | 1);
-		t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-	};
-}
 
 type Strategy = 'heuristic' | 'random' | 'first' | 'rarest';
 const STRATEGIES: readonly Strategy[] = ['heuristic', 'random', 'first', 'rarest'];
@@ -173,7 +162,7 @@ async function boot(opts: { n: number; draftBots: DraftBots; seed: number; pickT
 	rooms = roomsMod.createDraftRooms({ ...singlePoolResolver(pool), presence, params: { disconnectGraceMs: 5_000 } });
 	const lobby = await lobbyMod.openLobby({ dir, log: (e) => events.push(e) });
 	rooms.setPodLookup((podId) => lobby.podDraft(podId));
-	const next = rng(opts.seed ^ 0xb07);
+	const next = mulberry32(opts.seed ^ 0xb07);
 	const hooks = simHooks(rooms, async () => {
 		// Answered on a later tick, as a real bot game is: the round waits on it like on a table.
 		await Promise.resolve();
@@ -232,7 +221,7 @@ async function boot(opts: { n: number; draftBots: DraftBots; seed: number; pickT
 
 /** One drafter's browser: joins the room's draft (the server routes it to their pod) and picks whenever a pack is in front of them. */
 function connect(sim: Sim, d: Drafter, seed: number): Promise<void> {
-	const next = rng(seed);
+	const next = mulberry32(seed);
 	return new Promise((done, fail) => {
 		const socket = ioClient(`http://127.0.0.1:${sim.port}`, {
 			transports: ['websocket'],
@@ -356,7 +345,7 @@ interface Played {
 
 /** Plays every round out: each table a bo3 by seeded coin, `onRound` before a round's games. */
 async function playRounds(sim: Sim, seed: number, pods: string[][], onRound?: (round: number) => void): Promise<Played> {
-	const next = rng(seed);
+	const next = mulberry32(seed);
 	const podOf = new Map(pods.flatMap((members, k) => members.map((id) => [id, k] as const)));
 	const out: Played = { rounds: [], problems: [], standings: 0 };
 	const byes = new Map<string, number>();

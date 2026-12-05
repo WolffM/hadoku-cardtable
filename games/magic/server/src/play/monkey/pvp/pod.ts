@@ -53,18 +53,9 @@ export async function podDecks(res: string, set: string, seed: string): Promise<
   );
 }
 
-function shuffled<T>(items: readonly T[], rng: Rng): T[] {
-  const out = [...items];
-  for (let i = out.length - 1; i > 0; i -= 1) {
-    const j = rng.int(0, i);
-    [out[i], out[j]] = [out[j]!, out[i]!];
-  }
-  return out;
-}
-
 /** The `[state]` two decks start on: seven drawn, the rest the library, seat 0 to play turn 1. */
 export function podBoard(decks: readonly [readonly string[], readonly string[]], rng: Rng): string {
-  const [a, b] = decks.map((d) => shuffled(d, rng));
+  const [a, b] = decks.map((d) => rng.shuffle(d));
   return [
     'turn=1',
     'activeplayer=human',

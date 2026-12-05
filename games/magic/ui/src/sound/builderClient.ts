@@ -245,20 +245,3 @@ export function musicReviewClient(
     },
   };
 }
-
-/**
- * Pick one file at random, never the same one twice in a row — unless there
- * is only one to pick, in which case "never repeats" has nothing to say and
- * the one take plays again. Pure, so the no-repeat rule is a unit test and not
- * a thing proven by clicking a button a few times and hoping.
- */
-export function pickRandom(
-  files: readonly string[],
-  last: string | null,
-  rng: () => number = Math.random,
-): string | null {
-  if (files.length === 0) return null;
-  const options = files.length > 1 && last !== null ? files.filter((f) => f !== last) : files;
-  const i = Math.floor(rng() * options.length);
-  return options[Math.min(i, options.length - 1)] ?? null;
-}

@@ -8,19 +8,13 @@
  * character. Seeded by room and seat, so every reader of the same room — every page, every
  * restart — sees the same face, with nothing stored.
  */
+import { hashSeed } from '@hadoku/platform-wire/random';
 import type { AiPersona } from '@hadoku/platform-wire/seats';
 import { AVATAR_POOL } from '@wolffm/rooms-protocol';
 
 export type { AiPersona };
 
 type Face = string | null | undefined;
-
-/** FNV-1a: a stable 32-bit number for a string, so a seeded pick is the same on every run. */
-function seedOf(text: string): number {
-	let h = 0x811c9dc5;
-	for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
-	return h >>> 0;
-}
 
 /** `knight` → Knight. */
 export function personaOf(avatarId: string): AiPersona {
@@ -46,15 +40,18 @@ export function drawAvatar(seed: string, ...tiers: readonly (readonly Face[])[])
 		const min = Math.min(...least.map((a) => n.get(a) ?? 0));
 		least = least.filter((a) => (n.get(a) ?? 0) === min);
 	}
-	return least[seedOf(seed) % least.length]!;
+	return least[hashSeed(seed) % least.length]!;
 }
 
-/** The pool in an order of `seed`'s own: the same seed, the same order (a seeded Fisher–Yates). */
+/**
+ * The pool in an order of `seed`'s own: the same seed, the same order (a seeded Fisher–Yates).
+ * It steps xorshift32, not the platform's mulberry32: every room's bots wear the faces this order
+ * dealt them, and another generator would re-deal every existing room's faces.
+ */
 function poolOrder(seed: string): string[] {
 	const order = [...AVATAR_POOL];
-	let state = seedOf(seed) || 1;
+	let state = hashSeed(seed) || 1;
 	for (let i = order.length - 1; i > 0; i--) {
-		// xorshift32: enough spread for a shuffle of a couple of dozen faces.
 		state ^= state << 13;
 		state ^= state >>> 17;
 		state ^= state << 5;

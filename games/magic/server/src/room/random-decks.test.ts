@@ -5,6 +5,7 @@
  * against a small fixture where it is about the draw itself.
  */
 
+import { mulberry32 } from '@hadoku/platform-wire/random';
 import { FORMAT_FAMILIES } from '@hadoku/shared';
 import { describe, expect, it } from 'vitest';
 
@@ -13,18 +14,6 @@ import { drawRandomDeck, drawRandomDecks, randomEras } from './random-decks.js';
 import { REPO_ROOT } from '../root.js';
 
 // @reads decks/
-
-/** A seeded uniform [0,1) (mulberry32), so a draw can be pinned. */
-function seeded(seed: number): () => number {
-	let a = seed >>> 0;
-	return () => {
-		a = (a + 0x6d2b79f5) >>> 0;
-		let t = a;
-		t = Math.imul(t ^ (t >>> 15), t | 1);
-		t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-	};
-}
 
 const FIXTURE = {
 	formats: [
@@ -53,7 +42,7 @@ describe('drawRandomDecks', () => {
 		expect(library.faults).toEqual([]);
 		for (const pool of FORMAT_FAMILIES) {
 			for (let seed = 0; seed < 40; seed++) {
-				const draw = drawRandomDecks(seeded(seed), pool, library);
+				const draw = drawRandomDecks(mulberry32(seed), pool, library);
 				expect(draw, `${pool} seed ${seed}`).not.toBeNull();
 				const [a, b] = draw!.decks;
 				expect(a).not.toBe(b);
@@ -67,21 +56,21 @@ describe('drawRandomDecks', () => {
 	it('Full spans every family the catalog holds', () => {
 		const families = new Set<string>();
 		for (let seed = 0; seed < 200; seed++) {
-			const draw = drawRandomDecks(seeded(seed), 'full', library)!;
+			const draw = drawRandomDecks(mulberry32(seed), 'full', library)!;
 			families.add(library.format(draw.era)!.family);
 		}
 		expect([...families].sort()).toEqual([...new Set(library.formats.map((f) => f.family))].sort());
 	});
 
 	it('a seeded random gives a stable draw', () => {
-		expect(drawRandomDecks(seeded(7), 'full', library)).toEqual(drawRandomDecks(seeded(7), 'full', library));
+		expect(drawRandomDecks(mulberry32(7), 'full', library)).toEqual(drawRandomDecks(mulberry32(7), 'full', library));
 		expect(drawRandomDecks(() => 0, 'standard', FIXTURE)).toEqual({ era: '2010-07-01', decks: ['a', 'b'] });
 		expect(drawRandomDecks(() => 0.99, 'standard', FIXTURE)).toEqual({ era: '2010-07-01', decks: ['c', 'b'] });
 	});
 
 	it('never draws an era with fewer than two decks', () => {
 		expect(randomEras('standard', FIXTURE).map((f) => f.id)).toEqual(['2010-07-01']);
-		for (let seed = 0; seed < 100; seed++) expect(drawRandomDecks(seeded(seed), 'full', FIXTURE)!.era).not.toBe('2011-07-01');
+		for (let seed = 0; seed < 100; seed++) expect(drawRandomDecks(mulberry32(seed), 'full', FIXTURE)!.era).not.toBe('2011-07-01');
 	});
 
 	it('answers null when no era of the pool can seat two decks', () => {
@@ -96,7 +85,7 @@ describe('drawRandomDeck', () => {
 	it('draws one deck from an era of the chosen family, on the real catalog', () => {
 		for (const pool of FORMAT_FAMILIES) {
 			for (let seed = 0; seed < 20; seed++) {
-				const draw = drawRandomDeck(seeded(seed), pool, library);
+				const draw = drawRandomDeck(mulberry32(seed), pool, library);
 				expect(draw, `${pool} seed ${seed}`).not.toBeNull();
 				expect(library.format(draw!.era)?.family).toBe(pool);
 				expect(library.deck(draw!.deckId)?.era).toBe(draw!.era);

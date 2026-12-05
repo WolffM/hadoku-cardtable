@@ -27,7 +27,7 @@
  */
 import { useEffect } from 'react';
 
-import { colourPair, matchMusicRole, MATCH_MUSIC_ROLES, type ManaColor } from '@hadoku/shared';
+import { colourPair, hashSeed, matchMusicRole, MATCH_MUSIC_ROLES, type ManaColor } from '@hadoku/shared';
 
 import { setMatchMusic } from '@hadoku/game-ui/sound/index.ts';
 
@@ -37,14 +37,9 @@ export function trackName(name: string): string {
   return bare.charAt(0).toUpperCase() + bare.slice(1);
 }
 
-/** One of `n`, the same for a match id every time it is asked. FNV-1a. */
+/** One of `n`, the same for a match id every time it is asked. */
 export function pickFor(matchId: string, n: number): number {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < matchId.length; i++) {
-    h ^= matchId.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return (h >>> 0) % n;
+  return hashSeed(matchId) % n;
 }
 
 /** `list` from its match-picked entry round to the one before it. */

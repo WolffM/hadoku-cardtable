@@ -7,7 +7,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { Fetch } from '@hadoku/game-ui/http.ts';
-import { musicReviewClient, pickRandom, soundsClient } from './builderClient.ts';
+import { pickNotLast } from '@hadoku/shared';
+import { musicReviewClient, soundsClient } from './builderClient.ts';
 
 const TAKE = {
   file: 'lib-water/take-001.ogg',
@@ -144,20 +145,20 @@ describe('soundsClient.takeUrl', () => {
   });
 });
 
-describe('pickRandom', () => {
+describe('pickNotLast', () => {
   it('is null for an empty list', () => {
-    expect(pickRandom([], null)).toBeNull();
+    expect(pickNotLast([], null)).toBeNull();
   });
 
   it('returns the only file even when it equals "last" (nothing else to pick)', () => {
-    expect(pickRandom(['a'], 'a')).toBe('a');
+    expect(pickNotLast(['a'], 'a')).toBe('a');
   });
 
   it('never repeats the last pick when more than one file is assigned', () => {
     const files = ['a', 'b'];
     let last: string | null = null;
     for (let i = 0; i < 200; i++) {
-      const next = pickRandom(files, last, Math.random);
+      const next: string | null = pickNotLast(files, last);
       expect(next).not.toBeNull();
       if (last !== null) expect(next).not.toBe(last);
       last = next;
@@ -165,10 +166,10 @@ describe('pickRandom', () => {
   });
 
   it('is deterministic given an injected rng', () => {
-    expect(pickRandom(['a', 'b', 'c'], null, () => 0)).toBe('a');
-    expect(pickRandom(['a', 'b', 'c'], null, () => 0.999)).toBe('c');
+    expect(pickNotLast(['a', 'b', 'c'], null, () => 0)).toBe('a');
+    expect(pickNotLast(['a', 'b', 'c'], null, () => 0.999)).toBe('c');
     // excludes 'a' (the last pick), so rng=0 lands on the first of the remainder
-    expect(pickRandom(['a', 'b', 'c'], 'a', () => 0)).toBe('b');
+    expect(pickNotLast(['a', 'b', 'c'], 'a', () => 0)).toBe('b');
   });
 });
 

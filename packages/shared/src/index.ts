@@ -241,7 +241,7 @@ export { PLACED_EVENT, PlacedEchoSchema, PlacedSchema, type PlacedEcho, type Pla
 export { OFFERED_EVENT, OFFERED_MAX_PER_SECOND, OfferedEchoSchema, OfferedSchema, type OfferedEcho, type OfferedMessage } from './offered.ts';
 export { ART_EVENT, ArtIdSchema, ArtPreloadSchema, type ArtPreload } from './art.ts';
 export { DECK_COLORS_EVENT, DeckColorsSchema, type DeckColors } from './deck-colors.ts';
-export { pickRandom, secureRandom } from '@hadoku/platform-wire/random';
+export { hashSeed, mulberry32, pickNotLast, pickRandom, secureRandom, shuffle } from '@hadoku/platform-wire/random';
 export {
   ARRANGEMENT_EVENT,
   ARRANGEMENT_MAX_PER_SECOND,

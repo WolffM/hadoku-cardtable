@@ -54,6 +54,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { BASIC_LAND_OF } from '@hadoku/deck';
 import {
+  pickNotLast,
   rowHasParadigm,
   SOUND_MATRIX,
   SOUND_ROLE_GROUPS,
@@ -65,7 +66,7 @@ import {
 } from '@hadoku/shared';
 
 import { ManaCost } from '../components/ManaPip.tsx';
-import { pickRandom, soundsClient, type SoundsClient } from '../sound/builderClient.ts';
+import { soundsClient, type SoundsClient } from '../sound/builderClient.ts';
 import { useSoundAssignments } from '../sound/useSoundAssignments.ts';
 import { GainSlider, createMixer, type Mixer } from '@hadoku/ui-shell/sound';
 import { SoundQueue } from './SoundQueue.tsx';
@@ -281,7 +282,7 @@ export function SoundBuilder({ client: givenClient, player: givenPlayer }: Sound
   }
 
   function playRandom(cell: string, files: string[]): void {
-    const file = pickRandom(files, lastPickRef.current.get(cell) ?? null);
+    const file = pickNotLast(files, lastPickRef.current.get(cell) ?? null);
     if (file === null) return;
     lastPickRef.current.set(cell, file);
     player.playFile(file, gainOf(cell));
