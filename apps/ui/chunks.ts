@@ -7,6 +7,9 @@
  * - **The data tables** (`src/draft/*.json`). Each is imported only by the screens that draw cards,
  *   which are chunks of their own (`@hadoku/game-ui/lazy.ts`), and each lands in its own chunk beside them
  *   rather than inside one of them.
+ * - **The deck tables** (`@hadoku/deck`'s generated card costs and deck styles), together in
+ *   `deck-tables`: they change only when the deck library is rebuilt, so a deploy of code leaves them
+ *   cached. Apart is not lazy: a chunk that imports them still loads them with it.
  * - **Libraries** that move only when `package.json` does. Each group takes in what its package
  *   imports. The page build takes react and zod from hadoku.me's shared copy instead
  *   (`sharedVendor()` in vite.config.ts), so those two groups fill only in the embed's build. JavaScript only: a stylesheet stays where its importer put it, since the order of the
@@ -16,6 +19,7 @@
 import { STYLESHEET_GROUP } from './stylesheet.ts';
 
 const DATA = /[\\/]src[\\/]draft[\\/](pool|related|deck-art-traits)\.json$/;
+const DECK_TABLES = /[\\/]library[\\/]deck-(costs|styles)\.generated\.ts$/;
 
 const VENDOR: Record<string, RegExp> = {
   react: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/].*\.[cm]?js$/,
@@ -33,5 +37,6 @@ export const CHUNK_SIZE_WARNING_KB = 1200;
 export const CHUNK_GROUPS = [
   STYLESHEET_GROUP,
   { name: (id: string) => DATA.exec(id)?.[1] ?? null, test: DATA },
+  { name: 'deck-tables', test: DECK_TABLES },
   ...Object.entries(VENDOR).map(([name, test]) => ({ name: `vendor-${name}`, test })),
 ];
