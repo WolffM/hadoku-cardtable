@@ -37,6 +37,10 @@
  * unmount. While its connection drops, restarts or rejoins, the slot draws the same connection
  * banner a draft does over the game; a game with its own server says its own.
  *
+ * When a newer tab of this player takes the seat (`elsewhere`), the slot covers the game with the
+ * session's own taken question, whose Play here takes it back, and no connection banner: the drop is
+ * on purpose. In the full app the session's prompt has already replaced the screen.
+ *
  * ## The result
  *
  * When the relay match ends on the leader's `{ t: 'over', winners }`, the host says so to every
@@ -78,6 +82,7 @@ import { getLevel, isMuted, subscribeSound } from '@hadoku/ui-shell/sound';
 
 import { ConnectionBanner } from '../components/ConnectionBanner.tsx';
 import { connectionState, isWorthShowing, type ConnectionState } from '../components/connection-state.ts';
+import { SessionPrompt } from '../room/SessionPrompt.tsx';
 import { useWhoami } from '../room/whoami.ts';
 import type { RoomViewBase } from './game-setup.ts';
 import { openRelayChannel, type RelayChannel } from './relay-channel.ts';
@@ -168,6 +173,7 @@ export function BundleSlot({ src, view, me, relay = false, onClose, onLive }: Bu
   /** How many of this room's relay matches have ended on this screen: each one remounts the bundle. */
   const [matchesEnded, setMatchesEnded] = useState(0);
   const [connection, setConnection] = useState<ConnectionState | null>(null);
+  const [elsewhere, setElsewhere] = useState(false);
 
   // One channel per room, never rebuilt on a theme/identity/seat change — disposed the moment
   // this slot no longer needs one (a different room, or this one turning out not to be relay).
@@ -178,15 +184,18 @@ export function BundleSlot({ src, view, me, relay = false, onClose, onLive }: Bu
     const offEnded = ch.onEnded(() => setMatchesEnded((n) => n + 1));
     const offResult = ch.onResult(setWinners);
     const offConnection = ch.onConnection((facts) => setConnection(connectionState(facts)));
+    const offRole = ch.onRole(() => setElsewhere(true));
     return () => {
       offEnded();
       offResult();
       offConnection();
+      offRole();
       ch.close();
       setChannel(null);
       setWinners(null);
       setMatchesEnded(0);
       setConnection(null);
+      setElsewhere(false);
     };
   }, [isRelay, view?.id]);
 
@@ -242,7 +251,8 @@ export function BundleSlot({ src, view, me, relay = false, onClose, onLive }: Bu
   return (
     <div className="room-bundle-slot" data-testid="room-bundle-slot">
       <div ref={hostRef} className="room-bundle-slot__host" />
-      {connection !== null && isWorthShowing(connection) && (
+      {elsewhere && <SessionPrompt state="taken" take={() => { setElsewhere(false); channel?.playHere(); }} />}
+      {!elsewhere && connection !== null && isWorthShowing(connection) && (
         <div className="room-bundle-slot__connection">
           <ConnectionBanner state={connection} />
         </div>

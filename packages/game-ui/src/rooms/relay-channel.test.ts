@@ -14,6 +14,7 @@ import type { AddressInfo } from 'node:net';
 import { Server as SocketIOServer, type Socket as IoSocket } from 'socket.io';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SERVER_RESTARTING_EVENT } from '@hadoku/platform-wire/restarting';
+import { TAB_ID_PATTERN } from '@wolffm/rooms-protocol';
 
 import { connectionState } from '../components/connection-state.ts';
 import { openRelayChannel } from './relay-channel.ts';
@@ -22,10 +23,14 @@ interface FakeRelay {
 	url: string;
 	/** What the next join is answered with as `ended`; undefined: nothing. */
 	lastEnded: { winners: number[] | null } | undefined;
-	joins: { matchId: string }[];
+	joins: { matchId: string; tabId?: string }[];
 	messages: { from: string; msg: unknown }[];
+	/** Every connection the server has taken. */
+	connections: number;
 	/** A deploy, as a client sees one: the restart notice, then every connection closed under it. */
 	restart(): void;
+	/** A newer tab took the seat, as `relay-socket.ts` says it: `relay:role`, then every connection closed. */
+	elsewhere(matchId: string): void;
 	close(): Promise<void>;
 }
 
@@ -41,10 +46,17 @@ async function fakeRelayServer(): Promise<FakeRelay> {
 		lastEnded: undefined,
 		joins: [],
 		messages: [],
+		connections: 0,
 		restart: () => {
 			for (const socket of sockets) {
 				socket.emit(SERVER_RESTARTING_EVENT);
 				socket.conn.close();
+			}
+		},
+		elsewhere: (matchId) => {
+			for (const socket of sockets) {
+				socket.emit('relay:role', { matchId, role: 'elsewhere' });
+				socket.disconnect(true);
 			}
 		},
 		close: () => {
@@ -54,10 +66,11 @@ async function fakeRelayServer(): Promise<FakeRelay> {
 	};
 	const { joins, messages } = relay;
 	io.on('connection', (socket) => {
+		relay.connections += 1;
 		sockets.add(socket);
 		socket.on('disconnect', () => sockets.delete(socket));
 		socket.on('relay:join', (payload: unknown, ack?: (res: unknown) => void) => {
-			joins.push(payload as { matchId: string });
+			joins.push(payload as { matchId: string; tabId?: string });
 			ack?.(relay.lastEnded === undefined ? { ok: true, seat: null } : { ok: true, seat: null, ended: relay.lastEnded });
 		});
 		socket.on('relay:message', (msg: unknown) => {
@@ -80,14 +93,17 @@ afterEach(async () => {
 
 const waitUntil = (p: () => boolean, label: string, timeout = 2_000) => vi.waitFor(() => expect(p(), label).toBe(true), { timeout, interval: 5 });
 
+/** Every join names the room and this tab. */
+const JOIN = { matchId: 'room-a', tabId: expect.stringMatching(TAB_ID_PATTERN) as unknown as string };
+
 describe('openRelayChannel', () => {
-	it('joins with { matchId } the moment the socket connects', async () => {
+	it('joins with { matchId, tabId } the moment the socket connects', async () => {
 		const server = await fakeRelayServer();
 		try {
 			const channel = openRelayChannel('room-a', { url: server.url, path: '/socket.io/' });
 			openChannels.push(channel as unknown as { close(): void });
 			await waitUntil(() => server.joins.length === 1, 'the join to arrive');
-			expect(server.joins[0]).toEqual({ matchId: 'room-a' });
+			expect(server.joins[0]).toEqual(JOIN);
 		} finally {
 			await server.close();
 		}
@@ -145,7 +161,7 @@ describe('openRelayChannel', () => {
 			bob.onEnded(() => joinsWhenTold.push(server.joins.length));
 			alice.send({ t: 'over', winners: [0] });
 			await waitUntil(() => server.joins.length === 4, 'both to join the next match');
-			expect(server.joins.slice(2)).toEqual([{ matchId: 'room-a' }, { matchId: 'room-a' }]);
+			expect(server.joins.slice(2)).toEqual([JOIN, JOIN]);
 			expect(joinsWhenTold).toHaveLength(1);
 		} finally {
 			await server.close();
@@ -257,6 +273,41 @@ describe('openRelayChannel', () => {
 		}
 	});
 
+	it('a newer tab taking the seat stands the channel down: onRole hears elsewhere, nothing reconnects or says a drop, and playHere joins again', async () => {
+		const server = await fakeRelayServer();
+		try {
+			const alice = openRelayChannel('room-a', { url: server.url, path: '/socket.io/' });
+			openChannels.push(alice);
+			await waitUntil(() => server.joins.length === 1, 'the join');
+			const roles: string[] = [];
+			const phases: string[] = [];
+			alice.onRole((role) => roles.push(role));
+			alice.onConnection((facts) => phases.push(connectionState(facts).phase));
+
+			server.elsewhere('room-a');
+			await waitUntil(() => roles.length === 1, 'the channel to hear elsewhere');
+			expect(roles).toEqual(['elsewhere']);
+			// A clock: a channel opened now has joined once anything alice began on hearing it has connected.
+			const bob = openRelayChannel('room-a', { url: server.url, path: '/socket.io/' });
+			openChannels.push(bob);
+			await waitUntil(() => server.joins.length === 2, 'bob to join');
+			bob.send('tick');
+			await waitUntil(() => server.messages.length === 1, "the server to hear bob's tick");
+			expect(server.connections).toBe(2);
+			alice.send('while another tab plays');
+			expect(phases).toEqual([]);
+
+			alice.playHere();
+			await waitUntil(() => server.joins.length === 3, 'Play here to join again', 5_000);
+			expect(server.connections).toBe(3);
+			expect(server.joins[2]).toEqual(server.joins[0]);
+			await waitUntil(() => phases.at(-1) === 'live', 'live once the join is answered', 5_000);
+			expect(server.messages.map((m) => m.msg)).toEqual(['tick']);
+		} finally {
+			await server.close();
+		}
+	});
+
 	it('joins again on a SECOND real connection to the same channel (the shape a reconnect takes: a fresh socket, same matchId)', async () => {
 		// `openRelayChannel`'s own `connect` handler re-sends `relay:join` on every `connect` event,
 		// including socket.io's own automatic reconnect — a library guarantee this file leans on
@@ -272,7 +323,7 @@ describe('openRelayChannel', () => {
 			const second = openRelayChannel('room-a', { url: server.url, path: '/socket.io/' });
 			openChannels.push(second as unknown as { close(): void });
 			await waitUntil(() => server.joins.length === 2, 'the second connection to join too');
-			expect(server.joins).toEqual([{ matchId: 'room-a' }, { matchId: 'room-a' }]);
+			expect(server.joins).toEqual([JOIN, JOIN]);
 		} finally {
 			await server.close();
 		}

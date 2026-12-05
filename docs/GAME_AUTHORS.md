@@ -84,6 +84,12 @@ every other seat. Design for these rules:
   (two minutes is typical). After a reload they return into a fresh `mount` with no game state, so
   have the leader send a full snapshot when a seat says it has (re)joined.
 
+A seat is played from one tab. When a player opens the room in a second tab, the newest tab takes
+the seat: the older tab's channel goes quiet, and cardtable covers its game and offers Play here,
+which takes the seat back. Your bundle needs nothing for this; treat the tab that took the seat as a
+seat that rejoined. A game that opens `openRelayChannel` itself, rather than through a room, handles
+`channel.onRole('elsewhere')` with its own Play here that calls `channel.playHere()`.
+
 ### Ending a match
 
 The match ends when the **leader** sends:

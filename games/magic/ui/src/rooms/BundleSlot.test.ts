@@ -11,7 +11,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { HadokuThemeProvider, type HadokuThemeValue } from '@wolffm/themes';
 import { setMotionChoices } from '@hadoku/ui-shell/motion';
 import { getLevel, setMuted } from '@hadoku/ui-shell/sound';
@@ -26,10 +26,11 @@ vi.mock('@hadoku/game-ui/room/whoami.ts', () => ({ useWhoami: () => who }));
  *  `relay-channel.test.ts`'s own job, not this component's. */
 type WinnersHandler = (winners: readonly number[] | null) => void;
 type FactsHandler = (facts: unknown) => void;
-const relayChannelCalls: { matchId: string; closed: boolean; ended: Set<WinnersHandler>; result: Set<WinnersHandler>; connection: Set<FactsHandler> }[] = [];
+type RoleHandler = (role: 'elsewhere') => void;
+const relayChannelCalls: { matchId: string; closed: boolean; ended: Set<WinnersHandler>; result: Set<WinnersHandler>; connection: Set<FactsHandler>; role: Set<RoleHandler>; playedHere: number }[] = [];
 vi.mock('@hadoku/game-ui/rooms/relay-channel.ts', () => ({
   openRelayChannel: (matchId: string) => {
-    const entry = { matchId, closed: false, ended: new Set<WinnersHandler>(), result: new Set<WinnersHandler>(), connection: new Set<FactsHandler>() };
+    const entry = { matchId, closed: false, ended: new Set<WinnersHandler>(), result: new Set<WinnersHandler>(), connection: new Set<FactsHandler>(), role: new Set<RoleHandler>(), playedHere: 0 };
     relayChannelCalls.push(entry);
     return {
       send: vi.fn(),
@@ -45,6 +46,13 @@ vi.mock('@hadoku/game-ui/rooms/relay-channel.ts', () => ({
       onConnection: (handler: FactsHandler) => {
         entry.connection.add(handler);
         return () => entry.connection.delete(handler);
+      },
+      onRole: (handler: RoleHandler) => {
+        entry.role.add(handler);
+        return () => entry.role.delete(handler);
+      },
+      playHere: () => {
+        entry.playedHere += 1;
       },
       close: () => {
         entry.closed = true;
@@ -392,6 +400,27 @@ describe("BundleSlot's ctx.channel (a runtime: 'relay' room)", () => {
     );
     expect(relayChannelCalls[0]!.closed).toBe(true);
     expect(screen.queryByTestId('connection')).toBeNull();
+  });
+
+  it("covers the game with the session's taken question when a newer tab takes the seat, with no connection banner, and Play here takes it back", async () => {
+    const members = [{ id: 'u1', name: 'Ann' }, { id: 'u2', name: 'Bob' }];
+    renderSlot({ view: aView(members, { id: 'room-relay', gameType: 'relay-room-test' }), me: { userId: 'u1', isLeader: true }, relay: true });
+    await waitFor(() => expect(relayChannelCalls[0]?.role.size).toBe(1));
+    await waitFor(() => expect(fixture.calls.some((c) => c[0] === 'mount')).toBe(true));
+    expect(screen.queryByTestId('session-taken')).toBeNull();
+
+    const dropped = { connected: false, everConnected: true, serverUpdating: false, joins: 1, applied: 0, appliedAtLastJoin: 0, resyncPending: false, seatId: null, lastVerdict: null };
+    act(() => {
+      for (const handler of relayChannelCalls[0]!.role) handler('elsewhere');
+      for (const handler of relayChannelCalls[0]!.connection) handler(dropped);
+    });
+    expect(screen.getByTestId('session-taken').textContent).toContain('Open in another tab');
+    expect(screen.queryByTestId('connection')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('session-take-back'));
+    expect(relayChannelCalls[0]!.playedHere).toBe(1);
+    expect(screen.queryByTestId('session-taken')).toBeNull();
+    expect(fixture.calls.filter((c) => c[0] === 'mount')).toHaveLength(1);
   });
 
   it('never opens a channel for an ordinary (non-relay) game type', async () => {
