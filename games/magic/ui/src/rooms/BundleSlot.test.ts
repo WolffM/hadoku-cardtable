@@ -13,6 +13,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { HadokuThemeProvider, type HadokuThemeValue } from '@wolffm/themes';
+import { setMotionChoices } from '@hadoku/ui-shell/motion';
+import { getLevel, setMuted } from '@hadoku/ui-shell/sound';
 
 import type { Who } from '@hadoku/game-ui/room/whoami.ts';
 
@@ -101,6 +103,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  setMotionChoices({});
+  setMuted(false);
 });
 
 describe('BundleSlot', () => {
@@ -420,5 +424,24 @@ describe("BundleSlot's ctx.channel (a runtime: 'relay' room)", () => {
     // The FIRST room's channel is closed; never two live channels for one slot at once.
     expect(relayChannelCalls[0]).toMatchObject({ matchId: 'room-relay-1', closed: true });
     expect(relayChannelCalls[1]).toMatchObject({ matchId: 'room-relay-2', closed: false });
+  });
+});
+
+describe("BundleSlot's ctx.prefs (the player's motion and sound switches)", () => {
+  const prefsOf = (ctx: GameBundleContext): unknown => (ctx as GameBundleContext & { prefs?: unknown }).prefs;
+
+  it('tells the bundle the switches at mount, and each change through update(), never a remount', async () => {
+    renderSlot({ view: aView([{ id: 'u1', name: 'u1' }]), me: { userId: 'u1', isLeader: false } });
+    await waitFor(() => expect(fixture.calls.some((c) => c[0] === 'mount')).toBe(true));
+    const mounted = (fixture.calls.find((c) => c[0] === 'mount') as ['mount', GameBundleContext])[1];
+    const level = getLevel('volume');
+    expect(prefsOf(mounted)).toEqual({ motion: { cardMotion: true, screenShake: true, ambientMotion: true }, muted: false, level });
+
+    act(() => setMotionChoices({ screenShake: false }));
+    await waitFor(() => expect(fixture.calls.filter((c) => c[0] === 'update').map((c) => prefsOf(c[1] as GameBundleContext))).toContainEqual({ motion: { cardMotion: true, screenShake: false, ambientMotion: true }, muted: false, level }));
+
+    act(() => setMuted(true));
+    await waitFor(() => expect(fixture.calls.filter((c) => c[0] === 'update').map((c) => prefsOf(c[1] as GameBundleContext))).toContainEqual({ motion: { cardMotion: true, screenShake: false, ambientMotion: true }, muted: true, level }));
+    expect(fixture.calls.filter((c) => c[0] === 'mount')).toHaveLength(1);
   });
 });
