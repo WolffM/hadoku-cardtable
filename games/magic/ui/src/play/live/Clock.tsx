@@ -24,6 +24,7 @@
  */
 
 import { useEffect, useState } from 'react';
+import { mmss } from '@hadoku/game-ui/time.ts';
 
 import type { PlayerClock } from '../board-view.ts';
 
@@ -31,12 +32,6 @@ import './clock.css';
 
 const LOW_MS = 60_000;
 const OUT_MS = 10_000;
-
-/** `m:ss`, rounded up: a clock reads 0:00 only once it has run out. */
-export function clockText(ms: number): string {
-  const seconds = Math.ceil(Math.max(0, ms) / 1000);
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-}
 
 /** What a clock reads at `now`: a running one has spent the time since its reading arrived. */
 export function clockLeft(clock: PlayerClock, now: number): number {
@@ -75,7 +70,7 @@ export function MatchClock({ clock, grace = false }: { clock: PlayerClock; grace
         <circle cx="8" cy="8" r="6.3" />
         {clock.paused === true ? <path d="M6.4 5.4v5.2M9.6 5.4v5.2" /> : <path d="M8 4.6V8.3l2.6 1.6" />}
       </svg>
-      {clockText(left)}
+      {mmss(left, 'up')}
     </span>
   );
 }

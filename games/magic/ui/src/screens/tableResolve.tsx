@@ -21,6 +21,7 @@ import { useState, type ReactNode } from 'react';
 
 import { Modal } from '@hadoku/game-ui/components/Modal.tsx';
 import { routeHash } from '@hadoku/game-ui/screens/route.ts';
+import { mmss } from '@hadoku/game-ui/time.ts';
 import '@hadoku/game-ui/components/Button.css';
 import type { TableCardSeries, TablePhase } from './TableCard.tsx';
 
@@ -96,12 +97,6 @@ const RESOLVES: readonly Resolve[] = ['concede', 'abandon', 'drop', 'reset', 'un
 
 /** The leader's own: confirmed with Cancel, never Keep playing. */
 const LEADERS: ReadonlySet<Resolve> = new Set(['reset', 'unstick', 'restore', 'replay', 'game0', 'game1', 'match0', 'match1', 'dq0', 'dq1']);
-
-/** `ms` as m:ss. */
-const minutes = (ms: number): string => {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  return `${String(Math.floor(s / 60))}:${String(s % 60).padStart(2, '0')}`;
-};
 
 const score = (wins: readonly [number, number]): string => `${wins[0]}–${wins[1]}`;
 
@@ -319,16 +314,16 @@ function TableStateRows({ state, players, nameOf, testId }: { state: TableState;
                 {m}
               </span>
             ))}
-            {seat.askAgeMs !== null && <span className="table-card__state-age">{minutes(seat.askAgeMs)}</span>}
+            {seat.askAgeMs !== null && <span className="table-card__state-age">{mmss(seat.askAgeMs, 'down')}</span>}
             {seat.clockMs !== null && (
               <span className="table-card__state-clock" data-testid={`${testId}-clock${k}`} data-paused={state.clockPaused ? '' : undefined}>
-                {state.clockPaused ? '⏸' : '⏱'} {minutes(seat.clockMs)}
+                {state.clockPaused ? '⏸' : '⏱'} {mmss(seat.clockMs, 'down')}
               </span>
             )}
           </div>
         );
       })}
-      {state.lastActivityAt !== null && <span className="table-card__state-idle">↻ {minutes(state.now - state.lastActivityAt)}</span>}
+      {state.lastActivityAt !== null && <span className="table-card__state-idle">↻ {mmss(state.now - state.lastActivityAt, 'down')}</span>}
       {state.epochs.map((id) => (
         <a key={id} className="table-card__state-epoch" href={routeHash({ kind: 'replay', matchId: id })}>
           {id}

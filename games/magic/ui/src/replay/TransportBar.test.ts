@@ -69,6 +69,9 @@ describe('TransportBar', () => {
 
     fireEvent.change(getByTestId('replay-bar-scrub'), { target: { value: '5000' } });
     expect(clock.positionMs()).toBe(5000);
+    // Time spent rounds down: 9.6 s in reads 0:09, beside the recording's 0:10.
+    fireEvent.change(getByTestId('replay-bar-scrub'), { target: { value: '9600' } });
+    expect([...document.querySelectorAll('.replay-bar__time')].map((t) => t.textContent)).toEqual(['0:09', '0:10']);
 
     vi.useRealTimers();
     clock.dispose();

@@ -3,7 +3,9 @@ import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render } from '@testing-library/react';
 
-import { clockLeft, clockText, MatchClock } from './Clock.tsx';
+import { mmss } from '@hadoku/game-ui/time.ts';
+
+import { clockLeft, MatchClock } from './Clock.tsx';
 
 afterEach(() => {
   cleanup();
@@ -12,12 +14,12 @@ afterEach(() => {
 
 describe('the chess clock', () => {
   it('reads m:ss, rounded up, so it says 0:00 only once the time is gone', () => {
-    expect(clockText(20 * 60_000)).toBe('20:00');
-    expect(clockText(59_001)).toBe('1:00');
-    expect(clockText(9_000)).toBe('0:09');
-    expect(clockText(1)).toBe('0:01');
-    expect(clockText(0)).toBe('0:00');
-    expect(clockText(-5)).toBe('0:00');
+    expect(mmss(20 * 60_000, 'up')).toBe('20:00');
+    expect(mmss(59_001, 'up')).toBe('1:00');
+    expect(mmss(9_000, 'up')).toBe('0:09');
+    expect(mmss(1, 'up')).toBe('0:01');
+    expect(mmss(0, 'up')).toBe('0:00');
+    expect(mmss(-5, 'up')).toBe('0:00');
   });
 
   it("counts a running clock down from when the server's reading arrived, and holds a stopped one", () => {

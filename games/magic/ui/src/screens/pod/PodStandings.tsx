@@ -18,6 +18,7 @@ import type { PodMatchResult, PodRecord, PodTiebreak } from '@hadoku/shared';
 
 import { Avatar, type Face } from '@hadoku/game-ui/components/Avatar.tsx';
 import { PlayerName } from '@hadoku/game-ui/room/look.tsx';
+import { mmss } from '@hadoku/game-ui/time.ts';
 import { records, recordText } from './swiss.ts';
 import './PodStandings.css';
 
@@ -50,13 +51,6 @@ function pct(n: number): string {
   return `${Math.round(n * 100)}%`;
 }
 
-/** `12:34`; `—` for a player with no timed game. */
-function minutes(ms: number | null): string {
-  if (ms === null) return '—';
-  const s = Math.round(ms / 1000);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-}
-
 /**
  * The tie-breaker columns, in ranking order after Points: a short head, and the full name on hover and to a
  * screen reader. The full names made the opened table far wider than its numbers (2026-11-08: *"way too
@@ -67,7 +61,7 @@ const TIEBREAK_COLUMNS: readonly { key: Exclude<PodTiebreak, 'matchPoints'>; hea
   { key: 'opponentMatchWinPct', head: 'OMW', full: 'Opponents’ match wins', show: (r) => pct(r.opponentMatchWinPct) },
   { key: 'gameWinPct', head: 'Wins', full: 'Game wins', show: (r) => pct(r.gameWinPct) },
   { key: 'opponentGameWinPct', head: 'OGW', full: 'Opponents’ game wins', show: (r) => pct(r.opponentGameWinPct) },
-  { key: 'medianGameMs', head: 'Median', full: 'Median game length', show: (r) => minutes(r.medianGameMs) },
+  { key: 'medianGameMs', head: 'Median', full: 'Median game length', show: (r) => (r.medianGameMs === null ? '—' : mmss(r.medianGameMs, 'down')) },
 ];
 
 export function PodStandings({ rows, results, nameOf, avatarOf, myMemberId, dropped = [] }: PodStandingsProps) {

@@ -8,6 +8,7 @@
  */
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { mmss } from '@hadoku/game-ui/time.ts';
 
 import type { ReplayClock, ReplaySpeed } from './player.ts';
 
@@ -33,13 +34,6 @@ function usePosition(clock: ReplayClock): number {
 }
 
 const SPEEDS: readonly ReplaySpeed[] = [1, 2, 4];
-
-function formatTime(ms: number): string {
-  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${minutes}:${String(seconds).padStart(2, '0')}`;
-}
 
 export interface TransportBarProps {
   clock: ReplayClock;
@@ -79,7 +73,7 @@ export function TransportBar({ clock, className }: TransportBarProps) {
           </button>
         ))}
       </div>
-      <span className="replay-bar__time">{formatTime(position)}</span>
+      <span className="replay-bar__time">{mmss(position, 'down')}</span>
       <input
         type="range"
         data-testid="replay-bar-scrub"
@@ -88,7 +82,7 @@ export function TransportBar({ clock, className }: TransportBarProps) {
         value={Math.min(position, clock.durationMs)}
         onChange={(e) => clock.seek(Number(e.currentTarget.value))}
       />
-      <span className="replay-bar__time">{formatTime(clock.durationMs)}</span>
+      <span className="replay-bar__time">{mmss(clock.durationMs, 'down')}</span>
     </div>
   );
 }
