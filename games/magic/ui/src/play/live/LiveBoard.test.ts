@@ -2181,7 +2181,7 @@ describe('a prompt belongs where the player is looking', () => {
  * its own popover modal on top of the game not in some text box."*
  *
  * A payment is not one of Forge's `ask` methods — it is `showPromptMessage`
- * plus `updateButtons`, which is why it had no window. `match.ts`'s
+ * plus `updateButtons`, which is why it had no window. `payment.ts`'s
  * `payingMana` already names that state off four facts, and these cases drive it
  * with the frames a real Forge sends (`InputPayMana`'s own `Auto` bar, a prompt
  * that names the ability being paid for, and the actionable set that makes the

@@ -690,8 +690,8 @@ export function installGestures(options: GestureOptions): GestureHandle {
    * for whatever it was released over.
    *
    * **Forge publishes no selection during declare-attackers or
-   * declare-blockers, nor for a mana payment** — `../match.ts`'s
-   * `declaringCombat` and `payingMana` carry the call sites — so in those
+   * declare-blockers, nor for a mana payment** — `../combat.ts`'s
+   * `declaringCombat` and `../payment.ts`'s `payingMana` carry the call sites — so in those
    * moments the viewer's own permanents stay arrangeable, and the guard yields
    * to both: the press claimed here (`claim`) is one `useArrangeDrag` skips.
    */

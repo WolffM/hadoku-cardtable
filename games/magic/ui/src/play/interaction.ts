@@ -159,7 +159,7 @@ export interface BoardInteraction {
    */
   highlighted?: ReadonlySet<number>;
   /**
-   * While this seat blocks: the attacker the next blocker click goes to (`live/match.ts`'s
+   * While this seat blocks: the attacker the next blocker click goes to (`live/combat.ts`'s
    * `blockFocusOf`) — drawn as the block focus, never as picked. Absent outside the block step.
    */
   blockFocus?: number;
