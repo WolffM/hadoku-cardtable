@@ -2495,6 +2495,16 @@ export class FileLobby extends RoomLobby<RoomView, CreateRoomInput> {
 	}
 
 	/**
+	 * Whether this room is a tournament whose field is still open. Its entrants are its pod's seats
+	 * (`podEntrants`), and each holds their deck as themselves, not at a table: the lock reads it off
+	 * them (`#lockTournament`). The room's 1v1 table plays no part in it.
+	 */
+	tournamentFieldOpen(roomId: string): boolean {
+		const room = this.#room(roomId);
+		return room !== undefined && isTournamentRoom(room) && room.game.draftStartedAt === null;
+	}
+
+	/**
 	 * Whether `memberId`'s deck in this draft room is fixed for the event: the room's `deckEdits` is off
 	 * and they have played a game (`@hadoku/shared`'s `deckEditsClosed`). False for any other room.
 	 */

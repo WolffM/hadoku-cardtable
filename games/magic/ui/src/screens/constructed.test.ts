@@ -390,9 +390,13 @@ function stubServer(table: Table) {
   const decks = (): TableDeck[] => table.decks ?? DECKS;
   table.format ??= FORMATS[0].id;
   const iAmLeader = () => table.leader !== false;
+  /** An open tournament field's: its entrants hold their decks unseated, as `http/routes.ts` keeps them. */
+  const openField = () => table.settings?.tournament === true && (table.pod as { phase?: string } | null | undefined)?.phase === 'lobby';
+  /** The deck I hold without a seat at the table: an open tournament field's entrant's. */
+  let heldUnseated: RoomPlayer['deck'] = null;
   const view = () => ({
     room: { id: ROOM, name: 'Friday night', gameType: gameType(), matchId: table.matchId, seats: 2, locked: table.locked === true || table.matchId !== null },
-    you: { player: table.players.some((p) => p.you), leader: iAmLeader() },
+    you: { player: table.players.some((p) => p.you), leader: iAmLeader(), deck: table.players.find((p) => p.you)?.deck ?? heldUnseated },
     // In seat order, each in the seat it sits in, as `http/routes.ts` answers it.
     players: [...table.players].sort((a, b) => a.seat - b.seat),
   });
@@ -671,7 +675,8 @@ function stubServer(table: Table) {
           choice: { deck: (body as { deck: DeckRef }).deck, rules: { kind: 'standard', format: table.format ?? '' } },
         },
       };
-      if (at === -1) table.players.push(mine);
+      if (at === -1 && openField()) heldUnseated = mine.deck;
+      else if (at === -1) table.players.push(mine);
       else table.players[at] = mine;
       return json(200, view());
     }
@@ -2907,6 +2912,29 @@ describe('tournament mode', () => {
     screen.getByTestId('ready-toggle').click();
     await waitFor(() => expect(server.calls.some((c) => c.url.endsWith(`/api/rooms/${ROOM}/ready`))).toBe(true));
     expect(server.calls.some((c) => c.url.endsWith(`/api/rooms/${ROOM}/start`))).toBe(false);
+  });
+
+  describe('Classic, with the room’s 1v1 table holding two other entrants', () => {
+    const atTheTable = (): RoomPlayer[] => [opponent({ seat: 0, name: 'user-1' }), opponent({ seat: 1, name: 'user-2' })];
+    const seated = (...ids: string[]) => {
+      const seats = emptySeats();
+      ids.forEach((id, i) => (seats[i] = { memberId: id, name: id === 'p-alice' ? 'user-alice' : `user-${id.slice(2)}` }));
+      return seats;
+    };
+
+    it('a third entrant is offered their decks, and the deck they choose readies them', async () => {
+      const server = await mountTournament({ members: members(false, false, false), players: atTheTable(), pod: tournamentPod({ seats: seated('p-1', 'p-2', 'p-alice') }) });
+      await pick(UG_POLYMORPH);
+      expect(lastCall(server.calls, `/tables/rooms/${ROOM}/deck`)?.body).toEqual({ deck: { library: UG_POLYMORPH } });
+      await waitFor(() => expect((screen.getByTestId('ready-toggle') as HTMLButtonElement).disabled).toBe(false));
+    });
+
+    it('a member watching the field is offered no deck', async () => {
+      const server = await mountTournament({ members: members(false, false, false), players: atTheTable(), pod: tournamentPod({ seats: seated('p-1', 'p-2') }) });
+      await screen.findByTestId('tournament-lobby');
+      await waitFor(() => expect(server.calls.some((c) => c.url.endsWith('/tables/decks'))).toBe(true));
+      expect(screen.queryByTestId('deck-mine')).toBeNull();
+    });
   });
 
   it('shows the AI action on an open seat, and seating it sends the write', async () => {

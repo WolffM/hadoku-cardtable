@@ -122,9 +122,11 @@ export type TablePlayerRow = z.infer<typeof TablePlayerRowSchema>;
  *
  * `leader` is the server's answer to "is the leader me" — `RoomView.leader` is a
  * hashed participant id and no browser can derive its own, so this is the only
- * thing that can tell a screen whether it owns the table's settings.
+ * thing that can tell a screen whether it owns the table's settings. `deck` is
+ * the deck you hold in this room, seated here or not (a tournament's entrant
+ * holds theirs before any table seats them); `null` for none.
  */
-export const TableYouRowSchema = z.object({ player: z.boolean(), leader: z.boolean() });
+export const TableYouRowSchema = z.object({ player: z.boolean(), leader: z.boolean(), deck: SeatDeckRowSchema.nullable().optional() });
 export type TableYouRow = z.infer<typeof TableYouRowSchema>;
 
 /** A room's table, as every `/api/tables/rooms/:id…` call answers it. */

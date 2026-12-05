@@ -218,7 +218,7 @@ export type TablesLog = (entry: Record<string, unknown>) => void;
 /** The part of `room/lobby.ts`'s `Lobby` a table uses. */
 export type TablesRooms = Pick<
 	Lobby,
-	| 'get' | 'list' | 'roomOfMatch' | 'playerState' | 'setPlayerState' | 'seats' | 'sit' | 'seatsShutUntil' | 'nextDeck' | 'deckEditsClosed'
+	| 'get' | 'list' | 'roomOfMatch' | 'playerState' | 'setPlayerState' | 'seats' | 'sit' | 'seatsShutUntil' | 'nextDeck' | 'deckEditsClosed' | 'tournamentFieldOpen'
 	| 'rulesetOf' | 'usersOf' | 'stand' | 'setSeatReady' | 'setTableMatch' | 'releaseTableMatch' | 'recordGameResult' | 'beginSideboarding'
 	| 'onAvatarChange' | 'podDraft' | 'useGameHooks' | 'gauntlet' | 'setGauntlet' | 'tournamentPairingOf'
 >;
@@ -1206,6 +1206,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		// changed (R16).
 		const matchId = liveMatchId(room, table);
 		const players = playersOf(rooms, room, table.id);
+		const held = readPlayerState(rooms.playerState(room.id, me));
 		return {
 			room: {
 				id: room.id,
@@ -1239,7 +1240,8 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 			// settings are mine to change". A member can be either, both or neither,
 			// and no client can derive the second one for itself: `room.leader` is a
 			// hashed ParticipantId and nothing tells a caller which id is theirs.
-			you: { player: players.some((p) => p.member.id === me), leader: room.leader === me },
+			// `deck` is the deck I hold, which a tournament's entrant holds unseated.
+			you: { player: players.some((p) => p.member.id === me), leader: room.leader === me, deck: held === null ? null : ownDeckOf(room, held, matchId, me) },
 			// In seat order. `seat` is the seat they sit in, which a screen draws them at; with the
 			// first seat empty, the one player's `seat` is 1.
 			players: players.map((p) => ({
@@ -1259,9 +1261,14 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 				ready: p.ready,
 				// Yours alone; null for a seat you took ahead of a deck, and for an
 				// All Random deck not yet played (`dealtUnseen`).
-				...(p.member.id === me ? { deck: dealtUnseen(room, p.state, matchId, p.member.id) ? null : ownDeckView(p.state.deck) } : {}),
+				...(p.member.id === me ? { deck: ownDeckOf(room, p.state, matchId, me) } : {}),
 			})),
 		};
+	}
+
+	/** My own deck as I am told it: none while it is an All Random deck I have not seen played. */
+	function ownDeckOf(room: MagicRoomView, state: TablePlayerState, matchId: string | null, me: string): SeatDeckRow | null {
+		return dealtUnseen(room, state, matchId, me) ? null : ownDeckView(state.deck);
 	}
 
 	/**
@@ -1590,10 +1597,14 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		if (dealsDecks(room) && (gauntlets.isGauntlet(room) || table.series.phase !== 'sideboarding')) return refuse(res, 409, "this table's decks are dealt");
 		// A draft room with `deckEdits` off: a player who has played keeps that deck, and only re-splits it while sideboarding.
 		if (table.series.phase !== 'sideboarding' && rooms.deckEditsClosed(room.id, me)) return refuse(res, 409, DECK_EDITS_OFF);
+		// A tournament whose field is open holds each deck on its member, which is where its lock reads an
+		// entrant's: the room's table seats nobody for it, so it is never full for a third entrant.
+		const fieldOpen = rooms.tournamentFieldOpen(room.id);
 		const players = playersOf(rooms, room, table.id);
 		const seat: SeatRequest = { deck: parsed.deck, rules: { ...rulesOf(tablePoolOf(room, players)), ...rulesetDeckOf(room.settings.ruleset) } };
 		const mine = players.find((p) => p.member.id === me);
-		if (mine === undefined && players.length >= TABLE_SEATS) return refuse(res, 409, 'this table already has two players');
+		const takesSeat = mine === undefined && !fieldOpen;
+		if (takesSeat && players.length >= TABLE_SEATS) return refuse(res, 409, 'this table already has two players');
 		if (mine === undefined && seatsShut(room, res)) return;
 		const verdict = checkSeat(seat, context(req));
 		if ('error' in verdict) return refuse(res, 400, verdict.error);
@@ -1609,10 +1620,10 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		// `choice` keeps the room's rules beside the deck, so the hold records which
 		// pool its verdict was taken in even after the leader moves the room.
 		//
-		// Loading a deck while unseated takes a free seat (`mine === undefined`
-		// and the table not full, above): a browser that goes Random → Ready
-		// without sitting first still plays, and so does every spec written
-		// before `POST …/sit` existed.
+		// Loading a deck while unseated takes a free seat (`takesSeat`, and the
+		// table not full, above): a browser that goes Random → Ready without
+		// sitting first still plays, and so does every spec written before
+		// `POST …/sit` existed. An open tournament field's deck takes none.
 		const state: TablePlayerState = {
 			v: 1,
 			deck: { choice: seat, verdict: publicVerdict(verdict), text: verdict.text },
@@ -1620,12 +1631,12 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 			// The bot's deck stays with the seat: a sideboarded 75 is the same series.
 			...(mine?.state.aiDeck === undefined ? {} : { aiDeck: mine.state.aiDeck }),
 		};
-		if (!rooms.sit(room.id, table.id, me) || !rooms.setPlayerState(room.id, me, state)) {
+		if ((!fieldOpen && !rooms.sit(room.id, table.id, me)) || !rooms.setPlayerState(room.id, me, state)) {
 			notFound(res);
 			return;
 		}
 		rooms.setSeatReady(room.id, table.id, me, false);
-		log({ evt: 'room-deck-loaded', room: room.id, table: table.id, deck: verdict.deckName, rules: verdict.rulesName, legal: verdict.legal, sat: mine === undefined });
+		log({ evt: 'room-deck-loaded', room: room.id, table: table.id, deck: verdict.deckName, rules: verdict.rulesName, legal: verdict.legal, sat: takesSeat });
 		answerTable(res, me, room, table);
 	});
 

@@ -239,6 +239,33 @@ describe('a constructed table', () => {
 	});
 });
 
+describe('a Classic tournament’s open field', () => {
+	it('holds every entrant’s deck, however many the 1v1 table could seat, and locks on its entrants alone', async () => {
+		const s = await boot();
+		const DAVE = person('dave');
+		expect(s.lobby.setSettings(s.roomId, ALICE.id, { tournament: true, tournamentDecks: 'locked' }).ok).toBe(true);
+		expect(s.lobby.join(s.roomId, DAVE).ok).toBe(true);
+		for (const p of [ALICE, BOB, CAROL, DAVE]) s.lobby.standSeat(s.roomId, p.id);
+		[ALICE, BOB, CAROL].forEach((p, seat) => expect(s.lobby.sitSeat(s.roomId, p.id, seat).ok).toBe(true));
+
+		for (const user of ['alice', 'bob', 'carol']) expect((await s.call(user, 'PUT', '/deck', DECK)).status, `${user}: an entrant`).toBe(200);
+
+		// Carol's deck is hers, told to her alone; the room's table seats nobody for it.
+		const carol = await s.call('carol', 'GET', '');
+		expect(carol.body.you).toMatchObject({ player: false, deck: { legal: true } });
+		expect((await s.call('dave', 'GET', '')).body.you).toMatchObject({ player: false, deck: null });
+		expect(roomSeats(s)).toEqual([[]]);
+
+		// Every entrant holds a legal deck: the first Ready locks the field with all three, and dave, who watches, is in none of it.
+		expect(s.lobby.setReady(s.roomId, ALICE.id, true)).toBe(true);
+		const pod = magicView(s.lobby.get(s.roomId))!.game!.pod!;
+		expect(pod.phase).toBe('rounds');
+		expect(pod.pairings).toHaveLength(1);
+		expect(pod.bye).not.toBeNull();
+		expect([...pod.pairings[0]!.players, pod.bye].sort()).toEqual([ALICE.id, BOB.id, CAROL.id].sort());
+	});
+});
+
 describe('a Gauntlet table', () => {
 	async function gauntlet(): Promise<Stack> {
 		const s = await boot();

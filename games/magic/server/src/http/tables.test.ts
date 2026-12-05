@@ -381,10 +381,11 @@ function fakeLobby(): FakeLobby {
 		},
 		room: (id) => held.get(id),
 		// What these tests never set: no seat is shut, nobody has a next deck or a fixed one, no account
-		// pins art, no avatar changes, no pod deals and no pairing.
+		// pins art, no avatar changes, no pod deals, no tournament field and no pairing.
 		seatsShutUntil: () => null,
 		nextDeck: () => null,
 		deckEditsClosed: () => false,
+		tournamentFieldOpen: () => false,
 		usersOf: () => [],
 		onAvatarChange: () => () => undefined,
 		podDraft: () => null,
@@ -1871,7 +1872,7 @@ describe('a room table', () => {
 		// Carol sees the table, as a member of the room who is not playing — and she
 		// is not its leader either, which alice is.
 		const seen = await view(h, 'carol');
-		expect(seen.body.you).toEqual({ player: false, leader: false });
+		expect(seen.body.you).toEqual({ player: false, leader: false, deck: null });
 		expect(players(seen.body).map((p) => p.you)).toEqual([false, false]);
 	});
 
@@ -1891,7 +1892,7 @@ describe('a room table', () => {
 			h.lobby.open(ROOM, THREE);
 			const sat = await sit(h, 'carol');
 			expect(sat.status).toBe(200);
-			expect(sat.body.you).toEqual({ player: true, leader: false });
+			expect(sat.body.you).toEqual({ player: true, leader: false, deck: null });
 			expect(players(sat.body)).toEqual([{ seat: 0, name: 'user-carol', you: true, ready: false, deck: null }]);
 			expect(locked(sat.body)).toBe(false);
 			// Bob loads a deck without sitting first: that still takes the next seat,
@@ -1907,7 +1908,7 @@ describe('a room table', () => {
 			]);
 			// Alice, the third, is refused a seat and sees herself as no player.
 			expect(await sit(h, 'alice')).toMatchObject({ status: 409, body: { error: 'this table already has two players' } });
-			expect((await view(h, 'alice')).body.you).toEqual({ player: false, leader: true });
+			expect((await view(h, 'alice')).body.you).toEqual({ player: false, leader: true, deck: null });
 			// Sitting again is a no-op answer, not a refusal.
 			expect((await sit(h, 'carol')).status).toBe(200);
 		});
@@ -1920,7 +1921,7 @@ describe('a room table', () => {
 			// One ready player is not a lock: alice, ready, may still stand.
 			const stood = await stand(h, 'alice');
 			expect(stood.status).toBe(200);
-			expect(stood.body.you).toEqual({ player: false, leader: true });
+			expect(stood.body.you).toEqual({ player: false, leader: true, deck: null });
 			expect(players(stood.body).map((p) => p.name)).toEqual(['user-bob']);
 			// Her seat is free for the next person, and bob stays in his.
 			expect(players((await sit(h, 'carol')).body).map((p) => [p.seat, p.name])).toEqual([
@@ -2573,9 +2574,9 @@ describe('a room table', () => {
 		expect(seen.map((r) => (r.body.you as { leader: boolean }).leader)).toEqual([true, false, false]);
 		// The flag is the room's leader and nothing else: alice leads without a deck.
 		expect(seen.map((r) => r.body.you)).toEqual([
-			{ player: false, leader: true },
-			{ player: false, leader: false },
-			{ player: false, leader: false },
+			{ player: false, leader: true, deck: null },
+			{ player: false, leader: false, deck: null },
+			{ player: false, leader: false, deck: null },
 		]);
 	});
 

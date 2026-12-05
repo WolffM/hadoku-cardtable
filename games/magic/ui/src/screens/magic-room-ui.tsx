@@ -580,13 +580,21 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
 
   const players = table?.players ?? [];
   const mine = players.find((p) => p.you) ?? null;
-  /** Your own deck's verdict: the only deck this screen is ever told about. */
-  const myLegal = mine?.deck?.legal === true;
+  /** The deck I hold in this room, whether or not this table seats me: the only deck this screen is ever told about. */
+  const myDeck = table?.you.deck ?? null;
+  /** Your own deck's verdict. */
+  const myLegal = myDeck?.legal === true;
   const matchId = table?.room.matchId ?? null;
   const full = players.length >= (table?.room.seats ?? 2);
   /** I hold a seat (with or without a deck): sitting is its own act (2026-10-12). */
   const seated = table?.you.player === true;
-  const spectating = table !== null && !seated && full;
+  /**
+   * Tournament: am I seated in the POD (`pod.seats`), never the 1v1 table. Nothing seats a
+   * tournament entrant at the 1v1 table (`seated`), so a tournament's Ready reads this instead.
+   */
+  const podSeated = tournament && pod !== null && view !== null && pod.seats.some((s) => s?.memberId === view.you.id);
+  /** Watching, not playing: in an open tournament, no pod seat (its entrants); anywhere else, no seat at a full table. */
+  const spectating = table !== null && (tournamentLobby ? !podSeated : !seated && full);
   /** Nobody stands up: a match is live, or both players are ready (the operator's ruling, 2026-10-12). */
   const tableLocked = table?.room.locked === true || (table?.room.matchId ?? null) !== null;
   // Ready already means a legal deck: the server refuses it without one.
@@ -645,13 +653,6 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   const gameType: GameType = draftRoom ? 'draft' : CONSTRUCTED_GAME_TYPE;
   /** A draft room's type is the pod's once its deal is asked for. */
   const typeLocked = locks.gameType !== null || (draftRoom ? dealing : underway);
-  /**
-   * Tournament: am I seated in the POD (`pod.seats`), never the 1v1 table. Nothing seats a
-   * tournament entrant at the 1v1 table (`seated`), so a tournament's Ready reads this instead:
-   * read off `seated`, it would stay dead in every mode but Classic, whose deck write happens to
-   * seat the 1v1 table too.
-   */
-  const podSeated = tournament && pod !== null && view !== null && pod.seats.some((s) => s?.memberId === view.you.id);
   // A Challenge's seat comes with its real player's list: nothing to pick, and Ready needs only the seat.
   const seatDeck = pod === null || view === null ? undefined : view.seatDecks?.[String(pod.seats.findIndex((s) => s?.memberId === view.you.id))];
   /** A Gauntlet room before its own read answers: whether its AI holds an empty seat, and whether it takes a Ready, is not known yet, so no empty seat is drawn and Ready waits. */
@@ -1118,7 +1119,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   // The deck only — the pool is the room's, and reading it back off a stored
   // choice would be this screen holding a second opinion about the table.
   useEffect(() => {
-    const choice = mine?.deck?.choice ?? null;
+    const choice = myDeck?.choice ?? null;
     if (restored.current || choice === null) return;
     const { deck } = choice;
     if ('library' in deck) {
@@ -1132,7 +1133,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
     restored.current = true;
     const held = myDeckOptions.find((m) => m.dck === deck.dck);
     if (held !== undefined) setDeckId(held.option.value);
-  }, [mine, myDeckOptions]);
+  }, [myDeck, myDeckOptions]);
 
   const apply = (outcome: TableOutcome): void => {
     if (outcome.ok) {
@@ -1616,7 +1617,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
               readyDisabled={!canReady}
               onReady={setDraftReady}
             >
-              {freePlay && loaded !== null && seatDeck === undefined ? (
+              {spectating ? null : freePlay && loaded !== null && seatDeck === undefined ? (
                 freePlayPicker(deckId, underway || seatsShutUntil !== null, chooseDeck)
               ) : picksOwnDeck(mode) && loaded !== null && (
                 <DeckChooser
