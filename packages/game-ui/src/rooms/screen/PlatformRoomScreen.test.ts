@@ -2,13 +2,20 @@
 /*
  * The platform room screen draws a registered game type's room: its `setup` and its `game`, handed
  * the room and the viewer; the head row steps aside while the game says a match is live; the
- * password gate stands while the join is refused, and its submit is the hook's next join.
+ * password gate stands while the join is refused, and its submit is the hook's next join. The
+ * leader gets Close when the host passes one, and the room's comings and goings play their sounds.
  *
  * `.test.ts` with `createElement`, not `.test.tsx`: the root vitest config collects `.test.ts` only.
  */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const played = vi.hoisted(() => [] as string[]);
+vi.mock('../../sound/index.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../sound/index.ts')>()),
+  playRole: (role: string) => played.push(role),
+}));
 
 import { registerGameRoomUi, type GameSetupProps, type RoomViewBase } from '../game-setup.ts';
 import type { RoomJoinOutcome } from '../room-core-client.ts';
@@ -37,25 +44,37 @@ registerGameRoomUi(STUB_GAME, {
   },
 });
 
-function room(members: string[], gameType = STUB_GAME): RoomViewBase {
-  return { id: ROOM_ID, name: 'The stub room', gameType, members: members.map((id) => ({ id, name: id })), seats: [null, null], you: { id: 'me', leader: true } };
+function room(members: string[], gameType = STUB_GAME, leader = true): RoomViewBase {
+  return { id: ROOM_ID, name: 'The stub room', gameType, members: members.map((id) => ({ id, name: id })), seats: [null, null], you: { id: 'me', leader } };
 }
+
+type Close = (roomId: string) => Promise<{ ok: true } | { ok: false; message: string }>;
 
 /** The host: one read of the room through the hook, handed to the screen. */
-function Host({ options, onLive }: { options: RoomJoinOptions<RoomViewBase>; onLive?: (live: boolean) => void }) {
+function Host({ options, onLive, close }: { options: RoomJoinOptions<RoomViewBase>; onLive?: (live: boolean) => void; close?: Close }) {
   const join = useRoomJoin(ROOM_ID, options);
-  return createElement(PlatformRoomScreen<RoomViewBase>, {
+  const props = {
     join,
-    headerTools: createElement('button', { type: 'button', 'data-testid': 'host-tool' }, 'Close'),
+    headerTools: createElement('button', { type: 'button', 'data-testid': 'host-tool' }, 'Tool'),
     leave: () => Promise.resolve(),
     onLive,
-  });
+    ...(close === undefined ? {} : { close }),
+  };
+  return createElement(PlatformRoomScreen<RoomViewBase>, props);
 }
 
-const feed: RoomJoinOptions<RoomViewBase>['feed'] = { follow: (_target, refresh) => (refresh(), () => {}) };
+/** The feed's last refresh: calling it is a ping, and the hook reads the room again. */
+let ping: () => void = () => {};
+const feed: RoomJoinOptions<RoomViewBase>['feed'] = {
+  follow: (_target, refresh) => {
+    ping = refresh;
+    refresh();
+    return () => {};
+  },
+};
 
-function open(core: RoomJoinOptions<RoomViewBase>['core'], onLive?: (live: boolean) => void) {
-  return render(createElement(RoomHomeProvider, { value: () => {}, children: createElement(Host, { options: { core, feed }, onLive }) }));
+function open(core: RoomJoinOptions<RoomViewBase>['core'], onLive?: (live: boolean) => void, close?: Close) {
+  return render(createElement(RoomHomeProvider, { value: () => {}, children: createElement(Host, { options: { core, feed }, onLive, close }) }));
 }
 
 /** Let every answered promise's handlers run, and React render what they set. */
@@ -69,6 +88,8 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  played.length = 0;
+  ping = () => {};
   delete handed.setup;
   delete handed.game;
 });
@@ -147,5 +168,34 @@ describe('PlatformRoomScreen', () => {
     expect(screen.getByTestId('room-name').textContent).toBe('The stub room');
     expect(screen.queryByTestId('stub-setup')).toBeNull();
     expect(screen.queryByTestId('stub-game')).toBeNull();
+  });
+
+  it("gives the room's leader Close when the host passes one, and nobody else", async () => {
+    const close = vi.fn<Close>(() => Promise.resolve({ ok: true }));
+    open({ get: () => Promise.resolve(room(['alice', 'me'])), join: () => Promise.reject(new Error('a member never joins')) }, undefined, close);
+    await settle();
+    expect(screen.getByTestId('room-close')).not.toBeNull();
+    expect(screen.getByTestId('host-tool')).not.toBeNull();
+    cleanup();
+
+    open({ get: () => Promise.resolve(room(['alice', 'me'], STUB_GAME, false)), join: () => Promise.reject(new Error('a member never joins')) }, undefined, close);
+    await settle();
+    expect(screen.getByTestId('room-name').textContent).toBe('The stub room');
+    expect(screen.queryByTestId('room-close')).toBeNull();
+  });
+
+  it('plays the join once when a later read has one more member, and nothing on the first read', async () => {
+    let members = ['alice', 'me'];
+    open({ get: () => Promise.resolve(room(members)), join: () => Promise.reject(new Error('a member never joins')) });
+    await settle();
+    expect(played).toEqual([]);
+
+    members = ['alice', 'bob', 'me'];
+    ping();
+    await settle();
+    expect(played).toEqual(['ui.room-join']);
+    ping();
+    await settle();
+    expect(played).toEqual(['ui.room-join']);
   });
 });
