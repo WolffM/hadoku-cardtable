@@ -134,7 +134,7 @@ import { COLD_STARTS, queueColdStarts } from '@hadoku/game-server/play/start-que
 import type { ForgeMatchSpec } from './forge-spec.js';
 import { WATCHER_SEAT } from './match/forge-session.js';
 import { createMatchRegistry, type Match, type MatchRegistry, type MatchSpecWithIdentity, type SeatSpecWithIdentity } from './match.js';
-import { matchKeyedMaps } from './per-match.js';
+import { matchKeyedMaps } from '@hadoku/game-server/play/per-match';
 import type { EndedMatch, ResumeFrom } from './match/registry.js';
 import type { SpellCopy } from './spell-copiers.js';
 import { frames } from '@hadoku/game-server/frames';
@@ -433,10 +433,10 @@ function bySchema<T>(
 const ARRANGEMENTS_KEPT = 512;
 
 /** `value` becomes `key`'s entry, as the newest; the oldest goes once {@link ARRANGEMENTS_KEPT} are held. */
-function keepLast<V>(map: Map<string, V>, key: string, value: V): void {
+function keepLast<K, V>(map: Map<K, V>, key: K, value: V): void {
 	map.delete(key);
 	map.set(key, value);
-	if (map.size > ARRANGEMENTS_KEPT) map.delete(map.keys().next().value as string);
+	if (map.size > ARRANGEMENTS_KEPT) map.delete(map.keys().next().value as K);
 }
 
 /** A per-socket counter: true while this wall-clock second's sends are still within `max`. */
@@ -664,8 +664,31 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 		return room;
 	};
 
-	/** What is kept per match for its joiners (the maps below, `${matchId}#…`), let go of with the match. */
-	const perMatch = matchKeyedMaps();
+	/**
+	 * What is kept per match for its joiners, let go of with the match. A restore starts a new epoch,
+	 * its cards numbered afresh, so what was kept goes with the old one.
+	 *
+	 * - `arrangements`: the last arrangement each seat sent (`@hadoku/shared`'s `arrangement.ts`), by
+	 *   seat, replayed to a socket as it joins so a reload or a late seat draws the other side as it stands;
+	 * - `placements`: the last placement per played card (`placement.ts`), by card;
+	 * - `placed`: the last move per placed spell (`placed.ts`), by stack item;
+	 * - `grips`: who holds each stack item now, oldest grab first, with where each last put it. The
+	 *   server is the one record of a shared drag, so both screens settle on what it says, and a seat
+	 *   whose socket goes lets go here (`disconnect`, below);
+	 * - `offered`: each seat's last `forge:offered`, by seat.
+	 *
+	 * Each echo map is bounded: the oldest entry goes once `ARRANGEMENTS_KEPT` are held.
+	 */
+	const perMatch = matchKeyedMaps(() => ({
+		epoch: null as string | null,
+		arrangements: new Map<number, Record<string, unknown>>(),
+		placements: new Map<number, PlacementEcho>(),
+		placed: new Map<number, PlacedEcho>(),
+		grips: new Map<number, { seat: number; at: PlacedEcho['at'] }[]>(),
+		offered: new Map<number, OfferedEcho>(),
+	}));
+	/** Each seat's controlling socket, per match. */
+	const drivers = matchKeyedMaps(() => new Map<number, string>());
 	/**
 	 * The registry let go of a match: its socket room goes, with every socket still in it, and what
 	 * was kept for its joiners. The room held the match itself, so without this a stopped match's
@@ -676,6 +699,7 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 		io.in(matchId).socketsLeave(matchId);
 		io.in(watchersOf(matchId)).socketsLeave(watchersOf(matchId));
 		perMatch.forget(matchId);
+		drivers.forget(matchId);
 	};
 
 	/** Set by `shutdown`: this process is going away, so it starts nothing new. */
@@ -959,40 +983,17 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 	 * match m-ca7bad04b715) takes the place of its own dead socket the same way, and
 	 * is told nothing: that socket has no page left to tell.
 	 */
-	const connected = perMatch.map<string>();
 	/** Each joined socket's tab, as `participant + tab id`: only the same participant's same tab ever matches. */
 	const tabOf = new Map<string, string>();
 	/** Each participant's open sockets on this server (a match, any role; the room feed): who {@link MatchDeps.ownerOnline} counts as about. */
 	const online = new Map<string, number>();
-	/**
-	 * The last arrangement each seat sent (`@hadoku/shared`'s `arrangement.ts`),
-	 * by seat key, replayed to a socket as it joins so a reload or a late seat
-	 * draws the other side as it stands. Bounded: the oldest entry goes once
-	 * `ARRANGEMENTS_KEPT` are held.
-	 */
-	const arrangements = perMatch.map<Record<string, unknown>>();
-	/** The last placement per played card (`@hadoku/shared`'s `placement.ts`), replayed to a joiner. Bounded the same way. */
-	const placements = perMatch.map<PlacementEcho>();
-	/** The last move per placed SPELL (`@hadoku/shared`'s `placed.ts`), by stack item id, replayed to a joiner. Bounded the same way. */
-	const placed = perMatch.map<PlacedEcho>();
-	/**
-	 * Who holds each stack item now, by `${matchId}#${spell}`, oldest grab first, with where each last
-	 * put it: the server is the one record of a shared drag (`@hadoku/shared`'s `placed.ts`), so both
-	 * screens settle on what it says, and a seat whose socket goes lets go here (`disconnect`, below).
-	 */
-	const grips = perMatch.map<{ seat: number; at: PlacedEcho['at'] }[]>();
-	/** Each seat's last `forge:offered`, by `seatKey`, for whoever joins next (`arrangements`' own shape). */
-	const offered = perMatch.map<OfferedEcho>();
-	/** Each match's epoch as its last envelope carried it. A restore starts a new one, its cards numbered afresh, so what was kept for a joiner goes. */
-	const epochs = perMatch.map<string>();
+	/** Each match's epoch as its last envelope carried it: a new one empties what was kept for its joiners. */
 	const enterEpoch = (matchId: string, epoch: string): void => {
-		const at = `${matchId}#`;
-		if (![undefined, epoch].includes(epochs.get(at))) for (const kept of [arrangements, placements, placed, grips, offered]) for (const key of kept.keys()) if (key.startsWith(at)) kept.delete(key);
-		epochs.set(at, epoch);
+		const held = perMatch.of(matchId).epoch;
+		if (held !== null && held !== epoch) perMatch.reset(matchId);
+		perMatch.of(matchId).epoch = epoch;
 	};
-	const seatKey = (matchId: string, seat: number): string => `${matchId}#${seat}`;
-	const isController = (matchId: string, seat: number, socketId: string): boolean =>
-		seat !== WATCHER_SEAT && connected.get(seatKey(matchId, seat)) === socketId;
+	const isController = (matchId: string, seat: number, socketId: string): boolean => seat !== WATCHER_SEAT && drivers.of(matchId).get(seat) === socketId;
 	/**
 	 * `'elsewhere'` is a seat's socket a newer window of the same player took the seat from.
 	 * `'watcher'` (2026-10-12) is a socket with NO seat — the room's crowd —
@@ -1054,11 +1055,10 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 				// read to its handler in that same tick, so an act the browser sent right behind its join
 				// is read before this function resumes, and would be dropped as `c2s-not-joined`.
 				joined.set(match.id, seat);
-				const key = seatKey(match.id, seat);
 				const tab = request.value.tabId === undefined || seat === WATCHER_SEAT ? null : `${participantId}\n${request.value.tabId}`;
 				if (tab !== null) tabOf.set(socket.id, tab);
-				const replaced = seat === WATCHER_SEAT ? null : (connected.get(key) ?? null);
-				if (seat !== WATCHER_SEAT) connected.set(key, socket.id);
+				const replaced = seat === WATCHER_SEAT ? null : (drivers.of(match.id).get(seat) ?? null);
+				if (seat !== WATCHER_SEAT) drivers.of(match.id).set(seat, socket.id);
 				const room = roomFor(match);
 				joinRoom<PlayApp, PlayClient>(room, socket.id, socket.id, participantId, () => ({ seat: seat as number }));
 				if (replaced !== null) {
@@ -1076,18 +1076,11 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 				if (seat !== WATCHER_SEAT) await socket.leave(watchersOf(match.id));
 				await socket.join(seat === WATCHER_SEAT ? [room.roomId, watchersOf(match.id)] : room.roomId);
 				log({ evt: 'joined', matchId: match.id, seat, participantId, fresh: claim.ok ? claim.fresh : false, role: seat === WATCHER_SEAT ? 'watcher' : 'player' });
-				for (const [k, held] of arrangements) {
-					if (k.startsWith(`${match.id}#`) && k !== key) socket.emit(ARRANGEMENT_EVENT, held);
-				}
-				for (const [k, held] of placements) {
-					if (k.startsWith(`${match.id}#`)) socket.emit(PLACEMENT_EVENT, held);
-				}
-				for (const [k, held] of placed) {
-					if (k.startsWith(`${match.id}#`)) socket.emit(PLACED_EVENT, held);
-				}
-				for (const [k, held] of offered) {
-					if (k.startsWith(`${match.id}#`) && k !== key) socket.emit(OFFERED_EVENT, held);
-				}
+				const kept = perMatch.of(match.id);
+				for (const [s, held] of kept.arrangements) if (s !== seat) socket.emit(ARRANGEMENT_EVENT, held);
+				for (const held of kept.placements.values()) socket.emit(PLACEMENT_EVENT, held);
+				for (const held of kept.placed.values()) socket.emit(PLACED_EVENT, held);
+				for (const [s, held] of kept.offered) if (s !== seat) socket.emit(OFFERED_EVENT, held);
 				// A refresh: the old socket's close armed an abort of this seat's asks.
 				if (seat !== WATCHER_SEAT) match.seatConnected(seat);
 			}
@@ -1232,7 +1225,7 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 				// now — before any Forge frame about the card can (`@hadoku/shared`'s `placement.ts`).
 				if (placement !== undefined && frame.kind === 'act' && frame.method === 'selectCard') {
 					const echo: PlacementEcho = { ...placement, matchId: match.id, seat, card: frame.card.id };
-					keepLast(placements, `${match.id}#${frame.card.id}`, echo);
+					keepLast(perMatch.of(match.id).placements, frame.card.id, echo);
 					io.to(roomFor(match).roomId).emit(PLACEMENT_EVENT, echo);
 					deps.onRelay?.(match.id, PLACEMENT_EVENT, echo);
 					log({ evt: 'placement', matchId: match.id, seat, card: frame.card.id, slot: placement.slot, target: placement.target.kind });
@@ -1327,7 +1320,8 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 		 * `forge:arrangement` already is.
 		 */
 		onSeated(PLACED_EVENT, bySchema(PlacedSchema), { name: 'placed' }, (match, seat, value) => {
-			const key = `${match.id}#${value.spell}`;
+			const { grips, placed } = perMatch.of(match.id);
+			const key = value.spell;
 			// A grab joins the holders as the newest, a drop leaves them, a move keeps its place in line.
 			const prior = grips.get(key) ?? [];
 			const grip = { seat, at: value.at };
@@ -1355,7 +1349,7 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 		onSeated(ARRANGEMENT_EVENT, bySchema(ArrangementSchema), { name: 'arrangement' }, (match, seat, value) => {
 			if (!arrangementAllowed()) return;
 			const echo = { ...value, seat };
-			keepLast(arrangements, seatKey(match.id, seat), echo);
+			keepLast(perMatch.of(match.id).arrangements, seat, echo);
 			socket.to(roomFor(match).roomId).emit(ARRANGEMENT_EVENT, echo);
 			deps.onRelay?.(match.id, ARRANGEMENT_EVENT, echo);
 			// The reason `placement` is logged: the next board-order report (AE19:
@@ -1369,15 +1363,16 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 
 		/** `seat` lets go of every stack item it holds, each where it last put it, and the match's other sockets are told. */
 		function letGo(match: Match, seat: number): void {
-			for (const [key, held] of grips) {
+			const { grips, placed } = perMatch.of(match.id);
+			for (const [spell, held] of grips) {
 				const mine = held.find((g) => g.seat === seat);
-				if (!key.startsWith(`${match.id}#`) || mine === undefined) continue;
+				if (mine === undefined) continue;
 				const rest = held.filter((g) => g !== mine);
-				if (rest.length > 0) grips.set(key, rest);
-				else grips.delete(key);
-				const echo: PlacedEcho = { matchId: match.id, type: 'placed', spell: Number(key.slice(match.id.length + 1)), at: mine.at, grip: 'drop', seat, holders: rest.map((g) => g.seat) };
-				placed.delete(key);
-				placed.set(key, echo);
+				if (rest.length > 0) grips.set(spell, rest);
+				else grips.delete(spell);
+				const echo: PlacedEcho = { matchId: match.id, type: 'placed', spell, at: mine.at, grip: 'drop', seat, holders: rest.map((g) => g.seat) };
+				placed.delete(spell);
+				placed.set(spell, echo);
 				io.to(roomFor(match).roomId).emit(PLACED_EVENT, echo);
 				deps.onRelay?.(match.id, PLACED_EVENT, echo);
 			}
@@ -1394,7 +1389,7 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 		onSeated(OFFERED_EVENT, bySchema(OfferedSchema), { name: 'offered' }, (match, seat, value) => {
 			if (!offeredAllowed()) return;
 			const echo: OfferedEcho = { ...value, cards: match.session.offeredToOthers(seat, value.cards), seat };
-			keepLast(offered, seatKey(match.id, seat), echo);
+			keepLast(perMatch.of(match.id).offered, seat, echo);
 			socket.to(roomFor(match).roomId).emit(OFFERED_EVENT, echo);
 		});
 
@@ -1426,10 +1421,9 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 			for (const [matchId, seat] of joined) {
 				// Before the match lookup: a socket must let go of the seat even
 				// when its match is gone, or a stale id would hold the control.
-				const key = seatKey(matchId, seat);
-				const wasController = connected.get(key) === socket.id;
+				const wasController = isController(matchId, seat, socket.id);
 				tabOf.delete(socket.id);
-				if (wasController) connected.delete(key);
+				if (wasController) drivers.of(matchId).delete(seat);
 				const match = matches.get(matchId);
 				if (match === undefined) continue;
 				const room = roomFor(match);
