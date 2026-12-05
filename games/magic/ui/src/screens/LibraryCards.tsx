@@ -8,6 +8,10 @@
  * the one your card draws (your pick, else the oldest when "Always use oldest art" is on, else the
  * default), credited as a deck tile's art is (`DeckArt`). Reset to default clears the pick.
  *
+ * The strip has its own filter: a typed token matches the set code, the set's name (from the
+ * committed `set-names.json`), its year or its artist. It hides printings and never changes which
+ * printing the card draws, which stays the whole strip's.
+ *
  * A token is opened, picked and marked by its key (`artKey`, its `t:<tokenscript>` cardId), never its
  * name: many tokens are called "Zombie". Its printings are undated, so none is the oldest, and its
  * default is the art its search result came with.
@@ -30,6 +34,7 @@ import { cardLookup, cardSearch, facesForNames, SEARCH_LIMIT, type CardLookup, t
 import { ChipFilterBar } from './DeckFilterBar.tsx';
 import { deckCardArtId, useNamedArt } from './libraryPeek.ts';
 import { DeckArt } from './deckChooser.tsx';
+import setNamesJson from '../set-names.json' with { type: 'json' };
 import './LibraryCards.css';
 
 /** How long typing rests before the search is asked. */
@@ -53,6 +58,35 @@ export function drawnPrinting(strip: readonly StripPrinting[], oldest: boolean, 
   return strip.find((p) => p.picked)?.scryfallId ?? (oldest ? strip.find((p) => p.oldest)?.scryfallId : undefined) ?? defaultId;
 }
 
+// Scryfall codes come upper case on printings; the committed set index is keyed lower.
+const SET_NAMES = setNamesJson.sets as Readonly<Record<string, string>>;
+
+/** The set's official name for a printing's Scryfall code, or null when the index does not know it. */
+export function setNameOf(code: string): string | null {
+  return SET_NAMES[code.toLowerCase()] ?? null;
+}
+
+/**
+ * The printings a strip shows under a filter. A printing survives when every whitespace token of
+ * `text` sits in its haystack of code, set name, year and artist. No text is every printing, so an
+ * untouched filter hides none.
+ */
+export function filterStrip(
+  strip: readonly StripPrinting[],
+  text: string,
+  nameOf: (set: string) => string | null = setNameOf,
+): StripPrinting[] {
+  const tokens = text.toLowerCase().split(/\s+/).filter((t) => t !== '');
+  return strip.filter((p) => {
+    if (tokens.length === 0) return true;
+    const hay = [p.set, nameOf(p.set), p.year, p.artist]
+      .filter((v): v is string => typeof v === 'string')
+      .join(' ')
+      .toLowerCase();
+    return tokens.every((t) => hay.includes(t));
+  });
+}
+
 export function LibraryCards({ art: givenArt, search: givenSearch, lookup: givenLookup }: { art?: ArtClient; search?: CardSearch; lookup?: CardLookup }) {
   const art = useMemo(() => givenArt ?? artClient(), [givenArt]);
   const search = useMemo(() => givenSearch ?? cardSearch(), [givenSearch]);
@@ -62,6 +96,7 @@ export function LibraryCards({ art: givenArt, search: givenSearch, lookup: given
   const [cards, setCards] = useState<readonly DraftCard[]>([]);
   const [open, setOpen] = useState<DraftCard | null>(null);
   const [printings, setPrintings] = useState<readonly CardPrinting[] | null>(null);
+  const [printingText, setPrintingText] = useState('');
   const [error, setError] = useState<string | null>(null);
   useNamedArt();
 
@@ -102,6 +137,7 @@ export function LibraryCards({ art: givenArt, search: givenSearch, lookup: given
     if (openKey === null) return;
     let live = true;
     setPrintings(null);
+    setPrintingText('');
     art.printings(openKey).then(
       (p) => live && setPrintings(p),
       (err: unknown) => live && setError(messageOf(err)),
@@ -132,6 +168,7 @@ export function LibraryCards({ art: givenArt, search: givenSearch, lookup: given
   const token = openKey !== null && isTokenKey(openKey);
   const defaultId = open === null ? undefined : token ? open.scryfallId : deckCardArtId(open.name);
   const strip = printings === null || openKey === null ? null : printingStrip(printings, pickFor(openKey), defaultId, !token);
+  const visible = strip === null ? [] : filterStrip(strip, printingText);
 
   return (
     <section className="lobby__card library-cards" data-testid="library-cards">
@@ -168,8 +205,16 @@ export function LibraryCards({ art: givenArt, search: givenSearch, lookup: given
             <div className="library-cards__preview">
               <DeckArt artId={strip === null ? undefined : drawnPrinting(strip, rules?.oldest ?? false, defaultId)} />
             </div>
+            {strip !== null && strip.length > 1 && (
+              <ChipFilterBar
+                testId="library-printings-filter"
+                label="Filter printings"
+                sets={[]}
+                search={{ testId: 'library-printing-search', placeholder: 'Set, year, artist', ariaLabel: 'Set, year or artist', value: printingText, onChange: setPrintingText }}
+              />
+            )}
             <div className="library-cards__strip">
-              {strip?.map((p) => (
+              {visible.map((p) => (
                 <button
                   key={p.scryfallId}
                   type="button"
@@ -196,6 +241,9 @@ export function LibraryCards({ art: givenArt, search: givenSearch, lookup: given
                 </button>
               ))}
             </div>
+            {strip !== null && strip.length > 1 && visible.length === 0 && (
+              <p className="library-cards__none" data-testid="library-printing-none">No printing matches that filter.</p>
+            )}
             <button type="button" className="ct-action library-cards__reset" data-testid="library-art-reset" disabled={rules === null || pickFor(openKey) === undefined} onClick={() => pick(openKey, null)}>
               <span className="ct-action__label">Reset to default</span>
             </button>
