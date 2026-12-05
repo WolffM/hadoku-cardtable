@@ -306,9 +306,11 @@ forgeDescribe("a drafted deck's notes are read in the match, against real Forge"
 				// the Lions on the battlefield (hokon, scheduled run 44875821038).
 				await waitUntil(() => mine(s, 'Savannah Lions').length === 1, 'the Lions on the battlefield', 20_000, s);
 
-				// "Attacks each combat if able": Forge refuses a declaration that leaves the Tracker home.
+				// "Attacks each combat if able": Forge refuses a declaration that leaves the Tracker home (InputAttack's own
+				// refusal, #12053), and the seat is flashed the rule.
 				await toDeclareAttackers(s, 0);
-				const refusals = (): number => s.sent.filter((x) => x.seat === 0 && (x.envelope.frame as { message?: string }).message === 'Attack declaration invalid').length;
+				const refusals = (): number =>
+					s.sent.filter((x) => x.seat === 0 && x.envelope.frame.kind === 'notify' && x.envelope.frame.method === 'flashIncorrectAction' && (x.envelope.frame as { cause?: string }).cause === 'must-attack').length;
 				expect(refusals()).toBe(0);
 				s.ok(0);
 				await waitUntil(() => refusals() === 1, 'Forge to refuse an attack without the Tracker', 20_000, s);

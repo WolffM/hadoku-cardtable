@@ -95,7 +95,7 @@ async function passUntilGetChoices(pages: readonly Page[], label: string): Promi
 }
 
 test.describe(titled('Y18 — Venser’s own target ask reads as words, and its zone groups are a line'), () => {
-  forgeTest('Select target permanent or Card.inZoneStack reads as "Select target permanent or spell", and the battlefield/stack groups are split by a drawn line, not a choice', async ({ browser, stack, seat }) => {
+  forgeTest('Select target permanent or Card.inZoneStack reads as words, and the battlefield/stack groups are split by a drawn line, not a choice', async ({ browser, stack, seat }) => {
     test.setTimeout(3 * 60_000);
 
     const seated = seat(await startScenarioMatch(browser, stack, SCENARIO));
@@ -130,10 +130,11 @@ test.describe(titled('Y18 — Venser’s own target ask reads as words, and its 
     const prompt = opened.locator('section[data-prompt="getChoices"]').first();
     await expect(prompt, 'the getChoices prompt is up').toHaveCount(1);
 
-    // The title: Forge's raw `Card.inZoneStack` read as "spell" — the
-    // operator's own exact complaint, fixed.
+    // The title: Forge's raw `Card.inZoneStack` in words — the operator's own exact complaint, fixed. Forge
+    // words it itself since upstream's `Lang.formatValidDesc` (#12834), which drops the zone qualifier and
+    // says "card"; `lookup.ts`'s translation still covers a raw token any other prompt carries.
     const title = prompt.locator('.prompt__title');
-    await expect(title, 'the title reads as words, not Card.inZoneStack').toHaveText('Select target permanent or spell');
+    await expect(title, 'the title reads as words, not Card.inZoneStack').toHaveText('Select target permanent or card');
     await expect(prompt, 'the raw expression never reaches the DOM').not.toContainText('Card.inZoneStack');
     await expect(prompt, 'the raw expression never reaches the DOM').not.toContainText('inZoneStack');
 

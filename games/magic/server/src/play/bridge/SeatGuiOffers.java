@@ -212,7 +212,8 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
         // The payment this prompt shows, or none: Forge's "which ability?" inside a payment is asked
         // from the payment's own click, when the input queue may not report it (payInput).
         openPayment = myInput() instanceof InputPayMana pay ? pay : null;
-        f.add("card", BridgeJson.refOrNull(card != null ? card : decoration("confirmCard", this::confirmCard)));
+        final CardView affected = decoration("soleAffectedCard", this::soleAffectedCard);
+        f.add("card", BridgeJson.refOrNull(affected != null ? affected : card != null ? card : decoration("confirmCard", this::confirmCard)));
         // What the bridge adds to Forge's prompt is reads of Forge's own objects, and one that throws
         // is left off: the prompt itself always goes out. An optional replacement's confirm (a dredge)
         // throws from `promptParts`, whose ability has no activating player yet, and would cost the
@@ -297,6 +298,24 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
             out.add(o);
         }
         return out.isEmpty() ? null : out;
+    }
+
+    /**
+     * The one card an open confirm is about besides its host ({@code InputConfirm.affectedCards}), else null. Since
+     * #13114 Forge hands such a card (the spell cascade or discover offers from exile) to the confirm as affected
+     * rather than as the card to show, and shows the host; the seat's window draws the card the question is about,
+     * as it did before. A confirm about several keeps the host (the wire's {@code confirmAbility.affected} lists them).
+     */
+    private CardView soleAffectedCard() {
+        final Object input = myInput();
+        if (!(input instanceof forge.gamemodes.match.input.InputConfirm)) { return null; }
+        try {
+            final List<?> affected = (List<?>) field(input, forge.gamemodes.match.input.InputConfirm.class, "affectedCards");
+            return affected != null && affected.size() == 1 && affected.get(0) instanceof CardView c ? c : null;
+        } catch (final ReflectiveOperationException e) {
+            System.err.println("[bridge] soleAffectedCard: could not read the open confirm (" + e + ")");
+            return null;
+        }
     }
 
     /**
