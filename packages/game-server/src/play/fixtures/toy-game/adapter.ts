@@ -1,11 +1,11 @@
 /**
- * The `GameAdapter` that fits `rules.ts`'s toy game to `play/game-adapter.ts`'s seam — the same
- * seam `ForgeSession`/`ForgeSession`'s own `GameAdapter`-shaped half fits Forge to. Nothing here
- * runs the game (that is `rules.ts`'s `playToy`, through `runtimes/in-process.ts`): this is only
- * the translation `classify`/`session` need to let a `HostedMatch` run it.
+ * What fits `rules.ts`'s toy game under the match shell, as `ForgeSession` fits Forge: how a line
+ * reads (`classify`), its session, the spec a checkpoint resumes, a concede and a notice. Nothing
+ * here runs the game (that is `rules.ts`'s `playToy`, through `runtimes/in-process.ts`): this is only
+ * the translation `ToyMatch` needs to let a `HostedMatch` run it.
  */
 
-import type { ClassifiedLine, GameAdapter, GameSession } from '../../game-adapter.js';
+import type { ClassifiedLine, GameSession } from '../../game-adapter.js';
 import type { MatchSpec } from '../../match-host.js';
 import { type ToyCheckpoint, type ToyCmd, type ToyLine } from './rules.js';
 
@@ -14,10 +14,10 @@ export type ToyFrame =
 	| { kind: 'score'; score: [number, number] }
 	| { kind: 'notify'; text: string };
 
-export const toyAdapter: GameAdapter<MatchSpec, ToyLine, ToyCmd, ToyFrame, ToyCheckpoint> = {
-	seats: (spec) => spec.seats.map((s) => ({ ai: s.ai, name: s.name })),
+export const toyAdapter = {
+	seats: (spec: MatchSpec): { ai: boolean; name: string }[] => spec.seats.map((s) => ({ ai: s.ai, name: s.name })),
 
-	classify: (line): ClassifiedLine<ToyCheckpoint> => {
+	classify: (line: ToyLine): ClassifiedLine<ToyCheckpoint> => {
 		switch (line.t) {
 			case 'ready':
 				return { t: 'ready' };
@@ -34,7 +34,7 @@ export const toyAdapter: GameAdapter<MatchSpec, ToyLine, ToyCmd, ToyFrame, ToyCh
 		}
 	},
 
-	session: (out): GameSession<ToyLine, ToyCmd> => ({
+	session: (out: { toSeat(seat: number, f: ToyFrame): void; toWatchers(f: ToyFrame): void; command(c: ToyCmd): void }): GameSession<ToyLine, ToyCmd> => ({
 		onLine(line) {
 			// The shell keeps 'ready'/'over'/'checkpoint' for itself (see `classify`, above); only
 			// 'scored' is ever handed to a session, but the full union is what the interface promises.
@@ -69,10 +69,9 @@ export const toyAdapter: GameAdapter<MatchSpec, ToyLine, ToyCmd, ToyFrame, ToyCh
 	// `cp` is `rules.ts`'s whole state (the running score): write it into `.resumeData` as JSON, the
 	// field `playToy` reads it back from. Forge's own `scenario`/`skipOpening`/`chooser` are Magic's
 	// `ForgeMatchSpec` now (w120 §K) and go unread here regardless.
-	restoreSpec: (spec, cp) => ({ ...spec, resumeData: JSON.stringify(cp) }),
-	// `GameAdapter.concede`'s `seat` is a plain `number` (any game's shell may have more than two
-	// seats); `seats()` above always answers exactly two, so the shell never calls this with
-	// anything but 0 or 1.
-	concede: (seat) => ({ t: 'concede', seat: seat as 0 | 1 }),
-	notice: (text) => ({ kind: 'notify', text }),
+	restoreSpec: (spec: MatchSpec, cp: ToyCheckpoint): MatchSpec => ({ ...spec, resumeData: JSON.stringify(cp) }),
+	// The shell names a seat as a plain `number` (a game may have more than two); `seats()` above
+	// always answers exactly two, so this is never called with anything but 0 or 1.
+	concede: (seat: number): ToyCmd => ({ t: 'concede', seat: seat as 0 | 1 }),
+	notice: (text: string): ToyFrame => ({ kind: 'notify', text }),
 };

@@ -1,81 +1,14 @@
 /**
- * What a game supplies to the match host: the Forge-specific half of a match, generalised to a
- * shape any engine's own bridge protocol can satisfy. `play/match.ts`'s `Match` is a
- * `MatchShell` (`play/match/shell.ts`) running a Forge {@link GameSession}
- * (`play/match/forge-session.ts`); {@link GameAdapter} is the rest of that seam, and today has one
- * caller, a toy adapter in `game-adapter.test.ts` that proves a non-Forge game's lines fit it.
- *
- * Four type parameters, one per thing a game owns the shape of, plus a fifth for what a
- * mid-game save looks like:
- *  - `Spec`   — how a match is configured (Forge's `MatchSpec`).
- *  - `Line`   — what the engine's bridge sends up, one line at a time (Forge's `BridgeLine`).
- *  - `Cmd`    — what the host sends down to the engine (Forge's `BridgeCommand`).
- *  - `Frame`  — what a seat or a watcher is shown (Forge's `ServerFrame`).
- *  - `Checkpoint` — an opaque mid-game save a match can be restored from (Forge's
- *    `TurnSnapshot`). Nothing calls this generically yet, so it defaults to `unknown`.
+ * What a game supplies under the match shell: its session ({@link GameSession}), the half of a match
+ * that talks to its engine, and how it reads one engine line ({@link ClassifiedLine}). `play/match.ts`'s
+ * `Match` runs a `ForgeSession`; `fixtures/toy-game/match.ts`'s `ToyMatch` runs the toy's.
  */
-export interface GameAdapter<Spec, Line, Cmd, Frame, Checkpoint = unknown> {
-	/**
-	 * The seats a spec wants, in order. `class Match`'s constructor reads exactly this off
-	 * `spec.seats`: `ai`, and the `name`/`displayName` pair
-	 * `SeatSpecWithIdentity` widens Forge's `SeatSpec` with.
-	 */
-	seats(spec: Spec): { ai: boolean; name: string }[];
 
-	/**
-	 * What one line from the engine's bridge means, generically. `Match.onLine`
-	 * is this switch for Forge today — its cases collapse onto this union
-	 * one for one:
-	 *  - `'ready'`      ← Forge's `'ready'`: the bridge has a game; record each seat's deck.
-	 *  - `'seat'`       ← Forge's `'frame'`: a line addressed to one seat's game, forwarded
-	 *    to {@link GameSession.onLine}.
-	 *  - `'over'`       ← Forge's `'gameover'`: the game ended. `winners`/`losers` name SEATS, not
-	 *    the engine's own ids (Forge's `winner`/`losers` read back through each seat's player id,
-	 *    `play/match/outcome.ts`'s `winnerSeatFromLosers`); `drawn` is true when the rules named no
-	 *    winner at all. A seat in neither array was simply not placed.
-	 *  - `'checkpoint'` ← Forge's `'snapshot'`: a mid-game save, kept as `latestSnapshot`
-	 *    for a later restart (`MatchRegistry.restore`).
-	 *  - `'fatal'`      ← Forge's `'fatal'`: the bridge or the JVM died; `Match.fail`
-	 *    follows.
-	 *  - `'info'`       ← everything else Forge logs but a shell need not act on itself
-	 *    (`'resent'`, `'input'`, `'probe'`, `'log'`, `'dropped'`, `'scan-overtaken'`,
-	 *    `'impersonated'`, `'rejected'`, `'stale'`, `'pace'`, `'pace-read'`, `'unsupported'`).
-	 */
-	classify(line: Line): ClassifiedLine<Checkpoint>;
-
-	/**
-	 * Builds this match's engine session: the half of `class Match` that actually talks to the
-	 * engine, handed the three ways a shell may be told something (`out`). Forge has no single
-	 * method shaped like this today — it is the generalisation of three separate sinks:
-	 * `Match.command` (the `Cmd` sink: `out.command`), `Match.send`/`Match.emit`
-	 * (the per-seat `Frame` sink: `out.toSeat`), and
-	 * `Match.tellWatchers`/`Match.sendWatcher` (the watcher `Frame` sink:
-	 * `out.toWatchers`). Forge's real session, `ForgeSession`, is built by `Match` itself and reaches
-	 * those sinks directly; nothing builds one through here yet.
-	 */
-	session(out: { toSeat(seat: number, f: Frame): void; toWatchers(f: Frame): void; command(c: Cmd): void }): GameSession<Line, Cmd>;
-
-	/**
-	 * A spec that resumes from a checkpoint rather than starting fresh — Forge's own
-	 * `restoredSpec` (`play/match/registry.ts`): drop
-	 * the chooser, open on the checkpoint's state, skip the opening hand.
-	 */
-	restoreSpec(spec: Spec, cp: Checkpoint): Spec;
-
-	/**
-	 * The command that ends this seat's game as a loss — Forge's
-	 * `{ t: 'act', seat, frame: { kind: 'act', method: 'concede' } }`, repeated until the engine answers it.
-	 */
-	concede(seat: number): Cmd;
-
-	/**
-	 * A frame that tells a seat something in words, with no game state behind it — Forge's
-	 * `endNotice` (`showErrorDialog`, `MATCH_ENDED_TITLE`).
-	 */
-	notice(text: string): Frame;
-}
-
-/** What {@link GameAdapter.classify} reads one engine line as. */
+/**
+ * What one engine line means to the shell: the engine is `ready`, a line for one seat's game, the game
+ * is `over` (`winners`/`losers` name seats; `drawn` when the rules named no winner), a `checkpoint` a
+ * restore starts from, a `fatal` line the match fails on, or `info` the shell need not act on.
+ */
 export type ClassifiedLine<Checkpoint> =
 	| { t: 'ready' }
 	| { t: 'seat'; seat: number; raw: unknown }
