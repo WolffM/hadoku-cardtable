@@ -39,7 +39,7 @@ import type { SessionHandle } from '../room/session.js';
 import { callerContext, report } from '../telemetry.js';
 import type { MatchRecord, ReapResult } from './match-host.js';
 import type { MatchShell, RestartAct, TakeBackKind } from './match/shell.js';
-import { matchKeyedMaps } from './per-match.js';
+import { createSeatControl } from './seat-control.js';
 
 /** The seat a socket that joined with no seat holds: it watches. */
 export const WATCHER = -1;
@@ -277,11 +277,9 @@ export function attachMatchSocket<M extends SocketMatch, Spec, From, Input exten
 		return room;
 	};
 
-	/** Each seat's driving socket, per match. */
-	const drivers = matchKeyedMaps(() => new Map<number, string>());
-	/** Each joined socket's tab, as `participant + tab id`: only the same participant's same tab ever matches. */
-	const tabOf = new Map<string, string>();
-	const drives = (matchId: string, seat: number, socketId: string): boolean => seat !== WATCHER && drivers.of(matchId).get(seat) === socketId;
+	/** One driving socket per seat, the newest: a tab is named `participant + tab id`, so only the same participant's same tab ever matches. */
+	const seats = createSeatControl();
+	const drives = (matchId: string, seat: number, socketId: string): boolean => seat !== WATCHER && seats.holds(matchId, seat, socketId);
 	/** Each participant's open sockets on this server, any role: who `online` answers about. */
 	const online = new Map<string, number>();
 
@@ -297,7 +295,7 @@ export function attachMatchSocket<M extends SocketMatch, Spec, From, Input exten
 			rooms.delete(match.id);
 			io.in(match.id).socketsLeave(match.id);
 			io.in(watchersOf(match.id)).socketsLeave(watchersOf(match.id));
-			drivers.forget(match.id);
+			seats.forget(match.id);
 			// A match let go of because this process is going away is not gone: the next server may take it back.
 			if (draining === null && !closed) deps.onFreed?.(match);
 		},
@@ -491,15 +489,11 @@ export function attachMatchSocket<M extends SocketMatch, Spec, From, Input exten
 				// to its handler in that same tick, so an act the browser sent right behind its join is read
 				// before this function resumes, and would be dropped as `c2s-not-joined`.
 				joined.set(match.id, seat);
-				const tab = tabId === undefined || seat === WATCHER ? null : `${participantId}\n${tabId}`;
-				if (tab !== null) tabOf.set(socket.id, tab);
-				const replaced = seat === WATCHER ? null : (drivers.of(match.id).get(seat) ?? null);
-				if (seat !== WATCHER) drivers.of(match.id).set(seat, socket.id);
+				const { replaced, sameTab } = seat === WATCHER ? { replaced: null, sameTab: false } : seats.take(match.id, seat, socket.id, tabId === undefined ? null : `${participantId}\n${tabId}`);
 				const room = roomFor(match);
 				joinRoom<PlayApp<M>, PlayClient>(room, socket.id, socket.id, participantId, () => ({ seat: seat as number }));
 				if (replaced !== null) {
 					// Out of the line already, so its own `disconnect` marks no seat gone: this socket is in the room.
-					const sameTab = tab !== null && tabOf.get(replaced) === tab;
 					log({ evt: sameTab ? 'tab-rejoined' : 'seat-taken-over', matchId: match.id, seat, participantId, socketId: socket.id, replaced, role: 'player' });
 					const old = io.sockets.sockets.get(replaced);
 					if (old !== undefined && !sameTab) {
@@ -604,9 +598,7 @@ export function attachMatchSocket<M extends SocketMatch, Spec, From, Input exten
 			for (const [matchId, seat] of joined) {
 				// Before the match lookup: a socket lets go of the seat even when its match is gone, or a
 				// stale id would hold the control.
-				const wasDriver = drives(matchId, seat, socket.id);
-				tabOf.delete(socket.id);
-				if (wasDriver) drivers.of(matchId).delete(seat);
+				const wasDriver = seat !== WATCHER && seats.release(matchId, seat, socket.id);
 				const match = matches.get(matchId);
 				if (match === undefined) continue;
 				const room = roomFor(match);

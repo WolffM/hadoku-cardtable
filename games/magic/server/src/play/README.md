@@ -29,7 +29,7 @@ marked **(game-server)** are there; the rest, Magic's, are here.
 | --- | --- |
 | `index.ts` | the exports `src/index.ts` needs: `attachPlay`, `jvmHostConfig`, `jvmHostFactory` (plus `MAX_CONCURRENT_MATCHES`) |
 | `socket.ts` | `attachPlay(io, api, deps)`: the Forge layer on `match-socket.ts` — the start body and seat names, the stop-policy hatch, the deck and probe routes, every `forge:*` preference, the presence, placement, arrangement and offered echoes kept for a joiner, client telemetry, and what a fresh page is sent after its snapshot |
-| `match-socket.ts` **(game-server)** | `attachMatchSocket(io, api, deps)`: the gate, identity, join and resync (`snapshotFor`, the `match-gone` refusal), watchers, one driving socket per seat, per-recipient emit, disconnect, the take-back asks, `POST /play/matches` with its queue and ceiling, `/queue`, `/hosts`, `/matches/:id`, adoption and the hand-over, for any game whose rules run on the server |
+| `match-socket.ts` **(game-server)** | `attachMatchSocket(io, api, deps)`: the gate, identity, join and resync (`snapshotFor`, the `match-gone` refusal), watchers, one driving socket per seat (`seat-control.ts`), per-recipient emit, disconnect, the take-back asks, `POST /play/matches` with its queue and ceiling, `/queue`, `/hosts`, `/matches/:id`, adoption and the hand-over, for any game whose rules run on the server |
 | `per-match.ts` **(game-server)** | `matchKeyedMaps`: what a match socket keeps per match, one entry each, reset by a new epoch and dropped with the match |
 | `match.ts` | one match, socket-free: seat binding, per-seat projector/cursor/history, asks, lifecycle |
 | `visibility.ts` | the hidden-information projection (Forge's `canBeShownTo`, server side) |
