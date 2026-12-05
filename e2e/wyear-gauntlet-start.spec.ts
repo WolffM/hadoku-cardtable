@@ -3,18 +3,17 @@
  *
  * A Gauntlet seat's Ready is its table seat's (`games/magic/server/src/http/routes.ts`'s `seated`), so the
  * table reads both players ready from the moment both seats ready, long before the Gauntlet deals.
- * The room screen starts a match off that readiness in every mode but the Gauntlet, and until its
- * room record lands it knew no mode at all: a page whose table read came back first asked
- * `POST /api/play/matches`, the server refused it (409), and the room showed Try again over the
- * ban/pick.
+ * The room screen starts a match off that readiness in every mode but the Gauntlet. A page that knew
+ * the table before its room record once asked `POST /api/play/matches`, the server refused it (409),
+ * and the room showed Try again over the ban/pick.
  *
- * Two pages left to the feed did it in 2 runs of 5: a feed ping dropped one page's first room read,
- * and its table read landed before the next. Here Alice's room record is held until the table her
- * page keeps says both seats are ready, so the order is the bad one every run. Then it lands; the
- * Gauntlet's board is drawn, and nothing asked for a match. No Forge: no match starts.
+ * `apps/ui/src/screens/RoomRoute.tsx` now reads the room record before it mounts Magic's room screen,
+ * so no table read can come first. Here Alice's room record is held while both seats ready: her page
+ * reads no table and asks for no match. Then it lands; the Gauntlet's board is drawn, the Gauntlet is
+ * still before its deal, and nothing asked for a match. No Forge: no match starts.
  * `[wyear-gauntlet-start]` lines are the evidence.
  */
-import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Page, type Request } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
 import type { GauntletView } from '../packages/shared/src/gauntlet.ts';
 import { EDGE_ORIGIN, PREFIX, SESSION_COOKIE } from './identities.ts';
@@ -39,7 +38,7 @@ async function seatFor(browser: Browser, name: string): Promise<Seat> {
   return { context, page, call: (method, path, data) => send(context.request, method, path, data) };
 }
 
-test('a Gauntlet readied over the API: a page that reads its table before its room asks for no match', async ({ browser }) => {
+test('a Gauntlet readied over the API: a page holding no room record reads no table and asks for no match', async ({ browser }) => {
   test.setTimeout(90_000);
   const alice = await seatFor(browser, 'alice');
   const bob = await seatFor(browser, 'bob');
@@ -72,26 +71,21 @@ test('a Gauntlet readied over the API: a page that reads its table before its ro
         return route.fallback();
       },
     );
-    // Her table reads in the order the page sent them. The page keeps only the newest one's answer
-    // (`latestReads`), so that is the one that must say both seats are ready.
-    const tableReads: { request: Request; bothReady?: boolean }[] = [];
-    const isTableRead = (request: Request): boolean => request.method() === 'GET' && new URL(request.url()).pathname.endsWith(`/api/tables/rooms/${roomId}`);
+    let tableReads = 0;
     alice.page.on('request', (request) => {
-      if (isTableRead(request)) tableReads.push({ request });
-    });
-    alice.page.on('response', async (res) => {
-      const read = tableReads.find((r) => r.request === res.request());
-      if (read === undefined) return;
-      const table = (await res.json()) as { players?: { ready?: boolean }[] };
-      read.bothReady = table.players?.length === 2 && table.players.every((p) => p.ready === true);
+      if (request.method() === 'GET' && new URL(request.url()).pathname.endsWith(`/api/tables/rooms/${roomId}`)) tableReads += 1;
     });
 
     await alice.page.goto(`${PREFIX}/#/room/${roomId}`);
+    await expect.poll(() => held, { timeout: 20_000, message: 'her room read is held' }).toBeGreaterThan(0);
     for (const seat of [alice, bob]) expect((await seat.call<GauntletView>('POST', `/tables/rooms/${roomId}/gauntlet/ready`, { ready: true })).status).toBe(200);
-    await expect.poll(() => tableReads.at(-1)?.bothReady, { timeout: 20_000, message: 'her newest table read answers with both seats ready' }).toBe(true);
-    // Two frames and a task: the page has drawn that table and run what it does about it.
+    // Both seats are ready at the table; her page still has no room record. Give it time to do
+    // anything it would do about that, then two frames and a task.
+    await alice.page.waitForTimeout(2_000);
     await alice.page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0)))));
-    console.log(`[wyear-gauntlet-start] alice's table: ${tableReads.length} read(s), the newest with both seats ready; ${held} room read(s) held; asked so far ${JSON.stringify(asked)}`);
+    console.log(`[wyear-gauntlet-start] room read held (${held}): ${tableReads} table read(s); asked so far ${JSON.stringify(asked)}`);
+    expect(tableReads, 'no table read before her room record').toBe(0);
+    expect(asked, 'no match asked before her room record').toEqual([]);
     release();
 
     // Her room record lands: the Gauntlet's own board is drawn, and it is the Gauntlet's to start.
