@@ -49,9 +49,18 @@ export const mount: GameBundleModule['mount'] = (el, ctx) => {
 | `ctx.theme`       | The site theme's name. The site's `--color-*` CSS custom properties reach your shadow root.           |
 | `ctx.close()`     | Leave the room and go home, as the room's own Leave button does.                                      |
 | `ctx.setLive(on)` | Optional. `true` while a match is being played: the room hides its name, Leave and leader tools.      |
+| `ctx.prefs`       | The player's switches: `motion` (`cardMotion`, `screenShake`, `ambientMotion`), `muted`, `level`.     |
 
-`update(next)` is called with a new context when the theme, the viewer or the leadership changes.
-Re-read `isLeader` there rather than caching it from `mount`.
+`update(next)` is called with a new context when the theme, the viewer, the leadership or the
+player's switches change. Re-read `isLeader` and `prefs` there rather than caching them from `mount`.
+
+`ctx.prefs` carries the switches a player sets in the site's settings, so moving elements can be
+turned off one kind at a time for a player who finds motion distracting. Honour each in `mount`
+and again in `update`. `motion.cardMotion` off: nothing travels across the screen, rams, cracks or
+pops; draw the end state. `motion.screenShake` off: the screen never jolts. `motion.ambientMotion`
+off: no endless loops (pulses, glows, bobbing); leave their first frame standing. A switch the
+player never set already follows the system's `prefers-reduced-motion`, so read `ctx.prefs`, not
+the media query. `level` is the volume, 0 to 1, for every sound you play; `muted` wins over it.
 
 While you have said `setLive(true)`, the room's Leave is hidden, so offer `ctx.close()` in your own
 menu. Say `setLive(false)` when the match ends; the room also shows its head row again on its own

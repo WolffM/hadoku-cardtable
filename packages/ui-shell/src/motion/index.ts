@@ -1,6 +1,6 @@
 /* The motion kit: the player's switches (`./switches.ts`) and the pieces that answer to them. */
 
-export { applyMotion, clearMotion, MOTION_ATTR, motionState, prefersReducedMotion, rememberedMotion, rememberMotion, screenShakeAllowed, setMotionChoices, systemReducesMotion, type MotionChoices, type MotionState } from './switches.ts';
+export { applyMotion, clearMotion, MOTION_ATTR, motionState, prefersReducedMotion, rememberedMotion, rememberMotion, screenShakeAllowed, setMotionChoices, subscribeMotion, systemReducesMotion, type MotionChoices, type MotionState } from './switches.ts';
 export { ambientPlayState, gateSelector, motionCss } from './css.ts';
 export { animate, animationsOf, at, hold, homeEase, markTempo, moment, quicken, restartMark, runningOf, STILL, TEMPO_PROPERTY, timerSet, together, weightEase, writeDurations, type AnimateContext, type Clip, type MotionContext, type Running, type Timed } from './animate.ts';
 export { flip, type FlipOptions } from './flip.ts';

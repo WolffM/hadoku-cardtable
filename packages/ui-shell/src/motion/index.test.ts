@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { applyMotion, clearMotion, motionState, prefersReducedMotion, rememberedMotion, rememberMotion, screenShakeAllowed, setMotionChoices } from './switches.ts';
+import { applyMotion, clearMotion, motionState, prefersReducedMotion, rememberedMotion, rememberMotion, screenShakeAllowed, setMotionChoices, subscribeMotion } from './switches.ts';
 
 const system = (reduce: boolean): void => {
   vi.stubGlobal('matchMedia', (q: string) => ({ matches: reduce && q.includes('reduce') }));
@@ -59,5 +59,28 @@ describe('the motion switches', () => {
     localStorage.setItem('t:motion', 'not json');
     expect(rememberedMotion('t:motion')).toBeNull();
     expect(rememberedMotion('none')).toBeNull();
+  });
+
+  it('tells a subscriber every time the choices are set and the system changes its mind, and nothing once it unsubscribes', () => {
+    let reduce = false;
+    let changed: () => void = () => {};
+    vi.stubGlobal('matchMedia', () => ({
+      get matches() {
+        return reduce;
+      },
+      addEventListener: (_: string, fn: () => void) => (changed = fn),
+    }));
+    const seen: boolean[] = [];
+    const off = subscribeMotion(() => seen.push(motionState().screenShake));
+    setMotionChoices({ screenShake: false });
+    reduce = true;
+    setMotionChoices({});
+    reduce = false;
+    changed();
+    expect(seen).toEqual([false, false, true]);
+    off();
+    setMotionChoices({ screenShake: false });
+    changed();
+    expect(seen).toHaveLength(3);
   });
 });

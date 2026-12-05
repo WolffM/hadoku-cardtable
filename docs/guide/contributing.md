@@ -149,8 +149,10 @@ deploy, with no release here.
 A room can run a game that isn't cardtable's: one ES module, built and
 released from its author's own repo, served from `hadoku.me/games/<id>/`.
 cardtable seats the players and relays their messages; the game does the
-rest. [`docs/GAME_AUTHORS.md`](../GAME_AUTHORS.md) is the whole contract
-for an author, with a two-seat local harness and the release workflow.
+rest. The room also tells the game the player's motion and sound
+switches, and every change to them.
+[`docs/GAME_AUTHORS.md`](../GAME_AUTHORS.md) is the whole contract for an
+author, with a two-seat local harness and the release workflow.
 
 ## Trivia
 

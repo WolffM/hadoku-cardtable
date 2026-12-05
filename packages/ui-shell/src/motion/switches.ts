@@ -33,10 +33,25 @@ export type MotionState = Required<MotionChoices>;
 export const MOTION_ATTR = { motion: 'data-motion', shake: 'data-shake', ambient: 'data-ambient' } as const;
 
 let chosen: MotionChoices = {};
+const REDUCE_QUERY = '(prefers-reduced-motion: reduce)';
 
 /** Whether the system asks for less motion: the default for every switch nobody has set. */
 export function systemReducesMotion(): boolean {
-  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return typeof matchMedia === 'function' && matchMedia(REDUCE_QUERY).matches;
+}
+
+const listeners = new Set<() => void>();
+const tell = (): void => listeners.forEach((fn) => fn());
+let watchingSystem = false;
+
+/** Told whenever `motionState()` may have changed: the choices set again, or the system's preference changing. Returns the unsubscribe. */
+export function subscribeMotion(fn: () => void): () => void {
+  if (!watchingSystem && typeof matchMedia === 'function') {
+    watchingSystem = true;
+    matchMedia(REDUCE_QUERY).addEventListener('change', tell);
+  }
+  listeners.add(fn);
+  return () => void listeners.delete(fn);
 }
 
 /** The switches as the page applies them: each the player's, else the system's. */
@@ -52,6 +67,7 @@ export function motionState(choices: MotionChoices = chosen): MotionState {
 /** The player's choices, as the page applies them from now on (`applyMotion` writes them on a root). */
 export function setMotionChoices(choices: MotionChoices): void {
   chosen = { ...choices };
+  tell();
 }
 
 /** Whether the board draws its reduced-motion path: card motion off. Any game's board reads this without caring where the question lives. */

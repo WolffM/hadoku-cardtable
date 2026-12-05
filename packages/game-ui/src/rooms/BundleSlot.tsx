@@ -61,12 +61,19 @@
  * way out, and a bundle mounted afresh starts from not live, so the chrome is never left hidden
  * by a game that is gone. While the head row is hidden its Leave is the bundle's to offer:
  * `ctx.close()` calls `onClose`, which the room screen makes the room's own leave.
+ *
+ * ## `ctx.prefs`
+ *
+ * The player's motion switches, mute and volume (0–1), at mount and through `update()` on every
+ * change, so a bundle honours what the site's own pages do (`docs/GAME_AUTHORS.md`).
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useGameBundle } from '@wolffm/rooms-client/react';
 import type { GameBundleContext, MatchInfo, SeatInfo } from '@wolffm/rooms-protocol';
 import { useHadokuTheme } from '@wolffm/themes';
+import { motionState, subscribeMotion, type MotionState } from '@hadoku/ui-shell/motion';
+import { getLevel, isMuted, subscribeSound } from '@hadoku/ui-shell/sound';
 
 import { useWhoami } from '../room/whoami.ts';
 import type { RoomViewBase } from './game-setup.ts';
@@ -93,14 +100,19 @@ export interface BundleSlotProps {
   onLive?: (live: boolean) => void;
 }
 
+/** The player's switches (see "`ctx.prefs`" above) as one string, so a switch set again to what it was is no change. */
+const prefsNow = (): string => JSON.stringify({ motion: motionState(), muted: isMuted(), level: getLevel('volume') });
+function subscribePrefs(fn: () => void): () => void {
+  const offs = [subscribeMotion(fn), subscribeSound(fn)];
+  return () => offs.forEach((off) => off());
+}
+
 /**
- * `GameBundleContext` widened with `setLive` — `@wolffm/rooms-protocol` is pinned to 0.45.150
- * here, which has no such field (hadoku-watchparty 1efd92e3 adds it, unpublished at the time of
- * writing). A LOCAL structural type, so this file compiles against either version; once the pin
- * moves to a release carrying `GameBundleContext.setLive?(live: boolean): void`, this alias is
- * exactly `GameBundleContext` — delete it then, with no other code change here.
+ * `GameBundleContext` widened with `setLive` and `prefs`, which `@wolffm/rooms-protocol`'s
+ * `GameBundleContext` does not carry. A LOCAL structural type, so this file compiles against any
+ * version of it; a field the protocol comes to carry leaves this alias with nothing to add.
  */
-type GameBundleContextWithLive = GameBundleContext & { setLive?(live: boolean): void };
+type HostedBundleContext = GameBundleContext & { setLive?(live: boolean): void; prefs: { motion: MotionState; muted: boolean; level: number } };
 
 /** The member holding seat `seat`, or null for an open seat. */
 function seatHolder(view: RoomViewBase, seat: number): RoomViewBase['members'][number] | null {
@@ -186,7 +198,9 @@ export function BundleSlot({ src, view, me, relay = false, onClose, onLive }: Bu
     };
   }, []);
 
-  const ctx = useMemo<GameBundleContextWithLive | null>(() => {
+  const prefs = useSyncExternalStore(subscribePrefs, prefsNow);
+
+  const ctx = useMemo<HostedBundleContext | null>(() => {
     if (view === null || who === 'pending' || who === null) return null;
     return {
       roomKey: view.id,
@@ -198,9 +212,10 @@ export function BundleSlot({ src, view, me, relay = false, onClose, onLive }: Bu
         if (alive.current) onLiveRef.current?.(live);
       },
       match: matchOf(view, me.userId),
+      prefs: JSON.parse(prefs) as HostedBundleContext['prefs'],
       ...(channel !== null ? { channel } : {}),
     };
-  }, [view, who, theme, me.isLeader, me.userId, channel]);
+  }, [view, who, theme, me.isLeader, me.userId, channel, prefs]);
 
   const ready = ctx !== null;
   const load = useMemo(() => () => import(/* @vite-ignore */ src), [src]);
