@@ -371,4 +371,58 @@ describe('rebuild: where it settles', () => {
 		expect(r.ok, r.ok ? '' : r.reason).toBe(true);
 		expect(sent.map((c) => (c.t === 'act' ? `act ${c.seat} ${c.frame.method}` : c.t === 'abort' ? `abort ${c.seat} ${c.callId}` : c.t))).toEqual(['act 0 selectCard', `act ${conceder} concede`, 'abort 0 live-1']);
 	}, 20_000);
+
+	// The bridge echoes an act before Forge runs it, so the asks a stopped match's last act opened can reach a
+	// seat after both boards already show the live run's end. The end line counts the asks each seat was sent live.
+	it('a stopped match\'s last act whose asks come after the boards match keeps them: its reveal is shown and closed', async () => {
+		const matchId = 'stop-late-ask';
+		const dir = join(recordingsDir, matchId);
+		mkdirSync(dir, { recursive: true });
+		const writer = createMatchRecordingWriter({
+			dir,
+			matchId,
+			actionsHeader: { matchId, roomId: 'r', pin: 'p', bridge: 'b', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] } },
+			publicHeader: { matchId, roomId: 'r', players: ['A', 'B'], ai: [false, false], decks: [null, null], art: [], startedAt: new Date().toISOString() },
+			log: () => {},
+		});
+		const click = { kind: 'act', method: 'selectCard', card: { kind: 'card', id: 1 }, otherCardViewsToSelect: [], triggerEvent: null } as const;
+		writer.actionCmd({ seat: 0, cmd: { t: 'act', seat: 0, frame: click } });
+		writer.actionCmd({ seat: 1, cmd: { t: 'act', seat: 1, frame: { kind: 'act', method: 'concede' } } });
+		const end = { endedAt: new Date().toISOString(), reason: 'stopped', boards: [boardDigest([opened(0), view(0, false)], 0), boardDigest([opened(1), view(1, false)], 1)] as [string, string], asks: [2, 0] };
+		await writer.finish(end, { endedAt: new Date().toISOString(), winner: null });
+		rmSync(publicStreamPath(dir, matchId));
+
+		const revealed = { kind: 'ask', callId: 'live-reveal', method: 'getChoices', message: 'Revealed', min: -1, max: -1, choices: [{ key: 'c0', label: 'Lightning Bolt', ref: { kind: 'card', id: 1 } }], selected: [] };
+		const next = { kind: 'ask', callId: 'live-next', method: 'showConfirmDialog', message: 'Keep going?', title: '', yesButtonText: 'Yes', noButtonText: 'No', defaultYes: true };
+		const host = (_id: string, _spec: MatchSpec, events: { line(l: BridgeLine): void }) => {
+			setTimeout(() => {
+				events.line(opened(0));
+				events.line(opened(1));
+				events.line(view(0, false));
+				events.line(view(1, false));
+				events.line({ t: 'input', seat: 0, open: true, input: 'priority' });
+			}, 5);
+			return {
+				send: (c: BridgeCommand) => {
+					if (c.t !== 'act' || c.frame.method !== 'selectCard') return;
+					setTimeout(() => {
+						events.line({ t: 'applied', seat: 0, seq: 1, input: 'priority', act: c.frame as never });
+						events.line({ t: 'input', seat: 0, open: false });
+					}, 5);
+					// Forge runs the click after its echo: the reveal it opens, and the input after it, come later.
+					setTimeout(() => {
+						events.line({ t: 'frame', seat: 0, frame: revealed as never });
+						events.line({ t: 'frame', seat: 0, frame: next as never });
+					}, 200);
+				},
+				stop: () => {},
+			};
+		};
+		const r = await rebuild(matchId, { recordingsDir: dir, host, log: () => {}, deckCosts, positionBudgetMs: 10_000, running: { pin: 'p', bridge: 'b' } });
+		expect(r.ok, r.ok ? '' : r.reason).toBe(true);
+		if (!r.ok) return;
+		const envs = r.lines.flatMap((l) => (l.t === 'env' ? [l.env as ServerEnvelope] : []));
+		expect(envs.filter((e) => e.displayOnly === true).map((e) => (e.frame as { callId?: string }).callId), 'the reveal is shown').toEqual(['live-reveal']);
+		expect(envs.filter((e) => e.revealOver !== undefined).map((e) => e.revealOver), 'and closed').toEqual(['live-reveal']);
+	}, 20_000);
 });
