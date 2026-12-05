@@ -4,21 +4,21 @@
  * imports never imports it back at run time, nor imports a module that does. A type import is erased
  * before anything runs, so it is exempt.
  */
-// @reads games/magic/ui/src/play/live/match.ts games/magic/ui/src/play/live/match-types.ts games/magic/ui/src/play/live/transport.ts games/magic/ui/src/play/live/match-reports.ts games/magic/ui/src/play/live/payment.ts
+// @reads games/magic/ui/src/play/live/match.ts games/magic/ui/src/play/live/match-types.ts games/magic/ui/src/play/live/transport.ts games/magic/ui/src/play/live/match-reports.ts games/magic/ui/src/play/live/payment.ts games/magic/ui/src/play/live/combat.ts
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 /** The driver and every module cut from it. */
-const MODULES = ['match.ts', 'match-types.ts', 'transport.ts', 'match-reports.ts', 'payment.ts'];
+const MODULES = ['match.ts', 'match-types.ts', 'transport.ts', 'match-reports.ts', 'payment.ts', 'combat.ts'];
 
 const read = (file: string): string => readFileSync(new URL(`./${file}`, import.meta.url), 'utf8');
 
-/** Every module `source` loads when it runs: each import or re-export but a type-only one, over as many lines as it takes. */
-const RUNTIME_IMPORT = /^(?:import|export)\s+(?!type\b)[^;]*?\bfrom\s+'([^']+)'/gm;
+/** Every module `source` loads when it runs: each import, bare import or re-export but a type-only one, over as many lines as it takes. */
+const RUNTIME_IMPORT = /^(?:import|export)\s+(?!type\b)(?:[^;']*?\bfrom\s+)?'([^']+)'/gm;
 
 /** The modules among {@link MODULES} that `file` loads when it runs. */
 function runtimeImports(file: string): string[] {
-  return [...read(file).matchAll(RUNTIME_IMPORT)].map((m) => m[1]!.replace(/^\.\//, '')).filter((f) => MODULES.includes(f));
+  return [...new Set([...read(file).matchAll(RUNTIME_IMPORT)].map((m) => m[1]!.replace(/^\.\//, '')))].filter((f) => MODULES.includes(f));
 }
 
 /** Every import cycle among {@link MODULES}, each as the path that closes it. */

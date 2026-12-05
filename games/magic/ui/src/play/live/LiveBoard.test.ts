@@ -4128,7 +4128,7 @@ describe('R16 — the result screen, drawn over the board', () => {
     expect(rematch().disabled, 'nothing of the interrupted series to rematch').toBe(true);
   });
 
-  /* Two reads of the same thing in flight: the older answering last must not put the older state back (`../../rooms/latest.ts`). */
+  /* Two reads of the same thing in flight: the older answering last must not put the older state back (`latestReads`). */
   describe('a read a newer one overtook', () => {
     const release = async (held: (() => void)[], i: number): Promise<void> => {
       await act(async () => {

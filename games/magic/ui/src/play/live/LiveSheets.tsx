@@ -19,13 +19,13 @@ import { pressWithSound } from './live-report.ts';
 import {
   answerAsk,
   answerConfirm,
-  declaringAttackers,
   liveBar,
   payWithLife,
   previewDamage,
   type LiveAsk,
   type LiveMatch,
 } from './match.ts';
+import { declaringAttackers } from './combat.ts';
 import { lifePayable, lifePayer, lifePerPress } from './payment.ts';
 import { offsetToPoint, pointerAt, QuestionHost } from './movable.tsx';
 

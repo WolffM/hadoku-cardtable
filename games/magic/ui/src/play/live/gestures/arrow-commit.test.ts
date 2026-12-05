@@ -9,7 +9,7 @@ import { stubBox } from '@hadoku/game-ui/fake-layout.testing.ts';
 import { resetFrames } from '@hadoku/ui-shell/motion';
 import { CLOSE_MS, COMMITTED_MAX_MS, CRACKS, clearArrow, clearCommitted, commitArrowAt, drawArrow, drawAutoTargetArrows, followStack, newArrow, retireCommitted } from './arrow.ts';
 import type { AutoTargetArrow } from './auto-targets.ts';
-import { insufficientBlockers } from '../match.ts';
+import { insufficientBlockers } from '../combat.ts';
 import type { BoardView } from '../../board-view.ts';
 
 let overlay: HTMLElement;

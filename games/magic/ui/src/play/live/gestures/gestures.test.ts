@@ -51,12 +51,10 @@ import * as Placement from '../../placement.ts';
 import * as CastModule from './cast.ts';
 import {
   answerAsk,
-  attackAssignment,
   boardInteraction,
   clickCard,
   closeMatch,
   combatAimer,
-  declaringBlockers,
   MARK_WAIT_MS,
   selectCard,
   selectPlayer,
@@ -64,6 +62,7 @@ import {
   subscribe,
   type LiveMatch,
 } from '../match.ts';
+import { attackAssignment, declaringBlockers } from '../combat.ts';
 import { forgetPlacements, onSpellMoved } from '../placed.ts';
 import { fixtureFrames, startReplayServer, untilMatch, type ReplayServer } from '../replay-server.ts';
 import { needsTarget } from './cast.ts';

@@ -9,12 +9,13 @@
  * **It is not a tapped state and it never pretends to be.** This module writes
  * exactly one attribute and reads none of lane A's: `data-tapped` stays Forge's
  * alone, and a card with an intent mark is drawn untapped until Forge says
- * otherwise. `../match.ts`'s `attackIntents` is where the three values come
+ * otherwise. `../combat.ts`'s `attackIntents` is where the three values come
  * from, and `refused` is the one that matters — when Forge's truth and the
  * player's intent disagree, the disagreement is ON THE CARD rather than
  * smoothed away.
  */
-import { attackIntents, type LiveMatch } from '../match.ts';
+import type { LiveMatch } from '../match.ts';
+import { attackIntents } from '../combat.ts';
 import { boardId, cardElements } from './targets.ts';
 
 /** The attribute. Nothing else in this repo writes it. */

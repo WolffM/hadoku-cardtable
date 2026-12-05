@@ -203,17 +203,11 @@ import {
   asksForHandCards,
   abortAsk,
   answerAsk,
-  attackAssignment,
-  blockFocusOf,
   damagePreviewOf,
-  combatCandidates,
   concede,
   restartTurn,
   currentAsk,
-  declaringAttackers,
   drawnOffer,
-  declaringBlockers,
-  declaringCombat,
   dismissReveal,
   doomAskOf,
   genuinelyAsked,
@@ -223,7 +217,6 @@ import {
   choosingMulligan,
   clickCard,
   payFromPool,
-  pickedOf,
   pressButton,
   relayout,
   reportRefusedClick,
@@ -243,6 +236,7 @@ import {
   type LiveClickables,
   type LiveMatch,
 } from './match.ts';
+import { attackAssignment, blockFocusOf, combatCandidates, declaringAttackers, declaringBlockers, declaringCombat, pickedOf } from './combat.ts';
 import { poolChoice, poolPays } from './payment.ts';
 import { reportClient } from './match-reports.ts';
 import { getPlayPrefsClient, PLAY_PREFS_DEFAULTS } from './prefs.ts';

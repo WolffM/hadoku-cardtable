@@ -9,19 +9,16 @@
 import {
   afterMarked,
   assignBlock,
-  attackAssignment,
   boardInteraction,
   combatAimer,
   clickCard,
-  isBlockAssignment,
-  isMarked,
   landsOffered,
-  ownBlocker,
   removeBlock,
   selectCard,
   selectPlayer,
   type LiveMatch,
 } from '../match.ts';
+import { attackAssignment, isBlockAssignment, isMarked, ownBlocker } from '../combat.ts';
 import { viewerOf } from '../../board-view.ts';
 import { cardBox } from '../board-dom.ts';
 import { cardElements, cardIdUnder, targetUnder } from './targets.ts';

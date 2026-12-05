@@ -24,7 +24,7 @@
  * The lone wall's block arrow is BRITTLE (the operator's pick, 2026-11-18, replacing AF637's
  * broken-shield corner mark): faded, cracked into uneven chunks that stand still, its head hollow,
  * shaking now and then (`gestures/arrow.ts`'s `crack`) — on alice's screen AND bob's, since it rides
- * the shared combat view (`live/match.ts`'s `insufficientBlockers`), not an `InputBlock` only alice
+ * the shared combat view (`live/combat.ts`'s `insufficientBlockers`), not an `InputBlock` only alice
  * runs. A second wall knits it into the solid ribbon, both arrows solid; if the wall leaves instead,
  * its arrow simply goes.
  *
