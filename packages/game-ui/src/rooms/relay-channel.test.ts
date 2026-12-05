@@ -13,7 +13,9 @@ import type { AddressInfo } from 'node:net';
 
 import { Server as SocketIOServer, type Socket as IoSocket } from 'socket.io';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SERVER_RESTARTING_EVENT } from '@hadoku/platform-wire/restarting';
 
+import { connectionState } from '../components/connection-state.ts';
 import { openRelayChannel } from './relay-channel.ts';
 
 interface FakeRelay {
@@ -22,6 +24,8 @@ interface FakeRelay {
 	lastEnded: { winners: number[] | null } | undefined;
 	joins: { matchId: string }[];
 	messages: { from: string; msg: unknown }[];
+	/** A deploy, as a client sees one: the restart notice, then every connection closed under it. */
+	restart(): void;
 	close(): Promise<void>;
 }
 
@@ -37,6 +41,12 @@ async function fakeRelayServer(): Promise<FakeRelay> {
 		lastEnded: undefined,
 		joins: [],
 		messages: [],
+		restart: () => {
+			for (const socket of sockets) {
+				socket.emit(SERVER_RESTARTING_EVENT);
+				socket.conn.close();
+			}
+		},
 		close: () => {
 			io.close();
 			return new Promise<void>((done) => http.close(() => done()));
@@ -45,6 +55,7 @@ async function fakeRelayServer(): Promise<FakeRelay> {
 	const { joins, messages } = relay;
 	io.on('connection', (socket) => {
 		sockets.add(socket);
+		socket.on('disconnect', () => sockets.delete(socket));
 		socket.on('relay:join', (payload: unknown, ack?: (res: unknown) => void) => {
 			joins.push(payload as { matchId: string });
 			ack?.(relay.lastEnded === undefined ? { ok: true, seat: null } : { ok: true, seat: null, ended: relay.lastEnded });
@@ -222,6 +233,25 @@ describe('openRelayChannel', () => {
 			alice.send('marker');
 			await waitUntil(() => carolHeard.includes('marker'), "carol to hear alice's marker");
 			expect(heard).toEqual([]);
+		} finally {
+			await server.close();
+		}
+	});
+
+	it('says a planned restart through onConnection: updating while the server is away, then live once its rejoin is answered', async () => {
+		const server = await fakeRelayServer();
+		try {
+			const alice = openRelayChannel('room-a', { url: server.url, path: '/socket.io/' });
+			openChannels.push(alice);
+			await waitUntil(() => server.joins.length === 1, 'the join');
+			const phases: string[] = [];
+			alice.onConnection((facts) => phases.push(connectionState(facts).phase));
+
+			server.restart();
+			await waitUntil(() => phases.includes('updating'), 'the drop to read as updating');
+			await waitUntil(() => server.joins.length === 2, 'the rejoin on the new connection', 5_000);
+			await waitUntil(() => phases.at(-1) === 'live', 'live again once the rejoin is answered', 5_000);
+			expect(phases.slice(phases.indexOf('updating'))).not.toContain('offline');
 		} finally {
 			await server.close();
 		}
