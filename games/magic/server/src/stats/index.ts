@@ -13,8 +13,8 @@
  * no players to report, and is skipped with a log line.
  *
  * The same moment stamps "last played" (`played`): each seat a person held with
- * a deck id (`draft:<podId>`, `built:<uuid>`, a library deck's id) sets that
- * deck's `lastPlayedAt` in the person's own document in the per-person store
+ * a deck id (`draft:<podId>`, a library deck's id), or with the text of a deck
+ * they built (`built:<uuid>`, found in their document), sets that deck's `lastPlayedAt` in the person's own document in the per-person store
  * (`users/`), bot games included. It is our own record, written here, so the
  * Library sorts by it without asking anyone else (operator, 2026-11-23).
  */
@@ -25,15 +25,22 @@ import { matchFacts } from './facts.js';
 import type { KeyBook } from './keys.js';
 import { buildMatchReport, buildSeriesReport, type MatchStart, type SeatStart, type SeriesSeatStart } from './report.js';
 import type { StatsReporter } from '@hadoku/game-server/stats/reporter';
-import { BUILT_ID_PREFIX, type MagicUserStore } from '../users/index.js';
+import { BUILT_ID_PREFIX, type MagicUserDoc, type MagicUserStore } from '../users/index.js';
 
 export { createKeyBook, type KeyBook } from './keys.js';
 export { statsPoolOf, summarizeDeck, type DeckSummary, type MatchStart } from './report.js';
 
-/** A seat as the room knows it: Forge's AI, or the member holding it (whose key the book holds). */
-export type SeatStartInput = Omit<SeatStart, 'kind' | 'userKey'> & { ai: boolean; memberId: string | null };
+/** A seat as the room knows it: Forge's AI, or the member holding it (whose key the book holds), and the `.dck` it played, which is never reported. */
+export type SeatStartInput = Omit<SeatStart, 'kind' | 'userKey'> & { ai: boolean; memberId: string | null; deckText?: string };
 
 export type MatchStartInput = Omit<MatchStart, 'seats'> & { seats: SeatStartInput[] };
+
+/** The person's newest built deck whose `.dck` is `text`: a deck picked from "My decks" is sent as its text, not its id. */
+function builtByText(doc: MagicUserDoc, text: string | undefined): string | undefined {
+	let newest: [string, number] | undefined;
+	for (const [id, built] of Object.entries(doc.built)) if (built.dck === text && (newest === undefined || built.updatedAt > newest[1])) newest = [id, built.updatedAt];
+	return newest?.[0];
+}
 
 export interface MatchStats {
 	gameOver(match: Match): void;
@@ -55,23 +62,25 @@ export function createMatchStats(deps: {
 	};
 }): MatchStats {
 	const now = deps.now ?? Date.now;
-	/** Each person's seat with a deck id: that deck was played now. Never in the way of the report. */
+	/** Each person's seat with a deck id, or a built deck's text: that deck was played now. Never in the way of the report. */
 	const stampPlayed = (match: Match, input: MatchStartInput): void => {
 		const played = deps.played;
 		if (played === undefined || input.roomId === undefined) return;
 		const at = now();
 		for (const seat of input.seats) {
-			const deckId = seat.deck?.id;
-			if (seat.ai || seat.memberId === null || deckId === undefined) continue;
+			const known = seat.deck?.id;
+			if (seat.ai || seat.memberId === null || (known === undefined && seat.deckText === undefined)) continue;
 			const userId = played.userOf(input.roomId, seat.memberId);
 			if (userId === null) continue;
 			played.users
 				.update(userId, (doc) => {
+					const deckId = known ?? builtByText(doc, seat.deckText);
+					if (deckId === undefined) return;
 					// A built deck deleted while it was played keeps no trace: its stamp went with it.
 					if (deckId.startsWith(BUILT_ID_PREFIX) && doc.built[deckId] === undefined) return;
 					doc.decks[deckId] = { lastPlayedAt: Math.max(at, doc.decks[deckId]?.lastPlayedAt ?? 0) };
 				})
-				.catch((err: unknown) => deps.log({ evt: 'last-played-failed', matchId: match.id, deckId, reason: (err as Error).message }));
+				.catch((err: unknown) => deps.log({ evt: 'last-played-failed', matchId: match.id, deckId: known, reason: (err as Error).message }));
 		}
 	};
 	/** Forge's AI, a member with a key the book holds (a user), or one without (a guest). */
@@ -89,7 +98,7 @@ export function createMatchStats(deps: {
 					return;
 				}
 				stampPlayed(match, input);
-				const seats = input.seats.map(({ ai, memberId, ...rest }): SeatStart => ({ ...rest, ...kindOf(ai, memberId) }));
+				const seats = input.seats.map(({ ai, memberId, deckText: _deckText, ...rest }): SeatStart => ({ ...rest, ...kindOf(ai, memberId) }));
 				const start: MatchStart = { ...input, seats };
 				const facts = matchFacts(match);
 				const report = facts === null ? null : buildMatchReport(facts, start);

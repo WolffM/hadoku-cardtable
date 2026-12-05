@@ -8,7 +8,9 @@
  * series, whose replay is withheld from them (`Lobby.stillPlaying`), deck or no deck.
  *
  * A seat holds its deck's text, never the built id (`http/routes.ts`'s `matchStart`), and the report
- * names the deck by the `Name=` in that text (`stats/report.ts`'s `summarizeDeck`). This stack has no
+ * names the deck by the `Name=` in that text (`stats/report.ts`'s `summarizeDeck`). A built deck kept
+ * after its match is found by that text and stamped last played (`stats/index.ts`), which its Library
+ * tile reads. This stack has no
  * stats store, so the report is read as built from the server's log: `match-source` for the match
  * and no `stats-skipped`. How the stats page draws that row is `StatsDecks.test.ts`'s.
  *
@@ -97,4 +99,27 @@ forgeTest(titled('a built deck deleted mid-match keeps its match, its replay and
   await carol.page.getByTestId('replay-bar-speed-4').click();
   await expect.poll(() => carol.page.getByTestId('game-result').isVisible(), { timeout: 120_000, message: 'the replay plays to the same ending' }).toBe(true);
   console.log(`[w161-delete] the replay of ${matchId} played to its end`);
+});
+
+forgeTest(titled('a built deck kept after its match reads as played on its Library tile'), async ({ browser, stack }) => {
+  test.setTimeout(5 * 60_000);
+  const { page, context } = await openFriend(browser, 'alice');
+  const api = context.request;
+  const library = async (): Promise<MyLibrary> => (await (await api.get(`${stack.origin}${PREFIX}/api/me/library`)).json()) as MyLibrary;
+
+  const name = `w161 kept ${Date.now()}`;
+  await playBuiltDeckVsBot(page, api, stack.origin, name, `[metadata]\nName=${name}\n[Main]\n4 ${CARD}\n56 Mountain\n`);
+  const builtId = (await library()).built.find((b) => b.name === name)?.id;
+  expect(builtId, 'the deck is one of my built decks').toBeDefined();
+  expect(Object.keys((await library()).decks), 'not played before this match').not.toContain(builtId);
+  await pressIntoTurnOne(page);
+  await page.getByTestId('live-concede').click();
+  await page.getByTestId('live-concede-yes').click();
+  await expect(page.getByTestId('game-result'), 'the match ends').toBeVisible({ timeout: 30_000 });
+
+  await expect.poll(async () => Object.keys((await library()).decks), { timeout: 30_000, message: 'the deck is stamped last played' }).toContain(builtId);
+  await page.goto(`${stack.origin}${PREFIX}/#/library`);
+  const tile = page.locator(`[data-testid="library"] [data-deck-id="${builtId}"]`);
+  await expect(tile, 'its Library tile says when it was last played').toContainText('Last played', { timeout: 30_000 });
+  console.log(`[w161-delete] ${builtId} kept after its match: ${await tile.textContent()}`);
 });

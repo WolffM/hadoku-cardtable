@@ -1309,6 +1309,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 					...(member?.avatarId === undefined ? {} : { avatarId: member.avatarId }),
 					// A drafted deck's stats row is named by its drafter, day and set when drawn (`http/decks.ts`), by its id.
 					deck: deckOf(s.deck, drafted),
+					...(s.deck === null ? {} : { deckText: s.deck }),
 				};
 			});
 			// What it was played from, logged as well as reported: a stack with no stats key reports nothing.
