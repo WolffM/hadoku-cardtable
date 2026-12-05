@@ -1,8 +1,5 @@
-/*
- * Combat, read off Forge's own state: which combat input is running on this seat, what it takes a
- * click on, who attacks and blocks what, and what this seat pointed at. Readers only: the clicks that
- * declare go out through `./match.ts`.
- */
+/* Combat, read off Forge's own state: which combat input runs on this seat, what it takes a click on, who attacks
+ * and blocks what, and what this seat pointed at. Readers only: the clicks that declare go out through `./match.ts`. */
 
 import { onOwnBattlefield, viewerOf, type BoardView } from '../board-view.ts';
 import { hasKeyword } from '../card-words.ts';
@@ -15,7 +12,7 @@ import type { LiveMatch } from './match-types.ts';
  * anything has been declared (`InputAttack.updatePrompt` → `lblAlphaStrike`,
  * `en-US.properties`) — {@link CALL_BACK_LABEL} is the same button once at
  * least one attacker is. A button LABEL, not a regex over prompt prose — the
- * same practice as {@link AUTO_PAY_LABEL} and {@link CALL_BACK_LABEL}.
+ * same practice as `payment.ts`'s `AUTO_PAY_LABEL` and {@link CALL_BACK_LABEL}.
  */
 const ALPHA_STRIKE_LABEL = 'Alpha Strike';
 
@@ -261,7 +258,7 @@ export function declaredBlockers(match: LiveMatch, view: BoardView): ReadonlySet
  * Forge's own word for button 2 of `InputAttack` once an attacker has been
  * declared (`InputAttack.updatePrompt` → `lblCallBack`, `en-US.properties`).
  * Before one is, the same button reads `lblAlphaStrike`. A button LABEL, not a
- * regex over prompt prose — the same practice as {@link AUTO_PAY_LABEL}.
+ * regex over prompt prose — the same practice as `payment.ts`'s `AUTO_PAY_LABEL`.
  */
 export const CALL_BACK_LABEL = 'Call Back';
 

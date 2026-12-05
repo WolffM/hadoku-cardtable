@@ -1,8 +1,5 @@
-/*
- * What a live board reports about itself, to the server's match log (`reportClient`) and to the page
- * that opened it (`LiveMatchOptions.report`): how its connection went, how long each ask took, and
- * the presses that sent nothing.
- */
+/* What a live board reports about itself, to the server's match log (`reportClient`) and to the page that opened it
+ * (`LiveMatchOptions.report`): how its connection went, how long each ask took, and the presses that sent nothing. */
 
 import { CLIENT_EVENT, selfAnswer, type ClientEvent } from '@hadoku/shared';
 import type { LiveAsk, LiveMatch, LiveMatchOptions } from './match-types.ts';

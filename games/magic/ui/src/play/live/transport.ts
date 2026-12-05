@@ -48,8 +48,6 @@
  *
  * `POST <base>/api/play/matches` starts a match; its body is the server's,
  * and nothing in this client needs it.
- *
- * `socketIoMatchTransport` is the `MatchTransport` the live board talks through.
  */
 
 import {

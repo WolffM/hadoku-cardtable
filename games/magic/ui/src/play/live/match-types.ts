@@ -1,8 +1,5 @@
-/*
- * The live match's shapes: its handle (`LiveMatch`) and what that is made of, the transport seam it
- * talks through, and the asks it holds. Types only, so every module beside `./match.ts` names them
- * without importing the driver; `./match.ts` re-exports each one by name.
- */
+/* The live match's shapes: its handle (`LiveMatch`), the transport seam it talks through and the asks it holds. Types
+ * only, so a module beside `./match.ts` names them without importing the driver, which re-exports each by name. */
 
 import type { CardRef, CombatRefusal, EndedBy, GameEntityRef, GameLogLine, Loss, OfferedAbility, ServerFrame } from '@hadoku/forge-wire';
 import type { Look, ManaColor, MatchReportKind, Placement, RememberedTrigger, RestartState } from '@hadoku/shared';

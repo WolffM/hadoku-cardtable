@@ -1,8 +1,5 @@
-/*
- * Reading a mana payment off Forge's own words: whether a payment is open, what the floating pool and
- * life may pay of it, and which mana source a colour question can still give back. Readers only: the
- * presses that pay go out through `./match.ts`.
- */
+/* A mana payment, read off Forge's own words: whether one is open, what the floating pool and life may pay of it, and
+ * which mana source a colour question can still give back. Readers only: the presses that pay go out through `./match.ts`. */
 
 import { LIFE_PAYMENT, LIFE_PER_CLICK } from '@hadoku/shared';
 import { battlefieldEntry, viewerOf, type PoolColor } from '../board-view.ts';
@@ -64,7 +61,7 @@ export function payingMana(match: LiveMatch): boolean {
 }
 
 /**
- * Life one press of {@link payWithLife} pays: what Forge names for a life-paid mana ability, else
+ * Life one press of `match.ts`'s `payWithLife` pays: what Forge names for a life-paid mana ability, else
  * its fixed 2 per Phyrexian shard (`InputPayManaOfCostPayment.onPlayerSelected`, `phyLifeToLose += 2`).
  */
 export function lifePerPress(match: LiveMatch): number {
@@ -93,7 +90,7 @@ export function poolChoice(match: LiveMatch): boolean {
   return match.promptPoolChoice && poolPays(match).length > 0;
 }
 
-/** The viewer's player while a press of {@link payWithLife} would be taken, else null. */
+/** The viewer's player while a press of `match.ts`'s `payWithLife` would be taken, else null. */
 export function lifePayer(match: LiveMatch): number | null {
   if (!lifePayable(match)) return null;
   const me = viewerOf(match.view);
