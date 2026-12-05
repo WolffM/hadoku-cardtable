@@ -33,12 +33,10 @@ import {
   onRoomList,
   parseRoomView,
   roomsClient,
-  streamPath,
-  streamRoot,
-  streamReachable,
   type Fetch,
   type RoomView,
 } from '@hadoku/magic-ui/rooms/api.ts';
+import { streamPath, streamReachable, streamRoot } from '@hadoku/game-ui/rooms/StreamedSeats.tsx';
 import type { FeedTarget, RoomFeed } from '@hadoku/game-ui/rooms/feed.ts';
 import SERVER_BODIES from '@hadoku/magic-ui/rooms/room-bodies.fixture.json';
 

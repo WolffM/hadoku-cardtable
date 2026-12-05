@@ -65,7 +65,7 @@ import {
 
 import { z } from 'zod';
 
-import { apiBase, appBase, bodyOf, forgetRead, isRecord, pageFetch, readJson, readOnce, replyAs, sendJson, serverMessage, writeJson, type Fetch } from '@hadoku/game-ui/http.ts';
+import { apiBase, bodyOf, forgetRead, isRecord, pageFetch, readJson, readOnce, replyAs, sendJson, serverMessage, writeJson, type Fetch } from '@hadoku/game-ui/http.ts';
 import { roomCoreClient } from '@hadoku/game-ui/rooms/room-core-client.ts';
 import { loadHostedGames } from '@hadoku/game-ui/rooms/hosted-games.ts';
 import { clearJoined, markJoined } from './joined.ts';
@@ -90,75 +90,6 @@ export function gameTypeLabel(gameType: string): string {
 /** The mode in two or three words, for a list row or a header. */
 export function clientModeLabel(mode: ClientMode): string {
   return mode === 'streamed' ? 'streamed Forge' : 'our table';
-}
-
-/**
- * Where one seat's stream lives: the server's room-keyed stream route.
- *
- * One expression, in one file, on purpose — the path shape is a contract with
- * the server's `stream/` module and repointing it must stay a one-line edit.
- * `base` is the app's deploy prefix (`/cardtable/`), so this is same-origin by
- * construction and no host is ever written down here.
- */
-export function streamRoot(roomId: string, seat: number, base: string = appBase()): string {
-  const prefix = base === '' ? '/' : base;
-  const root = prefix.endsWith('/') ? prefix : `${prefix}/`;
-  return `${root}stream/${encodeURIComponent(roomId)}/${seat}/`;
-}
-
-/**
- * The page a seat actually shows, and probes.
- *
- * **Not the seat's root.** websockify answers `/` with its own DIRECTORY
- * LISTING — `vnc.html`, `vnc_lite.html`, a few folders — which is a 200 with no
- * noVNC in it. A seat pointed at the root therefore framed a file listing and
- * probed as unreachable forever, so every streamed room sat on "waiting for the
- * stream" with a perfectly healthy container behind it. Found by
- * `e2e/streamed-live.spec.ts` on 2026-09-24, the first time anything drove a
- * real container.
- *
- * `path` tells noVNC where its websocket lives, RELATIVE to the origin and
- * with no leading slash, because we are served under a base prefix. This is
- * the same shape the static bench's links use, and they work.
- *
- * `autoconnect` so a player sees Forge rather than a Connect button;
- * `resize=scale` so the 1280x800 desktop fits the seat it is drawn in.
- */
-export function streamPath(roomId: string, seat: number, base: string = appBase()): string {
-  const root = streamRoot(roomId, seat, base);
-  const socket = `${root}websockify`.replace(/^\//, '');
-  return `${root}vnc.html?path=${encodeURIComponent(socket)}&autoconnect=true&resize=scale`;
-}
-
-/**
- * A string that appears in noVNC's page and in nothing this app serves.
- *
- * The reachability probe below needs POSITIVE evidence, because a 200 proves
- * nothing here: with no containers the server's SPA fallback answers every
- * `/stream/**` path with our own `index.html` and HTTP 200, so `res.ok` is
- * true for a stream that does not exist — and a frame on it renders this app
- * inside itself. Asking "does this look like noVNC" is false for our page,
- * false for an error page and false for no answer at all, and each of those
- * gets the stated waiting state instead of a frame that lies.
- */
-export const STREAM_MARK = 'noVNC';
-
-/** True only when the seat's page really is the stream's. Never throws. */
-export async function streamReachable(url: string, fetchImpl: Fetch = (i, init) => fetch(i, init)): Promise<boolean> {
-  let res: Response;
-  try {
-    res = await fetchImpl(url, { credentials: 'same-origin' });
-  } catch {
-    // Not reachable IS the answer this returns; there is nothing being
-    // swallowed here, and the caller renders the waiting state either way.
-    return false;
-  }
-  if (!res.ok) return false;
-  try {
-    return (await res.text()).includes(STREAM_MARK);
-  } catch {
-    return false;
-  }
 }
 
 /** A RoomView, or null when the body is not one. */
