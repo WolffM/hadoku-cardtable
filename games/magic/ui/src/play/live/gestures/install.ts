@@ -243,7 +243,6 @@ import {
   insufficientBlockers,
   landsOffered,
   ownBlocker,
-  payingMana,
   pickedOf,
   pressButton,
   selectCard,
@@ -251,6 +250,7 @@ import {
   type LiveAsk,
   type LiveMatch,
 } from '../match.ts';
+import { payingMana } from '../payment.ts';
 import { reportSwallowedClick } from '../match-reports.ts';
 // Where a cast lands on the battlefield — a plain function, not a component,
 // read across the lane boundary.
@@ -1798,7 +1798,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
      * The exceptions are the two inputs where a press on one's own battlefield
      * card IS the answer Forge is waiting for: combat declaration, and a mana
      * payment. Both are read off which input Forge is parked on, never off its
-     * prose — see `../match.ts`'s `declaringCombat` and `payingMana`.
+     * prose — see `../match.ts`'s `declaringCombat` and `../payment.ts`'s `payingMana`.
      *
      * Before EVERY branch, so the box-draw has it too: a marquee started on a
      * arrangeable permanent would otherwise rearrange the battlefield and declare

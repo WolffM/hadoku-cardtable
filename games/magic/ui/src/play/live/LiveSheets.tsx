@@ -20,15 +20,13 @@ import {
   answerAsk,
   answerConfirm,
   declaringAttackers,
-  lifePayable,
-  lifePayer,
-  lifePerPress,
   liveBar,
   payWithLife,
   previewDamage,
   type LiveAsk,
   type LiveMatch,
 } from './match.ts';
+import { lifePayable, lifePayer, lifePerPress } from './payment.ts';
 import { offsetToPoint, pointerAt, QuestionHost } from './movable.tsx';
 
 /** An open decision, as portrait's bottom bar draws it (`BarAnswer`) and its sheet does on desktop. */

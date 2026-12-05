@@ -10,7 +10,8 @@ import type { BoardView } from '../board-view.ts';
 import { barRoute, isConfirmPrompt, isPlayOrDrawPrompt, offersEndTurn, offersUndo, type BarRoute } from '../prompts/ConfirmPrompt.tsx';
 import { classifySelection, type SelectionKind } from '../prompts/index.ts';
 import { offersSecondButton } from './LiveSheets.tsx';
-import { choosingMulligan, payingMana, type LiveAsk, type LiveButtons, type LiveMatch } from './match.ts';
+import { choosingMulligan, type LiveAsk, type LiveButtons, type LiveMatch } from './match.ts';
+import { payingMana } from './payment.ts';
 import { isWaitingForPregameDecision } from './waiting.ts';
 
 export interface Decisions {

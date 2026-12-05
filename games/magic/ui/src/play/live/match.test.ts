@@ -46,16 +46,9 @@ import {
   declaringCombat,
   dismissReveal,
   doomAskOf,
-  lifePayable,
-  lifePerPress,
-  lifePayer,
-  payingMana,
-  undoableManaSource,
   undoManaChoice,
   payWithLife,
   payFromPool,
-  poolChoice,
-  poolPays,
   genuinelyAsked,
   isBlockAssignment,
   ingest,
@@ -84,6 +77,7 @@ import {
   type LiveMatch,
   type MatchTransport,
 } from './match.ts';
+import { lifePayable, lifePerPress, lifePayer, payingMana, undoableManaSource, poolChoice, poolPays } from './payment.ts';
 import { NO_SNAPSHOT_REPORT_MS, reportSwallowedClick, SLOW_CONNECT_REPORT_MS } from './match-reports.ts';
 import { confirmAsk, fixtureFrames, startReplayServer, until, untilMatch, type ReplayServer } from './replay-server.ts';
 import { HOLD_MAX_MS } from './timed-hold.ts';

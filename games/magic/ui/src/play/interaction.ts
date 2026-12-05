@@ -191,10 +191,10 @@ export interface BoardInteraction {
   onDoomHover?(cardId: number | null): void;
   /**
    * The colours of the viewer's floating pool that pay the open payment: pressable
-   * (`live/match.ts`'s `poolPays`). Absent otherwise.
+   * (`live/payment.ts`'s `poolPays`). Absent otherwise.
    */
   poolPays?: readonly PoolColor[];
-  /** The pool pays the open payment more than one way, so it is highlighted (`live/match.ts`'s `poolChoice`). */
+  /** The pool pays the open payment more than one way, so it is highlighted (`live/payment.ts`'s `poolChoice`). */
   poolChoice?: boolean;
   /** A colour of the viewer's pool was pressed. Only ever called for one in `poolPays`. */
   onPayFromPool?(color: PoolColor): void;

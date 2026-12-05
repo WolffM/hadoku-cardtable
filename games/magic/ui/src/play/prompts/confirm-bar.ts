@@ -3,7 +3,8 @@
  * file with no component in it, so a headless client (the monkey's card sweep) can ask the same
  * thing of a bar. `ConfirmPrompt.tsx`'s header has the Forge citations behind each branch.
  */
-import { AUTO_PAY_LABEL, type LiveButtons } from '../live/match.ts';
+import type { LiveButtons } from '../live/match.ts';
+import { AUTO_PAY_LABEL } from '../live/payment.ts';
 
 /** Forge's own `lblOK` (`en-US.properties:598`) — see the module header's mechanical set. */
 export const BAR_OK_LABEL = 'OK';

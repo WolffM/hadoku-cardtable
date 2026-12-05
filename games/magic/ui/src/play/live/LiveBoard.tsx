@@ -109,7 +109,7 @@
  * ## A payment is a question, so it is drawn as one
  *
  * A mana payment is not one of Forge's `ask` methods — it is a STATE of the
- * live match (`match.ts`'s `payingMana`), and `PaymentWindow` draws it in the
+ * live match (`payment.ts`'s `payingMana`), and `PaymentWindow` draws it in the
  * question column with Forge's own message and labels. The control box's
  * `End Turn` stays greyed through it: Forge's bar there is `Auto` + `Cancel`,
  * which is not it.
@@ -223,8 +223,6 @@ import {
   choosingMulligan,
   clickCard,
   payFromPool,
-  poolChoice,
-  poolPays,
   pickedOf,
   pressButton,
   relayout,
@@ -245,6 +243,7 @@ import {
   type LiveClickables,
   type LiveMatch,
 } from './match.ts';
+import { poolChoice, poolPays } from './payment.ts';
 import { reportClient } from './match-reports.ts';
 import { getPlayPrefsClient, PLAY_PREFS_DEFAULTS } from './prefs.ts';
 import { MistakeBubble } from './MistakeBubble.tsx';
