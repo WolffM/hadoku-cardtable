@@ -19,10 +19,10 @@
  * way out (`GameSetupProps.leave`). It comes back the moment `live` is false again. The room's
  * leave stays registered throughout, so the page's top bar still leaves through it.
  */
-import { useState, type ReactNode, type RefCallback } from 'react';
+import type { ReactNode, RefCallback } from 'react';
 
+import { AskButton } from './AskButton.tsx';
 import { leaveRoomThen, useRoomHome, useRoomLeave, type LeaveRoom } from './room-exit.tsx';
-import '../../components/Button.css';
 import './RoomShell.css';
 
 export interface RoomShellProps {
@@ -169,45 +169,15 @@ export function RoomShell({
 
 /** The head row's Leave. A leave that costs an event (`asks`) is asked once more, by its name, before it leaves. */
 function RoomLeave({ leave, asks, home }: { leave: LeaveRoom; asks: string | undefined; home: () => void }) {
-  const [leaving, setLeaving] = useState(false);
-  const [asking, setAsking] = useState(false);
-  if (asks === undefined || !asking) {
-    return (
-      <button
-        type="button"
-        className="room-leave ct-action"
-        data-testid="room-leave"
-        disabled={leaving}
-        onClick={() => {
-          if (asks !== undefined) {
-            setAsking(true);
-            return;
-          }
-          setLeaving(true);
-          void leaveRoomThen(home);
-        }}
-      >
-        <span className="ct-action__label">{asks ?? 'Leave'}</span>
-      </button>
-    );
-  }
+  // Asked, it is this leave (the top bar only goes home); unasked, the one the shell registered.
+  const left = (): Promise<unknown> => (asks === undefined ? leaveRoomThen(home) : leave().finally(home));
   return (
-    <span className="room-leave__ask" data-testid="room-leave-ask">
-      <button type="button" className="room-leave ct-action" data-testid="room-leave-no" autoFocus disabled={leaving} onClick={() => setAsking(false)}>
-        <span className="ct-action__label">Cancel</span>
-      </button>
-      <button
-        type="button"
-        className="room-leave ct-action ct-action--danger"
-        data-testid="room-leave-yes"
-        disabled={leaving}
-        onClick={() => {
-          setLeaving(true);
-          void leave().finally(home);
-        }}
-      >
-        <span className="ct-action__label">{asks}</span>
-      </button>
-    </span>
+    <AskButton
+      className="room-leave"
+      testId="room-leave"
+      label={asks ?? 'Leave'}
+      confirm={asks}
+      act={() => left().then(() => null)}
+    />
   );
 }
