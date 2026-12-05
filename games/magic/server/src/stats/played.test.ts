@@ -108,6 +108,30 @@ describe('the last-played stamp', () => {
 		expect((await users.get(ALICE)).decks).toEqual({});
 	});
 
+	it('stamps the built deck a person played, found by its text as the deck picker sends it: the newest of two alike', async () => {
+		const OLDER = 'built:0f9c2d6e-1111-4222-8333-9aaabbbbcccc';
+		const NEWER = 'built:0f9c2d6e-1111-4222-8333-9dddeeeeffff';
+		const dck = '[metadata]\nName=A deck\n[Main]\n60 Mountain\n';
+		const alice = { ai: false, memberId: 'fk:alice', deck: deck(), deckText: dck };
+		const { users, stats } = setup({ mode: 'constructed', roomId: 'r-1', startedAt: 0, attrs: {}, seats: [alice] });
+		await users.update(ALICE, (d) => {
+			d.built[OLDER] = { ...BUILT, dck };
+			d.built[NEWER] = { ...BUILT, dck, updatedAt: 2 };
+		});
+		stats.gameOver(match);
+		await vi.waitFor(async () => expect((await users.get(ALICE)).decks).toEqual({ [NEWER]: { lastPlayedAt: 5_000 } }));
+	});
+
+	it("stamps no built deck for a text none of the person's built decks holds", async () => {
+		const alice = { ai: false, memberId: 'fk:alice', deck: deck(), deckText: '[metadata]\nName=Another deck\n[Main]\n60 Island\n' };
+		const { users, stats } = setup({ mode: 'constructed', roomId: 'r-1', startedAt: 0, attrs: {}, seats: [alice] });
+		await users.update(ALICE, (d) => void (d.built['built:abc'] = BUILT));
+		stats.gameOver(match);
+		// A stamp is queued on gameOver; Alice's queue runs in order, so this read follows any stamp of hers.
+		await users.update(ALICE, () => undefined);
+		expect((await users.get(ALICE)).decks).toEqual({});
+	});
+
 	it('never moves a stamp backwards', async () => {
 		const start: MatchStartInput = { mode: 'constructed', roomId: 'r-1', startedAt: 0, attrs: {}, seats: [{ ai: false, memberId: 'fk:alice', deck: deck('draft:pod-1') }] };
 		const { users, stats } = setup(start, 1_000);
