@@ -103,6 +103,12 @@ export interface ActionsEndLine {
 	 * its spec's human seats are `Player N` (`recorder.ts`'s `anonymousSpec`). Absent before #27.
 	 */
 	users?: (string | null)[];
+	/**
+	 * How many asks each seat was sent live, by seat. Forge runs an act after the bridge echoes it, so
+	 * the asks a stopped match's last act opens can come after both boards already match `boards`: a
+	 * rebuild waits for these too before it settles. Absent from an older log, which settles on its boards.
+	 */
+	asks?: [number, number];
 }
 
 /**

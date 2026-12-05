@@ -350,6 +350,10 @@ async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOut
 	const atRecorded = (seat: 0 | 1) => recorded !== undefined && positions[seat].digest() === recorded[seat];
 	const seatSettled = (seat: 0 | 1) => heldBeforeTeardown[seat] !== null || atRecorded(seat);
 	const reachedRecorded = () => recorded !== undefined && seatSettled(0) && seatSettled(1);
+	// Forge runs an act after the bridge echoes it, so the asks a stopped match's last act opened can come after the
+	// boards already match: each seat waits for as many asks as the live run sent it (an older log counts none).
+	const askedLive = end?.asks;
+	const askedAsLive = () => askedLive === undefined || (asks[0].length >= askedLive[0] && asks[1].length >= askedLive[1]);
 	const trailingConcede = (from: number) => cmds.slice(from).every(({ cmd: x }) => x.t === 'act' && (x.frame as { method?: string }).method === 'concede');
 	let diverged: string | null = null;
 	let i = 0;
@@ -375,7 +379,7 @@ async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOut
 			}
 			if (trailingConcede(i)) {
 				const boardDeadline = Date.now() + Math.min(budget, 5_000);
-				while (exited === null && Date.now() < boardDeadline && !reachedRecorded()) await sleep(10);
+				while (exited === null && Date.now() < boardDeadline && !(reachedRecorded() && askedAsLive())) await sleep(10);
 				for (const s of [0, 1] as const) if (heldBeforeTeardown[s] === null && atRecorded(s)) heldBeforeTeardown[s] = { board: positions[s].digest(), at: timeline.length };
 				if (reachedRecorded()) break;
 			}

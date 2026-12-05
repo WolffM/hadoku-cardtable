@@ -294,12 +294,35 @@ describe('createRecorder', () => {
 		expect(actions[3]).toMatchObject({ t: 'end', reason: 'game-over' });
 		// Each seat's final board, for a rebuild to be checked against.
 		expect((actions[3] as unknown as { boards: string[] }).boards).toEqual([expect.stringMatching(/^[0-9a-f]{64}$/), expect.stringMatching(/^[0-9a-f]{64}$/)]);
+		// Each seat's asks sent live, for a rebuild to wait for: seat 1 was asked once.
+		expect(actions[3]).toMatchObject({ asks: [0, 1] });
 
 		const pub = linesOf(join(dir, 'm-1.public.jsonl.gz'));
 		expect(pub[0]).toMatchObject({ t: 'header', v: 2, matchId: 'm-1', roomId: 'r-1', players: ['A', 'B'], ai: [false, false], art: [] });
 		expect(pub[pub.length - 1]).toMatchObject({ t: 'end', winner: 0 });
 		events.exit('clean');
 		expect(exit).toBeDefined();
+	});
+
+	it("counts each seat's asks on the end line, a stopped match's and one asked nothing alike", async () => {
+		dir = mkdtempSync(join(tmpdir(), 'cardtable-recorder-'));
+		const inner = fakeFactory();
+		const recorder = createRecorder({ dir, identity: { pin: null, bridge: 'b', server: 's' }, roomOf: () => null, deckCosts: NO_COSTS });
+		const hosted = recorder.host(inner);
+		hosted('m-asked', spec(1), { line: () => undefined, exit: () => undefined, log: () => undefined });
+		hosted('m-quiet', spec(1), { line: () => undefined, exit: () => undefined, log: () => undefined });
+		const [asked, quiet] = inner.calls.map((c) => c.events);
+		const ask = (seat: number, callId: string) => asked!.line({ t: 'frame', seat, frame: { kind: 'ask', method: 'confirm', callId } } as unknown as BridgeLine);
+		ask(0, 'a1');
+		ask(1, 'b1');
+		ask(0, 'a2');
+		// Not an ask: no callId to answer.
+		asked!.line({ t: 'frame', seat: 0, frame: { kind: 'notify', method: 'showPromptMessage', message: '' } } as unknown as BridgeLine);
+		(asked!.exit as (r: string) => void)('stopped');
+		(quiet!.exit as (r: string) => void)('stopped');
+		await recorder.idle();
+		expect(linesOf(join(dir, 'm-asked.actions.jsonl.gz')).at(-1)).toMatchObject({ t: 'end', reason: 'stopped', asks: [2, 1] });
+		expect(linesOf(join(dir, 'm-quiet.actions.jsonl.gz')).at(-1)).toMatchObject({ t: 'end', reason: 'stopped', asks: [0, 0] });
 	});
 
 	it('keeps a presence line without its matchId, every x and y at four places', async () => {

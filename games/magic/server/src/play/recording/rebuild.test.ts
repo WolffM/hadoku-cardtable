@@ -388,8 +388,8 @@ describe('rebuild: where it settles', () => {
 		const click = { kind: 'act', method: 'selectCard', card: { kind: 'card', id: 1 }, otherCardViewsToSelect: [], triggerEvent: null } as const;
 		writer.actionCmd({ seat: 0, cmd: { t: 'act', seat: 0, frame: click } });
 		writer.actionCmd({ seat: 1, cmd: { t: 'act', seat: 1, frame: { kind: 'act', method: 'concede' } } });
-		const end = { endedAt: new Date().toISOString(), reason: 'stopped', boards: [boardDigest([opened(0), view(0, false)], 0), boardDigest([opened(1), view(1, false)], 1)] as [string, string], asks: [2, 0] };
-		await writer.finish(end, { endedAt: new Date().toISOString(), winner: null });
+		const boards: [string, string] = [boardDigest([opened(0), view(0, false)], 0), boardDigest([opened(1), view(1, false)], 1)];
+		await writer.finish({ endedAt: new Date().toISOString(), reason: 'stopped', boards, asks: [2, 0] }, { endedAt: new Date().toISOString(), winner: null });
 		rmSync(publicStreamPath(dir, matchId));
 
 		const revealed = { kind: 'ask', callId: 'live-reveal', method: 'getChoices', message: 'Revealed', min: -1, max: -1, choices: [{ key: 'c0', label: 'Lightning Bolt', ref: { kind: 'card', id: 1 } }], selected: [] };

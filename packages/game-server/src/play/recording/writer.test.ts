@@ -51,6 +51,19 @@ describe('createMatchRecordingWriter', () => {
 		]);
 	});
 
+	it("keeps each seat's live ask count on the action log's end line, and only there", async () => {
+		dir = mkdtempSync(join(tmpdir(), 'cardtable-recordings-'));
+		const writer = createMatchRecordingWriter({
+			dir,
+			matchId: 'm-asks',
+			actionsHeader: { matchId: 'm-asks', roomId: null, pin: null, bridge: 'def', server: '0.0.0', startedAt: '2026-01-01T00:00:00.000Z', spec: {} },
+			publicHeader: { matchId: 'm-asks', roomId: null, players: ['A', 'B'], ai: [false, false], decks: [null, null], art: [], startedAt: '2026-01-01T00:00:00.000Z' },
+		});
+		await writer.finish({ endedAt: '2026-01-01T00:01:00.000Z', reason: 'stopped', asks: [3, 1] }, { endedAt: '2026-01-01T00:01:00.000Z', winner: null });
+		expect(linesOf(join(dir, 'm-asks.actions.jsonl.gz')).at(-1)).toEqual({ t: 'end', endedAt: '2026-01-01T00:01:00.000Z', reason: 'stopped', asks: [3, 1] });
+		expect(linesOf(join(dir, 'm-asks.public.jsonl.gz')).at(-1)).toEqual({ t: 'end', endedAt: '2026-01-01T00:01:00.000Z', winner: null });
+	});
+
 	it('writes an empty public stream (header + end only) for a match with no watcher envelopes', async () => {
 		dir = mkdtempSync(join(tmpdir(), 'cardtable-recordings-'));
 		const writer = createMatchRecordingWriter({

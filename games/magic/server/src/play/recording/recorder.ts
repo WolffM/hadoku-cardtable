@@ -190,6 +190,8 @@ interface Session {
 	roomKnown: boolean;
 	/** Each seat's board, folded as it goes, for the end line's `boards`. */
 	positions: [SeatPosition, SeatPosition];
+	/** Every ask's callId per seat, in the order Forge sent them: a reply's `ask` number, and the end line's `asks`. */
+	asks: Map<number, string[]>;
 	/** Puts the seats' art pins, written while the JVM booted (`art-pins.ts`), into both headers: run before either is written. */
 	carryArtPins(): void;
 }
@@ -303,9 +305,10 @@ export function createRecorder(deps: RecorderDeps): Recorder {
 		writeHeldBack(matchId, session, 'received');
 		const endedAt = new Date(now()).toISOString();
 		const boards = finalBoards(session);
+		const asks: [number, number] = [session.asks.get(0)?.length ?? 0, session.asks.get(1)?.length ?? 0];
 		const ended = endSeats(matchId, session);
 		session.carryArtPins();
-		const done = track(session.writer.finish({ endedAt, reason, ...(boards === undefined ? {} : { boards }), ...usersOfSeats(ended.seats) }, { endedAt, winner, ...ended }, { aside }));
+		const done = track(session.writer.finish({ endedAt, reason, ...(boards === undefined ? {} : { boards }), asks, ...usersOfSeats(ended.seats) }, { endedAt, winner, ...ended }, { aside }));
 		finishing.set(matchId, done);
 		void done.finally(() => {
 			if (finishing.get(matchId) === done) finishing.delete(matchId);
@@ -342,9 +345,8 @@ export function createRecorder(deps: RecorderDeps): Recorder {
 			// The writer holds this same array (its header is a shallow copy): the replay preloads the pinned art too.
 			for (const id of artOf(seeded, artIdsOf())) if (!art.includes(id)) art.push(id);
 		};
-		const session: Session = { writer, startedAtMs, lastPresence: null, heldBack: null, seats: null, seatsAt: 0, roomKnown: roomId !== null, positions: [createSeatPosition(0), createSeatPosition(1)], carryArtPins: () => guarded(log, matchId, 'art-pins', carryArtPins) };
-		// Every ask's callId per seat, in the order Forge sent them: a reply's `ask` number.
-		const asks = new Map<number, string[]>();
+		const session: Session = { writer, startedAtMs, lastPresence: null, heldBack: null, seats: null, seatsAt: 0, roomKnown: roomId !== null, positions: [createSeatPosition(0), createSeatPosition(1)], asks: new Map(), carryArtPins: () => guarded(log, matchId, 'art-pins', carryArtPins) };
+		const asks = session.asks;
 		// Only a reply/abort, sent now or met in a replay: an act is logged from its `applied` echo below, and
 		// every other command kind is connection/UI housekeeping, not part of the move sequence a rebuild replays.
 		const logAnswer = (command: BridgeCommand): void =>
