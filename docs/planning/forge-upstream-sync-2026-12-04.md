@@ -193,8 +193,47 @@ constants naming **205** classes, `TrackableProperty` **213**, 97 cubes, 96 draf
 
 ## Proof
 
-See the closing note.
+Every red below has its cause; the run ids are GitHub Actions runs (cardtable's on the claws, the fork's on
+GitHub-hosted runners).
+
+| run | what | result |
+| --- | --- | --- |
+| fork Test build 47420262790 | the first rebased branch | red: `Java heap space` in the Flat MC tests, the AI cache leak (`c91709b3eb7`) |
+| fork Test build 47422939001 | `489dbc124f5` | red: CardScriptParamDeclarationTest (`36c5d7483a2`), OpeningHandTest ×2 (`2534968fe03`), the Soul Spike roll (`bf4bce78725`) |
+| fork Test build 47436806386 | `bf4bce78725`, the pin | **green**, Java 17 and 21, every module |
+| fork seed sweeps 47431299864 / 47431309254 / 47435132914 / 47435269483 | #13111 at seeds 0-7: upstream / ours / ours pinned / pin dropped | 8/8, 3/8, **8/8**, 3/8 (5 red) |
+| ci 47427095184, forge 47427101657 | #12053 RED (`verify/forge-sync-1204-red`, tests and wire types only) | red on exactly the new cases: 5 unit, the typecheck of the missing keys, 2 jar |
+| ci 47442790192 | the series rebased on main (`verify/forge-sync-1204-5`) | green but for `build-art-ids`' Priest of Yawgmoth row, which `scripts/art/land-art-rows.sh` writes when this lands |
+| forge 47437863733 | targeted, before the rebase | jvm green; e2e red 5: Playwright counts `aria-disabled` as disabled, so the specs' press on a refused OK waited forever. `pressRefusedOk` now forces the click, the press a browser delivers |
+| forge 47442752186 | targeted on `-5`: 4 jar suites, 8 e2e specs | **green** |
+| forge 47447553485 | `full=true` on `-5` | red 4, all this sync's (main's full runs 47399082783 and 47408917043 had every e2e shard green); jvm 1-3 and e2e 2, 3, 5, 6, 8, 10 green. **draft-notes** (jvm 4) waited for PhaseHandler's "Attack declaration invalid", which a refused attack no longer reaches: #12053 refuses in `InputAttack`, and the seat gets the `must-attack` flash; the test counts that now. **cascade-discover** (e2e 7) drew no card for the Lightning Bolt cascade offers: #13114 hands the offered card to `InputConfirm` as affected, not as the card to show; the bridge now makes a confirm's one affected card its prompt card. **w53-prompt-words** (e2e 9) read "permanent or card": upstream's `Lang.formatValidDesc` (#12834) words `Card.inZoneStack` itself, and the spec takes Forge's words. **no-alchemy** (e2e 1) timed out at 20 s on `/pools/sets`: the pool JVM boots in 10.6-26.7 s on this pin (5.4-12.3 s on main's), and the set list warms in 25-53 s (12-22 s). That was the full run's load, not the pin: on one claw, interleaved, each pin's own bridge on its own jar and `res/`, the pool JVM boots in a median 21.6 s on both (5 boots each, 21.0-22.7 s), and Forge's set list answers in 42-52 ms on both. The spec is unchanged and green on `-6`. e2e 4 hit the 80-minute cap with no log or evidence, on a claw loaded to 93 on 8 cores; its re-run (job 145490525004, another claw) passed all 65 in 29.6 minutes |
+| forge 47462230798 | targeted on `-6` (`61f105d5d`, the fixes): draft-notes and scenario-combat; cascade-discover, w53-prompt-words, no-alchemy and 6 confirm specs | **green**: 9 jar tests, 31 e2e on both projects. The cascade window draws Lightning Bolt again, discover's draws Opt |
+
+The jar: `scripts/lanes/build-jar.sh bf4bce7872593fd7c5434a3af59e1601750466f3`, 33,857,632 bytes, sha256
+`743a6940c76fb60e60a6a90eb5377a5502d8b077fe847a61a1bda2d16004a3c8`.
 
 ## Closing note
 
-Pending.
+- **The pin:** `bf4bce78725` on WolffM/forge `cardtable/upstream-2026-12-04`. It syncs to upstream master `ddaa5a06ea1`
+  (2026-12-04 17:47Z), up from `960c343030`.
+- **The counts:**
+  - Upstream: 343 upstream commits, every one with a verdict: 172 want, 151 neutral, 20 conflicting with ours, 0 refused.
+  - Ours: our 96 rebased, with 14 conflicts, kept as both sides except #6 (upstream's Intuition fix), #10 (our stray `resetPayment` removal, no longer needed) and #12 (upstream's #12753).
+  - On top: 2 rebase fixes, Food Chain, and 6 fixes to the fork's own Test build.
+- **Conflicts:** the table above; each one is also in its own rebased commit's message.
+- **Reds and their causes:** the Proof table. Still open: the second extra random draw on our AI's eval thread is not
+  yet tied to a commit (the Soul Spike section).
+- **Proofs:** fork Test build 47436806386 green (Java 17 and 21); forge 47442752186 and 47462230798 (targeted) green;
+  the full run 47447553485's 4 reds fixed or caused and its shard 4 green on re-run; the pool JVM boots as fast on the
+  new pin as on the old (same claw, interleaved). The Proof table has each.
+- **The jar:** `bf4bce7872593fd7c5434a3af59e1601750466f3.jar`, 33,857,632 bytes, sha256
+  `743a6940c76fb60e60a6a90eb5377a5502d8b077fe847a61a1bda2d16004a3c8`.
+- **Taken with this sync, beyond the pin:**
+  - Food Chain's server half (`auto.ts` reads `costScaled`).
+  - #12053, a refused attack or block says why: the tracker's shape, with blocks split into too few and too many.
+  - #13114's `affected` on the wire. The window draws a confirm's one affected card (cascade's and discover's offer), as it drew Forge's card to show before #13114; a confirm about several has no UI yet.
+- **Queued:**
+  - Tie the eval thread's extra `lifeInDanger` draw to its commit.
+  - Offer `withDiceAtZero` and the even-odds #13111 finding upstream.
+  - UI for a confirm about several affected cards (#13114).
+  - A fork fix to `Lang.formatValidDesc` so `inZoneStack` reads "spell" (Venser's "permanent or card"), for the next pin.
