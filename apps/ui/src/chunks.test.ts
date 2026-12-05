@@ -15,9 +15,10 @@ const groupOf = (id: string): string | null => {
 const REPO = '/home/runner/work/hadoku-cardtable';
 
 describe('the chunk groups', () => {
-  it('keeps the deck cost and style tables in a chunk of their own', () => {
-    expect(groupOf(`${REPO}/games/magic/packages/deck/src/library/deck-costs.generated.ts`)).toBe('deck-tables');
-    expect(groupOf(`${REPO}/games/magic/packages/deck/src/library/deck-styles.generated.ts`)).toBe('deck-tables');
+  // Apart from each other too: the first page reads the costs, and only the deck chooser the styles.
+  it('keeps the deck cost and style tables each in a chunk of its own', () => {
+    expect(groupOf(`${REPO}/games/magic/packages/deck/src/library/deck-costs.generated.ts`)).toBe('deck-costs');
+    expect(groupOf(`${REPO}/games/magic/packages/deck/src/library/deck-styles.generated.ts`)).toBe('deck-styles');
   });
 
   it('keeps each draft table in its own, and the code that reads the deck tables in none', () => {
