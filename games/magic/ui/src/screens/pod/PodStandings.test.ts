@@ -82,6 +82,12 @@ describe('the pod standings', () => {
     expect(screen.getAllByRole('columnheader')).toHaveLength(4);
   });
 
+  it('reads a median of 59.6 seconds as 0:59, the time every other clock but the countdown shows', () => {
+    render(createElement(PodStandings, { ...base, rows: [row({ medianGameMs: 59_600 })] }));
+    fireEvent.click(screen.getByTestId('pod-standings-tiebreaks'));
+    expect(screen.getByTestId('pod-standings-row-1').querySelector('td[data-key="medianGameMs"]')?.textContent).toBe('0:59');
+  });
+
   it('shares a rank across a full tie', () => {
     const rows = [row({ id: 'u-alice', rank: 1 }), row({ id: 'u-bob', rank: 1 })];
     render(createElement(PodStandings, { ...base, rows }));
