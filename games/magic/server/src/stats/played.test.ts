@@ -15,6 +15,8 @@ const BOB = 'b0b00000-2a4f-4e6b-8c9d-0f1e2d3c4b5a';
 const MEMBERS: Record<string, string> = { 'fk:alice': ALICE, 'fk:bob': BOB };
 
 const deck = (id?: string) => ({ name: 'A deck', ...(id === undefined ? {} : { id }), colors: [], cards: 40, basicLands: 17 });
+/** A built deck as its person's document keeps it. */
+const BUILT = { name: 'A deck', format: 'free', dck: '', createdAt: 1, updatedAt: 1 };
 
 function setup(start: MatchStartInput, at = 5_000) {
 	const users = createMagicUserStore(join(mkdtempSync(join(tmpdir(), 'played-')), 'users'), () => undefined);
@@ -60,6 +62,7 @@ describe('the last-played stamp', () => {
 				{ ai: false, memberId: 'fk:bob', deck: deck('draft:pod-9') },
 			],
 		});
+		await users.update(ALICE, (d) => void (d.built['built:abc'] = BUILT));
 		stats.gameOver(match);
 		await vi.waitFor(async () => expect((await users.get(BOB)).decks).toEqual({ 'draft:pod-9': { lastPlayedAt: 5_000 } }));
 		expect((await users.get(ALICE)).decks).toEqual({ 'built:abc': { lastPlayedAt: 5_000 } });
@@ -79,6 +82,27 @@ describe('the last-played stamp', () => {
 		stats.gameOver(match);
 		const none = createMatchStats({ keys: createKeyBook(), log: () => undefined, reporter: { report: async () => undefined } as never, startOf: () => null, played: { users, userOf: () => ALICE } });
 		none.gameOver(match);
+		// A stamp is queued on gameOver; Alice's queue runs in order, so this read follows any stamp of hers.
+		await users.update(ALICE, () => undefined);
+		expect((await users.get(ALICE)).decks).toEqual({});
+	});
+
+	it('stamps no built deck its person deleted before the match ended, and still stamps one they kept', async () => {
+		const KEPT = 'built:0f9c2d6e-1111-4222-8333-944455556666';
+		const GONE = 'built:0f9c2d6e-1111-4222-8333-977788889999';
+		const { users, stats } = setup({
+			mode: 'constructed',
+			roomId: 'r-1',
+			startedAt: 0,
+			attrs: {},
+			seats: [
+				{ ai: false, memberId: 'fk:alice', deck: deck(GONE) },
+				{ ai: false, memberId: 'fk:bob', deck: deck(KEPT) },
+			],
+		});
+		await users.update(BOB, (d) => void (d.built[KEPT] = BUILT));
+		stats.gameOver(match);
+		await vi.waitFor(async () => expect((await users.get(BOB)).decks).toEqual({ [KEPT]: { lastPlayedAt: 5_000 } }));
 		// A stamp is queued on gameOver; Alice's queue runs in order, so this read follows any stamp of hers.
 		await users.update(ALICE, () => undefined);
 		expect((await users.get(ALICE)).decks).toEqual({});
