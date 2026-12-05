@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { STILL } from './animate.ts';
 import { flip } from './flip.ts';
-import { setMotionChoices } from './index.ts';
+import { setMotionChoices } from './switches.ts';
 
 const MS = 220;
 const EASE = 'cubic-bezier(0.3, 0.7, 0.3, 1)';

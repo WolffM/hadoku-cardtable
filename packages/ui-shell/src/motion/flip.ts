@@ -1,7 +1,7 @@
 /* The slide (FLIP): what a layout change moved glides from the box it was drawn in, as a Web Animation from there to its own. */
 
 import { animate, STILL, together, type AnimateContext, type Running } from './animate.ts';
-import { prefersReducedMotion } from './index.ts';
+import { prefersReducedMotion } from './switches.ts';
 import type { Box } from './stand-in.ts';
 
 /** `flag`: worn by each element while it slides. `scale`: it also grows or shrinks from the old box's size, about its centre. */
