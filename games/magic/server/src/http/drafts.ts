@@ -19,7 +19,7 @@
  * judged as a deck: `checkSeat` at `POST …/rooms/:id/ready` and at a start
  * refuses one under forty, whatever this route stored.
  *
- * Both routes resolve the caller the same way `http/routes.ts`'s
+ * Both routes resolve the caller the same way `http/table-state.ts`'s
  * `draftPoolForMember` does: `identityFromHeaders`, never a body field — a
  * drafted pool is the caller's own hidden information, so there is no way to
  * ask for somebody else's by naming them. The one exception is a watcher: someone connected to the pod
@@ -29,7 +29,7 @@
  * ## Why a seat check happens twice on the PUT path
  *
  * Once here (`viewForParticipant`, for the 404) and once inside `checkSeat`
- * (via `routes.ts`'s `draftPoolForMember`, the lookup every table route uses,
+ * (via `table-state.ts`'s `draftPoolForMember`, the lookup every table route uses,
  * for the pool itself). Both read the same `viewForParticipant`, so they can
  * never disagree about WHETHER the caller has a seat — only the second one also
  * returns the pool's cards, which the first one does not need.

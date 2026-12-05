@@ -782,7 +782,7 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 		// and misread everything that followed.
 		//
 		// The one exception: a board-state testing room's OWN
-		// scenario, carried here by `http/routes.ts`'s `startFromRoom` — never from
+		// scenario, carried here by `http/table-start.ts`'s `startFromRoom` — never from
 		// the request body (that field is stripped before `next()`; `res.locals`
 		// is this process's own scratch space, not JSON, so nothing a client sends
 		// can set it). The room that scenario came from is already admin-only and
@@ -792,10 +792,10 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 		if (parsed.spec.scenario !== undefined && deps.probe !== true && res.locals.trustedScenario !== true) return refuse(res, 400, 'scenario-needs-probe');
 		if (parsed.spec.seats.some((s) => (s as SeatSpecWithIdentity).avatarId !== undefined) && deps.probe !== true) return refuse(res, 400, 'avatars-needs-probe');
 		// Who is waiting on this start, for `GET /queue`: the caller, and a room start's players
-		// (`http/routes.ts`'s `startFromRoom`), whose own asks join this one.
+		// (`http/table-start.ts`'s `startFromRoom`), whose own asks join this one.
 		const startedFor: unknown = res.locals.startedFor;
 		// A board room's own board opens on the board itself: no coin toss, no mulligan (`ForgeMatchSpec.skipOpening`).
-		// A room start's seats, for their art pins (`http/routes.ts`'s `startFromRoom`): from `res.locals`,
+		// A room start's seats, for their art pins (`http/table-start.ts`'s `startFromRoom`): from `res.locals`,
 		// never the body, so no client sends pins of its own or lifts a tournament's lock.
 		const artPinSeats: unknown = res.locals.artPinSeats;
 		const started = await start(

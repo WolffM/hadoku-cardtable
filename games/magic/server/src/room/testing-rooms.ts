@@ -96,7 +96,7 @@ const SPECS: readonly TestingRoomSpec[] = [
 	{ name: 'Testing: Cube draft (MTGO Vintage Cube 2025-04)', gameType: 'draft' },
 	// The complex boards (operator, 2026-10-23 on), each a Classic 1v1 the admin
 	// starts vs the AI from its own table — the normal "add a bot" path
-	// (`http/routes.ts`'s `startFromRoom`) carries the scenario through once
+	// (`http/table-start.ts`'s `startFromRoom`) carries the scenario through once
 	// `scripts/art/build-art-ids.ts` has an art row for every real card named
 	// in its `.state` file (`docs/planning/playtest-ledger.md`'s AF row has
 	// the exact run). `scenario-tr-board-states.jvm.test.ts` is each file's
@@ -393,7 +393,7 @@ async function seedBetweenGames(deps: TestingRoomsDeps, spec: BetweenGamesSpec, 
 		}
 	}
 	// A series that has played registers the deck it started with: what sideboarding is checked against
-	// and goes back to (`http/routes.ts`'s `seriesDeck`), as a real game's start would have.
+	// and goes back to (`http/table-state.ts`'s `seriesDeck`), as a real game's start would have.
 	const state = lobby.playerState(roomId, seed.id) as { deck?: unknown } | undefined;
 	if (spec.games.length > 0 && state?.deck != null) lobby.setPlayerState(roomId, seed.id, { ...state, seriesDeck: state.deck });
 	log({ event: 'testing-room-seeded', name, roomId });

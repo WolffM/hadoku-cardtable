@@ -268,7 +268,7 @@ describe('startTableMatch', () => {
   /*
    * The table page starts the game by itself when a player reaches it, so the FIRST of the two to
    * arrive meets a table whose other seat has not finished building. "Waiting on the other seat" is
-   * not a failure, whichever of the three ways the server says it (`routes.ts`'s `startFromRoom`
+   * not a failure, whichever of the three ways the server says it (`table-start.ts`'s `startFromRoom`
    * sends `reason: 'waiting'` with each): prod refused six starts this way (`409 POST
    * /api/play/matches`, 2026-11-29), each one a red error box whose Try again refused again.
    */

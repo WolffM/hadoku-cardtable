@@ -156,7 +156,7 @@ export interface TablesClient {
   /**
    * Start a match against Forge's AI from a room where you are the only
    * member — the server picks a random library deck legal in the room's pool
-   * for the bot's seat (`games/magic/server/src/http/routes.ts`'s `startFromRoom`,
+   * for the bot's seat (`games/magic/server/src/http/table-start.ts`'s `startFromRoom`,
    * `vsBot` arm). Refused with a second member in the room, before a deck is
    * loaded, or for a drafted pool (no library deck is legal in one).
    * `rematch` says the start is a finished game's Rematch, so the bot plays

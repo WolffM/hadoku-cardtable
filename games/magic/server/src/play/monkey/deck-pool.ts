@@ -1,7 +1,7 @@
 /*
  * Every deck the running server's library ships, by id — the same catalog
  * `GET /api/tables/decks` answers a deck-builder screen with
- * (`games/magic/server/src/http/routes.ts`'s `tables.get('/decks', …)`).
+ * (`games/magic/server/src/http/table-library.ts`'s `tables.get('/decks', …)`).
  */
 
 export interface LibraryDeckRef {

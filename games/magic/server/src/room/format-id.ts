@@ -19,7 +19,7 @@
  *
  * **A drafted pool is one id and TWO pools.** The era arm resolves to one
  * frozen list for everybody; the draft arm resolves PER CALLER to the cards
- * that caller drafted (`http/routes.ts`'s `draftPoolForMember`, over
+ * that caller drafted (`http/table-state.ts`'s `draftPoolForMember`, over
  * `viewForParticipant`). That is the whole point — two players at one table
  * drafted from one pod and hold two different 45-card pools — and it is why a
  * drafted pool id names the POD and never a pool of cards.

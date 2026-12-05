@@ -7,7 +7,11 @@ named.
 | file | what |
 | --- | --- |
 | `index.ts` | the exports `src/index.ts` needs: `attachTables` |
-| `routes.ts` | `attachTables(api, deps)`: the catalog routes and the gate on play's start route |
+| `routes.ts` | `attachTables(api, deps)`: the table routes and helpers, and the `TablesContext` the files below are attached over |
+| `table-library.ts` | `attachTableLibrary`: the catalog routes (`/formats`, `/decks`, `/legal/:format`, `/check`) |
+| `table-hooks.ts` | `tableHooks`: Magic's `GameHooks`, the deck verdicts and bot decks every Magic room asks |
+| `table-start.ts` | `attachTableStart`: the gate on play's start route (`POST /api/play/matches`) |
+| `table-state.ts` | what a seat holds (`TablePlayerState`), the table's players and bodies, `TablesContext` |
 | `gate.ts` | the one check: `{ deck, rules }` → a verdict, from `@hadoku/deck`'s own validators |
 | `library.ts` | the frozen Standard pools and the deck library, read off `decks/` once at boot |
 | `draftPool.ts` | a drafted pool as deck entries — the UI's `cardRequestOf`, copied and pinned by a test |
@@ -34,7 +38,7 @@ but drafted 0" says what someone drafted.
 
 Where they converge, by line: `checkSeat` sets `text` from the library
 (`gate.ts`, `text = found.text`) or the body (`text = seat.deck.dck`), both
-arms parse that one string (`const file = parseDck(text)`), and `routes.ts`
+arms parse that one string (`const file = parseDck(text)`), and `table-start.ts`
 forwards it (`req.body = { opponent, decks: verdicts.map((v) => v.text) }`) to
 play's `parseStartBody` (`play/socket.ts`, `deck: decks[0]`/`decks[1]`), which
 becomes the bridge config and `PlayBridge.parseDeck(s.deck())`. One request can

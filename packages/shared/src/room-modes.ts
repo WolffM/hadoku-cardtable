@@ -52,7 +52,7 @@ export type GameType = string;
  * (both of Magic's own types play a Forge match of two, however many sit
  * in the room). Magic's deeper rules (deck legality, a draft's own completion, locked
  * decks, bot play, …) are `GameHooks` (`games/magic/server/src/room/pods.ts`), built in
- * `http/routes.ts` and wired in for every Magic room through `Lobby.useGameHooks`.
+ * `http/table-hooks.ts` and wired in for every Magic room through `Lobby.useGameHooks`.
  */
 registerGameType({
   id: CONSTRUCTED_GAME_TYPE,
