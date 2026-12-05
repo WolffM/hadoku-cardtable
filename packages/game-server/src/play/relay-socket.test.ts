@@ -447,6 +447,16 @@ describe('one tab drives a seat', () => {
 		expect(disconnected).toEqual([]);
 	});
 
+	it('a join with no tab id takes the seat the same way', async () => {
+		const h = await boot({ m1: { seatCount: 2, seats: { 0: 'alice', 1: 'bob' }, watchers: [] } });
+		const first = await connect(h.port, edgeHeaders('alice'));
+		await first.join('m1');
+		const second = await connect(h.port, edgeHeaders('alice'));
+		await second.join('m1');
+		await waitUntil(() => first.roles.length === 1 && !first.socket.connected, 'the first socket to be told and closed');
+		expect(first.roles).toEqual([{ matchId: 'm1', role: 'elsewhere' }]);
+	});
+
 	it('the same tab coming back takes the seat and nobody is told anything', async () => {
 		const { h, second, bob, disconnected } = await aliceTaken();
 		const back = await connect(h.port, edgeHeaders('alice'));
@@ -462,7 +472,7 @@ describe('one tab drives a seat', () => {
 });
 
 describe('roster lifecycle hooks', () => {
-	it("tells the roster a seat connected on its first join, and disconnected only once its LAST socket is gone", async () => {
+	it('tells the roster a seat connected on every join, and disconnected only when the socket driving it goes', async () => {
 		const connected: number[] = [];
 		const disconnected: number[] = [];
 		const h = await boot({
@@ -471,16 +481,15 @@ describe('roster lifecycle hooks', () => {
 		const alice1 = await connect(h.port, edgeHeaders('alice'));
 		await alice1.join('m1');
 		expect(connected).toEqual([0]);
-		// A second tab on the SAME seat: connected again (harmless — `MatchShell.seatConnected`
-		// is idempotent), but disconnecting it must NOT yet say the seat left.
+		// A second tab on the SAME seat takes it: connected again (harmless — `MatchShell.seatConnected`
+		// is idempotent), and the first tab's socket, closed for it, does not say the seat left.
 		const alice2 = await connect(h.port, edgeHeaders('alice'));
 		await alice2.join('m1');
 		expect(connected).toEqual([0, 0]);
-		alice1.socket.disconnect();
-		await waitUntil(() => h.logs.some((l) => l.evt === 'relay-disconnected' && l.seat === 0), 'the first tab to be cleared');
+		await waitUntil(() => !alice1.socket.connected && h.logs.some((l) => l.evt === 'relay-disconnected' && l.seat === 0), 'the first tab to be closed');
 		expect(disconnected).toEqual([]);
 		alice2.socket.disconnect();
-		await waitUntil(() => disconnected.length === 1, "the seat's last socket to be told gone");
+		await waitUntil(() => disconnected.length === 1, "the seat's driver to be told gone");
 		expect(disconnected).toEqual([0]);
 	});
 

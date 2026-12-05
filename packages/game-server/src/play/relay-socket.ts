@@ -33,10 +33,15 @@
  * rejoins by sending `relay:join` again on the socket it already has (`relay-channel.ts` does on
  * every `relay:ended`): no new event and no reconnect. Until it does, that socket speaks for
  * nothing — its sends and its disconnect belong to the match it joined, which is over.
+ *
+ * ## One tab drives a seat
+ *
+ * The newest socket of a seat drives it (`./seat-control.ts`). The one it replaced is sent `relay:role`
+ * `elsewhere` and closed, so its page can offer Play here; the same tab's dead socket is closed silently.
  */
 
 import type { Server as SocketIOServer, Socket } from 'socket.io';
-import type { ParticipantId } from '@wolffm/rooms-protocol';
+import { isTabId, type ParticipantId } from '@wolffm/rooms-protocol';
 import { MultiRateLimiter, type RateLimitConfig } from '@wolffm/rooms-server';
 import { createEdgeAuth, rankOf, tierOf } from '@hadoku/service-kernel/auth';
 import { createGate, type Gate } from '@hadoku/service-kernel/http';
@@ -45,6 +50,7 @@ import { identityFromHeaders } from '../room/identity.js';
 import { handshakeEdgeTier } from '../room/socket-auth.js';
 import { costlyActLimit } from '../http/request.js';
 import { type RelayMessage, type RelayOutcome, type RelaySession, type RelaySink } from './runtimes/relay.js';
+import { createSeatControl, type SeatRole } from './seat-control.js';
 
 export const RELAY_EVENTS = {
 	join: 'relay:join',
@@ -53,6 +59,8 @@ export const RELAY_EVENTS = {
 	 *  numbers), or `{ winners: null }` when every seat left. To every live socket of the match,
 	 *  the sender of `over` and every watcher included, so the room can show the result. */
 	ended: 'relay:ended',
+	/** `{ matchId, role: 'elsewhere' }`: a newer tab of this player took the seat, and this socket is closed. */
+	role: 'relay:role',
 } as const;
 
 /** Messages per sender: four times bomberman's own host, which sends its state at 30 Hz, so no
@@ -102,7 +110,7 @@ export interface RelayRoster {
 	lastEnded?(): { winners: readonly number[] | null } | undefined;
 	/** This match's own session, wired to `sink`; `onEnded` is this file's own cleanup, called once. */
 	attach(sink: RelaySink, onEnded: (outcome: RelayOutcome | null) => void): RelaySession;
-	/** A seat's first live socket joined, or its last one went. Absent: nothing is told. */
+	/** A seat's socket joined, or the socket driving it went. Absent: nothing is told. */
 	seatConnected?(seat: number): void;
 	seatDisconnected?(seat: number): void;
 }
@@ -152,7 +160,6 @@ export interface RelayHandle {
 interface LiveMatch {
 	session: RelaySession;
 	roster: RelayRoster;
-	seatSockets: Map<number, Set<Socket>>;
 	watcherSockets: Set<Socket>;
 }
 
@@ -200,6 +207,11 @@ export function attachRelay(io: SocketIOServer, deps: RelayDeps): RelayHandle {
 	(deps.gate ?? defaultRelayGate(deps)).gateSocketIo(io, { minTier: deps.minTier, surface: 'play-socket' });
 	const log = deps.log ?? ((): void => {});
 	const live = new Map<string, LiveMatch>();
+	const seats = createSeatControl();
+	const driverOf = (matchId: string, seat: number): Socket | undefined => {
+		const id = seats.driver(matchId, seat);
+		return id === null ? undefined : io.sockets.sockets.get(id);
+	};
 
 	const joinLimit = costlyActLimit(deps.joinRateLimit === undefined ? RELAY_JOIN_RATE_LIMIT : deps.joinRateLimit, {
 		act: 'relay-join',
@@ -214,12 +226,11 @@ export function attachRelay(io: SocketIOServer, deps: RelayDeps): RelayHandle {
 	function matchOf(matchId: string, roster: RelayRoster): LiveMatch {
 		const found = live.get(matchId);
 		if (found !== undefined) return found;
-		const seatSockets = new Map<number, Set<Socket>>();
 		const watcherSockets = new Set<Socket>();
 		const session = roster.attach(
 			{
 				toSeat: (seat, msg) => {
-					for (const s of seatSockets.get(seat) ?? []) s.emit(RELAY_EVENTS.message, msg);
+					driverOf(matchId, seat)?.emit(RELAY_EVENTS.message, msg);
 				},
 				toWatchers: (msg) => {
 					for (const s of watcherSockets) s.emit(RELAY_EVENTS.message, msg);
@@ -228,14 +239,15 @@ export function attachRelay(io: SocketIOServer, deps: RelayDeps): RelayHandle {
 			(outcome) => {
 				const ending = live.get(matchId);
 				const word = { winners: outcome?.winners ?? null };
-				for (const set of ending?.seatSockets.values() ?? []) for (const s of set) s.emit(RELAY_EVENTS.ended, word);
+				for (let seat = 0; seat < roster.seatCount; seat += 1) driverOf(matchId, seat)?.emit(RELAY_EVENTS.ended, word);
 				for (const s of ending?.watcherSockets ?? []) s.emit(RELAY_EVENTS.ended, word);
 				live.delete(matchId);
+				seats.forget(matchId);
 				log({ evt: 'relay-ended', matchId, winners: word.winners });
 				deps.onEnded?.(matchId, outcome);
 			},
 		);
-		const entry: LiveMatch = { session, roster, seatSockets, watcherSockets };
+		const entry: LiveMatch = { session, roster, watcherSockets };
 		live.set(matchId, entry);
 		return entry;
 	}
@@ -245,6 +257,8 @@ export function attachRelay(io: SocketIOServer, deps: RelayDeps): RelayHandle {
 		// The match this socket joined, by its live entry rather than its id: a room's next match
 		// lives under the same id, and a socket that has not rejoined it speaks for nothing there.
 		let joined: { matchId: string; match: LiveMatch; seat: number | null } | null = null;
+		/** This socket's sends were refused for having lost its seat: said once, not once per send. */
+		let refusedElsewhere = false;
 
 		socket.on(RELAY_EVENTS.join, (payload: unknown, ack?: (res: RelayJoinAck) => void) => {
 			const reply = ack ?? ((): void => {});
@@ -271,12 +285,13 @@ export function attachRelay(io: SocketIOServer, deps: RelayDeps): RelayHandle {
 			if (role === null) {
 				match.watcherSockets.add(socket);
 			} else {
-				const set = match.seatSockets.get(role) ?? new Set<Socket>();
-				set.add(socket);
-				match.seatSockets.set(role, set);
-				// This seat had no live socket a moment ago (a fresh join, or a rejoin after every
-				// earlier one dropped) — told every time regardless, same as `MatchShell.seatConnected`
-				// itself is: harmless to tell twice, and cheaper than tracking "was it already zero".
+				const tab = (payload as { tabId?: unknown }).tabId;
+				const { replaced, sameTab } = seats.take(matchId, role, socket.id, isTabId(tab) ? `${participantId}\n${tab}` : null);
+				const old = replaced === null ? undefined : io.sockets.sockets.get(replaced);
+				if (old !== undefined && !sameTab) old.emit(RELAY_EVENTS.role, { matchId, role: 'elsewhere' satisfies SeatRole });
+				old?.disconnect(true);
+				// Told on every seat join, the same as `MatchShell.seatConnected` itself is: harmless to
+				// tell twice, and cheaper than tracking whether the seat had a driver a moment ago.
 				match.roster.seatConnected?.(role);
 			}
 			joined = { matchId, match, seat: role };
@@ -296,6 +311,11 @@ export function attachRelay(io: SocketIOServer, deps: RelayDeps): RelayHandle {
 				log({ evt: 'relay-send-refused', matchId: joined.matchId, reason: 'watcher' });
 				return;
 			}
+			if (!seats.holds(joined.matchId, joined.seat, socket.id)) {
+				if (!refusedElsewhere) log({ evt: 'relay-send-refused', matchId: joined.matchId, reason: 'elsewhere' });
+				refusedElsewhere = true;
+				return;
+			}
 			if (messageLimit !== null && !messageLimit.allow(participantId)) {
 				if (!throttled.has(participantId)) log({ evt: 'relay-send-refused', matchId: joined.matchId, reason: 'rate-limited' });
 				throttled.add(participantId);
@@ -311,14 +331,11 @@ export function attachRelay(io: SocketIOServer, deps: RelayDeps): RelayHandle {
 			if (live.get(joined.matchId) !== match) return;
 			if (joined.seat === null) {
 				match.watcherSockets.delete(socket);
-			} else {
-				const set = match.seatSockets.get(joined.seat);
-				set?.delete(socket);
-				// A plain disconnect is not a leave: rejoining is `relay:join` again on a new socket,
-				// which simply re-adds it to the same seat's set above. Whether THIS is a leave for
-				// good is the roster's own rejoin-grace timer's call — told only once the
-				// seat's last live socket is actually gone, never on an earlier one among several tabs.
-				if (set === undefined || set.size === 0) match.roster.seatDisconnected?.(joined.seat);
+			} else if (seats.release(joined.matchId, joined.seat, socket.id)) {
+				// A plain disconnect is not a leave: rejoining is `relay:join` again on a new socket.
+				// Whether this is a leave for good is the roster's own rejoin-grace timer's call, told
+				// only when the seat's driver goes, never when a socket a newer tab replaced does.
+				match.roster.seatDisconnected?.(joined.seat);
 			}
 			log({ evt: 'relay-disconnected', matchId: joined.matchId, seat: joined.seat });
 		});
