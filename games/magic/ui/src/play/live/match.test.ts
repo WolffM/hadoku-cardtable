@@ -1611,6 +1611,75 @@ describe('the offer through a click’s turnaround', () => {
     expect(await selected(), 'sent once Forge offers it').toEqual([first, second]);
   });
 
+  /*
+   * stacking.spec.ts:142 and w70-clue.spec.ts:34 on the claws: a land pressed at priority, its own
+   * `getAbilityToPlay` answered, and the next land pressed before Forge showed its next input. Forge
+   * stops the priority input on any ability picked (`InputPassPriority.onCardSelected`) and says so
+   * only with the next input's frames, so the press went out naming the input the answer had spent,
+   * and the bridge dropped it as stale with nothing on the board to show it.
+   */
+  describe('a press after this seat’s own answer spent its input', () => {
+    const twoAbilities = (callId: string, host: number) =>
+      parseServerFrame({ kind: 'ask', callId, method: 'getAbilityToPlay', hostCard: { kind: 'card', id: host }, abilities: [{ kind: 'spellAbility', id: 9001 }, { kind: 'spellAbility', id: 9002 }], triggerEvent: null });
+    const selects = (s: ReplayServer): { card: number; input: number | undefined }[] =>
+      s.received
+        .filter((r) => r.event === MATCH_EVENTS.clientToServer)
+        .map((r) => r.payload as { frame?: { method?: string; card?: { id: number } }; input?: number })
+        .flatMap((p) => (p.frame?.method === 'selectCard' ? [{ card: p.frame.card!.id, input: p.input }] : []));
+    const priority = (s: ReplayServer, m: LiveMatch, cards: number[], input: number) =>
+      sendAndApply(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame(cards)], input);
+    /** The first land pressed on input 4 and its question answered with `ability`; the second land pressed then. */
+    async function spentThenPressed(ask: (callId: string, host: number) => ServerFrame, ability: { kind: 'spellAbility'; id: number } | null) {
+      const { s, m } = await fullGame();
+      const [first, second] = ids(m).mine as [number, number];
+      await priority(s, m, [first, second], 4);
+      expect(selectCard(m, first)).toBe(true);
+      await sendAndApply(s, m, [ask('s0-1', first)], 4);
+      expect(answerAsk(m, 's0-1', 'getAbilityToPlay', ability)).toBe(true);
+      const pressed = selectCard(m, second);
+      await sendAndApply(s, m, [sentinel()]);
+      return { s, m, first, second, pressed };
+    }
+
+    it('waits for the input Forge opens next, and goes out on it', async () => {
+      const { s, m, first, second, pressed } = await spentThenPressed(oneAbility, { kind: 'spellAbility', id: 9001 });
+      expect(pressed, 'the press is taken').toBe(true);
+      expect(selects(s), 'nothing named the spent input but the first land').toEqual([{ card: first, input: 4 }]);
+      expect(boardInteraction(m).selectable.size, 'no click goes out on it').toBe(0);
+      expect(drawnOffer(m).selectable.has(second), 'the second land is still drawn offered').toBe(true);
+      await sendAndApply(s, m, [clearActionable()], 5);
+      await priority(s, m, [first, second], 5);
+      await until('the press at the server', () => selects(s).length === 2);
+      expect(selects(s)[1], 'on the input Forge opened').toEqual({ card: second, input: 5 });
+    });
+
+    it('waits through a question answered by hand too, the rest of the offer drawn', async () => {
+      const { s, m, first, second, pressed } = await spentThenPressed(twoAbilities, { kind: 'spellAbility', id: 9002 });
+      expect(pressed, 'the press is taken').toBe(true);
+      expect(drawnOffer(m).selectable, 'drawn through the silence, the land answered for dark').toEqual(new Set([second]));
+      expect(selects(s)).toHaveLength(1);
+      await priority(s, m, [first, second], 5);
+      await until('the press at the server', () => selects(s).length === 2);
+      expect(selects(s)[1]).toEqual({ card: second, input: 5 });
+    });
+
+    it('is dropped, its card marked, when the next input does not offer it', async () => {
+      const { s, m, first, second } = await spentThenPressed(oneAbility, { kind: 'spellAbility', id: 9001 });
+      await priority(s, m, [first], 5);
+      expect(selects(s), 'never sent').toHaveLength(1);
+      await until('the drop at the server', () => droppedAtServer(s).length === 1);
+      expect(droppedAtServer(s)[0]).toMatchObject({ data: { what: 'click-dropped', card: second, why: 'offer-withdrawn' } });
+      expect(m.refused?.card).toBe(second);
+    });
+
+    it('a question cancelled spends nothing: the press goes out on the same input', async () => {
+      const { s, second, pressed } = await spentThenPressed(twoAbilities, null);
+      expect(pressed).toBe(true);
+      await until('the press at the server', () => selects(s).length === 2);
+      expect(selects(s)[1]).toEqual({ card: second, input: 4 });
+    });
+  });
+
   it('a press on a held outline is dropped when the hold ends without that card', async () => {
     const { s, m } = await fullGame();
     const { mine } = ids(m);
