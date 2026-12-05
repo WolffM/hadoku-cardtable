@@ -29,9 +29,10 @@ import {
   type DraftView,
 } from '@hadoku/shared';
 
+import { connectionState } from '@hadoku/game-ui/components/connection-state.ts';
+import { QUIET_RECONNECT_MS } from '@hadoku/game-ui/restart-notice.ts';
 import { settledTabId } from '@hadoku/game-ui/room/tab-id.ts';
 import { socketPath } from '@hadoku/game-ui/room/socket-options.ts';
-import { connectionState } from './connection.ts';
 import { loadFixtures } from './fixtures.ts';
 import {
   applyPick,
@@ -176,9 +177,9 @@ describe('joining', () => {
     const draft = connect(stub);
     stub.fire('connect');
     stub.fire('disconnect');
-    expect(draft.connected).toBe(false);
+    expect(draft.connection.connected).toBe(false);
     stub.fire('connect');
-    expect(draft.connected).toBe(true);
+    expect(draft.connection.connected).toBe(true);
     expect(countOf(stub, 'join')).toBe(2);
     // A re-join is answered with a snapshot, so it must NOT also ask for a
     // resync — that would be two full-state responses for one reconnect.
@@ -190,7 +191,7 @@ describe('joining', () => {
     closeDraft(draft);
     expect(countOf(stub, 'leave')).toBe(1);
     expect(stub.disconnects).toBe(1);
-    expect(draft.connected).toBe(false);
+    expect(draft.connection.connected).toBe(false);
   });
 });
 
@@ -661,10 +662,73 @@ describe('the lean', () => {
   });
 });
 
-describe('a planned restart', () => {
-  const phaseOf = (draft: SocketDraft) => connectionState(connectionFacts(draft)).phase;
+const phaseOf = (draft: SocketDraft) => connectionState(connectionFacts(draft)).phase;
 
-  it('the driver hears the server announce it on its own transport, so the drop that follows is updating', () => {
+describe('a drop and a reconnect, as the connection banner reads them', () => {
+  it('walks connecting → live → offline(seat held) → reconnecting → recovered → live', () => {
+    const stub = makeStub();
+    const draft = connect(stub);
+
+    // Nothing has connected yet.
+    expect(phaseOf(draft)).toBe('connecting');
+
+    stub.fire('connect');
+    ingest(draft, stateMessage(at(1)));
+    ingest(draft, updateMessage(at(2)));
+    expect(phaseOf(draft)).toBe('live');
+
+    // The socket drops. The server holds the seat; the screen must say so.
+    stub.fire('disconnect');
+    const offline = connectionState(connectionFacts(draft));
+    expect(offline.phase).toBe('offline');
+    expect(offline.seatHeld).toBe(true);
+    // The seat came from the payload, not from anything this test invented.
+    expect(offline.label).toContain(`Seat ${connectionFacts(draft).seatId}`);
+
+    // It comes back. The driver re-joins; the server has not answered yet.
+    stub.fire('connect');
+    expect(phaseOf(draft)).toBe('reconnecting');
+
+    // The re-join is answered with a full snapshot, and the table is back.
+    ingest(draft, stateMessage(at(9)));
+    expect(phaseOf(draft)).toBe('recovered');
+
+    // The draft carries on and the banner gets out of the way.
+    ingest(draft, updateMessage(at(10)));
+    expect(phaseOf(draft)).toBe('live');
+  });
+
+  it('a gap after the reconnect reads as catching up, not as recovered', () => {
+    const stub = makeStub();
+    const draft = connect(stub);
+    stub.fire('connect');
+    ingest(draft, stateMessage(at(1)));
+    stub.fire('disconnect');
+    stub.fire('connect');
+
+    // An update arrives ahead of the snapshot: the driver drops it and asks
+    // for the whole state, so the banner must not claim recovery.
+    ingest(draft, updateMessage(at(40)));
+    expect(draft.resyncPending).toBe(true);
+    expect(phaseOf(draft)).toBe('resyncing');
+  });
+
+  it('the facts are read off the driver, never duplicated beside it', () => {
+    const stub = makeStub();
+    const draft = connect(stub);
+    stub.fire('connect');
+    ingest(draft, stateMessage(at(1)));
+    const facts = connectionFacts(draft);
+    expect(facts.applied).toBe(draft.stats.applied);
+    expect(facts.joins).toBe(draft.connection.joins);
+    expect(facts.connected).toBe(draft.connection.connected);
+    expect(facts.appliedAtLastJoin).toBe(draft.appliedAtLastJoin);
+    expect(facts.lastVerdict).toBe(draft.lastVerdict);
+  });
+});
+
+describe('a planned restart', () => {
+  it('the driver hears the server announce it on its own transport: updating(seat held) → reconnecting → recovered → live', () => {
     vi.useFakeTimers();
     try {
       const stub = makeStub();
@@ -674,10 +738,33 @@ describe('a planned restart', () => {
       const before = draft.revision;
       stub.fire(SERVER_RESTARTING_EVENT);
       stub.fire('disconnect');
-      expect(phaseOf(draft)).toBe('updating');
+      expect(connectionState(connectionFacts(draft))).toMatchObject({ phase: 'updating', seatHeld: true, stalled: true, label: 'Updating…' });
       expect(draft.revision, 'the screen is told').toBeGreaterThan(before);
       stub.fire('connect');
       expect(phaseOf(draft)).toBe('reconnecting');
+      ingest(draft, stateMessage(at(9)));
+      expect(phaseOf(draft)).toBe('recovered');
+      ingest(draft, updateMessage(at(10)));
+      expect(phaseOf(draft)).toBe('live');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a restart that outlasts the quiet window reads as a lost connection', () => {
+    vi.useFakeTimers();
+    try {
+      const stub = makeStub();
+      const draft = connect(stub);
+      stub.fire('connect');
+      ingest(draft, stateMessage(at(1)));
+      stub.fire(SERVER_RESTARTING_EVENT);
+      stub.fire('disconnect');
+      expect(phaseOf(draft)).toBe('updating');
+      const before = draft.revision;
+      vi.advanceTimersByTime(QUIET_RECONNECT_MS);
+      expect(phaseOf(draft)).toBe('offline');
+      expect(draft.revision, 'the screen is told').toBeGreaterThan(before);
     } finally {
       vi.useRealTimers();
     }

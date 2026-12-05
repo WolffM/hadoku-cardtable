@@ -26,7 +26,7 @@ import { parseDck } from '@hadoku/carddata/dck';
 import { DRAFT_CHANNEL, SERVER_RESTARTING_EVENT, parseDraftView, stateMessage } from '@hadoku/shared';
 
 import burnStep from '../draft/fixtures/seat0-burn-step.json';
-import { connectionState, type ConnectionFacts } from '../draft/connection.ts';
+import { connectionState, type ConnectionFacts } from '@hadoku/game-ui/components/connection-state.ts';
 import { loadFixtures } from '../draft/fixtures.ts';
 import { initialState, type TableState } from '../draft/table.ts';
 import type { DraftTransport } from '../draft/socket.ts';

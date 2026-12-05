@@ -75,10 +75,10 @@ import {
 } from '@hadoku/shared';
 import { classifySeq, needsResync, type SeqVerdict } from '@wolffm/rooms-protocol';
 
-import { watchRestart } from '@hadoku/game-ui/restart-notice.ts';
+import type { ConnectionFacts } from '@hadoku/game-ui/components/connection-state.ts';
 import { defaultSocketPath, openSocket, socketOptions } from '@hadoku/game-ui/room/socket-options.ts';
 import { withSettledTabId } from '@hadoku/game-ui/room/tab-id.ts';
-import type { ConnectionFacts } from './connection.ts';
+import { trackConnection, type TrackedConnection } from '@hadoku/game-ui/track-connection.ts';
 
 /**
  * The transport seam.
@@ -111,8 +111,6 @@ export interface SocketStats {
   rejected: number;
   /** Envelopes that did not parse. Counted, never applied. */
   invalid: number;
-  /** Join messages sent, including re-joins after a reconnect. */
-  joins: number;
 }
 
 export interface SocketDraft {
@@ -137,9 +135,8 @@ export interface SocketDraft {
   lastInvalid: ValidationFailure[] | null;
   /** The verdict on the most recent envelope. Diagnostic. */
   lastVerdict: SeqVerdict | null;
-  connected: boolean;
-  /** Dropped by a planned server restart, inside its quiet window (`restart-notice.ts`). */
-  serverUpdating: boolean;
+  /** Connected, ever connected, a planned restart's drop, and the joins made, re-joins included. */
+  connection: TrackedConnection;
   stats: SocketStats;
   /** Bumped on every observable change, so React has something to key on. */
   revision: number;
@@ -147,7 +144,6 @@ export interface SocketDraft {
   transport: DraftTransport;
   resyncPending: boolean;
   onChange: ((draft: SocketDraft) => void) | null;
-  everConnected: boolean;
   /**
    * `stats.applied` as it stood when the most recent RE-join went out.
    *
@@ -155,7 +151,7 @@ export interface SocketDraft {
    * `stats.applied - appliedAtLastJoin` is "has anything arrived since we
    * came back", which no single existing counter answers and which is the
    * difference between telling a player "reconnected, waiting" and
-   * "reconnected, you are back". See `connection.ts`. Zero until a reconnect.
+   * "reconnected, you are back". See `connectionState`. Zero until a reconnect.
    */
   appliedAtLastJoin: number;
   /** The lean waiting out {@link LEAN_DEBOUNCE_MS}, and the last one sent (`leanOn`). */
@@ -216,7 +212,6 @@ function emptyStats(): SocketStats {
     resyncsRequested: 0,
     rejected: 0,
     invalid: 0,
-    joins: 0,
   };
 }
 
@@ -239,6 +234,7 @@ function send(draft: SocketDraft, message: unknown): void {
  * answer with two snapshots for no reason.
  */
 export function startDraft(options: SocketDraftOptions): SocketDraft {
+  const transport = options.transport ?? socketIoTransport();
   const draft: SocketDraft = {
     draftId: options.draftId,
     view: null,
@@ -248,14 +244,28 @@ export function startDraft(options: SocketDraftOptions): SocketDraft {
     lastError: null,
     lastInvalid: null,
     lastVerdict: null,
-    connected: false,
-    serverUpdating: false,
+    connection: trackConnection(transport, {
+      // A reconnect means the server may have missed our whole session. Ask to
+      // be seated again; its answer is a full snapshot, which re-baselines the
+      // cursor without a resync request.
+      onRejoin: () => {
+        draft.resyncPending = false;
+        // Sampled BEFORE the join goes out, so the snapshot that answers it is
+        // counted as "arrived since we came back".
+        draft.appliedAtLastJoin = draft.stats.applied;
+        withSettledTabId((tabId) => {
+          send(draft, joinDraft(draft.draftId, tabId));
+          if (draft.watching !== null) send(draft, watchDraft(draft.draftId, draft.watching));
+          // A restarted server kept no lean: say it again.
+          if (draft.lean.sent !== null) send(draft, leanDraft(draft.draftId, draft.lean.sent));
+        });
+      },
+    }),
     stats: emptyStats(),
     revision: 0,
-    transport: options.transport ?? socketIoTransport(),
+    transport,
     resyncPending: false,
     onChange: options.onChange ?? null,
-    everConnected: false,
     appliedAtLastJoin: 0,
     lean: { pending: null, sent: null, timer: null },
     watching: null,
@@ -264,41 +274,8 @@ export function startDraft(options: SocketDraftOptions): SocketDraft {
   draft.transport.on(DRAFT_CHANNEL.serverToClient, (payload) => {
     ingest(draft, payload);
   });
+  draft.connection.subscribe(() => notify(draft));
 
-  watchRestart(draft.transport, (updating) => {
-    draft.serverUpdating = updating;
-    notify(draft);
-  });
-
-  draft.transport.on('connect', () => {
-    const rejoin = draft.everConnected;
-    draft.connected = true;
-    draft.everConnected = true;
-    if (rejoin) {
-      // A reconnect means the server may have missed our whole session. Ask to
-      // be seated again; its answer is a full snapshot, which re-baselines the
-      // cursor without a resync request.
-      draft.resyncPending = false;
-      draft.stats.joins += 1;
-      // Sampled BEFORE the join goes out, so the snapshot that answers it is
-      // counted as "arrived since we came back".
-      draft.appliedAtLastJoin = draft.stats.applied;
-      withSettledTabId((tabId) => {
-        send(draft, joinDraft(draft.draftId, tabId));
-        if (draft.watching !== null) send(draft, watchDraft(draft.draftId, draft.watching));
-        // A restarted server kept no lean: say it again.
-        if (draft.lean.sent !== null) send(draft, leanDraft(draft.draftId, draft.lean.sent));
-      });
-    }
-    notify(draft);
-  });
-
-  draft.transport.on('disconnect', () => {
-    draft.connected = false;
-    notify(draft);
-  });
-
-  draft.stats.joins += 1;
   withSettledTabId((tabId) => send(draft, joinDraft(draft.draftId, tabId)));
   return draft;
 }
@@ -380,15 +357,15 @@ export function mySeat(draft: SocketDraft): number | null {
  * The driver's own account of what its connection is doing.
  *
  * Every field is read straight off the handle — this adds no state, it only
- * puts the ones `connection.ts` needs in one place so a component never has to
+ * puts the ones `connectionState` needs in one place so a component never has to
  * reach into `stats` itself.
  */
 export function connectionFacts(draft: SocketDraft): ConnectionFacts {
   return {
-    connected: draft.connected,
-    everConnected: draft.everConnected,
-    serverUpdating: draft.serverUpdating,
-    joins: draft.stats.joins,
+    connected: draft.connection.connected,
+    everConnected: draft.connection.everConnected,
+    serverUpdating: draft.connection.serverUpdating,
+    joins: draft.connection.joins,
     applied: draft.stats.applied,
     appliedAtLastJoin: draft.appliedAtLastJoin,
     resyncPending: draft.resyncPending,
@@ -403,7 +380,6 @@ export function closeDraft(draft: SocketDraft): void {
   draft.lean.timer = null;
   send(draft, leaveDraft(draft.draftId));
   draft.transport.disconnect();
-  draft.connected = false;
   notify(draft);
 }
 

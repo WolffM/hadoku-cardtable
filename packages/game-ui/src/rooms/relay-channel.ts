@@ -11,7 +11,7 @@
  *
  * Ordering and at-most-once delivery are `runtimes/relay.ts`'s `RelaySession`'s own guarantees;
  * this file adds nothing to either — it only opens the connection, joins, rejoins on every
- * reconnect and after every match's end, and relays `relay:message` both ways. A watcher's own `send` is a silent no-op from
+ * reconnect and after every match's end, relays `relay:message` both ways, and says what its connection is doing. A watcher's own `send` is a silent no-op from
  * out here too, but only because the SERVER drops it without an error — nothing here tracks
  * whether this socket holds a seat.
  */
@@ -19,7 +19,9 @@
 import type { Socket } from 'socket.io-client';
 import type { MatchChannel } from '@wolffm/rooms-protocol';
 
+import type { ConnectionFacts } from '../components/connection-state.ts';
 import { defaultSocketPath, openSocket, socketOptions } from '../room/socket-options.ts';
+import { trackConnection } from '../track-connection.ts';
 
 /**
  * Mirrors `packages/game-server/src/play/relay-socket.ts`'s own `RELAY_EVENTS`. The client has no package
@@ -45,6 +47,8 @@ export interface RelayChannel extends MatchChannel {
    * match is under way (the first message this channel sends or hears after that).
    */
   onResult(handler: (winners: readonly number[] | null) => void): () => void;
+  /** What the connection is doing, told on every change: a drop, a planned restart, a rejoin and its answer. */
+  onConnection(handler: (facts: ConnectionFacts) => void): () => void;
 }
 
 function winnersOf(raw: unknown): readonly number[] | null {
@@ -70,7 +74,9 @@ export function openRelayChannel(matchId: string, options: RelayChannelOptions =
   const handlers = new Set<(msg: unknown) => void>();
   const endedHandlers = new Set<(winners: readonly number[] | null) => void>();
   const resultHandlers = new Set<(winners: readonly number[] | null) => void>();
+  const connectionHandlers = new Set<(facts: ConnectionFacts) => void>();
   let closed = false;
+  let rejoining = false;
   /** A result is shown: the next message sent or heard clears it. */
   let showing = false;
 
@@ -86,13 +92,30 @@ export function openRelayChannel(matchId: string, options: RelayChannelOptions =
     if (closed) return;
     // A match that ended before this join answers with its result (`relay-socket.ts`'s ack).
     socket.emit(RELAY_EVENTS.join, { matchId }, (ack: { ok?: unknown; ended?: { winners?: unknown } } | undefined) => {
-      if (closed || ack?.ok !== true || ack.ended === undefined) return;
-      tellResult(winnersOf(ack.ended.winners));
+      if (closed || ack?.ok !== true) return;
+      const answered = rejoining;
+      rejoining = false;
+      if (answered) tellConnection();
+      if (ack.ended !== undefined) tellResult(winnersOf(ack.ended.winners));
     });
   };
-  // A fresh connection joins once it opens; a later reconnect (a dropped network, a deploy) joins
-  // again on the new one — `relay-socket.ts` treats that exactly like a brand new peer.
-  socket.on('connect', join);
+  // The first join goes out at once (socket.io holds it until the connection opens); a reconnect (a
+  // dropped network, a deploy) joins again on the new one, as a brand new peer to `relay-socket.ts`.
+  const connection = trackConnection(socket, {
+    onRejoin: () => {
+      rejoining = true;
+      join();
+    },
+  });
+  // With no snapshot to wait for, a rejoin (`rejoining`: sent on a new connection, not yet answered) is
+  // the whole of coming back, so no "back" line stays over a quiet room. The seats are the room's to show.
+  const tellConnection = (): void => {
+    if (closed) return;
+    const facts: ConnectionFacts = { connected: connection.connected, everConnected: connection.everConnected, serverUpdating: connection.serverUpdating, joins: rejoining ? connection.joins : 1, applied: 0, appliedAtLastJoin: 0, resyncPending: false, seatId: null, lastVerdict: null };
+    for (const handler of [...connectionHandlers]) handler(facts);
+  };
+  connection.subscribe(tellConnection);
+  join();
 
   socket.on(RELAY_EVENTS.message, (msg: unknown) => {
     if (closed) return;
@@ -123,6 +146,11 @@ export function openRelayChannel(matchId: string, options: RelayChannelOptions =
       resultHandlers.add(handler);
       return () => resultHandlers.delete(handler);
     },
+    onConnection(handler) {
+      if (closed) return () => {};
+      connectionHandlers.add(handler);
+      return () => connectionHandlers.delete(handler);
+    },
     send(msg) {
       if (closed) return;
       underway();
@@ -139,6 +167,7 @@ export function openRelayChannel(matchId: string, options: RelayChannelOptions =
       handlers.clear();
       endedHandlers.clear();
       resultHandlers.clear();
+      connectionHandlers.clear();
       socket.disconnect();
     },
   };

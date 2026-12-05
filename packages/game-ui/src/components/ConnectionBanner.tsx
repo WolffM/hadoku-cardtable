@@ -13,7 +13,7 @@
  *
  * So this component renders the one thing the app was not saying. It holds no
  * state and starts no timers: it takes a `ConnectionState` computed by
- * `draft/connection.ts` from facts the driver already tracks, which is why the
+ * `connectionState` (`./connection-state.ts`) from facts the driver already tracks, which is why the
  * banner can be tested without a socket and cannot drift from what the socket
  * is actually doing.
  *

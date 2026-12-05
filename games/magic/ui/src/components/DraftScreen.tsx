@@ -63,7 +63,7 @@ import {
   type ReactNode,
 } from "react";
 
-import type { ConnectionState } from "../draft/connection.ts";
+import type { ConnectionState } from "@hadoku/game-ui/components/connection-state.ts";
 import { viewerSeat, type DraftView } from "../draft/types.ts";
 import type { DraftAskView, DraftUse } from "@hadoku/shared";
 import { CardTile } from "./CardTile.tsx";
@@ -143,7 +143,7 @@ export interface DraftScreenProps {
    * Optional, and absent means "do not render one" rather than "assume
    * healthy" — the in-process and fixture sources have no connection to report
    * on and should not claim one. Compute it with `connectionState()` over
-   * `connectionFacts(draft)`; see `draft/connection.ts`.
+   * `connectionFacts(draft)`; see `@hadoku/game-ui/components/connection-state.ts`.
    */
   connection?: ConnectionState | null;
   /**

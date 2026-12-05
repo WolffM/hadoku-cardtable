@@ -28,6 +28,12 @@
   background: var(--color-bg-card);
 }
 
+.room-bundle-slot__connection {
+  position: absolute;
+  inset: 8px 8px auto;
+  z-index: 1;
+}
+
 .room-bundle-slot__result {
   margin: 0;
   font-weight: 600;

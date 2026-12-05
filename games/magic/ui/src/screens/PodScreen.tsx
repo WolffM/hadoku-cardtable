@@ -73,7 +73,7 @@ import {
   type DraftTransport,
   type SocketDraft,
 } from '../draft/socket.ts';
-import { connectionState, type ConnectionPhase, type ConnectionState } from '../draft/connection.ts';
+import { connectionState, type ConnectionPhase, type ConnectionState } from '@hadoku/game-ui/components/connection-state.ts';
 import { tallySeats } from '../draft/seatStatus.ts';
 import { initialState, nextTable, type TableState } from '../draft/table.ts';
 import { DraftScreen, DraftSkeleton } from '../components/DraftScreen.tsx';

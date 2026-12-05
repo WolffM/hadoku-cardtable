@@ -34,7 +34,8 @@
  * game with no server of its own — never both a channel AND the game's own server (bomberman is
  * one). The channel is opened once per room (`view.id`), not rebuilt on every `ctx` change, and
  * disposed the moment this slot stops needing it — a different room, `relay` turned off, or an
- * unmount.
+ * unmount. While its connection drops, restarts or rejoins, the slot draws the same connection
+ * banner a draft does over the game; a game with its own server says its own.
  *
  * ## The result
  *
@@ -75,6 +76,8 @@ import { useHadokuTheme } from '@wolffm/themes';
 import { motionState, subscribeMotion, type MotionState } from '@hadoku/ui-shell/motion';
 import { getLevel, isMuted, subscribeSound } from '@hadoku/ui-shell/sound';
 
+import { ConnectionBanner } from '../components/ConnectionBanner.tsx';
+import { connectionState, isWorthShowing, type ConnectionState } from '../components/connection-state.ts';
 import { useWhoami } from '../room/whoami.ts';
 import type { RoomViewBase } from './game-setup.ts';
 import { openRelayChannel, type RelayChannel } from './relay-channel.ts';
@@ -164,6 +167,7 @@ export function BundleSlot({ src, view, me, relay = false, onClose, onLive }: Bu
   const [winners, setWinners] = useState<readonly number[] | null>(null);
   /** How many of this room's relay matches have ended on this screen: each one remounts the bundle. */
   const [matchesEnded, setMatchesEnded] = useState(0);
+  const [connection, setConnection] = useState<ConnectionState | null>(null);
 
   // One channel per room, never rebuilt on a theme/identity/seat change — disposed the moment
   // this slot no longer needs one (a different room, or this one turning out not to be relay).
@@ -173,13 +177,16 @@ export function BundleSlot({ src, view, me, relay = false, onClose, onLive }: Bu
     setChannel(ch);
     const offEnded = ch.onEnded(() => setMatchesEnded((n) => n + 1));
     const offResult = ch.onResult(setWinners);
+    const offConnection = ch.onConnection((facts) => setConnection(connectionState(facts)));
     return () => {
       offEnded();
       offResult();
+      offConnection();
       ch.close();
       setChannel(null);
       setWinners(null);
       setMatchesEnded(0);
+      setConnection(null);
     };
   }, [isRelay, view?.id]);
 
@@ -235,6 +242,11 @@ export function BundleSlot({ src, view, me, relay = false, onClose, onLive }: Bu
   return (
     <div className="room-bundle-slot" data-testid="room-bundle-slot">
       <div ref={hostRef} className="room-bundle-slot__host" />
+      {connection !== null && isWorthShowing(connection) && (
+        <div className="room-bundle-slot__connection">
+          <ConnectionBanner state={connection} />
+        </div>
+      )}
       {winners !== null && winners.length > 0 && view !== null && (
         <p className="room-bundle-slot__result" data-testid="room-bundle-result" data-winners={winners.join(',')}>
           {winners.map((w) => seatHolderName(view, w) ?? `Seat ${w + 1}`).join(', ')} won
