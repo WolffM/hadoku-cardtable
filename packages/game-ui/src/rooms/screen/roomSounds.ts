@@ -7,11 +7,11 @@
  * A screen hears only changes it saw happen: the first snapshot it reads is the baseline, and so is the
  * first after the readiness it reads from changes source (a mode switch, the Gauntlet's state arriving).
  * One update plays each role at most once, so a pod filling in one read is one join, not five.
- * Each role falls back to a sound the app already had until one is assigned (`FALLBACK_ROLES`).
+ * Each role is the game's to voice (Magic's falls back to a sound it already had until one is assigned).
  */
 import { useEffect, useRef } from 'react';
 
-import { playRole } from '@hadoku/game-ui/sound/index.ts';
+import { playRole } from '../../sound/index.ts';
 
 /** What the room looks like for its sounds: who is in it besides you, and who is ready. */
 export interface RoomPresence {

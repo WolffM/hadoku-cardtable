@@ -7,10 +7,8 @@
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { FALLBACK_ROLES, SOUND_ROLES } from '@hadoku/shared';
-
 const played = vi.hoisted(() => [] as string[]);
-vi.mock('@hadoku/game-ui/sound/index.ts', () => ({ playRole: (role: string) => played.push(role) }));
+vi.mock('../../sound/index.ts', () => ({ playRole: (role: string) => played.push(role) }));
 
 import { presenceRoles, useRoomSounds, type RoomPresence } from './roomSounds.ts';
 
@@ -21,13 +19,6 @@ beforeEach(() => {
 });
 
 describe('room sounds', () => {
-  it('each is a role in the builder, falling back to the operator’s pick until one is assigned', () => {
-    for (const role of ['ui.room-join', 'ui.room-ready', 'ui.room-leave']) expect(SOUND_ROLES.has(role)).toBe(true);
-    expect(FALLBACK_ROLES['ui.room-join']).toBe('g.turn-mine');
-    expect(FALLBACK_ROLES['ui.room-ready']).toBe('g.attack');
-    expect(FALLBACK_ROLES['ui.room-leave']).toBe('g.counter');
-  });
-
   it('a member arriving joins, one going leaves, anyone readying readies', () => {
     expect(presenceRoles(room(['a']), room(['a', 'b']))).toEqual(['ui.room-join']);
     expect(presenceRoles(room(['a', 'b']), room(['a']))).toEqual(['ui.room-leave']);

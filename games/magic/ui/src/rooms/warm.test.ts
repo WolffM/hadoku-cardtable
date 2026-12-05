@@ -11,7 +11,7 @@ import { DEFAULT_ROOM_SETTINGS, OPEN_ROOM_LOCKS } from '@hadoku/shared';
 
 import type { TablesClient, RoomTable, TableFormat, TableDeck } from '../screens/tables.ts';
 import type { RoomView } from './api.ts';
-import { takeWarmRoom, warmRoom } from './warm.ts';
+import { peekWarmRoom, takeWarmRoom, warmRoom } from './warm.ts';
 
 const view = (gameType: string): RoomView => ({
   id: 'r-1',
@@ -81,5 +81,17 @@ describe('warmRoom — the deck catalogue is Constructed-only', () => {
     // The table itself is still read — a bomberman room still warms its seats.
     expect(client.table).toHaveBeenCalledTimes(1);
     expect(warm?.table).toEqual(ROOM_TABLE);
+  });
+});
+
+describe('peekWarmRoom: the room route reads the type without taking the warm', () => {
+  it('reads the warm for its own room as often as it likes, and the screen still takes it once', async () => {
+    await warmRoom(view('constructed-1v1'), stubClient());
+    expect(peekWarmRoom('r-other')).toBeUndefined();
+    expect(peekWarmRoom('r-1')?.view.gameType).toBe('constructed-1v1');
+    expect(peekWarmRoom('r-1')?.view.gameType).toBe('constructed-1v1');
+    expect(takeWarmRoom('r-1')?.view.id).toBe('r-1');
+    expect(peekWarmRoom('r-1')).toBeUndefined();
+    expect(takeWarmRoom('r-1')).toBeUndefined();
   });
 });

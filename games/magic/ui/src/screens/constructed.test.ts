@@ -93,7 +93,7 @@ vi.mock('./constructed-mode/freePlaySearch.ts', async (importOriginal) => {
 });
 
 import type { DraftCard, GauntletView, RoomMode } from '@hadoku/shared';
-import { CONSTRUCTED_GAME_TYPE, DEFAULT_ROOM_SETTINGS, OPEN_ROOM_LOCKS, roomLiveFeedKey } from '@hadoku/shared';
+import { CONSTRUCTED_GAME_TYPE, DEFAULT_ROOM_SETTINGS, FALLBACK_ROLES, OPEN_ROOM_LOCKS, roomLiveFeedKey, SOUND_ROLES } from '@hadoku/shared';
 import { registerGameRoomUi } from '@hadoku/game-ui/rooms/game-setup.ts';
 import { styled } from '@hadoku/game-ui/css-source.testing.ts';
 import { parseDck } from '@hadoku/carddata/dck';
@@ -1030,6 +1030,26 @@ describe('a room the list read before navigating (rooms/warm.ts)', () => {
     const never = { ...server.client, table: () => new Promise<never>(() => {}) };
     await warmRoom(view!, never, 5);
     expect(takeWarmRoom(ROOM)).toBeUndefined();
+  });
+});
+
+describe('a room the site’s room route already read', () => {
+  it('draws the room’s name on its first render, from the record it was handed', async () => {
+    const server = stubServer({ players: [opponent()], matchId: null });
+    const view = await server.rooms.get(ROOM);
+    render(createElement(ConstructedScreen, { client: server.client, deckRecords: server.deckRecords, rooms: server.rooms, roomId: ROOM, feed: everyMs(10_000), initial: view! }));
+    // No await between the render and this: the route's read is the first paint's.
+    expect(screen.getByTestId('room-name').textContent).toBe('Friday night');
+    await deckPicker();
+  });
+});
+
+describe('the room’s comings and goings', () => {
+  it('each is a role in the builder, falling back to the operator’s pick until one is assigned', () => {
+    for (const role of ['ui.room-join', 'ui.room-ready', 'ui.room-leave']) expect(SOUND_ROLES.has(role)).toBe(true);
+    expect(FALLBACK_ROLES['ui.room-join']).toBe('g.turn-mine');
+    expect(FALLBACK_ROLES['ui.room-ready']).toBe('g.attack');
+    expect(FALLBACK_ROLES['ui.room-leave']).toBe('g.counter');
   });
 });
 

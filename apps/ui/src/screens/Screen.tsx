@@ -21,7 +21,8 @@ import type { DraftTransport } from '@hadoku/magic-ui/draft/socket.ts';
  * where its import is written, a lazy one included (`../../stylesheet.ts`), so the lobby's import
  * stays between the screens and `screens.css` comes after them all, as it always has.
  */
-const ConstructedScreen = lazyComponent(() => import('@hadoku/magic-ui/screens/ConstructedScreen.tsx').then((m) => m.ConstructedScreen));
+// `#/room/<id>` reads the room's type first; Magic's room screen is its chunk, and `#/play`'s.
+import { ConstructedScreen, RoomRoute } from './RoomRoute.tsx';
 const DeckScreen = lazyComponent(() => import('@hadoku/magic-ui/screens/DeckScreen.tsx').then((m) => m.DeckScreen));
 const LibraryScreen = lazyComponent(() => import('@hadoku/magic-ui/screens/LibraryScreen.tsx').then((m) => m.LibraryScreen));
 import { LobbyScreen } from './LobbyScreen.tsx';
@@ -116,7 +117,7 @@ function RouteScreen({ transport }: ScreenProps) {
     case 'replay':
       return <ReplayScreen matchId={route.matchId} />;
     case 'room':
-      return <ConstructedScreen roomId={route.roomId} tableId={route.tableId} step={route.step} makeTransport={transport} />;
+      return <RoomRoute roomId={route.roomId} tableId={route.tableId} step={route.step} makeTransport={transport} />;
     case 'lobby':
       return <LobbyScreen />;
     case 'stats':

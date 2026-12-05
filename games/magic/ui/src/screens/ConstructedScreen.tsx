@@ -1,5 +1,6 @@
 /*
- * The room screen's route entry point: `#/room/<id>` and `#/play` both land here.
+ * The entry point of Magic's room screen: `#/play`, and `#/room/<id>` for a room Magic plays (the site's
+ * room route, `apps/ui/src/screens/RoomRoute.tsx`, sends any other game's room elsewhere).
  *
  * Everything the room actually draws — Magic's deck/mode/tournament/gauntlet state, the room's
  * own feed/table reads, the whole `RoomTableScreen` — lives in `./magic-room-ui.tsx` now (w106
@@ -14,7 +15,7 @@ import { useMemo } from 'react';
 import type { DraftTransport } from '../draft/socket.ts';
 import { type MyDecksClient } from '../deck/myDecks.ts';
 import { roomFeed, type RoomFeed } from '@hadoku/game-ui/rooms/feed.ts';
-import { type Fetch, type RoomsClient } from '../rooms/api.ts';
+import { type Fetch, type RoomsClient, type RoomView } from '../rooms/api.ts';
 import { GameClientsProvider } from '@hadoku/game-ui/rooms/game-clients.tsx';
 import { secureRandom, tablesClient, type TablesClient } from './tables.ts';
 import { fetchDeckRecords } from '../stats/source.ts';
@@ -47,6 +48,8 @@ export interface ConstructedScreenProps {
   deckRecords?: () => Promise<DeckRecords>;
   /** Free play's "My decks" (`deck/myDecks.ts`). Tests pass a stub; production passes nothing. */
   myDecks?: MyDecksClient;
+  /** The room record the route already read: the first render draws it. */
+  initial?: RoomView;
 }
 
 export function ConstructedScreen({
@@ -61,6 +64,7 @@ export function ConstructedScreen({
   makeTransport,
   deckRecords = fetchDeckRecords,
   myDecks,
+  initial,
 }: ConstructedScreenProps) {
   const client = useMemo(() => given ?? tablesClient(), [given]);
   const clients = useMemo<MagicRoomClients>(
@@ -71,7 +75,7 @@ export function ConstructedScreen({
     <NoRoom />
   ) : (
     <GameClientsProvider value={clients}>
-      <RoomTableScreen roomId={roomId} tableId={tableId} step={step} />
+      <RoomTableScreen roomId={roomId} tableId={tableId} step={step} initial={initial} />
     </GameClientsProvider>
   );
 }

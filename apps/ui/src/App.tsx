@@ -260,9 +260,11 @@ export function App({ transport }: AppProps) {
   // room does this ROUTE name", not "is the viewer in it"); the gate lives here, where the route and
   // the membership mark are both in scope, so a `match` route (never gated — a board's own chat is
   // joined server-side the moment the match exists) and every other kind keep `roomIdFor`'s answer
-  // untouched. `ConstructedScreen` is what marks `joined.ts`'s store, on a successful join OR a table
-  // read that already proves membership; ANY room route — draft pod or table — is a `room` route
-  // (`route.ts`), so gating here covers every one of them in the one place they all pass through.
+  // untouched. What marks `joined.ts`'s store is the room's own screen: Magic's (`ConstructedScreen`)
+  // on a successful join OR a table read that already proves membership, and for any other game's room
+  // the room route's own read (`screens/RoomRoute.tsx`) once the record names you. ANY room route —
+  // draft pod, table or hosted game — is a `room` route (`route.ts`), so gating here covers every one
+  // of them in the one place they all pass through.
   const joinedRoom = useJoined(route.kind === 'room' ? route.roomId : null);
   const gatedPlace = route.kind === 'room' && !joinedRoom ? null : place;
   // One live tab per player per room (`room/session.ts`): claimed as soon as the route names its room,

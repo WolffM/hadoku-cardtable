@@ -137,11 +137,9 @@
  * Everything below — the whole room screen, Magic's deck/mode/tournament/gauntlet state
  * included — reads those clients back with `useGameClients`, never as function parameters.
  *
- * Magic's own two game types are drawn here directly, from this component's own state: the
- * constructed table's setup and its seats draw together, in one render, from one owner. The room
- * registry (`@hadoku/game-ui/rooms/game-setup.ts`) is for the games Magic does not play — each
- * external game registers itself there — and a room of one of those is drawn by the platform's
- * room screen (`PlatformRoomScreen`, the registry's reader), from this screen's own read of the room.
+ * Only Magic's own game types reach this screen (the site's room route sends any other game's room
+ * to the platform's room screen), and both are drawn here directly, from this component's own state:
+ * the constructed table's setup and its seats draw together, in one render, from one owner.
  */
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -152,7 +150,7 @@ import { CONSTRUCTED_LIMITS, LIMITED_MIN_MAIN_DECK_SIZE, mainDeckSize } from '@h
  * `RoomTable` (a seat's whole state at one table), and the two would clash by
  * name if both were imported bare into this file.
  */
-import { AI_SEAT, CONSTRUCTED_GAME_TYPE, DEFAULT_ROOM_SETTINGS, isMagicGameType, magicGame, OPEN_ROOM_LOCKS, POD_SEATS, roomAiOf } from '@hadoku/shared';
+import { AI_SEAT, CONSTRUCTED_GAME_TYPE, DEFAULT_ROOM_SETTINGS, magicGame, OPEN_ROOM_LOCKS, POD_SEATS, roomAiOf } from '@hadoku/shared';
 import { clockOn, picksOwnDeck, roomLiveFeedKey, type ClockStart, type ConstructedMode, type GauntletView, type PodView, type RoomMode, type RoomTable as SharedRoomTable, type TournamentDecks } from '@hadoku/shared';
 
 import { navigate } from '@hadoku/game-ui/screens/route.ts';
@@ -186,7 +184,6 @@ import { RoomHeader } from '../rooms/RoomHeader.tsx';
 import { useGameClients } from '@hadoku/game-ui/rooms/game-clients.tsx';
 import { RoomShell } from '@hadoku/game-ui/rooms/screen/RoomShell.tsx';
 import { useRoomJoin } from '@hadoku/game-ui/rooms/screen/useRoomJoin.ts';
-import { PlatformRoomScreen } from '@hadoku/game-ui/rooms/screen/PlatformRoomScreen.tsx';
 import { RoomSignups } from '../front/Signups.tsx';
 import { ClassicOptions } from './constructed-mode/ClassicOptions.tsx';
 import { FreePlayPicker } from './constructed-mode/FreePlayPicker.tsx';
@@ -206,7 +203,7 @@ import { TablePage, type TableReady } from './pod/TablePage.tsx';
 import { TableSideboard } from './TableSideboard.tsx';
 import { doorGo, firstGameToFollow, seatAt, tableDoor } from './tableDoor.ts';
 import { GoLink } from './GoLink.tsx';
-import { useRoomSounds } from './roomSounds.ts';
+import { useRoomSounds } from '@hadoku/game-ui/rooms/screen/roomSounds.ts';
 import { PodLobby } from './pod/PodLobby.tsx';
 import { SeatsOpenNote, useSeatsShutUntil } from '@hadoku/game-ui/room/seatsOpen.tsx';
 import { RoomHub } from './pod/RoomHub.tsx';
@@ -282,7 +279,8 @@ export interface MagicRoomClients {
   myDecks?: MyDecksClient;
 }
 
-export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tableId: string | undefined; step?: string | undefined }) {
+/** `initial`: the room record the site's room route already read, drawn by the first render. */
+export function RoomTableScreen({ roomId, tableId, step, initial }: { roomId: string; tableId: string | undefined; step?: string | undefined; initial?: RoomView | undefined }) {
   const {
     client,
     feed,
@@ -340,20 +338,21 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   const asked = useRef(false);
   /** The picker is set from the server's copy of your choice exactly once. */
   const restored = useRef(false);
+  const firstView = warm?.view ?? initial;
   /** Latched on the first read. A room does not change mode under its players. */
-  const modeRef = useRef<ClientMode | null>(warm === undefined ? null : magicGame(warm.view).clientMode);
+  const modeRef = useRef<ClientMode | null>(firstView === undefined ? null : magicGame(firstView).clientMode);
   /**
    * The room's own record (`useRoomJoin`) on the live feed key: which client the room runs and who
    * is in it, so a streamed room is drawn from it alone, and `resolved` (its first answer) gates the
-   * body so a streamed room never flashes the builtin table. For a room of a game Magic does not
-   * play it is also the join; Magic's own rooms join through the table read's refusal.
+   * body so a streamed room never flashes the builtin table. It never joins: a Magic room joins
+   * through the table read's refusal, below.
    */
   const roomJoin = useRoomJoin<RoomView>(roomId, {
     core: rooms,
     feed,
     feedKey: roomLiveFeedKey(roomId),
-    ...(warm === undefined ? {} : { initial: warm.view }),
-    shouldJoin: (room) => !isMagicGameType(room.gameType),
+    ...(firstView === undefined ? {} : { initial: firstView }),
+    shouldJoin: () => false,
     onRead: (room) => {
       modeRef.current ??= magicGame(room).clientMode;
       // The record names me among its members: proof enough of membership for the room's chat (`rooms/joined.ts`).
@@ -395,19 +394,6 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
    * behaviour every room had before there was a draft branch.
    */
   const draftRoom = view?.gameType === 'draft';
-  /**
-   * The room's own gameType string, read on its own rather than off `view` so neither effect
-   * below re-subscribes on every polled `view` (a new object each read) — only when the game
-   * type itself actually changes, which for a room already open never does.
-   */
-  const viewGameType = view?.gameType ?? null;
-  /**
-   * Known, not merely assumed: `null` until the room has answered at all, so the table read
-   * below still runs on the very first render exactly as it always has — this only ever turns
-   * true once a `rooms.get` answer names a type Magic does not play, and never turns true for a
-   * Magic room (`view?.gameType` never flips away from Magic's own two once it is one of them).
-   */
-  const isKnownNonMagicRoom = viewGameType !== null && !isMagicGameType(viewGameType);
   const draftStartedAt = game?.draftStartedAt ?? null;
   const members = view?.members ?? [];
   const allReady = podDealable(game?.pod?.seats, members);
@@ -519,14 +505,10 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
   // `GET /api/tables/rooms/:roomId` is not game-type gated, so the read is a
   // real answer and the join is a real join.
   //
-  // **A room of a game Magic does not play stops this** once its type is known:
-  // `tableFor` (`http/routes.ts`) 404s every such room, a refusal no join can
-  // clear, and the room record's read (`roomJoin`) joins it instead. A refused
-  // join here raises that read's password gate (`refuse`); a password submitted
-  // there is the next attempt of both.
+  // A refused join here raises the room record's password gate (`refuse`); a
+  // password submitted there is this read's next attempt.
   const { attempt, sentPassword, refuse } = roomJoin;
   useEffect(() => {
-    if (isKnownNonMagicRoom) return;
     let live = true;
     let joined = false;
     let stop = false;
@@ -576,7 +558,7 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
       live = false;
       stopFollowing();
     };
-  }, [client, rooms, roomId, feed, attempt, sentPassword, refuse, tableReads, isKnownNonMagicRoom]);
+  }, [client, rooms, roomId, feed, attempt, sentPassword, refuse, tableReads]);
 
   const players = table?.players ?? [];
   const mine = players.find((p) => p.you) ?? null;
@@ -1840,26 +1822,6 @@ export function RoomTableScreen({ roomId, tableId, step }: { roomId: string; tab
           )}
         </>
       );
-  /*
-   * A room of a game Magic does not play is the platform's room screen, drawn from the same read:
-   * its title, Leave, the leader's Close (never Reset, which starts Magic's tables over), the password
-   * gate, and what that game registered for its type. Every hook above has run, so a room whose type
-   * turns out not to be Magic's changes no hook order.
-   */
-  if (isKnownNonMagicRoom) {
-    return (
-      <PlatformRoomScreen
-        join={roomJoin}
-        leave={() => rooms.leave(roomId)}
-        headerTools={
-          <>
-            {iAmLeader && <CloseRoom roomId={roomId} rooms={rooms} resettable={false} />}
-            <SettingsGear />
-          </>
-        }
-      />
-    );
-  }
   /**
    * A table's sideboard step is its own full screen, in every kind of room (a draft pod's too): the
    * in-game step's own panel in the match's own frame, with nothing of the room around it. The

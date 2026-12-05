@@ -91,10 +91,14 @@ export async function warmRoom(
   if (warm !== null) pending = { roomId: view.id, warm };
 }
 
+/** The warm for `roomId`, left for the screen that takes it: the site's room route reads its type from it. */
+export function peekWarmRoom(roomId: string): WarmRoom | undefined {
+  return pending?.roomId === roomId ? pending.warm : undefined;
+}
+
 /** The warm for `roomId`, once. */
 export function takeWarmRoom(roomId: string): WarmRoom | undefined {
-  if (pending === null || pending.roomId !== roomId) return undefined;
-  const { warm } = pending;
-  pending = null;
+  const warm = peekWarmRoom(roomId);
+  if (warm !== undefined) pending = null;
   return warm;
 }
