@@ -1,7 +1,7 @@
-import type { ParticipantId } from '@wolffm/rooms-protocol';
 import type { RestartState, SeatIdentity, ServerEnvelope, StopPhase } from '@hadoku/shared';
 
 import type { HostEvents, MatchHost, MatchRecord, TurnSnapshot } from '@hadoku/game-server/play/match-host';
+import { EndedBase, type HostedResume } from '@hadoku/game-server/play/match-registry';
 import type { BridgeCommand, BridgeLine } from '../bridge-protocol.js';
 import type { ForgeMatchSpec } from '../forge-spec.js';
 import type { Match, MatchDeps } from '../match.js';
@@ -33,10 +33,10 @@ import type { SeatState } from './seat-state.js';
  *   the restored turn's shuffles and rolls are the lost turn's (`PlayBridge.MatchRandom`).
  * Card ids change: every seat resyncs onto the new epoch.
  *
- * Forge's own `GameAdapter.restoreSpec` (`match/hosted.ts`'s `HostedMatchDeps.restoreSpec`,
- * `Checkpoint` = `TurnSnapshot`): `createMatchRegistry` wires this in as `deps.restoreSpec` once,
- * and `HostedMatch`'s own constructor is the only caller — `create`/`restore`, below, pass the
- * snapshot through as `restore.checkpoint` rather than calling this themselves.
+ * Forge's `HostedMatchDeps.restoreSpec` (`match/hosted.ts`; its checkpoint is a `TurnSnapshot`):
+ * `createMatchRegistry` hands it to every match, and `HostedMatch`'s own constructor is the only
+ * caller. The registry's `create` and `restore` pass the snapshot through as `restore.checkpoint`
+ * rather than calling this themselves.
  */
 export function restoredSpec(spec: ForgeMatchSpec, snapshot: TurnSnapshot): ForgeMatchSpec {
 	const { chooser: _chooser, rng: _rng, ...rest } = spec;
@@ -44,10 +44,7 @@ export function restoredSpec(spec: ForgeMatchSpec, snapshot: TurnSnapshot): Forg
 }
 
 /** A resumed game's start: who holds each seat, the turn-start snapshot it opens on, each seat's clock and its own settings. */
-export interface ResumeFrom {
-	owners: readonly (string | null)[];
-	snapshot: TurnSnapshot;
-	clockMs?: [number, number];
+export interface ResumeFrom extends HostedResume {
 	carry?: MatchCarry;
 }
 
@@ -57,42 +54,20 @@ export const ENDED_KEPT = 256;
 /**
  * What the registry keeps of a match once it has let go of it: what its readers still ask after the
  * game — `GET /play/matches/:id`, a seat's own deck list, the table card's decks, a refused join's
- * words — and nothing of its play. The histories, projectors, asks and frame ring a long game held
- * (megabytes a seat) go with the match.
+ * words — and nothing of its play.
  */
-export class EndedMatch {
-	readonly id: string;
-	readonly status: 'stopped' | 'failed';
-	readonly failure: string | null;
+export class EndedMatch extends EndedBase<Pick<SeatState, 'seat' | 'ai' | 'owner' | 'playerId' | 'deck'>> {
 	readonly winner: string | null;
 	/** The match's spec without a scenario: a resumed game's opening board is the parked record's to keep. */
 	readonly spec: ForgeMatchSpec;
-	readonly seats: readonly Pick<SeatState, 'seat' | 'ai' | 'owner' | 'playerId' | 'deck'>[];
 
 	constructor(match: Match) {
+		super(match, match.seats.map(({ seat, ai, owner, playerId, deck }) => ({ seat, ai, owner, playerId, deck })));
 		// `match.spec` is `MatchShell`'s own field, typed as the platform's bare `MatchSpec`; every match
 		// this registry builds is Forge's, made from a `ForgeMatchSpec`, so that is what the field holds.
 		const { scenario: _scenario, ...spec } = match.spec as ForgeMatchSpec;
-		this.id = match.id;
-		this.status = match.status === 'failed' ? 'failed' : 'stopped';
-		this.failure = match.failure;
 		this.winner = match.winner;
 		this.spec = spec;
-		this.seats = match.seats.map(({ seat, ai, owner, playerId, deck }) => ({ seat, ai, owner, playerId, deck }));
-	}
-
-	seatOf(participantId: ParticipantId): number | null {
-		return this.seats.find((s) => s.owner === participantId)?.seat ?? null;
-	}
-
-	/** Nothing is under way. */
-	live(): null {
-		return null;
-	}
-
-	/** It is over: there is nothing left to enter. */
-	entered(): boolean[] {
-		return this.seats.map(() => true);
 	}
 }
 

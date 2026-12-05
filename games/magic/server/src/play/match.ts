@@ -100,7 +100,6 @@ import { randomBytes } from 'node:crypto';
 import { type ParticipantId } from '@wolffm/rooms-protocol';
 import { type EndedBy, type ServerFrame } from '@hadoku/forge-wire';
 import {
-	type RestartState,
 	type StopPhase,
 	type SeatIdentity,
 	type Look,
@@ -110,8 +109,8 @@ import {
 
 import { type StopPolicy } from './auto.js';
 import { type ArtCatalog } from './art-ids.js';
-import { MAX_CONCURRENT_MATCHES } from '@hadoku/game-server/play/host';
-import type { MatchRecord, TurnSnapshot } from '@hadoku/game-server/play/match-host';
+import type { TurnSnapshot } from '@hadoku/game-server/play/match-host';
+import { createHostedRegistry, type HostedRegistry } from '@hadoku/game-server/play/match-registry';
 import type { ForgeMatchSpec } from './forge-spec.js';
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
 import { runBotGame, type BotGameInput, type BotGameOutcome } from './botgames.js';
@@ -615,41 +614,13 @@ export interface MatchInspection {
 
 /* ── The registry ────────────────────────────────────────────────────── */
 
-export interface MatchRegistry {
+/** The platform's registry (`createHostedRegistry`) over Forge's matches, with a restore's turn and the bot games that share its ceiling. */
+export interface MatchRegistry extends Omit<HostedRegistry<Match, ForgeMatchSpec, EndedMatch, ResumeFrom>, 'restore'> {
 	/**
-	 * A new match, under a new id. `from`: a game resumed from a parked match's turn-start snapshot
-	 * (`parked.ts`), opening on that board ({@link restoredSpec}) with its seats already held by
-	 * `from.owners` and its clock where it was left.
-	 */
-	create(spec: ForgeMatchSpec, from?: ResumeFrom): Match;
-	/** A match the registry holds: from its create until it ends ({@link MatchRegistry.find} has the rest). */
-	get(id: string): Match | undefined;
-	/**
-	 * What the registry still knows of a match: the match while it holds it, and once it has let go of
-	 * it, its {@link EndedMatch}. Let go of when it is stopped (by a stop, or past its finished game's
-	 * `overGraceMs`), or `overGraceMs` after it failed — the window a failed match is still restorable
-	 * in and its seats can still read why it ended. Only the most recent {@link ENDED_KEPT} are kept.
-	 */
-	find(id: string): Match | EndedMatch | undefined;
-	/** Matches that hold a JVM: starting, running, or over-but-not-yet-stopped. */
-	active(): Match[];
-	stopAll(): void;
-	/**
-	 * Take back a match an earlier server left running (Wave 22 §E). Its JVM is
-	 * still playing; the host replays its stream into the new `Match` before this
-	 * returns, so the match comes back with its epoch, its seats' owners and every
-	 * seat's history and cursor. Returns null when the record cannot be resumed.
-	 */
-	adopt(record: MatchRecord): Match | null;
-	/**
-	 * Start this match again on a new JVM when the one it ran on is lost: from the start of its
-	 * latest turn ({@link Match.latestSnapshot}), or, when it has none yet (its JVM died before the
-	 * first upkeep), as a fresh game from its own spec. Either way the match keeps its id, its seats'
-	 * owners, its room settings and its start time, and gets a new epoch, so every seat's client
-	 * discards what it holds and resyncs (card ids change when Forge applies a snapshot). The old
-	 * match is stopped and from here on says nothing: only the registry's current match for an id
-	 * reaches the seats. Returns which of the two it did, or null when there is no such match. What a
-	 * restore loses: `restoredSpec`.
+	 * {@link HostedRegistry.restore}: from the start of its latest turn ({@link Match.latestSnapshot}),
+	 * or, when it has none yet (its JVM died before the first upkeep), as a fresh game from its own spec.
+	 * The match keeps its room settings too. Card ids change when Forge applies a snapshot, which is why
+	 * every seat resyncs onto the new epoch. What a restore loses: `restoredSpec`.
 	 */
 	restore(id: string): Restored | null;
 	/**
@@ -657,181 +628,48 @@ export interface MatchRegistry {
 	 * it plays: at the ceiling it is refused at once (`capacity`), never queued.
 	 */
 	botGame(input: BotGameInput, timeoutMs: number): Promise<BotGameOutcome>;
-	/**
-	 * The server's one match ceiling (`maxMatches`) when it is reached, else null: matches starting or
-	 * running and bot games playing each hold a place. A finished match keeps its JVM for its grace
-	 * and holds none.
-	 */
-	full(): number | null;
-	/**
-	 * SIGTERM: leave every match that holds a JVM (`active`: starting, running,
-	 * or finished and inside its grace) running for the next process. Returns
-	 * the matches that were handed over and the ones that could NOT be, which
-	 * the caller owes an explanation (`Match.serverStopping`) and a stop.
-	 */
-	handOver(): { handed: Match[]; ending: Match[] };
 }
 
+/** The hooks a match is handed: each reaches the seats only while the registry holds that match. */
+const MATCH_HOOKS = ['emit', 'seatsChanged', 'phaseStopChanged', 'restartChanged', 'onGameOver', 'liveChanged', 'abandoned'] as const;
+
 export function createMatchRegistry(deps: RegistryDeps): MatchRegistry {
-	const matches = new Map<string, Match>();
-	/** Oldest first, so the first key is the one to evict. */
-	const ended = new Map<string, EndedMatch>();
-	/** Let go of a match the registry holds: it keeps only its {@link EndedMatch}. */
-	const free = (m: Match): void => {
-		if (matches.get(m.id) !== m) return;
-		matches.delete(m.id);
-		ended.delete(m.id);
-		ended.set(m.id, new EndedMatch(m));
-		for (const id of ended.keys()) {
-			if (ended.size <= ENDED_KEPT) break;
-			ended.delete(id);
-		}
-		deps.log({ evt: 'match-freed', matchId: m.id, status: m.status });
-		deps.freed?.(m);
-	};
-	const active = (): Match[] => [...matches.values()].filter((m) => m.status === 'starting' || m.status === 'running' || m.status === 'over');
 	let botGames = 0;
-	/** A match's deps: it reaches the seats only while it is the registry's match for its id, so a restored match's old self falls silent. */
-	const depsOf = (id: string, self: () => Match): MatchDeps => {
-		const current = (): Match | null => {
-			const m = self();
-			return matches.get(id) === m ? m : null;
-		};
-		const when =
-			<A extends unknown[]>(f: (m: Match, ...args: A) => void) =>
-			(...args: A): void => {
-				const m = current();
-				if (m !== null) f(m, ...args);
-			};
-		return {
-			...deps,
-			// Forge's own `GameAdapter.restoreSpec` (see `restoredSpec`'s own doc): wired in here,
-			// the registry's one caller, rather than left to `create`/`restore` to apply themselves.
-			restoreSpec: restoredSpec,
-			emit: when((m, seat: number, envelope: ServerEnvelope) => deps.emit(m, seat, envelope)),
-			seatsChanged: when((m, seats: SeatIdentity[]) => deps.seatsChanged?.(m, seats)),
-			phaseStopChanged: when((m, seat: number, phase: StopPhase | null) => deps.phaseStopChanged?.(m, seat, phase)),
-			restartChanged: when((m, state: RestartState) => deps.restartChanged?.(m, state)),
-			restartTurn: when(() => {
-				registry.restore(id);
-			}),
-			onGameOver: when((m) => deps.onGameOver?.(m)),
-			liveChanged: when((m) => deps.liveChanged?.(m)),
-			abandoned: when((m) => deps.abandoned?.(m)),
-			// A failed match stays restorable, and its seats can still read why, for the grace a finished one keeps its board.
-			ended: when((m) => {
-				if (m.status !== 'failed') {
-					free(m);
-					return;
-				}
-				setTimeout(() => free(m), deps.overGraceMs).unref();
-			}),
-		};
-	};
-	const registry: MatchRegistry = {
-		create(spec, from) {
-			const id = newMatchId();
-			// `spec` goes through UNCHANGED: with `from` given, `restore.checkpoint` below is `HostedMatch`'s
-			// own constructor's cue to run it through `deps.restoreSpec` (`restoredSpec`, wired in above) —
-			// the one path `restoredSpec`'s own doc describes, not a second transform made here.
-			const match: Match = new Match(
-				id,
-				spec,
-				depsOf(id, () => match),
-				from === undefined
-					? undefined
-					: { epoch: null, owners: [...from.owners], startedAt: (deps.now ?? Date.now)(), snapshot: from.snapshot, checkpoint: from.snapshot, ...(from.clockMs === undefined ? {} : { clockMs: from.clockMs }) },
-			);
-			matches.set(id, match);
-			ended.delete(id);
-			takeCarry(match, from?.carry, 'snapshot');
-			match.start();
-			return match;
+	const hosted = createHostedRegistry<Match, ForgeMatchSpec, EndedMatch, ResumeFrom, RegistryDeps, (typeof MATCH_HOOKS)[number]>({
+		...deps,
+		hooks: deps,
+		hookNames: MATCH_HOOKS,
+		newId: newMatchId,
+		// `restoredSpec` is Forge's `restoreSpec`, so a match built on a checkpoint opens on its board (`HostedMatch`'s constructor).
+		make: (id, spec, hooks, restore) => new Match(id, spec, { ...deps, restoreSpec: restoredSpec, ...hooks }, restore),
+		ended: (m) => new EndedMatch(m),
+		endedKept: ENDED_KEPT,
+		extraPlaces: () => botGames,
+		onCreated: (m, from) => takeCarry(m, from?.carry, 'snapshot'),
+		// Before the replay, so the asks it leaves open are decided with them; and again after it,
+		// since the replay's own windows spend a stop the earlier server had not reached yet.
+		onAdopted: (m, record) => takeCarry(m, record.carry, 'adopt'),
+		onRestored: (old, next, from) => {
+			if (from === 'snapshot') next.session.inheritKnowledge(old.session);
+			takeCarry(next, carryOf(old), from);
 		},
-		get: (id) => matches.get(id),
-		find: (id) => matches.get(id) ?? ended.get(id),
-		active,
-		stopAll() {
-			for (const m of matches.values()) m.stop();
+	});
+	return {
+		...hosted,
+		restore(id) {
+			const r = hosted.restore(id);
+			if (r === null) return null;
+			return r.turn === null ? { match: r.match, from: 'spec' } : { match: r.match, from: 'snapshot', turn: r.turn };
 		},
 		botGame(input, timeoutMs) {
-			const max = registry.full();
+			const max = hosted.full();
 			if (max !== null) return Promise.resolve({ ok: false, why: 'capacity', error: `the server is already running ${max} matches` });
 			botGames += 1;
 			return runBotGame(deps.host, `b-${randomBytes(6).toString('hex')}`, input, { timeoutMs, log: deps.log }).finally(() => {
 				botGames -= 1;
 			});
 		},
-		full() {
-			const max = deps.maxMatches ?? MAX_CONCURRENT_MATCHES;
-			const playing = active().filter((m) => m.status === 'starting' || m.status === 'running').length + botGames;
-			return playing >= max ? max : null;
-		},
-		adopt(record) {
-			const attach = deps.attach;
-			// A bot game is never a match (`play/botgames.ts`): left for the host to stop, and played again by its room.
-			if (attach === undefined || record.spec.headless !== undefined) return null;
-			const match: Match = new Match(record.matchId, record.spec as ForgeMatchSpec, depsOf(record.matchId, () => match), {
-				epoch: record.epoch,
-				owners: record.owners,
-				startedAt: Date.parse(record.startedAt),
-				snapshot: record.snapshot ?? null,
-				...(record.clockMs === undefined ? {} : { clockMs: record.clockMs }),
-				...(record.clockPaused === true ? { clockPaused: true } : {}),
-				...(record.clockSeated === true ? { clockSeated: true } : {}),
-			});
-			matches.set(record.matchId, match);
-			ended.delete(record.matchId);
-			// Before the replay, so the asks it leaves open are decided with them; and again after it,
-			// since the replay's own windows spend a stop the earlier server had not reached yet.
-			takeCarry(match, record.carry, 'adopt');
-			match.resume((events) => attach(record, events));
-			takeCarry(match, record.carry, 'adopt');
-			return match;
-		},
-		restore(id) {
-			const old = matches.get(id);
-			if (old === undefined) return null;
-			const snapshot = old.latestSnapshot;
-			const now = (deps.now ?? Date.now)();
-			// `old.spec` goes through UNCHANGED, same as `create` above: `checkpoint` (when there is a
-			// snapshot to restore from) is `HostedMatch`'s own cue to run it through `restoredSpec` itself.
-			const match: Match = new Match(id, old.spec as ForgeMatchSpec, depsOf(id, () => match), {
-				// Never the old epoch's spelling, `${id}:${startedAt}`, even within its millisecond.
-				epoch: `${id}:${now}:${randomBytes(4).toString('hex')}`,
-				owners: old.owners(),
-				startedAt: old.startedAt,
-				snapshot,
-				...(snapshot === null ? {} : { checkpoint: snapshot }),
-				...(() => {
-					const clockMs = old.clockLeft();
-					return clockMs === null ? {} : { clockMs, ...(old.clockPaused ? { clockPaused: true } : {}), ...(old.clockSeated ? { clockSeated: true } : {}) };
-				})(),
-			});
-			matches.set(id, match);
-			if (snapshot !== null) match.session.inheritKnowledge(old.session);
-			old.stop();
-			takeCarry(match, carryOf(old), snapshot === null ? 'spec' : 'snapshot');
-			for (const s of old.seats) if (s.here) match.seatConnected(s.seat);
-			deps.log({
-				evt: 'match-restored',
-				matchId: id,
-				from: snapshot === null ? 'spec' : 'snapshot',
-				...(snapshot === null ? {} : { turn: snapshot.turn }),
-				fromEpoch: old.epoch,
-				epoch: match.epoch,
-				oldStatus: old.status,
-			});
-			match.start();
-			return snapshot === null ? { match, from: 'spec' } : { match, from: 'snapshot', turn: snapshot.turn };
-		},
-		handOver() {
-			const handed: Match[] = [];
-			const ending: Match[] = [];
-			for (const m of active()) (m.handOver() ? handed : ending).push(m);
-			return { handed, ending };
-		},
+		// A bot game is never a match (`play/botgames.ts`): left for the host to stop, and played again by its room.
+		adopt: (record) => (record.spec.headless === undefined ? hosted.adopt(record) : null),
 	};
-	return registry;
 }
-
