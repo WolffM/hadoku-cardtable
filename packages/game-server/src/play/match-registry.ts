@@ -1,16 +1,10 @@
 /**
- * The server's hosted matches by id, and a small record of each it has let go of. The registry makes
- * a match (the game's `make`) and starts it, takes back one an earlier server left running (`adopt`),
- * starts one again on a new engine when its host is lost (`restore`), and leaves every live one
- * running for the next server when this one goes down (`handOver`).
- *
- * A match reaches out only while the registry holds it for its id. A restore puts a new match under
- * the old one's id, and the old one's engine can still say things on its way out: none of it may reach
- * a seat, and its ending must not let go of the match that replaced it.
- *
- * Generic over the match, its spec and what is kept once it ends. What only the game knows rides on
- * the `on*` hooks: Magic's (`play/match.ts`'s `createMatchRegistry`) carries each seat's settings
- * across, hands a restored game what the old one had shown, and counts its bot games in the ceiling.
+ * The server's hosted matches by id, and a small record of each it has let go of: it makes a match
+ * (the game's `make`) and starts it, takes back one an earlier server left running (`adopt`), starts
+ * one again on a new engine when its host is lost (`restore`), and leaves every live one running for
+ * the next server (`handOver`). A match reaches out only while the registry holds it for its id: a
+ * restored match's old engine can still talk on its way out, and none of it may reach a seat.
+ * What only the game knows rides on the `on*` hooks (Magic's: `play/match.ts`'s `createMatchRegistry`).
  */
 
 import { randomBytes } from 'node:crypto';
@@ -24,39 +18,18 @@ import type { ShellSeat } from './match/shell.js';
 type Msg = { t: string };
 type Hosted = HostedMatch<Msg, Msg>;
 
-/** What a match is built with when it is not new: who holds each seat, when it started, and where its game and clock stand. */
-export interface HostedRestore {
-	epoch: string | null;
-	owners: (string | null)[];
-	startedAt: number;
-	snapshot?: TurnSnapshot | null;
-	checkpoint?: unknown;
-	clockMs?: [number, number];
-	clockPaused?: boolean;
-	clockSeated?: boolean;
-}
+/** What a match that is not new is built with: who holds each seat, when it started, where its game and clock stand. */
+export type HostedRestore = { epoch: string | null; owners: (string | null)[]; startedAt: number; snapshot?: TurnSnapshot | null; checkpoint?: unknown; clockMs?: [number, number]; clockPaused?: boolean; clockSeated?: boolean };
 
-/** A game resumed from a parked match: who holds each seat, the turn-start snapshot it opens on, and each seat's clock. */
-export interface HostedResume {
-	owners: readonly (string | null)[];
-	snapshot: TurnSnapshot;
-	clockMs?: [number, number];
-}
+/** A game resumed from a parked match: who holds each seat, the turn-start snapshot it opens on, each seat's clock. */
+export type HostedResume = { owners: readonly (string | null)[]; snapshot: TurnSnapshot; clockMs?: [number, number] };
 
-/** What {@link HostedRegistry.restore} did: back to its checkpoint (`turn`: the turn, when that is a turn-start snapshot), or a fresh game from its spec. */
-export interface HostedRestored<M> {
-	match: M;
-	from: 'snapshot' | 'spec';
-	turn: number | null;
-}
+/** What {@link HostedRegistry.restore} did: back to its checkpoint (`turn`, when that is a turn-start snapshot), or a fresh game from its spec. */
+export type HostedRestored<M> = { match: M; from: 'snapshot' | 'spec'; turn: number | null };
 
 export type EndedSeat = Pick<ShellSeat, 'seat' | 'ai' | 'owner' | 'playerId'>;
 
-/**
- * What every record of an ended match holds: its id, how it ended and who held each seat. Nothing of
- * its play: the histories and asks a long game held go with the match. A game's own record adds what
- * its readers still ask after the game.
- */
+/** What is kept of every ended match: its id, how it ended, who held each seat, and nothing of its play. A game's own record adds what its readers still ask. */
 export class EndedBase<S extends EndedSeat = EndedSeat> {
 	readonly id: string;
 	readonly status: 'stopped' | 'failed';
@@ -85,37 +58,28 @@ export class EndedBase<S extends EndedSeat = EndedSeat> {
 	}
 }
 
-/** The hooks the registry itself hands every match: start again from the latest checkpoint, and let go of it. */
-export interface RegistryHooks {
-	restartTurn(): void;
-	ended(): void;
-}
-
 /** A game's hooks as its match calls them: the registry names the match. */
 export type BoundHooks<H, K extends keyof H> = { [P in K]-?: NonNullable<H[P]> extends (m: never, ...args: infer A) => unknown ? (...args: A) => void : never };
 
 export interface HostedRegistryDeps<M extends Hosted, Spec extends MatchSpec, Ended, From extends HostedResume, H, K extends keyof H> {
-	/** Builds the game's match, handed its bound hooks and the registry's own. Nothing starts here. */
-	make(id: string, spec: Spec, hooks: BoundHooks<H, K> & RegistryHooks, restore?: HostedRestore): M;
-	/** Where the game's hooks are read, each when it is called, with its match first. */
+	/** Builds the game's match with its bound hooks and the registry's own two (a restart of the turn, and its ending). Nothing starts here. */
+	make(id: string, spec: Spec, hooks: BoundHooks<H, K> & { restartTurn(): void; ended(): void }, restore?: HostedRestore): M;
+	/** Where the game's hooks named in `hookNames` are read, each when it is called. */
 	hooks: H;
-	/** The hooks of {@link hooks} a match is handed. */
 	hookNames: readonly K[];
 	newId(): string;
-	/** What is kept of a match once the registry lets go of it ({@link HostedRegistry.find}). */
+	/** What is kept of a match once the registry lets go of it, the newest `endedKept`. */
 	ended(match: M): Ended;
-	/** How many ended records are kept: the newest. */
 	endedKept: number;
 	/** How long a failed match stays held, and restorable, before it is let go of. */
 	overGraceMs: number;
-	/** The server's one match ceiling ({@link HostedRegistry.full}). Default `MAX_CONCURRENT_MATCHES`. */
+	/** The ceiling ({@link HostedRegistry.full}). Default `MAX_CONCURRENT_MATCHES`. */
 	maxMatches?: number;
 	/** The places in the ceiling something other than a match holds now. */
 	extraPlaces?(): number;
 	/** The re-attach half of the host. Absent on a host whose engines die with the server. */
 	attach?(record: MatchRecord, events: HostEvents<Msg, Msg>): MatchHost<Msg>;
 	log(entry: Record<string, unknown>): void;
-	/** The registry let go of `match`: whatever was kept for it elsewhere can go too. */
 	freed?(match: M): void;
 	now?: () => number;
 	/** A new match is in the registry and has not started. */
@@ -127,48 +91,30 @@ export interface HostedRegistryDeps<M extends Hosted, Spec extends MatchSpec, En
 }
 
 export interface HostedRegistry<M, Spec, Ended, From> {
-	/**
-	 * A new match, under a new id. `from`: a game resumed from a parked match's turn-start snapshot,
-	 * opening on that board with its seats already held by `from.owners` and its clock where it was left.
-	 */
+	/** A new match, under a new id. `from`: a parked game resumed on its turn-start snapshot, its seats held by `from.owners`, its clock where it was left. */
 	create(spec: Spec, from?: From): M;
 	/** A match the registry holds: from its create until it ends ({@link find} has the rest). */
 	get(id: string): M | undefined;
 	/**
-	 * What the registry still knows of a match: the match while it holds it, and once it has let go of
-	 * it, its ended record. Let go of when it is stopped (by a stop, or past its finished game's grace),
-	 * or `overGraceMs` after it failed: the window a failed match is still restorable in and its seats
-	 * can still read why it ended. Only the newest `endedKept` records are kept.
+	 * The match while the registry holds it, then its ended record. It is let go of when it is stopped
+	 * (by a stop, or past its finished game's grace), or `overGraceMs` after it failed: the window a
+	 * failed match is still restorable in and its seats can still read why it ended.
 	 */
 	find(id: string): M | Ended | undefined;
 	/** Matches that hold an engine: starting, running, or over but not yet stopped. */
 	active(): M[];
 	stopAll(): void;
-	/**
-	 * The server's one match ceiling when it is reached, else null: matches starting or running each
-	 * hold a place, and so does whatever `extraPlaces` counts. A finished match keeps its engine for its
-	 * grace and holds none.
-	 */
+	/** The ceiling when it is reached, else null: matches starting or running and `extraPlaces` hold a place; a finished match holds none. */
 	full(): number | null;
-	/**
-	 * Take back a match an earlier server left running. Its engine is still playing; the host replays
-	 * its stream into the new match before this returns, so the match comes back with its epoch, its
-	 * seats' owners and every seat's history and cursor. Null when the host cannot re-attach.
-	 */
+	/** Take back a match an earlier server left running: its host replays its stream before this returns, epoch and owners kept. Null: the host cannot re-attach. */
 	adopt(record: MatchRecord): M | null;
 	/**
-	 * Start this match again on a new engine when the one it ran on is lost: from its latest
-	 * checkpoint, or, with none yet, as a fresh game from its own spec. The match keeps its id, its
-	 * seats' owners and its start time, and gets a new epoch, so every seat's client discards what it
-	 * holds and resyncs. The old match is stopped and from here on says nothing. Null when there is no
-	 * such match.
+	 * Start this match again on a new engine when its own is lost: from its latest checkpoint, or with
+	 * none as a fresh game from its spec. It keeps its id, owners and start time and gets a new epoch, so
+	 * every client resyncs; the old match is stopped and says nothing more. Null: no such match.
 	 */
 	restore(id: string): HostedRestored<M> | null;
-	/**
-	 * The server is going down: leave every match that holds an engine running for the next server.
-	 * Returns the matches handed over and the ones that could NOT be, which the caller owes an
-	 * explanation and a stop.
-	 */
+	/** The server is going down: every match that holds an engine is left running for the next one; `ending` could not be, and is owed an explanation and a stop. */
 	handOver(): { handed: M[]; ending: M[] };
 }
 
@@ -200,28 +146,15 @@ export function createHostedRegistry<M extends Hosted, Spec extends MatchSpec, E
 				const m = match;
 				if (m !== undefined && matches.get(id) === m) f(m, ...args);
 			};
-		const bound = Object.fromEntries(
-			deps.hookNames.map((name) => [name, when((m, ...args: unknown[]) => (deps.hooks[name] as ((...a: unknown[]) => void) | undefined)?.call(deps.hooks, m, ...args))]),
-		) as unknown as BoundHooks<H, K>;
-		match = deps.make(
-			id,
-			spec,
-			{
-				...bound,
-				restartTurn: when(() => {
-					registry.restore(id);
-				}),
-				// A failed match stays restorable, and its seats can still read why, for the grace a finished one keeps its board.
-				ended: when((m) => {
-					if (m.status !== 'failed') {
-						free(m);
-						return;
-					}
-					setTimeout(() => free(m), deps.overGraceMs).unref();
-				}),
-			},
-			restore,
-		);
+		const call = (name: K) => when((m, ...args: unknown[]) => (deps.hooks[name] as ((...a: unknown[]) => void) | undefined)?.call(deps.hooks, m, ...args));
+		const bound = Object.fromEntries(deps.hookNames.map((name) => [name, call(name)])) as unknown as BoundHooks<H, K>;
+		const restartTurn = when(() => void registry.restore(id));
+		// A failed match stays restorable, and its seats can still read why, for the grace a finished one keeps its board.
+		const letGo = when((m) => {
+			if (m.status === 'failed') setTimeout(() => free(m), deps.overGraceMs).unref();
+			else free(m);
+		});
+		match = deps.make(id, spec, { ...bound, restartTurn, ended: letGo }, restore);
 		return match;
 	};
 	const registry: HostedRegistry<M, Spec, Ended, From> = {
