@@ -46,7 +46,6 @@ function* citingFiles(dir: string): Generator<string> {
 const KEPT = [
 	'games/magic/server/src/play/scenarios/land-only-pass.state: refreshActionable is not in PlayBridge.java',
 	'games/magic/server/src/play/scenarios/w136a-land-choices.state: withheld is not in PlayBridge.java',
-	'games/magic/ui/src/play/live/match.ts: serializeNulls is not in PlayBridge.java',
 ];
 
 const TOP_LEVEL = /^(?:(?:public|final|abstract|sealed|non-sealed|strictfp)\s+)*(?:class|interface|record|enum)\s+(\w+)/gm;
