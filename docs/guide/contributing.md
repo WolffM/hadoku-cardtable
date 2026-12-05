@@ -152,7 +152,9 @@ cardtable seats the players and relays their messages; the game does the
 rest. The room also tells the game the player's motion and sound
 switches, and every change to them.
 [`docs/GAME_AUTHORS.md`](../GAME_AUTHORS.md) is the whole contract for an
-author, with a two-seat local harness and the release workflow.
+author, with a two-seat local harness and the release workflow. A game
+whose rules run on the server instead gets its match socket and registry
+from game-server, as Magic's do.
 
 ## Trivia
 

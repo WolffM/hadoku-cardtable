@@ -28,7 +28,9 @@ marked **(game-server)** are there; the rest, Magic's, are here.
 | file | what |
 | --- | --- |
 | `index.ts` | the exports `src/index.ts` needs: `attachPlay`, `jvmHostConfig`, `jvmHostFactory` (plus `MAX_CONCURRENT_MATCHES`) |
-| `socket.ts` | `attachPlay(io, api, deps)`: the HTTP routes and socket handlers, the gate, identity, per-recipient emit |
+| `socket.ts` | `attachPlay(io, api, deps)`: the Forge layer on `match-socket.ts` — the start body and seat names, the stop-policy hatch, the deck and probe routes, every `forge:*` preference, the presence, placement, arrangement and offered echoes kept for a joiner, client telemetry, and what a fresh page is sent after its snapshot |
+| `match-socket.ts` **(game-server)** | `attachMatchSocket(io, api, deps)`: the gate, identity, join and resync (`snapshotFor`, the `match-gone` refusal), watchers, one driving socket per seat, per-recipient emit, disconnect, the take-back asks, `POST /play/matches` with its queue and ceiling, `/queue`, `/hosts`, `/matches/:id`, adoption and the hand-over, for any game whose rules run on the server |
+| `per-match.ts` **(game-server)** | `matchKeyedMaps`: what a match socket keeps per match, one entry each, reset by a new epoch and dropped with the match |
 | `match.ts` | one match, socket-free: seat binding, per-seat projector/cursor/history, asks, lifecycle |
 | `visibility.ts` | the hidden-information projection (Forge's `canBeShownTo`, server side) |
 | `history.ts` | one channel's compacted state history — what a join/reconnect/resync snapshot sends, and the board those frames fold to |
@@ -174,7 +176,7 @@ right after it is served at once:
 ## The socket contract, as implemented
 
 Same `io`, same default path, same edge gate as the draft (re-installed here —
-see `socket.ts`). Identity is `identityFromHeaders` over the sanitized
+see game-server's `play/match-socket.ts`). Identity is `identityFromHeaders` over the sanitized
 handshake, never a payload.
 
 - `forge:join { matchId }` → ack `MatchSnapshot` or a refusal. The first join
@@ -184,7 +186,7 @@ handshake, never a payload.
 - `forge:resync { matchId }` → ack `MatchSnapshot` or a refusal (`not-joined`
   if this connection never joined).
 - **A refusal that means the match is GONE says so in words (Wave 22).** Join
-  and resync share one path (`snapshotFor` in `socket.ts`), and exactly two
+  and resync share one path (`snapshotFor` in game-server's `match-socket.ts`), and exactly two
   outcomes get the wider shape:
 
   ```json
@@ -197,11 +199,12 @@ handshake, never a payload.
   it puts on the page, instead of the string `unknown-match`, which is what the
   operator was left looking at when a deploy killed their game.
 
-  The two cases: the registry has never heard of the id (`socket.ts:428-431`),
+  The two cases: the registry has never heard of the id,
   and the match is `failed`/`stopped` and this participant has no board to come
-  back to (`:436-443`, which uses the match's own failure instead of the
-  default sentence). The default is exported as **`MATCH_GONE_WORDS`** from
-  `socket.ts` (`:155-157`) so the tests and any other caller quote one string.
+  back to (which uses the match's own failure instead of the default sentence),
+  both in `match-socket.ts`'s `snapshotFor`. The words are the game's
+  (`MatchSocketGame.goneWords`): Magic's default is exported as
+  **`MATCH_GONE_WORDS`** from `socket.ts` so the tests and any other caller quote one string.
 
   **Every other refusal keeps the bare `{ error }` it always had** — a malformed
   request, `not-joined`, and everything `claim`/`whenRunning` refuses
@@ -219,10 +222,10 @@ handshake, never a payload.
   and `message` as optional non-empty strings — so "both sides agree" is now
   true by construction rather than by two files being kept in sync by hand.
 
-  Worth knowing while reading `socket.ts`: the server **builds** the wide refusal
+  Worth knowing while reading the sockets: the server **builds** the wide refusal
   through a type, not through its own schema —
   `MatchRefusal = MatchError & { outcome?: 'match-gone'; message?: string }`
-  (`socket.ts:153`) — because nothing on the server parses what the server
+  (`socket.ts`; game-server's own is `match-socket.ts`'s `MatchRefusal`) — because nothing on the server parses what the server
   emits. Both mirrors stay `.strict()` either way; strictness was never the thing
   that differed between them.
 - `forge:c2s { matchId, frame }` — `frame` parsed with `safeParseClientFrame`.
