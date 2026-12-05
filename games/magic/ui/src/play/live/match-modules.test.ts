@@ -4,12 +4,12 @@
  * imports never imports it back at run time, nor imports a module that does. A type import is erased
  * before anything runs, so it is exempt.
  */
-// @reads games/magic/ui/src/play/live/match.ts games/magic/ui/src/play/live/match-types.ts games/magic/ui/src/play/live/transport.ts
+// @reads games/magic/ui/src/play/live/match.ts games/magic/ui/src/play/live/match-types.ts games/magic/ui/src/play/live/transport.ts games/magic/ui/src/play/live/match-reports.ts
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 /** The driver and every module cut from it. */
-const MODULES = ['match.ts', 'match-types.ts', 'transport.ts'];
+const MODULES = ['match.ts', 'match-types.ts', 'transport.ts', 'match-reports.ts'];
 
 const read = (file: string): string => readFileSync(new URL(`./${file}`, import.meta.url), 'utf8');
 

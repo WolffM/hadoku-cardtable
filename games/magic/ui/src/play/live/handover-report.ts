@@ -8,7 +8,7 @@
  * reconstructed from the release point.
  *
  * Sent through the seat's existing client-event path (`@hadoku/shared`'s
- * `telemetry.ts`, `match.ts`'s `reportClient`): flat scalars, a bounded field
+ * `telemetry.ts`, `match-reports.ts`'s `reportClient`): flat scalars, a bounded field
  * set, one event per hand-over.
  */
 import { perFrame } from '@hadoku/ui-shell/motion';

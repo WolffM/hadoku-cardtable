@@ -228,7 +228,6 @@ import {
   pickedOf,
   pressButton,
   relayout,
-  reportClient,
   reportRefusedClick,
   selectCard,
   selectPlayer,
@@ -246,6 +245,7 @@ import {
   type LiveClickables,
   type LiveMatch,
 } from './match.ts';
+import { reportClient } from './match-reports.ts';
 import { getPlayPrefsClient, PLAY_PREFS_DEFAULTS } from './prefs.ts';
 import { MistakeBubble } from './MistakeBubble.tsx';
 import { fetchOwnDeck, OwnDeckPeek, type OwnDeck } from './own-deck.tsx';

@@ -9,7 +9,8 @@ import { describe, expect, it } from 'vitest';
 import { CLIENT_EVENT, ClientEventSchema } from '@hadoku/shared';
 
 import { uiFiles, uiPath } from '../../ui-sources.testing.ts';
-import { reportClient, type MatchTransport } from './match.ts';
+import type { MatchTransport } from './match.ts';
+import { reportClient } from './match-reports.ts';
 
 /** A transport that keeps what was emitted on it. */
 function recording(): { transport: MatchTransport; sent: { event: string; payload: unknown }[] } {
@@ -42,12 +43,12 @@ const WRITES = /\bemit\(\s*CLIENT_EVENT\b/g;
 
 /**
  * The writers allowed, with why:
- * - `match.ts` once, inside `reportClient` itself;
+ * - `match-reports.ts` once, inside `reportClient` itself;
  * - `pace.ts` once: its pacer reports a held frame on the transport it wraps, past its own pacing, and
  *   it holds no match to hand `reportClient`.
  */
 const WRITERS: Readonly<Record<string, number>> = {
-  'games/magic/ui/src/play/live/match.ts': 1,
+  'games/magic/ui/src/play/live/match-reports.ts': 1,
   'games/magic/ui/src/play/live/pace.ts': 1,
 };
 
@@ -61,10 +62,10 @@ describe('the client-event envelope has one writer', () => {
     expect(found).toEqual(WRITERS);
   });
 
-  it('match.ts writes it inside reportClient', () => {
-    const source = readFileSync(new URL('./match.ts', import.meta.url), 'utf8');
+  it('match-reports.ts writes it inside reportClient', () => {
+    const source = readFileSync(new URL('./match-reports.ts', import.meta.url), 'utf8');
     const body = /\nexport function reportClient\([\s\S]*?\n}\n/.exec(source)?.[0] ?? '';
-    expect(body, 'match.ts declares reportClient').not.toBe('');
+    expect(body, 'match-reports.ts declares reportClient').not.toBe('');
     expect([...body.matchAll(WRITES)]).toHaveLength(1);
   });
 });

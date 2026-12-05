@@ -62,13 +62,11 @@ import {
   openInputDefaults,
   isAutoYieldOn,
   MAX_RESYNCS_WITHOUT_PROGRESS,
-  NO_SNAPSHOT_REPORT_MS,
   nothingToDecide,
   attackersLeft,
   pressButton,
   REFUSED_MS,
   liveBar,
-  reportSwallowedClick,
   selectCard,
   viewerPlayerIdOf,
   playsSeat,
@@ -81,12 +79,12 @@ import {
   sameTargetOffered,
   setSameTarget,
   SAYS_KEPT,
-  SLOW_CONNECT_REPORT_MS,
   startMatch,
   subscribe,
   type LiveMatch,
   type MatchTransport,
 } from './match.ts';
+import { NO_SNAPSHOT_REPORT_MS, reportSwallowedClick, SLOW_CONNECT_REPORT_MS } from './match-reports.ts';
 import { confirmAsk, fixtureFrames, startReplayServer, until, untilMatch, type ReplayServer } from './replay-server.ts';
 import { HOLD_MAX_MS } from './timed-hold.ts';
 import { diffViews, planRams } from './numbers.ts';

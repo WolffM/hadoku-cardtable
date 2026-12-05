@@ -246,12 +246,12 @@ import {
   payingMana,
   pickedOf,
   pressButton,
-  reportSwallowedClick,
   selectCard,
   subscribe,
   type LiveAsk,
   type LiveMatch,
 } from '../match.ts';
+import { reportSwallowedClick } from '../match-reports.ts';
 // Where a cast lands on the battlefield — a plain function, not a component,
 // read across the lane boundary.
 import { carryCastOffStack, claimOwnLanding, endPlacement, notePlayedTo, placementAt, previewPlayedTo, type PlayEnd } from '../../placement.ts';
