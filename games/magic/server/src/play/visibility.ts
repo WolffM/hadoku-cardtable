@@ -3,194 +3,155 @@
  *
  * ## Forge's own stream is NOT per-player safe
  *
- * Read, not assumed: `DeltaSyncManager.collectDeltas` walks the WHOLE shared
- * `GameView` for every client (`forge/forge-gui/.../net/server/
- * DeltaSyncManager.java:112-128`, `walkAndCollect` from the root with no viewer
- * anywhere in it), and `toNetworkValue` (`:356-401`) only flattens references to
- * ids — it never drops a property. There is no `canBeShownTo` call anywhere in
- * `forge/.../gamemodes/net/` (`grep -rn 'canBeShown\|mayView'` finds two
- * comments and nothing else). Forge's network client hides cards itself, at
- * render time, with `CardView.canBeShownTo(viewer)` (`CardView.java:622-681`):
- * the wire is trust-the-client.
+ * `DeltaSyncManager.collectDeltas` walks the WHOLE shared `GameView` for every client
+ * (`forge/forge-gui/.../net/server/DeltaSyncManager.java:112-128`, `walkAndCollect` from the root with no
+ * viewer anywhere in it), and `toNetworkValue` (`:356-401`) only flattens references to ids — it never drops
+ * a property. There is no `canBeShownTo` call anywhere in `forge/.../gamemodes/net/` (`grep -rn
+ * 'canBeShown\|mayView'` finds two comments and nothing else). Forge's network client hides cards itself, at
+ * render time, with `CardView.canBeShownTo(viewer)` (`CardView.java:622-681`): the wire is trust-the-client.
  *
- * The data agrees with the reading. In `games/magic/ui/src/play/fixtures/
- * tierc-game1-seq1-27.json` — seat 0's own stream — every one of seat 1's hand
- * cards arrives with `Name`, `OracleName` and a full face (`CardStateView`)
- * carrying `ImageKey`, `OracleText` and the rest; and the opening sync carries
- * both LIBRARIES, in order, named. The events arm is worse: a
- * `GameEventCardChangeZone` for a draw names the drawn card (`visibility.test.ts`,
- * "the events arm").
+ * The data agrees. In `games/magic/ui/src/play/fixtures/tierc-game1-seq1-27.json` — seat 0's own stream —
+ * every one of seat 1's hand cards arrives with `Name`, `OracleName` and a full face (`CardStateView`)
+ * carrying `ImageKey`, `OracleText` and the rest; and the opening sync carries both LIBRARIES, in order,
+ * named. The events arm is worse: a `GameEventCardChangeZone` for a draw names the drawn card
+ * (`visibility.test.ts`, "the events arm").
  *
  * So a browser never sees Forge's stream. It sees this projection of it.
  *
  * ## The rule is Forge's, transcribed
  *
- * `cardVisibility` is `CardView.canBeShownTo` and `canFaceDownBeShownTo`
- * (`CardView.java:622-704`) evaluated over the wire state instead of the object
- * graph — same zone table, same `PlayerMayLook` override, same mind-slave
- * fallback. Three outcomes:
+ * `cardVisibility` is `CardView.canBeShownTo` and `canFaceDownBeShownTo` (`CardView.java:622-704`)
+ * evaluated over the wire state instead of the object graph — same zone table, same `PlayerMayLook`
+ * override, same mind-slave fallback. Three outcomes:
  *
  *   `full`     — the viewer may see the card and its face.
- *   `faceOnly` — it is on the table face down and not theirs to peek at: they
- *                see a face-down card (its `CurrentState` face, which is the
- *                generic face-down one) and none of the others.
- *   `hidden`   — a card in someone else's hand, any library, a face-down exile
- *                pile. They see that it exists and whose it is, never what.
+ *   `faceOnly` — it is on the table face down and not theirs to peek at: they see a face-down card (its
+ *                `CurrentState` face, which is the generic face-down one) and none of the others.
+ *   `hidden`   — a card in someone else's hand, any library, a face-down exile pile. They see that it
+ *                exists and whose it is, never what.
  *
- * A card's zone is read from the PlayerView zone LISTS first and the card's own
- * `Zone` second, for the reason `games/magic/ui/src/play/adapter.ts` gives: Forge's
- * client re-stamps `Zone` from the lists because the per-card field can lag.
- * A card the state does not know at all is `hidden` — the conservative answer.
+ * A card's zone is read from the PlayerView zone LISTS first and the card's own `Zone` second, for the
+ * reason `games/magic/ui/src/play/adapter.ts` gives: Forge's client re-stamps `Zone` from the lists because
+ * the per-card field can lag. A card the state does not know at all is `hidden` — the conservative answer.
  *
  * ## It is stateful, and it has to be
  *
- * A card moves between visibilities without the packet that moves it saying
- * anything about the card: you draw, and the only change on the wire may be
- * your PlayerView's `Hand` list. Its face was redacted while it sat in your
- * library, so a stateless filter would leave you holding a nameless card. The
- * projector therefore folds the raw stream (Forge's own apply rules, forge-wire's
- * `applyPacket`), recomputes every card's visibility after each
- * packet, and on a change:
+ * A card moves between visibilities without the packet that moves it saying anything about the card: you
+ * draw, and the only change on the wire may be your PlayerView's `Hand` list. Its face was redacted while it
+ * sat in your library, so a stateless filter would leave you holding a nameless card. The projector
+ * therefore folds the raw stream (Forge's own apply rules, forge-wire's `applyPacket`), recomputes every
+ * card's visibility after each packet, and on a change:
  *
- *   upgrade   (hidden → faceOnly → full) — re-sends the card and its faces in
- *             `newObjects`, from the raw state, so the client has them whole.
- *   downgrade (full → faceOnly → hidden) — re-sends the card redacted in
- *             `newObjects` (a replace, which clears the old bag) and wipes each
- *             face the viewer may no longer hold, so stale names do not linger.
+ *   upgrade   (hidden → faceOnly → full) — re-sends the card and its faces in `newObjects`, from the raw
+ *             state, so the client has them whole.
+ *   downgrade (full → faceOnly → hidden) — re-sends the card redacted in `newObjects` (a replace, which
+ *             clears the old bag) and wipes each face the viewer may no longer hold, so stale names do
+ *             not linger.
  *
  * ## What else it strips
  *
- * - **The events arm, entirely.** Events carry card NAMES (see above), and a
- *   per-event visibility rule is its own piece of work. Nothing a browser
- *   renders reads events today — the board is drawn from state. Dropped here
- *   and also at the source (`bridge/PlayBridge.java` never encodes them).
- * - **The checksum.** It is computed over the unredacted state, so it is
- *   meaningless to a client holding the projection, and a hash over hidden
- *   properties is not something to hand out. `checksum: 0`, no properties.
+ * - **The events arm, entirely.** Events carry card NAMES (see above), and a per-event visibility rule is
+ *   its own piece of work. Nothing a browser renders reads events — the board is drawn from state. Dropped
+ *   here and also at the source (`bridge/PlayBridge.java` never encodes them).
+ * - **The checksum.** It is computed over the unredacted state, so it is meaningless to a client holding
+ *   the projection, and a hash over hidden properties is not something to hand out. `checksum: 0`, no
+ *   properties.
  *
  * ## What a seat was shown, it keeps
  *
- * Forge shows a seat a card in a hidden zone for a moment — a reveal
- * (`PlayerControllerHuman.reveal` → `tempShowCards`, undone by
- * `endTempShowCards` once the reveal is answered), the hand a Thoughtseize
- * looks at, a library search — or for as long as a static says (Courser of
- * Kruphix's `MayLookAt`, which follows the TOP card and lets go of it the
- * moment it is drawn). Read as Forge's grant alone, the projection took every
- * one of them back: a revealed hand went face down again when the reveal
- * closed, and Goblin Guide's revealed top card was a stranger once drawn. The
- * operator, 2026-10-13: *"revealed hand information should always be
- * revealed … if goblin guide reveals top of deck. And then that card is
- * drawn, it should be revealed in the hand."*
+ * Forge shows a seat a card in a hidden zone for a moment — a reveal (`PlayerControllerHuman.reveal` →
+ * `tempShowCards`, undone by `endTempShowCards` once the reveal is answered), the hand a Thoughtseize looks
+ * at, a library search — or for as long as a static says (Courser of Kruphix's `MayLookAt`, which follows
+ * the TOP card and lets go of it the moment it is drawn). Read as Forge's grant alone, every one of them is
+ * taken back: a revealed hand goes face down when the reveal closes, and Goblin Guide's revealed top card is
+ * a stranger once drawn. A player at a real table remembers what they were shown.
  *
- * So the projector keeps, per seat, the cards it has been shown in a hand or
- * a library ({@link STICKY_ZONES}) and where each one was, and sends such a
- * card in full for exactly as long as the seat could still name it at a real
- * table:
+ * So the projector keeps, per seat, the cards it has been shown in a hand or a library
+ * ({@link STICKY_ZONES}) and where each one was, and sends such a card in full for exactly as long as the
+ * seat could still name it at a real table:
  *
- *   - it stays in that hand, or that library unshuffled — a library whose
- *     common cards change order was shuffled, and every card the seat knew in
- *     it is forgotten. The cards a look let the player see are left out of
- *     that reading, in the packet the look ended and the one before: the look
- *     moves them itself (a scry's bottom card), and the player saw where;
+ *   - it stays in that hand, or that library unshuffled — a library whose common cards change order was
+ *     shuffled, and every card the seat knew in it is forgotten. The cards a look let the player see are
+ *     left out of that reading, in the packet the look ended and the one before: the look moves them itself
+ *     (a scry's bottom card), and the player saw where;
  *   - a known library card drawn into its holder's hand stays known there;
- *   - any other move forgets it — discarded, put back from the hand, cast: the
- *     seat sees it while it is public, and once it is hidden again it is known
- *     only by the way in below. A card in no zone list at all (between two,
- *     or on the stack) is judged where it lands. A card that left and came
- *     back inside one packet (Timetwister shuffles a hand away and deals a new
- *     one) is in the same list on both sides of it, but Forge made it a new
- *     object on the way (`GameAction.changeZone` copies a card that changes
- *     zones, CR 400.7) and sends it as one — the card replaced in the
- *     packet's `newObjects` ({@link replacedCards}) — so it is judged as moved.
- *     Unless it is a library card that stands where it last stood in that
- *     library, as its holder's library had it the last time it was in one:
- *     a fate seal's kept card is taken out of the library and put back on
- *     top (`DigEffect`), and when the look's end reaches the seat in two
- *     packets instead of one the card can come back as a replace. Put back
- *     where it was taken from, it was not lost; the shuffle rule above still
- *     reads the library around it.
+ *   - any other move forgets it — discarded, put back from the hand, cast: the seat sees it while it is
+ *     public, and once it is hidden again it is known only by the way in below. A card in no zone list at
+ *     all (between two, or on the stack) is judged where it lands. A card that left and came back inside
+ *     one packet (Timetwister shuffles a hand away and deals a new one) is in the same list on both sides of
+ *     it, but Forge made it a new object on the way (`GameAction.changeZone` copies a card that changes
+ *     zones, CR 400.7) and sends it as one — the card replaced in the packet's `newObjects`
+ *     ({@link replacedCards}) — so it is judged as moved. Unless it is a library card that stands where it
+ *     last stood in that library, as its holder's library had it the last time it was in one: a fate seal's
+ *     kept card is taken out of the library and put back on top (`DigEffect`), and when the look's end
+ *     reaches the seat in two packets instead of one the card can come back as a replace. Put back where it
+ *     was taken from, it was not lost; the shuffle rule above still reads the library around it.
  *
- * The ways in, one set: a card whose Forge grant (`PlayerMayLook`) reaches
- * this seat while it sits in SOMEONE ELSE's hand or library; the cards of a
- * reveal the server answered ({@link SeatProjector.learn}) — because Forge may
- * grant and take back the look inside one packet, and a reveal is the one
- * place the seat is told outright that it was shown a card, its own included
- * (Goblin Guide's top card is revealed to its owner too); and two that reach
- * the seat's OWN library too:
+ * The ways in, one set: a card whose Forge grant (`PlayerMayLook`) reaches this seat while it sits in
+ * SOMEONE ELSE's hand or library; the cards of a reveal the server answered ({@link SeatProjector.learn}) —
+ * because Forge may grant and take back the look inside one packet, and a reveal is the one place the seat is
+ * told outright that it was shown a card, its own included (Goblin Guide's top card is revealed to its owner
+ * too); and two that reach the seat's OWN library too:
  *
- *   - a look at the top of a library — Forge grants this seat that library's
- *     top cards and none under them: a scry, a fate seal, Sensei's Divining
- *     Top, Ponder, Courser of Kruphix. The operator, 2026-10-19: *"when 'fate
- *     seal' happens and the card stays on top, it should stay revealed for the
- *     player who has that knowledge … we should also utilize this zone for when
- *     you have cards that let you look at the top of your library"*. A look at
- *     a WHOLE library is a search, not this, and is not kept: the library is
- *     shuffled when it ends, and what the seat chose there is its decision
- *     window's, never the table's (`e2e/w70-nissa.spec.ts`);
- *   - the cards the seat put on top of its own library from its own hand
- *     (Brainstorm), from the top down, unless that packet shuffled it.
+ *   - a look at the top of a library — Forge grants this seat that library's top cards and none under them:
+ *     a scry, a fate seal, Sensei's Divining Top, Ponder, Courser of Kruphix. A card left on top stays known
+ *     to the player who looked. A look at a WHOLE library is a search, not this, and is not kept: the
+ *     library is shuffled when it ends, and what the seat chose there is its decision window's, never the
+ *     table's;
+ *   - the cards the seat put on top of its own library from its own hand (Brainstorm), from the top down,
+ *     unless that packet shuffled it.
  *
- * And one that reaches every player but the hand's holder: a card the whole
- * table could see — face up on the battlefield, in a graveyard, in exile, on
- * the stack — that goes to a hand. Jace's −1 and Unsummon bounce it, Regrowth
- * returns it from a graveyard, Remand from the stack: everyone watched which
- * card it was. The operator, 2026-10-19: *"returned a card to hand with Jace,
- * why is it not showing as revealed?"* Not when that packet shuffled the
- * holder's library or put a card into it: Timetwister shuffles a graveyard in
- * and deals a new hand inside one packet, and a card dealt that way went
- * through a library on its way, where the table lost it.
+ * And one that reaches every player but the hand's holder: a card the whole table could see — face up on the
+ * battlefield, in a graveyard, in exile, on the stack — that goes to a hand. Jace's −1 and Unsummon bounce
+ * it, Regrowth returns it from a graveyard, Remand from the stack: everyone watched which card it was. Not
+ * when that packet shuffled the holder's library or put a card into it: Timetwister shuffles a graveyard in
+ * and deals a new hand inside one packet, and a card dealt that way went through a library on its way,
+ * where the table lost it.
  *
- * Which of a library's known cards a screen draws on it is the client's: the
- * top ones, in order, while no card it does not know is above them
- * (`games/magic/ui/src/play/adapter.ts`, `knownTop`).
+ * Which of a library's known cards a screen draws on it is the client's: the top ones, in order, while no
+ * card it does not know is above them (`games/magic/ui/src/play/adapter.ts`, `knownTop`).
  *
  * ## What the other seats were shown, the owner is told
  *
- * The same set is kept for every OTHER player too, from the same ways in — Forge's grant, read
- * off the same raw state, a reveal the server answered for that seat
- * ({@link SeatProjector.learn} with its `learner`), and a card the table saw go to a hand — and
- * forgotten by the same rule. It is never
- * used to show this seat anything; it is how this seat is told which of the cards IT holds in a
- * hand or a library another player still knows. The operator, 2026-10-15: *"let's also create an
- * 'eye' pill for cards that have been revealed to your opponent"*. Said in Forge's own words, as a
- * known card is: each such player is in the card's `PlayerMayLook` as this seat receives it. Only
- * on a card this seat holds — and, so a screen can tell a card only it knows from one the table
- * saw (a fate seal from Goblin Guide's reveal), on a library card this seat itself knows, whose
- * holder is named when it was shown that card too. So a seat learns nothing about anyone's
- * knowledge but of cards it holds or knows — and nothing it could not have watched happen.
+ * The same set is kept for every OTHER player too, from the same ways in — Forge's grant, read off the same
+ * raw state, a reveal the server answered for that seat ({@link SeatProjector.learn} with its `learner`),
+ * and a card the table saw go to a hand — and forgotten by the same rule. It never shows this seat anything;
+ * it tells this seat which of the cards IT holds in a hand or a library another player still knows, so a
+ * screen can mark the cards an opponent has seen. Said in Forge's own words, as a known card is: each such
+ * player is in the card's `PlayerMayLook` as this seat receives it. Only on a card this seat holds — and, so
+ * a screen can tell a card only it knows from one the table saw (a fate seal from Goblin Guide's reveal), on
+ * a library card this seat itself knows, whose holder is named when it was shown that card too. So a seat
+ * learns nothing about anyone's knowledge but of cards it holds or knows — and nothing it could not have
+ * watched happen.
  *
  * ## What a restore goes back to, it keeps
  *
- * A restart of the turn (and a failover) opens a new game on the snapshot of the turn's start, and
- * Forge gives every card in it a new id (`restore.jvm.test.ts`), so all of the above would start
- * again from nothing: a hand a Thoughtseize showed went face down at the restart. The operator,
- * 2026-11-11: *"restart turn removes information like revealed cards."* At a real table, a player
- * who watched the turn still knows what it showed them after it is taken back.
+ * A restart of the turn (and a failover) opens a new game on the snapshot of the turn's start, and Forge
+ * gives every card in it a new id (`restore.jvm.test.ts`), so all of the above would start again from
+ * nothing, and a hand a Thoughtseize showed would go face down at the restart. At a real table, a player who
+ * watched the turn still knows what it showed them after it is taken back.
  *
- * So the projector marks each turn's start as the snapshot holds it ({@link SeatProjector.carried}):
- * the turn, and the place of every card in a hand or a library. From then on it keeps, per player,
- * every card that player came to know (or already knew) while the card was still where the turn
- * began with it — in that hand, or in that library before any shuffle that player saw since. That
- * is exactly what the restored game shows again: the same card, in the same place. A card known
- * only after it moved (drawn this turn and then shown in the hand), or in a library after it was
- * shuffled, is not: the restored game has it somewhere the player never saw it. The new game's
- * projector takes the list ({@link SeatProjector.inherit}) and finds each card by its place and
- * name in the restored state, carrying nothing when that game is not on the same turn or a place
- * holds a different card.
+ * So the projector marks each turn's start as the snapshot holds it ({@link SeatProjector.carried}): the
+ * turn, and the place of every card in a hand or a library. From then on it keeps, per player, every card
+ * that player came to know (or already knew) while the card was still where the turn began with it — in
+ * that hand, or in that library before any shuffle that player saw since. That is exactly what the restored
+ * game shows again: the same card, in the same place. A card known only after it moved (drawn this turn and
+ * then shown in the hand), or in a library after it was shuffled, is not: the restored game has it somewhere
+ * the player never saw it. The new game's projector takes the list ({@link SeatProjector.inherit}) and
+ * finds each card by its place and name in the restored state, carrying nothing when that game is not on
+ * the same turn or a place holds a different card.
  *
  * ## What it cannot fix
  *
- * A shuffle is read off the order of the cards the player did not just look
- * at. A library holding at most one such card can be shuffled without the
- * order saying so; the bridge sends no shuffle event (`PlayBridge.java` never
- * encodes events), so a card known there stays known.
+ * A shuffle is read off the order of the cards the player did not just look at. A library holding at most
+ * one such card can be shuffled without the order saying so; the bridge sends no shuffle event
+ * (`PlayBridge.java` never encodes events), so a card known there stays known.
  *
- * Card ids are stable in Forge. A library is an ordered id list, so a card the
- * viewer has SEEN (it was on the battlefield, it was revealed) and that is later
- * shuffled back in can be followed by id. Forge's own client has the same
- * property; its mitigation is `HiddenId`, which this projection passes through
- * for exactly that reason. Closing it needs id remapping on the server, which
- * would break every reference Forge makes — recorded in `README.md`, not fixed.
+ * Card ids are stable in Forge. A library is an ordered id list, so a card the viewer has SEEN (it was on the
+ * battlefield, it was revealed) and that is later shuffled back in can be followed by id. Forge's own client
+ * has the same property; its mitigation is `HiddenId`, which this projection passes through for exactly that
+ * reason. Closing it needs id remapping on the server, which would break every reference Forge makes —
+ * recorded in `README.md`, not fixed.
  */
 
 import {
@@ -538,12 +499,11 @@ export function faceUpOnBattlefield(projectors: readonly Pick<SeatProjector, 'ca
 /* ── The projector ───────────────────────────────────────────────────── */
 
 /**
- * The watchers' viewer: every player at once. The operator, 2026-10-28: *"i thought the spectator
- * impersonates the view of the active player? with the small added benefit of seeing the hidden
- * cards?"* A card is sent as the player who sees most of it sees it — every hand face up, a face-down
- * card's face, and a library card only where some player was shown it and still knows it (each
- * player's "What a seat was shown", kept for all of them). Whose side is drawn at the bottom is the
- * client's to follow (the active player's); nothing sent changes with it.
+ * The watchers' viewer: every player at once, so a spectator sees the active player's view and the hidden
+ * cards besides. A card is sent as the player who sees most of it sees it — every hand face up, a face-down
+ * card's face, and a library card only where some player was shown it and still knows it (each player's
+ * "What a seat was shown", kept for all of them). Whose side is drawn at the bottom is the client's to
+ * follow (the active player's); nothing sent changes with it.
  */
 export const EVERY_PLAYER = 'every-player';
 
@@ -566,8 +526,8 @@ export interface SeatProjector {
 	learn(cardIds: Iterable<number>, learner?: number): StateFrame | null;
 	/**
 	 * How many creatures this seat's own battlefield holds, or null when the seat
-	 * has no player yet or the state does not know it. Wave 32, Q10 — the fact
-	 * behind *"no creatures, no block"* (`auto.ts` `skipEmptyBlockStop`).
+	 * has no player yet or the state does not know it. The fact behind
+	 * *"no creatures, no block"* (`auto.ts`'s `skipEmptyBlockStop`).
 	 *
 	 * Public information by construction: a battlefield is on the table, and every
 	 * card counted here is one this seat is already sent. A card whose face is not
@@ -582,8 +542,8 @@ export interface SeatProjector {
 	floatingMana(): ReturnType<typeof manaPoolOf> | null;
 	/**
 	 * The Forge player id that activated the item on top of the stack, or null when
-	 * the stack is empty or the state does not say. Wave 32, Q17 — the fact behind
-	 * "this is my own spell, resolving" (`auto.ts` `passOwnSpell`). The stack is on
+	 * the stack is empty or the state does not say. The fact behind
+	 * "this is my own spell, resolving" (`auto.ts`'s `passOwnSpell`). The stack is on
 	 * the table for everyone to read, so this is public by construction.
 	 */
 	stackTopActivator(): number | null;
@@ -795,7 +755,7 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 	 * A look at the top of a library: Forge lets this seat see that library's top cards and no others
 	 * (a scry, a fate seal, Sensei's Divining Top, Courser of Kruphix). Kept like a reveal, its own
 	 * library included. A look at a whole library is a search, not this: the library is shuffled when
-	 * it ends, and what the seat chose there is the decision window's (`e2e/w70-nissa.spec.ts`).
+	 * it ends, and what the seat chose there is the decision window's.
 	 */
 	function noteTopLooks(zones: ZoneIndex): void {
 		for (const p of viewers()) {

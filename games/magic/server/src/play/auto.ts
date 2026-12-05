@@ -1,13 +1,7 @@
 /**
- * Whether the player is interrupted — as a POLICY, not as a pile of branches.
- *
- * Wave 19 lane C wrote this file; waves 20 and 22 each answered a new operator
- * request by adding a regex over Forge's prose and a branch beside it. Wave 24
- * §E replaces that with a model, under the operator's own rule (2026-09-27):
- *
- * > *"it's super important that we dont bandaid fix these things, especially the
- * > shortcutting logic. this is gonna keep stacking higher … its gonna get super
- * > messy if we handroll too much of this in custom if statements."*
+ * Whether the player is interrupted — as a POLICY, not as a pile of branches. A new shortcut is
+ * a new policy value, never a regex over Forge's prose and a branch beside it: hand-rolled
+ * special cases stack up until nobody can say why a window passed.
  *
  * ## The model, in four parts
  *
@@ -25,51 +19,32 @@
  *    human-readable prompt. It exists because the bridge does not send these
  *    facts structurally. **Nothing above it matches a string.**
  * 4. **{@link judgeStop} and {@link decidePay} are pure over facts and the
- *    policy.** They contain no pattern, no card name and no phase spelling. A
- *    new shortcut request is a new POLICY VALUE, not a new branch here.
+ *    policy.** They contain no pattern, no card name and no phase spelling.
  *
- * Wave 64 §S deleted the three one-line `autoPassReason`/`autoPayReason`/
- * `autoCancelReason` wrappers that used to stand between `match.ts` and these
- * functions (S5): both files are this lane's now, so `match.ts` computes
- * {@link readPromptFacts} ONCE per gate and calls {@link judgeStop},
- * {@link decidePay} and {@link answerability} directly on the one result,
- * instead of each gate re-deriving facts through its own wrapper.
+ * The autopilot (`match/autopilot.ts`) computes {@link readPromptFacts} once per gate and calls
+ * {@link judgeStop}, {@link decidePay} and {@link answerability} on the one result.
  *
  * ## A stop is a PHASE the player picked, not a card they happen to hold
  *
- * Wave 28, and it is the one thing in this file a player can feel. Until
- * 2026-09-28 {@link DEFAULT_STOP_POLICY} carried `skipNonStopPhases: 'never'`,
- * so a phase outside the stop set was passed only when *Forge itself* said the
- * seat could do nothing there. The consequence, which the operator hit on their
- * own upkeep: *"the game auto-stopped on my upkeep because i have tragic slip
- * avaliable and i could use it on my own minion … it reveals information about
- * whats in my hand … it's stopping everywhere, super annoying."*
+ * A stop conditioned on what the seat could do is a stop conditioned on what the
+ * seat HOLDS: every extra window the table watches you sit in narrows what your
+ * hand can be (a stop on your own upkeep because Tragic Slip is castable tells the
+ * table you hold it). A stop at a FIXED phase tells the table nothing, because it
+ * happens whether your hand is Tragic Slip or seven lands. The shortcut model
+ * cannot know what a card is — that is the whole point of {@link PromptFacts} — but
+ * it can stop asking a question whose *timing* is the answer.
  *
- * **That is an information leak, and it is the reason this changed — the
- * annoyance is only the symptom.** A stop conditioned on what the seat could do
- * is a stop conditioned on what the seat HOLDS: every extra window the table
- * watches you sit in narrows what your hand can be. A stop at a FIXED phase
- * tells the table nothing, because it happens whether your hand is Tragic Slip
- * or seven lands. The shortcut model cannot know what a card is — that is the
- * whole point of {@link PromptFacts} — but it can stop asking a question whose
- * *timing* is the answer.
+ * So {@link DEFAULT_STOP_POLICY} takes Arena's stop set **wholesale**, not just its
+ * `skipNonStopPhases`, and the reason is arithmetic rather than taste: `'always'`
+ * over smaller stop sets leaves the seat **no window at all on the opponent's
+ * turn**, so a held instant could never be cast. Arena's set is the conventional
+ * answer to that trade: your own main phases and your declare-attackers step
+ * (where the attack is declared), the opponent's declare-blockers step. The
+ * stop-for-a-play fields ({@link StopPolicy.stopWithPlayOnTheirTurn} and its
+ * siblings) are the deliberate exceptions, each documented with what it may leak.
  *
- * So {@link DEFAULT_STOP_POLICY} adopted Arena's own stop set **wholesale**,
- * not just its `skipNonStopPhases`. That was a real choice and the reason is
- * arithmetic rather than taste: `'always'` on top of the old stop sets
- * (`['MAIN1','MAIN2']` and `[]`) would have left the seat with **no window at all
- * on the opponent's turn**, so a held instant could never be cast — the operator
- * asked for fewer stops, not for fewer options, and a policy that cannot cast
- * Tragic Slip on anybody's turn is worse than one that asks too often. Arena's
- * stop set is the conventional answer to exactly that trade: your own main
- * phases and your declare-attackers step (which is also where item 6's attack
- * control has to happen), the opponent's declare-blockers step and end step.
- * Three windows instead of thirteen, and the three that matter.
- *
- * The behaviour it replaced is still reachable and still tested, under the name
- * it now deserves: {@link EVERY_PRIORITY_POLICY}. It is there so the change is
- * reversible and so a suite can pin the difference — not so a suite can dodge
- * re-aiming to it.
+ * The old every-window behaviour is still reachable and tested as
+ * {@link EVERY_PRIORITY_POLICY}, so a suite can pin the difference.
  *
  * ## Full control is a POLICY, not a bypass
  *
@@ -79,12 +54,12 @@
  * simultaneous triggers. It never asks a question with one answer: an ask
  * {@link onlyAnswer} answers, and the cost confirm of the ability the seat just
  * chose ({@link chosenCostConfirm}), are answered in every mode.
- * `match.ts` also gates on the seat's `fullControl` flag, so the escape hatch
- * holds at both levels: the flag short-circuits before the seat's policy is
- * read at all, and setting the policy to {@link FULL_CONTROL_POLICY} reaches
- * the same place the long way round.
+ * The autopilot also gates on `SeatState.fullControl` (`match/seat-state.ts`), so
+ * the escape hatch holds at both levels: the flag short-circuits before the seat's
+ * policy is read at all, and setting the policy to {@link FULL_CONTROL_POLICY}
+ * reaches the same place the long way round.
  *
- * ## The rule the whole file still obeys
+ * ## The rule the whole file obeys
  *
  * **We implement no rules.** Every decision is either a case where *Forge
  * itself* left exactly one possibility, or a case Forge's own client decides the
@@ -155,9 +130,8 @@ function ok(callId: string, method: string, result: unknown, why: string): AutoA
  *    See {@link decidePay}.
  *  - `'forgeAuto'` — whenever Forge's own Auto button is live, which is Forge
  *    saying `getManaSourcesToPayCost` found a payment
- *    (`InputPayMana.java:402-407`, `:438-452`). This is the value item 6 asks
- *    for and it is **not** the default; {@link StopPolicy.unambiguousPayment}
- *    records why.
+ *    (`InputPayMana.java:402-407`, `:438-452`). The default;
+ *    {@link StopPolicy.unambiguousPayment} records why.
  */
 export type PaymentPreference = 'ask' | 'auto' | 'forgeAuto';
 
@@ -191,15 +165,11 @@ export interface StopPolicy {
 	 * rock offered for its mana. With nothing to do the phase is skipped like any
 	 * other outside {@link stopOnTheirTurn}. Kept windows log `play-stop`.
 	 *
-	 * The operator, 2026-10-13: *"End step always stop if something can be used. on
-	 * by default it should be checked on in the settings, and it can be turned
-	 * off."* — the opponent's End step, the classic window for a held instant. This
-	 * is a stop conditioned on what the seat holds, which the file header explains
-	 * wave 28 refused for what it tells the table; the operator chose the window
-	 * over that leak, and the settings checkbox (`socket.ts`'s
-	 * `forge:stop-preference`) takes `END_OF_TURN` out of this set for a seat that
-	 * would rather not. It replaced wave 30's unconditional End step stop
-	 * (`stopOnTheirTurn`), which held a seat with nothing to do.
+	 * The opponent's End step is the classic window for a held instant. This is a stop
+	 * conditioned on what the seat holds, the leak the file header explains, chosen
+	 * here for the window: an unconditional End step stop holds a seat with nothing to
+	 * do, and a seat that would rather not leak takes `END_OF_TURN` out of this set with
+	 * the settings checkbox (`socket.ts`'s `forge:stop-preference`).
 	 */
 	readonly stopWithPlayOnTheirTurn: readonly PhaseType[];
 	/**
@@ -210,35 +180,32 @@ export interface StopPolicy {
 	 * ({@link PromptFacts.attackers}): Forge opens Declare Attackers whether or not anything
 	 * attacks, and an instant held for a combat has nothing to answer in an empty one.
 	 *
-	 * The operator, 2026-10-14: *"wasn't given priority in blockers even though they could
-	 * activate quirion. actually it happened again, my opponent attacked and i had swords to
-	 * plowshares in my hand, it never gave me priority in combat."* The defender's Declare
-	 * Attackers was outside every stop set, its Declare Blockers stop is dropped for a seat with
-	 * no creature ({@link skipEmptyBlockStop}), and the attacker's own Declare Blockers was outside
-	 * {@link stopOnMyTurn} — each skipped as `skip-phase` before the play test was ever read.
+	 * Without it a seat holding Swords to Plowshares or a Quirion Ranger is never given
+	 * priority in combat: the defender's Declare Attackers is outside every stop set, its
+	 * Declare Blockers stop is dropped for a seat with no creature ({@link skipEmptyBlockStop}),
+	 * and the attacker's own Declare Blockers is outside {@link stopOnMyTurn} — each would be
+	 * skipped as `skip-phase` before the play test is read.
 	 */
 	readonly stopWithPlayOnMyTurn: readonly PhaseType[];
 	/**
 	 * Whether a phase outside the stop sets is passed **regardless of what the
-	 * seat could do there** — Forge's `skipPhases`, and the whole of item #20.
+	 * seat could do there** — Forge's `skipPhases`.
 	 *
-	 * `'never'` is wave 20's behaviour: only a window Forge itself said is empty
-	 * is passed. `'theirTurn'` and `'always'` are Arena's model.
+	 * `'never'` passes only a window Forge itself said is empty. `'theirTurn'` and
+	 * `'always'` are Arena's model.
 	 */
 	readonly skipNonStopPhases: SkipScope;
 	/** Pass a window where Forge named nothing actionable (APINA). */
 	readonly passWhenNothingToDo: boolean;
 	/** An interrupt (an opponent's spell, an attack, a reveal) restores the stops. */
 	readonly interruptsRestoreStops: boolean;
-	/** Pass a priority window with something ON the stack and nothing to do (#5). */
+	/** Pass a priority window with something ON the stack and nothing to do. */
 	readonly passStackWindows: boolean;
 	/**
-	 * How a payment Forge can settle with no choice left is handled (#6, #22).
+	 * How a payment Forge can settle with no choice left is handled.
 	 *
-	 * **`'forgeAuto'` is the default as of 2026-09-27**, by the operator, having
-	 * been shown the trade. Wave 25 §D added the value and left it unadopted; the
-	 * finding behind that caution still stands and is worth keeping, because it is
-	 * why the strict values cannot close item 6 on their own.
+	 * **`'forgeAuto'` is the default**, because the strict values cannot tell an
+	 * ambiguous payment from a forced one on this wire:
 	 *
 	 * Forge's payment-mode actionable set is *every card in five zones with a
 	 * playable mana ability* (`PlayerControllerHuman.pushActionableCards`, the
@@ -250,10 +217,9 @@ export interface StopPolicy {
 	 * deciding that an Island cannot pay red is a rule — which this file
 	 * implements none of.
 	 *
-	 * So the choice was never "be cleverer"; it was whose auto-tap decides. The
-	 * operator's answer, on item 6 (*"there is only one red mana source on my
-	 * battlefield, why is galvanic blast asking me how to pay?"*): Forge's.
-	 * `'forgeAuto'` presses Forge's own Auto whenever Forge has it live, which is
+	 * So the choice is not "be cleverer"; it is whose auto-tap decides, and it is
+	 * Forge's: a player with one red source should not be asked how to pay Galvanic
+	 * Blast. `'forgeAuto'` presses Forge's own Auto whenever Forge has it live, which is
 	 * Forge saying it found a payment — so an ambiguous cost is settled by Forge's
 	 * plan rather than asked. `FULL_CONTROL_POLICY` keeps `'ask'`, which is the
 	 * escape, and `'auto'` remains for a policy that wants provable-only.
@@ -266,7 +232,7 @@ export interface StopPolicy {
 	 */
 	readonly unambiguousPayment: PaymentPreference;
 	/**
-	 * What becomes of a cost **Forge itself says cannot be paid** (item 7).
+	 * What becomes of a cost **Forge itself says cannot be paid**.
 	 *
 	 * `'cancel'` presses Forge's own Cancel, the only live answer such a window
 	 * has; `'ask'` leaves the player to press it. See {@link answerability} and
@@ -274,50 +240,36 @@ export interface StopPolicy {
 	 */
 	readonly unpayableCost: 'ask' | 'cancel';
 	/**
-	 * Skip the Declare Blockers stop when this seat controls no creature (Q10).
+	 * Skip the Declare Blockers stop when this seat controls no creature: no creatures, no block.
 	 *
-	 * The operator, 2026-10-01: *"no creatures, no block."* A stop at the opponent's
-	 * Declare Blockers step is there so the seat can block, and a seat with no
-	 * creature cannot. w28 refused condition-driven stops because a stop that fires
-	 * only when something is castable leaks a HAND; this condition leaks only *"I have
-	 * no creatures"*, which is on the battlefield for everyone to read
-	 * ({@link PromptFacts.creatures}). Summoning sickness does not enter into it: a
-	 * summoning-sick creature can block, so it counts.
-	 *
-	 * Full control keeps the stop, as it keeps every stop.
+	 * A stop at the opponent's Declare Blockers step is there so the seat can block, and a
+	 * seat with no creature cannot. Unlike a stop that fires only when something is
+	 * castable, which leaks a HAND, this condition leaks only *"I have no creatures"*, which
+	 * is on the battlefield for everyone to read ({@link PromptFacts.creatures}). Summoning
+	 * sickness does not enter into it: a summoning-sick creature can block, so it counts.
 	 */
 	readonly skipEmptyBlockStop: boolean;
 	/**
 	 * A phase outside the stop sets is NOT skipped when a permanent the seat
 	 * controls has an ability activatable now that is restricted to this phase
-	 * (wave 52 §S A).
+	 * (an Augur of Skulls' "Play this ability only during your upkeep").
 	 *
-	 * The operator, 2026-10-06: *"i have a creature (Augur of Skulls) that has
-	 * 'Sacrifice .... Play this ability only during your upkeep' i would expect
-	 * the shortcutter not to skip past my upkeep."* `skipNonStopPhases: 'always'`
-	 * passed that upkeep every turn, and the ability can be used nowhere else.
-	 * This does not reopen wave 28's rule: the fact
+	 * `skipNonStopPhases: 'always'` would pass that upkeep every turn, and the ability can
+	 * be used nowhere else. This keeps the header's rule: the fact
 	 * ({@link PromptFacts.phaseRestricted}) names battlefield permanents only, so
 	 * the stop tells the table nothing it cannot read off the board. A held
 	 * instant still never stops a phase, and neither does an ability that works in
 	 * every phase (Augur's own regenerate), or every phase would stop again —
 	 * except a fetchland while a cost the seat must pay is ahead in this step: an
 	 * attack tax (Elephant Grass, Ghostly Prison) or its own upkeep cost. It cannot be
-	 * cracked inside the payment (CR 605.1a), so this window is its one use for it
-	 * (the operator, 2026-10-26: *"can we let people use fetchlands so they can pay
-	 * for stuff like that?"*).
-	 *
-	 * Full control keeps every stop anyway.
+	 * cracked inside the payment (CR 605.1a), so this window is its one use for it.
 	 */
 	readonly stopForPhaseAbility: boolean;
 	/**
 	 * The seat's own Beginning of Combat is NOT skipped when it controls a
 	 * permanent that can make itself a creature now and attack ({@link PromptFacts.animates}).
 	 *
-	 * The operator, 2026-10-23: *"is it possible to try and detect when a player
-	 * has a man-land or a man-artifact they need to activate in the beginning of
-	 * combat step? at the moment the game auto-progresses through this and
-	 * doesn't give the player a chance to activate their lands"*. A man-land
+	 * Otherwise the game moves through Beginning of Combat with no chance to animate. A man-land
 	 * animated in Main 1 meets the opponent's sorcery-speed answers; Beginning of
 	 * Combat is where it is animated. Like {@link StopPolicy.stopForPhaseAbility}, the fact
 	 * names battlefield permanents only, and a held instant still stops nothing.
@@ -328,82 +280,59 @@ export interface StopPolicy {
 	 * holds a spell it can cast (Ice), that can tap one of that player's would-be attackers now
 	 * ({@link PromptFacts.tappers}).
 	 *
-	 * The operator, 2026-11-20: *"game should smartly keep priority for players if they have the
-	 * ability to tap a creature down before declare attacks. i just had a situation where it passed
-	 * through to declare attackers even though my opponent had a way to tap my guy down"* — Nomad
-	 * Decoy, in match m-67088feb4f6e, whose seat's Beginning of Combat went `skip-phase` every
-	 * turn. By Declare Attackers the attack is declared and tapping an attacker no longer
+	 * A Nomad Decoy's seat otherwise goes `skip-phase` through that step every turn. By
+	 * Declare Attackers the attack is declared and tapping an attacker no longer
 	 * removes it, so this step is the tapper's only window. Like {@link StopPolicy.stopToAnimate},
 	 * the fact names battlefield permanents only, so the stop tells the table nothing it cannot
 	 * read off the board; a tap spell in hand still stops nothing.
 	 */
 	readonly stopToTap: boolean;
 	/**
-	 * The Declare Attackers stop IS the declaration (T3).
+	 * The Declare Attackers stop IS the declaration.
 	 *
-	 * The operator, 2026-10-03: *"theres an extra ok after declare attackers which
-	 * doesn't make sense."* `stopOnMyTurn` names COMBAT_DECLARE_ATTACKERS so the seat
-	 * gets Forge's attack input. Once that input closes, Forge gives the same seat
-	 * priority in the same step, and that window was stopped AGAIN as "a stop
-	 * phase" with nothing offered — a second OK with nothing in it
-	 * (`wave36-evidence/e3-extra-ok.md`). With this on, the post-declaration
-	 * priority window is judged by {@link passWhenNothingToDo} like any other
-	 * window: it passes when nothing but mana sources is actionable, and still stops when
-	 * a spell could be cast — a pump after attackers are declared is real play.
-	 * Regressed once (the operator, 2026-10-12: *"theres ALWAYS a second 'next phase'
-	 * click required"*): a land offered for its mana with an unaffordable animation
-	 * beside it (Celestial Colonnade) counted as a play until the bridge's `manaOnly`
-	 * asked Forge's own affordability test ({@link SeatNotes.manaOnlyIds}).
+	 * `stopOnMyTurn` names COMBAT_DECLARE_ATTACKERS so the seat gets Forge's attack input.
+	 * Once that input closes, Forge gives the same seat priority in the same step, and
+	 * stopping that window AGAIN as "a stop phase" with nothing offered is a second OK with
+	 * nothing in it. With this on, the post-declaration priority window is judged by
+	 * {@link passWhenNothingToDo} like any other window: it passes when nothing but mana
+	 * sources is actionable, and still stops when a spell could be cast — a pump after
+	 * attackers are declared is real play. A land offered for its mana with an unaffordable
+	 * animation beside it (Celestial Colonnade) is no play, by Forge's own affordability
+	 * test ({@link SeatNotes.manaOnlyIds}).
 	 * The attack input itself is not a priority window, so it is never pressed for.
-	 *
-	 * Full control keeps the stop, as it keeps every stop.
 	 */
 	readonly attackStopIsTheDeclaration: boolean;
 	/**
 	 * The Declare Blockers stop IS the declaration — the non-active seat's own
 	 * mirror of {@link attackStopIsTheDeclaration}.
 	 *
-	 * Playtest 8, the operator, 2026-10-05: *"had to click twice for declaring
-	 * blockers? probably not a bug but just make sure."* It was a bug: Forge
-	 * gives the defender ordinary priority in the SAME `COMBAT_DECLARE_BLOCKERS`
-	 * step right after the block is assigned, and that window was held open
-	 * unconditionally — `isStopPhase` names the phase, so nothing but
-	 * {@link skipEmptyBlockStop} (a DIFFERENT seat shape: no creature at all) ever
-	 * let it go, regardless of what the seat could do there. A defender with
-	 * nothing castable still had to press OK a second time for no reason —
-	 * confirmed against a real Forge match holding nothing (`w46-block-stop.
-	 * match.jvm.test.ts`'s idle variant).
+	 * Forge gives the defender ordinary priority in the SAME `COMBAT_DECLARE_BLOCKERS`
+	 * step right after the block is assigned. `isStopPhase` names the phase, so without
+	 * this nothing but {@link skipEmptyBlockStop} (a DIFFERENT seat shape: no creature at
+	 * all) lets that window go, and a defender with nothing castable presses OK a second
+	 * time for no reason.
 	 *
-	 * With this on, the DECLARATION ITSELF is untouched and is never passed —
-	 * it is a `getChoices`-style `other` window, not a `Priority:` one, so
-	 * `judgeStop`'s own `window !== 'priority'` guard already refuses it before
-	 * this field is ever read. Only the ordinary priority window that follows is
-	 * judged by {@link passWhenNothingToDo} like any other window, same as the
-	 * attack step: it passes when nothing but mana sources is actionable, and still
-	 * stops when a spell could be cast — a held instant is cast exactly where it
-	 * always was, the moment after blocks are locked in (confirmed: the reactive
-	 * variant, holding Lightning Bolt and a Mountain, still stops).
-	 *
-	 * Full control keeps the stop, as it keeps every stop.
+	 * The DECLARATION ITSELF is never passed: it is an `other` window, not a
+	 * `Priority:` one, which `judgeStop` keeps before this field is read. Only the
+	 * priority window that follows is judged by {@link passWhenNothingToDo}, as in
+	 * the attack step, so a held instant is still cast the moment after blocks are
+	 * locked in.
 	 */
 	readonly blockStopIsTheDeclaration: boolean;
 	/**
 	 * Pass priority after casting: a window whose top-of-stack item the seat itself
-	 * activated is passed whatever the seat could do (Q17).
+	 * activated is passed whatever the seat could do.
 	 *
-	 * The operator, twice (the first list's item 12, then Q17, 2026-10-01): *"holding
-	 * priority on my own spells is weird, why is that still happening?"* Forge gives
-	 * priority back to the caster, and a stack window was passed only when Forge named
-	 * nothing castable (`passWhenNothingToDo`) — so with a second instant in hand and
-	 * an untapped land the caster sat at its own spell until it clicked OK. That is
-	 * the leak wave 28 removed from the phases, still standing on the stack: a stop
-	 * conditioned on what the seat could do is conditioned on what it HOLDS, and every
-	 * cast was telling the table whether the hand held another response. Arena passes
-	 * the caster's priority on, and a held response is what full control is for.
+	 * Forge gives priority back to the caster, and passing a stack window only when
+	 * Forge names nothing castable (`passWhenNothingToDo`) leaves a caster with a second
+	 * instant in hand and an untapped land sitting at its own spell until it clicks OK.
+	 * That is the header's leak on the stack: a stop conditioned on what the seat could
+	 * do is conditioned on what it HOLDS, and every cast would tell the table whether
+	 * the hand holds another response. Arena passes the caster's priority on, and a held
+	 * response is what full control is for.
 	 *
 	 * An item the OPPONENT put on the stack is untouched: responding to it is the
 	 * point of a held instant, and that window is still a stop when the seat has one.
-	 * Full control keeps every stop. See `docs/planning/wave32-evidence/q17-holding-priority.md`.
 	 */
 	readonly passOwnSpell: boolean;
 	/**
@@ -411,17 +340,14 @@ export interface StopPolicy {
 	 * offers it a card that copies spells and the spell is a target for it
 	 * (`copy-available`, {@link PromptFacts.spellCopiers}).
 	 *
-	 * The operator, 2026-10-19: *"for instant cards that copy spells like lutri and
-	 * others of that nature can we default to having the player hold priority after
-	 * casting any spell that is a valid target for those? (assuming the copy spell is
-	 * playable)"* — passing the caster's priority on its own spell skips the only
-	 * moment Twincast, Lutri or Dualcaster Mage can be played. It is the leak Q17
-	 * removed, brought back for this one shape at the operator's choice.
+	 * Passing the caster's priority on its own spell skips the only moment Twincast, Lutri
+	 * or Dualcaster Mage can be played. It is {@link passOwnSpell}'s leak, accepted for
+	 * this one shape so a copier can be used.
 	 */
 	readonly holdForSpellCopy: boolean;
 	/**
-	 * How the order of simultaneous abilities and replacement effects is settled
-	 * (Q8). *"Select order for simultaneous abilities"* is Forge's
+	 * How the order of simultaneous abilities and replacement effects is settled.
+	 * *"Select order for simultaneous abilities"* is Forge's
 	 * `getGui().order(...)` (`PlayerControllerHuman.java:2309-2313`, `:2136`), and
 	 * it is the only `order` ask Forge sends with the remember-this checkbox.
 	 *
@@ -435,88 +361,56 @@ export interface StopPolicy {
 
 /**
  * What a seat gets **unless something set it another one** — a seat carries its
- * own policy since wave 26 §E (`match.ts`, `SeatState.policy`), and this is the
+ * own policy (`SeatState.policy`, `match/seat-state.ts`), and this is the
  * value it starts from.
  *
- * It was behaviour-identical to waves 20 and 22 until 2026-09-27, when the
- * operator moved `unambiguousPayment` to `'forgeAuto'` (item 6), and it took
- * Arena's stop set on 2026-09-28 (wave 28, item 5) for the reason the file
- * header gives: **a stop conditioned on what the seat could do is a stop
- * conditioned on what the seat holds.** The suites that assert a payment is the
- * PLAYER's to click name {@link STRICT_PAYMENT_POLICY} on their seats instead of
- * riding on this default; the ones that want a stop in every priority window
- * name {@link EVERY_PRIORITY_POLICY}.
+ * Its stop set is Arena's, for the reason the file header gives: **a stop
+ * conditioned on what the seat could do is a stop conditioned on what the seat
+ * holds.** The suites that assert a payment is the PLAYER's to click name
+ * {@link STRICT_PAYMENT_POLICY} on their seats instead of riding on this default;
+ * the ones that want a stop in every priority window name {@link EVERY_PRIORITY_POLICY}.
  */
 export const DEFAULT_STOP_POLICY: StopPolicy = {
-	// #7, wave 20: *"dont auto-pass peoples turns"* — the entry to your own main
-	// phase is where the player is entitled to look at the board. Wave 28 adds
-	// declare-attackers, because with `skipNonStopPhases: 'always'` below it is
-	// the ONLY window an attack can be declared in (item 6's attack control).
+	// The entry to your own main phase is where the player is entitled to look at the
+	// board, and with `skipNonStopPhases: 'always'` below declare-attackers is the ONLY
+	// window an attack can be declared in.
 	stopOnMyTurn: ['MAIN1', 'MAIN2', 'COMBAT_DECLARE_ATTACKERS'],
-	// Wave 28, item 5: not empty, and that is the whole care in THAT change — with
-	// `'always'` and an empty set the seat gets no window on the opponent's turn
-	// at all, so a held instant could never be cast. Declare-blockers is where it
-	// is cast against an attack; wave 28 also held the end step open as a second
-	// window, for the same reason.
-	//
-	// Wave 30, item 2 removes `END_OF_TURN`: *"i played a land and clicked 'end
-	// turn' and the phase counter stopped at endstep… it always waits on opponent
-	// at endstep now, that wasn't happening before and it's not a desired
-	// behavior."* The window for a held instant came back on 2026-10-13 as
-	// `stopWithPlayOnTheirTurn` below, which holds the End step only when the
-	// seat has a play there. `COMBAT_DECLARE_BLOCKERS` stays: the operator objected to the
-	// END-STEP wait specifically, and blocking IS a decision a seat must make —
-	// the DECLARATION is never passed, whatever it holds (it is not even a
-	// `Priority:` window). The ordinary priority window Forge opens right after
-	// the block is a DIFFERENT thing, and wave 46 §C found it was stopping
-	// unconditionally too, with nothing to do there — see
-	// `blockStopIsTheDeclaration`, the non-active seat's mirror of
-	// `attackStopIsTheDeclaration` just below. The escape the operator named
-	// is `FULL_CONTROL_POLICY`, which still keeps every stop.
+	// Not empty: with `'always'` and an empty set the seat gets no window on the
+	// opponent's turn at all, so a held instant could never be cast. Blocking IS a
+	// decision a seat must make, and the DECLARATION is never passed, whatever it holds
+	// (it is not a `Priority:` window); the ordinary priority window Forge opens right
+	// after the block is `blockStopIsTheDeclaration`'s. The End step is not here: an
+	// unconditional wait there holds a seat with nothing to do, so it stops only for a
+	// play (`stopWithPlayOnTheirTurn`). `FULL_CONTROL_POLICY` still keeps every stop.
 	stopOnTheirTurn: ['COMBAT_DECLARE_BLOCKERS'],
-	// AF28, 2026-10-13. *"End step always stop if something can be used."* The
-	// settings checkbox moves it (`socket.ts`'s `forge:stop-preference`).
+	// The End step for a held instant; the settings checkbox moves it (`socket.ts`'s `forge:stop-preference`).
 	stopWithPlayOnTheirTurn: ['COMBAT_DECLARE_ATTACKERS', 'COMBAT_DECLARE_BLOCKERS', 'END_OF_TURN'],
 	// The attacker's window after blocks, for a pump or an untap (Quirion Ranger).
 	stopWithPlayOnMyTurn: ['COMBAT_DECLARE_BLOCKERS'],
-	// Item 5, wave 28: *"upkeep stops like this should not happen unless in full
-	// control mode. it's stopping everywhere, super annoying."* — and the leak
-	// argument above, which is the part that outlives the annoyance.
+	// The leak argument in the file header: an upkeep stop belongs to full control.
 	skipNonStopPhases: 'always',
 	passWhenNothingToDo: true,
 	interruptsRestoreStops: true,
-	// #5, wave 20: *"ridiculous. just resolve it"*.
 	passStackWindows: true,
-	// #6, wave 20: *"Preordain asks how to tap lands with ONE land in play"*, and
-	// item 6, wave 25: *"why is galvanic blast asking me how to pay?"* — which
-	// only `'forgeAuto'` closes, for the reason the field's doc gives. Operator's
-	// choice, 2026-09-27, having been shown what it costs.
+	// Forge's own plan settles a payment it found; the field's doc says why the strict values cannot.
 	unambiguousPayment: 'forgeAuto',
-	// Item 7, wave 25: *"it's confusing i have to click 'cancel' to not pay
-	// manaleak when i dont even have enough mana"*.
+	// A cost nobody can pay has one live answer, Cancel: the player is not made to press it.
 	unpayableCost: 'cancel',
-	// Q10, wave 32. *"no creatures, no block."*
 	skipEmptyBlockStop: true,
-	// Wave 52 §S A. *"i would expect the shortcutter not to skip past my upkeep."*
 	stopForPhaseAbility: true,
 	stopToAnimate: true,
-	// 2026-11-20. *"keep priority for players if they have the ability to tap a creature down before declare attacks."*
 	stopToTap: true,
 	attackStopIsTheDeclaration: true,
-	// Wave 46 §C. *"had to click twice for declaring blockers?"*
 	blockStopIsTheDeclaration: true,
-	// Q17, wave 32. *"holding priority on my own spells is weird."*
 	passOwnSpell: true,
-	// 2026-10-19. *"hold priority after casting any spell that is a valid target"* for a copier.
 	holdForSpellCopy: true,
-	// Q8, wave 32. Ordering is a full-control thing: Forge's own order unless asked.
+	// Ordering is a full-control thing: Forge's own order unless asked.
 	orderSimultaneous: 'forge',
 };
 
 /**
  * The default, with payments handed back to the player wherever the WIRE does
- * not prove the choice was made for them — `'auto'`, which was the default
- * until 2026-09-27.
+ * not prove the choice was made for them — `'auto'`.
  *
  * It is a named value rather than a spelled-out object because two callers need
  * exactly it and for the same reason: a seat that wants to CLICK its own lands.
@@ -534,15 +428,11 @@ export const STRICT_PAYMENT_POLICY: StopPolicy = {
 };
 
 /**
- * The stop behaviour that was the default until 2026-09-28: a stop in **every**
- * priority window Forge did not itself call empty.
- *
- * A named value for the same reason {@link STRICT_PAYMENT_POLICY} is one — a
- * superseded default has to stay reachable, or "revert the change and watch the
- * test go red" is not a thing anyone can do. Wave 20's stop set, and
- * `skipNonStopPhases: 'never'`, which is what makes "could the seat do something
- * here" decide a stop again. That reading is exactly the leak the header
- * describes, so this is a value to pin a difference against, not one to run a
+ * A stop in **every** priority window Forge did not itself call empty: the
+ * main phases alone as stop phases, and `skipNonStopPhases: 'never'`, which
+ * makes "could the seat do something here" decide a stop again. That reading is
+ * exactly the leak the header describes, so this is a value to pin a difference
+ * against ("revert the default and watch the test go red"), not one to run a
  * table on.
  */
 export const EVERY_PRIORITY_POLICY: StopPolicy = {
@@ -559,7 +449,7 @@ export const EVERY_PRIORITY_POLICY: StopPolicy = {
  * window with nothing to do is not passed, a payment is not pressed, a cost
  * Forge cannot pay is not cancelled for the player, and simultaneous triggers
  * are the player's to order. An ask with one legal reply is still answered:
- * one possible answer is no question in any mode (the operator, 2026-10-19).
+ * one possible answer is no question in any mode.
  */
 export const FULL_CONTROL_POLICY: StopPolicy = {
 	stopOnMyTurn: PHASE_TYPES,
@@ -586,7 +476,7 @@ export const FULL_CONTROL_POLICY: StopPolicy = {
 /**
  * `policy` with the settings' two End step checkboxes applied, every other field untouched —
  * `forge:stop-preference`. `on` is the stop for a play ({@link StopPolicy.stopWithPlayOnTheirTurn});
- * `always` (the operator, 2026-11-05: *"we need a setting for 'always stop at endstep'"*) puts the
+ * `always` puts the
  * opponent's End step in {@link StopPolicy.stopOnTheirTurn}, held whatever the seat has to play.
  * The same object back when it already agrees, so a caller can skip a no-op.
  */
@@ -605,19 +495,12 @@ function toggled(phases: readonly PhaseType[], phase: PhaseType, on: boolean): r
 }
 
 /**
- * The policies a NAME can select — the whole of what wave 27 §C added here.
- *
- * Wave 26 §E made the policy per-seat (`match.ts`, `SeatState.policy`), and
- * nothing outside a unit test could choose one: the values above are module
- * constants, so selecting `STRICT_PAYMENT_POLICY` meant importing it. That is
- * why nobody could screenshot a live payment — under
- * {@link DEFAULT_STOP_POLICY} Forge's own Auto answers the payment before a
- * browser is shown it.
- *
- * So: a name, resolved by {@link namedStopPolicy}, which is what
- * `socket.ts`'s `CARDTABLE_PLAY_STOP_POLICY` hatch carries. This is the
- * SELECTOR and nothing else — it re-plumbs nothing, it adds no field to
- * {@link StopPolicy}, and every value in it already existed above.
+ * The policies a NAME can select, resolved by {@link namedStopPolicy}: what
+ * `socket.ts`'s `CARDTABLE_PLAY_STOP_POLICY` hatch carries, so a match can be
+ * started on a policy that is otherwise only a module constant (a screenshot of a
+ * live payment needs {@link STRICT_PAYMENT_POLICY}: under {@link DEFAULT_STOP_POLICY}
+ * Forge's own Auto answers the payment before a browser is shown it). A selector
+ * and nothing else: every value in it is defined above.
  *
  * A `Map` and not an object literal, and that is not a style choice: a
  * plain-object registry looked up with `reg[name]` answers `'toString'` and
@@ -625,29 +508,14 @@ function toggled(phases: readonly PhaseType[], phase: PhaseType, on: boolean): r
  * environment variable could hand a FUNCTION to a seat as its policy. A `Map`
  * has no prototype chain to walk.
  *
- * `'arena'` names {@link DEFAULT_STOP_POLICY} directly (S1, wave 64): the two
- * were ever only one value under two names — wave 24 §E wrote
- * `ARENA_STOP_POLICY` as its own constant, and wave 28 made `DEFAULT_STOP_POLICY`
- * equal to it rather than ever diverging — so there was no second VALUE for a
- * second export to carry. The alias stays reachable (the wire name must not
- * stop answering to a name it once did), just with no module constant behind it.
+ * `'arena'` names {@link DEFAULT_STOP_POLICY}: the default IS Arena's stop set,
+ * and a wire name keeps answering to a name it once did.
  *
- * **Narrowed, wave 64 §S (S3).** `'everyPriority'` and `'fullControl'` used to
- * resolve here too. Neither had a documented reason to be chosen from an
- * ENVIRONMENT: `'fullControl'` is {@link FULL_CONTROL_POLICY}, the policy
- * VALUE, and selecting it this way is a second route to exactly what
- * `SeatState.fullControl` already gives — the per-seat escape hatch, set over
- * the wire by the player, which `match.ts` checks *ahead of* a seat's policy on
- * every gate. Nothing in `docs/` names a reason an operator would reach for the
- * env hatch instead of the wire flag, so that route is gone; the flag is the
- * one path. `'everyPriority'` had no documented env-side use either — the
- * suites that still want wave 20's behaviour (`auto.test.ts`,
- * `games/magic/ui/src/play/live/*.jvm.test.ts`) import {@link EVERY_PRIORITY_POLICY}
- * directly, never through this hatch. Both constants are still exported and
- * still pinned by those suites; only the env NAME is gone, so
- * `CARDTABLE_PLAY_STOP_POLICY` answers to exactly the names a documented
- * operator path uses — `default`, `strictPayment`, `arena` — same as before
- * for all three, and loud (`stop-policy-unknown`) for the two it dropped.
+ * Full control is not here: `SeatState.fullControl` is the per-seat escape hatch,
+ * set over the wire by the player and checked ahead of a seat's policy on every
+ * gate, and an environment name would be a second route to the same place. Nor is
+ * {@link EVERY_PRIORITY_POLICY}: the suites that want it import it. An unknown name
+ * is loud (`stop-policy-unknown`).
  */
 export const NAMED_STOP_POLICIES: ReadonlyMap<string, StopPolicy> = new Map<string, StopPolicy>([
 	['default', DEFAULT_STOP_POLICY],
@@ -664,8 +532,7 @@ export const STOP_POLICY_NAMES: readonly string[] = [...NAMED_STOP_POLICIES.keys
  * Null rather than a throw and rather than a silent fall back to the default:
  * the caller is a hatch read off an environment, and an environment with a
  * typo in it must be able to SAY so (`socket.ts` logs `stop-policy-unknown`)
- * rather than quietly playing under the default the operator was trying to
- * move off.
+ * rather than quietly playing under the default it was meant to move off.
  */
 export function namedStopPolicy(name: string | undefined | null): StopPolicy | null {
 	if (name === undefined || name === null) return null;
@@ -690,16 +557,16 @@ export function namedStopPolicy(name: string | undefined | null): StopPolicy | n
  * for every trigger it puts on the stack (`PlaySpellAbility.
  * chooseOptionalAdditionalCosts`, reached from `orderAndPlaySimultaneousSa`),
  * with the trigger as the only option, and a trigger nobody clicked is not the
- * player's question. The one offer `match.ts` keeps from this rule is the one
- * the seat's own click opened: the browser answers that one (`@hadoku/shared`'s
- * `selfAnswer`) so it can SAY what was played. Payment
- * never produces a one-ability offer: `InputPayMana.activateCard` plays a
- * single mana ability without asking (`InputPayMana.java:101-106`) and only
- * calls `getAbilityToPlay` for two or more — which is #6, and which
+ * player's question. The one offer the autopilot keeps from this rule
+ * (`match/autopilot.ts`'s `openAsk`) is the one the seat's own click opened: the
+ * browser answers that one (`@hadoku/shared`'s `selfAnswer`) so it can SAY what
+ * was played. Payment never produces a one-ability offer:
+ * `InputPayMana.activateCard` plays a single mana ability without asking
+ * (`InputPayMana.java:101-106`) and only calls `getAbilityToPlay` for two or more, which
  * {@link decidePay} removes by pressing Auto before the land is ever clicked.
  *
  * An ask in which nothing may be chosen (`max <= 0`) never reaches this: it is
- * a reveal, answered and shown by `match.ts` before any ask is opened.
+ * a reveal, answered and shown by `match/forge-session.ts`'s `ForgeSession` before any ask is opened.
  */
 export function onlyAnswer(frame: ServerFrame, policy: StopPolicy = DEFAULT_STOP_POLICY): AutoAnswer | null {
 	if (frame.kind !== 'ask') return null;
@@ -746,7 +613,7 @@ export function onlyAnswer(frame: ServerFrame, policy: StopPolicy = DEFAULT_STOP
 			if (all.length === 1 && frame.remainingObjectsMax === 0 && all[0] !== undefined) {
 				return ok(callId, frame.method, { ordered: [all[0].key], rememberDecision: false }, 'one item, no slack');
 			}
-			// Q8: "Select order for simultaneous abilities" (and for replacement
+			// "Select order for simultaneous abilities" (and for replacement
 			// effects) is the only `order` Forge asks WITH the remember checkbox
 			// (`PlayerControllerHuman.java:2309-2313`, `:2136`; the library, damage
 			// and cost orderings pass none). The list it hands over is already in
@@ -771,34 +638,25 @@ export function onlyAnswer(frame: ServerFrame, policy: StopPolicy = DEFAULT_STOP
 }
 
 /**
- * Wave 34 §S4 — Forge's own answer to a `getAbilityToPlay` it is re-asking
- * itself, not the player.
+ * Forge's own answer to a `getAbilityToPlay` it is re-asking itself, not the player.
  *
  * The offer a seat's own click opened is answered by the browser, not by
- * {@link onlyAnswer} (its own comment says why). Behind it sits a genuine Forge
- * quirk, confirmed against a real jar: casting ANY single ability — a spell, an activated ability, even
- * tapping a land for mana — sends `getAbilityToPlay` TWICE, with the SAME
- * host card and the SAME one ability both times, from TWO different places:
- * once from whichever `Input` read the click (`InputPassPriority.
- * onCardSelected`, `InputPayManaOfCostPayment`'s mana-ability path), and a
- * second time, unconditionally, from forge-game's own `PlaySpellAbility.
- * chooseOptionalAdditionalCosts` — called in the gap BETWEEN two Inputs
- * (measured directly off a live match's own `InputQueue`: this seat's active
- * Input is already `null` by the second round, not a new `Input` instance —
- * ruling out "a different Input re-entering"), to offer an alternate
- * additional cost almost no card has. No act, no reply, no retry of ours
- * sits between the two rounds. Full trace in
- * `docs/planning/wave34-evidence/s4-repeated-ask.md`.
+ * {@link onlyAnswer} (its own comment says why). Behind it sits a Forge quirk,
+ * confirmed against a real jar: casting ANY single ability — a spell, an activated
+ * ability, even tapping a land for mana — sends `getAbilityToPlay` TWICE, with the
+ * SAME host card and the SAME one ability both times: once from whichever `Input`
+ * read the click (`InputPassPriority.onCardSelected`, `InputPayManaOfCostPayment`'s
+ * mana-ability path), and a second time, unconditionally, from forge-game's own
+ * `PlaySpellAbility.chooseOptionalAdditionalCosts` — called in the gap BETWEEN two
+ * Inputs (the seat's active Input is already `null` by the second round), to offer
+ * an alternate additional cost almost no card has. No act, no reply, no retry of
+ * ours sits between the two rounds.
  *
- * That second round is not a new decision for the player to make: it is
- * Forge re-asking the one it already has the answer to. Pure over `last`
- * (`SeatState.lastAbilityToPlay`, the host card + ability id this seat was
- * just given an answer for) and the frame — answers a `getAbilityToPlay`
- * offering exactly that one ability again, with that same ability,
- * regardless of policy or full control, because collapsing it removes no
- * decision the player could have made differently. A DIFFERENT host card (a
- * land's own mana ability, offered once and never repeated in the same
- * trace) never matches, so this never reaches past the one ask it exists for.
+ * That second round is Forge re-asking a decision it already has. Pure over
+ * `last` (`SeatState.lastAbilityToPlay`, the host card and ability this seat was
+ * just answered for): a `getAbilityToPlay` offering exactly that one ability again
+ * is answered with it, in every mode, since it removes no decision. A different
+ * host card never matches.
  */
 export function repeatedAbilityToPlay(
 	frame: ServerFrame,
@@ -858,7 +716,7 @@ export interface SeatNotes {
 	 */
 	manaOnlyIds?: ReadonlySet<number>;
 	/**
-	 * The bridge's `setWeaklySelectable.phaseRestricted` (wave 52 §S A): this
+	 * The bridge's `setWeaklySelectable.phaseRestricted`: this
 	 * seat's offered permanents with an ability restricted to the current phase.
 	 */
 	phaseRestrictedIds?: readonly number[];
@@ -909,12 +767,12 @@ export interface PromptFacts {
 	readonly alternativePayment: boolean;
 	/**
 	 * The floating pool pays this cost more than one way (`SeatGuiOffers.java`'s `poolChoice`): which
-	 * mana to spend is the player's (the operator, 2026-10-21), so Forge's Auto, which would pick
+	 * mana to spend is the player's, so Forge's Auto, which would pick
 	 * for them, is never pressed over it.
 	 */
 	readonly poolChoice: boolean;
 	/**
-	 * **This cost cannot be paid** — item 7.
+	 * **This cost cannot be paid.**
 	 *
 	 * Forge's payment input enables its own `Auto` button ONLY once
 	 * `ensureAutoPayManaSources` has found a payment for the cost that is left
@@ -957,10 +815,10 @@ export interface PromptFacts {
 	 * `pushActionableCards`' payment branch: every card in Hand, Battlefield,
 	 * Graveyard, Exile or Command with ANY playable mana ability
 	 * (`PlayerControllerHuman.java:1533-1535`, `:1565-1573`, `:1594-1599`). An
-	 * Island is in it while `{R}` is being paid. Wave 25 §D measured that against
-	 * a real Forge — one Mountain and one Island for `{R}` arrives as two sources
-	 * — and it is why {@link StopPolicy.unambiguousPayment} cannot close item 6
-	 * from this set alone.
+	 * Island is in it while `{R}` is being paid: one Mountain and one Island for
+	 * `{R}` arrives as two sources, measured against a real Forge, which is why
+	 * {@link StopPolicy.unambiguousPayment}'s strict values cannot settle every
+	 * forced payment from this set alone.
 	 */
 	readonly sources: readonly number[] | null;
 	/**
@@ -1006,7 +864,7 @@ export interface PromptFacts {
 	 * twice (`PlayerControllerHuman.java:1580-1589`), gated on
 	 * `FPref.UI_SHOW_AUTOTAP_PREVIEW`. So a repeat in the multiset is Forge
 	 * saying "Auto would tap this one" — which is what makes a two-source
-	 * payment provably unambiguous (#22). With the pref off nothing repeats and
+	 * payment provably unambiguous. With the pref off nothing repeats and
 	 * this is empty, which costs only the wider case.
 	 */
 	readonly plannedSources: readonly number[];
@@ -1261,8 +1119,8 @@ export function isStopPhase(policy: StopPolicy, facts: PromptFacts): boolean {
 /**
  * Whether a phase outside the stop sets is skipped outright on this turn.
  *
- * **A phase we could not IDENTIFY is never skipped**, and wave 28 is when that
- * started to matter: `skipNonStopPhases: 'always'` is the default now, so a
+ * **A phase we could not IDENTIFY is never skipped**: under the default
+ * `skipNonStopPhases: 'always'` a
  * label the adapter cannot map would otherwise pass every window it appears in.
  * `PHASE_BY_UI_NAME` covers all thirteen of Forge's spellings (`auto.test.ts`
  * pins that), so `phase === null` means Forge is saying something we have never
@@ -1279,7 +1137,7 @@ function skipsThisTurn(policy: StopPolicy, facts: PromptFacts): boolean {
 }
 
 /**
- * Declare Blockers, and this seat has no creature to block with (Q10).
+ * Declare Blockers, and this seat has no creature to block with ({@link StopPolicy.skipEmptyBlockStop}).
  *
  * Only a COUNT of zero qualifies. Unknown (null) is a stop, as every doubt is.
  */
@@ -1300,7 +1158,7 @@ function attackStopIsDone(policy: StopPolicy, facts: PromptFacts): boolean {
  * Requires a KNOWN, non-zero creature count: a seat with no creature never saw
  * a block-select input at all (there was nothing to declare), and that shape
  * is {@link blockStopIsEmpty}'s alone to answer — unconditionally, never a
- * function of what else the seat holds (Q10's own invariant). Unknown (null)
+ * function of what else the seat holds. Unknown (null)
  * is left to the ordinary stop-phase check below, same as every other doubt.
  */
 function blockStopIsDone(policy: StopPolicy, facts: PromptFacts): boolean {
@@ -1418,22 +1276,22 @@ export function judgeStop(facts: PromptFacts, policy: StopPolicy): StopJudgement
 	if (facts.stackEmpty) {
 		// The post-declaration priority window of the seat's own attack step, and
 		// the non-active seat's own priority window right after a block is
-		// assigned, are not "think" stops like Main 1 (T3): both fall through to
+		// assigned, are not "think" stops like Main 1: both fall through to
 		// the nothing-to-do rule below, so each passes only when the seat has a play.
 		if (!attackStopIsDone(policy, facts) && !blockStopIsDone(policy, facts)) {
 			// The phase the player asked to hold priority in. Nothing below overrides it —
-			// except the one stop that exists only so a creature can block (Q10).
+			// except the one stop that exists only so a creature can block.
 			if (isStopPhase(policy, facts) && !blockStopIsEmpty(policy, facts)) return keep('stop-phase');
 			// Forge's `skipPhases`: a phase outside the stop set goes past whatever the
-			// seat could have done there (#20) — unless a permanent on the table can be
-			// used in this phase and no other (w52 §S A), or the phase stops for a play
-			// (AF28), each of which falls through to the nothing-to-do rule.
+			// seat could have done there — unless a permanent on the table can be used in
+			// this phase and no other, can animate or tap an attacker now, or the phase stops
+			// for a play, each of which falls through to the nothing-to-do rule.
 			if (skipsThisTurn(policy, facts) && !phaseAbilityNow(policy, facts) && !animateNow(policy, facts) && !tapNow(policy, facts) && !playStopPhase(policy, facts)) return pass(facts, 'skip-phase');
 		}
 	} else if (!policy.passStackWindows) {
 		return keep('stack-held');
 	} else if (policy.passOwnSpell && facts.stackTopMine) {
-		// Q17: the seat's own spell, back at the caster. Forge hands the caster
+		// The seat's own spell, back at the caster. Forge hands the caster
 		// priority and this hands it on — unless a playable card copies it (see both fields).
 		const copiers = policy.holdForSpellCopy ? copiersFor(facts) : [];
 		if (copiers.length > 0) return { pass: null, rule: 'copy-available', plays: copiers };
@@ -1469,26 +1327,24 @@ export function passEmptiesPool(facts: PromptFacts): boolean {
  *
  * Two shapes count as "no choice left", and both are Forge's own arithmetic:
  *
- *  - **One source.** One source is one payment (#6).
- *  - **Every source Forge offered is one Forge's auto-tap plan would tap** (#22,
- *    *"Stoneforge Mystic waited for a click on Plains when there was only one
- *    way to pay"* — `{1}{W}` off two lands is two sources and one assignment).
- *    A source left OUT of the plan means the plan had a choice to make, and that
- *    choice is the player's.
+ *  - **One source.** One source is one payment.
+ *  - **Every source Forge offered is one Forge's auto-tap plan would tap**
+ *    (`{1}{W}` off two lands is two sources and one assignment). A source left
+ *    OUT of the plan means the plan had a choice to make, and that choice is the
+ *    player's.
  *
  * Both shapes are `'auto'`'s, and both read {@link PromptFacts.sources} — which
- * is Forge's actionable HIGHLIGHT set, not the cards that can pay this cost. That
- * is item 6's whole story, and `'forgeAuto'` is the value that stops asking about
- * it; {@link StopPolicy.unambiguousPayment} carries the evidence.
+ * is Forge's actionable HIGHLIGHT set, not the cards that can pay this cost.
+ * `'forgeAuto'` is the value that stops asking about the rest;
+ * {@link StopPolicy.unambiguousPayment} carries the evidence.
  *
  * **Asked only of a payment for the seat's own cast or activation**
  * ({@link Payment.own}): choosing the spell was choosing to pay for it. Every
  * other payment is a decision in itself and is the player's whatever the
  * policy says — a cost another player's spell puts on theirs (Izzet Charm,
  * Mana Leak, Daze: pay, or let it be countered), a trigger's "you may pay", a
- * ward cost. The operator, 2026-10-11, of an Izzet Charm the server paid: *"i
- * never said it should auto pay for it, that decision should have been
- * surfaced to me."* Such a payment is still cancelled for them when Forge says
+ * ward cost: a server that pays an opponent's Izzet Charm tax has taken the
+ * player's decision. Such a payment is still cancelled for them when Forge says
  * it cannot be paid at all ({@link answerability}): that leaves no decision.
  */
 export function decidePay(facts: PromptFacts, policy: StopPolicy): string | null {
@@ -1512,11 +1368,12 @@ export function decidePay(facts: PromptFacts, policy: StopPolicy): string | null
 }
 
 /**
- * The one rule: **no question reaches a seat that it cannot answer** (the operator,
- * 2026-10-26: *"how can we unify the behavior better so that we don't soft lock?"*).
+ * The one rule: **no question reaches a seat that it cannot answer**, so no seat
+ * is soft-locked behind one.
  *
  * Every question Forge puts to a seat goes through here before the seat sees it —
- * an ask frame (`match.ts`'s `openAsk`) and a payment window (`decideWindow`).
+ * an ask frame and a payment window (`match/autopilot.ts`'s `openAsk` and
+ * `maybeCancelUnpayable`).
  * What "answerable" means for each, and what Forge's own legal answer is when it
  * is not:
  *
@@ -1615,14 +1472,11 @@ export function answerability(q: Question): Answerability {
 }
 
 /**
- * Wave 52 §S B — Yes to a cost confirm for the ability the seat just chose, or
- * null when the confirm is the player's. In every mode, full control included.
- *
- * The operator, 2026-10-06: *"after selecting the creature, and then selecting
- * the sacrifice ability it AGAIN asks me if i want to sacrifice the augur of
- * skulls. thats a redundant ask."* — and 2026-10-19, in full control: *"when
- * tapping black lotus why does it ask me if i want to sacrifice? of course i do,
- * i tapped it."* Forge asks through `InputConfirm`
+ * Yes to a cost confirm for the ability the seat just chose, or
+ * null when the confirm is the player's. In every mode, full control included:
+ * a seat that chose Augur of Skulls' sacrifice ability, or tapped Black Lotus, has
+ * already said yes to sacrificing it, and asking again is a redundant question.
+ * Forge asks through `InputConfirm`
  * (`HumanCostDecision.java:1295-1310` → `PlayerControllerHuman.confirmPayment`
  * → `InputConfirm.confirm`), which reaches us as a `showPromptMessage` with
  * `card: null` plus a Yes/No `updateButtons`; the bridge names the ability the
@@ -1630,7 +1484,7 @@ export function answerability(q: Question): Answerability {
  * and says when the confirm is that ability's own cost (`confirmAbility.cost`).
  *
  * `chosen` is the ability this seat picked from `getAbilityToPlay` since its
- * last priority window (`match.ts`'s `SeatState.chosenAbility`, cleared at every
+ * last priority window (`SeatState.chosenAbility`, `match/seat-state.ts`, cleared at every
  * `Priority:` prompt). They must be the same host card and the same ability: the
  * player already said "this one" and Forge is asking again whether to pay for
  * it. An optional trigger's "may" is the same shape and is a real game choice:
@@ -1642,9 +1496,8 @@ export function answerability(q: Question): Answerability {
  * ("Remove all counters?" does not go through `confirmPayment`). Forge asks an
  * optional additional cost of the spell the seat chose with that same spell on
  * it (`GameActionUtil.addExtraKeywordCost`: Offspring, Casualty, Conspire,
- * Harmonize's tap), and choosing the spell said nothing about it. The operator,
- * 2026-11-19, of "Pay for Offspring? {B}" answered Yes for them (m-b05f9d974d63):
- * *"offspring should always confirm with the player if they want to pay it."*
+ * Harmonize's tap), and choosing the spell said nothing about it: "Pay for
+ * Offspring? {B}" is always the player's to answer.
  */
 export function chosenCostConfirm(notes: SeatNotes, chosen: { hostCard: number; abilityId: number } | null): string | null {
 	if (chosen === null || notes.openAsks > 0) return null;
@@ -1675,11 +1528,10 @@ export function forcedSet(selectables: ServerFrame): boolean {
 
 /**
  * The pick of what to sacrifice when there is only one way to make it, or null when the pick is
- * the seat's. The operator, 2026-10-20, on Tinker asking "Select artifact to sacrifice (1 left)" with
- * Mishra's Bauble the only artifact: *"it's a bad question because there is only one target"* —
- * and the ruling: *"yes, auto-pick the only legal sacrifice, bone shards too."*
+ * the seat's: Tinker asking "Select artifact to sacrifice (1 left)" with Mishra's Bauble the only
+ * artifact is a question with one answer.
  *
- * The operator's scope, 2026-10-20: a sacrifice COST of a spell the seat casts or an ability it
+ * Its scope: a sacrifice COST of a spell the seat casts or an ability it
  * activates (Tinker, Bone Shards), and a sacrifice EFFECT it must obey (an edict, "each player
  * sacrifices a creature") — whenever the choice is forced. The bridge names both from the open
  * input itself (`PromptFacts.java`'s `sacrificeAsked`: Forge's cost-payment stack for a cost, the
@@ -1718,8 +1570,7 @@ const FREE_TO_SEARCH: ReadonlySet<ZoneType> = new Set<ZoneType>(['Hand']);
 
 /**
  * Yes to Forge's "Search your hand?" before an optional search's card choice, or null when
- * that question is the seat's. The operator, 2026-10-16: *"why does aether vial say 'Search
- * your hand? Yes/No' when i tap it? obviously i want to activate it if i tapped it."*
+ * that question is the seat's: a seat that tapped Aether Vial wants to search its hand.
  *
  * Forge asks it before every optional hidden-zone ChangeZone
  * (`ChangeZoneEffect.changeHiddenOriginResolve`); the bridge names it (`confirmAbility.search`).
@@ -1745,7 +1596,7 @@ export function freeSearchConfirm(notes: SeatNotes): string | null {
 /**
  * The cost this prompt is asking for, or null when it is not a payment prompt.
  *
- * `match.ts` uses this to track a payment's lifetime (#8), which is a record of
+ * The autopilot (`match/autopilot.ts`) uses this to track a payment's lifetime, which is a record of
  * what happened rather than a decision about whether to interrupt — so it reads
  * the same line the adapter does, through the adapter's own pattern.
  */

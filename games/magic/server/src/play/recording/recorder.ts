@@ -1,29 +1,18 @@
 /**
- * The recorder (`docs/planning/wave77-2026-10-27.md` §C, action log format
- * `v:2` since wave 78 §A): wraps the host factory `index.ts` passes to
- * `attachPlay` so every match gets a seed and an action log, and listens to
- * the watcher channel's own envelopes (fed from `PlayDeps.onEnvelope`, the
- * one-line additive hook in `socket.ts` — see that file's own doc on
- * `onEnvelope`) for the public stream. It never touches `match.ts`:
- * everything here is outside the two seams named in the brief — the host
- * factory, and the registry's `emit`.
+ * The recorder: wraps the host factory `index.ts` passes to `attachPlay` so every match gets a seed
+ * and an action log, and listens to the watcher channel's envelopes (`PlayDeps.onEnvelope`, fed from
+ * `socket.ts`) for the public stream. It never touches `match.ts`: it sits on two seams only, the
+ * host factory and the registry's `emit`.
  *
- * **An `act` cmd line is logged from the bridge's `applied` echo, not from
- * `host.send`** (`docs/planning/front-page-and-replay-plan.md`'s "Wave 77
- * results"): a sent act Forge drops (no input was open) was landing in the
- * `v:1` log anyway, and two sent in order could be applied in either order.
- * `SeatController.java`'s `SeatController` now echoes an `applied` bridge line
- * only for an act Forge actually consumed, in the order it consumed them, so
- * logging THAT — never the send — is what makes the log a log of what the
- * game did. A rewind (an undo the other seat allowed) is logged the same way, from the bridge's
- * `rewind` answer when Forge took the action back, so a rebuild goes through it. A `reply`/`abort` has no such echo (it answers an already-open
- * ask; Forge's own ask/reply plumbing, not an `IGameController` act), so it
- * is still logged at `host.send`, carrying its `ask` ordinal exactly as
- * before. Every other command kind (`stop`, `resend-pending`,
- * `cancel-payment`, `probe`) is connection/UI housekeeping, never part of the
- * move sequence a rebuild replays, and is not logged at all — dropped along
- * with the `board`/`prompt` position tracking `v:1`'s `cmd` lines carried
- * (see `writer.ts`'s `ActionsCmdLine` for why that polling is dead).
+ * **An `act` cmd line is logged from the bridge's `applied` echo, not from `host.send`**: Forge
+ * drops an act sent with no input open, and can apply two sent in order in either order, so a log of
+ * what was sent is not a log of the game. `SeatController.java` echoes `applied` only for an act
+ * Forge consumed, in the order it consumed them. A rewind (an undo the other seat allowed) is logged
+ * the same way, from the bridge's `rewind` answer. A `reply`/`abort` has no echo (it answers an open
+ * ask through Forge's ask/reply plumbing, not an `IGameController` act), so it is logged at
+ * `host.send` with its `ask` ordinal. Every other command kind (`stop`, `resend-pending`,
+ * `cancel-payment`, `probe`) is connection/UI housekeeping, never part of the move sequence a rebuild
+ * replays, and is not logged.
  *
  * One `Session` per live match, keyed by matchId, from its host's creation to
  * its game's end or its JVM's exit. A match an earlier server handed over
@@ -57,17 +46,11 @@ import { createMatchRecordingWriter, keepEarlierEpoch, type MatchRecordingWriter
 const FORGE_PIN_RE = /^[0-9a-f]{40}$/;
 
 /**
- * The jar's own filename IS its pin (`docs/FORGE_JAR.md`, "Per-pin jars") — the full 40-char
- * `forge` submodule sha — for production's `jars/<pin>.jar` layout. Null for the `forge.jar`
- * fallback name there, which names no pin.
- *
- * CI never has that layout (`docs/FORGE_JAR.md`, "CI on the CI runners"): `scripts/
- * forge-bundle.sh` always names the file literally `forge.jar` and puts the pin in the bundle's
- * own cache DIRECTORY instead, `<pin>/forge.jar` — found live, wave 78 §A's claw dispatch: every
- * CI runner (claw or hokon alike) failed `canRebuild`'s pin gate with `pin: null`, because this
- * function had never been asked to resolve a CI-style path before (no earlier test's assertion
- * depended on a non-null pin in CI). So a name that is not itself a pin falls back to its own
- * parent directory's name.
+ * The jar's pin, the full 40-char `forge` submodule sha (`docs/FORGE_JAR.md`, "Per-pin jars"):
+ * production names the jar `jars/<pin>.jar`, while CI's `scripts/forge-bundle.sh` names it
+ * `forge.jar` inside a `<pin>/` cache directory, so a name that is not a pin falls back to its
+ * parent directory's name. Null when neither is a pin (production's `forge.jar` fallback), which
+ * `canRebuild`'s pin gate refuses.
  */
 export function forgePin(jarPath: string): string | null {
 	const name = basename(jarPath, '.jar');
@@ -217,8 +200,8 @@ function guarded(log: JsonLog, matchId: string, what: string, run: () => void): 
 
 /**
  * The spec as the 90-day action log keeps it: each human seat's name is `Player N`, never the
- * person's (R12; #27). Forge's own text in a replay rebuilt from it says `Player N`, and the replay
- * names its people from the log's `users` as they are when watched. The AI keeps Forge's name for it.
+ * person's, so the log holds no name. Forge's own text in a replay rebuilt from it says `Player N`,
+ * and the replay names its people from the log's `users` as they are when watched. The AI keeps Forge's name for it.
  */
 export function anonymousSpec(spec: ForgeMatchSpec): ForgeMatchSpec {
 	const named = <S extends ForgeSeatSpec>(s: S, n: number): S => (s.ai ? s : { ...s, name: `Player ${n}` });
@@ -428,7 +411,7 @@ export function createRecorder(deps: RecorderDeps): Recorder {
 				// A bot game is nobody's match: nothing to replay and nobody to name.
 				if (rawSpec.headless !== undefined) return inner(matchId, rawSpec, events);
 				// `inner`'s own call signature (`MatchHostFactory`) is platform-generic, bare `MatchSpec`;
-				// this recorder is Forge's own (w120 §K).
+				// this recorder is Forge's own.
 				const spec = rawSpec as ForgeMatchSpec;
 				const seeded: ForgeMatchSpec = spec.seed === undefined ? { ...spec, seed: randomSeed() } : spec;
 				return recorded(matchId, seeded, now(), events, (fed) => inner(matchId, seeded, fed));

@@ -1,6 +1,5 @@
 /**
- * One match's two recorded files (`docs/planning/wave77-2026-10-27.md` §C,
- * contract 1): `<matchId>.actions.jsonl.gz` and `<matchId>.public.jsonl.gz`,
+ * One match's two recorded files: `<matchId>.actions.jsonl.gz` and `<matchId>.public.jsonl.gz`,
  * and the one gzip JSONL writer and reader every user of the recordings
  * directory goes through (the recorder, a rebuild, the replay routes, an erase).
  *
@@ -37,12 +36,9 @@ import { ACTIONS_SUFFIX, PUBLIC_SUFFIX } from './retention.js';
 const gzip = promisify(gzipCb);
 
 /**
- * Line 1 of the action log — contract 1, `v:2` since wave 78 §A. `spec` always carries a seed (the
- * recorder assigns one if play did not).
- *
- * `v:1`'s `cmd` line carried `board`/`prompt`: a seat's folded-board digest and last prompt at
- * `host.send` time, which `rebuild.ts` polled for before resending a command. Gone in `v:2` — see
- * `ActionsCmdLine`'s own doc for why, and for what replaces it.
+ * Line 1 of the action log, `v:2`. `spec` always carries a seed (the recorder assigns one if play
+ * did not). A `v:1` log's `cmd` lines carried a board and a prompt to poll for; `ActionsCmdLine` says
+ * what replaces them.
  */
 export interface ActionsHeader {
 	t: 'header';
@@ -57,19 +53,15 @@ export interface ActionsHeader {
 }
 
 /**
- * One `cmd` line of the action log — contract 1, `v:2`. `cmd` is the raw `BridgeCommand`: a
- * `reply`/`abort`, or an `act` built from the bridge's own `applied` echo (`SeatController.java`'s
- * `applied`, wired in `recorder.ts`'s `line` hook) rather than the browser's act at
- * send time — `docs/planning/front-page-and-replay-plan.md`'s "Wave 77 results" is why: Forge can
- * drop a sent act (no input was open) or apply two in a different order than they were sent, so a
- * log of what was SENT is not a log of what the game did.
+ * One `cmd` line of the action log, `v:2`. `cmd` is the raw `BridgeCommand`: a `reply`/`abort`, or
+ * an `act` built from the bridge's own `applied` echo (`SeatController.java`'s `applied`, wired in
+ * `recorder.ts`'s `line` hook) rather than the browser's act at send time: Forge can drop a sent act
+ * (no input was open) or apply two in a different order than they were sent, so a log of what was
+ * SENT is not a log of what the game did.
  *
- * No `board`/`prompt`. `v:1` carried them so `rebuild.ts` could poll for a seat reaching that
- * position before resending its next command — dead now that an `act` line IS the applied act, in
- * applied order, and a rebuild instead resends the next one once it sees ITS OWN `applied` echo
- * (same ordinal, fresh JVM) for that seat. A `reply`/`abort` never used them either: it is gated on
- * its own ask (`ask`, below), a separate channel from board/prompt that can read a different stage
- * of the game depending on how Forge batches the two.
+ * No board or prompt to poll for: an `act` line IS the applied act, in applied order, so a rebuild
+ * resends the next once it sees its own `applied` echo (same ordinal, fresh JVM) for that seat, and
+ * a `reply`/`abort` waits for its own ask (`ask`, below).
  *
  * Only `act`/`reply`/`abort`/`rewind` are ever logged: `stop`, `resend-pending`, `cancel-payment` and
  * `probe` are connection/UI housekeeping, never part of the deterministic move sequence a rebuild
@@ -93,14 +85,14 @@ export interface ActionsEndLine {
 	reason: string;
 	/**
 	 * Each seat's final board digest (`position.ts`), taken live. A rebuild that does not reach both
-	 * is refused rather than served: the log alone does not yet reproduce every game (plan,
-	 * "Wave 78 results"), so this is what keeps a wrong replay off the page.
+	 * is refused rather than served: the log alone does not reproduce every game, so this is what
+	 * keeps a wrong replay off the page.
 	 */
 	boards?: [string, string];
 	/**
 	 * Each seat holder's registry userId, by seat (null for the AI and an unheld seat), so a replay
-	 * rebuilt from this log names its people as they are when watched (R12). The log keeps no name:
-	 * its spec's human seats are `Player N` (`recorder.ts`'s `anonymousSpec`). Absent before #27.
+	 * rebuilt from this log names its people as they are when watched. The log keeps no name: its
+	 * spec's human seats are `Player N` (`recorder.ts`'s `anonymousSpec`). Absent from an older log.
 	 */
 	users?: (string | null)[];
 	/**
@@ -112,13 +104,13 @@ export interface ActionsEndLine {
 }
 
 /**
- * The public stream's version. `2` since wave 81: the stream is the watcher channel as every player
+ * The public stream's version. In `2` the stream is the watcher channel as every player
  * (`visibility.ts`'s `EVERY_PLAYER`), so both hands are face up, and the header names the match's
  * art. A `v:1` stream drew no hand, and is never served.
  */
 export const PUBLIC_VERSION = 2;
 
-/** Line 1 of the public stream — contract 1. */
+/** Line 1 of the public stream. */
 export interface PublicHeader {
 	t: 'header';
 	v: typeof PUBLIC_VERSION;
@@ -132,7 +124,7 @@ export interface PublicHeader {
 	startedAt: string;
 }
 
-/** One `env` line of the public stream — contract 1. `env` is the watcher channel's own `ServerEnvelope`. */
+/** One `env` line of the public stream: `env` is the watcher channel's own `ServerEnvelope`. */
 export interface PublicEnvLine {
 	t: 'env';
 	at: number;
@@ -142,7 +134,7 @@ export interface PublicEnvLine {
 /**
  * The active seat's pointer, as `forge:presence` relayed it (`@hadoku/shared`'s `presence.ts`: it names no
  * hidden card), so a replay draws their cursor and their drags. `playerId` is that seat's Forge player: the
- * replay draws the seat at the bottom, from the player whose turn it is. Absent before wave 81 part 2.
+ * replay draws the seat at the bottom, from the player whose turn it is. Absent from an older stream.
  * `presence` is kept without its `matchId` and with its coordinates at four places (the recorder's
  * `recordedPresence`); a line written before that carries both, and a reader takes either.
  */
@@ -178,7 +170,7 @@ export interface RecordedSeat {
 	/** Absent when the seat had none, as on the wire. */
 	avatarId?: string;
 	/**
-	 * The holder's registry userId, so the replay draws them as they are when it is watched (R12):
+	 * The holder's registry userId, so the replay draws them as they are when it is watched:
 	 * kept on disk, and replaced by their face and name before a replay leaves the server
 	 * (`http/replays.ts`). Absent for the AI, and in a recording from before it was kept.
 	 */
@@ -321,7 +313,7 @@ async function land(file: JsonlGzWriter, path: string, header: unknown, log: Jso
 }
 
 /**
- * A match restored on a new JVM (`MatchRegistry.restore`: a lost JVM, an agreed restart, an operator's
+ * A match restored on a new JVM (`MatchRegistry.restore`: a lost JVM, an agreed restart, an admin's
  * restore) keeps its id, so each of its epochs finishes onto the same two files. The one already there
  * is an earlier epoch: it moves aside to the first free `<matchId>-e<N>` before the new one is written,
  * the latest staying under the match's own id. A recording like any other under that name — retention

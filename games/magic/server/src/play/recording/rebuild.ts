@@ -1,28 +1,20 @@
 /**
- * Turn an action log back into a public stream, for a match whose public stream has expired
- * (`docs/planning/wave77-2026-10-27.md` §D). The action log (contract 1, `writer.ts`, `v:2` since
- * wave 78 §A) is every applied act Forge's bridge echoed back, in applied order, plus every
- * reply/abort sent — see `recorder.ts`'s own doc for why an act is logged from its `applied` echo
- * and never from the send. This file replays that log onto a fresh JVM: it starts the header's own
- * spec through a host factory the CALLER controls (in production, the server's own queued factory,
- * so a rebuild queues behind real matches and never ahead of them — `start-queue.ts`), sends one
- * command, and for an act waits for ITS OWN `applied` echo — never the next act blind — before
- * sending the next.
+ * Turn an action log back into a public stream, for a match whose public stream has expired. The
+ * action log (`writer.ts`, `v:2`) is every act Forge's bridge echoed as applied, in applied order,
+ * plus every reply/abort sent (`recorder.ts` says why an act is logged from its echo, never its
+ * send). This file replays it onto a fresh JVM, started through a host factory the CALLER controls
+ * (in production the server's queued factory, so a rebuild queues behind real matches:
+ * `start-queue.ts`), and after each act waits for ITS OWN `applied` echo before the next.
  *
- * **Why waiting for the echo, not a board position, is enough.** `docs/planning/
- * front-page-and-replay-plan.md`'s "Wave 77 results": a log of what was SENT is not a log of what
- * the game did — Forge can drop a sent act (no input was open) or apply two sent in order in either
- * order (`SeatGuiOffers.java`'s `setPhaseDelayOff` doc, and `ActGate`'s own doc on the fork side).
- * `ActGate` already takes every act of a game one at a time, in arrival order, holding one that
- * arrives between two inputs for the next (`ActGate`'s `BETWEEN_INPUTS_MS`) — so an act
- * this log holds WAS applied, live, against whatever input was open then. Resending the very same
- * acts, one at a time, waiting for a fresh JVM's own `applied` echo for each before the next, drives
- * the SAME serialised, order-preserving gate the live run went through — a position poll (what
- * `v:1`'s rebuild did, and what this file deletes) was only ever a proxy for that; the echo is the
- * fact itself. The k-th act command this seat sent corresponds to the k-th `applied` line this seat
- * gets back in the rebuild's own run, for the same reason the k-th reply already maps to the k-th
- * ask (below): a human seat's own acts are decoded off one ordered channel (its own connection), so
- * neither run can see them in a different relative order from each other.
+ * **Why the echo, not a board position, is enough.** Forge can drop a sent act (no input was open)
+ * or apply two sent in order in either order (`SeatGuiOffers.java`'s `setPhaseDelayOff` doc,
+ * `ActGate`'s doc), so only what was applied is a log of the game. `ActGate` takes a game's acts one
+ * at a time, in arrival order, holding one that arrives between two inputs for the next
+ * (`BETWEEN_INPUTS_MS`), so an act in this log WAS applied against whatever input was open then.
+ * Resending the same acts one at a time, each after the fresh JVM's echo of the last, drives that
+ * same gate; a position poll was only ever a proxy for it. The k-th act a seat logged is the k-th
+ * `applied` line it gets back, as the k-th reply maps to the k-th ask: a human seat's acts are
+ * decoded off one ordered channel (its connection), so neither run reorders them.
  *
  * **The drive talks to a BARE `MatchHost`, never to `createMatchRegistry`/`Match`.** Every command `Match`'s own
  * automation (`auto.ts`'s auto-pass, `onlyAnswer`, `chosenCostConfirm`, in every mode) sent live is already in the
@@ -30,16 +22,11 @@
  * again, racing the log's own copy. So this file feeds the rebuilt run's raw lines to the watcher channel live play
  * feeds (`../match/watcher-channel.ts`), a channel of its own.
  *
- * Reuses other modules throughout rather than a parallel copy: `recorder.ts`'s `forgePin`/`bridgeDigest` for "the running
- * server's own Forge identity", `writer.ts`'s line types for contract 1's shape, `retention.ts`'s
- * file suffixes, and `deck-colors.ts`'s `seatDeckColors` for the public header's `decks`.
- *
- * **Two known mutations never reach this log, and this file cannot replay them** — ruled out for
- * today's drivers (neither is ever sent by a browser act today, `match.ts`'s own automation never
- * calls either, confirmed by reading both): the bridge's `setTriggerDecision` writes a remembered
- * trigger answer straight into the live `YieldController`, and its `setPhaseDelayOff` writes the phase-pacing-skip pref the same way — both bypass every
- * `IGameController` act this file's echo covers. A future driver of a real recorded browser
- * session (not this wave's drivers) would need its own echo for either.
+ * **Two mutations never reach this log, and this file cannot replay them**: the bridge's
+ * `setTriggerDecision` writes a remembered trigger answer straight into the live `YieldController`,
+ * and `setPhaseDelayOff` writes the phase-pacing pref the same way, both past every `IGameController`
+ * act the echo covers. No browser act and none of `match.ts`'s automation sends either today; a
+ * driver that does needs an echo of its own for it.
  */
 
 import { existsSync } from 'node:fs';
@@ -148,7 +135,7 @@ export interface RebuildDeps {
 	deckCosts: DeckCosts;
 	/** What each face's art id is decided from (`../art-ids.ts`), as the live match does. */
 	catalog?: ArtCatalog | null;
-	/** Default 30 s: how long an act may go un-applied, or a reply's ask unavailable, before the rebuild gives up (§D point 2). */
+	/** Default 30 s: how long an act may go un-applied, or a reply's ask unavailable, before the rebuild gives up. */
 	positionBudgetMs?: number;
 	/** Override for a test; defaults to `currentForge()`. */
 	running?: RunningForge | null;
@@ -214,7 +201,7 @@ export function watcherStreamOf(matchId: string, spec: ForgeMatchSpec, timeline:
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-/** One rebuild at a time per server (§D point 6): later callers queue behind the one in flight. */
+/** One rebuild at a time per server: later callers queue behind the one in flight. */
 let serial: Promise<unknown> = Promise.resolve();
 
 export function rebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOutcome> {
@@ -429,11 +416,9 @@ async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOut
 
 		let out: BridgeCommand = cmd;
 		if ((cmd.t === 'reply' || cmd.t === 'abort') && seat !== null) {
-			// A reply answers a SPECIFIC already-open ask: the ask's own existence (by ordinal) is
-			// the exact precondition for sending it. Unchanged from the original rebuild attempt
-			// (`origin/w77-d`) — a reply has no `applied` echo of its own (it answers Forge's
-			// ask/reply plumbing, never an `IGameController` act), so its own ask is still the
-			// right thing to wait for.
+			// A reply answers a SPECIFIC already-open ask, so that ask (by ordinal) is what it waits
+			// for: a reply has no `applied` echo of its own (it answers Forge's ask/reply plumbing,
+			// never an `IGameController` act).
 			const k = replyOrdinal[i]!;
 			const deadline = Date.now() + budget;
 			while (exited === null && Date.now() < deadline && asks[seat]![k] === undefined) await sleep(20);
@@ -498,9 +483,9 @@ async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOut
 	// gating use of the same fold (see `position.ts`'s own doc on why that distinction matters).
 	const settled = raw.slice(0, settledLines);
 	const perSeatBoard: [string, string] = [heldBeforeTeardown[0]?.board ?? boardDigest(settled, 0), heldBeforeTeardown[1]?.board ?? boardDigest(settled, 1)];
-	// The log does not yet reproduce every game (plan, "Wave 78 results": a claw rebuild finished
-	// clean and still differed). A rebuild that misses the live run's own final boards is refused,
-	// never written or served; a log without them (older) cannot be checked, so it is refused too.
+	// The log does not reproduce every game (a rebuild can finish clean and still differ). One that
+	// misses the live run's own final boards is refused, never written or served; a log without them
+	// cannot be checked, so it is refused too.
 	const matches = (seat: 0 | 1) => recorded?.[seat] === perSeatBoard[seat];
 	if (recorded === undefined || !matches(0) || !matches(1)) {
 		const differing = ([0, 1] as const).filter((seat) => !matches(seat));

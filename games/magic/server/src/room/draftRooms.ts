@@ -12,95 +12,55 @@
  * ## One seat table, not two
  *
  * `CoreRoomState` arrives with a seat table and the draft engine arrives with
- * `state.table`. Two tables would be two answers to "which seat is Alice in",
- * and every consumer would have to pick one: `leaveRoom` writes to the room's,
- * `viewFor` reads the engine's. So the engine's table IS the room's —
- * `RoomRegistry.seed` takes a seat-table FACTORY and `open` hands it one that
- * returns `state.table`, so the room is BORN holding it.
+ * `state.table`. Two tables would be two answers to "which seat is Alice in":
+ * `leaveRoom` writes to the room's, `viewFor` reads the engine's. So the
+ * engine's table IS the room's — `RoomRegistry.seed` takes a seat-table FACTORY
+ * and `open` hands it one that returns `state.table`, so the room is BORN
+ * holding it, and nothing can ever read `room.seats` and get the registry's
+ * unbounded default — the shape `seatRows` exists to keep unreachable (a
+ * renderer that caught it would draw a pod with however many players had arrived).
  *
- * That is the whole of the difference from the aliasing this used to do
- * (`room.seats = state.table`, immediately after `seed`). Same end state, but
- * one owner of the field instead of two and no window in which something could
- * read `room.seats` and get the other table — which is exactly the shape
- * `seatRows` exists to keep unreachable: the engine's table is bounded at
- * `seatCount`, the registry's default is unbounded, and a renderer that caught
- * the default would draw a pod with however many players had arrived.
+ * ## A live duplicate keeps its seat
  *
- * ## `leaveRoom` used to unseat a participant who was still here
+ * `leaveRoom` deletes the connection FIRST and gives up the seat only when
+ * `clientByParticipant` finds nothing else carrying the identity, so a stale
+ * socket whose close lands after its replacement joined never unseats a drafter
+ * sitting right there. The `guarded` flag REPORTS that a live duplicate kept the
+ * seat: `socket.ts` logs it and `e2e/draft.spec.ts` reads that log, the
+ * observable that says the ordering happened at all.
  *
- * Through 0.38.x, `leaveRoom` called `unseatParticipant` on EVERY disconnect,
- * including one the room layer cannot tell apart from a departure: a stale
- * socket whose close lands AFTER its replacement has joined and re-seated the
- * participant. That close unseated a drafter sitting right there on a live
- * connection — a `spectator` with an empty seat and a reservation held for
- * themselves, which for an eight-person pod forty-five minutes in is the pod.
- * This file carried the repair: re-seat the participant after `leaveRoom` when
- * another live client still carried their id.
+ * ## …but that is not the order a refresh arrives in
  *
- * **`@wolffm/rooms-server@0.39.4` deletes the connection FIRST and gives up the
- * seat only when `clientByParticipant` finds nothing else carrying the
- * identity** — our bug report, fixed once in the package rather than in each
- * consumer. So the re-seat is gone from here; what remains is the `guarded`
- * flag, which now REPORTS that a live duplicate kept the seat rather than
- * repairing it. `socket.ts` logs it and `e2e/draft.spec.ts` reads that log, so
- * it is still the observable that says the ordering happened at all.
- *
- * ## …but that is not the order a refresh actually arrives in
- *
- * Wave 10 measured a real browser refresh on loopback: the old socket's close
- * lands ~36 ms BEFORE the new socket joins. By the time the stale close is
- * processed there is no other live client, so the package's own check has
- * nothing to find — the seat is vacated with a hold, and the RESERVATION is
- * what brings the drafter back to it. **Watchparty deliberately did not take
- * the grace below, and they were right to leave it here**: it covers this
- * ordering, which nothing upstream does, and moving it up would put a timer
- * and a broadcast callback inside the package.
- *
- * What the reservation alone costs is visible: vacate, broadcast, re-seat,
- * broadcast — the rest of the pod watched the seat go `held` and come back
- * inside ~80 ms. So a disconnect with nobody else carrying the id gets the
- * same treatment the package gives a live duplicate, for a short grace
- * (`disconnectGraceMs`): the participant is put straight back, nothing is
- * broadcast, and the vacate-with-hold is DEFERRED. A rejoin inside the grace
- * cancels it and is a no-op to everyone else (`joinDraftRoom` reports
+ * A real browser refresh on loopback lands the old socket's close ~36 ms BEFORE
+ * the new socket joins, so there is no other live client to find: the seat
+ * would be vacated with a hold, and the rest of the pod would watch it go
+ * `held` and come back inside ~80 ms. So a disconnect with nobody else carrying
+ * the id is given a short grace (`disconnectGraceMs`): the participant stays,
+ * nothing is broadcast, and the vacate-with-hold is DEFERRED. A rejoin inside
+ * the grace cancels it and is a no-op to everyone else (`joinDraftRoom` reports
  * `changed: false`, so only the joiner is answered). A drafter who does not
- * come back is vacated when the grace runs out, exactly as before, and the
- * room's `onDeferredChange` hook broadcasts it — the reservation TTL starts
- * then. One rule now covers both orderings: a seat is not given up while its
- * participant is plausibly still here.
+ * come back is vacated when the grace runs out, and the room's
+ * `onDeferredChange` hook broadcasts it — the reservation TTL starts then. The
+ * grace lives here, not in the package: it would put a timer and a broadcast
+ * callback inside it. `disconnectGraceMs` defaults to 0 (vacate on the close,
+ * hook never called); production sets it via `plugins/rooms.ts`'s
+ * `DISCONNECT_GRACE_MS`.
  *
- * `disconnectGraceMs` defaults to 0, which is the old behaviour to the letter
- * (vacate on the close, hook never called); production sets it via
- * `plugins/rooms.ts`'s `DISCONNECT_GRACE_MS`.
- *
- * The grace itself runs on ONE server-wide `@wolffm/rooms-server`
- * `PresenceTracker<string>` — `socket.ts`'s `createSeatPresence`, the same
- * instance the lobby's own 30 s seat-release grace runs on. `createDraftRooms`
- * takes it as `options.presence`
- * (injected, never imported as a module global, so a test can hand this file
- * its own instance) and stores it on every `DraftApp.presence` it builds —
- * one shared reference, not one owned instance per room.
- *
- * Draft seats and lobby seats cannot share the bare participant id as a key
- * (one tracker, two different grace windows for the same person), so a draft
- * seat's key is `draftPresenceKey(room.roomId, participantId)` —
- * `` `${roomId}\0${participantId}` `` — and `parseDraftPresenceKey` is its
- * inverse. The tracker's single `graceMs` is now a function of the key
- * (`socket.ts` builds it): a draft key resolves to THAT POD's
- * `disconnectGraceMs` by parsing the key and reading the room back
- * (`deps.rooms.find`); anything else is a lobby key and gets the 30 s
- * `seatReleaseMs`. `leaveDraftRoom`'s held branch calls `presence.disconnect`
- * (starting the grace); `joinDraftRoom`'s `cancelVacate` calls
- * `presence.connect` for a return inside the window, which the package
- * reports as `online: { returned: true }` and cancels the timer for; the
- * tracker's own `left` event — nobody back when the grace ran out — is where
- * the actual unseat, broadcast and persist now happen, from ONE listener
- * registered once per `DraftRooms` factory (not once per room), which parses
- * the key and ignores anything that is not a draft key — the lobby's own
- * `left` events included, so the two listeners never step on each other's
- * seats. `disconnectGraceMs === 0` never touches `presence` at all: the gate
- * at the call site is unchanged, so a 0-grace room carries no armed key,
- * exactly as it never populated `vacating` before.
+ * The grace runs on ONE server-wide `PresenceTracker<string>` — `socket.ts`'s
+ * `createSeatPresence`, the instance the lobby's own 30 s seat-release grace
+ * runs on — passed in as `options.presence` (so a test can hand this file its
+ * own) and shared by every `DraftApp.presence`. One tracker serves two grace
+ * windows for the same person, so a draft seat's key is
+ * `draftPresenceKey(room.roomId, participantId)` (`` `${roomId}\0${participantId}` ``,
+ * inverted by `parseDraftPresenceKey`), and the tracker's `graceMs` is a
+ * function of the key (`socket.ts` builds it): a draft key resolves to THAT
+ * POD's `disconnectGraceMs`, anything else is a lobby key and gets the 30 s
+ * `seatReleaseMs`. `leaveDraftRoom`'s held branch calls `presence.disconnect`;
+ * `joinDraftRoom`'s `cancelVacate` calls `presence.connect` for a return inside
+ * the window; the tracker's `left` event — nobody back in time — is where the
+ * unseat, broadcast and persist happen, from ONE listener per `DraftRooms`
+ * factory that ignores every key not a draft key, the lobby's included. A
+ * 0-grace room never touches `presence` at all.
  *
  * ## Why a seat change bumps `seq`
  *
@@ -120,25 +80,21 @@
  * life of the process. A finished one nobody is in may leave memory once its
  * room is past deck building (`setUnloadable`, which `room/socket.ts` sets): it
  * keeps its file and its index entry, and any read brings it back.
- *
- * `RoomRegistry.onRoomDelete` IS wired, though, and deliberately before there
- * is anything to delete: a room may own a pending grace key on the SHARED
- * tracker — which cannot be `dispose()`d wholesale (that would drop the
- * lobby's presence too) — so the drain forgets only this room's own seated
- * participants' keys. Registering it on the registry means a future admin
- * close, a game-over reap or GC being switched on is covered by construction
- * rather than by somebody remembering. Callbacks run BEFORE the room leaves
- * the map, so the room is still resolvable inside one.
+ * `RoomRegistry.onRoomDelete` IS wired: a room may own a pending grace key on
+ * the SHARED tracker, which cannot be `dispose()`d wholesale (that would drop
+ * the lobby's presence too), so the drain forgets only this room's seated
+ * participants' keys, whatever deletes the room. Callbacks run BEFORE the room
+ * leaves the map, so the room is still resolvable inside one.
  *
  * **No bot backfill on a drop.** `unseatParticipant` empties the seat rather
  * than handing it to a bot, so its packs keep queueing in front of it and the
- * pod waits on that pile for the drafter to come back. That is what a held seat MEANS; padding it with
- * a bot would pick their cards for them while they reconnect. In a pod (a room's draft, `drafters`
- * non-empty) the hold running out gives nothing away either: only the pod's own drafters are ever
- * seated (`joinDraftRoom`), so the seat is the absent drafter's for as long as the draft runs (the
- * operator, 2026-11-28: absence never costs a tournament seat). Only their being out of the event
- * (left on their own word, or disqualified) hands the seat to the draft bot (`socket.ts`'s `goneSeats`);
- * a pick timer the leader turned on is the one clock an absent drafter's seat still runs on.
+ * pod waits for the drafter to come back; a bot would pick their cards while
+ * they reconnect. In a pod (`drafters` non-empty) the hold running out gives
+ * nothing away either: only the pod's own drafters are ever seated
+ * (`joinDraftRoom`), so absence never costs a tournament seat. Only being out
+ * of the event (left on their own word, or disqualified) hands the seat to the
+ * draft bot (`socket.ts`'s `goneSeats`); a pick timer the leader turned on is
+ * the one clock an absent drafter's seat still runs on.
  */
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
@@ -301,7 +257,7 @@ interface DraftParams {
  * A standard pod: eight seats, three fifteen-card packs, a two-minute hold.
  *
  * **Eight seats, always.** A draft room does not choose its seat count and
- * nothing in the UI offers one (wave 23): the room has however many humans
+ * nothing in the UI offers one: the room has however many humans
  * readied, the pod has eight seats, and the seats nobody claimed are bots. That
  * reconciliation is `createDraft(… humans: [])` plus eviction on connect — see
  * `build` below — so a room of one and a room of eight are the same code path.
@@ -327,10 +283,9 @@ function holdMs(raw: string | undefined): number {
 export const DEFAULT_CUBE_ID = 'mtgo-vintage-cube-2025-04';
 
 /**
- * Settled, 2026-10-21: a new draft room's plan before its leader ever picks one — "the Vintage Cube 2025-12
- * three times". Amended 2026-10-22 by the operator to 2025-04, the newest Vintage Cube whose 540 cards all
- * resolve: 2025-12 dealt 534, its six Through the Omenpaths cards having no text (ledger, "Six MTGO Vintage
- * Cube 2025-12 cards never reach a pool").
+ * A new draft room's plan before its leader ever picks one: the Vintage Cube three times. 2025-04 is the
+ * newest Vintage Cube whose 540 cards all resolve; 2025-12 deals 534, its six Through the Omenpaths
+ * cards having no text.
  */
 export const DEFAULT_PLAN: DraftPlan = {
 	rounds: [
@@ -342,12 +297,8 @@ export const DEFAULT_PLAN: DraftPlan = {
 
 /**
  * What a room needs to turn a `PoolSource` into cards and a name — the
- * server's one answer to "where do a pod's packs come from", now that it is
- * per room rather than the single file `index.ts` used to load at boot.
- *
- * `index.ts` wires this: today (steps 1-5, before C's `CubeStore` lands) from
- * the shortlist files directly; `createCubeStore`'s `cards`/`list` answer the
- * same two questions once step 6 swaps it in.
+ * server's one answer to "where do a pod's packs come from", per room.
+ * `plugins/rooms.ts` wires it over the cube store and the sets store.
  */
 export interface PoolSourceResolver {
 	/** Every card a source holds — handed straight to `@hadoku/draft`'s `deal()`. */
@@ -358,7 +309,7 @@ export interface PoolSourceResolver {
 
 interface DraftRoomsOptions {
 	resolver: PoolSourceResolver;
-	/** A new room's plan before its leader ever picks one — Settled: Vintage Cube 2025-04 × 3 (2025-12 until 2026-10-22: six of its cards had no text). */
+	/** A new room's plan before its leader ever picks one: {@link DEFAULT_PLAN}. */
 	defaultPlan: DraftPlan;
 	params?: Partial<DraftParams>;
 	/** Injectable so a test can pin the epoch. */
@@ -412,7 +363,7 @@ export interface DraftRooms {
 	/** The room for a draft that already exists, or undefined. */
 	find(draftId: string): DraftRoom | undefined;
 	/**
-	 * The drafts that name any of `ids`, by the index (PF-9), never by reading every draft: a seat, a seat the
+	 * The drafts that name any of `ids`, by the index, never by reading every draft: a seat, a seat the
 	 * table remembers or holds for one of them, or a build or deck page edit of theirs.
 	 */
 	naming(ids: ReadonlySet<string>): string[];
@@ -442,7 +393,7 @@ export interface DraftRooms {
 	/** Resolves once every snapshot written or deleted so far is on disk. */
 	flushed(): Promise<void>;
 	/**
-	 * PF-9's switch: which drafts may leave memory once finished, written and with nobody connected (a pod past
+	 * Which drafts may leave memory once finished, written and with nobody connected (a pod past
 	 * deck building). Null, the default, keeps every draft loaded. An unloaded draft keeps its file and its
 	 * index entry; `find` and `open` read it back. Needs persistence: with no `storeDir` nothing unloads.
 	 */
@@ -455,14 +406,13 @@ export interface DraftRooms {
 	 * The members a pod was dealt to, with their names — `joinDraftRoom`'s say in
 	 * who sits and what their seat is called. Empty for a draft nobody sat in,
 	 * where a `join` from someone holding no seat takes one, evicting a bot. A
-	 * pod dealt to the members who sat takes nobody else: the rest of the room
-	 * watches (the operator, 2026-10-19: *"a member who never sat is watching"*;
-	 * and 2026-10-20, on watching a draft).
+	 * pod dealt to the members who sat takes nobody else: a member who never
+	 * sat watches.
 	 */
 	drafters(draftId: string): readonly HumanSeat[];
 	/**
 	 * How a new draft is dealt (`room/lobby.ts`'s `podDraft`, wired once by
-	 * `http/routes.ts`'s `attachTables`). Unwired, or `null` for a room nobody
+	 * `attachTables`). Unwired, or `null` for a room nobody
 	 * sat in: the params' seats, all of them bots named `Bot <seat>`, and the
 	 * first humans to connect evict one each.
 	 */
@@ -473,19 +423,14 @@ export interface DraftRooms {
 	nameOf(src: PoolSource): string;
 	/**
 	 * A realistic round's pre-fetched, catalog-mapped packs — `[seat][card]`
-	 * — stashed here BEFORE this draft is ever `open()`ed (wave 74 §E step 2:
-	 * "realistic boosters are fetched before `deal` and passed in, so `deal`
-	 * stays synchronous and seeded"). `http/rooms.ts`'s `POST …/start` is the
-	 * only caller: it awaits `ForgePools.boosters` for every realistic round
-	 * in the plan, maps each card through the catalog, and calls this once
-	 * per such round — all BEFORE `lobby.startDraft` ever runs — so that
-	 * `open()`, called later and SYNCHRONOUSLY from the first socket `join`
-	 * (`room/socket.ts`), never itself awaits Forge.
-	 *
-	 * Consumed once, by the next `open()` for this draft id, and dropped
-	 * immediately after — a restore reads the dealt packs back from the
-	 * pod's own snapshot (this module's header, "Persistence"), never from
-	 * here, so nothing is retained past the one deal it was fetched for.
+	 * — stashed here BEFORE this draft is ever `open()`ed, so `deal` stays
+	 * synchronous and seeded. `http/rooms.ts`'s `POST …/start` is the only
+	 * caller: it awaits `ForgePools.boosters` for every realistic round, maps
+	 * each card through the catalog and calls this once per such round, all
+	 * before `lobby.startDraft` runs, so `open()` (called synchronously from
+	 * the first socket `join`, `room/socket.ts`) never awaits Forge.
+	 * Consumed by the next `open()` for this draft id and dropped: a restore
+	 * reads the dealt packs back from the pod's own snapshot, never from here.
 	 */
 	cacheRealisticRound(draftId: string, round: number, packs: readonly (readonly DraftCard[])[]): void;
 	/**
@@ -555,7 +500,7 @@ export interface PodDeal {
  *
  * Restoring is EAGER, at the end of this function: every snapshot in
  * `storeDir` is read and indexed before this function returns, with no `await`
- * anywhere in this file. The index (PF-9: each draft's names and builds) is
+ * anywhere in this file. The index (each draft's names and builds) is
  * what the readers that need every draft use (`naming`, `draftOfBuild`, the
  * Decks page, the account erase and merge), so a finished pod past deck
  * building can leave memory (`setUnloadable`, `unload`) and keep answering:
@@ -587,7 +532,7 @@ function listSnapshotIdsSync(store: OffLoopRoomStore): string[] {
 		.map((name) => Buffer.from(name.slice(0, -'.json'.length), 'base64url').toString('utf8'));
 }
 
-/** Set a record this build could not decode aside, intact, where `FileRoomStore.quarantine` would — §4.5, but synchronously. */
+/** Set a record this build could not decode aside, intact, where `FileRoomStore.quarantine` would, but synchronously. */
 function quarantineSnapshotSync(store: OffLoopRoomStore, draftId: string, reason: string): void {
 	const source = store.fileOf(draftId);
 	if (!existsSync(source)) return;
@@ -629,8 +574,8 @@ function humanSeatsOf(state: DraftState): Array<{ seat: number; participantId: s
 }
 
 /**
- * The state as a pod file keeps it: a human seat's name and character are left out (hadoku_site
- * IDENTITY_MODEL R12, cardtable#25). The seat itself names its drafter by participant id; a bot's
+ * The state as a pod file keeps it: a human seat's name and character are left out, so a pod file
+ * names nobody and a replay draws people as they are when watched. The seat itself names its drafter by participant id; a bot's
  * name and face are the room's own persona, so they stay.
  */
 function withoutPeople(state: DraftState): DraftState {
@@ -663,7 +608,7 @@ interface PersistedDraftApp {
 type PersistedFields = Required<Pick<PersistedDraftApp, 'state' | 'builtDecks' | 'deckMeta'>>;
 
 /**
- * What a reader that needs every draft knows of one without its state (PF-9): `DraftRooms.naming`,
+ * What a reader that needs every draft knows of one without its state: `DraftRooms.naming`,
  * `draftOfBuild`, the Decks page, the account erase and merge. Kept for every draft on every write.
  */
 interface DraftIndexEntry {
@@ -881,7 +826,7 @@ export function createDraftRooms(options: DraftRoomsOptions): DraftRooms {
 	}
 
 	/**
-	 * PF-9: which drafts may leave memory (`setUnloadable`); null keeps every draft loaded. An unloaded draft
+	 * Which drafts may leave memory (`setUnloadable`); null keeps every draft loaded. An unloaded draft
 	 * keeps its file and its index entry, and `find` (or `open`) reads it back.
 	 */
 	let unloadable: ((draftId: string) => boolean) | null = null;
@@ -1003,9 +948,8 @@ export function createDraftRooms(options: DraftRoomsOptions): DraftRooms {
 			registry.delete(draftId);
 			index.delete(draftId);
 			writes.delete(draftId);
-			// `delete` is unreachable in production today (this module's header,
-			// "No GC") — this exists so the on-disk half is not left behind the
-			// one time something does call it. §4.6: both halves, always together.
+			// Nothing deletes a room in production (this module's header, "No GC"):
+			// the on-disk half goes with the registry's whenever something does.
 			store?.removeSync(draftId);
 		},
 		flushed: () => writer.idle(),
@@ -1149,8 +1093,8 @@ export function viewForParticipant(room: DraftRoom, participantId: ParticipantId
 /**
  * The payload for one CONNECTION — `viewForParticipant`, except that a person
  * holding no seat watches one: the seat they asked for, or else the table's
- * first human drafter, or its first seat (the operator, 2026-10-20, on draft
- * spectating: one drafter's pack and picks, read-only). A drafter is never
+ * first human drafter, or its first seat: one drafter's pack and picks,
+ * read-only. A drafter is never
  * sent anything but their own seat. The socket's emits use this; the HTTP
  * routes keep `viewForParticipant`, which is seat or nothing.
  */
@@ -1267,9 +1211,8 @@ export interface JoinOutcome {
  * reconnect does not renumber the table.
  *
  * A pod's drafter is called by their name in the pod, whenever they sit: a
- * seat reclaimed after a restart was renamed to the participant handle, and
- * the pod lost every name (the operator, 2026-10-20: *"our names died?"*). A
- * seat already wearing the handle takes the name on the next join.
+ * seat reclaimed after a restart would otherwise wear the participant handle.
+ * A seat already wearing the handle takes the name on the next join.
  */
 export function joinDraftRoom(
 	room: DraftRoom,
@@ -1284,8 +1227,7 @@ export function joinDraftRoom(
 	cancelVacate(room, participantId);
 	const before = seatOf(room.seats, participantId);
 	const drafter = drafters.find((h) => h.participantId === participantId);
-	// A pod's seats are its drafters' for the whole draft, however long they are away (the operator,
-	// 2026-11-28): anyone else watches, and so does a drafter who is out (left, or disqualified) — the
+	// A pod's seats are its drafters' for the whole draft, however long they are away: anyone else watches, and so does a drafter who is out (left, or disqualified) — the
 	// draft bot has their seat. A drafter is seated where the pod dealt them, even when the table no
 	// longer remembers them there.
 	if (drafters.length > 0 && drafter === undefined) {
@@ -1450,8 +1392,7 @@ function armHoldExpiry(room: DraftRoom): void {
 /**
  * Start the grace a disconnect defers. `presence.disconnect` is what actually
  * arms the timer — the tracker's `left` listener (wired once, in
- * `makeDraftApp`) does the unseat, exactly what this function's own timer
- * callback used to do inline. No "are they back?" check here: that is the
+ * `makeDraftApp`) does the unseat. No "are they back?" check here: that is the
  * package's own `leave()` guard, synchronous with `cancelVacate`'s `connect`.
  */
 function vacateAfterGrace(room: DraftRoom, participantId: ParticipantId): void {
