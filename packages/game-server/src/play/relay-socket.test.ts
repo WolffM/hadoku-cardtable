@@ -122,7 +122,9 @@ async function bootWith(
 interface Peer {
 	socket: ClientSocket;
 	messages: unknown[];
-	join: (matchId: string) => Promise<{ ok: boolean; seat?: number | null; error?: string }>;
+	/** Every `relay:role` this socket was sent. */
+	roles: unknown[];
+	join: (matchId: string, tabId?: string) => Promise<{ ok: boolean; seat?: number | null; error?: string }>;
 	send: (msg: unknown) => void;
 }
 
@@ -138,10 +140,12 @@ function connect(port: number, headers: Record<string, string>): Promise<Peer> {
 		const peer: Peer = {
 			socket,
 			messages: [],
-			join: async (matchId) => (await socket.timeout(3000).emitWithAck('relay:join', { matchId })) as { ok: boolean; seat?: number | null; error?: string },
+			roles: [],
+			join: async (matchId, tabId) => (await socket.timeout(3000).emitWithAck('relay:join', tabId === undefined ? { matchId } : { matchId, tabId })) as { ok: boolean; seat?: number | null; error?: string },
 			send: (msg) => socket.emit('relay:message', msg),
 		};
 		socket.on('relay:message', (payload: unknown) => peer.messages.push(payload));
+		socket.on('relay:role', (payload: unknown) => peer.roles.push(payload));
 		socket.on('connect', () => done(peer));
 		socket.on('connect_error', (err) => fail(err));
 	});
@@ -411,6 +415,49 @@ describe('relay:message', () => {
 		expect(await alice.join('m1')).toEqual({ ok: false, error: 'rate-limited' });
 		const bob = await connect(h.port, edgeHeaders('bob'));
 		expect(await bob.join('m1')).toEqual({ ok: true, seat: 1 });
+	});
+});
+
+describe('one tab drives a seat', () => {
+	const TAB_A = 'tab-aaaaaaaa';
+	const TAB_B = 'tab-bbbbbbbb';
+
+	async function aliceTaken(): Promise<{ h: Harness; first: Peer; second: Peer; bob: Peer; disconnected: number[] }> {
+		const disconnected: number[] = [];
+		const h = await boot({ m1: { seatCount: 2, seats: { 0: 'alice', 1: 'bob' }, watchers: [], onSeatDisconnected: (s) => disconnected.push(s) } });
+		const first = await connect(h.port, edgeHeaders('alice'));
+		const bob = await connect(h.port, edgeHeaders('bob'));
+		expect(await first.join('m1', TAB_A)).toEqual({ ok: true, seat: 0 });
+		await bob.join('m1');
+		const second = await connect(h.port, edgeHeaders('alice'));
+		expect(await second.join('m1', TAB_B)).toEqual({ ok: true, seat: 0 });
+		return { h, first, second, bob, disconnected };
+	}
+
+	it('a second tab takes the seat: the first is told elsewhere and closed, only the second is heard, and the seat is never marked gone', async () => {
+		const { first, second, bob, disconnected } = await aliceTaken();
+		await waitUntil(() => first.roles.length === 1, 'the first tab to be told');
+		expect(first.roles).toEqual([{ matchId: 'm1', role: 'elsewhere' }]);
+		await waitUntil(() => !first.socket.connected, 'the first tab to be closed');
+		first.send('from the old tab');
+		second.send('from the new tab');
+		await waitUntil(() => bob.messages.includes('from the new tab'), 'bob to hear the new tab');
+		expect(bob.messages).toEqual(['from the new tab']);
+		expect(second.roles).toEqual([]);
+		expect(disconnected).toEqual([]);
+	});
+
+	it('the same tab coming back takes the seat and nobody is told anything', async () => {
+		const { h, second, bob, disconnected } = await aliceTaken();
+		const back = await connect(h.port, edgeHeaders('alice'));
+		expect(await back.join('m1', TAB_B)).toEqual({ ok: true, seat: 0 });
+		await waitUntil(() => !second.socket.connected, 'the old socket of the same tab to be closed');
+		back.send('back again');
+		await waitUntil(() => bob.messages.includes('back again'), 'bob to hear the tab that came back');
+		expect(second.roles).toEqual([]);
+		expect(back.roles).toEqual([]);
+		expect(bob.roles).toEqual([]);
+		expect(disconnected).toEqual([]);
 	});
 });
 
