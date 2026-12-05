@@ -5,13 +5,13 @@ import { QUIET_RECONNECT_MS } from './restart-notice.ts';
 import { trackConnection, type TrackedConnection } from './track-connection.ts';
 
 function transport() {
-	const handlers = new Map<string, (() => void)[]>();
+	const handlers = new Map<string, ((payload?: unknown) => void)[]>();
 	return {
-		on(event: string, handler: () => void) {
+		on(event: string, handler: (payload?: unknown) => void) {
 			handlers.set(event, [...(handlers.get(event) ?? []), handler]);
 		},
-		fire(event: string) {
-			for (const h of handlers.get(event) ?? []) h();
+		fire(event: string, payload?: unknown) {
+			for (const h of handlers.get(event) ?? []) h(payload);
 		},
 	};
 }
@@ -60,6 +60,32 @@ describe('trackConnection', () => {
 		const before = told.length;
 		t.fire('connect');
 		expect(told.slice(before)).toEqual([{ connected: true, everConnected: true, serverUpdating: false, joins: 2 }]);
+	});
+
+	it("says a connect came back from a planned restart's drop until the next drop, and why the socket last dropped", () => {
+		vi.useFakeTimers();
+		const t = transport();
+		const seen: { back: boolean; reason: string | null }[] = [];
+		const c = trackConnection(t, { onRejoin: () => seen.push({ back: c.backFromRestart, reason: c.dropReason }) });
+		expect(c.dropReason).toBeNull();
+		t.fire('connect');
+		t.fire(SERVER_RESTARTING_EVENT);
+		t.fire('disconnect', 'transport close');
+		t.fire('connect');
+		expect(c.backFromRestart).toBe(true);
+		t.fire('disconnect', 'ping timeout');
+		expect(c.backFromRestart).toBe(false);
+		t.fire('connect');
+
+		t.fire(SERVER_RESTARTING_EVENT);
+		t.fire('disconnect', 'transport close');
+		vi.advanceTimersByTime(QUIET_RECONNECT_MS);
+		t.fire('connect');
+		expect(seen).toEqual([
+			{ back: true, reason: 'transport close' },
+			{ back: false, reason: 'ping timeout' },
+			{ back: false, reason: 'transport close' },
+		]);
 	});
 
 	it('an unsubscribed listener hears nothing more', () => {

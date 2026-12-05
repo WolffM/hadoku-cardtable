@@ -15,6 +15,10 @@ export function trackConnection(transport: Parameters<typeof watchRestart>[0], {
 		serverUpdating: false,
 		/** 1 for the caller's first join, one more for each rejoin. */
 		joins: 1,
+		/** The latest connect came back from a planned restart's drop (`watchRestart`'s `back`), until the next drop. */
+		backFromRestart: false,
+		/** Why the socket last dropped, as socket.io said it (`transport close`, `ping timeout`, …); null before any drop. */
+		dropReason: null as string | null,
 		/** Told after every change, the rejoin already sent. Returns the unsubscribe. */
 		subscribe(fn: () => void): () => void {
 			listeners.add(fn);
@@ -25,6 +29,7 @@ export function trackConnection(transport: Parameters<typeof watchRestart>[0], {
 	// tells anyone; only the quiet window running out is told from here.
 	watchRestart(transport, (updating, back) => {
 		state.serverUpdating = updating;
+		if (back) state.backFromRestart = true;
 		if (!state.connected && !back) tell();
 	});
 	transport.on('connect', () => {
@@ -36,8 +41,10 @@ export function trackConnection(transport: Parameters<typeof watchRestart>[0], {
 		}
 		tell();
 	});
-	transport.on('disconnect', () => {
+	transport.on('disconnect', (reason?: unknown) => {
 		state.connected = false;
+		state.backFromRestart = false;
+		state.dropReason = String(reason);
 		tell();
 	});
 	return state;

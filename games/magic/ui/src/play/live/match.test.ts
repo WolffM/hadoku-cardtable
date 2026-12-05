@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { parseServerFrame, type ServerFrame, DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
 import { buttonsFrame, deltaFrame, highlightFrame, phaseDelta, promptFrame, selectablesFrame, weaklyFrame } from '../../../../packages/forge-wire/src/frames.testing.ts';
-import { ClientEventSchema } from '@hadoku/shared';
+import { ClientEventSchema, SERVER_RESTARTING_EVENT } from '@hadoku/shared';
 
 import { opponentOf, viewerOf, type BoardCard, type BoardView } from '../board-view.ts';
 import { boardFromFixture, PLAY_FIXTURES } from '../fixtures.ts';
@@ -582,6 +582,43 @@ describe('a reconnect names its tab and says why it dropped', () => {
     expect(payloads).toEqual([{ matchId: 'm', tabId: a.tabId }, { matchId: 'm', tabId: a.tabId }]);
     closeMatch(a);
     closeMatch(b);
+  });
+});
+
+describe('a rejoin after a planned restart', () => {
+  it('reads as updating until it is answered, and one after an unannounced drop does not', () => {
+    const handlers = new Map<string, ((payload: unknown) => void)[]>();
+    const fire = (event: string, payload?: unknown): void => handlers.get(event)?.forEach((h) => h(payload));
+    const acks: ((err: Error | null, response: unknown) => void)[] = [];
+    const transport: MatchTransport = {
+      on: (event, handler) => void handlers.set(event, [...(handlers.get(event) ?? []), handler]),
+      emit: () => {},
+      request: (_event, _payload, onAck) => acks.push(onAck),
+      disconnect: () => {},
+    };
+    const snapshot = { matchId: 'm', seat: 0, playerId: 0, cursor: { epoch: 'e', seq: 1 }, frames: [FRAMES[0]] };
+    const m = startMatch({ matchId: 'm', transport });
+    fire('connect');
+    acks.shift()!(null, snapshot);
+    expect(m.rejoin).toBeNull();
+
+    fire(SERVER_RESTARTING_EVENT);
+    fire('disconnect', 'transport close');
+    fire('connect');
+    expect(m.rejoin).toEqual({ updating: true });
+    acks.shift()!(new Error('operation has timed out'), undefined);
+    expect(m.rejoin, 'still updating while the join is sent again').toEqual({ updating: true });
+    acks.shift()!(null, snapshot);
+    expect(m.rejoin).toBeNull();
+
+    fire('disconnect', 'ping timeout');
+    fire('connect');
+    expect(m.rejoin).toEqual({ updating: false });
+    fire(SERVER_RESTARTING_EVENT);
+    fire('disconnect', 'transport close');
+    fire('connect');
+    expect(m.rejoin, 'a restart under a waiting rejoin turns it to updating').toEqual({ updating: true });
+    closeMatch(m);
   });
 });
 

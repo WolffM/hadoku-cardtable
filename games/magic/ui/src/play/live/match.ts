@@ -224,7 +224,7 @@ import {
   strOf,
 } from '@hadoku/forge-wire';
 import { classifySeq, needsResync } from '@wolffm/rooms-protocol';
-import { watchRestart } from '@hadoku/game-ui/restart-notice.ts';
+import { trackConnection } from '@hadoku/game-ui/track-connection.ts';
 
 import { normalizeAvatarId } from '@hadoku/game-ui/room/avatar.ts';
 import { keepUnchangedCards, manaCostTokens, toBoardView } from '../adapter.ts';
@@ -425,7 +425,6 @@ function newMatch(options: LiveMatchOptions): LiveMatch {
     serverUpdating: false,
     rejoin: null,
     joinRetries: 0,
-    backFromRestart: false,
     tabId: options.tabId ?? null,
     awaitingSnapshot: false,
     resyncsWithoutProgress: 0,
@@ -505,35 +504,27 @@ export function startMatch(options: LiveMatchOptions): LiveMatch {
     if (stale !== undefined && serverReleaseIsNewer(stale.page, parsed.data.build)) reloadForServer(match, 'newer-release');
   });
 
-  watchRestart(match.transport, (updating, back) => {
-    match.serverUpdating = updating;
-    // A planned restart's drop ended by the socket coming back: the rejoin still reads as updating.
-    // Either listener may run first on a connect, so this says it to whichever comes second.
-    if (back) {
-      if (match.rejoin !== null) match.rejoin.updating = true;
-      else match.backFromRestart = true;
-    }
-    notify(match);
+  const connection = trackConnection(match.transport, {
+    // A planned restart's drop ended by the socket coming back: the rejoin reads as updating until it is answered.
+    onRejoin: () => {
+      if (!match.awaitingSnapshot) match.rejoin = { updating: connection.backFromRestart };
+      else if (match.rejoin !== null && connection.backFromRestart) match.rejoin.updating = true;
+    },
   });
-
-  match.transport.on('connect', () => {
-    // A reconnect re-joins, and so does a first connect whose first join timed out before it.
-    const rejoin = match.everConnected || match.stats.snapshots === 0;
-    if (match.everConnected && !match.awaitingSnapshot) match.rejoin = { updating: match.serverUpdating || match.backFromRestart };
-    match.backFromRestart = false;
-    match.connected = true;
-    match.everConnected = true;
+  let wasConnected = false;
+  connection.subscribe(() => {
+    const back = connection.connected && !wasConnected;
+    const lost = wasConnected && !connection.connected;
+    wasConnected = connection.connected;
+    Object.assign(match, { connected: connection.connected, everConnected: connection.everConnected, serverUpdating: connection.serverUpdating });
     const drop = drops.get(match);
-    if (drop !== undefined && drop.back === null) drop.back = Date.now();
-    if (rejoin) fetchSnapshot(match, 'join');
-    notify(match);
-  });
-
-  match.transport.on('disconnect', (reason) => {
-    match.connected = false;
-    match.backFromRestart = false;
-    drops.set(match, { reason: String(reason), at: Date.now(), back: null });
-    if (match.stats.snapshots === 0) options.report?.('disconnected', { reason: String(reason), ...connectionFacts(match) });
+    if (back && drop !== undefined && drop.back === null) drop.back = Date.now();
+    // A reconnect re-joins, and so does a first connect whose first join timed out before it.
+    if (back && (connection.joins > 1 || match.stats.snapshots === 0)) fetchSnapshot(match, 'join');
+    if (lost) {
+      drops.set(match, { reason: connection.dropReason ?? '', at: Date.now(), back: null });
+      if (match.stats.snapshots === 0) options.report?.('disconnected', { reason: connection.dropReason, ...connectionFacts(match) });
+    }
     notify(match);
   });
 

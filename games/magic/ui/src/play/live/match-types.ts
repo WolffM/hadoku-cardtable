@@ -714,8 +714,6 @@ export interface LiveMatch extends Omit<FoldResult, 'seq'> {
   rejoin: { updating: boolean } | null;
   /** Joins sent again since one was last answered ({@link MAX_JOIN_RETRIES}). */
   joinRetries: number;
-  /** The socket just came back from a planned restart's drop, and its rejoin has not been made yet. */
-  backFromRestart: boolean;
   /**
    * This browser tab's id (`tab-id.ts`), sent with every join so a reconnect is known for the same tab.
    * Null until the page's id has settled: the first join waits for it, so it never carries an id the
