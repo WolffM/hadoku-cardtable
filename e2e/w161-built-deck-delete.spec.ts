@@ -2,9 +2,10 @@
  * Deleting a deck you built keeps what it played (the operator, 2026-12-04: *"make sure this doesn't
  * break replays"*). A built deck, starred, is sat against the AI in Free play; while the match runs,
  * the builder in a second tab deletes it (`built-delete`, pressed twice). The match plays on to a
- * concede. Then its replay opens and plays to its end, the server built the match's stats report at
- * its end, and the Library and the person's document hold nothing for the deleted id: no deck, no
- * star, no last-played stamp.
+ * concede. Then the server built the match's stats report at its end, the Library and the person's
+ * document hold nothing for the deleted id (no deck, no star, no last-played stamp), and the match's
+ * replay opens and plays to its end. A friend opens it: a Bo1 open to a Rematch is still its player's
+ * series, whose replay is withheld from them (`Lobby.stillPlaying`), deck or no deck.
  *
  * A seat holds its deck's text, never the built id (`http/routes.ts`'s `matchStart`), and the report
  * names the deck by the `Name=` in that text (`stats/report.ts`'s `summarizeDeck`). This stack has no
@@ -87,12 +88,13 @@ forgeTest(titled('a built deck deleted mid-match keeps its match, its replay and
   console.log(`[w161-delete] after the match: ${after.built.length} built decks, none ${builtId}; decks stamped ${JSON.stringify(Object.keys(after.decks))}`);
 
   // The replay opens and plays to its end.
+  const carol = await openFriend(browser, 'carol');
   await expect
-    .poll(async () => ((await (await api.get(`${stack.origin}${PREFIX}/api/replays/stored?ids=${matchId}`)).json()) as { stored: string[] }).stored, { timeout: 30_000, message: 'the recording is kept' })
+    .poll(async () => ((await (await carol.context.request.get(`${stack.origin}${PREFIX}/api/replays/stored?ids=${matchId}`)).json()) as { stored: string[] }).stored, { timeout: 30_000, message: 'the recording is kept' })
     .toEqual([matchId]);
-  await builder.goto(`${stack.origin}${PREFIX}/#/replay/${matchId}`);
-  await expect(builder.getByTestId('replay-bar'), 'the replay opens').toBeVisible({ timeout: 30_000 });
-  await builder.getByTestId('replay-bar-speed-4').click();
-  await expect.poll(() => builder.getByTestId('game-result').isVisible(), { timeout: 120_000, message: 'the replay plays to the same ending' }).toBe(true);
+  await carol.page.goto(`${stack.origin}${PREFIX}/#/replay/${matchId}`);
+  await expect(carol.page.getByTestId('replay-bar'), 'the replay opens').toBeVisible({ timeout: 30_000 });
+  await carol.page.getByTestId('replay-bar-speed-4').click();
+  await expect.poll(() => carol.page.getByTestId('game-result').isVisible(), { timeout: 120_000, message: 'the replay plays to the same ending' }).toBe(true);
   console.log(`[w161-delete] the replay of ${matchId} played to its end`);
 });
