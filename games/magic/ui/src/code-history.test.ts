@@ -6,6 +6,10 @@
  * guard (`sheet-history.test.ts`) holds Magic's sheets to the same rule (`history-comments.testing.ts`).
  */
 // @reads games/magic/ui/src/play/live/LiveBoard.tsx games/magic/ui/src/play/live/match.ts
+// @reads games/magic/server/src/play/auto.ts games/magic/server/src/play/visibility.ts
+// @reads games/magic/server/src/room/lobby.ts games/magic/server/src/room/draftRooms.ts
+// @reads games/magic/server/src/play/recording/rebuild.ts games/magic/server/src/play/recording/recorder.ts
+// @reads packages/game-server/src/play/recording/writer.ts
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,10 +18,23 @@ import { describe, expect, it } from 'vitest';
 
 import { historyCited, type Comment } from './history-comments.testing.ts';
 
-const SRC = dirname(fileURLToPath(import.meta.url));
+/** The repo's root: every file below is named from it, as its `@reads` lines name it. */
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
 
-/** The live table: its composition and the match it draws. */
-const FILES = ['play/live/LiveBoard.tsx', 'play/live/match.ts'];
+const FILES = [
+  // The live table: its composition and the match it draws.
+  'games/magic/ui/src/play/live/LiveBoard.tsx',
+  'games/magic/ui/src/play/live/match.ts',
+  // The server's interruption policy, what each seat may see, its rooms and its drafts.
+  'games/magic/server/src/play/auto.ts',
+  'games/magic/server/src/play/visibility.ts',
+  'games/magic/server/src/room/lobby.ts',
+  'games/magic/server/src/room/draftRooms.ts',
+  // The recording a replay is served or rebuilt from.
+  'games/magic/server/src/play/recording/rebuild.ts',
+  'games/magic/server/src/play/recording/recorder.ts',
+  'packages/game-server/src/play/recording/writer.ts',
+];
 
 const isJsDoc = (kind: ts.SyntaxKind): boolean => kind >= ts.SyntaxKind.FirstJSDocNode && kind <= ts.SyntaxKind.LastJSDocNode;
 const isJsxText = (kind: ts.SyntaxKind): boolean => kind === ts.SyntaxKind.JsxText || kind === ts.SyntaxKind.JsxTextAllWhiteSpaces;
@@ -47,9 +64,17 @@ function commentsOf(file: string, source: string): Comment[] {
 /** Every line of a comment in `file` that cites its history, as `file:line: words`. */
 const citedIn = (file: string, source: string): string[] => historyCited(file, commentsOf(file, source));
 
-describe("the live table's code says why, not when", () => {
+describe('the code says why, not when', () => {
   it.each(FILES)('no comment in %s cites its history', (file) => {
-    expect(citedIn(file, readFileSync(join(SRC, file), 'utf8'))).toEqual([]);
+    expect(citedIn(file, readFileSync(join(ROOT, file), 'utf8'))).toEqual([]);
+  });
+
+  it('names every file it holds on an @reads line, so a land that changes one runs it', () => {
+    const reads = readFileSync(fileURLToPath(import.meta.url), 'utf8')
+      .split('\n')
+      .filter((line) => line.startsWith('// @reads '))
+      .flatMap((line) => line.slice('// @reads '.length).trim().split(/\s+/));
+    expect(FILES.filter((file) => !reads.includes(file))).toEqual([]);
   });
 
   it('a string, a template, a regex or JSX text that holds a // is not a comment', () => {
