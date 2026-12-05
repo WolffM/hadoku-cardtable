@@ -693,7 +693,7 @@ describe('presets (wave 74 §G routes, §F UI)', () => {
   });
 });
 
-/* Each list is read again after this screen's own write: an older read answering last must not put the older list back (`../rooms/latest.ts`). */
+/* Each list is read again after this screen's own write: an older read answering last must not put the older list back (`latestReads`). */
 describe('a list read a newer one overtook', () => {
   const alice = member('u-alice', 'Alice', true);
   const bob = member('u-bob', 'Bob', true);

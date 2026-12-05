@@ -57,7 +57,7 @@ import { DEFAULT_POOL_SORT, sortPools, type PoolSort } from '../draft/poolSort.t
 import { PoolSortBar, PoolStar } from '../draft/PoolSortBar.tsx';
 import { poolsClient, type PoolsClient } from '../rooms/api.ts';
 import { RulesetDialog } from '../rooms/RulesetFields.tsx';
-import { latestReads } from '../rooms/latest.ts';
+import { latestReads } from '@hadoku/game-ui/rooms/latest.ts';
 import type { DeckRecords } from '../stats/deckOrder.ts';
 import { fetchDeckRecords } from '../stats/source.ts';
 import { DeckChooser, draftedDeckOption, openDraftedDeck, type DeckOption } from './deckChooser.tsx';
@@ -500,7 +500,7 @@ function CubesTab({ pools, decks, stars: starred }: { pools: PoolsClient; decks:
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<PoolSort>(DEFAULT_POOL_SORT);
 
-  /** The list's reads, latest-wins (`../rooms/latest.ts`): every write is followed by a fresh read, so a read is kept or dropped. */
+  /** The list's reads, latest-wins (`latestReads`): every write is followed by a fresh read, so a read is kept or dropped. */
   const [reads] = useState(latestReads);
   const load = (): void => {
     const landed = reads.read();

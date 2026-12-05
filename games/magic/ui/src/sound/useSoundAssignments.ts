@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { SoundTake } from '@hadoku/shared';
 
 import type { SoundsClient } from './builderClient.ts';
-import { latestReads } from '../rooms/latest.ts';
+import { latestReads } from '@hadoku/game-ui/rooms/latest.ts';
 
 export function useSoundAssignments(client: SoundsClient) {
   const [loaded, setLoaded] = useState(false);
@@ -17,7 +17,7 @@ export function useSoundAssignments(client: SoundsClient) {
   const [takes, setTakes] = useState<SoundTake[]>([]);
   const [cells, setCells] = useState<Record<string, string[]>>({});
   const [gains, setGains] = useState<Record<string, number>>({});
-  /** The reads, latest-wins (`../rooms/latest.ts`): the screen's own writes call `wrote` once the server has answered them. */
+  /** The reads, latest-wins (`latestReads`): the screen's own writes call `wrote` once the server has answered them. */
   const [reads] = useState(latestReads);
 
   const fetchAll = useCallback(async (alive: () => boolean = () => true): Promise<void> => {

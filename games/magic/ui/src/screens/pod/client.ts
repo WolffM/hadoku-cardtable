@@ -19,7 +19,7 @@ import { useEffect, useRef, useState } from 'react';
 import { magicGame, WAITING_ON_SEAT, type Look, type RoomTable, type RulesetDeck, type SeriesPhase, type TableGame } from '@hadoku/shared';
 
 import { roomFeed } from '@hadoku/game-ui/rooms/feed.ts';
-import { latestReads } from '../../rooms/latest.ts';
+import { latestReads } from '@hadoku/game-ui/rooms/latest.ts';
 import { parseRoomView, roomsClient, type RoomsClient, type RoomView } from '../../rooms/api.ts';
 import { roomCoreClient, type RoomEndOutcome } from '@hadoku/game-ui/rooms/room-core-client.ts';
 import { apiUrl, writeJson } from '@hadoku/game-ui/http.ts';
@@ -133,7 +133,7 @@ export interface PodSource {
 
 /**
  * The pod on a screen of its own: the room feed's pings, each answered with one `fetchPodContext`; an
- * answer a newer read overtook is dropped (`../../rooms/latest.ts`).
+ * answer a newer read overtook is dropped (`latestReads`).
  */
 export const livePodSource: PodSource = {
   follow: (roomId, onRead) => {

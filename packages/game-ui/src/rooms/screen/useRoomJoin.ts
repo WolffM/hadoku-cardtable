@@ -1,10 +1,9 @@
 /*
  * A room screen's own read of its room record, and the join that makes the viewer a member.
  *
- * The record is read on the room's feed (`../feed.ts`): once when the screen starts following, then
- * on every ping. Two reads close together can answer out of order, so a read lands only if no newer
- * one was sent after it, and a read sent before one of the screen's own writes answered is sent
- * again rather than landed (`wrote`): an older answer never puts older state back.
+ * The record is read on the room's feed by the one room read loop (`followRoomRead`): an older
+ * answer never puts older state back, and a read sent before one of the screen's own writes answered
+ * (`wrote`) is sent again rather than landed.
  *
  * `GET /api/rooms/:id` answers any caller, member or not, so a refusal never says "join me". What
  * says it is the member list not naming `you.id` yet: true for a fresh invite link, false forever
@@ -20,16 +19,16 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { messageOf } from '../../load.ts';
 import type { RoomFeed } from '../feed.ts';
 import type { RoomViewBase } from '../game-setup.ts';
-import type { RoomCoreClient, RoomJoinOutcome } from '../room-core-client.ts';
+import { latestReads } from '../latest.ts';
+import type { RoomCoreClient } from '../room-core-client.ts';
+import { followRoomRead, type RoomJoinRefused } from './followRoomRead.ts';
+
+export type { RoomJoinRefused };
 
 /** Why the room's password gate is up: none was sent, the one sent was refused, or too many were. */
 export type RoomLock = 'need' | 'wrong' | 'rate-limited';
-
-/** A join that did not go through. */
-export type RoomJoinRefused = Exclude<RoomJoinOutcome<unknown>, { ok: true }>;
 
 /**
  * Where a refused join leaves the room's screen. room-core refuses a wrong password and a missing room
@@ -97,69 +96,39 @@ export function useRoomJoin<R extends RoomViewBase>(roomId: string, options: Roo
   // The latest callbacks, read when a read lands: the host's fresh closures every render never re-follow the feed.
   const callbacks = useRef(options);
   callbacks.current = options;
-  const sent = useRef({ reads: 0, writes: 0 });
+  const [reads] = useState(latestReads);
 
-  useEffect(() => {
-    let live = true;
-    let joined = false;
-    let stop = false;
-    const read = (): void => {
-      if (stop) return;
-      const mine = (sent.current.reads += 1);
-      const writesBefore = sent.current.writes;
-      const verdict = (): 'keep' | 'drop' | 'reread' => (mine !== sent.current.reads ? 'drop' : writesBefore !== sent.current.writes ? 'reread' : 'keep');
-      void core.get(roomId).then(
-        (room) => {
-          if (!live) return;
-          const landed = verdict();
-          if (landed === 'drop') return;
+  useEffect(
+    () =>
+      followRoomRead<R | null>({
+        feed,
+        key: feedKey,
+        reads,
+        read: () => core.get(roomId),
+        land: (room, joined) => {
           if (room === null) {
             setResolved(true);
             callbacks.current.onGone?.();
-            return;
-          }
-          if (landed === 'reread') {
-            read();
-            return;
+            return false;
           }
           callbacks.current.onRead?.(room);
           setView(room);
           setResolved(true);
           setJoinError(null);
-          if (joined || room.members.some((m) => m.id === room.you.id) || callbacks.current.shouldJoin?.(room) === false) return;
-          joined = true;
-          void core.join(roomId, attempt.password === '' ? undefined : attempt.password).then(
-            (join) => {
-              if (!live) return;
-              if (join.ok) {
-                read();
-                return;
-              }
-              stop = true;
-              const refused = joinRefusal(join, attempt.password);
-              if ('locked' in refused) setLocked(refused.locked);
-              else setJoinError(refused.message);
-            },
-            (err: unknown) => {
-              if (!live) return;
-              stop = true;
-              setJoinError(messageOf(err));
-            },
-          );
+          return !joined && !room.members.some((m) => m.id === room.you.id) && callbacks.current.shouldJoin?.(room) !== false;
         },
-        () => {
-          // The record could not be read. The host's other reads say why in words; what this must
-          // not do is keep the body hidden as well, so the gate opens.
-          if (live && verdict() !== 'drop') setResolved(true);
+        join: () => core.join(roomId, attempt.password === '' ? undefined : attempt.password),
+        onRefused: (join) => {
+          const refused = joinRefusal(join, attempt.password);
+          if ('locked' in refused) setLocked(refused.locked);
+          else setJoinError(refused.message);
         },
-      );
-    };
-    const stopFollowing = feed.follow({ room: feedKey }, read);
-    return () => {
-      live = false;
-      stopFollowing();
-    };
-  }, [core, feed, roomId, feedKey, attempt]);
+        // The record could not be read. The host's other reads say why in words; what this must not
+        // do is keep the body hidden as well, so the gate opens.
+        failed: () => setResolved(true),
+      }),
+    [core, feed, roomId, feedKey, attempt, reads],
+  );
 
   const submitPassword = useCallback(() => {
     setLocked(null);
@@ -176,10 +145,13 @@ export function useRoomJoin<R extends RoomViewBase>(roomId: string, options: Roo
     },
     [sentPassword],
   );
-  const wrote = useCallback((room: R) => {
-    sent.current.writes += 1;
-    setView(room);
-  }, []);
+  const wrote = useCallback(
+    (room: R) => {
+      reads.wrote();
+      setView(room);
+    },
+    [reads],
+  );
 
   return {
     view,

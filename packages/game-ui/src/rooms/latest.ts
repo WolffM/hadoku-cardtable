@@ -1,16 +1,16 @@
 /*
  * Latest-wins for state a screen reads again and again — a room's record, its
- * table, its Gauntlet, a pod's context — on every ping of the room's feed
+ * table, a game's own state, a pod's context — on every ping of the room's feed
  * (`./feed.ts`). Two reads issued close together can answer out of order, and
- * an older answer landing last puts the older state back (CI run 39039465853,
- * `e2e/draft.spec.ts`). A read only lands if no newer read was issued after it.
+ * an older answer landing last would put the older state back, so a read only
+ * lands if no newer read was issued after it.
  *
  * The screen's own writes answer with the same state, so a read issued before
  * a write's answer landed may hold the state from before the write: such a read
- * is asked again rather than landed (w48's spec, CI 2026-10-08).
+ * is asked again rather than landed.
  *
  * A dropped read decides NOTHING, opening a screen's body included: a dropped
- * room read that opened it drew the deck picker with no room record.
+ * room read that opened it would draw the screen with no room record.
  */
 
 /** What to do with a read's answer, asked when it lands. */

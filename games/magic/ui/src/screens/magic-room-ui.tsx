@@ -184,6 +184,7 @@ import { RoomHeader } from '../rooms/RoomHeader.tsx';
 import { useGameClients } from '@hadoku/game-ui/rooms/game-clients.tsx';
 import { RoomShell } from '@hadoku/game-ui/rooms/screen/RoomShell.tsx';
 import { useRoomJoin } from '@hadoku/game-ui/rooms/screen/useRoomJoin.ts';
+import { followRoomRead } from '@hadoku/game-ui/rooms/screen/followRoomRead.ts';
 import { RoomSignups } from '../front/Signups.tsx';
 import { ClassicOptions } from './constructed-mode/ClassicOptions.tsx';
 import { FreePlayPicker } from './constructed-mode/FreePlayPicker.tsx';
@@ -237,7 +238,7 @@ import { CloseRoom } from '../rooms/CloseRoom.tsx';
 import { RoomDeck } from '../rooms/RoomDeck.tsx';
 import type { RoomFeed } from '@hadoku/game-ui/rooms/feed.ts';
 import { clearJoined, markJoined } from '../rooms/joined.ts';
-import { latestReads } from '../rooms/latest.ts';
+import { latestReads } from '@hadoku/game-ui/rooms/latest.ts';
 import { useChromeShell } from '@hadoku/ui-shell/chrome/shell';
 import { messageOf, useLoad } from '@hadoku/game-ui/load.ts';
 import { startingText, useQueuePlace } from './queue-place.ts';
@@ -298,7 +299,7 @@ export function RoomTableScreen({ roomId, tableId, step, initial }: { roomId: st
   // render is then the finished page. Every read below still runs as before.
   const [warm] = useState(() => takeWarmRoom(roomId));
   const [table, setTable] = useState<RoomTable | null>(warm?.table ?? null);
-  /** The table's reads and this screen's own writes of it, latest-wins (`../rooms/latest.ts`). */
+  /** The table's reads and this screen's own writes of it, latest-wins (`latestReads`). */
   const [tableReads] = useState(latestReads);
   const [tableError, setTableError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -477,88 +478,49 @@ export function RoomTableScreen({ roomId, tableId, step, initial }: { roomId: st
   const gauntletTableId = tournament ? myTournamentTable?.id : undefined;
 
 
-  // The room's table: read now, and again whenever the feed says the room
-  // changed (`@hadoku/game-ui/rooms/feed.ts` — never on a fast timer).
+  // The room's table, on the room's feed through the one room read loop (`followRoomRead`).
   //
-  // ## Entering a room joins it
+  // Entering a room joins it. The server answers a non-member's table read exactly as it answers a
+  // missing room (`tableFor`: a different answer would tell an outsider which rooms exist), so a
+  // read that is refused joins once, then reads again: that is what makes an invite link, a refresh
+  // or a second browser a membership. Only once, and only for a refusal: a locked room refuses the
+  // join too, and retrying it on every read is a rate-limit trip and a password guessing loop.
   //
-  // Reaching a room by any route other than the list's Join button — an invite
-  // link, a refresh, a bookmark, a second browser — used to leave you a
-  // non-member. The server answers a non-member exactly as it answers a
-  // missing room (`routes.ts` `tableFor`, deliberately: a different answer
-  // would tell an outsider which rooms exist), so the screen said "this room
-  // is not there" about a room that was, and read that 404 forever.
+  // A draft room runs this too: its invite link is the only link there is, and the table route is
+  // not game-type gated, so its (empty) table read is a real answer and its join a real join.
   //
-  // Observed live 2026-09-19 on `r-8eb2a7cd614c`: the leader read it fine, the
-  // second person got 404 on every read, and the room file on disk held
-  // exactly one member. So a read that is refused tries to JOIN once, then
-  // reads again.
-  //
-  // Only once, and only for a refusal. A locked room refuses the join too, and
-  // retrying that on every read is a rate-limit trip and a password guessing
-  // loop nobody asked for.
-  //
-  // **A draft room runs this too**, and that is the whole reason the read is not
-  // switched off for one: the join-on-refusal here is what makes an invite link
-  // a membership, and a draft room's invite link is the only link there is. The
-  // table it reads back is empty for a draft room — nobody loads a deck — but
-  // `GET /api/tables/rooms/:roomId` is not game-type gated, so the read is a
-  // real answer and the join is a real join.
-  //
-  // A refused join here raises the room record's password gate (`refuse`); a
-  // password submitted there is this read's next attempt.
+  // A refused join raises the room record's password gate (`refuse`); a password submitted there
+  // is this read's next attempt.
   const { attempt, sentPassword, refuse } = roomJoin;
-  useEffect(() => {
-    let live = true;
-    let joined = false;
-    let stop = false;
-    const read = (): void => {
-      if (stop) return;
-      const landed = tableReads.read();
-      void client.table(roomId).then(async (outcome) => {
-        if (!live) return;
-        const verdict = landed();
-        if (verdict === 'drop') return;
-        if (verdict === 'reread') {
-          read();
-          return;
-        }
-        if (outcome.ok) {
-          setTable(outcome.table);
-          setTableError(null);
-          // Proof enough that this tab is a member, whether that is because `rooms.join` just
-          // answered `ok` below (this is the re-read it triggers) or because the viewer already
-          // was one and the very FIRST read here came back `ok` — the server does not say which,
-          // and `App.tsx`'s gate does not need to: it is the one thing that tells it the room's
-          // chat may mount. See `rooms/joined.ts`.
-          markJoined(roomId);
-          return;
-        }
-        if (joined) {
-          // The join went through, so this refusal is something else — a room
-          // that has since gone, or a read that raced the write. Keep following:
-          // stopping here would strand a member who is genuinely in the room.
-          setTableError(outcome.error);
-          return;
-        }
-        joined = true;
-        const join = await rooms.join(roomId, sentPassword === '' ? undefined : sentPassword);
-        if (!live) return;
-        if (join.ok) {
-          read();
-          return;
-        }
-        stop = true;
-        const refused = refuse(join);
-        if (refused !== null) setTableError(refused);
-      });
-    };
-    const stopFollowing = feed.follow({ room: roomId }, read);
-    return () => {
-      live = false;
-      stopFollowing();
-    };
-  }, [client, rooms, roomId, feed, attempt, sentPassword, refuse, tableReads]);
+  useEffect(
+    () =>
+      followRoomRead({
+        feed,
+        key: roomId,
+        reads: tableReads,
+        read: () => client.table(roomId),
+        land: (outcome, joined) => {
+          if (outcome.ok) {
+            setTable(outcome.table);
+            setTableError(null);
+            // Proof enough that this tab is a member, whether the join below just went through or the
+            // viewer already was one: it is what tells the app the room's chat may mount (`markJoined`).
+            markJoined(roomId);
+            return false;
+          }
+          // Joined already, so this refusal is something else (a room since gone, a read that raced
+          // the write): it is shown, and the read keeps following a member who is genuinely in the room.
+          if (joined) setTableError(outcome.error);
+          return !joined;
+        },
+        join: () => rooms.join(roomId, sentPassword === '' ? undefined : sentPassword),
+        onRefused: (join) => {
+          const refused = refuse(join);
+          if (refused !== null) setTableError(refused);
+        },
+      }),
+    [client, rooms, roomId, feed, attempt, sentPassword, refuse, tableReads],
+  );
 
   const players = table?.players ?? [];
   const mine = players.find((p) => p.you) ?? null;
@@ -596,7 +558,7 @@ export function RoomTableScreen({ roomId, tableId, step, initial }: { roomId: st
   const shownMode = askedMode?.mode ?? mode;
   /** A Gauntlet room's state as I may see it; null in any other mode. */
   const [gauntlet, setGauntlet] = useState<GauntletView | null>(null);
-  /** The Gauntlet's reads and this screen's own moves, latest-wins (`../rooms/latest.ts`). */
+  /** The Gauntlet's reads and this screen's own moves, latest-wins (`latestReads`). */
   const [gauntletReads] = useState(latestReads);
   /** Whether the player `players[index]` is ready: the Gauntlet keeps its own readiness (in that order), every other mode the table's. */
   const readyAt = (index: number): boolean => (mode === 'gauntlet' ? gauntlet?.ready[index] === true : players[index]?.ready === true);

@@ -37,7 +37,7 @@ import { navigate } from '@hadoku/game-ui/screens/route.ts';
 import { messageOf } from '@hadoku/game-ui/load.ts';
 import { roomsClient, type RoomView } from '../../../rooms/api.ts';
 import { roomFeed } from '@hadoku/game-ui/rooms/feed.ts';
-import { latestReads } from '../../../rooms/latest.ts';
+import { latestReads } from '@hadoku/game-ui/rooms/latest.ts';
 import { tablesClient, type RoomTable, type SeatChoice, type StartOutcome, type TablesClient } from '../../../screens/tables.ts';
 import { DeckEditor, type ReadyState } from '../../../deck/DeckEditor.tsx';
 import { deckStoreClient } from '../../../deck/deckStore.ts';
@@ -715,7 +715,7 @@ export function GameResultScreen({ match, roomId }: { match: LiveMatch; roomId: 
   const roomRef = useRef<RoomView | null>(null);
   /** A room read has answered — a room, or the server's 404 for one it will not admit to. */
   const [roomAnswered, setRoomAnswered] = useState(false);
-  /** The table's reads and this screen's own Rematch writes of it, latest-wins (`../../rooms/latest.ts`). */
+  /** The table's reads and this screen's own Rematch writes of it, latest-wins (`latestReads`). */
   const [tableReads] = useState(latestReads);
   useEffect(() => {
     if (roomId === null || !seat) return;

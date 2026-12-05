@@ -92,7 +92,7 @@ import { useEffect, useRef, useState } from 'react';
 import { sameSource, type CubeSummary, type DraftPlan, type DraftPreset, type ImportCubeBody, type PoolSource, type Ruleset, type SetSummary } from '@hadoku/shared';
 
 import { poolsClient, roomsClient, type PoolsClient, type RoomsClient, type RoomMember } from '../rooms/api.ts';
-import { latestReads } from '../rooms/latest.ts';
+import { latestReads } from '@hadoku/game-ui/rooms/latest.ts';
 import { confirmsRules, type SaveCubeRules } from '../draft/ImportCube.tsx';
 import { PoolPicker, refusalOf, type PoolTab, type Refusal, type SourceStyle } from '../draft/PoolPicker.tsx';
 import { preloadCubeArt } from '../play/live/art-preload.ts';
@@ -198,7 +198,7 @@ export function DraftLobby({
   const [cubes, setCubes] = useState<CubeSummary[]>([]);
   const [cubesError, setCubesError] = useState<string | null>(null);
   const [rulesError, setRulesError] = useState<string | null>(null);
-  /** The cube and preset lists' reads, latest-wins (`../rooms/latest.ts`): every write is followed by a fresh read, so a read is kept or dropped. */
+  /** The cube and preset lists' reads, latest-wins (`latestReads`): every write is followed by a fresh read, so a read is kept or dropped. */
   const [cubeReads] = useState(latestReads);
   const loadCubes = (): void => {
     const landed = cubeReads.read();
