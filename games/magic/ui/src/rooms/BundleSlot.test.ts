@@ -23,10 +23,11 @@ vi.mock('@hadoku/game-ui/room/whoami.ts', () => ({ useWhoami: () => who }));
  *  room this file opened a channel for and that unmounting disposed it — a real socket is
  *  `relay-channel.test.ts`'s own job, not this component's. */
 type WinnersHandler = (winners: readonly number[] | null) => void;
-const relayChannelCalls: { matchId: string; closed: boolean; ended: Set<WinnersHandler>; result: Set<WinnersHandler> }[] = [];
+type FactsHandler = (facts: unknown) => void;
+const relayChannelCalls: { matchId: string; closed: boolean; ended: Set<WinnersHandler>; result: Set<WinnersHandler>; connection: Set<FactsHandler> }[] = [];
 vi.mock('@hadoku/game-ui/rooms/relay-channel.ts', () => ({
   openRelayChannel: (matchId: string) => {
-    const entry = { matchId, closed: false, ended: new Set<WinnersHandler>(), result: new Set<WinnersHandler>() };
+    const entry = { matchId, closed: false, ended: new Set<WinnersHandler>(), result: new Set<WinnersHandler>(), connection: new Set<FactsHandler>() };
     relayChannelCalls.push(entry);
     return {
       send: vi.fn(),
@@ -38,6 +39,10 @@ vi.mock('@hadoku/game-ui/rooms/relay-channel.ts', () => ({
       onResult: (handler: WinnersHandler) => {
         entry.result.add(handler);
         return () => entry.result.delete(handler);
+      },
+      onConnection: (handler: FactsHandler) => {
+        entry.connection.add(handler);
+        return () => entry.connection.delete(handler);
       },
       close: () => {
         entry.closed = true;
@@ -358,6 +363,31 @@ describe("BundleSlot's ctx.channel (a runtime: 'relay' room)", () => {
     unmount();
 
     expect(relayChannelCalls[0]).toMatchObject({ matchId: 'room-relay', closed: true });
+  });
+
+  it("says when a relay game's connection drops, over the game, and an own-server game's connection is its own", async () => {
+    const members = [{ id: 'u1', name: 'Ann' }, { id: 'u2', name: 'Bob' }];
+    const relayView = aView(members, { id: 'room-relay', gameType: 'relay-room-test' });
+    const me = { userId: 'u1', isLeader: true };
+    const { rerender } = renderSlot({ view: relayView, me, relay: true });
+    await waitFor(() => expect(relayChannelCalls[0]?.connection.size).toBe(1));
+    expect(screen.queryByTestId('connection')).toBeNull();
+
+    const dropped = { connected: false, everConnected: true, serverUpdating: false, joins: 1, applied: 0, appliedAtLastJoin: 0, resyncPending: false, seatId: null, lastVerdict: null };
+    act(() => {
+      for (const handler of relayChannelCalls[0]!.connection) handler(dropped);
+    });
+    expect(screen.getByTestId('connection').dataset.phase).toBe('offline');
+
+    // The same slot, its game turning out to bring its own server: the relay's word goes with the relay.
+    rerender(
+      createElement(HadokuThemeProvider, {
+        value: themeValue('dark'),
+        children: createElement(BundleSlot, { src: BUNDLE_SRC, view: relayView, me, relay: false }),
+      }),
+    );
+    expect(relayChannelCalls[0]!.closed).toBe(true);
+    expect(screen.queryByTestId('connection')).toBeNull();
   });
 
   it('never opens a channel for an ordinary (non-relay) game type', async () => {
