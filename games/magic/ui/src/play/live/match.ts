@@ -135,6 +135,11 @@
  *  - A card or player once clicked is `spent` until Forge's next frame of
  *    those kinds, so a double click cannot reach the NEXT input (a land
  *    clicked twice would be played, then tapped for mana).
+ *  - An ability picked for this seat's own click at priority spends that
+ *    input (`InputPassPriority.onCardSelected` stops it), and Forge says so
+ *    only with the next input's frames. Until a window frame arrives no click
+ *    is sent (`spentInput`); a press on a card the board still draws waits
+ *    for the next input and goes out there if that input offers it.
  *
  * Why a click does not spend the whole input, as a button press does:
  * measured against the real jar (`./board-play.jvm.test.ts`), a click the
@@ -580,7 +585,11 @@ function deliverFrame(match: LiveMatch, h: HeldFrame): void {
   // The window now drawn is this input's: what an act made on it names. A window frame the
   // server named no input for leaves none: an act on it names none and is judged as Forge
   // judges it, never as made on the window before.
-  if (WINDOW_FRAMES.has(h.frame.method)) match.inputId = h.input ?? null;
+  // Forge showing a window is Forge's word on what is open: whatever this seat's answer spent is behind it.
+  if (WINDOW_FRAMES.has(h.frame.method)) {
+    match.inputId = h.input ?? null;
+    match.spentInput = null;
+  }
   if (h.frame.kind === 'ask' && !match.settled.has(h.frame.callId)) startAskClock(match, h.frame.callId, h.rx ?? null);
   applyFrame(match, h.frame);
 }
@@ -618,10 +627,29 @@ export function answerAsk(match: LiveMatch, callId: string, method: BlockingMeth
     return false;
   }
   closeAsk(match, callId, 'answered');
+  if (method === 'getAbilityToPlay' && parsed.data !== null) spendPriorityInput(match, ask);
   send(match, replyFrame(callId, method, parsed.data));
   match.stats.replies += 1;
   notify(match);
   return true;
+}
+
+/**
+ * An ability picked for this seat's own click at priority: Forge stops that input
+ * (`InputPassPriority.onCardSelected`) and opens the next, but says so only with the next one's frames. Until
+ * then the input is spent ({@link LiveMatch.spentInput}), and the board keeps drawing the offer it had, less the
+ * card the click pressed, so a press on the next card waits for Forge's next input instead of naming this one.
+ * A question about a card that is not the act's own (a land tapped to pay) stops nothing.
+ */
+function spendPriorityInput(match: LiveMatch, ask: LiveAsk): void {
+  if (ask.method !== 'getAbilityToPlay' || match.inputId === null || match.selectables !== null) return;
+  const act = match.actCard;
+  if (act === null || ask.hostCard.id !== act) return;
+  if (!holdStandsNow(match)) {
+    const drawn = drawnOffer(match);
+    holdOffer(match, { ...drawn, selectable: without(drawn.selectable, act) }, { card: act });
+  }
+  match.spentInput = match.inputId;
 }
 
 /**
@@ -1041,7 +1069,7 @@ function nothingClickable(match: LiveMatch): LiveClickables {
  */
 export function boardInteraction(match: LiveMatch): LiveClickables {
   const view = match.view;
-  if (view === null || !match.inputLive || !match.connected) return nothingClickable(match);
+  if (view === null || !match.inputLive || !match.connected || inputSpent(match)) return nothingClickable(match);
   const selection = match.selectables;
   const named =
     match.asks.length > 0
@@ -1315,11 +1343,15 @@ function offerOfThisWindow(match: LiveMatch): ReadonlySet<number> | null {
   return match.weaklySelectableInput === match.inputId ? match.weaklySelectable : null;
 }
 
+/** This seat's own answer has spent the input of the window drawn ({@link LiveMatch.spentInput}). */
+const inputSpent = (match: LiveMatch): boolean => match.spentInput !== null && match.spentInput === match.inputId;
+
 /** Why {@link boardInteraction} does not offer `cardId` now, the first gate that turns it away. */
 function refusal(match: LiveMatch, cardId: number): string {
   if (match.view === null) return 'no-view';
   if (!match.connected) return 'disconnected';
   if (!match.inputLive) return 'no-input';
+  if (inputSpent(match)) return 'input-spent';
   if (match.spent.cards.has(cardId)) return 'spent';
   if (match.asks.length > 0) return 'ask-open';
   if (match.selectables !== null) return 'not-in-selection';
@@ -2594,6 +2626,7 @@ export function forgeInputDefaults() {
     highlightedPlayers: null,
     selectionMarks: { open: new Set(), closed: null },
     inputLive: false,
+    spentInput: null,
   } satisfies Partial<LiveMatch>;
 }
 

@@ -404,6 +404,13 @@ export interface LiveMatch extends Omit<FoldResult, 'seq'> {
    * header: without it, no card or player click is sent.
    */
   inputLive: boolean;
+  /**
+   * The input this seat's own answer has spent, until Forge shows a window again: a `getAbilityToPlay` for
+   * a click made at priority, answered with an ability, stops that input (`InputPassPriority.onCardSelected`),
+   * and nothing on the wire says so until the next input's frames. No click goes out on it
+   * ({@link boardInteraction}); a press on a card the board still draws waits for the next ({@link deferredSelect}).
+   */
+  spentInput: number | null;
   /** Cards and players clicked since Forge last spoke — not clickable again until it does. */
   spent: { cards: Set<number>; players: Set<number> };
   /**
