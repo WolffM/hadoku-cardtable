@@ -13,7 +13,7 @@
  * repeating; a `reversed` role plays its target's cell backwards; an empty
  * cell falls back down its `fallback` chain.
  */
-import { pickNotLast } from '@hadoku/platform-wire/random';
+import { pickNotLast, secureRandom } from '@hadoku/platform-wire/random';
 
 export type Seat = 'me' | 'opp';
 
@@ -180,6 +180,6 @@ function buildPlanner(registry: RoleRegistry, rng: () => number): MixPlanner {
 }
 
 /** A planner against the game's real roles (`configureSoundRoles`), or against none until something configures one. New code prefers `createSound`. */
-export function createMixPlanner(rng: () => number = Math.random): MixPlanner {
+export function createMixPlanner(rng: () => number = secureRandom): MixPlanner {
   return buildPlanner(ambientRegistry, rng);
 }
