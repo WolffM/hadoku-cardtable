@@ -54,15 +54,8 @@ import { uiLength } from '@hadoku/ui-shell/settings';
 import { everyFrame } from '@hadoku/ui-shell/motion';
 
 import { LiveBoard } from '../play/live/LiveBoard.tsx';
-import {
-  closeMatch,
-  socketIoMatchTransport,
-  startMatch,
-  subscribe,
-  viewerPlayerIdOf,
-  type LiveMatch,
-  type MatchTransport,
-} from '../play/live/match.ts';
+import { closeMatch, startMatch, subscribe, viewerPlayerIdOf, type LiveMatch, type MatchTransport } from '../play/live/match.ts';
+import { socketIoMatchTransport } from '../play/live/transport.ts';
 import type { Fetch } from '@hadoku/game-ui/http.ts';
 import { holdMatchQuiet } from '@hadoku/game-ui/sound/index.ts';
 import { featuredReplay } from '../replay/load.ts';

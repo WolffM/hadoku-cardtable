@@ -53,15 +53,8 @@ import { LiveBoard } from '../play/live/LiveBoard.tsx';
 import { holdOnScreen, knownRoomOfMatch, roomOfMatch, takeWarmMatch, type MatchOpener } from '../play/live/matchStart.ts';
 import { pacedMatchTransport } from '../play/live/pace.ts';
 import { PLAY_PREFS_DEFAULTS } from '../play/live/prefs.ts';
-import {
-  closeMatch,
-  socketIoMatchTransport,
-  startMatch,
-  subscribe,
-  type LiveMatch,
-  type MatchTransport,
-  type StaleBuildReload,
-} from '../play/live/match.ts';
+import { closeMatch, startMatch, subscribe, type LiveMatch, type MatchTransport, type StaleBuildReload } from '../play/live/match.ts';
+import { socketIoMatchTransport } from '../play/live/transport.ts';
 import { claimReload } from '@hadoku/game-ui/stale-build.ts';
 import { isEmbedded } from '@hadoku/game-ui/dom.ts';
 import { sendPageTrouble } from '@hadoku/game-ui/page-trouble.ts';

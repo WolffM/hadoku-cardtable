@@ -13,21 +13,8 @@
  * alternatives `match.ts` also already exposes.
  */
 
-import {
-  boardInteraction,
-  inputSpent,
-  liveBar,
-  lifePayer,
-  payFromPool,
-  payWithLife,
-  payingMana,
-  poolChoice,
-  poolPays,
-  pressButton,
-  selectCard,
-  selectPlayer,
-  type LiveMatch,
-} from '../../../../ui/src/play/live/match.ts';
+import { boardInteraction, inputSpent, liveBar, payFromPool, payWithLife, pressButton, selectCard, selectPlayer, type LiveMatch } from '../../../../ui/src/play/live/match.ts';
+import { lifePayer, payingMana, poolChoice, poolPays } from '../../../../ui/src/play/live/payment.ts';
 import type { BoardView } from '../../../../ui/src/play/board-view.ts';
 
 import type { Rng } from './rng.ts';

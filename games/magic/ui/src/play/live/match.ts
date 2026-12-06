@@ -275,8 +275,6 @@ import { lifePayer, payingMana, poolPays } from './payment.ts';
 import { attackDefenders, attackersBlockedBy, attackersLeft, attackInputLive, blockInputLive, blockTargets, combatCandidates, declaredAttackers, declaredBlockers, declaringCombat, defenderChoices, isBlockAssignment, isMarked, noteAttackIntent, ownBlocker, soleAttacker } from './combat.ts';
 import type { HeldChange, HeldFrame, LiveAsk, LiveButtons, LiveClickables, LiveMatch, LiveMatchOptions, MatchStats, MatchTransport, StaleBuildReload } from './match-types.ts';
 
-export { DEFAULT_ACK_TIMEOUT_MS, socketIoMatchTransport } from './transport.ts';
-export { lifePayer, payingMana, poolChoice, poolPays } from './payment.ts';
 export type { AskClock, CastForbidden, ConfirmAsk, HeldChange, KeywordGrant, LiveAsk, LiveButtons, LiveClickables, LiveMatch, LiveMatchOptions, LiveSelectables, MatchStats, MatchTransport, MatchTrouble, MulliganSoFar, RevealAsk, Say, StaleBuildReload } from './match-types.ts';
 
 /**

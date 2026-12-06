@@ -15,7 +15,8 @@ import { mintTabId } from '@wolffm/rooms-protocol';
 import { io, type Socket } from 'socket.io-client';
 
 import { socketPath } from '@hadoku/game-ui/room/socket-options.ts';
-import { DEFAULT_ACK_TIMEOUT_MS, startMatch, type LiveMatch, type MatchTransport, type MatchTrouble } from '../../../../ui/src/play/live/match.ts';
+import { startMatch, type LiveMatch, type MatchTransport, type MatchTrouble } from '../../../../ui/src/play/live/match.ts';
+import { DEFAULT_ACK_TIMEOUT_MS } from '../../../../ui/src/play/live/transport.ts';
 
 export interface WireTap {
   /** Every inbound `forge:s2c` envelope, as `match.ts`'s own transport sees it — before it folds anything. */

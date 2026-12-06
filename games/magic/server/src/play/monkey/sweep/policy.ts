@@ -26,7 +26,8 @@
  * Search?"), and is confirmed.
  */
 import { isConfirmPrompt } from '../../../../../ui/src/play/prompts/confirm-bar.ts';
-import { boardInteraction, inputSpent, liveBar, payFromPool, payingMana, poolPays, pressButton, selectCard, selectPlayer, type LiveMatch } from '../../../../../ui/src/play/live/match.ts';
+import { boardInteraction, inputSpent, liveBar, payFromPool, pressButton, selectCard, selectPlayer, type LiveMatch } from '../../../../../ui/src/play/live/match.ts';
+import { payingMana, poolPays } from '../../../../../ui/src/play/live/payment.ts';
 
 import { cardLabel, type BoardAction } from '../board-action.ts';
 import { randomAnswer, type LiveAsk } from '../random-answer.ts';
