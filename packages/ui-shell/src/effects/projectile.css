@@ -9,11 +9,12 @@
  * colour of the card that dealt it); with no rule of the game's, the theme's danger flame below. A
  * heal mote keeps its own green look (the theme's success), but overrides `--bolt` itself so its trail
  * and its blast — built on the SAME `--bolt-core`/`--bolt-rim` mix as a bolt's — come out green too: a
- * heal keeps its look and still takes a bolt's trail and blast.
+ * heal keeps its look and still takes a bolt's trail and blast. The defaults below weigh nothing (`:where`):
+ * a game's rule for the element wins, as the script's inline `--tempo`, `--blast-ms` and drift do.
  */
-
-/* The defaults weigh nothing (`:where`), so any rule of the game's for the same element wins. */
 :where(.effect-hit, .effect-trail, .effect-impact) {
+  --tempo: 1;
+  --bolt-heat: 35%;
   --bolt: var(--color-danger);
   --effect-light: var(--color-on-danger);
   --effect-dark: var(--color-danger-dark);
@@ -38,7 +39,7 @@
 .effect-hit,
 .effect-trail,
 .effect-impact {
-  --bolt-core: color-mix(in oklab, var(--bolt) var(--bolt-heat, 35%), var(--effect-light));
+  --bolt-core: color-mix(in oklab, var(--bolt) var(--bolt-heat), var(--effect-light));
   --bolt-rim: color-mix(in oklab, var(--bolt) 75%, var(--effect-dark));
   /* The cooled, smoky end every ember and puff fades to. */
   --smoke: color-mix(in oklab, var(--bolt-rim) 45%, var(--effect-grey));
@@ -132,6 +133,8 @@
  * their own arcs, and falling embers for a heavy blow. Every layer in the bolt's own colour.
  */
 .effect-impact {
+  --blast-ms: 0ms;
+
   position: absolute;
   z-index: calc(var(--z-overlay, 20) + 2);
   width: 0;
@@ -167,6 +170,9 @@
 }
 
 .effect-blast__puff {
+  --drift-x: 0px;
+  --drift-y: 0px;
+
   border-radius: 50%;
   /* Soft all the way out: a glow, never a disc with an edge. */
   background: radial-gradient(in srgb circle, color-mix(in srgb, var(--bolt-core) 95%, transparent) 0, color-mix(in srgb, var(--bolt) 70%, transparent) 35%, color-mix(in srgb, var(--bolt-rim) 30%, transparent) 60%, transparent 70%);

@@ -601,9 +601,8 @@ export function installDepartures(canvas: HTMLElement, host: DeparturesHost): De
 
   /** The way from the stand-in to where it lands (`to`, the landing's box), written on it for its keyframes. */
   function aim(wrap: HTMLElement, at: DOMRect, to: DOMRect): void {
-    const [from, dest] = [centre(at), centre(to)];
-    wrap.style.setProperty('--to-x', `${dest.x - from.x}px`);
-    wrap.style.setProperty('--to-y', `${dest.y - from.y}px`);
+    wrap.style.setProperty('--to-x', `${centre(to).x - centre(at).x}px`);
+    wrap.style.setProperty('--to-y', `${centre(to).y - centre(at).y}px`);
     wrap.style.setProperty('--to-scale', String(at.width > 0 && to.width > 0 ? Math.min(1.2, to.width / at.width) : 1));
   }
 

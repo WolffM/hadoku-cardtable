@@ -255,11 +255,10 @@ export async function playEntry(run: EntryRun): Promise<void> {
   // 1. Arrive at the hang point, by origin. Every offset is from the slot, which the stand-in follows.
   if (motion === 'rise' && src !== null) {
     const slot = s.box();
-    const [srcAt, slotAt] = [centre(src), centre(slot)];
-    const dx = srcAt.x - slotAt.x;
-    const dy = srcAt.y - slotAt.y;
+    const dx = centre(src).x - centre(slot).x;
+    const dy = centre(src).y - centre(slot).y;
     const s0 = Math.max(0.3, src.width / slot.width);
-    trailShadow(srcAt, { x: slotAt.x, y: slotAt.y - lift }, key, ctx);
+    trailShadow(centre(src), { x: centre(slot).x, y: centre(slot).y - lift }, key, ctx);
     await animate(
       wrap,
       [

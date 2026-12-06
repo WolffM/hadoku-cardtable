@@ -5,6 +5,8 @@
  */
 
 .effect-crash {
+  --power-size: 1;
+  --crash-ms: 0ms;
   --dust: color-mix(in oklab, var(--effect-grey, var(--color-neutral)) 55%, var(--color-text));
   --stone: color-mix(in oklab, var(--effect-grey, var(--color-neutral)) 35%, var(--color-text));
 
@@ -41,6 +43,9 @@
 }
 
 .effect-crash__dust {
+  --dx: 0px;
+  --dy: 0px;
+
   position: absolute;
   left: -14px;
   top: -14px;
