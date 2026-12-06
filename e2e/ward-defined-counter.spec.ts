@@ -22,7 +22,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { dragHandCard, makeTitled, offeredCard, pressOffered, resizeWindow, says } from './play/board.ts';
+import { clickTarget, dragHandCard, makeTitled, offeredCard, resizeWindow, says } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -84,8 +84,7 @@ forgeTest(
     expect(armed, 'the press armed the Arena gesture').toBe(true);
 
     await expect.poll(() => says(alice.page), { timeout: 10_000, message: 'the cast reached Forge: it opened a targeting ask' }).toMatch(/Doom Blade.*target/is);
-    await expect(armadillo, "Forge's ask offers Armored Armadillo").toHaveAttribute('data-selectable', /.*/, { timeout: 10_000 });
-    expect(await pressOffered(armadillo.first()), 'Armored Armadillo pressed as the target').toBe(true);
+    expect(await clickTarget(alice.page, Number(await armadillo.getAttribute('data-board-card')), 10_000), "Forge's ask offers Armored Armadillo, pressed as the target").toBe(true);
 
     // Settled when Doom Blade's own element has left the stack. Not "no placed spell": that is
     // also true before the cast is drawn at all.

@@ -27,7 +27,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { eventsIn } from './frames.ts';
-import { cancelCast, dragHandCard, handCardNamed, makeTitled, pressOffered, pressPaymentAuto, resizeWindow, says } from './play/board.ts';
+import { cancelCast, clickTarget, dragHandCard, handCardNamed, makeTitled, pressPaymentAuto, resizeWindow, says } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -209,8 +209,7 @@ forgeTest(titled('a cast she confirms turns over on the opponent’s screen with
   expect(await dragHandCard(alice.page, hammer, { x: herField.x + herField.width / 2, y: herField.y + herField.height / 2 }), 'the press lifted the Hammer').toBe(true);
   await expect.poll(() => says(alice.page), { timeout: 15_000, message: 'Forge asks for the Hammer’s target' }).toMatch(/Volcanic Hammer.*target/is);
   const theirs = alice.page.locator('[data-zone="battlefield"][data-owner="them"] [data-board-card]');
-  await expect(theirs, 'Forge offers bob’s Bears').toHaveAttribute('data-selectable', /.*/, { timeout: 10_000 });
-  expect(await pressOffered(theirs.first()), 'bob’s Bears pressed as the target').toBe(true);
+  expect(await clickTarget(alice.page, Number(await theirs.getAttribute('data-board-card')), 10_000), 'Forge offers bob’s Bears, pressed as the target').toBe(true);
   for (let i = 0; i < 120 && (await bearsOnBob.count()) > 0; i++) {
     await pressPaymentAuto(alice.page);
     await answerPrompt(alice.page);

@@ -12,7 +12,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { openFriend } from './play/browser.ts';
-import { boardCard, enabledOk, isOffered, makeTitled, pressOffered, resizeWindow, says, serverLog } from './play/board.ts';
+import { boardCard, clickTarget, enabledOk, isOffered, makeTitled, pressOffered, resizeWindow, says, serverLog } from './play/board.ts';
 import { confirmOpen, confirmYes } from './play/confirm.ts';
 import { abilityChoices, answerPrompt, chooseAbility } from './play/prompts.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
@@ -52,8 +52,7 @@ forgeTest(titled("a watcher's reveal notice closes on the revealing seat's next 
   expect(river, 'alice holds her own Underground River').toBeDefined();
 
   await crackQuarter(alice.page, quarters[0]!);
-  await expect.poll(() => isOffered(alice.page, river!), { timeout: 15_000, message: 'her own Underground River is offered as the target' }).toBe(true);
-  expect(await pressOffered(boardCard(alice.page, river!)), 'Underground River pressed as the target').toBe(true);
+  expect(await clickTarget(alice.page, river!, 15_000), 'her own Underground River is offered as the target, and pressed').toBe(true);
 
   // Both pass until it resolves; alice says Yes to the search, which finds nothing and shows her library.
   const deadline = Date.now() + 60_000;

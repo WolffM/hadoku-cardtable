@@ -13,7 +13,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { boardCard, enabledOk, isOffered, makeTitled, pressOffered, resizeWindow, says, serverLog } from './play/board.ts';
+import { boardCard, clickTarget, enabledOk, isOffered, makeTitled, pressOffered, resizeWindow, says, serverLog } from './play/board.ts';
 import { confirmOpen, confirmYes } from './play/confirm.ts';
 import { abilityChoices, answerPrompt, chooseAbility } from './play/prompts.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
@@ -56,8 +56,7 @@ forgeTest(titled("Ghost Quarter's fail to find: bob's library reveal fits the wi
   await expect.poll(() => abilityChoices(alice.page), { timeout: 15_000, message: 'Ghost Quarter offers its destroy ability' }).toContainEqual(expect.stringMatching(/destroy/i));
   console.log(`[w69-reveal] alice's ability choice: ${(await abilityChoices(alice.page)).join(' | ')}`);
   await chooseAbility(alice.page, /destroy/i);
-  await expect.poll(() => isOffered(alice.page, river), { timeout: 15_000, message: 'bob’s Underground River is offered as the target' }).toBe(true);
-  expect(await pressOffered(boardCard(alice.page, river)), 'Underground River pressed as the target').toBe(true);
+  expect(await clickTarget(alice.page, river, 15_000), 'bob’s Underground River is offered as the target, and pressed').toBe(true);
   console.log(`[w69-reveal] alice targeted Underground River; she says: "${await says(alice.page)}"`);
 
   // Both pass priority until the ability resolves; bob searches, and the search shows him his library.

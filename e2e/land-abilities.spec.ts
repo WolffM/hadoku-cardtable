@@ -14,7 +14,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { boardCard, clickHandCard, enabledOk, handCardNamed, isOffered, makeTitled, pressOffered, pressPaymentAuto, says, serverLog, stackCount } from './play/board.ts';
+import { boardCard, clickHandCard, clickTarget, enabledOk, handCardNamed, isOffered, makeTitled, pressOffered, pressPaymentAuto, says, serverLog, stackCount } from './play/board.ts';
 import { answerConfirm, confirmOpen } from './play/confirm.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { abilityChoices, answerPrompt, chooseAbility } from './play/prompts.ts';
@@ -83,8 +83,7 @@ forgeTest(titled('an untapped Ghost Quarter holds its owner\'s window on the opp
   const choices = await abilityChoices(b);
   await chooseAbility(b, DESTROY_TARGET_LAND);
   const target = mountains[0]!;
-  await expect.poll(() => isOffered(b, target).catch(() => false), { timeout: 15_000, message: 'alice\'s Mountain is offered as the target' }).toBe(true);
-  expect(await pressOffered(boardCard(b, target)), 'alice’s Mountain pressed as the target').toBe(true);
+  expect(await clickTarget(b, target, 15_000), 'alice’s Mountain is offered as the target, and pressed').toBe(true);
 
   // Ghost Quarter resolves first; alice is asked whether to search for a basic land, and declines.
   const deadline = Date.now() + 60_000;

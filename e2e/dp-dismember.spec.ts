@@ -18,7 +18,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { boardCard, clickHandCard, handCardNamed, isTapped, makeTitled, offered, ownNamed, pressOffered, says, serverLog, stackCount } from './play/board.ts';
+import { clickHandCard, clickTarget, handCardNamed, isTapped, makeTitled, offered, ownNamed, says, serverLog, stackCount } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { startScenarioMatch, type ScenarioMatch } from './play/scenario.ts';
@@ -82,7 +82,7 @@ async function openPayment(seated: ScenarioMatch): Promise<{ bears: () => Promis
     )
     .toBe(true);
   if ((await payment.count()) === 0) {
-    expect(await pressOffered(boardCard(page, bear)), 'the Bears are offered as the target').toBe(true);
+    expect(await clickTarget(page, bear), 'the Bears are offered as the target').toBe(true);
     await expect.poll(targeting, { timeout: 10_000, message: 'the target window closed after the press' }).toBe(false);
   }
   await expect(payment, `the payment window opened — says: "${await says(page)}"`).toHaveCount(1, { timeout: 20_000 });

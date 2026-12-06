@@ -12,7 +12,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { clickHandCard, dragHandCard, handCardNamed, makeTitled, offeredCard, ownNamed, pressOffered, resizeWindow, says } from './play/board.ts';
+import { clickHandCard, clickTarget, dragHandCard, handCardNamed, makeTitled, offeredCard, ownNamed, resizeWindow, says } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -59,8 +59,7 @@ forgeTest(titled('a cost another player’s permanent asks, cancelled for the se
   const battlefield = (await alice.page.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox())!;
   expect(await dragHandCard(alice.page, blade, { x: battlefield.x + battlefield.width / 2, y: battlefield.y + battlefield.height / 2 }), 'the press armed the cast').toBe(true);
   await expect.poll(() => says(alice.page), { timeout: 10_000, message: 'the cast opened a targeting ask' }).toMatch(/Doom Blade.*target/is);
-  await expect(armadillo).toHaveAttribute('data-selectable', /.*/, { timeout: 10_000 });
-  expect(await pressOffered(armadillo.first()), 'Armored Armadillo pressed as the target').toBe(true);
+  expect(await clickTarget(alice.page, Number(await armadillo.getAttribute('data-board-card')), 10_000), 'Armored Armadillo pressed as the target').toBe(true);
 
   // The Ward's {1} is the Armadillo's ask, not a play of alice's (the operator, 2026-11-19, of Mana
   // Tithe: "it shouldn't show that error text unless i was trying to do something"): the server
