@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement, useRef } from 'react';
 import { act, cleanup, render } from '@testing-library/react';
 
+import { fakeRect } from '@hadoku/game-ui/fake-layout.testing.ts';
+
 import { closeMatch, startMatch, type LiveMatch } from './match.ts';
 import { stubMatchTransport } from './transport.testing.ts';
 import { useLiveLayout } from './useLiveLayout.ts';
@@ -49,9 +51,7 @@ describe('useLiveLayout', () => {
   it('keeps the root’s own height and width on it, from the first paint and on every resize', () => {
     vi.stubGlobal('ResizeObserver', Resizes);
     let size = { width: 1280, height: 720 };
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
-      () => ({ x: 0, y: 0, top: 0, left: 0, right: size.width, bottom: size.height, width: size.width, height: size.height, toJSON: () => ({}) }) as DOMRect,
-    );
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => fakeRect({ left: 0, top: 0, ...size }));
     const m = (match = startMatch({ matchId: 'm', transport: stubMatchTransport() }));
     const { getByTestId } = render(createElement(Root, { m }));
     const root = getByTestId('root');
