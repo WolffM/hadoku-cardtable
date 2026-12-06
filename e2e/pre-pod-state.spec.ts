@@ -18,6 +18,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { trimMainDeck } from './deckBuilder.ts';
 import { PREFIX } from './identities.ts';
 import { arrangePod, draftUntilDone, readyPod } from './podSeats.ts';
+import { apiCall } from './play/api.ts';
 import { enterMyGames, makeTitled, pressIntoGame2, resizeWindow, roomIdFromAddress, ROOM_PAGE, sideboardFromTablePage } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
@@ -41,13 +42,8 @@ interface PodRead {
   personas: Record<string, { name: string }>;
 }
 
-async function api<T>(f: Friend, origin: string, method: 'GET' | 'POST', path: string, data?: unknown): Promise<{ status: number; body: T }> {
-  const res = await f.context.request.fetch(`${origin}${PREFIX}/api${path}`, { method, ...(method === 'GET' ? {} : { data: data ?? {} }) });
-  return { status: res.status(), body: (await res.json().catch(() => null)) as T };
-}
-
 async function roomOf(f: Friend, origin: string, roomId: string): Promise<{ members: { id: string; name: string }[]; tables: { id: string; series: { phase: string } }[]; game: { pod: PodRead } }> {
-  const r = await api<{ members: { id: string; name: string }[]; tables: { id: string; series: { phase: string } }[]; game: { pod: PodRead } }>(f, origin, 'GET', `/rooms/${roomId}`);
+  const r = await apiCall<{ members: { id: string; name: string }[]; tables: { id: string; series: { phase: string } }[]; game: { pod: PodRead } }>(f, origin, 'GET', `/rooms/${roomId}`);
   expect(r.status, 'the room reads').toBe(200);
   return r.body;
 }
@@ -159,7 +155,7 @@ async function podCell(browser: Browser, stack: PlayStack, names: string[], leav
   // Off the room screen first, as the real Leave does (`leaveRoomThen`): a room screen still drawn
   // when its viewer stops being a member joins them again on the next read.
   await gone.page.goto('about:blank');
-  expect((await api(gone, origin, 'POST', `/rooms/${roomId}/leave?drop=1`)).status, `${leaver} leaves`).toBe(200);
+  expect((await apiCall(gone, origin, 'POST', `/rooms/${roomId}/leave?drop=1`)).status, `${leaver} leaves`).toBe(200);
   await gone.page.close();
   // Their seat is picked for (the draft bot), or this never finishes and the test times out.
   await Promise.all(staying.map((p) => draftUntilDone(p.page)));
@@ -201,7 +197,7 @@ async function podCell(browser: Browser, stack: PlayStack, names: string[], leav
   placedOnce(pod, staying.map((p) => idOf.get(p)!), 2);
   const target = pod.pairings.flatMap((x) => x.players).find((id) => id !== idOf.get(leader));
   if (target === undefined) throw new Error('round 2 has no table without the leader');
-  const dq = await api<{ tableId: string | null }>(leader, origin, 'POST', `/rooms/${roomId}/pod/dq`, { memberId: target });
+  const dq = await apiCall<{ tableId: string | null }>(leader, origin, 'POST', `/rooms/${roomId}/pod/dq`, { memberId: target });
   expect(dq.status, 'the leader DQs a player').toBe(200);
   pod = (await roomOf(leader, origin, roomId)).game.pod;
   expect(pod.dropped, 'the DQ is out').toContain(target);

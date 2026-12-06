@@ -17,8 +17,9 @@
  */
 import { readFileSync } from 'node:fs';
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
+import { pageJson } from './play/api.ts';
 import { makeTitled } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
 import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
@@ -26,22 +27,6 @@ import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts'
 const PREFIX = '/cardtable';
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
-
-async function sendJson(page: Page, method: 'GET' | 'POST', url: string, body?: unknown): Promise<{ status: number; body: Record<string, unknown> }> {
-  return page.evaluate(
-    async ({ method, url, body }) => {
-      const res = await fetch(url, {
-        method,
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      });
-      const text = await res.text();
-      return { status: res.status, body: text.startsWith('{') ? (JSON.parse(text) as Record<string, unknown>) : { text } };
-    },
-    { method, url, body },
-  );
-}
 
 /** The server's log rows of one event. */
 function rows(stack: PlayStack, evt: string): Record<string, unknown>[] {
@@ -57,13 +42,13 @@ forgeTest(titled('All Random Modern against the AI deals two different decks of 
   await alice.page.goto(`${stack.origin}${PREFIX}/`);
   const api = `${stack.origin}${PREFIX}/api`;
 
-  const made = await sendJson(alice.page, 'POST', `${api}/rooms`, { name: `e2e all random ${Date.now()}`, mode: 'random', modeOptions: { pool: 'modern' } });
+  const made = await pageJson(alice.page, 'POST', `${api}/rooms`, { name: `e2e all random ${Date.now()}`, mode: 'random', modeOptions: { pool: 'modern' } });
   expect(made.status, `creating the room: ${JSON.stringify(made.body)}`).toBe(201);
   const roomId = made.body.id as string;
-  const sat = await sendJson(alice.page, 'POST', `${api}/tables/rooms/${roomId}/sit`, {});
+  const sat = await pageJson(alice.page, 'POST', `${api}/tables/rooms/${roomId}/sit`, {});
   expect(sat.status, `sitting: ${JSON.stringify(sat.body)}`).toBe(200);
 
-  const started = await sendJson(alice.page, 'POST', `${api}/play/matches`, { room: roomId, bot: true });
+  const started = await pageJson(alice.page, 'POST', `${api}/play/matches`, { room: roomId, bot: true });
   expect(started.status, `starting against the AI with no deck loaded: ${JSON.stringify(started.body)}`).toBe(201);
   const matchId = started.body.matchId as string;
   await alice.page.goto(`${stack.origin}${PREFIX}/#/match/${matchId}`);
@@ -79,7 +64,7 @@ forgeTest(titled('All Random Modern against the AI deals two different decks of 
   const [a, b] = deal!.decks as string[];
   expect(a, 'two different decks').not.toBe(b);
 
-  const catalog = await sendJson(alice.page, 'GET', `${api}/tables/decks`);
+  const catalog = await pageJson(alice.page, 'GET', `${api}/tables/decks`);
   const byId = new Map((catalog.body.decks as { id: string; era: string; name: string }[]).map((d) => [d.id, d]));
   expect([byId.get(a!)?.era, byId.get(b!)?.era], 'both decks are of the dealt era').toEqual([deal!.era, deal!.era]);
   expect(String(deal!.era)).toMatch(/^modern-/);
@@ -99,11 +84,11 @@ forgeTest(titled('All Random against the AI: a Rematch sideboards and game 2 pla
   const alice = await openFriend(browser, 'alice');
   await alice.page.goto(`${stack.origin}${PREFIX}/`);
   const api = `${stack.origin}${PREFIX}/api`;
-  const made = await sendJson(alice.page, 'POST', `${api}/rooms`, { name: `e2e all random rematch ${Date.now()}`, mode: 'random', modeOptions: { pool: 'modern' } });
+  const made = await pageJson(alice.page, 'POST', `${api}/rooms`, { name: `e2e all random rematch ${Date.now()}`, mode: 'random', modeOptions: { pool: 'modern' } });
   expect(made.status, `creating the room: ${JSON.stringify(made.body)}`).toBe(201);
   const roomId = made.body.id as string;
-  expect((await sendJson(alice.page, 'POST', `${api}/tables/rooms/${roomId}/sit`, {})).status).toBe(200);
-  const started = await sendJson(alice.page, 'POST', `${api}/play/matches`, { room: roomId, bot: true });
+  expect((await pageJson(alice.page, 'POST', `${api}/tables/rooms/${roomId}/sit`, {})).status).toBe(200);
+  const started = await pageJson(alice.page, 'POST', `${api}/play/matches`, { room: roomId, bot: true });
   expect(started.status, JSON.stringify(started.body)).toBe(201);
   const game1 = started.body.matchId as string;
   await alice.page.goto(`${stack.origin}${PREFIX}/#/match/${game1}`);

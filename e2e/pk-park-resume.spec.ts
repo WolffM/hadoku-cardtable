@@ -16,6 +16,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
+import { pageJson } from './play/api.ts';
 import { livePrompt, makeTitled, serverLog } from './play/board.ts';
 import { answerConfirm, confirmYes } from './play/confirm.ts';
 import { openFriend } from './play/browser.ts';
@@ -25,22 +26,6 @@ const PREFIX = '/cardtable';
 const REJOIN_GRACE_MS = 20_000;
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
-
-async function sendJson(page: Page, method: 'GET' | 'POST', url: string, body?: unknown): Promise<{ status: number; body: Record<string, unknown> }> {
-  return page.evaluate(
-    async ({ method, url, body }) => {
-      const res = await fetch(url, {
-        method,
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      });
-      const text = await res.text();
-      return { status: res.status, body: text.startsWith('{') ? (JSON.parse(text) as Record<string, unknown>) : { text } };
-    },
-    { method, url, body },
-  );
-}
 
 /** Every server row about one match, by `evt` (play, tables, parked) or `event` (the lobby). */
 const rowsOf = (stack: PlayStack, matchId: string): Record<string, unknown>[] => serverLog(stack).filter((r) => r.matchId === matchId);
@@ -78,11 +63,11 @@ forgeTest(titled('a game both players left is parked, resumed from Unfinished ga
 
   // ── A game against the AI, under way ──
   await alice.page.goto(`${stack.origin}${PREFIX}/`);
-  const made = await sendJson(alice.page, 'POST', `${api}/rooms`, { name: `e2e parked ${Date.now()}`, mode: 'random', modeOptions: { pool: 'modern' } });
+  const made = await pageJson(alice.page, 'POST', `${api}/rooms`, { name: `e2e parked ${Date.now()}`, mode: 'random', modeOptions: { pool: 'modern' } });
   expect(made.status, `creating the room: ${JSON.stringify(made.body)}`).toBe(201);
   const roomId = made.body.id as string;
-  expect((await sendJson(alice.page, 'POST', `${api}/tables/rooms/${roomId}/sit`, {})).status).toBe(200);
-  const started = await sendJson(alice.page, 'POST', `${api}/play/matches`, { room: roomId, bot: true });
+  expect((await pageJson(alice.page, 'POST', `${api}/tables/rooms/${roomId}/sit`, {})).status).toBe(200);
+  const started = await pageJson(alice.page, 'POST', `${api}/play/matches`, { room: roomId, bot: true });
   expect(started.status, `starting against the AI: ${JSON.stringify(started.body)}`).toBe(201);
   const first = started.body.matchId as string;
   await alice.page.goto(`${stack.origin}${PREFIX}/#/match/${first}`);
@@ -136,5 +121,5 @@ forgeTest(titled('a game both players left is parked, resumed from Unfinished ga
   await expect.poll(() => evts(serverLog(stack)), { message: 'a game report was built', timeout: 10_000 }).toContain('stats-disabled');
   expect(rowsOf(stack, resume.as).filter((r) => r.evt === 'stats-skipped'), 'the resumed game was reported, not skipped').toEqual([]);
   await expect.poll(() => evts(rowsOf(stack, first)), { message: 'the parked record is finished with', timeout: 10_000 }).toContain('parked-finished');
-  expect((await sendJson(alice.page, 'GET', `${api}/play/parked`)).body.games, 'nothing left unfinished').toEqual([]);
+  expect((await pageJson(alice.page, 'GET', `${api}/play/parked`)).body.games, 'nothing left unfinished').toEqual([]);
 });

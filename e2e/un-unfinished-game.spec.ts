@@ -15,6 +15,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
+import { pageJson } from './play/api.ts';
 import { livePrompt, makeTitled, serverLog } from './play/board.ts';
 import { answerConfirm, confirmYes } from './play/confirm.ts';
 import { openFriend } from './play/browser.ts';
@@ -24,22 +25,6 @@ import { pressInMenu } from './play/phone.ts';
 const PREFIX = '/cardtable';
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
-
-async function sendJson(page: Page, method: 'GET' | 'POST', url: string, body?: unknown): Promise<{ status: number; body: Record<string, unknown> }> {
-  return page.evaluate(
-    async ({ method, url, body }) => {
-      const res = await fetch(url, {
-        method,
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      });
-      const text = await res.text();
-      return { status: res.status, body: text.startsWith('{') ? (JSON.parse(text) as Record<string, unknown>) : { text } };
-    },
-    { method, url, body },
-  );
-}
 
 /** Every server row about one match, by `evt` (play, tables, stats) or `event` (the lobby). */
 function rowsOf(stack: PlayStack, matchId: string): Record<string, unknown>[] {
@@ -55,11 +40,11 @@ const story = (rows: Record<string, unknown>[]): string[] => evts(rows).filter((
 async function againstTheAi(page: Page, stack: PlayStack, name: string): Promise<{ roomId: string; matchId: string }> {
   const api = `${stack.origin}${PREFIX}/api`;
   await page.goto(`${stack.origin}${PREFIX}/`);
-  const made = await sendJson(page, 'POST', `${api}/rooms`, { name: `${name} ${Date.now()}`, mode: 'random', modeOptions: { pool: 'modern' } });
+  const made = await pageJson(page, 'POST', `${api}/rooms`, { name: `${name} ${Date.now()}`, mode: 'random', modeOptions: { pool: 'modern' } });
   expect(made.status, `creating the room: ${JSON.stringify(made.body)}`).toBe(201);
   const roomId = made.body.id as string;
-  expect((await sendJson(page, 'POST', `${api}/tables/rooms/${roomId}/sit`, {})).status).toBe(200);
-  const started = await sendJson(page, 'POST', `${api}/play/matches`, { room: roomId, bot: true });
+  expect((await pageJson(page, 'POST', `${api}/tables/rooms/${roomId}/sit`, {})).status).toBe(200);
+  const started = await pageJson(page, 'POST', `${api}/play/matches`, { room: roomId, bot: true });
   expect(started.status, `starting against the AI: ${JSON.stringify(started.body)}`).toBe(201);
   const matchId = started.body.matchId as string;
   await page.goto(`${stack.origin}${PREFIX}/#/match/${matchId}`);
@@ -94,7 +79,7 @@ forgeTest(titled('a game the player walked away from is not finished: no report,
   // ── She leaves mid-game ──
   const left = await againstTheAi(alice.page, stack, 'e2e walked away');
   console.log(`[un] leaving ${left.matchId} on turn ${await alice.page.getByTestId('live-turn-n').textContent()}`);
-  const leave = await sendJson(alice.page, 'POST', `${api}/rooms/${left.roomId}/leave`, {});
+  const leave = await pageJson(alice.page, 'POST', `${api}/rooms/${left.roomId}/leave`, {});
   expect(leave.status, `leaving: ${JSON.stringify(leave.body)}`).toBe(200);
   await alice.page.goto('about:blank');
   await expect

@@ -19,12 +19,13 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { isPodAi } from '../packages/shared/src/pod.ts';
-import { door, pressUntilCarried } from './play/board.ts';
+import { apiCall } from './play/api.ts';
+import { door, makeTitled, pressUntilCarried } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 
 const forge = forgeAvailability();
-const titled = (t: string) => (forge.ok ? t : `${t} — SKIPPED: ${forge.reason}`);
+const titled = makeTitled(forge);
 const PREFIX = '/cardtable';
 const UI_TIMEOUT = 30_000;
 // A match start, the server's own bound (`play/socket.ts` `startTimeoutMs`): a restored game boots a fresh JVM, cold on a busy claw.
@@ -47,11 +48,6 @@ interface RoomBody {
 
 interface Live {
   tables: { tableId: string; matchId: string | null; epochs: string[]; match: { status: string; turn: number | null; restoreTurn: number | null; seats: { ai: boolean; asks: { method: string }[]; clock: { ms: number; running: boolean; paused?: boolean } | null }[] } | null }[];
-}
-
-async function call<T>(f: Friend, origin: string, method: 'GET' | 'POST' | 'PATCH', path: string, data?: unknown): Promise<{ status: number; body: T }> {
-  const res = await f.context.request.fetch(`${origin}${PREFIX}/api${path}`, { method, ...(method === 'GET' ? {} : { data: data ?? {} }) });
-  return { status: res.status(), body: (await res.json().catch(() => null)) as T };
 }
 
 /** The hub's card for the table `tableId`. */
@@ -85,16 +81,16 @@ forgeTest(titled('an operator who neither leads nor plays replaces a no-show, re
   const [alice, bob, carol, third, erin, wife, admin] = await Promise.all(['alice', 'bob', 'carol', 'drafter3', 'erin', 'wife', 'admin'].map((n) => openFriend(browser, n)));
   const origin = stack.origin;
   await alice.page.goto(`${origin}${PREFIX}/`);
-  const made = await call<{ id: string }>(alice, origin, 'POST', '/rooms', { name: `e2e admin ${Date.now()}`, gameType: 'constructed-1v1', mode: 'random', modeOptions: { pool: 'modern' } });
+  const made = await apiCall<{ id: string }>(alice, origin, 'POST', '/rooms', { name: `e2e admin ${Date.now()}`, gameType: 'constructed-1v1', mode: 'random', modeOptions: { pool: 'modern' } });
   expect(made.status, JSON.stringify(made.body)).toBe(201);
   const roomId = made.body.id;
-  expect((await call(alice, origin, 'PATCH', `/rooms/${roomId}`, { settings: { tournament: true, tournamentDecks: 'per-round' } })).status).toBe(200);
+  expect((await apiCall(alice, origin, 'PATCH', `/rooms/${roomId}`, { settings: { tournament: true, tournamentDecks: 'per-round' } })).status).toBe(200);
   // Bob, Carol, a third member and Erin (a member who will not show) take the four seats; the leader watches.
   const entrants = [bob, carol, third, erin];
-  for (const m of [bob, carol, third, erin, admin]) expect((await call(m, origin, 'POST', `/rooms/${roomId}/join`)).status).toBe(200);
-  for (const m of [alice, bob, carol, third, erin, admin]) expect((await call(m, origin, 'POST', `/rooms/${roomId}/seats/stand`)).status).toBe(200);
-  for (const [seat, e] of entrants.entries()) expect((await call(e, origin, 'POST', `/rooms/${roomId}/seats/sit`, { seat })).status).toBe(200);
-  const room = async () => (await call<RoomBody>(alice, origin, 'GET', `/rooms/${roomId}`)).body;
+  for (const m of [bob, carol, third, erin, admin]) expect((await apiCall(m, origin, 'POST', `/rooms/${roomId}/join`)).status).toBe(200);
+  for (const m of [alice, bob, carol, third, erin, admin]) expect((await apiCall(m, origin, 'POST', `/rooms/${roomId}/seats/stand`)).status).toBe(200);
+  for (const [seat, e] of entrants.entries()) expect((await apiCall(e, origin, 'POST', `/rooms/${roomId}/seats/sit`, { seat })).status).toBe(200);
+  const room = async () => (await apiCall<RoomBody>(alice, origin, 'GET', `/rooms/${roomId}`)).body;
   let r = await room();
   const id = (f: Friend) => r.members.find((m) => m.name === `e2e-${f.name}`)!.id;
   for (const [f, tier] of [[alice, 'guest'], [bob, 'guest'], [carol, 'guest'], [third, 'guest'], [erin, 'member'], [admin, 'admin']] as const) {
@@ -103,12 +99,12 @@ forgeTest(titled('an operator who neither leads nor plays replaces a no-show, re
   }
 
   // Erin is a member, not an operator: no seat tool of the leader's is hers. The wife-tier operator, who is not even in the room, puts the AI in Erin's seat.
-  expect((await call(erin, origin, 'POST', `/rooms/${roomId}/seats/bot`, { seat: 0 })).status, 'a member may not').toBe(403);
-  expect((await call(wife, origin, 'POST', `/rooms/${roomId}/seats/bot`, { seat: 3 })).status, 'an operator, from outside the room').toBe(200);
+  expect((await apiCall(erin, origin, 'POST', `/rooms/${roomId}/seats/bot`, { seat: 0 })).status, 'a member may not').toBe(403);
+  expect((await apiCall(wife, origin, 'POST', `/rooms/${roomId}/seats/bot`, { seat: 3 })).status, 'an operator, from outside the room').toBe(200);
   r = await room();
   console.log(`[admin] seats after the operator's bot: ${JSON.stringify(r.game.pod.seats.slice(0, 4))}`);
   expect(isPodAi(r.game.pod.seats[3]?.memberId ?? ''), 'the no-show’s seat is the AI’s').toBe(true);
-  for (const e of [bob, carol, third]) expect((await call(e, origin, 'POST', `/rooms/${roomId}/ready`, { ready: true })).status).toBe(200);
+  for (const e of [bob, carol, third]) expect((await apiCall(e, origin, 'POST', `/rooms/${roomId}/ready`, { ready: true })).status).toBe(200);
   await expect.poll(async () => (await room()).game.pod.phase, { timeout: UI_TIMEOUT, message: 'the field locks with the AI in' }).toBe('rounds');
   r = await room();
   const [bobId, carolId, thirdId] = [id(bob), id(carol), id(third)];
@@ -120,15 +116,15 @@ forgeTest(titled('an operator who neither leads nor plays replaces a no-show, re
 
   // A member refused every tool, a non-member member-tier caller told there is no such room.
   for (const [path, body] of [[`tables/${carols.id}/award`, { seat: 0 }], [`tables/${carols.id}/restore`, {}], [`tables/${carols.id}/replay`, {}], ['pod/dq', { memberId: bobId }]] as const) {
-    expect((await call(erin, origin, 'POST', `/rooms/${roomId}/${path}`, body)).status, `a member: ${path}`).toBe(403);
+    expect((await apiCall(erin, origin, 'POST', `/rooms/${roomId}/${path}`, body)).status, `a member: ${path}`).toBe(403);
   }
-  expect((await call(erin, origin, 'GET', `/rooms/${roomId}/admin/live`)).status).toBe(403);
+  expect((await apiCall(erin, origin, 'GET', `/rooms/${roomId}/admin/live`)).status).toBe(403);
 
   // Carol's game against the AI. The admin, watching from the hub, restarts its turn.
   const carolGame = await intoGame(carol, origin, roomId, carols.id);
   await admin.page.goto(`${origin}${PREFIX}/#/room/${roomId}`);
   await expect(card(admin.page, carols.id)).toBeVisible({ timeout: UI_TIMEOUT });
-  const live = async () => (await call<Live>(admin, origin, 'GET', `/rooms/${roomId}/admin/live`)).body.tables;
+  const live = async () => (await apiCall<Live>(admin, origin, 'GET', `/rooms/${roomId}/admin/live`)).body.tables;
   await expect.poll(async () => (await live()).find((t) => t.tableId === carols.id)?.match?.status, { timeout: START_TIMEOUT }).toBe('running');
   console.log(`[admin] live before restore: ${JSON.stringify((await live()).find((t) => t.tableId === carols.id))}`);
   await confirmOnCard(admin.page, carols.id, /^Restart turn$/);
@@ -140,21 +136,21 @@ forgeTest(titled('an operator who neither leads nor plays replaces a no-show, re
   r = await room();
   expect(r.tables.find((t) => t.id === carols.id)!.matchId, 'the same match').toBe(carolGame);
   await expect(carol.page.locator('[aria-label="Game board"]'), 'carol: still in her game').toBeVisible({ timeout: UI_TIMEOUT });
-  const replayed = await call<{ header: unknown }>(admin, origin, 'GET', `/replays/${carolGame}-e1`);
+  const replayed = await apiCall<{ header: unknown }>(admin, origin, 'GET', `/replays/${carolGame}-e1`);
   console.log(`[admin] earlier epoch replay: ${replayed.status}`);
   expect(replayed.status, 'the game before the restart is a replay').toBe(200);
 
   // Re-send asks: Forge answers what it waits on for Carol (the one human seat), the game goes on, and a member may not.
-  expect((await call(erin, origin, 'POST', `/rooms/${roomId}/tables/${carols.id}/unstick`)).status).toBe(403);
-  const resent = await call<{ seats: { seat: number; forge: string[] | null; shown: string[] }[] }>(admin, origin, 'POST', `/rooms/${roomId}/tables/${carols.id}/unstick`);
+  expect((await apiCall(erin, origin, 'POST', `/rooms/${roomId}/tables/${carols.id}/unstick`)).status).toBe(403);
+  const resent = await apiCall<{ seats: { seat: number; forge: string[] | null; shown: string[] }[] }>(admin, origin, 'POST', `/rooms/${roomId}/tables/${carols.id}/unstick`);
   console.log(`[admin] re-send asks: ${JSON.stringify(resent.body)}`);
   expect(resent.status).toBe(200);
   expect(resent.body.seats.map((x) => Array.isArray(x.forge)), 'the bridge said what it waits on').toEqual([true]);
   await expect(carol.page.locator('[aria-label="Game board"]'), 'carol: still in her game').toBeVisible({ timeout: UI_TIMEOUT });
 
   // The clock: +3 min on Carol's, at once from the ⋯ (no confirm), then both clocks paused and run again. A member may not.
-  expect((await call(erin, origin, 'POST', `/rooms/${roomId}/tables/${carols.id}/clock/add`, { seat: 0, ms: 180_000 })).status).toBe(403);
-  expect((await call(erin, origin, 'POST', `/rooms/${roomId}/tables/${carols.id}/clock/pause`, { paused: true })).status).toBe(403);
+  expect((await apiCall(erin, origin, 'POST', `/rooms/${roomId}/tables/${carols.id}/clock/add`, { seat: 0, ms: 180_000 })).status).toBe(403);
+  expect((await apiCall(erin, origin, 'POST', `/rooms/${roomId}/tables/${carols.id}/clock/pause`, { paused: true })).status).toBe(403);
   const carolsClock = async () => (await live()).find((t) => t.tableId === carols.id)!.match!.seats.find((x) => !x.ai)!.clock!;
   const before = await carolsClock();
   const tools = admin.page.getByTestId('pod-tables-row-tools');
@@ -187,7 +183,7 @@ forgeTest(titled('an operator who neither leads nor plays replaces a no-show, re
   // Bob and the third member play; the wife-tier operator gives the third member the match. Both boards end.
   await Promise.all([intoGame(bob, origin, roomId, bobs.id), intoGame(third, origin, roomId, bobs.id)]);
   const thirdSeat = bobs.players.findIndex((p) => p.memberId === thirdId);
-  expect((await call<{ wins: number[] }>(wife, origin, 'POST', `/rooms/${roomId}/tables/${bobs.id}/award`, { seat: thirdSeat, match: true })).status).toBe(200);
+  expect((await apiCall<{ wins: number[] }>(wife, origin, 'POST', `/rooms/${roomId}/tables/${bobs.id}/award`, { seat: thirdSeat, match: true })).status).toBe(200);
   await expect(bob.page.getByTestId('game-result'), 'bob: his board ends').toBeVisible({ timeout: UI_TIMEOUT });
   await expect(bob.page.getByTestId('game-result')).toHaveAttribute('data-result', 'defeat');
   r = await room();

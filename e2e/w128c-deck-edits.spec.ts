@@ -19,6 +19,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { trimMainDeck } from './deckBuilder.ts';
 import { PREFIX } from './identities.ts';
 import { arrangePod, draftUntilDone, readyPod } from './podSeats.ts';
+import { apiCall } from './play/api.ts';
 import { enterMyGame, enterMyGames, makeTitled, pressIntoGame2, resizeWindow, roomIdFromAddress, ROOM_PAGE, sideboardFromTablePage } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
@@ -38,13 +39,8 @@ interface DeckList {
   main: { count: number; name: string }[];
 }
 
-async function api<T>(f: Friend, origin: string, method: 'GET' | 'POST' | 'PATCH', path: string, data?: unknown): Promise<{ status: number; body: T }> {
-  const res = await f.context.request.fetch(`${origin}${PREFIX}/api${path}`, { method, ...(method === 'GET' ? {} : { data: data ?? {} }) });
-  return { status: res.status(), body: (await res.json().catch(() => null)) as T };
-}
-
 async function podOf(f: Friend, origin: string, roomId: string): Promise<PodRead> {
-  const r = await api<{ game: { pod: PodRead } }>(f, origin, 'GET', `/rooms/${roomId}`);
+  const r = await apiCall<{ game: { pod: PodRead } }>(f, origin, 'GET', `/rooms/${roomId}`);
   expect(r.status, 'the room reads').toBe(200);
   return r.body.game.pod;
 }
@@ -53,7 +49,7 @@ async function podOf(f: Friend, origin: string, roomId: string): Promise<PodRead
 async function mountainsInMatch(f: Friend, origin: string): Promise<{ matchId: string; mountains: number; main: number }> {
   const matchId = matchUrl.exec(f.page.url())?.[1];
   if (matchId === undefined) throw new Error(`${f.name} is not on a match: ${f.page.url()}`);
-  const r = await api<DeckList>(f, origin, 'GET', `/play/matches/${matchId}/deck`);
+  const r = await apiCall<DeckList>(f, origin, 'GET', `/play/matches/${matchId}/deck`);
   expect(r.status, `${f.name}: the match answers their own deck`).toBe(200);
   const mountains = r.body.main.filter((l) => l.name === 'Mountain').reduce((n, l) => n + l.count, 0);
   return { matchId, mountains, main: r.body.main.reduce((n, l) => n + l.count, 0) };
@@ -108,10 +104,10 @@ async function deckEditsCell(browser: Browser, stack: PlayStack, deckEdits: bool
   await bob.page.goto(roomUrl);
   await expect(bob.page.getByTestId('draft-lobby'), 'bob: joined the room').toBeVisible({ timeout: UI_TIMEOUT });
   await expect
-    .poll(async () => (await api<{ members: { name: string }[] }>(alice, origin, 'GET', `/rooms/${roomId}`)).body.members.map((m) => m.name).sort(), { timeout: UI_TIMEOUT })
+    .poll(async () => (await apiCall<{ members: { name: string }[] }>(alice, origin, 'GET', `/rooms/${roomId}`)).body.members.map((m) => m.name).sort(), { timeout: UI_TIMEOUT })
     .toEqual(['e2e-alice', 'e2e-bob']);
   // `useWhoami()` reads the real `fk:` id, which this edge serves no `/session/whoami` for (`w72-pod.spec.ts`).
-  const members = (await api<{ members: { id: string; name: string }[] }>(alice, origin, 'GET', `/rooms/${roomId}`)).body.members;
+  const members = (await apiCall<{ members: { id: string; name: string }[] }>(alice, origin, 'GET', `/rooms/${roomId}`)).body.members;
   const idOf = new Map<Friend, string>();
   for (const p of players) {
     const me = members.find((m) => m.name === `e2e-${p.name}`)!;
@@ -125,7 +121,7 @@ async function deckEditsCell(browser: Browser, stack: PlayStack, deckEdits: bool
     [alice.page, 0],
     [bob.page, 1],
   ]);
-  expect((await api(alice, origin, 'POST', `/rooms/${roomId}/seats/bot-on`, { seat: 2 })).status, 'the AI takes seat 2').toBe(200);
+  expect((await apiCall(alice, origin, 'POST', `/rooms/${roomId}/seats/bot-on`, { seat: 2 })).status, 'the AI takes seat 2').toBe(200);
   for (let seat = 3; seat < 8; seat++) await alice.page.locator(`[data-testid="pod-seat-close"][data-seat="${seat}"]`).click();
   await expect(alice.page.locator('[data-testid^="pod-seat-"][data-closed]')).toHaveCount(5);
   if (!deckEdits) await adjustDeckEdits(alice.page, false);
