@@ -21,7 +21,7 @@ import { expect, it } from 'vitest';
 
 import { DELTA_TYPE } from '@hadoku/forge-wire';
 
-import { deck, finishMulligan, forgeDescribe, landPayer, scenarioText, startScenario, waitUntil } from './scenario.js';
+import { counterMemnite, deck, forgeDescribe, scenarioText, startScenario, waitUntil } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Any A', ['40 Mountain']), deck('Any B', ['40 Mountain'])];
 
@@ -44,32 +44,7 @@ forgeDescribe('Counterspell on Memnite: once it resolves, counteredStackItems na
 				},
 			});
 			try {
-				await finishMulligan(s);
-
-				const memnite = await waitUntil(() => {
-					s.answerAsks();
-					return s.zone(1, 'Hand').some((c) => c.name === 'Memnite');
-				}, "seat 1's hand to reflect Memnite", 20_000).then(() => s.zone(1, 'Hand').find((c) => c.name === 'Memnite'));
-				if (memnite === undefined) throw new Error('no Memnite in hand');
-				s.select(1, memnite.id);
-				await waitUntil(() => {
-					s.answerAsks();
-					return /Stack: 1 to Resolve/.test(s.prompt(0)) && s.buttons(0)?.enable1 === true;
-				}, 'seat 0 to be given priority with Memnite on the stack', 20_000);
-
-				const outcome = s.match.session.setFullControl(0, true);
-				expect(outcome.ok).toBe(true);
-
-				const counterspell = s.zone(0, 'Hand').find((c) => c.name === 'Counterspell');
-				if (counterspell === undefined) throw new Error('no Counterspell in hand');
-				s.select(0, counterspell.id);
-
-				const payLand = landPayer(s, 0);
-				await waitUntil(() => {
-					s.answerAsks();
-					payLand();
-					return /Stack: 2 to Resolve/.test(s.prompt(0));
-				}, 'Counterspell to reach the stack (Stack: 2 to Resolve)', 30_000, s);
+				const { memnite, counterspell } = await counterMemnite(s);
 
 				const items = [...s.state(0).values()].filter((o) => o._type === DELTA_TYPE.stackItem);
 				const counterItem = items.find((o) => ((o['Description'] as { v?: string } | undefined)?.v ?? '').includes('Counterspell'));

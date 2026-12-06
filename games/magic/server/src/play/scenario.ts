@@ -1115,6 +1115,42 @@ export async function thoughtseizeTakes(s: Scenario, take: string): Promise<{ al
 	return { alice, bob };
 }
 
+/**
+ * The `w46-b-counterspell` scenario's exchange: both seats keep, seat 1 casts Memnite, and seat 0 (on
+ * full control, so it is held with Memnite on the stack) casts Counterspell at it and pays with its
+ * lands; returns the two cards once both are on the stack. The stack-target ask is the scenario's own `reply`.
+ */
+export async function counterMemnite(s: Scenario): Promise<{ memnite: Card; counterspell: Card }> {
+	await finishMulligan(s);
+	await waitUntil(() => {
+		s.answerAsks();
+		return s.zone(1, 'Hand').some((c) => c.name === 'Memnite');
+	}, "seat 1's hand to reflect Memnite", 20_000, s);
+	const memnite = s.zone(1, 'Hand').find((c) => c.name === 'Memnite');
+	if (memnite === undefined) throw new Error('no Memnite in hand');
+	s.select(1, memnite.id);
+	await waitUntil(() => {
+		s.answerAsks();
+		return /Stack: 1 to Resolve/.test(s.prompt(0)) && s.buttons(0)?.enable1 === true;
+	}, 'seat 0 to be given priority with Memnite on the stack', 20_000, s);
+
+	const outcome = s.match.session.setFullControl(0, true);
+	if (!outcome.ok) throw new Error(`full control refused: ${JSON.stringify(outcome)}`);
+
+	const counterspell = s.zone(0, 'Hand').find((c) => c.name === 'Counterspell');
+	if (counterspell === undefined) throw new Error('no Counterspell in hand');
+	s.select(0, counterspell.id);
+
+	// One land per observed prompt change (`landPayer`).
+	const payLand = landPayer(s, 0);
+	await waitUntil(() => {
+		s.answerAsks();
+		payLand();
+		return /Stack: 2 to Resolve/.test(s.prompt(0));
+	}, 'Counterspell to reach the stack (Stack: 2 to Resolve)', 30_000, s);
+	return { memnite, counterspell };
+}
+
 /** Click `name` in the seat's hand and wait until it is on the battlefield with the stack empty again. */
 export async function castNamed(s: Scenario, seat: number, name: string): Promise<void> {
 	await waitUntil(() => {
