@@ -664,10 +664,18 @@ function spendPriorityInput(match: LiveMatch, ask: LiveAsk): void {
  * Forge would otherwise take the click as an answer to whatever it asks next.
  * Refuses button one while Forge says it would refuse it (`refusal1`), and says which rule
  * (`refusalCause1`) in the seat's mistake bubble.
+ *
+ * Refuses, never defers, while this seat's own answer has spent the input the bar belongs to
+ * ({@link LiveMatch.spentInput}): the press would name that input and be dropped stale, and a pass
+ * kept for the next input would pass with the player's own spell on the stack.
  */
 export function pressButton(match: LiveMatch, which: 'ok' | 'cancel'): boolean {
   const bar = liveBar(match);
   if (bar === null) return false;
+  if (inputSpent(match)) {
+    if (match.role !== 'watcher') reportClient(match, 'info', { what: 'bar-refused', which, reason: 'input-spent' });
+    return false;
+  }
   if (which === 'ok' && bar.refusal1 !== undefined) {
     setMistake(match, bar.refusalCause1 ?? null);
     return false;
@@ -1344,7 +1352,7 @@ function offerOfThisWindow(match: LiveMatch): ReadonlySet<number> | null {
 }
 
 /** This seat's own answer has spent the input of the window drawn ({@link LiveMatch.spentInput}). */
-const inputSpent = (match: LiveMatch): boolean => match.spentInput !== null && match.spentInput === match.inputId;
+export const inputSpent = (match: LiveMatch): boolean => match.spentInput !== null && match.spentInput === match.inputId;
 
 /** Why {@link boardInteraction} does not offer `cardId` now, the first gate that turns it away. */
 function refusal(match: LiveMatch, cardId: number): string {
@@ -1492,11 +1500,11 @@ export function combatAimer(match: LiveMatch, card: number): boolean {
  * input takes it as the payer selecting themselves
  * (`InputPayManaOfCostPayment.onPlayerSelected`). Spent until Forge's next
  * frame, which re-sends the prompt — so a cost with two shards is two presses,
- * each answered first.
+ * each answered first. Refused, as the bar is, on an input this seat's own answer spent.
  */
 export function payWithLife(match: LiveMatch): boolean {
   const me = lifePayer(match);
-  if (me === null) return false;
+  if (me === null || inputSpent(match)) return false;
   match.spent.players.add(me);
   return sendAct(match, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: me }, triggerEvent: null });
 }

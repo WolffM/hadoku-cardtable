@@ -1621,10 +1621,37 @@ describe('the offer through a click’s turnaround', () => {
       await deliver(s, m, [sentinel()]);
       expect(bars(s), 'nothing names the spent input').toEqual([]);
       expect(pressed, 'the press is refused').toBe(false);
+      const refused = () => s.received.filter((r) => r.event === 'forge:client' && (r.payload as { data?: { what?: string } }).data?.what === 'bar-refused').map((r) => r.payload);
+      await until('the refusal in the match log', () => refused().length === 1);
+      expect(refused()[0]).toMatchObject({ kind: 'info', data: { what: 'bar-refused', which: 'ok', reason: 'input-spent' } });
+      expect(ClientEventSchema.safeParse(refused()[0]).success, 'the match log keeps it').toBe(true);
       await priority(s, m, [first, second], 5);
       expect(pressButton(m, 'ok')).toBe(true);
       await until('the press at the server', () => bars(s).length === 1);
       expect(bars(s), 'on the input Forge opened').toEqual([{ method: 'selectButtonOk', input: 5 }]);
+    });
+
+    // A click on the card a payment is for, answered with one of its abilities, spends the payment's input.
+    it('a life payment offered on it is refused as the bar is, and pays once Forge shows the payment again', async () => {
+      const { s, m, first } = await spent(oneAbility, { kind: 'spellAbility', id: 9001 });
+      const me = m.view!.players.find((p) => p.isViewer)!.id;
+      const lives = (): (number | undefined)[] =>
+        s.received.flatMap((r) => (r.event === MATCH_EVENTS.clientToServer && (r.payload as { frame?: { method?: string } }).frame?.method === 'selectPlayer' ? [(r.payload as { input?: number }).input] : []));
+      const payment = (input: number) =>
+        deliver(s, m, [buttonsFrame({ label1: 'Auto', enable1: false, focus1: false }), promptFrame('Pay Mana Cost: {U/P}\n(Click on your life total to pay life for phyrexian mana.)', { card: first }), weaklyFrame([first])], input);
+      await payment(5);
+      expect(selectCard(m, first)).toBe(true);
+      await deliver(s, m, [twoAbilities('s0-2', first)], 5);
+      expect(answerAsk(m, 's0-2', 'getAbilityToPlay', { kind: 'spellAbility', id: 9002 })).toBe(true);
+      expect(lifePayer(m), 'a life press is offered on the spent input').toBe(me);
+      expect(payWithLife(m), 'and refused').toBe(false);
+      await deliver(s, m, [sentinel()]);
+      expect(lives(), 'nothing names the spent input').toEqual([]);
+      // A payment shown again on the same input is Forge's word that it is open: nothing is spent behind it.
+      await payment(5);
+      expect(payWithLife(m)).toBe(true);
+      await until('the life payment at the server', () => lives().length === 1);
+      expect(lives()).toEqual([5]);
     });
 
     it('a question cancelled spends nothing: the bar presses on the same input', async () => {

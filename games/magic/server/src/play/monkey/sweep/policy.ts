@@ -26,7 +26,7 @@
  * Search?"), and is confirmed.
  */
 import { isConfirmPrompt } from '../../../../../ui/src/play/prompts/confirm-bar.ts';
-import { boardInteraction, liveBar, payFromPool, payingMana, poolPays, pressButton, selectCard, selectPlayer, type LiveMatch } from '../../../../../ui/src/play/live/match.ts';
+import { boardInteraction, inputSpent, liveBar, payFromPool, payingMana, poolPays, pressButton, selectCard, selectPlayer, type LiveMatch } from '../../../../../ui/src/play/live/match.ts';
 
 import { cardLabel, type BoardAction } from '../board-action.ts';
 import { randomAnswer, type LiveAsk } from '../random-answer.ts';
@@ -204,7 +204,7 @@ export function sweeper(cards: readonly string[], variant: Variant, traces: read
 
     act(rng, match) {
       const view = match.view;
-      if (view === null || !match.connected || !match.inputLive) return null;
+      if (view === null || !match.connected || !match.inputLive || inputSpent(match)) return null;
       const me = view.players.find((p) => p.isViewer);
       if (me === undefined) return null;
       const offer = boardInteraction(match);

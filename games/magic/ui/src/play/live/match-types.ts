@@ -408,7 +408,8 @@ export interface LiveMatch extends Omit<FoldResult, 'seq'> {
    * The input this seat's own answer has spent, until Forge shows a window again: a `getAbilityToPlay` for
    * a click made at priority, answered with an ability, stops that input (`InputPassPriority.onCardSelected`),
    * and nothing on the wire says so until the next input's frames. No click goes out on it
-   * ({@link boardInteraction}); a press on a card the board still draws waits for the next ({@link deferredSelect}).
+   * ({@link boardInteraction}), nor a press of the bar or of a life payment, which are refused;
+   * a press on a card the board still draws waits for the next ({@link deferredSelect}).
    */
   spentInput: number | null;
   /** Cards and players clicked since Forge last spoke — not clickable again until it does. */

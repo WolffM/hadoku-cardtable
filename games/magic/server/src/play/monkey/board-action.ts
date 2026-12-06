@@ -15,6 +15,7 @@
 
 import {
   boardInteraction,
+  inputSpent,
   liveBar,
   lifePayer,
   payFromPool,
@@ -78,10 +79,10 @@ function cardWhere(view: BoardView | null, id: number): string | null {
  * One random board action, or null when nothing is offered right now — not a
  * flag by itself: it is this seat's normal state while it holds no priority
  * and no ask is open (`!match.inputLive`), waiting on the other seat or on
- * Forge's own resolution.
+ * Forge's own resolution, or while its own answer has spent the input (`inputSpent`).
  */
 export function takeRandomBoardAction(rng: Rng, match: LiveMatch): BoardAction | null {
-  if (match.view === null || !match.connected || !match.inputLive) return null;
+  if (match.view === null || !match.connected || !match.inputLive || inputSpent(match)) return null;
 
   const offer = boardInteraction(match);
   const bar = liveBar(match);
