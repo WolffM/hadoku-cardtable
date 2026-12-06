@@ -145,8 +145,9 @@ export default {
 
 cardtable's own platform packages are on npm, MIT, and know no game. Bundle what you use:
 
-- **Effects** (`@hadoku/ui-shell/effects`): flights (`fly`), impacts (`impact`), the crash (`crash`)
-  and the shake (`shake`), with their sheets.
+- **Effects** (`@hadoku/ui-shell/effects`): flights (`fly`), impacts (`impact`), the crash (`crash`),
+  the shake (`shake`) and arrows (`newArrow`, `positionArrow`, `aimAt`, `aimBetween`, `breathe`, `crack`,
+  `removeArrow`), with their sheets.
 - **Box geometry** (`@hadoku/ui-shell/motion`): `Point`, `Box`, `Rect`, `rel`, `centre`, `inside`.
 - **Input** (`@hadoku/game-ui/input.ts`): drag slop (`pastSlop`), the finger and touch-pan tests, the
   click latch, the text-selection guard and touch retargeting.

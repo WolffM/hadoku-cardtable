@@ -185,7 +185,7 @@ export const GUARDS: Guard[] = [
   },
   {
     name: 'placement and gestures',
-    paths: /^games\/magic\/ui\/src\/play\/live\/((presence|placed)\.ts|gestures\/.*)$/,
+    paths: /^games\/magic\/ui\/src\/play\/live\/((presence|presence-anchor|placed)\.ts|gestures\/.*)$/,
     specs: ['presence.spec.ts', 'played-card.spec.ts', 'w62-parked.spec.ts', 'w67-shaman.spec.ts', 'w70-tapped-drag.spec.ts', 'w71-tap-reveal.spec.ts'],
     jvm: [],
   },
