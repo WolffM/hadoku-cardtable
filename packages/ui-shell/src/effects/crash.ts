@@ -1,8 +1,7 @@
 /*
  * The blow of a ram: a neutral crash, not an explosion — a ring of dust, chips of rock
- * thrown out and falling, and the table shaking (`shake`, as far as the caller says), all as heavy as the damage (the operator,
- * 2026-10-16: "more of something like what hearthstone does with a more neutral crash. hearthstone
- * also has a cool screenshake and dust/rocks fly about depending on how much damage was dealt").
+ * thrown out and falling, and the table shaking (`shake`, as far as the caller says), all as heavy as the
+ * damage: a creature's blow is a thud of stone and dust, never a spell's fire.
  *
  * Everything is drawn in the board's overlay. The shake moves the board itself, so for its length
  * the board's container clips its paint (`[data-shaking]`): a board moved a few pixels must never

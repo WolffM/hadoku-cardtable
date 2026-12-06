@@ -17,7 +17,7 @@ export function motionContext(overlay: HTMLElement, tempo = 1): MotionContext {
 /**
  * A small, stable hash of a hit's key: the same key always draws the same arc. FNV-1a alone barely
  * moves when only a key's LAST character differs (measured: `…:pr1`…`:pr8` landed within 0.351–0.398,
- * every seeded visual whose key ends in a counter — a sweeper's balls, AF413's cracks `l${i}`/`w${i}`/
+ * every seeded visual whose key ends in a counter — a sweeper's balls, a landing's cracks `l${i}`/`w${i}`/
  * `t${i}` — nearly uniform), so the hash is finished with a murmur3 `fmix32`: every bit of the input
  * spreads before the division, deterministic on both screens either way.
  */

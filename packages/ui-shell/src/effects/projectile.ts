@@ -1,10 +1,8 @@
 /*
  * What a hit looks like on its way: a projectile that slings off its source, out and back first, then
- * accelerates in, trailing fire, and slams into what it hits (AF420, the operator, 2026-10-27: "some
- * randomization to the arc … follow the creature attack animation style … a 'sling' look … first arc
- * away then arc towards the target with increasing acceleration"). It started simpler — the operator,
- * 2026-10-15, of a sweeper's hits: *"i would prefer if a fiery ball took a semi-random arc and
- * accelerated to slam into the cards. we dont have to show a number, just the impact would be fine."*
+ * accelerates in, trailing fire, and slams into what it hits. Each arc is a little random, so a
+ * sweeper's balls fan out, and it moves as a creature's blow does: winding up away from the target,
+ * then gathering speed into it. The slam is the hit; no number is needed beside it.
  *
  * ## The path
  *
@@ -29,8 +27,8 @@
  *
  * A look is a name in {@link ProjectileLook}, and its rules are in `projectile.css`
  * (`.effect-hit[data-projectile="<name>"]`, its trail, its blast). `bolt` is damage, drawn in the
- * colour a game gives it (`data-colour`, whose `--bolt` the game's own sheet sets — the operator,
- * 2026-10-15: "make the fireball color match the spell's color"); `heal` is life gained, which keeps
+ * colour a game gives it (`data-colour`, whose `--bolt` the game's own sheet sets: a spell's fireball
+ * in the spell's colour); `heal` is life gained, which keeps
  * its own look but takes the same trail and sling as a bolt.
  *
  * Every element is in the board's overlay, never a transform on a card in a row (table-fit).
@@ -205,8 +203,7 @@ export function impact(root: HTMLElement, at: Point, look: ProjectileLook, key: 
  * up; spark streaks each on their own arc (length, speed, distance, gravity); falling embers for a
  * heavy blow. Every particle swarm (puffs, sparks, falling embers) is claimed once from the board's
  * particle pool (`../motion/particles.ts`), never each swarm's full count on a busy board. A heavier blow
- * throws MORE puffs, not bigger ones (the operator, 2026-10-27: "the large balls that spawn after the
- * explosion animations look a bit distracting. maybe dont have those scale with size"). All in the
+ * throws MORE puffs, not bigger ones: big puffs left after the blast draw the eye away from it. All in the
  * bolt's own colour (`burst.dataset.colour`, read by `projectile.css`'s `--bolt*`).
  */
 function explode(burst: HTMLElement, key: string, power: number, ctx: MotionContext): HTMLElement {
