@@ -93,6 +93,7 @@ import { afterGlide, everyFrame, nextFrame, prefersReducedMotion, writeDurations
 import { battlefieldCard, overlayOf, zoneOf } from './board-dom.ts';
 import type { MatchTransport } from './match.ts';
 import { hitAt, scopeOf } from '@hadoku/game-ui/dom.ts';
+import { pointerPresence } from '@hadoku/game-ui/pointer-presence.ts';
 import { throttle } from '@hadoku/game-ui/throttle.ts';
 import './presence.css';
 
@@ -108,7 +109,7 @@ export const PRESENCE_STALE_MS = 6000;
  */
 export const REPLAY_HELD_EVENT = 'replay:held';
 /**
- * How often a card still parked on this screen is said again (`armRestate`): the other screen's wait
+ * How often a card still parked on this screen is said again (`pointerPresence`'s restate): the other screen's wait
  * for it starts its clock over on each (`renewWait`), so a long target or payment is never taken
  * for a lost message — and inside `PRESENCE_STALE_MS`, so their cursor stays up meanwhile too.
  */
@@ -489,29 +490,22 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
 
   /* ── sending ─────────────────────────────────────────────────────── */
 
-  let lastPointer: Point | null = null;
-  /** At most one message per `PRESENCE_SEND_MS`, the latest position winning; read off the DOM once the event that asked is through. */
-  const pointerSend = throttle(PRESENCE_SEND_MS, () => send(lastPointer), { deferred: true });
-  let lastMessage: string | null = null;
-  let restateTimer: ReturnType<typeof setTimeout> | null = null;
-
   /**
-   * A card parked on this screen is a play still being decided — a target, a payment — and is said
-   * again every `PARKED_RESTATE_MS` for as long as it stands, read fresh off the DOM like any send.
-   * A pointer at rest sends nothing, so without this the other screen heard nothing for as long as
-   * the decision took, and its wait's clock took the back down mid-decision (w35's Thoughtseize: the
-   * target ask open for over fifteen seconds, the back gone before the spell reached the stack).
+   * When this seat speaks and when the other's pointer comes down (game-ui's `pointerPresence`): a
+   * move at most every `PRESENCE_SEND_MS`, a repeat never, and a card parked on this screen — a play
+   * still being decided, a target, a payment — said again every `PARKED_RESTATE_MS` for as long as it
+   * stands, read fresh off the DOM like any send, so the other screen's wait never takes its back
+   * down mid-decision.
    */
-  function armRestate(parked: boolean): void {
-    if (restateTimer !== null) clearTimeout(restateTimer);
-    restateTimer = !parked
-      ? null
-      : setTimeout(() => {
-          restateTimer = null;
-          lastMessage = null;
-          send(lastPointer);
-        }, PARKED_RESTATE_MS);
-  }
+  const presence = pointerPresence<Point, PresenceMessage>({
+    periodMs: PRESENCE_SEND_MS,
+    restateMs: PARKED_RESTATE_MS,
+    staleMs: PRESENCE_STALE_MS,
+    transport: { send: (message) => host.transport.emit(PRESENCE_EVENT, message) },
+    compose: (pointer) => (!live || host.seat === null ? null : messageAt(pointer, { arranging: arrangingOf(canvas), handMove: null })),
+    parked: (message) => message.placing !== null,
+    takeDown: () => takeDown(),
+  });
 
   /** What this seat says with the pointer at `pointer`, everything else read fresh off the DOM. */
   function messageAt(pointer: Point | null, said: Pick<PresenceMessage, 'arranging' | 'handMove'>): PresenceMessage {
@@ -526,22 +520,6 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
       ...said,
       placing: placingOf(hands.parked),
     };
-  }
-
-  /** `message`, out now; a repeat of the last one only when `again`. Whether it went. */
-  function emit(message: PresenceMessage, again: boolean): boolean {
-    const key = JSON.stringify(message);
-    if (key === lastMessage && !again) return false;
-    lastMessage = key;
-    pointerSend.sent();
-    host.transport.emit(PRESENCE_EVENT, message);
-    armRestate(message.placing !== null);
-    return true;
-  }
-
-  function send(pointer: Point | null): boolean {
-    if (!live || host.seat === null) return false;
-    return emit(messageAt(pointer, { arranging: arrangingOf(canvas), handMove: null }), false);
   }
 
   /**
@@ -570,43 +548,35 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
   /**
    * The gesture layer marks its own DOM (`data-cast-lift`: lifted → parked →
    * gone); this seat speaks the moment that mark changes, not on the next
-   * pointer move — which may never come. The operator, 2026-10-08: "after the
-   * question is answered, the card correctly animates to the right spot but
-   * the phantom card is STILL attached to the cursor until i move the mouse
-   * again." A repaint that changes nothing (the same state at the same point)
-   * sends nothing; `send`'s own dedup catches the rest.
+   * pointer move — which may never come, and the other screen would draw the
+   * card on the cursor until it did. A repaint that changes nothing (the same
+   * state at the same point) sends nothing; the send's own dedup catches the rest.
    */
   const liftWatch = new MutationObserver(() => {
     const state = liftStateOf();
     if (state === lastLiftState) return;
     lastLiftState = state;
     // Right now, outside the throttle: a state change, not a position.
-    pointerSend.flush();
+    presence.flush();
   });
 
   /**
    * `./gestures/hand.ts` just committed a reorder: sent at once, outside the
    * throttle, the same reason `sendRelease` is — a release with no further
    * pointer movement should not wait on one that may never come. Everything
-   * else in the message is read fresh off the DOM exactly as `send` reads it,
-   * so the other seat's cursor and held-card state stay correct alongside it.
+   * else in the message is read fresh off the DOM exactly as a move's is, so
+   * the other seat's cursor and held-card state stay correct alongside it.
    */
   function sendHandMove(from: number, to: number): void {
     if (!live || host.seat === null) return;
-    pointerSend.cancel();
-    emit(messageAt(lastPointer, { arranging: null, handMove: { from, to } }), true);
-  }
-
-  function sendSoon(pointer: Point | null): void {
-    lastPointer = pointer;
-    pointerSend.soon();
+    presence.say(messageAt(presence.pointer, { arranging: null, handMove: { from, to } }));
   }
 
   /**
    * A card let go: sent at once, outside the throttle — a release with no
-   * further movement used to wait on a move that might never come, so the
-   * back stayed attached after the card had already appeared on the board.
-   * `placing` carries the release point as a durable marker (AD4 rule 2): the
+   * further movement would wait on a move that might never come, the back
+   * still attached after the card had already appeared on the board.
+   * `placing` carries the release point as a durable marker: the
    * receiver stands a back there, rather than inferring the wait from timing,
    * until either the id shows up on the stack (a spell) or a permanent's own
    * placement message (`placement.ts`) supersedes it; every message after
@@ -624,7 +594,6 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
     const anchor = anchorOf(canvas, point);
     const home = canvas.querySelector('[data-cast-lift="lifted"]')?.closest('[data-zone]') ?? null;
     const cancelled = home !== null && inside(home.getBoundingClientRect(), point);
-    pointerSend.cancel();
     const message: PresenceMessage = {
       matchId: host.matchId,
       type: 'presence',
@@ -637,22 +606,16 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
       placing: spot === null || cancelled ? null : { at: spot },
       handMove: null,
     };
-    lastMessage = JSON.stringify(message);
-    lastPointer = { x: point.x, y: point.y };
-    pointerSend.sent();
-    host.transport.emit(PRESENCE_EVENT, message);
-    armRestate(message.placing !== null);
+    presence.say(message, { x: point.x, y: point.y });
   }
 
   /**
    * The release point `sendRelease` carries: the lifted card's OWN
    * box centre right now, not the raw pointerup coordinates — a frame can go
-   * by with no intervening `pointermove` before the up event, which left the
-   * card's last-drawn spot and the wire's release spot a few pixels apart
-   * (the operator, 2026-10-08: "a bit of desync between where the phantom
-   * card was and where the cursor actually released the card"). Falls back
-   * to the raw point when nothing is lifted (a release this module did not
-   * cause) or has no box yet (a test fixture with no stubbed rect).
+   * by with no intervening `pointermove` before the up event, which leaves the
+   * card's last-drawn spot and the wire's release spot a few pixels apart.
+   * Falls back to the raw point when nothing is lifted (a release this module
+   * did not cause) or has no box yet (a test fixture with no stubbed rect).
    */
   function liftedCentre(fallback: Point): Point {
     const lift = canvas.querySelector<HTMLElement>('[data-cast-lift]');
@@ -662,29 +625,23 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
   }
 
   function onPointerMove(event: PointerEvent): void {
-    sendSoon({ x: event.clientX, y: event.clientY });
+    presence.move({ x: event.clientX, y: event.clientY });
   }
   function onPointerLeave(): void {
-    sendSoon(null);
+    presence.move(null);
   }
   function onPointerRelease(event: PointerEvent): void {
     // Read before the gesture layer's own `pointerup`/`pointercancel` handler runs: this
     // listener is on `canvas`, which the event bubbles through before reaching `window`.
     if (handsOf(canvas, host.aiming?.() ?? false).held) sendRelease(liftedCentre({ x: event.clientX, y: event.clientY }));
   }
-  function onVisibility(): void {
-    if (document.visibilityState === 'hidden') sendSoon(null);
-  }
 
   /* ── receiving ───────────────────────────────────────────────────── */
 
   let cursor: HTMLElement | null = null;
-  /** The seat whose pointer `cursor` is drawing. */
-  let cursorSeat: number | null = null;
   let back: HTMLElement | null = null;
   let arrow: SVGSVGElement | null = null;
   let hinted: Element | null = null;
-  let staleTimer: ReturnType<typeof setTimeout> | null = null;
   /**
    * Their back waiting for the card its stand-in is: in the gap their release
    * reserved for a PERMANENT (`forBattlefield: true`, `Board`'s own
@@ -807,7 +764,7 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
 
   /**
    * Their card is still parked (`placing` on the wire — every message while it stands, and
-   * `armRestate`'s while their pointer rests): the play is still being decided, so its wait's
+   * the restate's while their pointer rests): the play is still being decided, so its wait's
    * clock, the column it reserved and the watch for its arrival all start over. Only a sender
    * gone silent lets the clock run out; a play's own end is its card's fate.
    */
@@ -908,7 +865,6 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
     cursor?.remove();
     arrow?.remove();
     cursor = null;
-    cursorSeat = null;
     arrow = null;
     if (liftedCard !== null) {
       liftedCard.el.removeAttribute('data-arrange-dragging');
@@ -922,8 +878,7 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
     }
     hinted?.removeAttribute('data-presence-hint');
     hinted = null;
-    if (staleTimer !== null) clearTimeout(staleTimer);
-    staleTimer = null;
+    presence.forget();
   }
 
   function hint(at: Point | null): void {
@@ -1029,7 +984,7 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
         '<svg class="presence__pointer" viewBox="0 0 16 16"><path d="M1 1 L1 13 L4.5 9.8 L7 15 L9.3 14 L6.8 9 L11.5 9 Z"/></svg><span class="presence__name"></span>';
       root.append(cursor);
     }
-    cursorSeat = echo.seat;
+    presence.receive(echo.seat);
     // The tag names the seat that sent it, wherever it is drawn: a watcher's (and a replay's) cursor is the bottom player's.
     cursor.querySelector('.presence__name')!.textContent = host.nameOfSeat(echo.seat) ?? '';
     cursor.style.left = `${at.x - box.left}px`;
@@ -1108,9 +1063,6 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
       arrow = null;
     }
     hint(at);
-
-    if (staleTimer !== null) clearTimeout(staleTimer);
-    staleTimer = setTimeout(takeDown, PRESENCE_STALE_MS);
   }
 
   /** Whether `seat`'s pointer is the one a watcher draws: the player whose turn it is, or before Forge has said, the bottom one. */
@@ -1124,7 +1076,7 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
    * drawn goes with it — never left standing, under the last player's name, until it goes stale.
    */
   function dropIdlePointer(): void {
-    if (host.seat === null && cursorSeat !== null && !watchedPointer(cursorSeat)) takeDown();
+    if (host.seat === null) presence.dropIdle(watchedPointer);
   }
 
   /** Whether `seat`'s player is the one THIS board draws at the bottom: only ever true for a watcher. */
@@ -1575,7 +1527,6 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
   canvas.addEventListener('pointerleave', onPointerLeave);
   canvas.addEventListener('pointerup', onPointerRelease);
   canvas.addEventListener('pointercancel', onPointerRelease);
-  document.addEventListener('visibilitychange', onVisibility);
   liftWatch.observe(canvas, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-cast-lift'] });
   host.transport.on(PRESENCE_EVENT, onEcho);
   host.transport.on(PLACEMENT_EVENT, onPlacement);
@@ -1606,10 +1557,8 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
       canvas.removeEventListener('pointerleave', onPointerLeave);
       canvas.removeEventListener('pointerup', onPointerRelease);
       canvas.removeEventListener('pointercancel', onPointerRelease);
-      document.removeEventListener('visibilitychange', onVisibility);
       liftWatch.disconnect();
-      pointerSend.cancel();
-      armRestate(false);
+      presence.dispose();
       placedSend.cancel();
       takeDown();
     },
