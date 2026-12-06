@@ -162,7 +162,12 @@ cardtable's own platform packages are on npm, MIT, and know no game. Bundle what
   `startRelayGame` gives it the rooms, the relay and round results, and with them
   - a per-account document (`users`: its shape; `ctx.state.users`, erased and merged with the account);
   - the usage trail and client events (`/api/usage`, `/api/client-events`, for a page the platform names);
-  - round results that see the room (`RoundContext.room`: its game type and settings).
+  - round results that see the room (`RoundContext.room`: its game type and settings);
+  - rules that run on the server (`runtime`): give it your `HostedMatch` (`make`), its match socket
+    codec (`game`, with its event names), what is kept of an ended match (`ended`) and the spec a
+    room's Start opens it with (`specOf`). The Start opens the match at zero under the start's match
+    id, each seated person already in their own seat; the toy game's
+    `play/fixtures/toy-game/runtime.ts` is the example.
 
 ## Describing your game: `manifest.json`
 
