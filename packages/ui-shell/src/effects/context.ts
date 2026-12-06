@@ -32,11 +32,7 @@ export function seedOf(key: string): number {
   return (h >>> 0) / 4294967296;
 }
 
-/**
- * A DAMAGE effect's size at `power` (0 to 1): a spell's ball and burst (`./projectile.ts`), a blow's crash
- * (`./crash.ts`), four fifths at none and two and a half at the heaviest. A game's other weights (a
- * creature's landing) keep their own scale: raising this one would grow them with every spell.
- */
+/** A damage effect's size at `power` (0 to 1), a ball and its burst or a crash: four fifths at none, two and a half at the heaviest. */
 export function damageSize(power: number): number {
   return 0.8 + 1.7 * power;
 }

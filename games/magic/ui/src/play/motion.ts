@@ -70,12 +70,7 @@ export function damagePower(amount: number): number {
   return Math.sqrt(Math.min(1, Math.max(0, (amount - 1) / (MAX_DAMAGE - 1))));
 }
 
-/**
- * An effect's size at `power`: four fifths for a point, about one and a half at five, 1.9 times at ten and beyond.
- * A DAMAGE effect (a spell's ball and burst, a combat blow's crash) has its own bigger scale, `damageSize`
- * (`@hadoku/ui-shell/effects`, 0.8 to 2.5, AF420): a creature's own LANDING weight (`live/entries.ts`, AF413)
- * reuses this one, so raising it would have grown its debris along with every spell.
- */
+/** An effect's size at `power`: four fifths for a point, about one and a half at five, 1.9 times at ten and beyond (a damage effect's is `damageSize`). */
 export function powerSize(power: number): number {
   return 0.8 + 1.1 * power;
 }

@@ -4,14 +4,9 @@
  * `--power-size` scales the ring and the puffs with the damage.
  */
 
-/* The default weighs nothing (`:where`), so a game's own rule for the same element wins. */
-:where(.effect-crash) {
-  --effect-grey: var(--color-neutral);
-}
-
 .effect-crash {
-  --dust: color-mix(in oklab, var(--effect-grey) 55%, var(--color-text));
-  --stone: color-mix(in oklab, var(--effect-grey) 35%, var(--color-text));
+  --dust: color-mix(in oklab, var(--effect-grey, var(--color-neutral)) 55%, var(--color-text));
+  --stone: color-mix(in oklab, var(--effect-grey, var(--color-neutral)) 35%, var(--color-text));
 
   position: absolute;
   z-index: calc(var(--z-overlay, 20) + 2);
