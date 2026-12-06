@@ -329,7 +329,7 @@ describe('a finished pod survives leave, hold-expiry and a restart', () => {
 		expect((mine.body.pool as unknown[]).length).toBe(pool.length);
 
 		// The blast-radius proof: `POST /api/tables/check`'s `draftPool` lookup
-		// is `routes.ts`'s own, untouched `draftPoolForMember`. A 400 "no seat"
+		// is `table-state.ts`'s own, untouched `draftPoolForMember`. A 400 "no seat"
 		// here is exactly what reverting `finishedSeatOf` reproduces.
 		const check = await httpCall(h.base, 'POST', '/api/tables/check', {
 			as: 'alice',
