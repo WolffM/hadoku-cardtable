@@ -265,9 +265,9 @@ describe('the recording carries the pins', () => {
 		const pub = join(dir, `m-pins${PUBLIC_SUFFIX}`);
 		await recorder.idle();
 		expect(existsSync(actions) && existsSync(pub)).toBe(true);
-		const first = (path: string) => JSON.parse(gunzipSync(readFileSync(path)).toString('utf8').split('\n')[0]!) as { spec: ForgeMatchSpec; art: string[] };
+		const first = (path: string) => JSON.parse(gunzipSync(readFileSync(path)).toString('utf8').split('\n')[0]!) as { spec: ForgeMatchSpec; game: { art: string[] } };
 		expect(first(actions).spec.seats.map((s) => s.artPins)).toEqual([{ 'lightning bolt': BOLT_LEA.id }, undefined]);
 		expect(first(actions).spec.seats.map((s) => s.name), 'still anonymous').toEqual(['Player 1', 'Player 2']);
-		expect(first(pub).art).toContain(BOLT_LEA.id);
+		expect(first(pub).game.art).toContain(BOLT_LEA.id);
 	});
 });

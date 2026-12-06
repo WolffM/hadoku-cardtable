@@ -192,7 +192,7 @@ forgeDescribe("art pins: each seat's Bolt is drawn by its owner's pin on every s
 				const header = linesOf(actionsPath)[0] as unknown as { spec: ForgeMatchSpec };
 				console.log(`[art-pins] action log: ${JSON.stringify(linesOf(actionsPath).filter((l) => l.t === 'cmd').map((l) => (l.cmd as { t?: string; frame?: { method?: string } }).frame?.method ?? (l.cmd as { t?: string }).t))}`);
 				expect(header.spec.seats.map((s) => s.artPins)).toEqual([{ 'lightning bolt': BOLT_LEA }, undefined]);
-				expect((linesOf(publicPath)[0] as unknown as { art: string[] }).art, 'the replay preloads the pinned art').toContain(BOLT_LEA);
+				expect((linesOf(publicPath)[0] as unknown as { game: { art: string[] } }).game.art, 'the replay preloads the pinned art').toContain(BOLT_LEA);
 
 				// The public stream expires: the replay is rebuilt from the action log alone, on its own JVM.
 				rmSync(publicStreamPath(recordingsDir, match.id));

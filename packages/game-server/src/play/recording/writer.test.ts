@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { recordingChanged } from './changes.js';
-import { createMatchRecordingWriter, earlierEpochs, eachLine, keepEarlierEpoch, readLines, writeLines } from './writer.js';
+import { createMatchRecordingWriter, earlierEpochs, eachLine, keepEarlierEpoch, readLines, readPublicHeader, writeLines } from './writer.js';
 
 let dir: string;
 
@@ -28,7 +28,7 @@ describe('createMatchRecordingWriter', () => {
 			dir,
 			matchId: 'm-1',
 			actionsHeader: { matchId: 'm-1', roomId: 'r-1', pin: 'abc', bridge: 'def', server: '0.0.0', startedAt: '2026-01-01T00:00:00.000Z', spec: { seed: 1 } },
-			publicHeader: { matchId: 'm-1', roomId: 'r-1', players: ['A', 'B'], ai: [false, false], decks: [null, null], art: [], startedAt: '2026-01-01T00:00:00.000Z' },
+			publicHeader: { matchId: 'm-1', roomId: 'r-1', seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: { decks: [null, null] }, startedAt: '2026-01-01T00:00:00.000Z' },
 		});
 		writer.actionCmd({ seat: 0, cmd: { t: 'act', seat: 0, frame: { method: 'selectButtonOk' } } });
 		writer.actionCmd({ seat: 1, ask: 0, cmd: { t: 'reply', seat: 1, callId: 'c1', result: true } });
@@ -45,7 +45,7 @@ describe('createMatchRecordingWriter', () => {
 
 		const pub = linesOf(join(dir, 'm-1.public.jsonl.gz'));
 		expect(pub).toEqual([
-			{ t: 'header', v: 2, matchId: 'm-1', roomId: 'r-1', players: ['A', 'B'], ai: [false, false], decks: [null, null], art: [], startedAt: '2026-01-01T00:00:00.000Z' },
+			{ t: 'header', v: 3, matchId: 'm-1', roomId: 'r-1', seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: { decks: [null, null] }, startedAt: '2026-01-01T00:00:00.000Z' },
 			{ t: 'env', at: 10, env: { matchId: 'm-1', cursor: { epoch: 'e', seq: 1 }, frame: { kind: 'notify' } } },
 			{ t: 'end', endedAt: '2026-01-01T00:10:00.000Z', winner: 0 },
 		]);
@@ -73,7 +73,7 @@ describe('createMatchRecordingWriter', () => {
 			dir,
 			matchId: 'm-asks',
 			actionsHeader: { matchId: 'm-asks', roomId: null, pin: null, bridge: 'def', server: '0.0.0', startedAt: '2026-01-01T00:00:00.000Z', spec: {} },
-			publicHeader: { matchId: 'm-asks', roomId: null, players: ['A', 'B'], ai: [false, false], decks: [null, null], art: [], startedAt: '2026-01-01T00:00:00.000Z' },
+			publicHeader: { matchId: 'm-asks', roomId: null, seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: {}, startedAt: '2026-01-01T00:00:00.000Z' },
 		});
 		await writer.finish({ endedAt: '2026-01-01T00:01:00.000Z', reason: 'stopped', asks: [3, 1] }, { endedAt: '2026-01-01T00:01:00.000Z', winner: null });
 		expect(linesOf(join(dir, 'm-asks.actions.jsonl.gz')).at(-1)).toEqual({ t: 'end', endedAt: '2026-01-01T00:01:00.000Z', reason: 'stopped', asks: [3, 1] });
@@ -86,7 +86,7 @@ describe('createMatchRecordingWriter', () => {
 			dir,
 			matchId: 'm-2',
 			actionsHeader: { matchId: 'm-2', roomId: null, pin: null, bridge: 'def', server: '0.0.0', startedAt: '2026-01-01T00:00:00.000Z', spec: {} },
-			publicHeader: { matchId: 'm-2', roomId: null, players: ['A', 'B'], ai: [false, true], decks: [null, null], art: [], startedAt: '2026-01-01T00:00:00.000Z' },
+			publicHeader: { matchId: 'm-2', roomId: null, seats: [{ name: 'A', ai: false }, { name: 'B', ai: true }], game: {}, startedAt: '2026-01-01T00:00:00.000Z' },
 		});
 		await writer.finish({ endedAt: '2026-01-01T00:01:00.000Z', reason: 'stopped' }, { endedAt: '2026-01-01T00:01:00.000Z', winner: null });
 		expect(linesOf(join(dir, 'm-2.public.jsonl.gz'))).toHaveLength(2);
@@ -102,7 +102,7 @@ describe('createMatchRecordingWriter', () => {
 			dir: blocked,
 			matchId: 'm-3',
 			actionsHeader: { matchId: 'm-3', roomId: null, pin: null, bridge: 'def', server: '0.0.0', startedAt: '2026-01-01T00:00:00.000Z', spec: {} },
-			publicHeader: { matchId: 'm-3', roomId: null, players: ['A', 'B'], ai: [false, false], decks: [null, null], art: [], startedAt: '2026-01-01T00:00:00.000Z' },
+			publicHeader: { matchId: 'm-3', roomId: null, seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: {}, startedAt: '2026-01-01T00:00:00.000Z' },
 			log: (e) => errors.push(e),
 		});
 		await expect(writer.finish({ endedAt: '2026-01-01T00:01:00.000Z', reason: 'clean' }, { endedAt: '2026-01-01T00:01:00.000Z', winner: null })).resolves.toBeUndefined();
@@ -118,7 +118,7 @@ describe('createMatchRecordingWriter', () => {
 				dir,
 				matchId: 'm-4',
 				actionsHeader: { matchId: 'm-4', roomId: 'r-1', pin: null, bridge: 'def', server: '0.0.0', startedAt, spec: {} },
-				publicHeader: { matchId: 'm-4', roomId: 'r-1', players: ['A', 'B'], ai: [false, false], decks: [null, null], art: [], startedAt },
+				publicHeader: { matchId: 'm-4', roomId: 'r-1', seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: {}, startedAt },
 			});
 			writer.publicEnv({ at, env: {} });
 			await writer.finish({ endedAt: startedAt, reason: 'stopped' }, { endedAt: startedAt, winner: null });
@@ -143,7 +143,7 @@ describe('createMatchRecordingWriter', () => {
 				dir,
 				matchId: 'm-6',
 				actionsHeader: { matchId: 'm-6', roomId: null, pin: null, bridge: 'def', server: '0.0.0', startedAt: '2026-01-01T00:00:00.000Z', spec: {} },
-				publicHeader: { matchId: 'm-6', roomId: null, players: ['A', 'B'], ai: [false, false], decks: [null, null], art: [], startedAt: '2026-01-01T00:00:00.000Z' },
+				publicHeader: { matchId: 'm-6', roomId: null, seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: {}, startedAt: '2026-01-01T00:00:00.000Z' },
 			}).finish({ endedAt: '2026-01-01T00:01:00.000Z', reason: 'stopped' }, { endedAt: '2026-01-01T00:01:00.000Z', winner: null }, { aside });
 		expect(earlierEpochs(dir, 'm-6')).toEqual([]);
 		await finish();
@@ -172,7 +172,7 @@ describe('the gzip JSONL pair', () => {
 			dir,
 			matchId: 'streamed',
 			actionsHeader: { matchId: 'streamed', roomId: null, pin: null, bridge: 'def', server: '0.0.0', startedAt: 's', spec: {} },
-			publicHeader: { matchId: 'streamed', roomId: null, players: ['A', 'B'], ai: [false, false], decks: [null, null], art: [], startedAt: 's' },
+			publicHeader: { matchId: 'streamed', roomId: null, seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: {}, startedAt: 's' },
 		});
 		match.publicEnv({ at: 1, env: {} });
 		await match.finish({ endedAt: 'e', reason: 'stopped' }, { endedAt: 'e', winner: null });
@@ -198,5 +198,27 @@ describe('the gzip JSONL pair', () => {
 		await expect(writeLines(path, [{ t: 'header', n: 3 }, { t: 'env', big: 1n }])).rejects.toThrow();
 		expect(linesOf(path)[0], 'a failed write leaves the last one').toEqual({ t: 'header', n: 2 });
 		expect(readdirSync(dir)).toEqual(['m-7.public.jsonl.gz']);
+	});
+});
+
+describe('readPublicHeader', () => {
+	const at = { matchId: 'm-1', roomId: 'r-1', startedAt: '2026-01-01T00:00:00.000Z' };
+
+	it('reads a v:3 header as written', () => {
+		const seats = [{ name: 'A', ai: false }, { name: 'B', ai: false }, { name: 'C', ai: true }];
+		expect(readPublicHeader({ t: 'header', v: 3, ...at, seats, game: { board: 'hex' } })).toEqual({ ...at, seats, game: { board: 'hex' } });
+	});
+
+	it('reads a v:2 header: its players and ai are the seats, its decks and art the game', () => {
+		const v2 = { t: 'header', v: 2, ...at, players: ['Ari', 'Bo'], ai: [false, true], decks: [['W'], ['U']] };
+		const seats = [{ name: 'Ari', ai: false }, { name: 'Bo', ai: true }];
+		expect(readPublicHeader({ ...v2, art: ['a1'] })).toEqual({ ...at, seats, game: { decks: [['W'], ['U']], art: ['a1'] } });
+		expect(readPublicHeader(v2), 'a header from before the art was named').toEqual({ ...at, seats, game: { decks: [['W'], ['U']] } });
+	});
+
+	it('reads nothing else: a v:1 stream drew no hand, and a line that is no header is none', () => {
+		expect(readPublicHeader({ t: 'header', v: 1, ...at, players: ['A', 'B'], ai: [false, false], decks: [] })).toBeNull();
+		expect(readPublicHeader({ t: 'env', v: 3, ...at })).toBeNull();
+		expect(readPublicHeader(null)).toBeNull();
 	});
 });

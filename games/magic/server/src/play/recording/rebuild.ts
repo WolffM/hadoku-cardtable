@@ -83,9 +83,10 @@ export async function readActionLog(dir: string, matchId: string): Promise<Actio
  * must never be touched — `writer.ts`'s `createMatchRecordingWriter` writes both files together as
  * one match's whole recording, which is right for the recorder but wrong here: it would overwrite
  * the real action log with an empty one, since a rebuild never calls its `actionCmd`. Whole or not
- * at all, as every recording is written: a reader never meets half a stream.
+ * at all, as every recording is written: a reader never meets half a stream. Its lines are written as
+ * given, a header of any version the replay route reads among them.
  */
-export async function writePublicStream(dir: string, matchId: string, lines: readonly PublicStreamLine[]): Promise<void> {
+export async function writePublicStream(dir: string, matchId: string, lines: readonly unknown[]): Promise<void> {
 	await writeLines(publicStreamPath(dir, matchId), lines);
 	recordingChanged(dir, matchId);
 }
@@ -470,10 +471,8 @@ async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOut
 		v: PUBLIC_VERSION,
 		matchId: header.matchId,
 		roomId: header.roomId,
-		players: [header.spec.seats[0].name, header.spec.seats[1].name],
-		ai: [header.spec.seats[0].ai, header.spec.seats[1].ai],
-		decks: [0, 1].map((seat) => seatDeckColors(header.spec, seat, deps.deckCosts)),
-		art: artOf(header.spec, art),
+		seats: header.spec.seats.map(({ name, ai }) => ({ name, ai })),
+		game: { decks: [0, 1].map((seat) => seatDeckColors(header.spec, seat, deps.deckCosts)), art: artOf(header.spec, art) },
 		startedAt: header.startedAt,
 	};
 	// Its roster, so a replay knows which Forge player each seat is and names them (`GET /replays/:id/people`).

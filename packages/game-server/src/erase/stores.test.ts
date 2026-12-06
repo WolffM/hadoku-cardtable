@@ -125,6 +125,19 @@ describe('account erase in the match recordings', () => {
 		expect(await step.erase(personOf('uid-alice'))).toBe(0);
 	});
 
+	it('plays a seat as unnamed under the name a v:3 public header gives it, though the action log names it only by its place', async () => {
+		const dir = temp();
+		const pub = join(dir, 'm-000000000006.public.jsonl.gz');
+		const act = join(dir, 'm-000000000006.actions.jsonl.gz');
+		writeFileSync(pub, gz([{ t: 'header', v: 3, seats: [{ name: 'Alice', ai: false }, { name: 'Bob', ai: false }], game: {} }, { t: 'env', env: { players: [{ name: 'Alice' }, { name: 'Bob' }] } }, { t: 'end', seats: [{ seat: 0, userId: 'uid-alice' }, { seat: 1, userId: 'uid-bob' }] }]));
+		writeFileSync(act, gz([{ t: 'header', spec: { seats: [{ name: 'Player 1' }, { name: 'Player 2' }] } }, { t: 'end', users: ['uid-alice', 'uid-bob'] }]));
+		expect(await recordingsStep(dir).erase(personOf('uid-alice'))).toBe(1);
+		const [header, env] = read(pub).trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown>);
+		expect(header!.seats).toEqual([{ name: UNNAMED, ai: false }, { name: 'Bob', ai: false }]);
+		expect(env).toEqual({ t: 'env', env: { players: [{ name: UNNAMED }, { name: 'Bob' }] } });
+		expect(read(pub)).not.toContain('Alice');
+	});
+
 	it('parses only a recording whose text holds the userId, so the rest of the archive costs a substring search', async () => {
 		const dir = temp();
 		// Not JSON at all: parsing it would throw. It does not hold the userId, so it is never parsed.

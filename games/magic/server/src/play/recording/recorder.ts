@@ -314,10 +314,8 @@ export function createRecorder(deps: RecorderDeps): Recorder {
 			publicHeader: {
 				matchId,
 				roomId,
-				players: [seeded.seats[0].name, seeded.seats[1].name],
-				ai: [seeded.seats[0].ai, seeded.seats[1].ai],
-				decks: [0, 1].map((seat) => seatDeckColors(seeded, seat, deps.deckCosts)),
-				art,
+				seats: seeded.seats.map(({ name, ai }) => ({ name, ai })),
+				game: { decks: [0, 1].map((seat) => seatDeckColors(seeded, seat, deps.deckCosts)), art },
 				startedAt,
 			},
 			log,

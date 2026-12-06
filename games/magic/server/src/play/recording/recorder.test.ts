@@ -298,7 +298,7 @@ describe('createRecorder', () => {
 		expect(actions[3]).toMatchObject({ asks: [0, 1] });
 
 		const pub = linesOf(join(dir, 'm-1.public.jsonl.gz'));
-		expect(pub[0]).toMatchObject({ t: 'header', v: 2, matchId: 'm-1', roomId: 'r-1', players: ['A', 'B'], ai: [false, false], art: [] });
+		expect(pub[0]).toMatchObject({ t: 'header', v: 3, matchId: 'm-1', roomId: 'r-1', seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: { art: [] } });
 		expect(pub[pub.length - 1]).toMatchObject({ t: 'end', winner: 0 });
 		events.exit('clean');
 		expect(exit).toBeDefined();

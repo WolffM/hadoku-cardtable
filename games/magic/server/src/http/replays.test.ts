@@ -204,7 +204,7 @@ describe('the list follows every writer of the recordings directory', () => {
 			dir,
 			matchId,
 			actionsHeader: { matchId, roomId: null, pin: 'abc', bridge: 'def', server: '0', startedAt: '2026-01-01T00:00:00.000Z', spec: { seats: [{ name: 'Player 1', ai: false }, { name: 'Player 2', ai: false }] } },
-			publicHeader: { matchId, roomId: null, players: ['Ari', 'Bo'], ai: [false, false], decks: [null, null], art: [], startedAt: '2026-01-01T00:00:00.000Z' },
+			publicHeader: { matchId, roomId: null, seats: [{ name: 'Ari', ai: false }, { name: 'Bo', ai: false }], game: { decks: [null, null], art: [] }, startedAt: '2026-01-01T00:00:00.000Z' },
 		}).finish({ endedAt: '2026-01-01T00:10:00.000Z', reason: 'game-over' }, { endedAt: '2026-01-01T00:10:00.000Z', winner, ...(opts.userId === undefined ? {} : { seats: [{ seat: 0, claimed: true, playerId: 0, userId: opts.userId }] }) }, opts.aside === true ? { aside: true } : {});
 
 	it("lists a match the recorder finishes after boot, and an earlier epoch it moves aside under its own id", async () => {
@@ -497,13 +497,35 @@ describe('every reader keeps reading a recording written before the stream was s
 		});
 	});
 
+	it('lists and serves a v:3 recording with the same header a v:2 one has', async () => {
+		const dir = await recordingsDir();
+		const writer = createMatchRecordingWriter({
+			dir,
+			matchId: 'm-v3format01',
+			actionsHeader: { matchId: 'm-v3format01', roomId: 'r-1', pin: null, bridge: 'b', server: 's', startedAt: '2026-11-01T00:00:00.000Z', spec: {} },
+			publicHeader: { matchId: 'm-v3format01', roomId: 'r-1', seats: [{ name: 'Ari', ai: false }, { name: 'Bo', ai: true }], game: { decks: [['W'], ['U', 'B']], art: ['a1', 'a2'] }, startedAt: '2026-11-01T00:00:00.000Z' },
+		});
+		await writer.finish({ endedAt: '2026-11-01T00:10:00.000Z', reason: 'game-over' }, { endedAt: '2026-11-01T00:10:00.000Z', winner: 0 });
+		const base = await openApp(dir);
+		expect((await call(base, '/api/replays')).json.replays).toEqual([
+			{ matchId: 'm-v3format01', roomId: 'r-1', players: ['Ari', 'Bo'], decks: [['W'], ['U', 'B']], startedAt: '2026-11-01T00:00:00.000Z', endedAt: '2026-11-01T00:10:00.000Z', winner: 0, source: 'stream', pace: { envs: 0, durationMs: 0, waitMs: 0 } },
+		]);
+		expect((await call(base, '/api/replays/m-v3format01')).json).toEqual({
+			header: { t: 'header', v: 2, matchId: 'm-v3format01', roomId: 'r-1', players: ['Ari', 'Bo'], ai: [false, true], decks: [['W'], ['U', 'B']], art: ['a1', 'a2'], startedAt: '2026-11-01T00:00:00.000Z' },
+			envs: [],
+			presence: [],
+			relays: [],
+			end: { t: 'end', endedAt: '2026-11-01T00:10:00.000Z', winner: 0 },
+		});
+	});
+
 	it('serves a presence line recorded without its matchId exactly as the live seat sent it', async () => {
 		const dir = await recordingsDir();
 		const writer = createMatchRecordingWriter({
 			dir,
 			matchId: 'm-newformat1',
 			actionsHeader: { matchId: 'm-newformat1', roomId: null, pin: null, bridge: 'b', server: 's', startedAt: '2026-11-01T00:00:00.000Z', spec: {} },
-			publicHeader: { matchId: 'm-newformat1', roomId: null, players: ['A', 'B'], ai: [false, false], decks: [null, null], art: [], startedAt: '2026-11-01T00:00:00.000Z' },
+			publicHeader: { matchId: 'm-newformat1', roomId: null, seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: { decks: [null, null], art: [] }, startedAt: '2026-11-01T00:00:00.000Z' },
 		});
 		const { matchId: _matchId, ...kept } = (JSON.parse(BASE_PUBLIC[2]!) as { presence: Record<string, unknown> }).presence;
 		writer.publicPresence({ at: 5, seat: 1, playerId: 1, presence: kept });

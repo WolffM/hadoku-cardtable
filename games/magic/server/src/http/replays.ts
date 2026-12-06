@@ -40,16 +40,27 @@ import { refuse } from '@hadoku/game-server/http/room-core';
 import type { JsonLog } from '@hadoku/service-kernel/log';
 import { onRecordingChanged } from '@hadoku/game-server/play/recording/changes';
 import { ACTIONS_SUFFIX, PUBLIC_SUFFIX, recordingOf } from '@hadoku/game-server/play/recording/retention';
-import { eachLine, PUBLIC_VERSION, readLines, type ActionsEndLine, type ActionsHeader, type PublicEndLine, type PublicHeader, type PublicEnvLine, type PublicPresenceLine, type PublicRelayLine } from '@hadoku/game-server/play/recording/writer';
+import { eachLine, readLines, readPublicHeader, type ActionsEndLine, type ActionsHeader, type PublicEndLine, type PublicEnvLine, type PublicPresenceLine, type PublicRelayLine, type RecordedHeader } from '@hadoku/game-server/play/recording/writer';
 import { REPLAY_BODY_VERSION, type PersonFace, type ReplaySummary } from '@hadoku/shared';
 import { faceOfPerson, SCREEN_WAIT_MS, type People, type Person } from '@hadoku/game-server/people';
 
-/** The public stream's header as a file may hold it: `v` is checked before it is trusted. */
-type PublicHeaderLine = Omit<PublicHeader, 'v'> & { v: number };
 /** The action log's header, of any version: a `v:1` log is still on disk. */
 type ActionsHeaderLine = Omit<ActionsHeader, 'v'>;
 
-export type RebuildResult = { header: PublicHeaderLine; envs: { at: number; env: unknown }[]; end: PublicEndLine } | null;
+/** A rebuilt replay: its `header` is the stream's own first line, read through `readPublicHeader` as a file's is. */
+export type RebuildResult = { header: unknown; envs: { at: number; env: unknown }[]; end: PublicEndLine } | null;
+
+/**
+ * The header a replay's body carries, whatever the file's version: the `v:2` header the client reads
+ * (`replay/transport.ts`), from the seats and Magic's `game` (its decks and art).
+ */
+type ServedHeader = { t: 'header'; v: 2; matchId: string; roomId: string | null; players: string[]; ai: boolean[]; decks: unknown[]; art?: string[]; startedAt: string };
+
+function servedHeader(header: RecordedHeader): ServedHeader {
+	const game = header.game as { decks: unknown[]; art?: string[] };
+	const { matchId, roomId, startedAt } = header;
+	return { t: 'header', v: 2, matchId, roomId, players: header.seats.map((s) => s.name), ai: header.seats.map((s) => s.ai), decks: game.decks, art: game.art, startedAt };
+}
 
 export interface ReplaysDeps {
 	/** `CARDTABLE_RECORDINGS_DIR`, resolved — the same directory the recorder writes to. */
@@ -159,8 +170,8 @@ interface Row {
 }
 
 /** What the list says of a recording's header; its art and decks' cards stay on disk. */
-type ListedHeader = Pick<PublicHeaderLine, 'matchId' | 'roomId' | 'players' | 'ai' | 'decks' | 'startedAt'>;
-type Summary = { header: ListedHeader; seatsKnown: boolean; endedAt: string | null; winner: 0 | 1 | null; source: 'stream' | 'rebuild' | 'none'; pace: ReplayPace | null; users: { seat: number; userId: string }[] };
+type ListedHeader = Pick<ServedHeader, 'matchId' | 'roomId' | 'players' | 'ai' | 'decks' | 'startedAt'>;
+type Summary = { header: ListedHeader; seatsKnown: boolean; endedAt: string | null; winner: PublicEndLine['winner']; source: 'stream' | 'rebuild' | 'none'; pace: ReplayPace | null; users: { seat: number; userId: string }[] };
 
 const listed = (h: ListedHeader): ListedHeader => ({ matchId: h.matchId, roomId: h.roomId, players: h.players, ai: h.ai, decks: h.decks, startedAt: h.startedAt });
 
@@ -168,11 +179,11 @@ const listed = (h: ListedHeader): ListedHeader => ({ matchId: h.matchId, roomId:
 async function readRow(dir: string, row: Row, canRebuild: (header: ActionsHeaderLine) => boolean): Promise<Summary | null> {
 	if (row.hasPublic) {
 		const read = await firstAndLastLine(join(dir, `${row.matchId}${PUBLIC_SUFFIX}`));
-		const header = read === null ? null : parseJson<PublicHeaderLine>(read.first);
+		const header = read === null ? null : readPublicHeader(parseJson<unknown>(read.first));
 		// An older stream draws no hand: it is no replay, but its action log may still rebuild one.
-		if (header !== null && header.v === PUBLIC_VERSION) {
+		if (header !== null) {
 			const end = read === null ? null : parseJson<PublicEndLine>(read.last);
-			return { header: listed(header), seatsKnown: true, endedAt: end?.t === 'end' ? end.endedAt : null, winner: end?.t === 'end' ? end.winner : null, source: 'stream', pace: read === null ? null : read.pace, users: publicUsers(end) };
+			return { header: listed(servedHeader(header)), seatsKnown: true, endedAt: end?.t === 'end' ? end.endedAt : null, winner: end?.t === 'end' ? end.winner : null, source: 'stream', pace: read === null ? null : read.pace, users: publicUsers(end) };
 		}
 	}
 	if (!row.hasActions) return null;
@@ -362,10 +373,10 @@ export function attachReplays(api: Router, deps: ReplaysDeps): void {
 		if (row === undefined) return refuse(res, 404, 'no such replay');
 		try {
 			const lines = row.hasPublic ? await readLines(publicPath) : [];
-			const header = parseJson<PublicHeaderLine>(lines[0] ?? '');
-			if (header !== null && header.v === PUBLIC_VERSION) {
+			const header = readPublicHeader(parseJson<unknown>(lines[0] ?? ''));
+			if (header !== null) {
 				const end = parseJson<PublicEndLine>(lines[lines.length - 1] ?? '');
-				if (header.t !== 'header' || end === null || end.t !== 'end') return refuse(res, 404, 'replay file is corrupt');
+				if (end === null || end.t !== 'end') return refuse(res, 404, 'replay file is corrupt');
 				if (hiddenFrom(req, header)) return refuse(res, 404, 'no such replay');
 				const body = lines.slice(1, -1).map((l) => parseJson<PublicEnvLine | PublicPresenceLine | PublicRelayLine>(l));
 				const envs = body.filter((l): l is PublicEnvLine => l !== null && l.t === 'env').map((l) => ({ at: l.at, env: l.env }));
@@ -375,7 +386,7 @@ export function attachReplays(api: Router, deps: ReplaysDeps): void {
 					.map((l) => ({ at: l.at, seat: l.seat, playerId: l.playerId, presence: { matchId: header.matchId, ...(l.presence as object) } }));
 				const relays = body.filter((l): l is PublicRelayLine => l !== null && l.t === 'relay').map((l) => ({ at: l.at, event: l.event, echo: l.echo }));
 				res.set('Cache-Control', replayCache(req));
-				res.json({ header, envs, presence, relays, end: withoutUsers(end) });
+				res.json({ header: servedHeader(header), envs, presence, relays, end: withoutUsers(end) });
 				return;
 			}
 			if (!row.hasActions) return refuse(res, 404, 'no such replay');
@@ -384,9 +395,10 @@ export function attachReplays(api: Router, deps: ReplaysDeps): void {
 			if (actionsHeader === null || hiddenFrom(req, actionsHeader)) return refuse(res, 404, 'no such replay');
 			if (deps.rebuild === undefined || !(deps.canRebuild?.(actionsHeader) ?? false)) return refuse(res, 404, 'this replay can no longer be rebuilt');
 			const result = await deps.rebuild(matchId);
-			if (result === null) return refuse(res, 404, 'rebuild failed');
+			const rebuilt = result === null ? null : readPublicHeader(result.header);
+			if (result === null || rebuilt === null) return refuse(res, 404, 'rebuild failed');
 			res.set('Cache-Control', replayCache(req));
-			res.json(result);
+			res.json({ ...result, header: servedHeader(rebuilt) });
 		} catch (err) {
 			log({ evt: 'replay-detail-read-failed', matchId, error: (err as Error).message });
 			res.status(404).json({ error: 'no such replay' });

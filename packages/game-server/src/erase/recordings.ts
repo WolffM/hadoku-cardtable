@@ -1,7 +1,7 @@
 /**
  * Account erase in the match recordings (the operator's ruling, 2026-11-05: anonymise the
  * seat). A recording keeps each seat holder's userId on an `end` line (the public stream's
- * `seats`, or a by-seat `users`, which the 90-day action log may carry), and both files carry the seat's name as it was played: the public header's `players`, the action
+ * `seats`, or a by-seat `users`, which the 90-day action log may carry), and both files carry the seat's name as it was played: the public header's `seats` (an older one's `players`), the action
  * log's `spec.seats`, and Forge's own views, which name each player.
  *
  * So a recording whose end line, in either file, names the person loses that userId, and the name its seat was
@@ -67,8 +67,9 @@ function dropUser(end: Line | undefined, userId: string): number[] {
 /** The name each of `seats` was played under, from either file's header. */
 function seatNames(header: Line | undefined, seats: readonly number[]): string[] {
 	const players = Array.isArray(header?.players) ? (header.players as unknown[]) : [];
+	const named = Array.isArray(header?.seats) ? (header.seats as ({ name?: unknown } | null)[]) : [];
 	const spec = header?.spec as { seats?: { name?: unknown }[] } | undefined;
-	return seats.flatMap((seat) => [players[seat], spec?.seats?.[seat]?.name].filter((n): n is string => typeof n === 'string' && n !== '' && n !== UNNAMED));
+	return seats.flatMap((seat) => [players[seat], named[seat]?.name, spec?.seats?.[seat]?.name].filter((n): n is string => typeof n === 'string' && n !== '' && n !== UNNAMED));
 }
 
 /** One recording: each of its files' path and parsed lines. */

@@ -89,7 +89,7 @@ describe('rebuild: one at a time per server', () => {
 				dir,
 				matchId,
 				actionsHeader: { matchId, roomId: 'r', pin: 'p', bridge: 'b', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] } },
-				publicHeader: { matchId, roomId: 'r', players: ['A', 'B'], ai: [false, false], decks: [null, null], art: [], startedAt: new Date().toISOString() },
+				publicHeader: { matchId, roomId: 'r', seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: { decks: [null, null], art: [] }, startedAt: new Date().toISOString() },
 				log: () => {},
 			});
 		// A reply, not an act: a reply waits for its ask, which this stub host (silent) never
@@ -138,7 +138,7 @@ describe('rebuild: a rewind in the log', () => {
 			dir,
 			matchId,
 			actionsHeader: { matchId, roomId: 'r', pin: 'p', bridge: 'b', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] } },
-			publicHeader: { matchId, roomId: 'r', players: ['A', 'B'], ai: [false, false], decks: [null, null], art: [], startedAt: new Date().toISOString() },
+			publicHeader: { matchId, roomId: 'r', seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: { decks: [null, null], art: [] }, startedAt: new Date().toISOString() },
 			log: () => {},
 		});
 		// The live run's history was at 3; the rebuilt run's is its own.
@@ -187,7 +187,7 @@ describe('rebuild: where it settles', () => {
 			dir,
 			matchId,
 			actionsHeader: { matchId, roomId: 'r', pin: 'p', bridge: 'b', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] } },
-			publicHeader: { matchId, roomId: 'r', players: ['A', 'B'], ai: [false, false], decks: [null, null], art: [], startedAt: new Date().toISOString() },
+			publicHeader: { matchId, roomId: 'r', seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: { decks: [null, null], art: [] }, startedAt: new Date().toISOString() },
 			log: () => {},
 		});
 		const boards: [string, string] = [boardDigest([board(0)], 0), boardDigest([board(1)], 1)];
@@ -219,7 +219,7 @@ describe('rebuild: where it settles', () => {
 			dir,
 			matchId,
 			actionsHeader: { matchId, roomId: 'r', pin: 'p', bridge: 'b', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] } },
-			publicHeader: { matchId, roomId: 'r', players: ['A', 'B'], ai: [false, false], decks: [null, null], art: [], startedAt: new Date().toISOString() },
+			publicHeader: { matchId, roomId: 'r', seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: { decks: [null, null], art: [] }, startedAt: new Date().toISOString() },
 			log: () => {},
 		});
 		// Forge applied the stop's concede, and the log kept it; the board it led to reached the live run, or the JVM ended first.
@@ -270,7 +270,7 @@ describe('rebuild: where it settles', () => {
 			dir,
 			matchId,
 			actionsHeader: { matchId, roomId: 'r', pin: 'p', bridge: 'b', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] } },
-			publicHeader: { matchId, roomId: 'r', players: ['A', 'B'], ai: [false, false], decks: [null, null], art: [], startedAt: new Date().toISOString() },
+			publicHeader: { matchId, roomId: 'r', seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: { decks: [null, null], art: [] }, startedAt: new Date().toISOString() },
 			log: () => {},
 		});
 		writer.actionCmd({ seat: 0, cmd: { t: 'act', seat: 0, frame: { kind: 'act', method: 'concede' } } });
@@ -326,7 +326,7 @@ describe('rebuild: where it settles', () => {
 			dir,
 			matchId,
 			actionsHeader: { matchId, roomId: 'r', pin: 'p', bridge: 'b', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] } },
-			publicHeader: { matchId, roomId: 'r', players: ['A', 'B'], ai: [false, false], decks: [null, null], art: [], startedAt: new Date().toISOString() },
+			publicHeader: { matchId, roomId: 'r', seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: { decks: [null, null], art: [] }, startedAt: new Date().toISOString() },
 			log: () => {},
 		});
 		const click = { kind: 'act', method: 'selectCard', card: { kind: 'card', id: 1 }, otherCardViewsToSelect: [], triggerEvent: null } as const;
@@ -382,7 +382,7 @@ describe('rebuild: where it settles', () => {
 			dir,
 			matchId,
 			actionsHeader: { matchId, roomId: 'r', pin: 'p', bridge: 'b', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] } },
-			publicHeader: { matchId, roomId: 'r', players: ['A', 'B'], ai: [false, false], decks: [null, null], art: [], startedAt: new Date().toISOString() },
+			publicHeader: { matchId, roomId: 'r', seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: { decks: [null, null], art: [] }, startedAt: new Date().toISOString() },
 			log: () => {},
 		});
 		const click = { kind: 'act', method: 'selectCard', card: { kind: 'card', id: 1 }, otherCardViewsToSelect: [], triggerEvent: null } as const;

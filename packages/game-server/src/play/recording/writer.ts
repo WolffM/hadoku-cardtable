@@ -100,15 +100,16 @@ export interface ActionsEndLine {
 	 * the asks a stopped match's last act opens can come after both boards already match `boards`: a
 	 * rebuild waits for these too before it settles. Absent from an older log, which settles on its boards.
 	 */
-	asks?: [number, number];
+	asks?: number[];
 }
 
 /**
- * The public stream's version. In `2` the stream is the watcher channel as every player
- * (`visibility.ts`'s `EVERY_PLAYER`), so both hands are face up, and the header names the match's
- * art. A `v:1` stream drew no hand, and is never served.
+ * The public stream's version. Since `2` the stream is the watcher channel as every player
+ * (`visibility.ts`'s `EVERY_PLAYER`), so every hand is face up. In `3` the header names each seat and
+ * carries the game's own part opaquely; a `2` header named two `players`, their `ai`, `decks` and `art`,
+ * and {@link readPublicHeader} still reads it. A `v:1` stream drew no hand, and is never served.
  */
-export const PUBLIC_VERSION = 2;
+export const PUBLIC_VERSION = 3;
 
 /** Line 1 of the public stream. */
 export interface PublicHeader {
@@ -116,12 +117,30 @@ export interface PublicHeader {
 	v: typeof PUBLIC_VERSION;
 	matchId: string;
 	roomId: string | null;
-	players: [string, string];
-	ai: [boolean, boolean];
-	decks: unknown[];
-	/** The art ids of every card both decks (or the scenario) name, as `forge:art` tells a live board (`art.ts`): what a replay warms. */
-	art: string[];
+	/** Each seat, by seat: the name it played under and whether the AI played it. */
+	seats: { name: string; ai: boolean }[];
+	/** The game's own part, opaque here: what its replay needs beside the stream (Magic's: each seat's deck colours and the art a replay warms). */
+	game: unknown;
 	startedAt: string;
+}
+
+/** A public stream's header as {@link readPublicHeader} reads it, of any version it serves. */
+export type RecordedHeader = Omit<PublicHeader, 't' | 'v'>;
+
+/** A `v:2` header as it is on disk: what {@link readPublicHeader} reads into a {@link RecordedHeader}. */
+type HeaderV2 = Omit<PublicHeader, 'v' | 'seats' | 'game'> & { v: 2; players: string[]; ai: boolean[]; decks: unknown[]; art?: string[] };
+
+/** A public stream's first line, decoded: a `v:3` header as written, a `v:2` one with its players as the seats and `{ decks, art }` as the game. Null for anything else. */
+export function readPublicHeader(raw: unknown): RecordedHeader | null {
+	const line = raw as { t?: unknown; v?: unknown } | null;
+	if (line?.t !== 'header') return null;
+	if (line.v === PUBLIC_VERSION) {
+		const { t: _t, v: _v, ...header } = line as PublicHeader;
+		return header;
+	}
+	if (line.v !== 2) return null;
+	const { matchId, roomId, players, ai, decks, art, startedAt } = line as HeaderV2;
+	return { matchId, roomId, seats: players.map((name, seat) => ({ name, ai: ai[seat] === true })), game: { decks, art }, startedAt };
 }
 
 /** One `env` line of the public stream: `env` is the watcher channel's own `ServerEnvelope`. */
@@ -180,7 +199,7 @@ export interface RecordedSeat {
 export interface PublicEndLine {
 	t: 'end';
 	endedAt: string;
-	winner: 0 | 1 | null;
+	winner: number | null;
 	/** The roster as the match ended. Absent from a recording made before it was kept, or when the match was already gone. */
 	seats?: RecordedSeat[];
 }
