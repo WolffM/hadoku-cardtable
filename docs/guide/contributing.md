@@ -87,7 +87,12 @@ flowchart LR
   with `PATCH /api/rooms/:id { settings }`; a relay game gets all of it by
   passing the declaration to `startRelayGame({ settings })`. The page draws
   them with `game-ui`'s `RoomSettingsPanel`. Magic's own six settings are
-  declared the same way (`shared`'s `ROOM_SETTINGS`).
+  declared the same way (`shared`'s `ROOM_SETTINGS`). A relay game also gets
+  a per-account document by declaring its shape (`users`, read and written
+  as `ctx.state.users`, erased and merged with the account), the usage trail
+  and client events (`/api/usage`, `/api/client-events`; a page event is
+  taken only for a page `PageEventSchema` names), and round results that see
+  the room's game type and settings (`RoundContext.room`).
 - **`cubes/`, `decks/` and `drafts/`** are the data the deck library and
   cube drafting draw on: `.dck` cube and preconstructed-deck lists (one
   era per `decks/` subdirectory, back to 1995) and their matching

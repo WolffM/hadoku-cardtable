@@ -157,6 +157,11 @@ cardtable's own platform packages are on npm, MIT, and know no game. Bundle what
   twice, restated while parked and `null` when hidden; a peer's taken down when stale (`pointerPresence`).
 - **Frame rate** (`@hadoku/game-ui/perf/frame-watch.ts`): bad stretches, long frames and summaries
   from one frame loop that sleeps when the page is still (`watchFrames`).
+- **A game's own server** (`@hadoku/game-server/relay-game`), for a game that serves itself:
+  `startRelayGame` gives it the rooms, the relay and round results, and with them
+  - a per-account document (`users`: its shape; `ctx.state.users`, erased and merged with the account);
+  - the usage trail and client events (`/api/usage`, `/api/client-events`, for a page the platform names);
+  - round results that see the room (`RoundContext.room`: its game type and settings).
 
 ## Describing your game: `manifest.json`
 
