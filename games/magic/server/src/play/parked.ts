@@ -102,7 +102,7 @@ export interface ParkedRecord extends ParkedSummary {
 	/** See {@link Checkpoint}. */
 	snapshot: Checkpoint;
 	/** Each seat's chess-clock time left, absent in a game without a clock. */
-	clockMs?: [number, number];
+	clockMs?: number[];
 	/** Each seat's own settings; absent on a record parked before they were kept. */
 	carry?: MatchCarry;
 }

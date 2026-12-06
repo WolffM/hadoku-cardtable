@@ -35,7 +35,7 @@ export class ToyMatch extends HostedMatch<ToyLine, ToyCmd> {
 		id: string,
 		spec: MatchSpec,
 		deps: ToyMatchDeps,
-		restore?: { epoch: string | null; owners: (string | null)[]; startedAt: number; checkpoint?: unknown; clockMs?: [number, number] },
+		restore?: { epoch: string | null; owners: (string | null)[]; startedAt: number; checkpoint?: unknown; clockMs?: number[] },
 	) {
 		super(id, spec, deps, restore);
 		this.seats = toyAdapter.seats(spec).map((s, seat) => ({ seat, ai: s.ai, owner: null, playerId: seat, departure: null, here: false, away: false, entered: false }));

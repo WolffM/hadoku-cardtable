@@ -5,8 +5,8 @@
  * Pure arithmetic over the times it is handed — no timers and no wall clock of
  * its own — so `match.ts` decides WHEN a seat is being waited on (its
  * `waitingOnFor`, the fact the other seat's banner already reads) and this file
- * only adds up how long. Both seats can run at once: a mulligan is decided on
- * both sides together.
+ * only adds up how long. Several seats can run at once: a mulligan is decided on
+ * every side together.
  *
  * What it does not see is what it does not charge: a window the server
  * auto-passes never reaches the seat as a live bar, so it never starts the
@@ -14,11 +14,9 @@
  * exists. Every game of a series starts from the whole clock.
  */
 
-export type Pair<T> = [T, T];
-
 /**
  * One seat's clock as a screen draws it: `ms` left as of the moment it was read, and whether it is running.
- * `paused`: the room's leader (or an operator) has stopped both clocks ({@link ChessClock.pause}); absent otherwise.
+ * `paused`: the room's leader (or an operator) has stopped every clock ({@link ChessClock.pause}); absent otherwise.
  */
 export interface ClockReading {
 	ms: number;
@@ -27,19 +25,21 @@ export interface ClockReading {
 }
 
 export class ChessClock {
-	readonly #left: Pair<number>;
+	/** Each seat's time left, by seat: as many seats as the clock was handed. */
+	readonly #left: number[];
 	/** When each running seat last started (or was last read), null while it is stopped. */
-	readonly #since: Pair<number | null> = [null, null];
-	/** Both seats held still, whatever the game waits on ({@link pause}). */
+	readonly #since: (number | null)[];
+	/** Every seat held still, whatever the game waits on ({@link pause}). */
 	#paused = false;
 
-	constructor(left: readonly [number, number]) {
-		this.#left = [Math.max(0, left[0]), Math.max(0, left[1])];
+	constructor(left: readonly number[]) {
+		this.#left = left.map((ms) => Math.max(0, ms));
+		this.#since = left.map(() => null);
 	}
 
 	/** Charge every running seat up to `now`. */
 	#settle(now: number): void {
-		for (const seat of [0, 1] as const) {
+		for (const seat of this.#since.keys()) {
 			const since = this.#since[seat];
 			if (since === null) continue;
 			this.#left[seat] = Math.max(0, this.#left[seat] - Math.max(0, now - since));
@@ -50,13 +50,13 @@ export class ChessClock {
 	/**
 	 * Which seats the game is waiting on from `now`. True when that changed which seats run. A seat with
 	 * nothing left still runs while it is waited on: that is what {@link flagged} and {@link nextFlag}
-	 * look for, and a seat stopped at zero would sit at 0:00 and never lose.
+	 * look for, and a seat stopped at zero would sit at 0:00 and never lose. A seat `running` leaves out is not waited on.
 	 */
-	set(running: readonly [boolean, boolean], now: number): boolean {
+	set(running: readonly boolean[], now: number): boolean {
 		this.#settle(now);
 		let moved = false;
-		for (const seat of [0, 1] as const) {
-			const on = running[seat] && !this.#paused;
+		for (const seat of this.#since.keys()) {
+			const on = running[seat] === true && !this.#paused;
 			if (on === (this.#since[seat] !== null)) continue;
 			this.#since[seat] = on ? now : null;
 			moved = true;
@@ -64,28 +64,28 @@ export class ChessClock {
 		return moved;
 	}
 
-	/** Stop both seats: the game is over, or the server is letting go of it. */
+	/** Stop every seat: the game is over, or the server is letting go of it. */
 	stop(now: number): void {
-		this.set([false, false], now);
+		this.set([], now);
 	}
 
 	/**
 	 * `ms` more on `seat`'s clock from `now` (the room's leader, or an operator, making good time a
 	 * crash or a ruling cost a player). A seat at zero that is still running gets the time too.
 	 */
-	add(seat: 0 | 1, ms: number, now: number): void {
+	add(seat: number, ms: number, now: number): void {
 		this.#settle(now);
-		this.#left[seat] += Math.max(0, Math.round(ms));
+		if (seat >= 0 && seat < this.#left.length) this.#left[seat] += Math.max(0, Math.round(ms));
 	}
 
 	/**
-	 * Hold both clocks still from `now`, or let them run again. While paused {@link set} runs no seat;
+	 * Hold every clock still from `now`, or let them run again. While paused {@link set} runs no seat;
 	 * the caller's next {@link set} starts the seats the game waits on again once it is let go.
 	 */
 	pause(paused: boolean, now: number): void {
 		this.#settle(now);
 		this.#paused = paused;
-		if (paused) this.#since[0] = this.#since[1] = null;
+		if (paused) this.#since.fill(null);
 	}
 
 	get paused(): boolean {
@@ -93,25 +93,21 @@ export class ChessClock {
 	}
 
 	/** Each seat's time left at `now`. */
-	left(now: number): Pair<number> {
+	left(now: number): number[] {
 		this.#settle(now);
-		return [this.#left[0], this.#left[1]];
+		return [...this.#left];
 	}
 
-	reading(now: number): Pair<ClockReading> {
-		const left = this.left(now);
+	reading(now: number): ClockReading[] {
 		const paused = this.#paused ? { paused: true as const } : {};
-		return [
-			{ ms: left[0], running: this.#since[0] !== null, ...paused },
-			{ ms: left[1], running: this.#since[1] !== null, ...paused },
-		];
+		return this.left(now).map((ms, seat) => ({ ms, running: this.#since[seat] !== null, ...paused }));
 	}
 
 	/** The running seat whose time runs out first, and in how long from `now`; null while no seat runs. */
-	nextFlag(now: number): { seat: 0 | 1; inMs: number } | null {
+	nextFlag(now: number): { seat: number; inMs: number } | null {
 		const left = this.left(now);
-		let next: { seat: 0 | 1; inMs: number } | null = null;
-		for (const seat of [0, 1] as const) {
+		let next: { seat: number; inMs: number } | null = null;
+		for (const seat of left.keys()) {
 			if (this.#since[seat] === null) continue;
 			if (next === null || left[seat] < next.inMs) next = { seat, inMs: left[seat] };
 		}
@@ -119,9 +115,8 @@ export class ChessClock {
 	}
 
 	/** A seat that ran out of time: running, with nothing left. */
-	flagged(now: number): 0 | 1 | null {
-		const left = this.left(now);
-		if (this.#since[0] !== null && left[0] === 0) return 0;
-		return this.#since[1] !== null && left[1] === 0 ? 1 : null;
+	flagged(now: number): number | null {
+		const seat = this.left(now).findIndex((ms, s) => this.#since[s] !== null && ms === 0);
+		return seat < 0 ? null : seat;
 	}
 }

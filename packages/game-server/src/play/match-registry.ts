@@ -19,10 +19,10 @@ type Msg = { t: string };
 type Hosted = HostedMatch<Msg, Msg>;
 
 /** What a match that is not new is built with: who holds each seat, when it started, where its game and clock stand. */
-export type HostedRestore = { epoch: string | null; owners: (string | null)[]; startedAt: number; snapshot?: TurnSnapshot | null; checkpoint?: unknown; clockMs?: [number, number]; clockPaused?: boolean; clockSeated?: boolean };
+export type HostedRestore = { epoch: string | null; owners: (string | null)[]; startedAt: number; snapshot?: TurnSnapshot | null; checkpoint?: unknown; clockMs?: number[]; clockPaused?: boolean; clockSeated?: boolean };
 
 /** A game resumed from a parked match: who holds each seat, the turn-start snapshot it opens on, each seat's clock. */
-export type HostedResume = { owners: readonly (string | null)[]; snapshot: TurnSnapshot; clockMs?: [number, number] };
+export type HostedResume = { owners: readonly (string | null)[]; snapshot: TurnSnapshot; clockMs?: number[] };
 
 /** What {@link HostedRegistry.restore} did: back to its checkpoint (`turn`, when that is a turn-start snapshot), or a fresh game from its spec. */
 export type HostedRestored<M> = { match: M; from: 'snapshot' | 'spec'; turn: number | null };

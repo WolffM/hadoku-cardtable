@@ -77,7 +77,7 @@ export type MatchSpec<G = unknown> = {
 	 * with the clock on carries what the series' last game left (`play/clock.ts`).
 	 * Absent: no clock. Inert in the JVM, like `format`.
 	 */
-	clockMs?: [number, number];
+	clockMs?: number[];
 	/**
 	 * When the clock may first run: `'ready'` (absent) as soon as the game waits on a seat, the game
 	 * itself adding any grace; `'seated'` not before every seat's player has been at the game
@@ -146,7 +146,7 @@ export interface MatchHost<C extends { t: string }> {
 	 * turn-start snapshot. Absent on a host that cannot outlive the process (the
 	 * replay host in the tests).
 	 */
-	remember?(state: Durable & { snapshot?: TurnSnapshot | null; clockMs?: [number, number]; clockPaused?: boolean; clockSeated?: boolean }): void;
+	remember?(state: Durable & { snapshot?: TurnSnapshot | null; clockMs?: number[]; clockPaused?: boolean; clockSeated?: boolean }): void;
 	/**
 	 * The server is going down and this match is being LEFT RUNNING. Let go of
 	 * the transport without killing anything and without settling the run
@@ -193,7 +193,7 @@ export interface MatchRecord extends Pick<Durable, 'owners' | 'checkpoint' | 'ca
 	/** The match's latest turn-start snapshot, absent before its first turn. */
 	snapshot?: TurnSnapshot | null;
 	/** Each seat's chess-clock time left when the match last wrote this record; absent with no clock. */
-	clockMs?: [number, number];
+	clockMs?: number[];
 	/** The room's leader or an operator had paused the chess clock (`ChessClock.pause`); absent while it may run. */
 	clockPaused?: true;
 	/** Every seat's player had been at the game, so a `clockStart: 'seated'` clock may run (`MatchShell.clockSeated`). */

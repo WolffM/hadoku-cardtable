@@ -284,7 +284,7 @@ export abstract class MatchShell<Line extends { t: string }, Cmd extends { t: st
 	}
 
 	/** Each seat's chess-clock time left, or null in a game without one. */
-	clockLeft(): [number, number] | null {
+	clockLeft(): number[] | null {
 		return this.clock?.left(this.now()) ?? null;
 	}
 
@@ -301,7 +301,7 @@ export abstract class MatchShell<Line extends { t: string }, Cmd extends { t: st
 		const seated = this.seatClock();
 		const held = this.clockWaitsForSeats();
 		const runs = (seat: number): boolean => running && !held && this.game.waitedOn(seat) && !this.clockHeld(seat);
-		const moved = this.clock.set([runs(0), runs(1)], now);
+		const moved = this.clock.set(this.seats.map((_, seat) => runs(seat)), now);
 		if (moved) this.armFlag(now);
 		if (moved || seated) this.game.tellRoster();
 		if (seated) this.remember();
@@ -329,7 +329,7 @@ export abstract class MatchShell<Line extends { t: string }, Cmd extends { t: st
 	 * `ms` more on `seat`'s chess clock, the room's leader's or an operator's (`table-actions.ts`'s
 	 * `/clock/add`). False when there is nothing to add to: no clock, or no game running on it.
 	 */
-	addClockTime(seat: 0 | 1, ms: number): boolean {
+	addClockTime(seat: number, ms: number): boolean {
 		if (this.clock === null || this.status !== 'running' || this.timedOut !== null) return false;
 		const now = this.now();
 		this.clock.add(seat, ms, now);
@@ -779,7 +779,7 @@ export abstract class MatchShell<Line extends { t: string }, Cmd extends { t: st
 		id: string,
 		spec: MatchSpec,
 		deps: ShellDeps,
-		restore?: { epoch: string | null; startedAt: number; snapshot?: TurnSnapshot | null; checkpoint?: unknown; clockMs?: [number, number]; clockPaused?: boolean; clockSeated?: boolean },
+		restore?: { epoch: string | null; startedAt: number; snapshot?: TurnSnapshot | null; checkpoint?: unknown; clockMs?: number[]; clockPaused?: boolean; clockSeated?: boolean },
 	) {
 		this.id = id;
 		this.spec = spec;

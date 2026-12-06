@@ -119,7 +119,7 @@ export class RelayMatch extends HostedMatch<RelayLine, RelayCommand> implements 
 		id: string,
 		seatCount: number,
 		deps: RelayMatchInternalDeps,
-		restore?: { epoch: string | null; owners: (string | null)[]; startedAt: number; clockMs?: [number, number] },
+		restore?: { epoch: string | null; owners: (string | null)[]; startedAt: number; clockMs?: number[] },
 	) {
 		super(id, relaySpec(seatCount), deps, restore);
 		this.seats = Array.from({ length: seatCount }, (_, seat) => ({ seat, ai: false, owner: null, playerId: seat, departure: null, here: false, away: false, entered: false }));

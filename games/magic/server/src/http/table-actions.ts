@@ -50,7 +50,8 @@ import type { MatchInspection } from '../play/match.js';
 import { isAiEntrant } from '../room/pods.js';
 import { GAME_CLOCK_MS, PICK_TIMER_SPEED_MAX, PICK_TIMER_SPEED_MIN, PickTimerSchema } from '@hadoku/shared';
 
-type TableMatch = Pick<Match, 'seatOf' | 'stop' | 'concedeFor' | 'concedeAi' | 'inspect' | 'unstick' | 'addClockTime' | 'pauseClock'> & { session: Pick<ForgeSession, 'fromClient'> };
+/** `addClockTime` names one of a Magic table's two seats: the platform's clock counts any number. */
+type TableMatch = Pick<Match, 'seatOf' | 'stop' | 'concedeFor' | 'concedeAi' | 'inspect' | 'unstick' | 'pauseClock'> & { addClockTime(seat: 0 | 1, ms: number): boolean; session: Pick<ForgeSession, 'fromClient'> };
 
 export interface TableActionsDeps {
 	lobby: Pick<

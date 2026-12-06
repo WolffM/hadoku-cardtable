@@ -185,7 +185,8 @@ export function gameOutcome(match: OutcomeFacts): GameOutcome | null {
 	}
 	// Forge names no winner only for a draw (`GameOutcome.getWinningLobbyPlayer`).
 	if (match.winner === null) return { kind: 'drawn' };
-	if (match.winnerSeat !== null) return { kind: 'won', winner: match.winnerSeat, conceded: false };
+	// A Magic game has two seats, so the platform's seat number is one of them whenever it is known.
+	if (match.winnerSeat === 0 || match.winnerSeat === 1) return { kind: 'won', winner: match.winnerSeat, conceded: false };
 	const named = match.spec.seats.findIndex((s) => s.name === match.winner);
 	return named === 0 || named === 1 ? { kind: 'won', winner: named, conceded: false } : { kind: 'unplaced' };
 }
@@ -287,7 +288,7 @@ export class Match extends HostedMatch<BridgeLine, BridgeCommand> {
 	 * only way an AI game names its winner: the AI seat has no display name for
 	 * `winner` to match, and no player id of its own (it never opens a view).
 	 */
-	winnerSeat: 0 | 1 | null = null;
+	winnerSeat: number | null = null;
 	/** Why the server asked Forge for a draw ({@link forceDraw}), or null: told with the game's end. */
 	drawnFor: DrawReason | null = null;
 	/** When Forge said the game was over; null until then. */
@@ -311,7 +312,7 @@ export class Match extends HostedMatch<BridgeLine, BridgeCommand> {
 		 * would be handed the other player's hand. The start time is the third:
 		 * a replay would stamp it with the restart.
 		 */
-		restore?: { epoch: string | null; owners: (string | null)[]; startedAt: number; snapshot?: TurnSnapshot | null; checkpoint?: unknown; clockMs?: [number, number]; clockPaused?: boolean; clockSeated?: boolean },
+		restore?: { epoch: string | null; owners: (string | null)[]; startedAt: number; snapshot?: TurnSnapshot | null; checkpoint?: unknown; clockMs?: number[]; clockPaused?: boolean; clockSeated?: boolean },
 	) {
 		super(id, spec, deps, restore);
 		this.session = new ForgeSession(id, this.epoch, spec, deps, this);

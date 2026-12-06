@@ -189,7 +189,7 @@ export function matchStderrPath(workDir: string, log: readonly Record<string, un
 	return typeof placed?.hostId === 'string' ? join(workDir, placed.hostId, 'bridge.stderr.txt') : null;
 }
 
-const isClockMs = (v: unknown): v is [number, number] => Array.isArray(v) && v.length === 2 && v.every((ms) => Number.isInteger(ms) && ms >= 0);
+const isClockMs = (v: unknown): v is number[] => Array.isArray(v) && v.length >= 1 && v.every((ms) => Number.isInteger(ms) && ms >= 0);
 
 /** A record's `snapshot` as a server actually wrote it: this was never checked, so it was never decoded either. */
 const isTurnSnapshot = (v: unknown): v is TurnSnapshot =>

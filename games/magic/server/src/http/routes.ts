@@ -333,7 +333,7 @@ export interface GameOverMatch {
 	status: string;
 	outcome(): GameOutcome | null;
 	/** Each seat's chess-clock time left, or null in a game without one (`Match.clockLeft`). */
-	clockLeft?(): [number, number] | null;
+	clockLeft?(): number[] | null;
 }
 
 const defaultLog = jsonLogger('cardtable-tables');
@@ -472,7 +472,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 * one match. A row with nothing to put back (a registered deck persisted
 	 * as text alone, or none) keeps whatever it holds.
 	 */
-	function recordGame(room: MagicRoomView, table: RoomTable, matchId: string, winner: 0 | 1 | null, clock: { clockMs?: [number, number]; timedOut?: boolean } = {}): void {
+	function recordGame(room: MagicRoomView, table: RoomTable, matchId: string, winner: 0 | 1 | null, clock: { clockMs?: number[]; timedOut?: boolean } = {}): void {
 		// The clock's last reading is the log's alone: every game starts from the whole clock (`clockOf`).
 		rooms.recordGameResult(room.id, table.id, { matchId, winner });
 		log({ evt: 'table-game-over', room: room.id, table: table.id, matchId, winner, ...clock });
