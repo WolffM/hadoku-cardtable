@@ -29,7 +29,7 @@ vi.hoisted(() => {
 	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
 });
 
-const library = loadTablesLibrary(REPO_ROOT);
+const library = loadTablesLibrary(REPO_ROOT, undefined, { pools: 'later' });
 
 // The room registry is required: tables with no rooms to read do not compile.
 // @ts-expect-error rooms is required

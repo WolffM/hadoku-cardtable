@@ -45,7 +45,7 @@ vi.hoisted(() => {
 // @reads decks/ games/magic/ui/src/draft/pool.json
 const CUBE_FILE = resolve(REPO_ROOT, 'games/magic/ui/src/draft/pool.json');
 
-const library = loadTablesLibrary(REPO_ROOT);
+const library = loadTablesLibrary(REPO_ROOT, undefined, { pools: 'later' });
 
 function headersFor(user: string): Record<string, string> {
 	return { ...edgeHeaders(user), 'x-user-name': `user-${user}` };

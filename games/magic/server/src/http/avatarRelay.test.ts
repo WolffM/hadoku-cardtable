@@ -21,7 +21,7 @@ import { attachTables, relayAvatarToMatch, type TablesMatches, type TablesRooms 
 import { REPO_ROOT } from '../root.js';
 import { magicView } from '../room/magic-view.js';
 
-const library = loadTablesLibrary(REPO_ROOT);
+const library = loadTablesLibrary(REPO_ROOT, undefined, { pools: 'later' });
 
 type Change = { roomId: string; memberId: string; avatarId: string | null };
 

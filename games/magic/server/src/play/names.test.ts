@@ -5,7 +5,7 @@ import { loadTablesLibrary } from '../http/library.js';
 import { dckNames, faceNames, formatNameSets, namesForFormat, roomFormatNames } from './names.js';
 import { REPO_ROOT } from '../root.js';
 
-const library = loadTablesLibrary(REPO_ROOT);
+const library = loadTablesLibrary(REPO_ROOT, undefined, { pools: 'later' });
 const CUBE = [{ name: 'Fire // Ice' }, { name: 'Grizzly Bears' }];
 const legal = roomFormatNames(library, CUBE);
 

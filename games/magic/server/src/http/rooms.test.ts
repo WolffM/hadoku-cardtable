@@ -64,7 +64,7 @@ const testPresence = createSeatPresence({ seatReleaseMs: SEAT_RELEASE_MS, draftG
  * rather than a date copied here, and `openFullApp`'s tournament lock tests
  * check a REAL legal library deck rather than fake `GameHooks`.
  */
-const TABLES_LIBRARY = loadTablesLibrary(REPO_ROOT);
+const TABLES_LIBRARY = loadTablesLibrary(REPO_ROOT, undefined, { pools: 'later' });
 const LIBRARY_FORMATS = TABLES_LIBRARY.formats;
 const POOLS = LIBRARY_FORMATS.map((f) => f.id);
 /**

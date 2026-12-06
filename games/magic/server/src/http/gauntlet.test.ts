@@ -10,7 +10,7 @@ import { loadTablesLibrary } from './library.ts';
 import { REPO_ROOT } from '../root.ts';
 
 // @reads decks/
-const library = loadTablesLibrary(REPO_ROOT);
+const library = loadTablesLibrary(REPO_ROOT, undefined, { pools: 'later' });
 
 interface Harness {
 	url: string;

@@ -27,7 +27,7 @@ import { magicView } from '../room/magic-view.js';
 import { openSecondTable } from '../room/testing-seats.js';
 
 // @reads decks/
-const library = loadTablesLibrary(REPO_ROOT);
+const library = loadTablesLibrary(REPO_ROOT, undefined, { pools: 'later' });
 const ERA = '2010-07-16';
 const DECK = { deck: { library: 'power-2010-3-antoine-ruel-ug-polymorph' } };
 const OTHER = { deck: { library: 'power-2010-1-emanuele-giusti-jund' } };
