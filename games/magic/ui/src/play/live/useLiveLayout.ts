@@ -1,30 +1,12 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { nextFrame } from '@hadoku/ui-shell/motion';
 import { relayout, type LiveMatch } from './match.ts';
-import { restingTop } from './movable.tsx';
 
 /** What occupies the decision column: a pop-up's sheet, or a card staged for its target. */
-const QUESTION_SELECTOR = '.live__prompt > *, .staging__list';
+export const QUESTION_SELECTOR = '.live__prompt > *, .staging__list';
 
-/**
- * The top edge of whatever is in the decision column, in the stack band's own
- * frame (`.board__mid`'s containing block, its `position: relative` parent
- * `.board`), or `null` when nothing is there. The topmost one wins: a card
- * staged for its target sits above its decision pop-up (`data-staged`), and
- * the stack sits above the card. A pop-up the player moved is measured where it would stand unmoved
- * (`restingTop`): the stack keeps its place rather than following it round the table.
- */
-export function questionTopOf(root: HTMLElement): number | null {
-  const frame = root.querySelector('.board__mid')?.parentElement;
-  if (frame == null) return null;
-  const tops = Array.from(root.querySelectorAll(QUESTION_SELECTOR))
-    .filter((el) => el.getBoundingClientRect().height > 0)
-    .map(restingTop);
-  return tops.length === 0 ? null : Math.min(...tops) - frame.getBoundingClientRect().top;
-}
-
-/** The lengths the board's sheets read off its root, measured on it: its own size, and the top of whatever is in the decision column (`questionTopOf`). */
-export function useLiveLayout(rootRef: RefObject<HTMLElement | null>, match: LiveMatch): void {
+/** The lengths the board's sheets read off its root, measured on it: its own size, and the top of whatever is in the decision column (`LiveBoard`'s `questionTopOf`). */
+export function useLiveLayout(rootRef: RefObject<HTMLElement | null>, match: LiveMatch, questionTopOf: (root: HTMLElement) => number | null): void {
   /*
    * `--live-h`: `.live`'s own real resolved height, in pixels, kept current on
    * this element so `phase-rail.css`'s `--rail-row-h` can read it; and

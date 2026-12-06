@@ -41,7 +41,7 @@ afterEach(() => {
 
 function Root({ m }: { m: LiveMatch }) {
   const ref = useRef<HTMLDivElement>(null);
-  useLiveLayout(ref, m);
+  useLiveLayout(ref, m, () => null);
   return createElement('div', { ref, 'data-testid': 'root' });
 }
 

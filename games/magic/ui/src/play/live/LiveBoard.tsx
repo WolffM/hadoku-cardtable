@@ -212,7 +212,7 @@ import { TossCoin } from './CoinToss.tsx';
 import { CoinFlips } from './coin-flip.tsx';
 import { WatcherLeave, WatcherStatus } from './WatcherStatus.tsx';
 import { TurnCue, useYourTurnCue } from './TurnCue.tsx';
-import { OffersHandContext, QuestionHost } from './movable.tsx';
+import { OffersHandContext, QuestionHost, restingTop } from './movable.tsx';
 import { useConfirmKey } from './keys.ts';
 import { answerFromIntent, intentReply, ringFor } from './mana-ring.ts';
 import { ManaRings } from './ManaRing.tsx';
@@ -230,9 +230,27 @@ import { useFrameWatch } from './useFrameWatch.ts';
 import { useLivePanels } from './useLivePanels.ts';
 import { useMatchPrefs } from './useMatchPrefs.ts';
 import { useBoardLayers } from './useBoardLayers.ts';
-import { useLiveLayout } from './useLiveLayout.ts';
+import { QUESTION_SELECTOR, useLiveLayout } from './useLiveLayout.ts';
 import { battlefieldCardIds, decisionsOf } from './decisions.ts';
-export { questionTopOf } from './useLiveLayout.ts';
+
+/* ── The stack sits right above the decision area ─────────────────────── */
+
+/**
+ * The top edge of whatever is in the decision column, in the stack band's own
+ * frame (`.board__mid`'s containing block, its `position: relative` parent
+ * `.board`), or `null` when nothing is there. The topmost one wins: a card
+ * staged for its target sits above its decision pop-up (`data-staged`), and
+ * the stack sits above the card. A pop-up the player moved is measured where it would stand unmoved
+ * (`restingTop`): the stack keeps its place rather than following it round the table.
+ */
+export function questionTopOf(root: HTMLElement): number | null {
+  const frame = root.querySelector('.board__mid')?.parentElement;
+  if (frame == null) return null;
+  const tops = Array.from(root.querySelectorAll(QUESTION_SELECTOR))
+    .filter((el) => el.getBoundingClientRect().height > 0)
+    .map(restingTop);
+  return tops.length === 0 ? null : Math.min(...tops) - frame.getBoundingClientRect().top;
+}
 
 /** Forge's priority status block with something on the stack: "Priority: … / Turn: … / Phase: … / Stack: N to Resolve." */
 const PRIORITY_OVER_STACK = /^Priority: [^\n]*\nTurn: [^\n]*\nPhase: [^\n]*\nStack: \d+ to Resolve\.?$/;
@@ -948,7 +966,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   ]);
   const { boardLayout, fastMode, mistakeBubbles } = useMatchPrefs(match, acts, tells, seated);
   useBoardLayers(match, acts, rootRef, boardLayout);
-  useLiveLayout(rootRef, match);
+  useLiveLayout(rootRef, match, questionTopOf);
 
   if (status === 'match-gone' || status === 'elsewhere') {
     /*
