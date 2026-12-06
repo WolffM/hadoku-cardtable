@@ -19,6 +19,11 @@
 // @reads games/magic/ui/src/screens/room-table/useMatchFollow.ts
 // @reads packages/game-ui/src/rooms/StreamedSeats.tsx packages/game-ui/src/rooms/latest.ts
 // @reads packages/game-ui/src/rooms/screen/useRoomWrites.ts packages/game-ui/src/rooms/screen/followRoomRead.ts
+// @reads packages/ui-shell/src/motion/box.ts packages/ui-shell/src/effects/index.ts packages/ui-shell/src/effects/context.ts
+// @reads packages/ui-shell/src/effects/projectile.ts packages/ui-shell/src/effects/crash.ts
+// @reads packages/game-ui/src/input.ts packages/game-ui/src/tile-layout.ts packages/game-ui/src/shared-hands.ts
+// @reads packages/game-ui/src/pointer-presence.ts packages/game-ui/src/perf/frame-watch.ts
+// @reads packages/game-ui/src/perf/scroll-watch.ts packages/game-ui/src/perf/page-frames.ts
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -63,6 +68,19 @@ const FILES = [
   'games/magic/server/src/play/recording/rebuild.ts',
   'games/magic/server/src/play/recording/recorder.ts',
   'packages/game-server/src/play/recording/writer.ts',
+  // The kits a game's client imports: the effects and the box geometry, the input kit, pointer presence and the frame watch.
+  'packages/ui-shell/src/motion/box.ts',
+  'packages/ui-shell/src/effects/index.ts',
+  'packages/ui-shell/src/effects/context.ts',
+  'packages/ui-shell/src/effects/projectile.ts',
+  'packages/ui-shell/src/effects/crash.ts',
+  'packages/game-ui/src/input.ts',
+  'packages/game-ui/src/tile-layout.ts',
+  'packages/game-ui/src/shared-hands.ts',
+  'packages/game-ui/src/pointer-presence.ts',
+  'packages/game-ui/src/perf/frame-watch.ts',
+  'packages/game-ui/src/perf/scroll-watch.ts',
+  'packages/game-ui/src/perf/page-frames.ts',
 ];
 
 const isJsDoc = (kind: ts.SyntaxKind): boolean => kind >= ts.SyntaxKind.FirstJSDocNode && kind <= ts.SyntaxKind.LastJSDocNode;

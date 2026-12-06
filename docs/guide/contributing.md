@@ -154,7 +154,10 @@ switches, and every change to them.
 [`docs/GAME_AUTHORS.md`](../GAME_AUTHORS.md) is the whole contract for an
 author, with a two-seat local harness and the release workflow. A game
 whose rules run on the server instead gets its match socket and registry
-from game-server, as Magic's do.
+from game-server, as Magic's do. A game's client also gets flights, impacts,
+the crash and the shake from ui-shell's effects, and click, drag and touch
+handling, the tile layout, shared hands, pointer presence and the
+frame-rate watch from game-ui.
 
 ## Trivia
 

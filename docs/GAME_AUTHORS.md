@@ -141,6 +141,23 @@ export default {
 
 `dist/` is exactly what gets served: `dist/embed.js` becomes `/games/<id>/embed.js`.
 
+## Kits you can import
+
+cardtable's own platform packages are on npm, MIT, and know no game. Bundle what you use:
+
+- **Effects** (`@hadoku/ui-shell/effects`): flights (`fly`), impacts (`impact`), the crash (`crash`)
+  and the shake (`shake`), with their sheets.
+- **Box geometry** (`@hadoku/ui-shell/motion`): `Point`, `Box`, `Rect`, `rel`, `centre`, `inside`.
+- **Input** (`@hadoku/game-ui/input.ts`): drag slop (`pastSlop`), the finger and touch-pan tests, the
+  click latch, the text-selection guard and touch retargeting.
+- **Tile layout** (`@hadoku/game-ui/tile-layout.ts`): N tiles settled in a box, clear of keep-out boxes
+  and of each other, the same on every screen (`settleStack`).
+- **Shared hands** (`@hadoku/game-ui/shared-hands.ts`): another seat's drag, eased (`handAt`, `handsPoint`).
+- **Pointer presence** (`@hadoku/game-ui/pointer-presence.ts`): a seat's pointer sent throttled, never
+  twice, restated while parked and `null` when hidden; a peer's taken down when stale (`pointerPresence`).
+- **Frame rate** (`@hadoku/game-ui/perf/frame-watch.ts`): bad stretches, long frames and summaries
+  from one frame loop that sleeps when the page is still (`watchFrames`).
+
 ## Describing your game: `manifest.json`
 
 cardtable reads what it needs to know about your game from a `manifest.json` in the same folder as
