@@ -4,7 +4,7 @@
  * The operator, 2026-11-08, prod match m-e494cfef600d: *"looks like the 'combat attack arrow when only
  * one target is there' didn't land. i'm still having to drag arrows even with only one target"*. A
  * click on an attacker or a blocker aims (`gestures/install.ts`'s `aim`) only when it has a choice
- * (`match.ts`'s `combatAimer`): against the opponent alone the click is the card's own, and Forge's
+ * (`presses.ts`'s `combatAimer`): against the opponent alone the click is the card's own, and Forge's
  * `InputAttack` declares it; facing one attacker, a blocker's click blocks it. The declared attack still
  * draws its arrow to bob, on both screens, for as long as it stands.
  *

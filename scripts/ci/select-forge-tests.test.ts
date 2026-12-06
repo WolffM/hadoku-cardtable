@@ -203,13 +203,16 @@ const diff = (start: number, minus: string[], plus: string[], context: string[] 
 const guarded = { guards: FIXTURE_GUARDS };
 
 describe('the per-file rules', () => {
-  it('a version bump, docs, a unit test, a sound script and the lint config select nothing', () => {
+  it('a version bump, docs, a unit test, a sound script, the lint config and the timing tables select nothing', () => {
     const sel = select(fixtureRepo(), [
       modified('apps/ui/package.json', diff(3, ['  "version": "0.32.1",'], ['  "version": "0.32.2",'])),
       modified('docs/planning/playtest-ledger.md'),
       modified('apps/ui/src/play/live/coin.test.ts'),
       modified('scripts/sfx/finish.py'),
       modified('eslint.config.js'),
+      modified('scripts/ci/e2e-seconds.json'),
+      modified('scripts/ci/unit-seconds.json'),
+      modified('scripts/motion/baseline.json'),
     ]);
     expect(sel).toMatchObject({ e2e: false, jvm: false, specs: [], jvmFiles: [] });
   });

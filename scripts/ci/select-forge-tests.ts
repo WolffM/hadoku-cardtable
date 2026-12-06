@@ -40,6 +40,7 @@
  *   an edit to comments or whitespace only              nothing
  *   docs, *.md, .claude, scripts/sfx, other workflows,
  *   the lint config                                     nothing (`check` runs eslint)
+ *   the shard timing tables, the motion baseline        nothing (the nightly runs a new split)
  *   a unit test                                         nothing (`check` runs it)
  *   the engine pin, a package manifest, dependencies, workspace config, forge.yml, this
  *   script, card data                                   every spec + every jvm suite (a push: the
@@ -186,7 +187,7 @@ export const GUARDS: Guard[] = [
   },
   {
     name: 'placement and gestures',
-    paths: /^games\/magic\/ui\/src\/play\/live\/((presence|presence-anchor|placed)\.ts|gestures\/.*)$/,
+    paths: /^games\/magic\/ui\/src\/play\/live\/((presence|presence-anchor|placed|stack-registry|presses)\.ts|gestures\/.*)$/,
     specs: ['presence.spec.ts', 'played-card.spec.ts', 'w62-parked.spec.ts', 'w67-shaman.spec.ts', 'w70-tapped-drag.spec.ts', 'w71-tap-reveal.spec.ts'],
     jvm: [],
   },
@@ -228,6 +229,8 @@ const NOTHING: RegExp[] = [
   /^scripts\/land\.sh$/,
   /^scripts\/(art|stream)\//,
   /^scripts\/ci\/fixtures\//,
+  /^scripts\/ci\/(e2e|jvm|unit)-seconds\.json$/,
+  /^scripts\/motion\/baseline\.json$/,
 ];
 
 /** `run-all.txt`'s paths, which every unit suite runs on too (`scripts/land.sh`), and the engine's and the bundle's. */
