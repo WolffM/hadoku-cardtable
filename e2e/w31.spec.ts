@@ -36,7 +36,7 @@ import { enterMatch, enabledOk, makeTitled, offered, resizeWindow, says, serverL
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { logMarks } from './play/marks.ts';
 import { connectSio } from './play/sio.ts';
-import { TURN_TEXT } from './play/turn.ts';
+import { boardUp } from './play/scenario.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -47,11 +47,6 @@ const titled = makeTitled(forge);
 /* ── what a page shows ───────────────────────────────────────────────── */
 
 const handCards = (page: Page) => page.locator('[data-zone="hand"][data-owner="you"] [data-board-card]');
-
-async function boardUp(page: Page): Promise<void> {
-  await expect(page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByTestId('live-turn-n')).toHaveText(TURN_TEXT, { timeout: 30_000 });
-}
 
 /**
  * Alice wins the toss on this seed: press Play, and wait for her keep-or-mulligan.
@@ -110,7 +105,7 @@ forgeTest(titled('reload with a selection open: the London bottom pick survives 
   expect(before.ids.length, 'the bottom pick offers her hand').toBeGreaterThan(0);
 
   await alice.page.reload();
-  await boardUp(alice.page);
+  await boardUp(alice);
   await expect(bottom, 'the same question is on the page after the reload').toContainText(/return \d+ card/i, { timeout: 30_000 });
   await expect
     .poll(() => offered(alice.page), { timeout: 30_000, message: 'the same cards are offered after the reload — the selection was re-sent' })

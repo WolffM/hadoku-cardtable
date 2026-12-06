@@ -23,12 +23,11 @@ import { enabledOk, makeTitled, says } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
 import { confirmNo, confirmYes } from './play/confirm.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
-import { matchUrl, readScenario } from './play/scenario.ts';
+import { boardUp, createScenarioMatch, matchUrl, readScenario } from './play/scenario.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
 
-const PREFIX = '/cardtable';
 const handCards = (page: Page) => page.locator('[data-zone="hand"][data-owner="you"] [data-board-card]');
 const contextLine = async (page: Page): Promise<string | null> => {
   const line = page.getByTestId('live-confirm').getByTestId('prompt-source-text');
@@ -40,15 +39,11 @@ forgeTest(titled("the Keep/Mulligan popup says whether the other player mulligan
   const alice = await openFriend(browser, 'alice');
   const bob = await openFriend(browser, 'bob');
   try {
-    const res = await alice.context.request.post(`${stack.origin}${PREFIX}/api/play/matches`, {
-      data: { opponent: 'human', decks: [null, null], names: ['Alice', 'Bob'], scenario: readScenario('order-drag-ponder') },
-    });
-    expect(res.status()).toBe(201);
-    const { matchId } = (await res.json()) as { matchId: string };
+    const matchId = await createScenarioMatch(alice, stack.origin, readScenario('order-drag-ponder'), {}, 'order-drag-ponder');
     await alice.page.goto(matchUrl(stack.origin, matchId));
-    await expect(alice.page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 30_000 });
+    await boardUp(alice);
     await bob.page.goto(matchUrl(stack.origin, matchId));
-    await expect(bob.page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 30_000 });
+    await boardUp(bob);
 
     const name = new Map<Page, string>([
       [alice.page, 'Alice'],

@@ -45,10 +45,8 @@ import { openFriend, type Friend } from './play/browser.ts';
 import { answerConfirm, confirmYes } from './play/confirm.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { forgeAvailability, forgeTest, type PlayStack, startPlayStack } from './play/harness.ts';
-import { matchUrl, readScenario, startScenarioMatch } from './play/scenario.ts';
+import { createScenarioMatch, matchUrl, readScenario, startScenarioMatch } from './play/scenario.ts';
 import { pressInMenu } from './play/phone.ts';
-
-const PREFIX = '/cardtable';
 
 /*
  * No `test.describe.configure({ mode: 'serial' })` here, unlike w31-w33's
@@ -310,11 +308,7 @@ async function startWithFullControlRace(
 ): Promise<{ alice: Friend; bob: Friend; matchId: string }> {
   const scenario = readScenario(scenarioName);
   const alice = await openFriend(browser, 'alice');
-  const res = await alice.context.request.post(`${stack.origin}${PREFIX}/api/play/matches`, {
-    data: { opponent: 'human', decks: [null, null], names: ['Alice', 'Bob'], scenario },
-  });
-  if (res.status() !== 201) throw new Error(`scenario "${scenarioName}": POST /api/play/matches answered ${res.status()} ${await res.text()}`);
-  const { matchId } = (await res.json()) as { matchId: string };
+  const matchId = await createScenarioMatch(alice, stack.origin, scenario, {}, scenarioName);
   await alice.page.goto(matchUrl(stack.origin, matchId));
   await expect(alice.page.locator('[aria-label="Game board"]'), 'alice\'s board is up and her connection has settled').toBeVisible({ timeout: 30_000 });
   const toggle = alice.page.getByTestId('live-full-control');

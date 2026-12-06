@@ -19,7 +19,7 @@ import { enterMatch, makeTitled, serverLog } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
 import { answerConfirm, confirmYes } from './play/confirm.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
-import { TURN_TEXT } from './play/turn.ts';
+import { boardUp } from './play/scenario.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -28,11 +28,6 @@ const board = (page: Page) => page.locator('[aria-label="Game board"]');
 const playOrDrawPlay = (page: Page) => page.getByTestId('live-play-or-draw-play');
 const ask = (page: Page) => page.getByTestId('session-ask');
 const taken = (page: Page) => page.getByTestId('session-taken');
-
-async function boardUp(page: Page): Promise<void> {
-  await expect(board(page)).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByTestId('live-turn-n')).toHaveText(TURN_TEXT, { timeout: 30_000 });
-}
 
 /** A question in the middle of the page, with nothing on it but its words and its answers, and the page behind it inert. */
 async function expectQuestion(page: Page, testId: 'session-ask' | 'session-taken', title: string, answers: string[]): Promise<void> {
@@ -72,7 +67,7 @@ forgeTest(titled('a second page of the same player is asked; yes plays there, th
   await second.page.getByTestId('session-ask-yes').click();
   await expect(ask(second.page)).toHaveCount(0);
   await second.page.waitForURL(new RegExp(`#/match/${matchId}$`), { timeout: 60_000 });
-  await boardUp(second.page);
+  await boardUp(second, 60_000);
   await expect(playOrDrawPlay(second.page), 'the new page is handed the question').toBeEnabled({ timeout: 30_000 });
   expect(serverLog(stack).filter((l) => l.evt === 'session-taken').map((l) => l.holder), 'one take, from a live holder').toEqual(['live']);
 
@@ -82,7 +77,7 @@ forgeTest(titled('a second page of the same player is asked; yes plays there, th
   // Its Play here takes it back the same way: now the second page is the one told.
   await alice.page.getByTestId('session-take-back').click();
   await expect(taken(alice.page)).toHaveCount(0);
-  await boardUp(alice.page);
+  await boardUp(alice, 60_000);
   await expect(playOrDrawPlay(alice.page), 'Play here hands the question back').toBeEnabled({ timeout: 30_000 });
   await expectQuestion(second.page, 'session-taken', 'Open in another tab', ['Play here']);
   await playOrDrawPlay(alice.page).click();
@@ -118,7 +113,7 @@ forgeTest(titled('a reload of the playing page is the same tab: it is never aske
     }).observe(document, { subtree: true, childList: true });
   });
   await alice.page.reload();
-  await boardUp(alice.page);
+  await boardUp(alice, 60_000);
   await expect(confirmYes(alice.page), 'the keep is still hers after the reload').toHaveCount(1, { timeout: 30_000 });
   await answerConfirm(alice.page, 'yes');
   await expect(alice.page.getByTestId('live-says'), 'and the keep went through').not.toContainText(/keep your hand/i, { timeout: 30_000 });

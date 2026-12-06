@@ -21,13 +21,12 @@ import { expect, test } from '@playwright/test';
 import { makeTitled } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
 import { forgeAvailability, forgeTest, PLAY_CATALOG } from './play/harness.ts';
-import { keepBothHands, matchUrl } from './play/scenario.ts';
+import { boardUp, createScenarioMatch, keepBothHands, matchUrl } from './play/scenario.ts';
 import { ART_ROUTE } from './art.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
 
-const PREFIX = '/cardtable';
 const SQUIRE = 'Akrasan Squire';
 
 /** The fixture catalog's own id for ALA #1, read off the file rather than written down twice. */
@@ -61,15 +60,11 @@ forgeTest(titled('a set-draft card no browser table holds is drawn with its own 
   const alice = await openFriend(browser, 'alice');
   const bob = await openFriend(browser, 'bob');
   for (const page of [alice.page, bob.page]) await page.route(ART_ROUTE, (route) => route.fulfill({ contentType: 'image/svg+xml', body: ART_STAND_IN }));
-  const res = await alice.context.request.post(`${stack.origin}${PREFIX}/api/play/matches`, {
-    data: { opponent: 'human', decks: [null, null], names: ['Alice', 'Bob'], scenario: SCENARIO },
-  });
-  expect(res.status(), await res.text()).toBe(201);
-  const { matchId } = (await res.json()) as { matchId: string };
+  const matchId = await createScenarioMatch(alice, stack.origin, SCENARIO);
   await alice.page.goto(matchUrl(stack.origin, matchId));
-  await expect(alice.page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 30_000 });
+  await boardUp(alice);
   await bob.page.goto(matchUrl(stack.origin, matchId));
-  await expect(bob.page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 30_000 });
+  await boardUp(bob);
 
   await keepBothHands(alice, bob, alice);
 

@@ -28,12 +28,13 @@
  * both screens leave the sideboard step for the room's own view.
  */
 
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext } from '@playwright/test';
 
 import { makeTitled } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { concede } from './play/concede.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
+import { boardUp } from './play/scenario.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -96,10 +97,6 @@ async function twoLegalDecksFor(request: APIRequestContext, origin: string, form
   return [offered[0]!, offered[1]!];
 }
 
-async function boardUp(page: Page): Promise<void> {
-  await expect(page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 60_000 });
-}
-
 forgeTest(titled('Classic Bo1 → Rematch: game 1 stays, the series is Bo3 at 1-0 in sideboarding; game 2 asks the loser play-or-draw; a second concede ends it 2-0'), async ({ browser, stack }) => {
   test.setTimeout(6 * 60_000);
   const alice = await openFriend(browser, 'alice');
@@ -135,8 +132,8 @@ forgeTest(titled('Classic Bo1 → Rematch: game 1 stays, the series is Bo3 at 1-
   const game1 = await post<{ matchId: string }>(alice.context.request, stack.origin, '/play/matches', { room: roomId });
   await alice.page.goto(matchUrl(stack.origin, game1.matchId));
   await bob.page.goto(matchUrl(stack.origin, game1.matchId));
-  await boardUp(alice.page);
-  await boardUp(bob.page);
+  await boardUp(alice, 60_000);
+  await boardUp(bob, 60_000);
   console.log(`[w71-bo3] game 1 started: ${game1.matchId}`);
 
   // Bob concedes: a Bo1, done.
@@ -182,8 +179,8 @@ forgeTest(titled('Classic Bo1 → Rematch: game 1 stays, the series is Bo3 at 1-
   await expect(alice.page.getByTestId('live-play-or-draw-play'), 'alice is not asked — she won game 1').toHaveCount(0);
   console.log('[w71-bo3] game 2: bob (the loser) was asked play-or-draw, not alice');
   await bob.page.getByTestId('live-play-or-draw-play').click();
-  await boardUp(alice.page);
-  await boardUp(bob.page);
+  await boardUp(alice, 60_000);
+  await boardUp(bob, 60_000);
   const during = (await get<RoomViewLike>(alice.context.request, stack.origin, `/rooms/${roomId}`)).tables[0]!;
   console.log(`[w71-bo3] during game 2: ${JSON.stringify(during.series)}`);
   expect(during.series, 'game 2 of the same series, at 1-0').toMatchObject({ length: 3, wins: [1, 0], phase: 'playing' });
@@ -230,8 +227,8 @@ forgeTest(titled('a mode change during sideboarding interrupts the Bo3: the side
   const game1 = await post<{ matchId: string }>(alice.context.request, stack.origin, '/play/matches', { room: roomId });
   await alice.page.goto(matchUrl(stack.origin, game1.matchId));
   await bob.page.goto(matchUrl(stack.origin, game1.matchId));
-  await boardUp(alice.page);
-  await boardUp(bob.page);
+  await boardUp(alice, 60_000);
+  await boardUp(bob, 60_000);
   await concede(bob.page);
   for (const f of [alice, bob]) await expect(f.page.getByTestId('game-result')).toBeVisible({ timeout: 45_000 });
   for (const f of [alice, bob]) await f.page.getByTestId('game-result-rematch').click();

@@ -128,9 +128,10 @@ export const matchUrl = (origin: string, matchId: string): string => `${origin}$
 
 export { says, enabledOk, enabledCancel };
 
-async function boardUp(f: Friend): Promise<void> {
+/** `f`'s board is drawn within `timeout` and its turn rail reads a turn or Start: the page has a live view of the match. */
+export async function boardUp(f: Friend, timeout = 30_000): Promise<void> {
   try {
-    await expect(f.page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 30_000 });
+    await expect(f.page.locator('[aria-label="Game board"]')).toBeVisible({ timeout });
     await expect(f.page.getByTestId('live-turn-n')).toHaveText(TURN_TEXT, { timeout: 30_000 });
   } catch (err) {
     console.log(`[board-up] ${describePage(f)}`);
@@ -293,6 +294,19 @@ export async function keepBothHands(alice: Friend, bob: Friend, first: Friend): 
 }
 
 /**
+ * `POST /api/play/matches` as `f`, for a match seeded by `scenario` (a `[state]` text): two people, Alice and Bob,
+ * unless `extra` says otherwise (`opponent`, `names`, `format`, …). Returns the match id; anything but a 201
+ * throws, naming the scenario by `name`.
+ */
+export async function createScenarioMatch(f: Friend, origin: string, scenario: string, extra: Record<string, unknown> = {}, name = 'inline'): Promise<string> {
+  const res = await f.context.request.post(`${origin}${PREFIX}/api/play/matches`, {
+    data: { opponent: 'human', decks: [null, null], names: ['Alice', 'Bob'], scenario, ...extra },
+  });
+  if (res.status() !== 201) throw new Error(`scenario "${name}": POST /api/play/matches answered ${res.status()} ${await res.text()}`);
+  return ((await res.json()) as { matchId: string }).matchId;
+}
+
+/**
  * Start a match seeded by the named scenario (shape 1): `POST
  * /api/play/matches` with `{ opponent: 'human', decks: [null, null], names,
  * scenario }`, then alice's page is opened and settled onto the board FIRST
@@ -327,22 +341,13 @@ export async function startScenarioMatch(
   const alice = await (options.seats?.open[0] ?? (() => openFriend(browser, 'alice')))();
   const bob = await (options.seats?.open[1] ?? (() => openFriend(browser, 'bob')))();
 
-  const res = await alice.context.request.post(`${stack.origin}${PREFIX}/api/play/matches`, {
-    data: {
-      opponent: 'human',
-      decks: [null, null],
-      names: options.seats?.names ?? ['Alice', 'Bob'],
-      scenario,
-      ...(options.format === undefined ? {} : { format: options.format }),
-      ...(options.clockMs === undefined ? {} : { clockMs: options.clockMs }),
-      ...(options.clockStart === undefined ? {} : { clockStart: options.clockStart }),
-      ...(options.seats?.avatars === undefined ? {} : { avatars: options.seats.avatars }),
-    },
-  });
-  if (res.status() !== 201) {
-    throw new Error(`scenario "${scenarioName}": POST /api/play/matches answered ${res.status()} ${await res.text()}`);
-  }
-  const { matchId } = (await res.json()) as { matchId: string };
+  const matchId = await createScenarioMatch(alice, stack.origin, scenario, {
+    names: options.seats?.names ?? ['Alice', 'Bob'],
+    ...(options.format === undefined ? {} : { format: options.format }),
+    ...(options.clockMs === undefined ? {} : { clockMs: options.clockMs }),
+    ...(options.clockStart === undefined ? {} : { clockStart: options.clockStart }),
+    ...(options.seats?.avatars === undefined ? {} : { avatars: options.seats.avatars }),
+  }, scenarioName);
 
   // alice FIRST and settled before bob opens, so claim order gives her seat 0.
   await options.beforeAlice?.(alice.page);
@@ -383,11 +388,7 @@ export async function startScenarioVsAi(
   const scenario = readScenario(scenarioName);
   const alice = await openFriend(browser, 'alice');
   if (options.fastMode !== undefined) await setPlayFastModeDefault(alice.context, options.fastMode);
-  const res = await alice.context.request.post(`${stack.origin}${PREFIX}/api/play/matches`, {
-    data: { opponent: 'ai', decks: [null, null], names: ['Alice', null], scenario },
-  });
-  if (res.status() !== 201) throw new Error(`scenario "${scenarioName}" vs the AI: POST /api/play/matches answered ${res.status()} ${await res.text()}`);
-  const { matchId } = (await res.json()) as { matchId: string };
+  const matchId = await createScenarioMatch(alice, stack.origin, scenario, { opponent: 'ai', names: ['Alice', null] }, scenarioName);
   await alice.page.goto(matchUrl(stack.origin, matchId));
   await boardUp(alice);
   await options.beforeKeep?.(alice);
