@@ -32,3 +32,12 @@
 [data-colour='C'] {
   --bolt: var(--c-generic);
 }
+
+/*
+ * The board is its own layer while it shakes (the kit's `shake`), so the shake moves its pixels rather than
+ * re-rastering the whole board every frame (38 fps against 52, `e2e/combat-perf.spec.ts`). Only while
+ * shaking: a board that is always a layer is the containing block of a lifted card's `position: fixed`.
+ */
+[data-shaking] > .board {
+  will-change: translate;
+}
