@@ -6,9 +6,8 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { closeMatch, startMatch, type LiveMatch } from './match.ts';
-import { socketIoMatchTransport } from './transport.ts';
-import { startReplayServer, untilMatch, type ReplayServer } from './replay-server.ts';
+import { closeMatch, type LiveMatch } from './match.ts';
+import { connectReplay, startReplayServer, untilMatch, type ReplayServer } from './replay-server.ts';
 
 let server: ReplayServer | null = null;
 let match: LiveMatch | null = null;
@@ -23,7 +22,7 @@ afterEach(async () => {
 describe('untilMatch', () => {
   it('a wait the socket never answers fails within its deadline, naming the counter and the value it saw', async () => {
     const s = (server = await startReplayServer());
-    const m = (match = startMatch({ matchId: s.matchId, transport: socketIoMatchTransport({ url: s.url, path: '/socket.io/', transports: ['websocket'] }) }));
+    const m = (match = connectReplay(s));
     await untilMatch(m, () => expect(m.stats.snapshots).toBe(1));
 
     // Nothing is sent: the frame this waits for never comes.

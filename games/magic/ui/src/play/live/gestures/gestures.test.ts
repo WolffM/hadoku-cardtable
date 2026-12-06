@@ -58,19 +58,18 @@ import {
   MARK_WAIT_MS,
   selectCard,
   selectPlayer,
-  startMatch,
   subscribe,
   type LiveMatch,
 } from '../match.ts';
 import { attackAssignment, declaringBlockers } from '../combat.ts';
 import { forgetPlacements, onSpellMoved } from '../placed.ts';
-import { fixtureFrames, startReplayServer, untilMatch, type ReplayServer } from '../replay-server.ts';
+import { connectReplay, deliver, fixtureFrames, startReplayServer, untilMatch, type ReplayServer } from '../replay-server.ts';
 import { needsTarget } from './cast.ts';
 import { GLIDE_MS } from '../../motion.ts';
 import { TAPPED_PENDING_ATTR, UNTAPPED_PENDING_ATTR } from './commit.ts';
 import { TIP_INSET } from './arrow.ts';
 import { installGestures } from './index.ts';
-import { MATCH_EVENTS, socketIoMatchTransport } from '../transport.ts';
+import { MATCH_EVENTS } from '../transport.ts';
 import { PARK_UNANSWERED_MS } from './install.ts';
 import { RAMMING_ATTR } from '../ram.ts';
 import { heldManaPress, releaseHeldPress } from '../mana-press.ts';
@@ -159,20 +158,15 @@ let markScan: boolean | undefined;
 async function gestureBoard(playerId = 0) {
   changes = 0;
   const s = (server = await startReplayServer({ playerId }));
-  const m = (match = startMatch({
-    matchId: s.matchId,
-    transport: socketIoMatchTransport({ url: s.url, path: '/socket.io/', transports: ['websocket'] }),
-  }));
+  const m = (match = connectReplay(s));
   const canvas = document.createElement('div');
   canvas.className = 'live';
   document.body.append(canvas);
   await untilMatch(m, () => expect(m.stats.snapshots).toBe(1));
-  const frames = fixtureFrames();
-  for (const f of frames) s.send(f);
-  // Delivery first, on the counter that says so, then what the delivery draws. Mounted only now,
-  // so the board renders the game once rather than once per frame: those 27 renders were three
-  // quarters of this setup, which 44 of this file's cases timed out inside on a loaded host (#10).
-  await untilMatch(m, () => expect(m.stats.applied).toBe(frames.length));
+  // Delivery first, then what the delivery draws. Mounted only now, so the board renders the game
+  // once rather than once per frame: those 27 renders were three quarters of this setup, which 44 of
+  // this file's cases timed out inside on a loaded host.
+  await deliver(s, m, fixtureFrames());
   render(createElement(Canvas, { match: m }), { container: canvas });
   await waitFor(() => expect(canvas.querySelector('[data-board-overlay]')).not.toBeNull());
   gestures = installGestures({
@@ -188,13 +182,6 @@ async function gestureBoard(playerId = 0) {
 }
 
 const notify = (raw: unknown[]): ServerFrame[] => raw.map((r) => parseServerFrame(r));
-
-/** Send `frames` and wait until the client has applied every one — and so sent whatever they make it send. */
-async function deliver(s: ReplayServer, m: LiveMatch, frames: readonly ServerFrame[]): Promise<void> {
-  const target = m.stats.applied + frames.length;
-  for (const f of frames) s.send(f);
-  await untilMatch(m, () => expect(m.stats.applied).toBeGreaterThanOrEqual(target));
-}
 
 /** The Game object's wire key: `(_type << 28) | _id`, and `DELTA_TYPE.game` is 3. */
 const GAME_KEY = String((3 << 28) | 1);

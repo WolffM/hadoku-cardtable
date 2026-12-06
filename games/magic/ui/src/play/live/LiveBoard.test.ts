@@ -65,10 +65,10 @@ import { FLIP_MS } from './CoinToss.tsx';
 import { resetFrames, Stage } from '@hadoku/ui-shell/motion';
 import type { PlayPrefs } from './prefs.ts';
 import { CardtableSettings, HostDrawsSettingsProvider } from '@hadoku/game-ui/settings/Settings.tsx';
-import { confirmAsk, fixtureFrames, startReplayServer, untilMatch, type ReplayServer } from './replay-server.ts';
+import { confirmAsk, connectReplay, deliver, fixtureFrames, startReplayServer, untilMatch, type ReplayServer } from './replay-server.ts';
 import { BAR_STUCK_MS } from './bar-hold.ts';
 import { HOLD_MAX_MS } from './timed-hold.ts';
-import { parseMatchAck, socketIoMatchTransport } from './transport.ts';
+import { parseMatchAck } from './transport.ts';
 import { PHASE_SETTLE_MS } from './phase-sound.ts';
 import type { DeckRules, SeatChoice } from '../../screens/tables.ts';
 import { currentRoute } from '@hadoku/game-ui/screens/route.ts';
@@ -366,27 +366,13 @@ async function liveBoard(
   { watchReplay = false }: { watchReplay?: boolean } = {},
 ) {
   const s = (server = await startReplayServer({ playerId }));
-  const m = (match = startMatch({
-    matchId: s.matchId,
-    transport: socketIoMatchTransport({ url: s.url, path: '/socket.io/', transports: ['websocket'] }),
-  }));
+  const m = (match = connectReplay(s));
   const mount = () => render(wrap(createElement(Fragment, null, createElement(LiveBoard, { match: m }), settings ? createElement(CardtableSettings) : null)));
   const watching = watchReplay ? mount() : null;
   await untilMatch(m, () => expect(m.stats.snapshots).toBe(1));
-  const frames = fixtureFrames();
-  for (const f of frames) s.send(f);
-  // Wait for DELIVERY first, on the counter that says so, and only then for
-  // what the delivery renders.
-  //
-  // This raced: the loop above hands every frame to the socket at once and the
-  // wait below asked only about the LAST frame's rendered effect, so on a
-  // contended runner `waitFor` could exhaust its window with the board still
-  // at an earlier turn — observed in CI as `expected 'Turn 13' to be
-  // 'Turn 14'`, at a sha whose only change was a dependency bump, and never
-  // reproducible locally (45/45, three runs). Waiting on `stats.applied` is
-  // waiting for the right thing: the assertion below is then about rendering,
-  // not about how fast a websocket drained.
-  await untilMatch(m, () => expect(m.stats.applied).toBe(frames.length));
+  // Delivery first, and only then what the delivery renders: the wait below is then about rendering,
+  // not about how fast a websocket drained (`deliver` says why).
+  await deliver(s, m, fixtureFrames());
   const utils = watching ?? mount();
   // The turn number is the RAIL's: §A deleted `.board__bar`, which carried
   // `turn`, and `live-turn-n` is Forge's own counter on its own (wave 26 §B.2).
@@ -443,10 +429,7 @@ const standingChildren = (live: Element): string[] =>
 describe('the board follows the stream', () => {
   it('waits, then draws the game as the frames arrive', async () => {
     const s = (server = await startReplayServer());
-    const m = (match = startMatch({
-      matchId: s.matchId,
-      transport: socketIoMatchTransport({ url: s.url, path: '/socket.io/', transports: ['websocket'] }),
-    }));
+    const m = (match = connectReplay(s));
     const { container, getByTestId, queryByTestId } = render(createElement(LiveBoard, { match: m }));
     // Seated, with no state yet: ONE line says exactly that, and it is the
     // line — there is no second "waiting" row under it any more (§F.2).
@@ -547,10 +530,7 @@ describe('the other twelve prompts, on the live board', () => {
 
   it('a choice half-made survives the board moving under it, and the answer is the one Forge asked for', async () => {
     const s = (server = await startReplayServer());
-    const m = (match = startMatch({
-      matchId: s.matchId,
-      transport: socketIoMatchTransport({ url: s.url, path: '/socket.io/', transports: ['websocket'] }),
-    }));
+    const m = (match = connectReplay(s));
     const { getByTestId, container } = render(createElement(LiveBoard, { match: m }));
     await untilMatch(m, () => expect(m.stats.snapshots).toBe(1));
     const frames = fixtureFrames();
@@ -2912,10 +2892,7 @@ describe('the match settings (items 4-7, 2026-10-30)', () => {
    */
   it('where the host draws the settings, a desktop board draws no gear of its own — neither in its head row nor in the portrait menu', async () => {
     const s = (server = await startReplayServer({ playerId: 0 }));
-    const m = (match = startMatch({
-      matchId: s.matchId,
-      transport: socketIoMatchTransport({ url: s.url, path: '/socket.io/', transports: ['websocket'] }),
-    }));
+    const m = (match = connectReplay(s));
     const { container, getByTestId } = render(
       createElement(HostDrawsSettingsProvider, { value: true }, createElement(LiveBoard, { match: m })),
     );
@@ -4056,15 +4033,10 @@ describe('R16 — the result screen, drawn over the board', () => {
   /** A finished game in room `r-1`: the opponent lost, so the viewer sees Victory. */
   async function victoryInRoom() {
     const s = (server = await startReplayServer());
-    const m = (match = startMatch({
-      matchId: s.matchId,
-      transport: socketIoMatchTransport({ url: s.url, path: '/socket.io/', transports: ['websocket'] }),
-    }));
+    const m = (match = connectReplay(s));
     const utils = render(createElement(LiveBoard, { match: m, roomId: 'r-1' }));
     await untilMatch(m, () => expect(m.stats.snapshots).toBe(1));
-    const frames = fixtureFrames();
-    for (const f of frames) s.send(f);
-    await untilMatch(m, () => expect(m.stats.applied).toBe(frames.length));
+    await deliver(s, m, fixtureFrames());
     await waitFor(() => expect(utils.getByTestId('live-turn-n').textContent).toBe('14'));
 
     const opponentId = m.view!.players.find((p) => !p.isViewer)!.id;
@@ -4471,10 +4443,7 @@ describe('R16 — the result screen, drawn over the board', () => {
       tableState.phase = 'sideboarding';
       tableState.other = { ready: false, present: false };
       tableState.me = { ready: false, present: true, choice: { deck: { dck: '[Main]\n40 Island\n[Sideboard]\n' }, rules: CONSTRUCTED_RULES } };
-      const m = (match = startMatch({
-        matchId: s.matchId,
-        transport: socketIoMatchTransport({ url: s.url, path: '/socket.io/', transports: ['websocket'] }),
-      }));
+      const m = (match = connectReplay(s));
       const shown: string[] = [];
       const utils = render(createElement(LiveBoard, { match: m, roomId: 'r-1' }));
       const observer = new MutationObserver(() => {
@@ -4484,9 +4453,7 @@ describe('R16 — the result screen, drawn over the board', () => {
       });
       observer.observe(utils.container, { childList: true, subtree: true });
       await untilMatch(m, () => expect(m.stats.snapshots).toBe(1));
-      const frames = fixtureFrames();
-      for (const f of frames) s.send(f);
-      await untilMatch(m, () => expect(m.stats.applied).toBe(frames.length));
+      await deliver(s, m, fixtureFrames());
       await waitFor(() => expect(utils.getByTestId('live-turn-n').textContent).toBe('14'));
       s.send(gameOverDelta(m.view!.seq + 1, m.view!.players.find((p) => !p.isViewer)!.id));
       await untilMatch(m, () => expect(m.over).toBe(true));
@@ -4678,10 +4645,7 @@ describe('R16 — the result screen, drawn over the board', () => {
      */
     it('a room with several tables: the sideboard step addresses THIS match’s own table, never tables[0]', async () => {
       const s = (server = await startReplayServer());
-      const m = (match = startMatch({
-        matchId: s.matchId,
-        transport: socketIoMatchTransport({ url: s.url, path: '/socket.io/', transports: ['websocket'] }),
-      }));
+      const m = (match = connectReplay(s));
       roomsClientState.room = {
         settings: { handSmoothing: true },
         tables: [
@@ -4704,9 +4668,7 @@ describe('R16 — the result screen, drawn over the board', () => {
       tableState.me = { ready: false, present: true, choice: { deck: { dck: '[Main]\n60 Island\n[Sideboard]\n' }, rules: CONSTRUCTED_RULES } };
       const utils = render(createElement(LiveBoard, { match: m, roomId: 'r-1' }));
       await untilMatch(m, () => expect(m.stats.snapshots).toBe(1));
-      const frames = fixtureFrames();
-      for (const f of frames) s.send(f);
-      await untilMatch(m, () => expect(m.stats.applied).toBe(frames.length));
+      await deliver(s, m, fixtureFrames());
       await waitFor(() => expect(utils.getByTestId('live-turn-n').textContent).toBe('14'));
       const opponentId = m.view!.players.find((p) => !p.isViewer)!.id;
       s.send(gameOverDelta(m.view!.seq + 1, opponentId));
@@ -5165,10 +5127,7 @@ describe('T2 — a calm "waiting for the other player"', () => {
 
   it('never shows before the match has a view at all', async () => {
     const s = (server = await startReplayServer());
-    const m = (match = startMatch({
-      matchId: s.matchId,
-      transport: socketIoMatchTransport({ url: s.url, path: '/socket.io/', transports: ['websocket'] }),
-    }));
+    const m = (match = connectReplay(s));
     const { queryByTestId } = render(createElement(LiveBoard, { match: m }));
     await untilMatch(m, () => expect(m.stats.snapshots).toBe(1));
     expect(m.view).toBeNull();
