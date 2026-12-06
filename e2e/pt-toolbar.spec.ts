@@ -15,12 +15,12 @@ import { expect, test, type Page } from '@playwright/test';
 import { trimMainDeck } from './deckBuilder.ts';
 import { PREFIX } from './identities.ts';
 import { arrangePod, draftUntilDone, readyPod } from './podSeats.ts';
-import { enterFromTablePage, makeTitled, resizeWindow, ROOM_PAGE, roomIdFromAddress, sideboardFromTablePage, toMyTable } from './play/board.ts';
+import { enterFromTablePage, makeTitled, ROOM_PAGE, roomIdFromAddress, sideboardFromTablePage, toMyTable } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { openMyTable, submitCreateRoom } from './play/rooms.ts';
 import { closeSettings, openSettings } from './play/w32.ts';
-import { readRoom } from './play/api.ts';
+import { routeRealIdentity } from './play/tournament.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -102,14 +102,7 @@ forgeTest(
     await expect(bob.page.getByTestId('draft-lobby'), 'bob: joined the room').toBeVisible({ timeout: UI_TIMEOUT });
 
     // Each page's own member id, so "which seat is mine" resolves (`e2e/w72-pod.spec.ts` says why).
-    const roomBody = await readRoom<{ members: { id: string; name: string }[] }>(alice.page, roomId);
-    for (const p of players) {
-      const me = roomBody.members.find((m) => m.name === `e2e-${p.name}`);
-      if (me === undefined) throw new Error(`${p.name}: not found among the room’s own members`);
-      await p.context.route('**/session/whoami', (route) => route.fulfill({ json: { valid: true, userId: me.id, userType: 'guest', name: `e2e-${p.name}` } }));
-      await p.page.reload();
-      await resizeWindow(p.page, { width: 1280, height: 800 });
-    }
+    for (const p of players) await routeRealIdentity(p, roomId);
 
     /* ── the room's lobby keeps its bar ─────────────────────────────── */
     for (const p of players) await expect(p.page.getByTestId('pod-seats'), `${p.name}: the pod's seats are up`).toBeVisible({ timeout: UI_TIMEOUT });

@@ -23,11 +23,11 @@ import { arrangePod, draftUntilDone, readyPod } from './podSeats.ts';
 import { expect, test } from '@playwright/test';
 
 import { PREFIX } from './identities.ts';
-import { enterMyGames, litCard, makeTitled, pressEnterGame, ROOM_PAGE, pressIntoGame2, resizeWindow, roomIdFromAddress, sideboardFromTablePage } from './play/board.ts';
+import { enterMyGames, litCard, makeTitled, pressEnterGame, ROOM_PAGE, pressIntoGame2, roomIdFromAddress, sideboardFromTablePage } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { myTableThisRound, openHub, openMyTable, submitCreateRoom } from './play/rooms.ts';
-import { readRoom } from './play/api.ts';
+import { routeRealIdentity } from './play/tournament.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -84,16 +84,7 @@ forgeTest(
      * "which seat is mine" never resolves and `PodSeats` shows nobody's
      * own seat.
      */
-    const roomBody = await readRoom<{ members: { id: string; name: string }[] }>(alice.page, roomId);
-    for (const p of players) {
-      const me = roomBody.members.find((m) => m.name === `e2e-${p.name}`);
-      if (me === undefined) throw new Error(`${p.name}: not found among the room’s own members`);
-      await p.context.route('**/session/whoami', (route) =>
-        route.fulfill({ json: { valid: true, userId: me.id, userType: 'guest', name: `e2e-${p.name}` } }),
-      );
-      await p.page.reload();
-      await resizeWindow(p.page, { width: 1280, height: 800 });
-    }
+    for (const p of players) await routeRealIdentity(p, roomId);
 
     /* ── all three sit — the new 8-seat lobby, not the old auto-join ── */
     for (const p of players) await expect(p.page.getByTestId('pod-seats'), `${p.name}: the pod's 8 seats are up`).toBeVisible({ timeout: UI_TIMEOUT });

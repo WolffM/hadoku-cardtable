@@ -47,11 +47,11 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { fillWithAi, readyPod, sitPodAt } from './podSeats.ts';
 import { PREFIX } from './identities.ts';
-import { makeTitled, resizeWindow, roomIdFromAddress } from './play/board.ts';
+import { makeTitled, roomIdFromAddress } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
 import { forgeAvailability, forgeTest, PLAY_CUBES_DIR } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
-import { readRoom } from './play/api.ts';
+import { routeRealIdentity } from './play/tournament.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -154,14 +154,7 @@ forgeTest(
 
     // "Which seat is mine" (and who the leader is) reads the room's own
     // member ids, not the harness's `e2e-<name>-id` — `w72-pod.spec.ts`'s own note.
-    const roomBody = await readRoom<{ members: { id: string; name: string }[] }>(alice.page, roomId);
-    for (const p of players) {
-      const me = roomBody.members.find((m) => m.name === `e2e-${p.name}`);
-      if (me === undefined) throw new Error(`${p.name}: not found among the room’s own members`);
-      await p.context.route('**/session/whoami', (route) => route.fulfill({ json: { valid: true, userId: me.id, userType: 'guest', name: `e2e-${p.name}` } }));
-      await p.page.reload();
-      await resizeWindow(p.page, { width: 1280, height: 800 });
-    }
+    for (const p of players) await routeRealIdentity(p, roomId);
 
     /* ── alice (the leader) picks a shortlisted cube; bob sees it live ── */
     for (const p of players) await expect(p.page.getByTestId('pool-picker-cubes'), `${p.name}: the pool picker is up`).toBeVisible({ timeout: UI_TIMEOUT });

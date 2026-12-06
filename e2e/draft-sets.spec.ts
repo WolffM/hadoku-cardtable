@@ -54,12 +54,12 @@ import { expect, test, type Browser, type Page, type WebSocket } from '@playwrig
 import { collationCounts, type WireCard } from './draft-sets.collation.ts';
 import { fillWithAi, readyPod, selectCustomRound, sitPodAt } from './podSeats.ts';
 import { PREFIX } from './identities.ts';
-import { makeTitled, resizeWindow, roomIdFromAddress } from './play/board.ts';
+import { makeTitled, roomIdFromAddress } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
 import { pickFromPack } from './draftActions.ts';
-import { readRoom } from './play/api.ts';
+import { routeRealIdentity } from './play/tournament.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -257,14 +257,7 @@ async function enterTwoPlayerDraftRoom(browser: Browser, origin: string, roomNam
 
   // "Which seat is mine" (and who the leader is) reads the room's own member
   // ids, not the harness's `e2e-<name>-id` — `draft-pools.spec.ts`'s own note.
-  const roomBody = await readRoom<{ members: { id: string; name: string }[] }>(alice.page, roomId);
-  for (const p of players) {
-    const me = roomBody.members.find((m) => m.name === `e2e-${p.name}`);
-    if (me === undefined) throw new Error(`${p.name}: not found among the room’s own members`);
-    await p.context.route('**/session/whoami', (route) => route.fulfill({ json: { valid: true, userId: me.id, userType: 'guest', name: `e2e-${p.name}` } }));
-    await p.page.reload();
-    await resizeWindow(p.page, { width: 1280, height: 800 });
-  }
+  for (const p of players) await routeRealIdentity(p, roomId);
   return { alice, bob, roomId };
 }
 

@@ -23,11 +23,12 @@ import { arrangePod, draftUntilDone, fillWithAi, readyPod } from './podSeats.ts'
 import { expect, test } from '@playwright/test';
 
 import { PREFIX } from './identities.ts';
-import { makeTitled, resizeWindow, roomIdFromAddress } from './play/board.ts';
+import { makeTitled, roomIdFromAddress } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
 import { readRoom } from './play/api.ts';
+import { routeRealIdentity } from './play/tournament.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -64,16 +65,8 @@ forgeTest(
     // Real ids, the same way as `e2e/w72-pod.spec.ts` (the room's REAL id,
     // not the harness's device-tier fallback), and `PodSeats`' own
     // "which seat is mine" needs it resolved before `arrangePod` can seat them.
+    for (const p of players) await routeRealIdentity(p, roomId);
     const roomBody = await readRoom<RoomWire>(alice.page, roomId);
-    for (const p of players) {
-      const me = roomBody.members.find((m) => m.name === `e2e-${p.name}`);
-      if (me === undefined) throw new Error(`${p.name}: not found among the room's own members`);
-      await p.context.route('**/session/whoami', (route) =>
-        route.fulfill({ json: { valid: true, userId: me.id, userType: 'guest', name: `e2e-${p.name}` } }),
-      );
-      await p.page.reload();
-      await resizeWindow(p.page, { width: 1280, height: 800 });
-    }
     const aliceId = roomBody.members.find((m) => m.name === 'e2e-alice')!.id;
     const bobId = roomBody.members.find((m) => m.name === 'e2e-bob')!.id;
 

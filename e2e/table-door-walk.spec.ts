@@ -35,11 +35,11 @@ import { expect, test, type Page } from '@playwright/test';
 import { trimMainDeck } from './deckBuilder.ts';
 import { PREFIX } from './identities.ts';
 import { draftUntilDone, fillWithAi, readyPod, sitPodAt } from './podSeats.ts';
-import { litCard, makeTitled, resizeWindow, roomIdFromAddress, toMyTable } from './play/board.ts';
+import { litCard, makeTitled, roomIdFromAddress, toMyTable } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
-import { readRoom } from './play/api.ts';
+import { routeRealIdentity } from './play/tournament.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -103,13 +103,7 @@ forgeTest(titled('a drafted deck to a series’ end: Play lands on the room’s 
   await page.goto(`${origin}${PREFIX}/`);
   await submitCreateRoom(page, { name: `e2e door walk ${Date.now()}`, gameType: 'draft' });
   const roomId = await roomIdFromAddress(page);
-  const roomBody = await readRoom<{ members: { id: string; name: string }[] }>(page, roomId);
-  const me = roomBody.members.find((m) => m.name === 'e2e-alice');
-  if (me === undefined) throw new Error('alice: not found among the room’s own members');
-  // `useWhoami()` is how the pod knows which seat is mine; this edge serves no `/session/whoami` (`w72-pod.spec.ts`'s note).
-  await alice.context.route('**/session/whoami', (route) => route.fulfill({ json: { valid: true, userId: me.id, userType: 'guest', name: 'e2e-alice' } }));
-  await page.reload();
-  await resizeWindow(page, { width: 1280, height: 800 });
+  await routeRealIdentity(alice, roomId);
   await sitPodAt(page, 0);
   await readyPod(page);
   await fillWithAi(page, UI_TIMEOUT);
