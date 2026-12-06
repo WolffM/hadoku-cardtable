@@ -44,6 +44,7 @@ import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { keepPrefsLocal } from './prefsLocal.ts';
 import { signIn } from './play/browser.ts';
+import { concede } from './play/concede.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -317,8 +318,7 @@ forgeTest(titled('with a replay kept, the live slot’s skeleton is the replay c
   test.setTimeout(5 * 60_000);
   // A real match, ended at once, kept as the replay the front page plays.
   const { alice, bob } = await startScenarioMatch(browser, stack, 'w67-outlines');
-  await bob.page.getByTestId('live-concede').click();
-  await bob.page.getByTestId('live-concede-yes').click();
+  await concede(bob.page);
   await expect(alice.page.getByTestId('game-result')).toBeVisible({ timeout: 30_000 });
   // A scenario's room is not listed to carol: one plain room, so the list has a card to measure.
   const made = await bob.context.request.post(`${stack.origin}${PREFIX}/api/rooms`, { data: { name: 'after the replay', gameType: 'constructed-1v1' } });

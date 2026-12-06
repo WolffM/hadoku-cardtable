@@ -28,6 +28,7 @@ import { openFriend, type Friend, signIn } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
 import { choosePool, poolEras, poolValue } from './play/pool.ts';
+import { concede } from './play/concede.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -220,8 +221,7 @@ forgeTest(titled('two result screens left open read nothing; one reloaded still 
   const alice = await openFriend(browser, 'alice');
   const bob = await openFriend(browser, 'bob');
   const { matchId } = await enterMatch(alice, bob, stack.origin);
-  await bob.page.getByTestId('live-concede').click();
-  await bob.page.getByTestId('live-concede-yes').click();
+  await concede(bob.page);
   for (const f of [alice, bob]) await expect(f.page.getByTestId('game-result'), `${f.name}'s result screen`).toBeVisible({ timeout: 45_000 });
   await alice.page.waitForTimeout(3_000);
 

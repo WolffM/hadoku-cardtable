@@ -28,6 +28,7 @@ import { makeTitled } from './play/board.ts';
 import { openFriend, signIn } from './play/browser.ts';
 import { forgeAvailability, forgeTest, PLAY_RECORDINGS_DIR } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
+import { concede } from './play/concede.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -69,8 +70,7 @@ const faces = (page: Page): Promise<{ name: string; src: string | null; decoded:
 forgeTest(titled('a replay draws its art, even for a browser that asked for it before the art was served'), async ({ browser, stack }) => {
   test.setTimeout(5 * 60_000);
   const { bob, alice, matchId } = await startScenarioMatch(browser, stack, 'w67-outlines');
-  await bob.page.getByTestId('live-concede').click();
-  await bob.page.getByTestId('live-concede-yes').click();
+  await concede(bob.page);
   await expect(alice.page.getByTestId('game-result'), 'the match ends').toBeVisible({ timeout: 30_000 });
 
   const file = join(PLAY_RECORDINGS_DIR, `${matchId}.public.jsonl.gz`);

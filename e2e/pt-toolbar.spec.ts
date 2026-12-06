@@ -21,6 +21,7 @@ import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { openMyTable, submitCreateRoom } from './play/rooms.ts';
 import { closeSettings, openSettings } from './play/w32.ts';
 import { routeRealIdentity } from './play/tournament.ts';
+import { concede } from './play/concede.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -157,8 +158,7 @@ forgeTest(
     for (const p of players) await assertToolbarPage(p, 'game board', 'match');
 
     /* ── the result and the sideboard, between games ────────────────── */
-    await bob.page.getByTestId('live-concede').click();
-    await bob.page.getByTestId('live-concede-yes').click();
+    await concede(bob.page);
     for (const p of players) await expect(p.page.getByTestId('game-result'), `${p.name}: game 1 is over`).toBeVisible({ timeout: UI_TIMEOUT });
     await assertToolbarPage(alice, 'game result', 'match');
     for (const p of players) {

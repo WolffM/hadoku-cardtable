@@ -11,6 +11,7 @@ import { openFriend, type Friend } from './browser.ts';
 import { pickRadio } from '../click-trail.ts';
 import { submitCreateRoom } from './rooms.ts';
 import { readRoom } from './api.ts';
+import { concede } from './concede.ts';
 
 const UI_TIMEOUT = 30_000;
 
@@ -106,7 +107,6 @@ export async function sitPickReady(p: Friend, seat: number): Promise<void> {
 
 /** Concedes a game and waits for the result — `e2e/w72-pod.spec.ts`'s own fast way to settle a series. */
 export async function concedeToResult(loser: Friend, winner: Friend): Promise<void> {
-  await loser.page.getByTestId('live-concede').click();
-  await loser.page.getByTestId('live-concede-yes').click();
+  await concede(loser.page);
   await expect(winner.page.getByTestId('game-result')).toBeVisible({ timeout: UI_TIMEOUT });
 }

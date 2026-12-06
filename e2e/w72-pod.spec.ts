@@ -28,6 +28,7 @@ import { openFriend, type Friend as Player } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { myTableThisRound, openHub, openMyTable, submitCreateRoom } from './play/rooms.ts';
 import { routeRealIdentity } from './play/tournament.ts';
+import { concede } from './play/concede.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -154,8 +155,7 @@ forgeTest(
     const winner = seated[0]!;
     const loser = seated[1]!;
     for (let game = 0; game < 2; game++) {
-      await loser.page.getByTestId('live-concede').click();
-      await loser.page.getByTestId('live-concede-yes').click();
+      await concede(loser.page);
       await expect(winner.page.getByTestId('game-result')).toBeVisible({ timeout: UI_TIMEOUT });
       if (game === 0) {
         // Pod tables are bo3 WITH sideboarding (every pod series is,

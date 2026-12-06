@@ -40,6 +40,7 @@ import { openFriend, type Friend as Player } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
 import { routeRealIdentity } from './play/tournament.ts';
+import { concede } from './play/concede.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -152,8 +153,7 @@ forgeTest(titled('a drafted deck to a series’ end: Play lands on the room’s 
   });
   /** Every address the page has been on since game 1 that is not a game's. */
   const offRoad = (): string[] => road.filter((at) => !/#\/match\/m-[0-9a-f]{12}$/.test(at));
-  await page.getByTestId('live-concede').click();
-  await page.getByTestId('live-concede-yes').click();
+  await concede(page);
   await expect(page.getByTestId('game-result'), 'game 1 is over: its result').toBeVisible({ timeout: UI_TIMEOUT });
   await expect(page.getByTestId('game-result-next'), 'the result’s way on').toBeVisible({ timeout: UI_TIMEOUT });
   await expect(page.getByTestId('game-result-rematch'), 'and no other next game').toHaveCount(0);
@@ -209,8 +209,7 @@ forgeTest(titled('a drafted deck to a series’ end: Play lands on the room’s 
   say(`5. Return to game on the table page, after a reload, and on my lit card; shift ${await shiftSince(page)}`);
 
   /* ── 6. The series over, 0–2: the result stays, its lit way on is Back to room, and that is the room's page ── */
-  await page.getByTestId('live-concede').click();
-  await page.getByTestId('live-concede-yes').click();
+  await concede(page);
   await expect(page.getByTestId('game-result'), 'game 2 is over, and the series with it').toBeVisible({ timeout: UI_TIMEOUT });
   await page.waitForTimeout(1_500);
   const landed = `${new URL(page.url()).pathname}${new URL(page.url()).hash}`;

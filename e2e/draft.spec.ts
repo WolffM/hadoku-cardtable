@@ -74,6 +74,7 @@ import { openCreateRoom, submitCreateRoom } from './play/rooms.ts';
 import { turnNumber } from './play/turn.ts';
 import { isProductImage } from './art.ts';
 import { pickFromPack } from './draftActions.ts';
+import { concede } from './play/concede.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -1095,8 +1096,7 @@ forgeTest(
           if (document.querySelector('[data-testid="game-result"]') !== null && document.querySelector('[data-testid="sideboard-step"]') === null && document.querySelector('[data-testid="game-result-next"]') === null) seen.push('result-without-next');
         }).observe(document.body, { childList: true, subtree: true });
       });
-      await alice.page.getByTestId('live-concede').click();
-      await alice.page.getByTestId('live-concede-yes').click();
+      await concede(alice.page);
       // The outcome first, with Next (the operator, 2026-10-19); Next opens the sideboard step.
       await alice.page.getByTestId('game-result-next').click({ timeout: UI_TIMEOUT });
       await expect(alice.page.getByTestId('sideboard-step'), 'Next opens the sideboard step').toBeVisible({ timeout: UI_TIMEOUT });
@@ -1113,8 +1113,7 @@ forgeTest(
       await pressIntoTurnOne([alice.page]);
 
       /* ── game 2 lost: her series is over, 0-2 ─────────────────────────── */
-      await alice.page.getByTestId('live-concede').click();
-      await alice.page.getByTestId('live-concede-yes').click();
+      await concede(alice.page);
       await expect(alice.page.getByTestId('game-result')).toBeVisible({ timeout: UI_TIMEOUT });
       await expect(alice.page.getByTestId('sideboard-step'), 'no sideboarding after the last game').toHaveCount(0);
       await alice.page.getByTestId('game-result-room').click();
