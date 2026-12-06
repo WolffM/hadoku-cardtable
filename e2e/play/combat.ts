@@ -140,7 +140,7 @@ export function ownBattlefieldCards(page: Page): Locator {
 
 /**
  * Click this seat's own attacker or blocker `source` (its board card), then click `at`. When the creature
- * has a choice (`match.ts`'s `combatAimer`) the first click takes it up and sends nothing, and the second
+ * has a choice (`presses.ts`'s `combatAimer`) the first click takes it up and sends nothing, and the second
  * is where a drag would have let go (`gestures/install.ts`'s `aim`): a defender it attacks, an attacker it
  * blocks — or, by default, the creature itself, which is what one click on it means: declared against the
  * current defender, called back, out of combat. With no choice — one defender, one attacker — the first
@@ -253,7 +253,10 @@ export function blockArrow(page: Page, blockerId: number, attackerId: number): L
   return page.locator(`[data-testid="stack-target-arrow"][data-key="${blockArrowKey(blockerId, attackerId)}"]`);
 }
 
-/** The decision pop-up's button one: Done Attacking / Done Blocking while declaring; with `enabled`, only while it takes a press. */
+/**
+ * The decision pop-up's button one: Done Attacking / Done Blocking while declaring; with `enabled`, only while it takes a press.
+ * The board draws it disabled only for a mulligan bottom pick, so a poll on the enabled button reads "this seat holds priority".
+ */
 export function decisionOk(page: Page, { enabled = false }: { enabled?: boolean } = {}): Locator {
   return enabled ? page.locator('[data-testid="live-decision-ok"]:enabled') : page.getByTestId('live-decision-ok');
 }
