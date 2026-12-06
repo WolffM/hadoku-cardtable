@@ -25,10 +25,11 @@ import { resolve } from 'node:path';
 
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
-import { EDGE_ORIGIN, PREFIX, SESSION_COOKIE } from '../identities.ts';
+import { EDGE_ORIGIN, PREFIX } from '../identities.ts';
 import { keepPrefsLocal } from '../prefsLocal.ts';
 import { realArtKb, serveRealArt } from './real-art.ts';
 import { logThreads, runningAnimations, traceThreads, type ThreadReport } from './threads.ts';
+import { signIn } from '../play/browser.ts';
 
 /** Prod's room count when its scroll telemetry was read (2026-11-20). */
 const ROOMS = 24;
@@ -106,7 +107,7 @@ async function readLoad(page: Page): Promise<Load> {
 
 async function member(browser: Browser, name: string): Promise<{ context: BrowserContext; page: Page }> {
   const context = await browser.newContext({ viewport: SCREEN, deviceScaleFactor: DPR, colorScheme: 'dark' });
-  await context.addCookies([{ name: SESSION_COOKIE, value: name, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
+  await signIn(context, name);
   await keepPrefsLocal(context, EDGE_ORIGIN);
   // Nothing leaves the machine; art is answered in the page (`serveRealArt`).
   await context.route('**/*', (route) => (new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort('blockedbyclient')));

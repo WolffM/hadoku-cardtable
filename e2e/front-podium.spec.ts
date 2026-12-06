@@ -8,8 +8,9 @@
  */
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
-import { EDGE_ORIGIN, PREFIX, SESSION_COOKIE } from './identities.ts';
+import { EDGE_ORIGIN, PREFIX } from './identities.ts';
 import { keepPrefsLocal } from './prefsLocal.ts';
+import { signIn } from './play/browser.ts';
 
 const row = (id: string, rank: number, matchPoints: number) => ({ id, matchPoints, opponentMatchWinPct: 0, gameWinPct: 0, opponentGameWinPct: 0, medianGameMs: null, rank, decidedBy: null });
 
@@ -33,7 +34,7 @@ const SEATED = {
 
 async function open(browser: Browser, seated: typeof SEATED | null): Promise<Page> {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  await context.addCookies([{ name: SESSION_COOKIE, value: 'carol', domain: '127.0.0.1', path: '/' }]);
+  await signIn(context, 'carol');
   await keepPrefsLocal(context, EDGE_ORIGIN);
   if (seated !== null) await context.route('**/api/tournaments/featured', (route) => route.fulfill({ json: { tournament: seated } }));
   // The draw would open on the last kind there is: only the pin puts the tournament first.

@@ -68,7 +68,7 @@ import { EDGE_ORIGIN, FRIENDS, PREFIX, SERVER_PORT, SESSION_COOKIE } from './ide
 import { checkIsolation, draftEnvelopes, type SeatLog } from './isolation.ts';
 import { enterMyGame, enterMyGames, litCard, makeTitled, ROOM_PAGE, resizeWindow, roomIdFromAddress, serverLog as readServerLog } from './play/board.ts';
 import { answerConfirm, confirmOpen } from './play/confirm.ts';
-import { openFriend, specVideoSlug, type Friend } from './play/browser.ts';
+import { openFriend, specVideoSlug, type Friend, signIn } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { openCreateRoom, submitCreateRoom } from './play/rooms.ts';
 import { turnNumber } from './play/turn.ts';
@@ -417,7 +417,7 @@ test('the friend gate still bites: no session, no page and no socket', async ({ 
 
   // And a known session is let in, as the identity the edge stamped.
   const alice = await browser.newContext();
-  await alice.addCookies([{ name: SESSION_COOKIE, value: 'alice', domain: '127.0.0.1', path: '/' }]);
+  await signIn(alice, 'alice');
   const who = await alice.request.get(`${EDGE_ORIGIN}${PREFIX}/api/whoami`);
   expect(who.status()).toBe(200);
   // A guest: the account every visitor gets, which the operator has not verified.
@@ -427,7 +427,7 @@ test('the friend gate still bites: no session, no page and no socket', async ({ 
   expect(await forgedVerified.json()).toEqual({ userId: FRIENDS.alice.userId, tier: 'guest' });
   // A member (a guest the operator verified) is a friend here, read from the tier alone.
   const erin = await browser.newContext();
-  await erin.addCookies([{ name: SESSION_COOKIE, value: 'erin', domain: '127.0.0.1', path: '/' }]);
+  await signIn(erin, 'erin');
   expect(await (await erin.request.get(`${EDGE_ORIGIN}${PREFIX}/api/whoami`)).json()).toEqual({ userId: FRIENDS.erin.userId, tier: 'friend' });
   await erin.close();
 

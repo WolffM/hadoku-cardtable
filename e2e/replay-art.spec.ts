@@ -22,10 +22,10 @@ import { constants, gunzipSync, gzipSync } from 'node:zlib';
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { PREFIX, SESSION_COOKIE } from './identities.ts';
+import { PREFIX } from './identities.ts';
 import { ART_ROUTE } from './art.ts';
 import { makeTitled } from './play/board.ts';
-import { openFriend } from './play/browser.ts';
+import { openFriend, signIn } from './play/browser.ts';
 import { forgeAvailability, forgeTest, PLAY_RECORDINGS_DIR } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -86,7 +86,7 @@ forgeTest(titled('a replay draws its art, even for a browser that asked for it b
   // bundle before this fix did (no `?v=`), the ask the operator's browser kept the artless body under.
   const context = await browser.newContext();
   try {
-    await context.addCookies([{ name: SESSION_COOKIE, value: 'carol', domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
+    await signIn(context, 'carol');
     const page = await context.newPage();
     await page.goto(`${stack.origin}${PREFIX}/`);
     const oldAsk = (): Promise<string> =>

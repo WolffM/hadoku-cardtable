@@ -5,16 +5,17 @@
  */
 import { expect, type Locator, type Page } from '@playwright/test';
 
-import { EDGE_ORIGIN, PREFIX, SESSION_COOKIE } from './identities.ts';
+import { EDGE_ORIGIN, PREFIX } from './identities.ts';
 import { createRoomByApi } from './play/rooms.ts';
 import { fillWithAi, readyPod } from './podSeats.ts';
 import { pickFromPack } from './draftActions.ts';
+import { signIn } from './play/browser.ts';
 
 const ENABLED_CARDS = '[data-testid="pack"] button[data-testid="card"]:not([disabled])';
 
 /** alice drafts a solo pod against bots, first card every pick, until the pod hands her the editor. */
 export async function openSoloDeckEditor(page: Page, timeoutMs = 120_000): Promise<void> {
-  await page.context().addCookies([{ name: SESSION_COOKIE, value: 'alice', domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
+  await signIn(page.context(), 'alice');
   await page.goto(`${EDGE_ORIGIN}${PREFIX}/`);
   await createRoomByApi(page, { name: `deck editor ${Date.now()}`, gameType: 'draft', clientMode: 'builtin' });
   await expect(page.getByTestId('ready-toggle')).toBeVisible({ timeout: 30_000 });

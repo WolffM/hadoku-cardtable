@@ -22,11 +22,12 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { EDGE_ORIGIN, PREFIX, SESSION_COOKIE } from './identities.ts';
+import { EDGE_ORIGIN, PREFIX } from './identities.ts';
 import { createRoom } from './play/board.ts';
 import { keepPrefsLocal } from './prefsLocal.ts';
 import { choosePool, poolEras, poolValue } from './play/pool.ts';
 import { isArtRequest } from './art.ts';
+import { signIn } from './play/browser.ts';
 
 /** The longest a switch to a warmed list may hold the old grid. */
 const HOLD_MS = 400;
@@ -57,7 +58,7 @@ const end = (page: Page): Promise<Watch> =>
 
 test('a year switch crossfades the old decks straight into the new, with no dark frame between', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
-  await context.addCookies([{ name: SESSION_COOKIE, value: 'alice', domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
+  await signIn(context, 'alice');
   await keepPrefsLocal(context, EDGE_ORIGIN);
   let n = 0;
   await context.route('**/*', async (route) => {

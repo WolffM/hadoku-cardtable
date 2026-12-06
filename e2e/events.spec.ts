@@ -10,9 +10,10 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { EDGE_ORIGIN, PREFIX, SESSION_COOKIE } from './identities.ts';
+import { EDGE_ORIGIN, PREFIX } from './identities.ts';
 import { keepPrefsLocal } from './prefsLocal.ts';
 import { pickRadio } from './click-trail.ts';
+import { signIn } from './play/browser.ts';
 
 interface Listed {
   id: string;
@@ -31,7 +32,7 @@ function tomorrowEvening(): string {
 
 async function openAs(browser: import('@playwright/test').Browser, name: string): Promise<Page> {
   const context = await browser.newContext();
-  await context.addCookies([{ name: SESSION_COOKIE, value: name, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
+  await signIn(context, name);
   await keepPrefsLocal(context, EDGE_ORIGIN);
   return context.newPage();
 }

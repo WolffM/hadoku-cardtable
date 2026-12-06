@@ -20,7 +20,7 @@
 
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
-import { EDGE_ORIGIN, PREFIX, SESSION_COOKIE } from './identities.ts';
+import { EDGE_ORIGIN, PREFIX } from './identities.ts';
 import { keepPrefsLocal } from './prefsLocal.ts';
 import { resizeWindow, roomIdFromAddress } from './play/board.ts';
 import { PHONE } from './play/phone.ts';
@@ -28,6 +28,7 @@ import { submitCreateRoom } from './play/rooms.ts';
 import { arrangePod, readyPod, spectate } from './podSeats.ts';
 import { packCards, pickFromPack, PACK_TIMEOUT, UI_TIMEOUT } from './draftActions.ts';
 import { readRoom } from './play/api.ts';
+import { signIn } from './play/browser.ts';
 
 /** Bolt Cube's two-player steps: each pack of 8 keeps 1, burns 1, passes, keeps 2, burns 2, passes, keeps 1, loses 1 at random. */
 const STEPS = [
@@ -58,7 +59,7 @@ interface Player {
 
 async function join(browser: Browser, name: string, phone: boolean): Promise<Player> {
   const context = await browser.newContext(phone ? PHONE : {});
-  await context.addCookies([{ name: SESSION_COOKIE, value: name, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
+  await signIn(context, name);
   await keepPrefsLocal(context, EDGE_ORIGIN);
   const page = await context.newPage();
   const player: Player = { name, context, page, sent: [] };

@@ -10,8 +10,9 @@
 
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
-import { EDGE_ORIGIN, FRIENDS, PREFIX, SESSION_COOKIE } from './identities.ts';
+import { EDGE_ORIGIN, FRIENDS, PREFIX } from './identities.ts';
 import { keepPrefsLocal } from './prefsLocal.ts';
+import { signIn } from './play/browser.ts';
 
 /** Tomorrow at 20:00 in the browser's own zone, as a `datetime-local` value. */
 function tomorrowEvening(): string {
@@ -22,7 +23,7 @@ function tomorrowEvening(): string {
 
 async function openAs(browser: Browser, name: string): Promise<Page> {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  await context.addCookies([{ name: SESSION_COOKIE, value: name, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
+  await signIn(context, name);
   await keepPrefsLocal(context, EDGE_ORIGIN);
   return context.newPage();
 }

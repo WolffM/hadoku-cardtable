@@ -23,8 +23,9 @@
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
 import type { GauntletView } from '../packages/shared/src/gauntlet.ts';
-import { EDGE_ORIGIN, PREFIX, SESSION_COOKIE } from './identities.ts';
+import { EDGE_ORIGIN, PREFIX } from './identities.ts';
 import { keepPrefsLocal } from './prefsLocal.ts';
+import { signIn } from './play/browser.ts';
 
 const ERA = 'modern-2012-07-13';
 
@@ -65,7 +66,7 @@ function recordArrival(): void {
 
 async function seatFor(browser: Browser, name: string): Promise<Seat> {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  await context.addCookies([{ name: SESSION_COOKIE, value: name, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
+  await signIn(context, name);
   await keepPrefsLocal(context, EDGE_ORIGIN);
   await context.addInitScript(recordArrival);
   const page = await context.newPage();

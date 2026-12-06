@@ -14,9 +14,9 @@
  */
 import { expect, test, type APIRequestContext } from '@playwright/test';
 
-import { PREFIX, SESSION_COOKIE } from './identities.ts';
+import { PREFIX } from './identities.ts';
 import { makeTitled, roomIdFromAddress } from './play/board.ts';
-import { openFriend } from './play/browser.ts';
+import { openFriend, signIn } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
 import { routeRealIdentity, sit } from './play/tournament.ts';
@@ -35,7 +35,7 @@ interface PodBody {
 /** A drafter with no browser: their own session, joined, seated in the first open seat (or one more), and ready. */
 async function drafterOverHttp(browser: import('@playwright/test').Browser, origin: string, roomId: string, name: string): Promise<APIRequestContext> {
   const context = await browser.newContext();
-  await context.addCookies([{ name: SESSION_COOKIE, value: name, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
+  await signIn(context, name);
   const api = `${origin}${PREFIX}/api/rooms/${roomId}`;
   for (const [path, data] of [['join', {}], ['seats/sit', {}], ['ready', { ready: true }]] as const) {
     const res = await context.request.post(`${api}/${path}`, { data });

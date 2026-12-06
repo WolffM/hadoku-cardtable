@@ -21,10 +21,10 @@
  */
 import { expect, test, type Browser, type BrowserContext, type Page, type Request } from '@playwright/test';
 
-import { EDGE_ORIGIN, SESSION_COOKIE } from './identities.ts';
+import { EDGE_ORIGIN } from './identities.ts';
 import { keepPrefsLocal } from './prefsLocal.ts';
 import { enterMatch, makeTitled, pressEnterGame, readyFromSideboard } from './play/board.ts';
-import { openFriend, type Friend } from './play/browser.ts';
+import { openFriend, type Friend, signIn } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
 import { choosePool, poolEras, poolValue } from './play/pool.ts';
@@ -107,7 +107,7 @@ async function setHidden(page: Page, hidden: boolean): Promise<void> {
 
 async function friendContext(browser: Browser, name: string): Promise<BrowserContext> {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  await context.addCookies([{ name: SESSION_COOKIE, value: name, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
+  await signIn(context, name);
   await keepPrefsLocal(context, EDGE_ORIGIN);
   return context;
 }

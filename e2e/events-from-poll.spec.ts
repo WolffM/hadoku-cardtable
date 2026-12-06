@@ -15,14 +15,15 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { EDGE_ORIGIN, PREFIX, SESSION_COOKIE } from './identities.ts';
+import { EDGE_ORIGIN, PREFIX } from './identities.ts';
 import { keepPrefsLocal } from './prefsLocal.ts';
+import { signIn } from './play/browser.ts';
 
 const DAY = 24 * 60 * 60_000;
 
 test('Create event on a closed poll fills the tournament from the form and sends it along; the calendar counts who signed up', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  await context.addCookies([{ name: SESSION_COOKIE, value: 'carol', domain: '127.0.0.1', path: '/' }]);
+  await signIn(context, 'carol');
   await keepPrefsLocal(context, EDGE_ORIGIN);
 
   const cubes = (await (await context.request.get(`${EDGE_ORIGIN}${PREFIX}/api/pools/cubes`)).json()) as { id: string }[];

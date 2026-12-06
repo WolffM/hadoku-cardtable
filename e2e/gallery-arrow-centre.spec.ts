@@ -10,8 +10,9 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { EDGE_ORIGIN, PREFIX, SESSION_COOKIE } from './identities.ts';
+import { EDGE_ORIGIN, PREFIX } from './identities.ts';
 import { keepPrefsLocal } from './prefsLocal.ts';
+import { signIn } from './play/browser.ts';
 
 const SCALE = 4;
 /** Off by more than this, in CSS px, and the eye sees it in a 26 px circle. */
@@ -19,7 +20,7 @@ const TOLERANCE_PX = 0.25;
 
 test('every gallery arrow is centred in its circle, both ways', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: SCALE });
-  await context.addCookies([{ name: SESSION_COOKIE, value: 'carol', domain: '127.0.0.1', path: '/' }]);
+  await signIn(context, 'carol');
   await keepPrefsLocal(context, EDGE_ORIGIN);
   const page = await context.newPage();
   try {

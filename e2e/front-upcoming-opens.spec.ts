@@ -7,8 +7,9 @@
  */
 import { expect, test, type Browser } from '@playwright/test';
 
-import { EDGE_ORIGIN, PREFIX, SESSION_COOKIE } from './identities.ts';
+import { EDGE_ORIGIN, PREFIX } from './identities.ts';
 import { keepPrefsLocal } from './prefsLocal.ts';
+import { signIn } from './play/browser.ts';
 
 const POLL = {
   id: 'f-1',
@@ -24,7 +25,7 @@ const POLL = {
 
 async function openWith(browser: Browser, polls: unknown[]) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  await context.addCookies([{ name: SESSION_COOKIE, value: 'carol', domain: '127.0.0.1', path: '/' }]);
+  await signIn(context, 'carol');
   await keepPrefsLocal(context, EDGE_ORIGIN);
   await context.route(/\/api\/events(\?.*)?$/, (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ events: [] }) }));
   await context.route(/\/api\/events\/forms(\?.*)?$/, (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ forms: polls }) }));

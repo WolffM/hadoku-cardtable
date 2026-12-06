@@ -18,7 +18,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { EDGE_ORIGIN, PREFIX, SESSION_COOKIE } from '../identities.ts';
+import { EDGE_ORIGIN, PREFIX } from '../identities.ts';
 import { keepPrefsLocal } from '../prefsLocal.ts';
 import { roomIdFromAddress } from '../play/board.ts';
 import { openCreateRoom, submitCreateRoom } from '../play/rooms.ts';
@@ -26,6 +26,7 @@ import { fillWithAi, readyPod } from '../podSeats.ts';
 import { instrument, logReports, measure } from './measure.ts';
 import { serveRealArt } from './real-art.ts';
 import { logThreads, runningAnimations, traceThreads } from './threads.ts';
+import { signIn } from '../play/browser.ts';
 
 const SCREEN = { width: 1664, height: 950 };
 const DPR = 1.5;
@@ -84,7 +85,7 @@ test('[nightly] perf: a draft — the deal, a pack read and scanned, and eight p
   test.setTimeout(5 * 60_000);
   const context = await browser.newContext({ viewport: SCREEN, deviceScaleFactor: DPR, colorScheme: 'dark' });
   try {
-    await context.addCookies([{ name: SESSION_COOKIE, value: 'alice', domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
+    await signIn(context, 'alice');
     await keepPrefsLocal(context, EDGE_ORIGIN);
     await context.route('**/*', (route) => (new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort('blockedbyclient')));
     const page = await context.newPage();

@@ -6,15 +6,16 @@
 import { expect, test } from '@playwright/test';
 
 import { ROOM_WORDS } from '../games/magic/ui/src/rooms/roomName.ts';
-import { EDGE_ORIGIN, FRIENDS, PREFIX, SESSION_COOKIE } from './identities.ts';
+import { EDGE_ORIGIN, FRIENDS, PREFIX } from './identities.ts';
 import { openCreateRoom } from './play/rooms.ts';
 import { keepPrefsLocal } from './prefsLocal.ts';
+import { signIn } from './play/browser.ts';
 
 test("Create room opens prefilled with the viewer's name and a word from the list, and the room keeps it", async ({ browser }) => {
   const me = FRIENDS.alice;
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   try {
-    await context.addCookies([{ name: SESSION_COOKIE, value: 'alice', domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
+    await signIn(context, 'alice');
     await keepPrefsLocal(context, EDGE_ORIGIN);
     await context.route('**/session/whoami', (route) => route.fulfill({ json: { valid: true, userId: me.userId, userType: 'guest', name: me.name } }));
     const page = await context.newPage();

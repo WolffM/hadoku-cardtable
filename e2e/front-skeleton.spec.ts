@@ -38,11 +38,12 @@ import { expect, test, type Browser, type Page, type Route } from '@playwright/t
 
 import { HOLD_MS } from '../packages/game-ui/src/front/gate.ts';
 
-import { EDGE_ORIGIN, PREFIX, SESSION_COOKIE } from './identities.ts';
+import { EDGE_ORIGIN, PREFIX } from './identities.ts';
 import { makeTitled } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { keepPrefsLocal } from './prefsLocal.ts';
+import { signIn } from './play/browser.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -222,7 +223,7 @@ async function carolPrefs(page: Page, released: Promise<void> | null): Promise<v
  */
 async function visitTwice(browser: Browser, origin: string, minRooms: number, expectLive: boolean): Promise<string[]> {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  await context.addCookies([{ name: SESSION_COOKIE, value: 'carol', domain: '127.0.0.1', path: '/' }]);
+  await signIn(context, 'carol');
   await keepPrefsLocal(context, origin);
   const page = await context.newPage();
   await watch(page);
@@ -303,7 +304,7 @@ async function visitTwice(browser: Browser, origin: string, minRooms: number, ex
 test('the front page draws its skeleton in the loaded page’s boxes, reveals once, and nothing moves', async ({ browser }) => {
   test.setTimeout(2 * 60_000);
   const seeder = await browser.newContext();
-  await seeder.addCookies([{ name: SESSION_COOKIE, value: 'bob', domain: '127.0.0.1', path: '/' }]);
+  await signIn(seeder, 'bob');
   for (let i = 1; i <= ROOMS; i++) {
     const made = await seeder.request.post(`${EDGE_ORIGIN}${PREFIX}/api/rooms`, { data: { name: `table ${i}`, gameType: i % 2 === 0 ? 'draft' : 'constructed-1v1' } });
     expect(made.status()).toBe(201);

@@ -14,8 +14,9 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { EDGE_ORIGIN, PREFIX, SESSION_COOKIE } from './identities.ts';
+import { EDGE_ORIGIN, PREFIX } from './identities.ts';
 import { keepPrefsLocal } from './prefsLocal.ts';
+import { signIn } from './play/browser.ts';
 
 const ERA = 'modern-2012-07-13';
 
@@ -23,7 +24,7 @@ test('a ban double-clicked is one act: no refusal, no error line, the room no ta
   test.setTimeout(2 * 60_000);
   // Tall enough that the room fits the window before the ban: the report is a scroll bar appearing.
   const context = await browser.newContext({ viewport: { width: 1920, height: 1220 } });
-  await context.addCookies([{ name: SESSION_COOKIE, value: 'alice', domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
+  await signIn(context, 'alice');
   await keepPrefsLocal(context, EDGE_ORIGIN);
   const page = await context.newPage();
   const acts: number[] = [];

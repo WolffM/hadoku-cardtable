@@ -16,9 +16,10 @@
  */
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
-import { EDGE_ORIGIN, PREFIX, SESSION_COOKIE } from './identities.ts';
+import { EDGE_ORIGIN, PREFIX } from './identities.ts';
 import { keepPrefsLocal } from './prefsLocal.ts';
 import { ART_ROUTE } from './art.ts';
+import { signIn } from './play/browser.ts';
 
 /** How long each picture takes to arrive: long enough that a picture drawn before it is decoded is seen. */
 const ART_DELAY_MS = 700;
@@ -33,7 +34,7 @@ interface Run {
 
 async function open(browser: Browser, saveData: boolean): Promise<Run> {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  await context.addCookies([{ name: SESSION_COOKIE, value: 'carol', domain: '127.0.0.1', path: '/' }]);
+  await signIn(context, 'carol');
   await keepPrefsLocal(context, EDGE_ORIGIN);
   const asked: Run['asked'] = [];
   await context.route(ART_ROUTE, async (route) => {

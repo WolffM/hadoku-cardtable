@@ -28,10 +28,11 @@
 import { expect, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 
 import type { GauntletView } from '../packages/shared/src/gauntlet.ts';
-import { EDGE_ORIGIN, PREFIX, SESSION_COOKIE } from './identities.ts';
+import { EDGE_ORIGIN, PREFIX } from './identities.ts';
 import { coinOverPool, freezeForReady, installRevealClock } from './gauntletCoin.ts';
 import { noSideways, PHONE } from './play/phone.ts';
 import { keepPrefsLocal } from './prefsLocal.ts';
+import { signIn } from './play/browser.ts';
 
 /** The spec's width: a phone (`PHONE`, 390×844) or 1440×900. */
 export type Width = 'phone' | 'desktop';
@@ -73,7 +74,7 @@ export async function gauntletBoard(browser: Browser, width: Width): Promise<voi
   const tag = phone ? '[w90d-gauntlet-board-phone]' : '[w90d-gauntlet-board]';
   const press = phone ? 'tap' : 'click';
   const context = await browser.newContext(phone ? { ...PHONE } : { viewport: { width: 1440, height: 900 } });
-  await context.addCookies([{ name: SESSION_COOKIE, value: 'alice', domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
+  await signIn(context, 'alice');
   await keepPrefsLocal(context, EDGE_ORIGIN);
   const page = await context.newPage();
   await installRevealClock(page);

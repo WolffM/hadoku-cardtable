@@ -31,13 +31,13 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { SESSION_COOKIE } from './identities.ts';
 import { keepPrefsLocal, setPlayFastModeDefault } from './prefsLocal.ts';
 import { clickHandCard, makeTitled, offeredNamed, resizeWindow } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { expectBarAnchored, inMore, laneCues, noSideways, pinch, PHONE, raiseHand } from './play/phone.ts';
 import { matchUrl, startScenarioVsAi } from './play/scenario.ts';
 import { searchToFirstValakutTarget } from './play/valakut.ts';
+import { signIn } from './play/browser.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -203,7 +203,7 @@ forgeTest(titled('promo-valakut in portrait: chips, four lanes, card width, no s
   const widthBefore = cardBoxes[0]!.width;
   const phoneContext = await browser.newContext({ ...PHONE });
   try {
-    await phoneContext.addCookies([{ name: SESSION_COOKIE, value: 'alice', domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
+    await signIn(phoneContext, 'alice');
     await keepPrefsLocal(phoneContext, stack.origin);
     await setPlayFastModeDefault(phoneContext, true);
     const phonePage = await phoneContext.newPage();

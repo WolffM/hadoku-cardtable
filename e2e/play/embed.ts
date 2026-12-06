@@ -6,8 +6,8 @@
 import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
 import { EMBED_HOST_PATH } from '../edge.ts';
-import { SESSION_COOKIE } from '../identities.ts';
 import { registerFriendContext } from './open-friends.ts';
+import { signIn } from './browser.ts';
 
 /**
  * A friend's browser at the embed's viewport, `init` run in every page before the host's own scripts.
@@ -18,7 +18,7 @@ import { registerFriendContext } from './open-friends.ts';
 export async function embedContext(browser: Browser, name: string, init?: () => void): Promise<BrowserContext> {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   registerFriendContext(context);
-  await context.addCookies([{ name: SESSION_COOKIE, value: name, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
+  await signIn(context, name);
   if (init !== undefined) await context.addInitScript(init);
   return context;
 }

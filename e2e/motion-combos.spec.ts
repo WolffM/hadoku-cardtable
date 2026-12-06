@@ -21,13 +21,14 @@
 
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
-import { PREFIX, SESSION_COOKIE } from './identities.ts';
+import { PREFIX } from './identities.ts';
 import { castUntilOnStack, handCardNamed, lifeOf, makeTitled, resizeWindow } from './play/board.ts';
 import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
 import { setGameSpeed, type GameSpeed } from './play/prefs.ts';
 import { startScenarioMatch, startScenarioVsAi } from './play/scenario.ts';
 import { closeSettings, openSettings } from './play/w32.ts';
 import { keepPrefsLocal } from './prefsLocal.ts';
+import { signIn } from './play/browser.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -207,7 +208,7 @@ const runningLoops = (page: Page): Promise<string[]> =>
 
 async function frontPageSweep(browser: Browser, stack: PlayStack, viewport: { width: number; height: number }): Promise<void> {
   const context = await browser.newContext({ viewport });
-  await context.addCookies([{ name: SESSION_COOKIE, value: 'carol', domain: '127.0.0.1', path: '/' }]);
+  await signIn(context, 'carol');
   await keepPrefsLocal(context, stack.origin);
   const page = await context.newPage();
   await page.route('**/session/whoami', (route) => route.fulfill({ json: { valid: true, userId: 'e2e-carol-id', userType: 'guest', name: 'e2e-carol' } }));

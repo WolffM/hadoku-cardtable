@@ -31,9 +31,9 @@
  */
 import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
-import { EDGE_ORIGIN, PREFIX, SESSION_COOKIE } from './identities.ts';
+import { EDGE_ORIGIN, PREFIX } from './identities.ts';
 import { resizeWindow, roomIdFromAddress } from './play/board.ts';
-import { openFriend } from './play/browser.ts';
+import { openFriend, signIn } from './play/browser.ts';
 import { submitCreateRoom } from './play/rooms.ts';
 
 /** The spec's width: the phone spec's `test.use(PHONE)` sets 390×844; at desktop the page is resized to 1440×900. */
@@ -167,7 +167,7 @@ export async function draftPodRings(browser: Browser, width: Width): Promise<voi
     for (let i = 0; i < others.length; i++) {
       const context = await browser.newContext();
       extra.push(context);
-      await context.addCookies([{ name: SESSION_COOKIE, value: others[i]!, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
+      await signIn(context, others[i]!);
       await postJson(context, `/rooms/${roomId}/join`, {});
       await postJson(context, `/rooms/${roomId}/seats/sit`, { seat: i + 1 });
       // drafter8 (the last seat) stays seated but NOT ready — see the header: readying every
