@@ -25,6 +25,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { enterMatch, makeTitled, press, pressIntoGame2, resizeWindow, roomIdOfUrl, serverLog } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
+import { concede } from './play/concede.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 
 const forge = forgeAvailability();
@@ -47,8 +48,7 @@ forgeTest(
     say(`game 1 live: ${match1}`);
 
     /* ── game 1 ends; both press Rematch (bob is the loser) ──────────── */
-    await bob.page.getByTestId('live-concede').click();
-    await bob.page.getByTestId('live-concede-yes').click();
+    await concede(bob.page);
     for (const f of [alice, bob]) await expect(f.page.getByTestId('game-result'), `${f.name}: result`).toBeVisible({ timeout: 45_000 });
     for (const f of [alice, bob]) await expect(f.page.getByTestId('game-result-rematch'), `${f.name}: Rematch offered`).toBeEnabled({ timeout: 15_000 });
     for (const f of [alice, bob]) await press(f.page, 'game-result-rematch');

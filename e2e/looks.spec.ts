@@ -15,6 +15,7 @@ import { FRIENDS } from './identities.ts';
 import { dress, expectDecorOver, servePictures } from './looks.ts';
 import { makeTitled } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
+import { concede } from './play/concede.ts';
 import { seatBoth } from './play/enter.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { TURN_TEXT } from './play/turn.ts';
@@ -86,8 +87,7 @@ forgeTest(titled('a picture, an overlay and a name effect show on the room seat,
   // The replay: bob concedes, and carol, who was not there, watches it with alice as she is now.
   const matchId = /#\/match\/(m-[0-9a-f]{12})$/.exec(bob.page.url())?.[1];
   if (matchId === undefined) throw new Error(`no match id in ${bob.page.url()}`);
-  await bob.page.getByTestId('live-concede').click();
-  await bob.page.getByTestId('live-concede-yes').click();
+  await concede(bob.page);
   await expect(alice.page.getByTestId('game-result'), 'the game is over').toBeVisible({ timeout: 30_000 });
   // Asked as carol: a series that may go on withholds its games' replays from their own players.
   const carol = await openFriend(browser, 'carol');

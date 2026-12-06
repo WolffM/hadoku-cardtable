@@ -26,6 +26,7 @@ import type { PodView } from '../packages/shared/src/pod.ts';
 
 import { enterFromTablePage, makeTitled } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
+import { concede } from './play/concede.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 
 const forge = forgeAvailability();
@@ -203,8 +204,7 @@ forgeTest(
           await h.page.goto(`${stack.origin}${PREFIX}/#/room/${roomId}/table/${tableId}`);
           await enterFromTablePage(h.page, /#\/match\/m-[0-9a-f]{12}$/);
         }
-        await loser.page.getByTestId('live-concede').click({ timeout: 30_000 });
-        await loser.page.getByTestId('live-concede-yes').click();
+        await concede(loser.page, { timeout: 30_000 });
         await expect(loser.page.getByTestId('game-result')).toBeVisible({ timeout: 45_000 });
         await loser.page.getByTestId('game-result-room').click();
       };

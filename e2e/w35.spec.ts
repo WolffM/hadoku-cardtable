@@ -48,8 +48,9 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { clickHandCard, enterMatch, livePrompt, makeTitled, offered, offeredCard, offeredNamed, promptMethod, stackCount } from './play/board.ts';
+import { boardCard, clickHandCard, enterMatch, livePrompt, makeTitled, offered, offeredCard, offeredNamed, promptMethod, stackCount } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
+import { concede } from './play/concede.ts';
 import { playMessagesOf } from './play/frames.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { forgeAvailability, forgeTest, startPlayStack } from './play/harness.ts';
@@ -151,9 +152,9 @@ forgeTest(titled('R13 — Secluded Glen\'s "you may reveal a Faerie" reaches the
   // ~37 total runs of this exact test across today's `--repeat-each`
   // batches, nowhere else in this test's own chain of checks.
   await expect
-    .poll(() => alice.page.locator(`[data-board-card="${glen}"]`).evaluate((e) => e.hasAttribute('data-tapped')), { timeout: 30_000, message: 'Secluded Glen enters the battlefield untapped (S\'s documented outcome for choosing to reveal) — see this block\'s own comment for what a debug trace found instead' })
+    .poll(() => boardCard(alice.page, glen).evaluate((e) => e.hasAttribute('data-tapped')), { timeout: 30_000, message: 'Secluded Glen enters the battlefield untapped (S\'s documented outcome for choosing to reveal) — see this block\'s own comment for what a debug trace found instead' })
     .toBe(false);
-  await expect(alice.page.locator(`[data-board-card="${faerieSeer}"]`), 'the Faerie Seer is still in hand, revealed rather than spent').toHaveCount(1);
+  await expect(boardCard(alice.page, faerieSeer!), 'the Faerie Seer is still in hand, revealed rather than spent').toHaveCount(1);
 });
 
 /* ── 2. The swallowed press — one OK click is never dropped ─────────────── */
@@ -255,7 +256,7 @@ forgeTest(titled('R15 — an untapped land is offered at priority, and clicking 
   // same as every other single-ability action) — so this is a plain poll on
   // the card's own `data-tapped`, not an ask to answer.
   await expect
-    .poll(() => alice.page.locator(`[data-board-card="${land!.id}"]`).evaluate((e) => e.hasAttribute('data-tapped')), {
+    .poll(() => boardCard(alice.page, land!.id).evaluate((e) => e.hasAttribute('data-tapped')), {
       timeout: 15_000,
       message: 'the land taps for mana',
     })
@@ -458,7 +459,7 @@ forgeTest(titled('R7 — pressing a castable card lifts it; nothing reaches Forg
   // this helper exists to stop relying on.
   await expect.poll(() => offeredNamed(alice.page, 'Lightning Bolt'), { timeout: 45_000, message: 'alice is offered her bolt — the precondition "bolt-player" sets up' }).not.toBeUndefined();
   const card = (await offeredNamed(alice.page, 'Lightning Bolt'))!;
-  const cardEl = alice.page.locator(`[data-board-card="${card}"]`);
+  const cardEl = boardCard(alice.page, card);
   const cardBox = (await cardEl.boundingBox())!;
   const battlefield = alice.page.locator('.seat[data-viewer] [data-zone="battlefield"]');
   const battlefieldBox = (await battlefield.boundingBox())!;
@@ -611,7 +612,7 @@ forgeTest(titled('R9b (the real root cause) — a land dragged from hand and rel
   const handOffered = alice.page.locator('[data-zone="hand"][data-owner="you"] [data-board-card][data-selectable]');
   await expect.poll(() => handOffered.count(), { timeout: 15_000, message: 'alice is offered the Island in hand — the precondition this spec needs' }).toBeGreaterThan(0);
   const newLand = Number(await handOffered.first().getAttribute('data-board-card'));
-  const newLandEl = alice.page.locator(`[data-board-card="${newLand}"]`);
+  const newLandEl = boardCard(alice.page, newLand);
   const newLandBox = (await newLandEl.boundingBox())!;
 
   // The drop point: squarely INSIDE Mountain's own box (its vertical
@@ -785,8 +786,7 @@ forgeTest(titled('R16 — a concede shows Defeat to the conceder and Victory to 
   const bob = await openFriend(browser, 'bob');
   await enterMatch(alice, bob, stack.origin);
 
-  await bob.page.getByTestId('live-concede').click();
-  await bob.page.getByTestId('live-concede-yes').click();
+  await concede(bob.page);
 
   // Shape 4 (COMMON.md): `<section data-testid="game-result"
   // data-result="victory|defeat|draw" class="board__over">`, over the

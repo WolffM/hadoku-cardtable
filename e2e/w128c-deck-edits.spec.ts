@@ -20,10 +20,11 @@ import { trimMainDeck } from './deckBuilder.ts';
 import { PREFIX } from './identities.ts';
 import { arrangePod, draftUntilDone, readyPod } from './podSeats.ts';
 import { apiCall } from './play/api.ts';
-import { enterMyGame, enterMyGames, makeTitled, pressIntoGame2, resizeWindow, roomIdFromAddress, ROOM_PAGE, sideboardFromTablePage } from './play/board.ts';
+import { enterMyGame, enterMyGames, makeTitled, resizeWindow, roomIdFromAddress, ROOM_PAGE } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
+import { concedeBo3Match } from './play/concede.ts';
 import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
-import { openHub, openMyTable, submitCreateRoom } from './play/rooms.ts';
+import { openHub, submitCreateRoom } from './play/rooms.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -53,24 +54,6 @@ async function mountainsInMatch(f: Friend, origin: string): Promise<{ matchId: s
   expect(r.status, `${f.name}: the match answers their own deck`).toBe(200);
   const mountains = r.body.main.filter((l) => l.name === 'Mountain').reduce((n, l) => n + l.count, 0);
   return { matchId, mountains, main: r.body.main.reduce((n, l) => n + l.count, 0) };
-}
-
-/** `loser` concedes a pod table's Bo3 2–0, through the sideboard step between the games. */
-async function concedeMatch(winner: Friend, loser: Friend, roomUrl: string): Promise<void> {
-  for (let game = 0; game < 2; game++) {
-    await loser.page.getByTestId('live-concede').click({ timeout: UI_TIMEOUT });
-    await loser.page.getByTestId('live-concede-yes').click();
-    await expect(winner.page.getByTestId('game-result'), `${winner.name}: game ${game + 1} ends`).toBeVisible({ timeout: UI_TIMEOUT });
-    if (game === 1) return;
-    for (const p of [winner, loser]) {
-      await openMyTable(p.page, roomUrl);
-      await sideboardFromTablePage(p.page, UI_TIMEOUT);
-      await p.page.getByTestId('sideboard-ready').click({ timeout: UI_TIMEOUT });
-    }
-    for (const p of [winner, loser]) await pressIntoGame2(p.page, matchUrl, UI_TIMEOUT);
-    for (const p of [winner, loser]) await expect(board(p), `${p.name}: on game 2`).toBeVisible({ timeout: UI_TIMEOUT });
-    await loser.page.getByTestId('live-play-or-draw-play').click({ timeout: UI_TIMEOUT }).catch(() => undefined);
-  }
 }
 
 async function adjustDeckEdits(page: Page, on: boolean): Promise<void> {
@@ -142,7 +125,7 @@ async function deckEditsCell(browser: Browser, stack: PlayStack, deckEdits: bool
   for (const p of players) await expect(board(p), `${p.name}: on round 1's board`).toBeVisible({ timeout: UI_TIMEOUT });
   const first = await mountainsInMatch(alice, origin);
   console.log(`[w128c] ${tag}: round 1 ${first.matchId} alice plays ${first.main} cards, ${first.mountains} Mountain`);
-  await concedeMatch(alice, bob, roomUrl);
+  await concedeBo3Match(alice, bob, roomUrl, matchUrl);
   await expect.poll(async () => (await podOf(alice, origin, roomId)).round, { timeout: UI_TIMEOUT, message: 'round 2 pairs' }).toBe(2);
   const r2 = await podOf(alice, origin, roomId);
   const hers = r2.pairings.find((x) => x.players.includes(idOf.get(alice)!));

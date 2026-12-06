@@ -28,6 +28,7 @@
 import { expect, test, type ElementHandle, type Page } from '@playwright/test';
 
 import { openFriend, type Friend } from './play/browser.ts';
+import { concede } from './play/concede.ts';
 import { answerConfirm, confirmYes } from './play/confirm.ts';
 import { connectHands } from './play/hands.ts';
 import { answerPrompt } from './play/prompts.ts';
@@ -566,8 +567,7 @@ forgeTest(titled('concede ends the game, and after the end Concede is off on bot
   await playFirst(alice);
   for (const f of [alice, bob]) await expect(f.page.getByTestId('live-concede'), `${f.name}: Concede is on while the game is`).toBeEnabled();
 
-  await bob.page.getByTestId('live-concede').click();
-  await bob.page.getByTestId('live-concede-yes').click();
+  await concede(bob.page);
   for (const f of [alice, bob]) {
     await expect(f.page.locator('.board__over'), `${f.name}: the board says the game is over`).toBeVisible({ timeout: 30_000 });
     await expect(f.page.getByTestId('live-concede'), `${f.name}: Concede is off after the end`).toBeDisabled();

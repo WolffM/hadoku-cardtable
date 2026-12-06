@@ -47,6 +47,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { PREFS_MOUNT } from './edge.ts';
 import { FRIENDS } from './identities.ts';
 import { openFriend, type Friend } from './play/browser.ts';
+import { concede } from './play/concede.ts';
 import { answerConfirm, confirmYes } from './play/confirm.ts';
 import { enterMatch, grindPriority, makeTitled, nextPhaseLive, resizeWindow, says, serverLog } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
@@ -343,8 +344,7 @@ forgeTest(titled("after a deploy mid-match, a seat keeps the avatar its player p
   // And the game that carried on through the deploy is reported when it ends,
   // not skipped for want of a start the old process held. This stack has no
   // service key, so the report stops at the reporter, which says so.
-  await bob.page.getByTestId('live-concede').click();
-  await bob.page.getByTestId('live-concede-yes').click();
+  await concede(bob.page);
   const statsRows = () => serverLog(stack).filter((r) => r.svc === 'cardtable-stats');
   await expect.poll(() => statsRows().length, { message: 'the ended match reached the stats', timeout: 45_000 }).toBeGreaterThan(0);
   console.log(`[w32 restart] stats after the game: ${JSON.stringify(statsRows())}`);

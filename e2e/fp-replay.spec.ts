@@ -12,6 +12,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { PREFIX } from './identities.ts';
 import { makeTitled } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
+import { concede } from './play/concede.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -23,8 +24,7 @@ forgeTest(titled('a finished match replays to the same final board, zone by zone
   const { alice, bob, matchId } = await startScenarioMatch(browser, stack, 'w67-outlines');
 
   // End the match quickly: bob concedes.
-  await bob.page.getByTestId('live-concede').click();
-  await bob.page.getByTestId('live-concede-yes').click();
+  await concede(bob.page);
   await expect(alice.page.getByTestId('game-result'), 'alice sees the result').toBeVisible({ timeout: 30_000 });
 
   // Both live boards' final battlefield/graveyard counts, read straight off

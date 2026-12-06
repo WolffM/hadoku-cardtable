@@ -18,6 +18,7 @@ import { expect, test } from '@playwright/test';
 
 import { makeTitled, pressDoor, pressEnterGame, readyFromSideboard } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
+import { concede } from './play/concede.ts';
 import { enterMatch } from './play/enter.ts';
 import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
 
@@ -39,8 +40,7 @@ forgeTest(titled('the result screen has Rematch, Back to room and Main menu; Bac
   const bob = await openFriend(browser, 'bob');
   const { matchId, roomUrl } = await enterMatch(alice, bob, stack.origin);
 
-  await bob.page.getByTestId('live-concede').click();
-  await bob.page.getByTestId('live-concede-yes').click();
+  await concede(bob.page);
   for (const f of [alice, bob]) await expect(result(f), `${f.name}'s result screen`).toBeVisible({ timeout: 45_000 });
 
   const labels = await result(alice).locator('.confirm__actions button').allTextContents();

@@ -18,6 +18,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { pageJson } from './play/api.ts';
 import { livePrompt, makeTitled, serverLog } from './play/board.ts';
+import { concede } from './play/concede.ts';
 import { answerConfirm, confirmYes } from './play/confirm.ts';
 import { openFriend } from './play/browser.ts';
 import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
@@ -113,8 +114,7 @@ forgeTest(titled('a game both players left is parked, resumed from Unfinished ga
   console.log(`[pk] resumed as ${resume.as} in ${resume.room}: ${JSON.stringify(story(rowsOf(stack, resume.as)))}`);
 
   // ── Played to the end: counted, and finished with ──
-  await alice.page.getByTestId('live-concede').click();
-  await alice.page.getByTestId('live-concede-yes').click();
+  await concede(alice.page);
   await expect(alice.page.getByTestId('game-result')).toBeVisible({ timeout: 45_000 });
   await expect.poll(() => evts(rowsOf(stack, resume.as)), { timeout: 15_000 }).toContain('table-game-over');
   expect(rowsOf(stack, resume.as).find((r) => r.evt === 'table-game-over')?.winner, 'the AI seat won the game she conceded').toBe(1);

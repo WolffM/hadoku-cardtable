@@ -16,6 +16,7 @@ import { expect, test } from '@playwright/test';
 
 import { enterMatch, makeTitled, press, serverLog } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
+import { concede } from './play/concede.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 
 const forge = forgeAvailability();
@@ -26,9 +27,8 @@ const result = (f: Friend) => f.page.getByTestId('game-result');
 const rematch = (f: Friend) => f.page.getByTestId('game-result-rematch');
 
 /** `loser` concedes; both screens show the result. Returns who won. */
-async function concede(alice: Friend, bob: Friend, loser: Friend): Promise<void> {
-  await loser.page.getByTestId('live-concede').click();
-  await loser.page.getByTestId('live-concede-yes').click();
+async function loserConcedes(alice: Friend, bob: Friend, loser: Friend): Promise<void> {
+  await concede(loser.page);
   await expect(result(alice), "alice's result screen").toBeVisible({ timeout: 45_000 });
   await expect(result(bob), "bob's result screen").toBeVisible({ timeout: 45_000 });
 }
@@ -45,7 +45,7 @@ forgeTest(
     console.log(`[w72-sideboard] game 1 live: ${match1}`);
 
     /* ── game 1 ends; bob is the loser ───────────────────────────────── */
-    await concede(alice, bob, bob);
+    await loserConcedes(alice, bob, bob);
     console.log('[w72-sideboard] game 1 ended: bob conceded (bob is the loser)');
     for (const f of [alice, bob]) await expect(rematch(f), `${f.name}: Rematch is offered`).toBeEnabled({ timeout: 15_000 });
 
@@ -113,7 +113,7 @@ forgeTest(
     for (const f of [alice, bob]) await expect(f.page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 60_000 });
 
     /* ── game 2 ends 1-1: the series is not decided ─────────────────── */
-    await concede(alice, bob, alice);
+    await loserConcedes(alice, bob, alice);
     console.log('[w72-sideboard] game 2 ended: alice conceded, 1-1 of 3');
 
     /* ── no Rematch press: the outcome with Next, then the sideboard step ── */

@@ -19,10 +19,11 @@ import { trimMainDeck } from './deckBuilder.ts';
 import { PREFIX } from './identities.ts';
 import { arrangePod, draftUntilDone, readyPod } from './podSeats.ts';
 import { apiCall } from './play/api.ts';
-import { enterMyGames, makeTitled, pressIntoGame2, resizeWindow, roomIdFromAddress, ROOM_PAGE, sideboardFromTablePage } from './play/board.ts';
+import { enterMyGames, makeTitled, resizeWindow, roomIdFromAddress, ROOM_PAGE } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
+import { concedeBo3Match } from './play/concede.ts';
 import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
-import { openHub, openMyTable, submitCreateRoom } from './play/rooms.ts';
+import { openHub, submitCreateRoom } from './play/rooms.ts';
 import { pickFromPack } from './draftActions.ts';
 
 const forge = forgeAvailability();
@@ -56,26 +57,6 @@ async function pickSome(page: Page, n: number): Promise<void> {
     const card = page.locator('[data-testid="pack"] button[data-testid="card"]:not([disabled])').first();
     await pickFromPack(page, card, { timeout: UI_TIMEOUT });
     await page.waitForTimeout(400);
-  }
-}
-
-/** `loser` concedes a pod table's Bo3 2–0, through the sideboard step between the games. */
-async function concedeMatch(winner: Friend, loser: Friend, roomUrl: string): Promise<void> {
-  for (let game = 0; game < 2; game++) {
-    await loser.page.getByTestId('live-concede').click({ timeout: UI_TIMEOUT });
-    await loser.page.getByTestId('live-concede-yes').click();
-    await expect(winner.page.getByTestId('game-result'), `${winner.name}: game ${game + 1} ends`).toBeVisible({ timeout: UI_TIMEOUT });
-    if (game === 1) return;
-    for (const p of [winner, loser]) {
-      await openMyTable(p.page, roomUrl);
-      await sideboardFromTablePage(p.page, UI_TIMEOUT);
-      await p.page.getByTestId('sideboard-ready').click({ timeout: UI_TIMEOUT });
-    }
-    // The next game exists once both are ready; each enters it by their own press.
-    for (const p of [winner, loser]) await pressIntoGame2(p.page, matchUrl, UI_TIMEOUT);
-    for (const p of [winner, loser]) await expect(board(p), `${p.name}: on game 2`).toBeVisible({ timeout: UI_TIMEOUT });
-    const choose = loser.page.getByTestId('live-play-or-draw-play');
-    await choose.click({ timeout: UI_TIMEOUT }).catch(() => undefined);
   }
 }
 
@@ -188,7 +169,7 @@ async function podCell(browser: Browser, stack: PlayStack, names: string[], leav
     expect(matchUrl.exec(p.page.url())?.[1], `${p.name}: the same match`).toBe(matchOf.get(p));
   }
   console.log(`[pre-pod] ${names.length}: restart mid-round, ${seated.length} back on their matches`);
-  for (const [a, b] of tables) await concedeMatch(a, b, roomUrl);
+  for (const [a, b] of tables) await concedeBo3Match(a, b, roomUrl, matchUrl);
 
   /* ── round 2, and the leader DQs someone at a table before their game ── */
   await expect.poll(async () => (await roomOf(leader, origin, roomId)).game.pod.round, { timeout: UI_TIMEOUT, message: 'round 2 pairs' }).toBe(2);

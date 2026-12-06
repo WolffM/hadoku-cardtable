@@ -17,10 +17,10 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { pageJson } from './play/api.ts';
 import { livePrompt, makeTitled, serverLog } from './play/board.ts';
+import { concede } from './play/concede.ts';
 import { answerConfirm, confirmYes } from './play/confirm.ts';
 import { openFriend } from './play/browser.ts';
 import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
-import { pressInMenu } from './play/phone.ts';
 
 const PREFIX = '/cardtable';
 const forge = forgeAvailability();
@@ -95,8 +95,7 @@ forgeTest(titled('a game the player walked away from is not finished: no report,
 
   // ── She concedes ──
   const conceded = await againstTheAi(alice.page, stack, 'e2e conceded');
-  await pressInMenu(alice.page, 'live-concede');
-  await alice.page.getByTestId('live-concede-yes').click();
+  await concede(alice.page, { viaMenu: true });
   await expect(alice.page.getByTestId('game-result')).toBeVisible({ timeout: 45_000 });
   await expect.poll(() => evts(rowsOf(stack, conceded.matchId)), { timeout: 15_000 }).toContain('table-game-over');
   const rows = rowsOf(stack, conceded.matchId);

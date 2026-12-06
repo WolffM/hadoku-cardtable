@@ -17,6 +17,7 @@ import { expect, test } from '@playwright/test';
 import { PREFIX } from './identities.ts';
 import { enterMyGames, makeTitled, roomIdFromAddress } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
+import { concede } from './play/concede.ts';
 import { enterMatch } from './play/enter.ts';
 import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
@@ -43,8 +44,7 @@ forgeTest(titled('Abandon: a constructed Bo3 between games ends with no result f
   const { roomUrl } = await enterMatch(alice, bob, stack.origin);
   const roomId = /\/room\/(r-[0-9a-f]+)/.exec(roomUrl)![1]!;
 
-  await bob.page.getByTestId('live-concede').click();
-  await bob.page.getByTestId('live-concede-yes').click();
+  await concede(bob.page);
   for (const f of [alice, bob]) await expect(f.page.getByTestId('game-result'), `${f.name}'s result screen`).toBeVisible({ timeout: 45_000 });
   // Bob's Rematch and Alice's Ready in the room make it a Bo3, game 1 to Alice, both to sideboard.
   await bob.page.getByTestId('game-result-rematch').click();

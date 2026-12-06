@@ -16,6 +16,7 @@ import { expect, test } from '@playwright/test';
 import { PREFIX } from './identities.ts';
 import { makeTitled, resizeWindow } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
+import { concede } from './play/concede.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -26,8 +27,7 @@ forgeTest(titled('hovering a stacked card in the front page’s featured match o
   test.setTimeout(5 * 60_000);
   const { alice, bob, matchId } = await startScenarioMatch(browser, stack, 'tp-tooltips');
   await expect(alice.page.locator('.board-card__pile > .board-card').first(), 'alice’s aura is stacked on her bears').toBeAttached({ timeout: 30_000 });
-  await bob.page.getByTestId('live-concede').click();
-  await bob.page.getByTestId('live-concede-yes').click();
+  await concede(bob.page);
   await expect(alice.page.getByTestId('game-result'), 'the game is over').toBeVisible({ timeout: 30_000 });
   await expect.poll(async () => (await alice.context.request.get(`${stack.origin}${PREFIX}/api/replays/${matchId}`)).status(), { timeout: 30_000, message: 'the recording is there' }).toBe(200);
 

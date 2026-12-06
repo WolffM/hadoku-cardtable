@@ -27,6 +27,7 @@ import { enabledOk, makeTitled, nextPhaseLive, says } from './play/board.ts';
 import { grindPriority, handCardNamed, stackTwoSpells } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { assignBlock, passDeclareAttackers, railAt } from './play/combat.ts';
+import { concede } from './play/concede.ts';
 import { forgeAvailability, forgeTest, PLAY_EDGE_ORIGIN } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { ART_ROUTE } from './art.ts';
@@ -371,8 +372,7 @@ forgeTest(
       await Promise.all([sweep(bob.page), sweep(alice.page)]);
       await parkAway(bob.page);
 
-      await bob.page.getByTestId('live-concede').click();
-      await bob.page.getByTestId('live-concede-yes').click();
+      await concede(bob.page);
       await expect(alice.page.getByTestId('game-result'), 'alice sees the result').toBeVisible({ timeout: 30_000 });
       const end = await mark('end', alice.page, bob.page);
       marks.push(end);

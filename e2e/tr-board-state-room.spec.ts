@@ -17,6 +17,7 @@ import { expect, test } from '@playwright/test';
 import { PREFIX } from './identities.ts';
 import { ownNamed } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
+import { concede } from './play/concede.ts';
 import { confirmYes } from './play/confirm.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 
@@ -35,7 +36,7 @@ forgeTest(forge.ok ? 'an admin starts a board-state testing room vs the AI and l
   const first = await onScriptedBoard();
 
   // Played again from the room: conceded, back to the room, the AI again — a new match on the scripted board, not the old one.
-  await concede();
+  await adminConcedes();
   await admin.page.getByTestId('game-result-room').click();
   await admin.page.waitForURL(/\/room\/r-[0-9a-f]{12}$/, { timeout: 15_000 });
   await expect(admin.page.getByTestId('play-vs-bot'), 'the board can be played again').toBeEnabled({ timeout: 15_000 });
@@ -44,7 +45,7 @@ forgeTest(forge.ok ? 'an admin starts a board-state testing room vs the AI and l
   expect(second, 'a new match, not the conceded one').not.toBe(first);
 
   // And by Rematch, from the result screen.
-  await concede();
+  await adminConcedes();
   await admin.page.getByTestId('game-result-rematch').click();
   // Even alone against the AI, the next game does not open by itself.
   await admin.page.getByTestId('game-result-enter').click();
@@ -71,9 +72,8 @@ forgeTest(forge.ok ? 'an admin starts a board-state testing room vs the AI and l
     return /#\/match\/(m-[0-9a-f]{12})$/.exec(admin.page.url())![1]!;
   }
 
-  async function concede(): Promise<void> {
-    await admin.page.getByTestId('live-concede').click({ timeout: 30_000 });
-    await admin.page.getByTestId('live-concede-yes').click();
+  async function adminConcedes(): Promise<void> {
+    await concede(admin.page, { timeout: 30_000 });
     await expect(admin.page.getByTestId('game-result-room'), 'the game is over').toBeVisible({ timeout: 30_000 });
   }
 });

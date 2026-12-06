@@ -24,10 +24,10 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { makeTitled } from './play/board.ts';
 import { messages, openFriend, type Friend } from './play/browser.ts';
+import { concede } from './play/concede.ts';
 import { seatBoth } from './play/enter.ts';
 import { isSnapshot, type ServerEnvelope } from './play/frames.ts';
 import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
-import { pressInMenu } from './play/phone.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -117,8 +117,7 @@ async function report(f: Friend, when: string, raw: boolean): Promise<void> {
 /** Bob gives up through the product, as soon as his own board offers it. */
 async function bobConcedes(bob: Friend): Promise<void> {
   await expect(bob.page.getByTestId('live-concede')).toBeEnabled({ timeout: 60_000 });
-  await pressInMenu(bob.page, 'live-concede');
-  await bob.page.getByTestId('live-concede-yes').click();
+  await concede(bob.page, { viaMenu: true });
 }
 
 /** Every place the board puts a question to the seat (`LiveBoard.tsx`'s question hosts and its ask). */

@@ -5,6 +5,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
+import { concede } from './play/concede.ts';
 import { twoLegalDecks } from './play/enter.ts';
 import { makeTitled } from './play/board.ts';
 import { chooseClassic, embedContext, embedHostUrl, mountEmbed } from './play/embed.ts';
@@ -49,8 +50,7 @@ forgeTest(titled('embed turnover: the loser and a watcher press Main menu and ar
   await expect(carol.locator('.live[data-role="watcher"]'), 'carol watches').toBeVisible({ timeout: 30_000 });
 
   // Alice concedes: everyone gets the result screen, including the watcher.
-  await alice.getByTestId('live-concede').click();
-  await alice.getByTestId('live-concede-yes').click();
+  await concede(alice);
   for (const [name, page] of Object.entries(pages)) {
     await expect(page.getByTestId('game-result-menu'), `${name} sees the result screen`).toBeVisible({ timeout: 30_000 });
   }

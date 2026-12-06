@@ -13,8 +13,9 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { PREFIX } from './identities.ts';
-import { handCardNamed, makeTitled, offered } from './play/board.ts';
+import { boardCard, handCardNamed, makeTitled, offered } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
+import { concede } from './play/concede.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -44,10 +45,10 @@ forgeTest(titled('a replay draws the held card face up — the back the pointer 
   const field = (await alice.page.locator('.seat[data-viewer] [data-zone="battlefield"]').first().boundingBox())!;
   const liveBacks: { face: boolean; name: string | null }[] = [];
   for (let attempt = 0; attempt < 3 && (await handCardNamed(alice.page, 'Memnite')) !== undefined; attempt += 1) {
-    const box = (await alice.page.locator(`[data-board-card="${memnite}"]`).boundingBox())!;
+    const box = (await boardCard(alice.page, memnite).boundingBox())!;
     await alice.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await alice.page.mouse.down();
-    if ((await alice.page.locator(`[data-board-card="${memnite}"]`).getAttribute('data-cast-lift')) !== 'lifted') {
+    if ((await boardCard(alice.page, memnite).getAttribute('data-cast-lift')) !== 'lifted') {
       await alice.page.mouse.up();
       await alice.page.waitForTimeout(1_000);
       continue;
@@ -68,8 +69,7 @@ forgeTest(titled('a replay draws the held card face up — the back the pointer 
   expect(liveBacks.length, 'bob saw her held card').toBeGreaterThan(0);
   expect(liveBacks.filter((b) => b.face || b.name !== null), 'live: only ever a back, never a face').toEqual([]);
 
-  await alice.page.getByTestId('live-concede').click();
-  await alice.page.getByTestId('live-concede-yes').click();
+  await concede(alice.page);
   await expect(bob.page.getByTestId('game-result'), 'bob sees the result').toBeVisible({ timeout: 30_000 });
 
   let held = 0;

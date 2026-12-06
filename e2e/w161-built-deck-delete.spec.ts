@@ -22,6 +22,7 @@ import { expect, test } from '@playwright/test';
 import { PREFIX } from './identities.ts';
 import { makeTitled, serverLog } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
+import { concede } from './play/concede.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { pressIntoTurnOne } from './play/turn.ts';
 import { playBuiltDeckVsBot } from './play/vs-bot.ts';
@@ -71,8 +72,7 @@ forgeTest(titled('a built deck deleted mid-match keeps its match, its replay and
   // The match did not notice: it plays on, and ends.
   await page.bringToFront();
   await expect(page.locator('[aria-label="Game board"]'), 'the match is still on').toBeVisible();
-  await page.getByTestId('live-concede').click();
-  await page.getByTestId('live-concede-yes').click();
+  await concede(page);
   await expect(page.getByTestId('game-result'), 'the match ends').toBeVisible({ timeout: 30_000 });
 
   // Its report was built at its end, after the delete.
@@ -113,8 +113,7 @@ forgeTest(titled('a built deck kept after its match reads as played on its Libra
   expect(builtId, 'the deck is one of my built decks').toBeDefined();
   expect(Object.keys((await library()).decks), 'not played before this match').not.toContain(builtId);
   await pressIntoTurnOne(page);
-  await page.getByTestId('live-concede').click();
-  await page.getByTestId('live-concede-yes').click();
+  await concede(page);
   await expect(page.getByTestId('game-result'), 'the match ends').toBeVisible({ timeout: 30_000 });
 
   await expect.poll(async () => Object.keys((await library()).decks), { timeout: 30_000, message: 'the deck is stamped last played' }).toContain(builtId);

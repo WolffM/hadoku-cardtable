@@ -14,6 +14,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { makeTitled, resizeWindow } from './play/board.ts';
+import { concede } from './play/concede.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { expectBarAnchored, inMore, PHONE, pressInMenu } from './play/phone.ts';
 import { startScenarioVsAi } from './play/scenario.ts';
@@ -87,8 +88,7 @@ for (const size of [
     await expect(theirTurn, 'the opponent’s turn comes').toHaveCount(1, { timeout: 60_000 });
     await expectBarAnchored(page, 'the opponent’s turn');
 
-    await pressInMenu(page, 'live-concede');
-    await page.getByTestId('live-concede-yes').tap();
+    await concede(page, { viaMenu: true });
     await page.getByTestId('game-result').waitFor({ timeout: 30_000 });
     await expectBarAnchored(page, 'the game result');
   });

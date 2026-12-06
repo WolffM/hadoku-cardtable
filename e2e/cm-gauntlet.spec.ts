@@ -30,6 +30,7 @@ import type { GauntletView } from '../packages/shared/src/gauntlet.ts';
 
 import { makeTitled, resizeWindow } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
+import { concede } from './play/concede.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 
 const forge = forgeAvailability();
@@ -161,8 +162,7 @@ forgeTest(titled('a Gauntlet vs the AI to its end: the draw, the snake, both cho
     expect(match.body.seats[0]!.deck, 'the match names her own deck').not.toBeNull();
     expect(match.body.seats[1]!.deck, 'and not the AI’s').toBeNull();
 
-    await alice.page.getByTestId('live-concede').click();
-    await alice.page.getByTestId('live-concede-yes').click();
+    await concede(alice.page);
     await expect(alice.page.getByTestId('game-result')).toBeVisible({ timeout: 45_000 });
     const next = alice.page.getByTestId('game-result-rematch');
     await expect(next).toHaveText('Next game', { timeout: 15_000 });
@@ -198,8 +198,7 @@ forgeTest(titled('a Gauntlet vs the AI to its end: the draw, the snake, both cho
     console.log(`[cm-gauntlet] game 2: ${secondId} vs (hidden)`);
 
     // Game 2 conceded too: the AI wins the Gauntlet 2–0.
-    await alice.page.getByTestId('live-concede').click();
-    await alice.page.getByTestId('live-concede-yes').click();
+    await concede(alice.page);
     await expect(alice.page.getByTestId('game-result')).toBeVisible({ timeout: 45_000 });
     await expect.poll(async () => (await view()).phase, { timeout: 15_000, message: 'the Gauntlet is decided' }).toBe('done');
     // Ruling 13.1: a decided Gauntlet offers no Rematch; Back to room is the way on.

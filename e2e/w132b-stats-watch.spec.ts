@@ -12,6 +12,7 @@ import { expect, test, type Page, type Request } from '@playwright/test';
 
 import { PREFIX } from './identities.ts';
 import { makeTitled } from './play/board.ts';
+import { concede } from './play/concede.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -54,8 +55,7 @@ async function storedAnswer(page: Page, ids: readonly string[]): Promise<string[
 forgeTest(titled('a kept replay ends its stats row with Watch, and your profile lists your unrated games'), async ({ browser, stack }) => {
   test.setTimeout(5 * 60_000);
   const { bob, alice, matchId } = await startScenarioMatch(browser, stack, 'w67-outlines');
-  await bob.page.getByTestId('live-concede').click();
-  await bob.page.getByTestId('live-concede-yes').click();
+  await concede(bob.page);
   await expect(alice.page.getByTestId('game-result'), 'the match ends').toBeVisible({ timeout: 30_000 });
   await expect.poll(() => storedAnswer(alice.page, [matchId, UNRECORDED]), { timeout: 30_000, message: 'the recording is kept' }).toEqual([matchId]);
 

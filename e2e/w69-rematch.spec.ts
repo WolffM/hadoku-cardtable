@@ -20,6 +20,7 @@ import { expect, test } from '@playwright/test';
 
 import { enterMatch, makeTitled, press, pressEnterGame, readyFromSideboard, serverLog } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
+import { concede } from './play/concede.ts';
 import { twoLegalDecks } from './play/enter.ts';
 import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
@@ -72,8 +73,7 @@ async function report(stack: PlayStack, alice: Friend, bob: Friend, when: string
 
 /** Bob concedes; both screens show the result. */
 async function bobConcedes(alice: Friend, bob: Friend): Promise<void> {
-  await bob.page.getByTestId('live-concede').click();
-  await bob.page.getByTestId('live-concede-yes').click();
+  await concede(bob.page);
   await expect(result(alice), "alice's result screen").toBeVisible({ timeout: 45_000 });
   await expect(result(bob), "bob's result screen").toBeVisible({ timeout: 45_000 });
   for (const f of [alice, bob]) {
@@ -227,9 +227,8 @@ forgeTest(titled('against the AI in Classic: a Rematch keeps the bot’s deck, a
     await expect(alice.page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 60_000 });
     return MATCH_URL.exec(alice.page.url())![1]!;
   };
-  const concede = async (): Promise<void> => {
-    await alice.page.getByTestId('live-concede').click();
-    await alice.page.getByTestId('live-concede-yes').click();
+  const aliceConcedes = async (): Promise<void> => {
+    await concede(alice.page);
     await expect(result(alice)).toBeVisible({ timeout: 45_000 });
   };
   const botOf = (matchId: string) => {
@@ -241,7 +240,7 @@ forgeTest(titled('against the AI in Classic: a Rematch keeps the bot’s deck, a
   const game1 = await playBot();
   const first = botOf(game1);
   expect(first.from, 'game 1 draws the bot a deck').toBe('drawn');
-  await concede();
+  await aliceConcedes();
 
   await expect(rematch(alice)).toBeEnabled({ timeout: 15_000 });
   await press(alice.page, 'game-result-rematch');
@@ -250,7 +249,7 @@ forgeTest(titled('against the AI in Classic: a Rematch keeps the bot’s deck, a
   await pressEnterGame(alice.page);
   const game2 = await onNewBoard(game1);
   expect(botOf(game2), 'game 2 of the Bo3 the Rematch made plays the same bot deck').toEqual({ deck: first.deck, from: 'kept' });
-  await concede();
+  await aliceConcedes();
 
   // The AI took the Bo3 2-0. Rematch on its result screen: a new series, the same bot deck.
   await expect(rematch(alice)).toBeEnabled({ timeout: 15_000 });
@@ -258,7 +257,7 @@ forgeTest(titled('against the AI in Classic: a Rematch keeps the bot’s deck, a
   await pressEnterGame(alice.page);
   const game3 = await onNewBoard(game2);
   expect(botOf(game3), 'a Rematch after a decided Bo3 plays the same bot deck').toEqual({ deck: first.deck, from: 'kept' });
-  await concede();
+  await aliceConcedes();
 
   await alice.page.getByTestId('game-result-room').click();
   await expect(alice.page.getByTestId('constructed')).toBeVisible({ timeout: 15_000 });

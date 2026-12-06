@@ -18,6 +18,7 @@ import { expect, test } from '@playwright/test';
 
 import { makeTitled, serverLog } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
+import { concede } from './play/concede.ts';
 import { enterMatch } from './play/enter.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 
@@ -30,8 +31,7 @@ forgeTest(titled('a deploy after the game ended keeps both result screens, and a
   const bob = await openFriend(browser, 'bob');
   const { matchId } = await enterMatch(alice, bob, stack.origin);
 
-  await bob.page.getByTestId('live-concede').click();
-  await bob.page.getByTestId('live-concede-yes').click();
+  await concede(bob.page);
   for (const f of [alice, bob]) await expect(f.page.getByTestId('game-result'), `${f.name}'s result screen`).toBeVisible({ timeout: 45_000 });
 
   const before = serverLog(stack).length;

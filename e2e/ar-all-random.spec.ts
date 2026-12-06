@@ -22,6 +22,7 @@ import { expect, test } from '@playwright/test';
 import { pageJson } from './play/api.ts';
 import { makeTitled } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
+import { concede } from './play/concede.ts';
 import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
 
 const PREFIX = '/cardtable';
@@ -94,8 +95,7 @@ forgeTest(titled('All Random against the AI: a Rematch sideboards and game 2 pla
   await alice.page.goto(`${stack.origin}${PREFIX}/#/match/${game1}`);
   await expect(alice.page.locator('[aria-label="Game board"]'), 'game 1').toBeVisible({ timeout: 60_000 });
 
-  await alice.page.getByTestId('live-concede').click();
-  await alice.page.getByTestId('live-concede-yes').click();
+  await concede(alice.page);
   await expect(alice.page.getByTestId('game-result')).toBeVisible({ timeout: 45_000 });
   await alice.page.getByTestId('game-result-rematch').click();
   await alice.page.getByTestId('game-result-next').click({ timeout: 30_000 });

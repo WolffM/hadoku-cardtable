@@ -17,9 +17,10 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { PREFIX } from './identities.ts';
-import { grindPriority, makeTitled, resizeWindow } from './play/board.ts';
+import { boardCard, grindPriority, makeTitled, resizeWindow } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
 import { railAt } from './play/combat.ts';
+import { concede } from './play/concede.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -47,7 +48,7 @@ function rowOf(page: Page, owner: 'you' | 'them', id: number): Promise<number[] 
  * lands of its row.
  */
 async function dragBetween(page: Page, cardId: number, left: number, right: number): Promise<void> {
-  const card = (await page.locator(`[data-board-card="${cardId}"]`).boundingBox())!;
+  const card = (await boardCard(page, cardId).boundingBox())!;
   const a = (await page.locator(`[data-zone="battlefield"][data-owner="you"] [data-board-card="${left}"]`).boundingBox())!;
   const b = (await page.locator(`[data-zone="battlefield"][data-owner="you"] [data-board-card="${right}"]`).boundingBox())!;
   const from = { x: card.x + card.width / 2, y: card.y + card.height / 2 };
@@ -56,7 +57,7 @@ async function dragBetween(page: Page, cardId: number, left: number, right: numb
   await page.waitForTimeout(400);
   await page.mouse.down();
   await page.waitForTimeout(400);
-  expect(await page.locator(`[data-board-card="${cardId}"]`).getAttribute('data-cast-lift'), 'the card is lifted').toBe('lifted');
+  expect(await boardCard(page, cardId).getAttribute('data-cast-lift'), 'the card is lifted').toBe('lifted');
   for (let i = 1; i <= 12; i += 1) {
     await page.mouse.move(from.x + ((to.x - from.x) * i) / 12, from.y + ((to.y - from.y) * i) / 12);
     await page.waitForTimeout(40);
@@ -119,8 +120,7 @@ forgeTest(titled('the front page’s replay starts each player’s cursor on the
   );
   plays.push(await playLand(bob.page, alice.page, 'Bob', 'Swamp', ['Island', 'Forest']));
   await bob.page.waitForTimeout(1_500);
-  await bob.page.getByTestId('live-concede').click();
-  await bob.page.getByTestId('live-concede-yes').click();
+  await concede(bob.page);
   await expect(alice.page.getByTestId('game-result'), 'alice sees the result').toBeVisible({ timeout: 30_000 });
 
   // The recording is written when the game ends.

@@ -32,6 +32,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 
 import { makeTitled } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
+import { concede } from './play/concede.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 
 const forge = forgeAvailability();
@@ -99,12 +100,6 @@ async function boardUp(page: Page): Promise<void> {
   await expect(page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 60_000 });
 }
 
-/** Alice concedes or bob concedes — whoever is named plays the loser's part. */
-async function concede(f: Friend): Promise<void> {
-  await f.page.getByTestId('live-concede').click();
-  await f.page.getByTestId('live-concede-yes').click();
-}
-
 forgeTest(titled('Classic Bo1 → Rematch: game 1 stays, the series is Bo3 at 1-0 in sideboarding; game 2 asks the loser play-or-draw; a second concede ends it 2-0'), async ({ browser, stack }) => {
   test.setTimeout(6 * 60_000);
   const alice = await openFriend(browser, 'alice');
@@ -145,7 +140,7 @@ forgeTest(titled('Classic Bo1 → Rematch: game 1 stays, the series is Bo3 at 1-
   console.log(`[w71-bo3] game 1 started: ${game1.matchId}`);
 
   // Bob concedes: a Bo1, done.
-  await concede(bob);
+  await concede(bob.page);
   await expect(alice.page.getByTestId('game-result'), "alice's result screen").toBeVisible({ timeout: 45_000 });
   await expect(bob.page.getByTestId('game-result'), "bob's result screen").toBeVisible({ timeout: 45_000 });
 
@@ -195,7 +190,7 @@ forgeTest(titled('Classic Bo1 → Rematch: game 1 stays, the series is Bo3 at 1-
   for (const f of [alice, bob]) expect(await replayFor(f, stack.origin, game1.matchId), `${f.name}: game 1's hands, in game 2`).toEqual({ status: 404, listed: false });
 
   // 5. Bob concedes AGAIN: the series ends 2-0, phase `done`.
-  await concede(bob);
+  await concede(bob.page);
   await expect(alice.page.getByTestId('game-result')).toBeVisible({ timeout: 45_000 });
   await expect(bob.page.getByTestId('game-result')).toBeVisible({ timeout: 45_000 });
 
@@ -237,7 +232,7 @@ forgeTest(titled('a mode change during sideboarding interrupts the Bo3: the side
   await bob.page.goto(matchUrl(stack.origin, game1.matchId));
   await boardUp(alice.page);
   await boardUp(bob.page);
-  await concede(bob);
+  await concede(bob.page);
   for (const f of [alice, bob]) await expect(f.page.getByTestId('game-result')).toBeVisible({ timeout: 45_000 });
   for (const f of [alice, bob]) await f.page.getByTestId('game-result-rematch').click();
   for (const f of [alice, bob]) await expect(f.page.getByTestId('game-result-next')).toBeVisible({ timeout: 30_000 });

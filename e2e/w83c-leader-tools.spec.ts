@@ -19,6 +19,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { apiCall } from './play/api.ts';
 import { door, intoReplacedGame, makeTitled, pressUntilCarried } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
+import { concede } from './play/concede.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 
 const forge = forgeAvailability();
@@ -132,8 +133,7 @@ forgeTest(titled('a watching leader resets a game (the score stands, a fresh gam
 
   // Carol loses game 1, so a reset of game 2 has a score to keep.
   await intoGame(carol, stack.origin, roomId, carols.id);
-  await carol.page.getByTestId('live-concede').click();
-  await carol.page.getByTestId('live-concede-yes').click();
+  await concede(carol.page);
   await expect(carol.page.getByTestId('game-result')).toBeVisible({ timeout: UI_TIMEOUT });
   await expect.poll(async () => tableOf(await room(), carolId).series.wins, { timeout: UI_TIMEOUT }).toEqual([0, 1]);
   const game2 = await intoGame(carol, stack.origin, roomId, carols.id);
@@ -168,8 +168,7 @@ forgeTest(titled('a watching leader resets a game (the score stands, a fresh gam
   expect(lost.playerA === bobId ? [lost.gamesA, lost.gamesB] : [lost.gamesB, lost.gamesA], 'a loss').toEqual([0, 2]);
 
   // Carol finishes round 1; round 2 does not pair Bob, and the odd field left gives one bye.
-  await carol.page.getByTestId('live-concede').click();
-  await carol.page.getByTestId('live-concede-yes').click();
+  await concede(carol.page);
   await expect.poll(async () => (await room()).game.pod.round, { timeout: UI_TIMEOUT }).toBeGreaterThan(1);
   r = await room();
   console.log(`[w83c] round 2: pairings ${JSON.stringify(r.game.pod.pairings)} results ${JSON.stringify(r.game.pod.results.filter((x) => x.round === 2))}`);

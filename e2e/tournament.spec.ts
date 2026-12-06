@@ -38,6 +38,7 @@ import type { PodView } from '../packages/shared/src/pod.ts';
 import { PREFIX } from './identities.ts';
 import { makeTitled } from './play/board.ts';
 import { type Friend as Player } from './play/browser.ts';
+import { concede } from './play/concede.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { openMyTable } from './play/rooms.ts';
 import { enterFromTablePage, enterMyGames, litCard, ROOM_PAGE, sideboardFromTablePage, toMyTable } from './play/board.ts';
@@ -241,8 +242,7 @@ forgeTest(
       // The pick starts the game; she enters it by her own press.
       await enterFromTablePage(alice!.page, matchUrl, UI_TIMEOUT);
       await expect(alice!.page.locator('[aria-label="Game board"]'), `round ${round}: at the round’s own table`).toBeVisible({ timeout: UI_TIMEOUT });
-      await alice!.page.getByTestId('live-concede').click();
-      await alice!.page.getByTestId('live-concede-yes').click();
+      await concede(alice!.page);
       await expect(alice!.page.getByTestId('game-result')).toBeVisible({ timeout: UI_TIMEOUT });
       await alice!.page.getByTestId('game-result-next').click({ timeout: UI_TIMEOUT });
       await expect(alice!.page.getByTestId('sideboard-step'), `round ${round}: game 1 alone is a Bo1 — Next opens the sideboard step`).toBeVisible({ timeout: UI_TIMEOUT });
@@ -255,8 +255,7 @@ forgeTest(
       await enter.click();
       await alice!.page.waitForURL(matchUrl, { timeout: UI_TIMEOUT });
       await expect(alice!.page.locator('[aria-label="Game board"]'), `round ${round}: game 2`).toBeVisible({ timeout: UI_TIMEOUT });
-      await alice!.page.getByTestId('live-concede').click();
-      await alice!.page.getByTestId('live-concede-yes').click();
+      await concede(alice!.page);
       await expect(alice!.page.getByTestId('game-result')).toBeVisible({ timeout: UI_TIMEOUT });
       await alice!.page.goto(roomUrl);
     };
