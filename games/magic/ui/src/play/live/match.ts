@@ -638,8 +638,10 @@ export function answerAsk(match: LiveMatch, callId: string, method: BlockingMeth
  * then the input is spent ({@link LiveMatch.spentInput}), and the board keeps drawing the offer it had, less the
  * card the click pressed, so a press on the next card waits for Forge's next input instead of naming this one.
  * A question about a card that is not the act's own (a land tapped to pay) stops nothing.
+ * A payment input does not stop on an ability picked for the card being paid for: it still asks for the mana.
  */
 function spendPriorityInput(match: LiveMatch, ask: LiveAsk): void {
+  if (payingMana(match)) return;
   if (ask.method !== 'getAbilityToPlay' || match.inputId === null || match.selectables !== null) return;
   const act = match.actCard;
   if (act === null || ask.hostCard.id !== act) return;
