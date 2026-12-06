@@ -24,6 +24,7 @@ import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { laneCues, type LaneCue } from './play/phone.ts';
 import { submitCreateRoom } from './play/rooms.ts';
 import { draftUntilDone, fillWithAi, readyPod, sitPodAt } from './podSeats.ts';
+import { readRoom } from './play/api.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -97,9 +98,7 @@ forgeTest(titled('a draft pod’s room keeps the lobby’s page edge and Close, 
   const roomId = await roomIdFromAddress(page);
   await expect(page.getByTestId('draft-lobby')).toBeVisible({ timeout: UI_TIMEOUT });
   // The chat aside, and the pod's own seat, are drawn for the room's own member id (`lobby-fit.spec.ts`).
-  const room = (await page.evaluate((id) => fetch(`${window.location.pathname.replace(/(\/room\/[^/]+)?\/?$/, '/')}api/rooms/${id}`).then((r) => r.json()), roomId)) as {
-    members: { id: string; name: string }[];
-  };
+  const room = await readRoom<{ members: { id: string; name: string }[] }>(page, roomId);
   const me = room.members.find((m) => m.name === 'e2e-alice');
   if (me === undefined) throw new Error('alice is not among the room’s members');
   await page.route('**/session/whoami', (route) => route.fulfill({ json: { valid: true, userId: me.id, userType: 'guest', name: 'e2e-alice' } }));

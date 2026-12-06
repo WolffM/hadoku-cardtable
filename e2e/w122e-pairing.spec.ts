@@ -27,6 +27,7 @@ import { makeTitled, resizeWindow, roomIdFromAddress } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
+import { readRoom } from './play/api.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -63,10 +64,7 @@ forgeTest(
     // Real ids, the same way as `e2e/w72-pod.spec.ts` (the room's REAL id,
     // not the harness's device-tier fallback), and `PodSeats`' own
     // "which seat is mine" needs it resolved before `arrangePod` can seat them.
-    const roomBody = (await alice.page.evaluate(
-      (id) => fetch(`${window.location.pathname.replace(/(\/room\/[^/]+)?\/?$/, '/')}api/rooms/${id}`).then((r) => r.json()),
-      roomId,
-    )) as RoomWire;
+    const roomBody = await readRoom<RoomWire>(alice.page, roomId);
     for (const p of players) {
       const me = roomBody.members.find((m) => m.name === `e2e-${p.name}`);
       if (me === undefined) throw new Error(`${p.name}: not found among the room's own members`);

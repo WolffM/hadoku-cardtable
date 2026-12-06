@@ -20,6 +20,7 @@ import { makeTitled, roomIdFromAddress } from './play/board.ts';
 import { openFriend, specVideoSlug, type Friend } from './play/browser.ts';
 import { forgeAvailability, forgeTest, RUN_DIR } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
+import { readRoom } from './play/api.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -27,10 +28,7 @@ const UI_TIMEOUT = 30_000;
 
 /** The room record's member names, as the server holds them, read with this page's own identity. */
 async function memberNames(page: Page, roomId: string): Promise<string[]> {
-  const body = (await page.evaluate(
-    (id) => fetch(`${window.location.pathname.replace(/(\/room\/[^/]+)?\/?$/, '/')}api/rooms/${id}`).then((r) => r.json()),
-    roomId,
-  )) as { members: { name: string }[] };
+  const body = await readRoom<{ members: { name: string }[] }>(page, roomId);
   return body.members.map((m) => m.name).sort();
 }
 

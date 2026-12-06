@@ -51,6 +51,7 @@ import { makeTitled, resizeWindow, roomIdFromAddress } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
 import { forgeAvailability, forgeTest, PLAY_CUBES_DIR } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
+import { readRoom } from './play/api.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -153,10 +154,7 @@ forgeTest(
 
     // "Which seat is mine" (and who the leader is) reads the room's own
     // member ids, not the harness's `e2e-<name>-id` — `w72-pod.spec.ts`'s own note.
-    const roomBody = (await alice.page.evaluate(
-      (id) => fetch(`${window.location.pathname.replace(/(\/room\/[^/]+)?\/?$/, '/')}api/rooms/${id}`).then((r) => r.json()),
-      roomId,
-    )) as { members: { id: string; name: string }[] };
+    const roomBody = await readRoom<{ members: { id: string; name: string }[] }>(alice.page, roomId);
     for (const p of players) {
       const me = roomBody.members.find((m) => m.name === `e2e-${p.name}`);
       if (me === undefined) throw new Error(`${p.name}: not found among the room’s own members`);

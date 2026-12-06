@@ -30,6 +30,7 @@ import { enterMyGames, lifeOf, makeTitled, resizeWindow, ROOM_PAGE, roomIdFromAd
 import { openFriend, type Friend as Player } from './play/browser.ts';
 import { forgeAvailability, PLAY_CUBES_DIR, startPlayStack } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
+import { readRoom } from './play/api.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -66,12 +67,10 @@ async function startCubeCobra(): Promise<Server> {
   return server;
 }
 
-/** The room as its own API answers it, read from inside the page (the edge's path, the page's own session). */
-async function roomOf(page: Page, roomId: string): Promise<{ members: { id: string; name: string }[]; settings: { ruleset?: unknown } }> {
-  return (await page.evaluate(
-    (id) => fetch(`${window.location.pathname.replace(/(\/room\/[^/]+)?\/?$/, '/')}api/rooms/${id}`).then((r) => r.json()),
-    roomId,
-  )) as { members: { id: string; name: string }[]; settings: { ruleset?: unknown } };
+/** The room as its own API answers it: its members and its ruleset. */
+interface BoltRoom {
+  members: { id: string; name: string }[];
+  settings: { ruleset?: unknown };
 }
 
 /** The seat's own burn pile, by its count; no pile drawn is none burned. */
@@ -163,7 +162,7 @@ test(
       await expect(bob.page.getByTestId('draft-lobby'), 'bob: joined the room').toBeVisible({ timeout: UI_TIMEOUT });
 
       // Each page's own member id, so "which seat is mine" resolves (`e2e/w72-pod.spec.ts` says why).
-      const members = (await roomOf(alice.page, roomId)).members;
+      const members = (await readRoom<BoltRoom>(alice.page, roomId)).members;
       for (const p of players) {
         const me = members.find((m) => m.name === `e2e-${p.name}`);
         if (me === undefined) throw new Error(`${p.name}: not found among the room’s own members`);
@@ -193,7 +192,7 @@ test(
       await expect
         .poll(
           async () => {
-            const ruleset = (await roomOf(page, roomId)).settings.ruleset as
+            const ruleset = (await readRoom<BoltRoom>(page, roomId)).settings.ruleset as
               | { deck: { minMain?: number }; game: { startingLife?: number }; draft: { formats: { title: string; packs: unknown[] }[] } }
               | null
               | undefined;

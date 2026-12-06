@@ -10,6 +10,7 @@
 
 import { expect, type Page } from '@playwright/test';
 import { roomIdOfUrl } from './board.ts';
+import { readRoom } from './api.ts';
 
 /** Open the create dialog, if it is not open already, and wait for it. */
 export async function openCreateRoom(page: Page): Promise<void> {
@@ -72,10 +73,7 @@ export async function createStreamedRoomByApi(page: Page, name: string): Promise
 
 /** My table in the room's current round, from the room itself; null with the bye, or before the rounds. */
 export async function myTableThisRound(page: Page, roomId: string): Promise<string | null> {
-  const room = (await page.evaluate(
-    (id) => fetch(`${window.location.pathname.replace(/(\/room\/[^/]+)?\/?$/, '/')}api/rooms/${id}`).then((r) => r.json()),
-    roomId,
-  )) as { you: { id: string }; game: { pod: { pairings: { tableId: string; players: string[] }[] } | null } };
+  const room = await readRoom<{ you: { id: string }; game: { pod: { pairings: { tableId: string; players: string[] }[] } | null } }>(page, roomId);
   return room.game.pod?.pairings.find((p) => p.players.includes(room.you.id))?.tableId ?? null;
 }
 

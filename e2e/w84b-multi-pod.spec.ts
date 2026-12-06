@@ -16,11 +16,12 @@ import { expect, test, type APIRequestContext } from '@playwright/test';
 
 import { PREFIX, SESSION_COOKIE } from './identities.ts';
 import { makeTitled, roomIdFromAddress } from './play/board.ts';
-import { openFriend, type Friend } from './play/browser.ts';
+import { openFriend } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
 import { routeRealIdentity, sit } from './play/tournament.ts';
 import { readyPod } from './podSeats.ts';
+import { readRoom } from './play/api.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -29,13 +30,6 @@ const UI_TIMEOUT = 30_000;
 interface PodBody {
   members: { id: string; name: string }[];
   game: { pod: { phase: string; seats: ({ memberId: string } | null)[]; pods?: string[][] } | null };
-}
-
-async function roomBody(f: Friend, roomId: string): Promise<PodBody> {
-  return (await f.page.evaluate(
-    (id) => fetch(`${window.location.pathname.replace(/(\/room\/[^/]+)?\/?$/, '/')}api/rooms/${id}`).then((r) => r.json()),
-    roomId,
-  )) as PodBody;
 }
 
 /** A drafter with no browser: their own session, joined, seated in the first open seat (or one more), and ready. */
@@ -67,7 +61,7 @@ forgeTest(titled('nine drafters: the leader splits the ready room 5 + 4 at rando
   // One list of nine seats, no pod in sight.
   await expect(alice.page.getByTestId('pod-seat-8'), 'alice: the ninth seat').toBeVisible({ timeout: UI_TIMEOUT });
   await expect(alice.page.getByTestId('pod-seats')).not.toContainText(/Pod \d/);
-  const seated = await roomBody(alice, roomId);
+  const seated = await readRoom<PodBody>(alice.page, roomId);
   console.log(`[w84b] seats: ${seated.game.pod?.seats.map((s) => s?.memberId ?? '-').join(' ')}`);
   expect(seated.game.pod?.seats).toHaveLength(9);
 
@@ -86,7 +80,7 @@ forgeTest(titled('nine drafters: the leader splits the ready room 5 + 4 at rando
     await expect(p.page.getByTestId('pod-split-pods'), `${p.name}: the pods are shown`).toBeVisible({ timeout: UI_TIMEOUT });
     await expect(p.page.locator('[data-testid^="pod-split-pod-"][data-mine]'), `${p.name}: their own pod is marked`).toHaveCount(1);
   }
-  const split = await roomBody(alice, roomId);
+  const split = await readRoom<PodBody>(alice.page, roomId);
   const pods = split.game.pod?.pods ?? [];
   console.log(`[w84b] pods: ${JSON.stringify(pods)}`);
   expect(pods.map((p) => p.length)).toEqual([5, 4]);

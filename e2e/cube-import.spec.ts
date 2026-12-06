@@ -27,6 +27,7 @@ import { makeTitled, resizeWindow, roomIdFromAddress } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
 import { forgeAvailability, PLAY_CUBES_DIR, startPlayStack } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
+import { readRoom } from './play/api.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -109,10 +110,7 @@ test(
       await expect(page.getByTestId('draft-lobby'), 'alice is in her room').toBeVisible({ timeout: UI_TIMEOUT });
 
       // "Which seat is mine" reads the room's own member id (`draft-pools.spec.ts`'s note).
-      const roomBody = (await page.evaluate(
-        (id) => fetch(`${window.location.pathname.replace(/(\/room\/[^/]+)?\/?$/, '/')}api/rooms/${id}`).then((r) => r.json()),
-        roomId,
-      )) as { members: { id: string; name: string }[] };
+      const roomBody = await readRoom<{ members: { id: string; name: string }[] }>(page, roomId);
       const me = roomBody.members.find((m) => m.name === 'e2e-alice');
       if (me === undefined) throw new Error('alice is not among the room’s own members');
       await alice.context.route('**/session/whoami', (route) => route.fulfill({ json: { valid: true, userId: me.id, userType: 'guest', name: 'e2e-alice' } }));

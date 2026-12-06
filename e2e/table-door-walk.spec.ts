@@ -39,6 +39,7 @@ import { litCard, makeTitled, resizeWindow, roomIdFromAddress, toMyTable } from 
 import { openFriend, type Friend as Player } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
+import { readRoom } from './play/api.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -102,10 +103,7 @@ forgeTest(titled('a drafted deck to a series’ end: Play lands on the room’s 
   await page.goto(`${origin}${PREFIX}/`);
   await submitCreateRoom(page, { name: `e2e door walk ${Date.now()}`, gameType: 'draft' });
   const roomId = await roomIdFromAddress(page);
-  const roomBody = (await page.evaluate(
-    (id) => fetch(`${window.location.pathname.replace(/(\/room\/[^/]+)?\/?$/, '/')}api/rooms/${id}`).then((r) => r.json()),
-    roomId,
-  )) as { members: { id: string; name: string }[] };
+  const roomBody = await readRoom<{ members: { id: string; name: string }[] }>(page, roomId);
   const me = roomBody.members.find((m) => m.name === 'e2e-alice');
   if (me === undefined) throw new Error('alice: not found among the room’s own members');
   // `useWhoami()` is how the pod knows which seat is mine; this edge serves no `/session/whoami` (`w72-pod.spec.ts`'s note).

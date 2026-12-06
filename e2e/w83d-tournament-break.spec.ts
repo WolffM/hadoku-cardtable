@@ -19,6 +19,7 @@ import { type Friend } from './play/browser.ts';
 import { forgeAvailability, forgeTest, matchPid, type PlayStack } from './play/harness.ts';
 import { openMyTable } from './play/rooms.ts';
 import { concedeToResult, enableTournament, openRoomWithLeader, sitPickReady } from './play/tournament.ts';
+import { readRoom } from './play/api.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -50,10 +51,7 @@ async function intoRoundOne(browser: Browser, stack: PlayStack, label: string): 
 /** Where the game just ended left the round, from the room itself: `done`, `sideboarding`, or still `playing`. */
 async function afterGame(f: Friend, roomUrl: string): Promise<string> {
   const roomId = roomIdOfUrl(roomUrl);
-  const room = (await f.page.evaluate(
-    (id) => fetch(`${window.location.pathname.replace(/(\/room\/[^/]+)?\/?$/, '/')}api/rooms/${id}`).then((r) => r.json()),
-    roomId,
-  )) as { game: { pod: { phase: string } | null }; tables: { series: { phase: string } }[] };
+  const room = await readRoom<{ game: { pod: { phase: string } | null }; tables: { series: { phase: string } }[] }>(f.page, roomId);
   if (room.game.pod?.phase === 'done') return 'done';
   return room.tables.some((t) => t.series.phase === 'sideboarding') ? 'sideboarding' : 'playing';
 }

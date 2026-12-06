@@ -27,6 +27,7 @@ import { PHONE } from './play/phone.ts';
 import { submitCreateRoom } from './play/rooms.ts';
 import { arrangePod, readyPod, spectate } from './podSeats.ts';
 import { packCards, pickFromPack, PACK_TIMEOUT, UI_TIMEOUT } from './draftActions.ts';
+import { readRoom } from './play/api.ts';
 
 /** Bolt Cube's two-player steps: each pack of 8 keeps 1, burns 1, passes, keeps 2, burns 2, passes, keeps 1, loses 1 at random. */
 const STEPS = [
@@ -131,16 +132,11 @@ async function dealBurnPod(alice: Player, bob: Player, carol: Player, phone: boo
   for (const p of players) await expect(p.page.getByTestId('draft-lobby'), `${p.name}: joined the room`).toBeVisible({ timeout: UI_TIMEOUT });
 
   // Each page's own member id, so "which seat is mine" resolves (`draftActions.ts`'s `dealPod` says why).
-  const readRoom = async () =>
-    (await alice.page.evaluate(
-      (id) => fetch(`${window.location.pathname.replace(/(\/room\/[^/]+)?\/?$/, '/')}api/rooms/${id}`).then((r) => r.json()),
-      roomId,
-    )) as { members: { id: string; name: string }[] };
-  let roomBody: Awaited<ReturnType<typeof readRoom>> = { members: [] };
+  let roomBody: { members: { id: string; name: string }[] } = { members: [] };
   await expect
     .poll(
       async () => {
-        roomBody = await readRoom();
+        roomBody = await readRoom<typeof roomBody>(alice.page, roomId);
         return players.every((p) => roomBody.members.some((m) => m.name === `e2e-${p.name}`));
       },
       { timeout: UI_TIMEOUT, message: 'all three are the room’s members' },

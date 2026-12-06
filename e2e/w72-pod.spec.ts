@@ -27,6 +27,7 @@ import { enterMyGames, litCard, makeTitled, pressEnterGame, ROOM_PAGE, pressInto
 import { openFriend, type Friend as Player } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { myTableThisRound, openHub, openMyTable, submitCreateRoom } from './play/rooms.ts';
+import { readRoom } from './play/api.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -83,10 +84,7 @@ forgeTest(
      * "which seat is mine" never resolves and `PodSeats` shows nobody's
      * own seat.
      */
-    const roomBody = (await alice.page.evaluate(
-      (id) => fetch(`${window.location.pathname.replace(/(\/room\/[^/]+)?\/?$/, '/')}api/rooms/${id}`).then((r) => r.json()),
-      roomId,
-    )) as { members: { id: string; name: string }[] };
+    const roomBody = await readRoom<{ members: { id: string; name: string }[] }>(alice.page, roomId);
     for (const p of players) {
       const me = roomBody.members.find((m) => m.name === `e2e-${p.name}`);
       if (me === undefined) throw new Error(`${p.name}: not found among the room’s own members`);

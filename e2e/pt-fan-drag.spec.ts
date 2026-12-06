@@ -25,6 +25,7 @@ import { makeTitled, resizeWindow, roomIdFromAddress } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
+import { readRoom } from './play/api.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -127,7 +128,7 @@ forgeTest(titled('the fan drags: a card onto the picks or the sideboard takes it
   const roomId = await roomIdFromAddress(page);
   await expect(page.getByTestId('draft-lobby')).toBeVisible({ timeout: UI_TIMEOUT });
   // "Which seat is mine" reads `/session/whoami`, which this edge does not serve (`w72-pod.spec.ts`'s note).
-  const room = (await page.evaluate((id) => fetch(`${window.location.pathname.replace(/(\/room\/[^/]+)?\/?$/, '/')}api/rooms/${id}`).then((r) => r.json()), roomId)) as { members: { id: string; name: string }[] };
+  const room = await readRoom<{ members: { id: string; name: string }[] }>(page, roomId);
   const me = room.members.find((m) => m.name === 'e2e-alice')!;
   await alice.context.route('**/session/whoami', (route) => route.fulfill({ json: { valid: true, userId: me.id, userType: 'guest', name: 'e2e-alice' } }));
   await page.reload();

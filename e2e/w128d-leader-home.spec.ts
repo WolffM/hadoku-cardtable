@@ -16,6 +16,7 @@ import { makeTitled, roomIdFromAddress } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
+import { readRoom } from './play/api.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -25,14 +26,6 @@ interface RoomBody {
   leader: string;
   members: { id: string; name: string }[];
   you: { id: string; leader: boolean };
-}
-
-/** The room record as the server answers this page's own identity. */
-async function roomAsSeenBy(page: Page, roomId: string): Promise<RoomBody> {
-  return (await page.evaluate(
-    (id) => fetch(`${window.location.pathname.replace(/(\/room\/[^/]+)?\/?$/, '/')}api/rooms/${id}`).then((r) => r.json()),
-    roomId,
-  )) as RoomBody;
 }
 
 async function enterRoom(f: Friend, origin: string, roomId: string): Promise<void> {
@@ -69,13 +62,13 @@ forgeTest(titled('the leader presses Home, comes back still leading, and the oth
   await enterRoom(bob, stack.origin, roomId);
   await expect(aliceRoom, 'alice sees bob join').toHaveAttribute('data-members', '2', { timeout: UI_TIMEOUT });
   await watchForLeaderClose(bob.page);
-  const leaderId = (await roomAsSeenBy(alice.page, roomId)).you.id;
+  const leaderId = (await readRoom<RoomBody>(alice.page, roomId)).you.id;
 
   // Alice goes home: the room's leave, and the front page.
   await alice.page.getByTestId('chrome-home').click();
   await expect.poll(() => alice.page.evaluate(() => window.location.pathname), { message: 'alice is on the front page', timeout: UI_TIMEOUT }).not.toMatch(/\/room\//);
   await expect(bobRoom, 'bob sees alice go').toHaveAttribute('data-members', '1', { timeout: UI_TIMEOUT });
-  const away = await roomAsSeenBy(bob.page, roomId);
+  const away = await readRoom<RoomBody>(bob.page, roomId);
   expect(away.members.map((m) => m.id), 'Home ended her membership').not.toContain(leaderId);
   expect(away.leader, 'alice still leads while she is away').toBe(leaderId);
   expect(away.you.leader, 'bob does not lead').toBe(false);
@@ -87,7 +80,7 @@ forgeTest(titled('the leader presses Home, comes back still leading, and the oth
   await enterRoom(alice, stack.origin, roomId);
   await expect(bobRoom, 'bob sees alice back').toHaveAttribute('data-members', '2', { timeout: UI_TIMEOUT });
   await expect(alice.page.getByTestId('room-close'), 'alice is back leading').toBeVisible({ timeout: UI_TIMEOUT });
-  const back = await roomAsSeenBy(alice.page, roomId);
+  const back = await readRoom<RoomBody>(alice.page, roomId);
   expect(back.leader).toBe(leaderId);
   expect(back.you.leader).toBe(true);
   await expect(bob.page.getByTestId('room-close')).toHaveCount(0);

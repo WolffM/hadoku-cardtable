@@ -28,6 +28,7 @@ import { resizeWindow, roomIdFromAddress } from './play/board.ts';
 import type { Friend as Player } from './play/browser.ts';
 import { PLAY_CATALOG, PLAY_CUBES_DIR } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
+import { readRoom } from './play/api.ts';
 
 export const UI_TIMEOUT = 30_000;
 /** A bot seat's pick is on a clock, and a pack reaches a person through up to six of them. */
@@ -137,16 +138,11 @@ export async function dealPod(alice: Player, bob: Player, origin: string, bobSea
   // Which seat is whose reads the room's own member ids (`draft-pools.spec.ts`'s own note), once both
   // are members: a page draws the room's lobby before its own join is written (CI 11-27: bob's lobby
   // was up and the room still listed alice alone).
-  const readRoom = async () =>
-    (await alice.page.evaluate(
-      (id) => fetch(`${window.location.pathname.replace(/(\/room\/[^/]+)?\/?$/, '/')}api/rooms/${id}`).then((r) => r.json()),
-      roomId,
-    )) as { members: { id: string; name: string }[] };
-  let roomBody: Awaited<ReturnType<typeof readRoom>> = { members: [] };
+  let roomBody: { members: { id: string; name: string }[] } = { members: [] };
   await expect
     .poll(
       async () => {
-        roomBody = await readRoom();
+        roomBody = await readRoom<typeof roomBody>(alice.page, roomId);
         return players.every((p) => roomBody.members.some((m) => m.name === `e2e-${p.name}`));
       },
       { timeout: UI_TIMEOUT, message: 'both players are the room’s members' },

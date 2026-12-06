@@ -20,6 +20,7 @@ import { openFriend, type Friend as Player } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { openMyTable, submitCreateRoom } from './play/rooms.ts';
 import { closeSettings, openSettings } from './play/w32.ts';
+import { readRoom } from './play/api.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -101,10 +102,7 @@ forgeTest(
     await expect(bob.page.getByTestId('draft-lobby'), 'bob: joined the room').toBeVisible({ timeout: UI_TIMEOUT });
 
     // Each page's own member id, so "which seat is mine" resolves (`e2e/w72-pod.spec.ts` says why).
-    const roomBody = (await alice.page.evaluate(
-      (id) => fetch(`${window.location.pathname.replace(/(\/room\/[^/]+)?\/?$/, '/')}api/rooms/${id}`).then((r) => r.json()),
-      roomId,
-    )) as { members: { id: string; name: string }[] };
+    const roomBody = await readRoom<{ members: { id: string; name: string }[] }>(alice.page, roomId);
     for (const p of players) {
       const me = roomBody.members.find((m) => m.name === `e2e-${p.name}`);
       if (me === undefined) throw new Error(`${p.name}: not found among the room’s own members`);

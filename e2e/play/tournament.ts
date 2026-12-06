@@ -10,15 +10,13 @@ import { resizeWindow, roomIdFromAddress } from './board.ts';
 import { openFriend, type Friend } from './browser.ts';
 import { pickRadio } from '../click-trail.ts';
 import { submitCreateRoom } from './rooms.ts';
+import { readRoom } from './api.ts';
 
 const UI_TIMEOUT = 30_000;
 
 /** Routes `/session/whoami` to this member's own real id, and reloads so `useWhoami()` re-resolves it — `e2e/w72-pod.spec.ts`'s own fix for "which seat is mine" (`PodSeats`). */
 export async function routeRealIdentity(p: Friend, roomId: string): Promise<void> {
-  const roomBody = (await p.page.evaluate(
-    (id) => fetch(`${window.location.pathname.replace(/(\/room\/[^/]+)?\/?$/, '/')}api/rooms/${id}`).then((r) => r.json()),
-    roomId,
-  )) as { members: { id: string; name: string }[] };
+  const roomBody = await readRoom<{ members: { id: string; name: string }[] }>(p.page, roomId);
   const me = roomBody.members.find((m) => m.name === `e2e-${p.name}`);
   if (me === undefined) throw new Error(`${p.name}: not found among the room’s own members`);
   await p.context.route('**/session/whoami', (route) => route.fulfill({ json: { valid: true, userId: me.id, userType: 'guest', name: `e2e-${p.name}` } }));
