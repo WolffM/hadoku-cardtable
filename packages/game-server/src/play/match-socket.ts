@@ -38,6 +38,7 @@ import { identityFromHeaders, participantHandle } from '../room/identity.js';
 import type { SessionHandle } from '../room/session.js';
 import { callerContext, report } from '../telemetry.js';
 import type { MatchRecord, ReapResult } from './match-host.js';
+import type { HostedRegistry } from './match-registry.js';
 import type { MatchShell, RestartAct, TakeBackKind } from './match/shell.js';
 import { createSeatControl } from './seat-control.js';
 
@@ -59,16 +60,8 @@ export interface FoundMatch {
 	seats: readonly { owner: ParticipantId | null }[];
 }
 
-/** The registry the socket runs on, typed by what it uses: the game's own registry is passed whole. */
-export interface MatchSocketRegistry<M, Spec, From = never, Ended extends FoundMatch = FoundMatch> {
-	create(spec: Spec, from?: From): M;
-	get(id: string): M | undefined;
-	find(id: string): M | Ended | undefined;
-	adopt(record: MatchRecord): M | null;
-	full(): number | null;
-	handOver(): { handed: M[]; ending: M[] };
-	stopAll(): void;
-}
+/** The registry the socket runs on, typed by what it uses of the hosted one: the game's own registry is passed whole. */
+export type MatchSocketRegistry<M, Spec, From = never, Ended extends FoundMatch = FoundMatch> = Pick<HostedRegistry<M, Spec, Ended, From>, 'create' | 'get' | 'find' | 'adopt' | 'full' | 'handOver' | 'stopAll'>;
 
 /** The socket.io events the game's client speaks. */
 export interface MatchSocketEvents {

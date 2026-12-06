@@ -1,7 +1,7 @@
 /**
  * A game that is not Forge, played through the match socket: the toy game (`fixtures/toy-game/`)
  * over `inProcessHost`, behind a real express app and socket.io server on a loopback port, with real
- * `socket.io-client` peers carrying edge headers. The registry is a small `Map` of `ToyMatch`es.
+ * `socket.io-client` peers carrying edge headers. The registry is the platform's own (`createHostedRegistry`).
  */
 
 import express from 'express';
@@ -14,11 +14,12 @@ import { edgeProvenance, requireMinTier } from '../edge-auth.ts';
 import { edgeHeaders } from '../edge-headers.testing.ts';
 import { gateSocketIo } from '../gate.ts';
 import type { MatchRecord, MatchSpec } from './match-host.ts';
-import { attachMatchSocket, WATCHER, type FoundMatch, type MatchSocketContext, type MatchSocketGame, type MatchSocketRegistry, type Read } from './match-socket.ts';
+import { createHostedRegistry, type HostedRegistry, type HostedResume } from './match-registry.ts';
+import { attachMatchSocket, WATCHER, type MatchSocketContext } from './match-socket.ts';
 import { inProcessHost } from './runtimes/in-process.ts';
-import type { ToyFrame } from './fixtures/toy-game/adapter.ts';
-import { ToyMatch } from './fixtures/toy-game/match.ts';
+import type { ToyMatch } from './fixtures/toy-game/match.ts';
 import { toyEngine } from './fixtures/toy-game/rules.ts';
+import { TOY_EVENTS as EVENTS, TOY_GONE as GONE, toyGame, toyRuntime, type ToyEnded } from './fixtures/toy-game/runtime.ts';
 import { closeListened, listenApp, testSocket } from '../listen.testing.ts';
 
 vi.hoisted(() => {
@@ -26,76 +27,35 @@ vi.hoisted(() => {
 	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
 });
 
-const EVENTS = {
-	join: 'toy:join',
-	resync: 'toy:resync',
-	role: 'toy:role',
-	build: 'toy:build',
-	serverToClient: 'toy:s2c',
-	clientToServer: 'toy:c2s',
-	restartTurn: 'toy:take-back',
-	restartState: 'toy:take-back-state',
-};
-
-const GONE = 'That toy match is gone.';
-
 /** How many joins and resyncs the socket has read. */
 let requestsRead = 0;
 
-const isObject = (raw: unknown): raw is Record<string, unknown> => typeof raw === 'object' && raw !== null;
-const matchIdOf = (raw: unknown): string | null => (isObject(raw) && typeof raw.matchId === 'string' && raw.matchId !== '' ? raw.matchId : null);
-
-const toyGame: MatchSocketGame<ToyMatch, MatchSpec, never, { matchId: string }, FoundMatch> = {
-	events: EVENTS,
+const counted: typeof toyGame = {
+	...toyGame,
 	readRequest: (raw) => {
 		requestsRead += 1;
-		const matchId = matchIdOf(raw);
-		if (matchId === null) return { ok: false, error: 'malformed' };
-		const tabId = isObject(raw) && typeof raw.tabId === 'string' ? raw.tabId : undefined;
-		return { ok: true, value: { matchId, ...(tabId === undefined ? {} : { tabId }) } };
+		return toyGame.readRequest(raw);
 	},
-	parseStart: () => ({ ok: true, spec: { seats: [{ ai: false, name: 'A' }, { ai: false, name: 'B' }] } }),
-	snapshot: (m, seat) => ({ matchId: m.id, seat }),
-	watcherSnapshot: (m) => ({ matchId: m.id, watching: true }),
-	readInput: (raw): Read<{ matchId: string }> => {
-		const matchId = matchIdOf(raw);
-		return matchId === null ? { ok: false, facts: {} } : { ok: true, value: { matchId } };
-	},
-	// Every input scores a point for the seat that sent it.
-	fromClient: (m, seat) => m.act({ t: 'score', seat: seat as 0 | 1 }),
-	readTakeBack: () => ({ ok: false, facts: {} }),
-	seatsSeenBy: (m) => m.seats.map((_s, seat) => ({ seat })),
-	goneWords: (failure) => (failure === undefined ? GONE : `ended: ${failure}`),
 };
 
-type ToyRegistry = MatchSocketRegistry<ToyMatch, MatchSpec, never, FoundMatch>;
+type ToyRegistry = HostedRegistry<ToyMatch, MatchSpec, ToyEnded, HostedResume>;
 
-/** The toy's registry: its live matches by id, a ceiling, and adopting a record as a fresh toy match under that id. */
+/** The platform's registry over the toy's matches, with a ceiling; an adopted record is played again on a fresh in-process engine. */
 function toyRegistry(ctx: MatchSocketContext<ToyMatch>, max: number, log: (e: Record<string, unknown>) => void): ToyRegistry {
-	const live = new Map<string, ToyMatch>();
 	let made = 0;
-	const make = (id: string, spec: MatchSpec): ToyMatch => {
-		const match: ToyMatch = new ToyMatch(id, spec, {
-			log,
-			host: inProcessHost(toyEngine()),
-			emit: (seat, frame: ToyFrame) => ctx.toSeat(match, seat, EVENTS.serverToClient, frame),
-			emitWatchers: (frame: ToyFrame) => ctx.toSeat(match, WATCHER, EVENTS.serverToClient, frame),
-		});
-		live.set(id, match);
-		match.start();
-		return match;
-	};
-	return {
-		create: (spec) => make(`toy-${(made += 1)}`, spec),
-		get: (id) => live.get(id),
-		find: (id) => live.get(id),
-		adopt: (record) => make(record.matchId, { seats: [{ ai: false, name: 'A' }, { ai: false, name: 'B' }] }),
-		full: () => (live.size >= max ? max : null),
-		handOver: () => ({ handed: [], ending: [...live.values()] }),
-		stopAll: () => {
-			for (const m of live.values()) m.stop();
-		},
-	};
+	return createHostedRegistry<ToyMatch, MatchSpec, ToyEnded>({
+		make: (id, spec, hooks, restore) => toyRuntime.make(id, spec, { ctx, log, ...hooks }, restore),
+		hooks: {},
+		hookNames: [],
+		newId: () => `toy-${(made += 1)}`,
+		ended: toyRuntime.ended,
+		endedKept: 8,
+		overGraceMs: 60_000,
+		maxMatches: max,
+		attach: (record, events) => inProcessHost(toyEngine())(record.matchId, record.spec, events),
+		log,
+		freed: (m) => ctx.freed(m),
+	});
 }
 
 /* ── Harness ─────────────────────────────────────────────────────────── */
@@ -136,7 +96,7 @@ async function boot(options: { max?: number; orphans?: Promise<readonly MatchRec
 		minTier: 'friend',
 		gate: { gateSocketIo },
 		log,
-		game: toyGame,
+		game: counted,
 		registry: (ctx) => toyRegistry(ctx, options.max ?? 10, log),
 		devIdentity: false,
 		joinWaitMs: 1000,
@@ -265,7 +225,7 @@ describe('a toy game through the match socket', () => {
 		// A whole handshake later, the join is still waiting.
 		await connect(h.port, 'bob');
 		expect(answered, 'nothing is said before the adoption').toBeNull();
-		release([{ matchId: 'toy-adopted', hostId: 'here', startedAt: new Date(0).toISOString(), epoch: null } as MatchRecord]);
+		release([{ matchId: 'toy-adopted', hostId: 'here', startedAt: new Date(0).toISOString(), epoch: null, spec: { seats: [{ ai: false, name: 'A' }, { ai: false, name: 'B' }] } } as MatchRecord]);
 		await joining;
 		expect(answered).toEqual({ matchId: 'toy-adopted', seat: 0 });
 		expect(h.logs.filter((l) => l.evt === 'match-adopted')).toEqual([expect.objectContaining({ matchId: 'toy-adopted', hostId: 'here' })]);
