@@ -21,6 +21,7 @@ import type { Fetch } from '@hadoku/game-ui/http.ts';
 import { playRole, resetRolePlayerForTests, setRolePlayer } from '@hadoku/game-ui/sound/index.ts';
 import { isMuted, resetMutedForTests, setMuted } from '@hadoku/ui-shell/sound';
 import type { MatchTransport } from '../play/live/match.ts';
+import { stubMatchTransport } from '../play/live/transport.testing.ts';
 import type { ReplayData } from '../replay/transport.ts';
 import { FeaturedMatch } from './FeaturedMatch.tsx';
 
@@ -70,16 +71,14 @@ function replayData(matchId: string, names: readonly [string, string], playerTur
 function snapshotTransport(data: ReplayData, watcher = false): MatchTransport {
   const frames = data.envs.map((e) => e.env.frame);
   const cursor = data.envs.at(-1)?.env.cursor ?? null;
-  return {
+  return stubMatchTransport({
     on(event, handler) {
       if (watcher && event === 'forge:role') queueMicrotask(() => handler({ matchId: data.header.matchId, role: 'watcher' }));
     },
-    emit() {},
     request(_event, _payload, onAck) {
       onAck(null, { matchId: data.header.matchId, seat: 0, playerId: 0, cursor, frames });
     },
-    disconnect() {},
-  };
+  });
 }
 
 const json = (status: number, body: unknown): Response => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });

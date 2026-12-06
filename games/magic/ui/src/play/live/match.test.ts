@@ -64,7 +64,6 @@ import {
   startMatch,
   subscribe,
   type LiveMatch,
-  type MatchTransport,
 } from './match.ts';
 import { attackAssignment, attackIntents, declaringAttackers, defenderChoices, blockFocusOf, combatCandidates, declaringBlockers, pickedOf, declaringCombat, isBlockAssignment, attackersLeft } from './combat.ts';
 import { lifePayable, lifePerPress, lifePayer, payingMana, undoableManaSource, poolChoice, poolPays } from './payment.ts';
@@ -73,6 +72,7 @@ import { confirmAsk, connectReplay, deliver, fixtureFrames, startReplayServer, u
 import { HOLD_MAX_MS } from './timed-hold.ts';
 import { diffViews, planRams } from './numbers.ts';
 import { MATCH_EVENTS, parseMatchAck, parseServerEnvelope, socketIoMatchTransport } from './transport.ts';
+import { stubMatchTransport } from './transport.testing.ts';
 
 const FRAMES = fixtureFrames();
 const FIXTURE_VIEW = boardFromFixture(PLAY_FIXTURES[0]!);
@@ -245,19 +245,13 @@ describe('sequencing: classifySeq, over the wire', () => {
   it('stops resyncing when snapshots never catch up, and says so', () => {
     // A server whose snapshot cursor lags its own stream: every frame after
     // the snapshot is a gap. Stubbed, because it is the server being wrong.
-    const acks: ((err: Error | null, response: unknown) => void)[] = [];
-    const transport: MatchTransport = {
-      on: () => {},
-      emit: () => {},
-      request: (_event, _payload, onAck) => acks.push(onAck),
-      disconnect: () => {},
-    };
+    const transport = stubMatchTransport();
     const m = startMatch({ matchId: 'm', transport });
     const lagging = { matchId: 'm', seat: 0, playerId: 0, cursor: { epoch: 'e', seq: 1 }, frames: [FRAMES[0]] };
-    acks.shift()!(null, lagging);
+    transport.answer(lagging);
     for (let i = 0; i < 10; i += 1) {
       ingest(m, { matchId: 'm', cursor: { epoch: 'e', seq: 3 }, frame: FRAMES[1] });
-      acks.shift()?.(null, lagging);
+      transport.requests.shift()?.onAck(null, lagging);
     }
     expect(m.stats.resyncsRequested).toBe(MAX_RESYNCS_WITHOUT_PROGRESS);
     expect(m.lastError).toMatch(/stopped after 3 resyncs/);
@@ -269,18 +263,11 @@ describe('a board that never gets its snapshot says so', () => {
   it('reports a connect error, a refused join and, after the watchdog, no snapshot — and nothing once it has one', () => {
     vi.useFakeTimers();
     try {
-      const handlers = new Map<string, (payload: unknown) => void>();
-      const acks: ((err: Error | null, response: unknown) => void)[] = [];
-      const transport: MatchTransport = {
-        on: (event, handler) => void handlers.set(event, handler),
-        emit: () => {},
-        request: (_event, _payload, onAck) => acks.push(onAck),
-        disconnect: () => {},
-      };
+      const transport = stubMatchTransport();
       const reports: { what: string; detail: Record<string, unknown> }[] = [];
       const m = startMatch({ matchId: 'm', transport, report: (what, detail) => reports.push({ what, detail }) });
-      handlers.get('connect_error')!(new Error('xhr poll error'));
-      acks.shift()!(null, { error: 'match-starting' });
+      transport.fire('connect_error', new Error('xhr poll error'));
+      transport.answer({ error: 'match-starting' });
       vi.advanceTimersByTime(NO_SNAPSHOT_REPORT_MS);
       expect(reports.map((r) => r.what)).toEqual(['connect-error', 'snapshot-failed', 'no-snapshot']);
       expect(reports[0]!.detail).toMatchObject({ message: 'xhr poll error', connected: false, everConnected: false });
@@ -289,7 +276,7 @@ describe('a board that never gets its snapshot says so', () => {
 
       const quiet: string[] = [];
       const again = startMatch({ matchId: 'm', transport, report: (what) => quiet.push(what) });
-      acks.shift()!(null, { matchId: 'm', seat: 0, playerId: 0, cursor: { epoch: 'e', seq: 1 }, frames: [FRAMES[0]] });
+      transport.answer({ matchId: 'm', seat: 0, playerId: 0, cursor: { epoch: 'e', seq: 1 }, frames: [FRAMES[0]] });
       vi.advanceTimersByTime(NO_SNAPSHOT_REPORT_MS);
       expect(quiet).toEqual([]);
       closeMatch(again);
@@ -301,23 +288,16 @@ describe('a board that never gets its snapshot says so', () => {
 
 describe('a first join that times out before the socket connects', () => {
   it('is sent again on the first connect, and only when none is still waiting', () => {
-    const handlers = new Map<string, (payload: unknown) => void>();
-    const acks: ((err: Error | null, response: unknown) => void)[] = [];
-    const transport: MatchTransport = {
-      on: (event, handler) => void handlers.set(event, handler),
-      emit: () => {},
-      request: (_event, _payload, onAck) => acks.push(onAck),
-      disconnect: () => {},
-    };
+    const transport = stubMatchTransport();
     const m = startMatch({ matchId: 'm', transport });
-    expect(acks).toHaveLength(1);
-    acks.shift()!(new Error('operation has timed out'), undefined);
-    handlers.get('connect')!(undefined);
+    expect(transport.requests).toHaveLength(1);
+    transport.fail(new Error('operation has timed out'));
+    transport.fire('connect');
     expect(m.stats.joins).toBe(2);
-    handlers.get('disconnect')!('transport close');
-    handlers.get('connect')!(undefined);
+    transport.fire('disconnect', 'transport close');
+    transport.fire('connect');
     expect(m.stats.joins).toBe(2);
-    acks.shift()!(null, { matchId: 'm', seat: 0, playerId: 0, cursor: { epoch: 'e', seq: 1 }, frames: [FRAMES[0]] });
+    transport.answer({ matchId: 'm', seat: 0, playerId: 0, cursor: { epoch: 'e', seq: 1 }, frames: [FRAMES[0]] });
     expect(m.stats.snapshots).toBe(1);
     closeMatch(m);
   });
@@ -326,65 +306,44 @@ describe('a first join that times out before the socket connects', () => {
   // the connect sent none, and it timed out 30 ms before the server's answer. The page read
   // "Connected, not seated." while the server held its seat and sent it the mulligan.
   it('still waiting when the socket connects, and then unanswered, is sent again', () => {
-    const handlers = new Map<string, (payload: unknown) => void>();
-    const acks: ((err: Error | null, response: unknown) => void)[] = [];
-    const transport: MatchTransport = {
-      on: (event, handler) => void handlers.set(event, handler),
-      emit: () => {},
-      request: (_event, _payload, onAck) => acks.push(onAck),
-      disconnect: () => {},
-    };
+    const transport = stubMatchTransport();
     const m = startMatch({ matchId: 'm', transport });
-    handlers.get('connect')!(undefined);
+    transport.fire('connect');
     expect(m.stats.joins, 'the connect leaves the waiting join alone').toBe(1);
-    acks.shift()!(new Error('operation has timed out'), undefined);
+    transport.fail(new Error('operation has timed out'));
     expect(m.stats.joins, 'the unanswered join is sent again').toBe(2);
     expect(m.awaitingSnapshot).toBe(true);
-    acks.shift()!(null, { matchId: 'm', seat: 0, playerId: 0, cursor: { epoch: 'e', seq: 1 }, frames: [FRAMES[0]] });
+    transport.answer({ matchId: 'm', seat: 0, playerId: 0, cursor: { epoch: 'e', seq: 1 }, frames: [FRAMES[0]] });
     expect(m.seat).toBe(0);
     closeMatch(m);
   });
 
   it('is sent again only so many times on a live socket, and not at all on a dropped one', () => {
-    const handlers = new Map<string, (payload: unknown) => void>();
-    const acks: ((err: Error | null, response: unknown) => void)[] = [];
-    const transport: MatchTransport = {
-      on: (event, handler) => void handlers.set(event, handler),
-      emit: () => {},
-      request: (_event, _payload, onAck) => acks.push(onAck),
-      disconnect: () => {},
-    };
+    const transport = stubMatchTransport();
     const m = startMatch({ matchId: 'm', transport });
-    handlers.get('connect')!(undefined);
-    while (acks.length > 0) acks.shift()!(new Error('operation has timed out'), undefined);
+    transport.fire('connect');
+    while (transport.requests.length > 0) transport.fail(new Error('operation has timed out'));
     expect(m.stats.joins, 'the first join and five more').toBe(6);
     expect(m.lastError).toMatch(/not answered/);
 
     const dropped = startMatch({ matchId: 'm', transport });
-    acks.shift()!(new Error('operation has timed out'), undefined);
+    transport.fail(new Error('operation has timed out'));
     expect(dropped.stats.joins, 'a socket that is not up waits for its connect').toBe(1);
-    expect(acks).toHaveLength(0);
+    expect(transport.requests).toHaveLength(0);
     closeMatch(m);
     closeMatch(dropped);
   });
 
   it('a resync refused because this socket never joined joins instead', () => {
-    const handlers = new Map<string, (payload: unknown) => void>();
-    const requests: { event: string; onAck: (err: Error | null, response: unknown) => void }[] = [];
-    const transport: MatchTransport = {
-      on: (event, handler) => void handlers.set(event, handler),
-      emit: () => {},
-      request: (event, _payload, onAck) => requests.push({ event, onAck }),
-      disconnect: () => {},
-    };
+    const transport = stubMatchTransport();
     const m = startMatch({ matchId: 'm', transport });
-    handlers.get('connect')!(undefined);
-    requests.shift()!.onAck(null, { matchId: 'm', seat: 0, playerId: 0, cursor: { epoch: 'e', seq: 1 }, frames: [FRAMES[0]] });
+    transport.fire('connect');
+    transport.answer({ matchId: 'm', seat: 0, playerId: 0, cursor: { epoch: 'e', seq: 1 }, frames: [FRAMES[0]] });
     // A gap asks for a resync, which a reconnect's new socket carries before it has joined.
-    handlers.get(MATCH_EVENTS.serverToClient)!({ matchId: 'm', cursor: { epoch: 'e', seq: 5 }, frame: FRAMES[1] });
-    expect(requests.map((r) => r.event)).toEqual([MATCH_EVENTS.resync]);
-    requests.shift()!.onAck(null, { error: 'not-joined' });
-    expect(requests.map((r) => r.event)).toEqual([MATCH_EVENTS.join]);
+    transport.fire(MATCH_EVENTS.serverToClient, { matchId: 'm', cursor: { epoch: 'e', seq: 5 }, frame: FRAMES[1] });
+    expect(transport.requests.map((r) => r.event)).toEqual([MATCH_EVENTS.resync]);
+    transport.answer({ error: 'not-joined' });
+    expect(transport.requests.map((r) => r.event)).toEqual([MATCH_EVENTS.join]);
     closeMatch(m);
   });
 });
@@ -401,16 +360,10 @@ describe('a slow first connect', () => {
     vi.stubGlobal('document', page);
     try {
       const open = (): { connect: () => void; reports: { what: string; detail: Record<string, unknown> }[]; m: LiveMatch } => {
-        const handlers = new Map<string, ((payload: unknown) => void)[]>();
-        const transport: MatchTransport = {
-          on: (event, handler) => void handlers.set(event, [...(handlers.get(event) ?? []), handler]),
-          emit: () => {},
-          request: () => {},
-          disconnect: () => {},
-        };
+        const transport = stubMatchTransport();
         const reports: { what: string; detail: Record<string, unknown> }[] = [];
         const m = startMatch({ matchId: 'm', transport, report: (what, detail) => reports.push({ what, detail }) });
-        return { connect: () => handlers.get('connect')!.forEach((h) => h(undefined)), reports, m };
+        return { connect: () => transport.fire('connect'), reports, m };
       };
 
       const slow = open();
@@ -530,30 +483,23 @@ describe('a reconnect names its tab and says why it dropped', () => {
   it('sends the tab id with every join (not a resync), and reports the drop once the rejoin is answered', () => {
     vi.useFakeTimers();
     try {
-      const handlers = new Map<string, (payload: unknown) => void>();
-      const requests: { event: string; payload: unknown; onAck: (err: Error | null, response: unknown) => void }[] = [];
-      const emitted: { event: string; payload: unknown }[] = [];
-      const transport: MatchTransport = {
-        on: (event, handler) => void handlers.set(event, handler),
-        emit: (event, payload) => void emitted.push({ event, payload }),
-        request: (event, payload, onAck) => void requests.push({ event, payload, onAck }),
-        disconnect: () => {},
-      };
+      const transport = stubMatchTransport();
+      const { requests, sent } = transport;
       const snapshot = { matchId: 'm', seat: 0, playerId: 0, cursor: { epoch: 'e', seq: 1 }, frames: [FRAMES[0]] };
       const m = startMatch({ matchId: 'm', transport, tabId: 'tab-12345678' });
-      handlers.get('connect')!(undefined);
+      transport.fire('connect');
       expect(requests.map((r) => r.payload)).toEqual([{ matchId: 'm', tabId: 'tab-12345678' }]);
-      requests.shift()!.onAck(null, snapshot);
-      expect(emitted.filter((e) => e.event === 'forge:client'), 'a first join has nothing to report').toEqual([]);
+      transport.answer(snapshot);
+      expect(sent.filter((e) => e.event === 'forge:client'), 'a first join has nothing to report').toEqual([]);
 
-      handlers.get('disconnect')!('ping timeout');
+      transport.fire('disconnect', 'ping timeout');
       vi.advanceTimersByTime(8000);
-      handlers.get('connect')!(undefined);
+      transport.fire('connect');
       vi.advanceTimersByTime(300);
       expect(requests.map((r) => r.payload), 'the rejoin carries the same tab id').toEqual([{ matchId: 'm', tabId: 'tab-12345678' }]);
-      expect(emitted.filter((e) => e.event === 'forge:client'), 'nothing until the rejoin is answered').toEqual([]);
-      requests.shift()!.onAck(null, snapshot);
-      expect(emitted.filter((e) => e.event === 'forge:client').map((e) => e.payload)).toEqual([
+      expect(sent.filter((e) => e.event === 'forge:client'), 'nothing until the rejoin is answered').toEqual([]);
+      transport.answer(snapshot);
+      expect(sent.filter((e) => e.event === 'forge:client').map((e) => e.payload)).toEqual([
         { matchId: 'm', kind: 'connection', data: { what: 'rejoined', reason: 'ping timeout', downMs: 8000, joins: 2 } },
       ]);
       closeMatch(m);
@@ -563,13 +509,12 @@ describe('a reconnect names its tab and says why it dropped', () => {
   });
 
   it('defaults to the page’s tab id, the same for every board the page opens', () => {
-    const payloads: unknown[] = [];
-    const transport: MatchTransport = { on: () => {}, emit: () => {}, request: (_e, payload) => void payloads.push(payload), disconnect: () => {} };
+    const transport = stubMatchTransport();
     const a = startMatch({ matchId: 'm', transport });
     const b = startMatch({ matchId: 'm', transport });
     expect(a.tabId).toMatch(/^[0-9a-f]{32}$/);
     expect(b.tabId).toBe(a.tabId);
-    expect(payloads).toEqual([{ matchId: 'm', tabId: a.tabId }, { matchId: 'm', tabId: a.tabId }]);
+    expect(transport.requests.map((r) => r.payload)).toEqual([{ matchId: 'm', tabId: a.tabId }, { matchId: 'm', tabId: a.tabId }]);
     closeMatch(a);
     closeMatch(b);
   });
@@ -577,28 +522,21 @@ describe('a reconnect names its tab and says why it dropped', () => {
 
 describe('a rejoin after a planned restart', () => {
   it('reads as updating until it is answered, and one after an unannounced drop does not', () => {
-    const handlers = new Map<string, ((payload: unknown) => void)[]>();
-    const fire = (event: string, payload?: unknown): void => handlers.get(event)?.forEach((h) => h(payload));
-    const acks: ((err: Error | null, response: unknown) => void)[] = [];
-    const transport: MatchTransport = {
-      on: (event, handler) => void handlers.set(event, [...(handlers.get(event) ?? []), handler]),
-      emit: () => {},
-      request: (_event, _payload, onAck) => acks.push(onAck),
-      disconnect: () => {},
-    };
+    const transport = stubMatchTransport();
+    const { fire } = transport;
     const snapshot = { matchId: 'm', seat: 0, playerId: 0, cursor: { epoch: 'e', seq: 1 }, frames: [FRAMES[0]] };
     const m = startMatch({ matchId: 'm', transport });
     fire('connect');
-    acks.shift()!(null, snapshot);
+    transport.answer(snapshot);
     expect(m.rejoin).toBeNull();
 
     fire(SERVER_RESTARTING_EVENT);
     fire('disconnect', 'transport close');
     fire('connect');
     expect(m.rejoin).toEqual({ updating: true });
-    acks.shift()!(new Error('operation has timed out'), undefined);
+    transport.fail(new Error('operation has timed out'));
     expect(m.rejoin, 'still updating while the join is sent again').toEqual({ updating: true });
-    acks.shift()!(null, snapshot);
+    transport.answer(snapshot);
     expect(m.rejoin).toBeNull();
 
     fire('disconnect', 'ping timeout');
@@ -1891,8 +1829,7 @@ describe('nothingToDecide: the one state End Turn gets highlighted from (R5)', (
     // No snapshot has landed, so every field this reads still holds its unset
     // default — `view` most of all, which is the guard that keeps them from
     // agreeing for the wrong reason.
-    const inert: MatchTransport = { on: () => {}, emit: () => {}, request: () => {}, disconnect: () => {} };
-    const m = startMatch({ matchId: 'nobody-joined-yet', transport: inert });
+    const m = startMatch({ matchId: 'nobody-joined-yet', transport: stubMatchTransport() });
     expect(m.view).toBeNull();
     expect(nothingToDecide(m)).toBe(false);
     closeMatch(m);
@@ -4065,27 +4002,13 @@ describe('full control, restored after a refresh', () => {
 
   /** A fresh page: a new handle, the toggle off, nothing remembered. */
   function fresh(): Stub {
-    const handlers = new Map<string, (payload: unknown) => void>();
-    const emitted: { event: string; payload: unknown }[] = [];
-    const acks: ((err: Error | null, response: unknown) => void)[] = [];
-    const transport: MatchTransport = {
-      on: (event, handler) => {
-        handlers.set(event, handler);
-      },
-      emit: (event, payload) => emitted.push({ event, payload }),
-      request: (_event, _payload, onAck) => acks.push(onAck),
-      disconnect: () => {},
-    };
+    const transport = stubMatchTransport();
     const m = startMatch({ matchId: 'm', transport });
     return {
       m,
-      emitted,
-      tell: (payload) => {
-        const handler = handlers.get(MATCH_EVENTS.fullControl);
-        if (handler === undefined) throw new Error('the handle does not listen on forge:full-control at all');
-        handler(payload);
-      },
-      ack: () => acks.shift()!(null, SNAPSHOT),
+      emitted: transport.sent,
+      tell: (payload) => transport.fire(MATCH_EVENTS.fullControl, payload),
+      ack: () => transport.answer(SNAPSHOT),
     };
   }
 
@@ -4725,14 +4648,13 @@ describe('defenderChoices', () => {
 // its join still waiting on a socket that never connected; the timeout reported a board nobody had.
 describe('a board closed while its join is waiting', () => {
   it('reports nothing and keeps no error when the join times out after the close', () => {
-    const acks: ((err: Error | null, response: unknown) => void)[] = [];
-    const transport: MatchTransport = { on: () => {}, emit: () => {}, request: (_event, _payload, onAck) => acks.push(onAck), disconnect: () => {} };
+    const transport = stubMatchTransport();
     const reports: string[] = [];
     const m = startMatch({ matchId: 'm', transport, tabId: 'tab-1', report: (what) => reports.push(what) });
-    expect(acks).toHaveLength(1);
+    expect(transport.requests).toHaveLength(1);
     closeMatch(m);
-    acks.shift()!(new Error('operation has timed out'), undefined);
-    expect(acks).toEqual([]);
+    transport.fail(new Error('operation has timed out'));
+    expect(transport.requests).toEqual([]);
     expect(reports).toEqual([]);
     expect(m.lastError).toBeNull();
   });
@@ -4748,8 +4670,7 @@ describe('the input a reset drops', () => {
 
   it('a reset leaves the forge input exactly as a new match has it', async () => {
     const defaults = { ...forgeInputDefaults(), ...openInputDefaults() };
-    const transport: MatchTransport = { on: () => {}, emit: () => {}, request: () => {}, disconnect: () => {} };
-    const fresh = startMatch({ matchId: 'm', transport });
+    const fresh = startMatch({ matchId: 'm', transport: stubMatchTransport() });
     for (const [key, value] of Object.entries(defaults)) expect(fresh[key as keyof LiveMatch], `a new match's ${key}`).toEqual(value);
     closeMatch(fresh);
 

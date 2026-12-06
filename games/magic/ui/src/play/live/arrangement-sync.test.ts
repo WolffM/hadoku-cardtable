@@ -15,6 +15,7 @@ const board = vi.hoisted(() => ({
 vi.mock('../arrangement-store.ts', () => board);
 
 import { forgetHeldArrangements, installArrangementSync, type ArrangementHost } from './arrangement-sync.ts';
+import { stubMatchTransport } from './transport.testing.ts';
 
 const MATCH = 'm-000000000001';
 const ALICE = 11;
@@ -27,20 +28,14 @@ function view(bottom: number): BoardView {
 
 /** A host with a stubbed wire: `fire` is what the server would relay. */
 function host(over: Partial<ArrangementHost> & { seats?: Map<number, number> }): { host: ArrangementHost; fire: (payload: unknown) => void; wake: () => void } {
-  let onEvent: ((payload: unknown) => void) | null = null;
+  const transport = stubMatchTransport();
   let onChange: (() => void) | null = null;
   const seats = over.seats ?? new Map([[0, ALICE], [1, BOB]]);
   const h: ArrangementHost = {
     matchId: MATCH,
     seat: null,
     playerOfSeat: (seat) => seats.get(seat) ?? null,
-    transport: {
-      on: (event: string, fn: (payload: unknown) => void) => {
-        if (event === ARRANGEMENT_EVENT) onEvent = fn;
-        return () => undefined;
-      },
-      emit: () => undefined,
-    } as unknown as ArrangementHost['transport'],
+    transport,
     view: () => view(ALICE),
     layout: () => 'single' as never,
     watch: (fn) => {
@@ -49,7 +44,7 @@ function host(over: Partial<ArrangementHost> & { seats?: Map<number, number> }):
     },
     ...over,
   };
-  return { host: h, fire: (payload) => onEvent?.(payload), wake: () => onChange?.() };
+  return { host: h, fire: (payload) => transport.fire(ARRANGEMENT_EVENT, payload), wake: () => onChange?.() };
 }
 
 const echo = (seat: number, rows: Record<string, number[][]>) => ({ matchId: MATCH, type: 'arrangement', layout: 'single', seat, rows });

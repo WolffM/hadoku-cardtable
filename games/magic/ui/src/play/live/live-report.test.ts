@@ -9,26 +9,13 @@ import { describe, expect, it } from 'vitest';
 import { CLIENT_EVENT, ClientEventSchema } from '@hadoku/shared';
 
 import { uiFiles, uiPath } from '../../ui-sources.testing.ts';
-import type { MatchTransport } from './match.ts';
 import { reportClient } from './match-reports.ts';
-
-/** A transport that keeps what was emitted on it. */
-function recording(): { transport: MatchTransport; sent: { event: string; payload: unknown }[] } {
-  const sent: { event: string; payload: unknown }[] = [];
-  return {
-    sent,
-    transport: {
-      on: () => undefined,
-      emit: (event, payload) => sent.push({ event, payload }),
-      request: () => undefined,
-      disconnect: () => undefined,
-    },
-  };
-}
+import { stubMatchTransport } from './transport.testing.ts';
 
 describe('reportClient', () => {
   it('emits one client event, carrying the match’s id', () => {
-    const { transport, sent } = recording();
+    const transport = stubMatchTransport();
+    const { sent } = transport;
     reportClient({ matchId: 'match-a', transport }, 'info', { what: 'entry', via: 'room' });
     expect(sent).toHaveLength(1);
     expect(sent[0]!.event).toBe(CLIENT_EVENT);

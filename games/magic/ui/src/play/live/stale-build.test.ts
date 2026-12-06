@@ -14,8 +14,9 @@ import { safeParseServerFrame } from '@hadoku/forge-wire';
 
 import { claimReload } from '@hadoku/game-ui/stale-build.ts';
 import { fixtureFrames } from './replay-server.ts';
-import { closeMatch, MAX_RESYNCS_WITHOUT_PROGRESS, startMatch, type LiveMatch, type MatchTransport, type MatchTrouble } from './match.ts';
+import { closeMatch, MAX_RESYNCS_WITHOUT_PROGRESS, startMatch, type LiveMatch, type MatchTrouble } from './match.ts';
 import { MATCH_EVENTS } from './transport.ts';
+import { stubMatchTransport, type StubMatchTransport } from './transport.testing.ts';
 
 const MATCH_ID = 'm-stale';
 const EPOCH = 'e1';
@@ -35,7 +36,8 @@ function newerFaceFrame(): unknown {
 }
 
 interface Stub {
-  transport: MatchTransport;
+  /** Its `sent` is everything the page emitted. */
+  transport: StubMatchTransport;
   /**
    * The socket connects: the server tells its build first, as it does on every connection (`null`: a
    * server older than that), then answers what was asked before the handshake.
@@ -44,12 +46,10 @@ interface Stub {
   /** Deliver a `forge:s2c` frame at the next cursor. */
   frame(frame: unknown): void;
   requests: string[];
-  emitted: { event: string; payload: unknown }[];
 }
 
 /** Answers every join and resync with a snapshot whose frames are `snapshotFrames()`, at the latest cursor. */
 function stub(snapshotFrames: () => unknown[]): Stub {
-  const handlers = new Map<string, (payload: unknown) => void>();
   let seq = 0;
   let connected = false;
   const pending: ((err: Error | null, response: unknown) => void)[] = [];
@@ -57,25 +57,21 @@ function stub(snapshotFrames: () => unknown[]): Stub {
     onAck(null, { matchId: MATCH_ID, seat: 0, playerId: 1, cursor: seq === 0 ? null : { epoch: EPOCH, seq }, frames: snapshotFrames() });
   const s: Stub = {
     requests: [],
-    emitted: [],
-    transport: {
-      on: (event, handler) => void handlers.set(event, handler),
-      emit: (event, payload) => void s.emitted.push({ event, payload }),
+    transport: stubMatchTransport({
       request: (event, _payload, onAck) => {
         s.requests.push(event);
         if (connected) answer(onAck);
         else pending.push(onAck);
       },
-      disconnect: () => undefined,
-    },
+    }),
     connect: (build) => {
       connected = true;
-      if (build !== null) handlers.get(BUILD_EVENT)?.({ build });
+      if (build !== null) s.transport.fire(BUILD_EVENT, { build });
       for (const onAck of pending.splice(0)) answer(onAck);
     },
     frame: (frame) => {
       seq += 1;
-      handlers.get(MATCH_EVENTS.serverToClient)!({ matchId: MATCH_ID, cursor: { epoch: EPOCH, seq }, frame });
+      s.transport.fire(MATCH_EVENTS.serverToClient, { matchId: MATCH_ID, cursor: { epoch: EPOCH, seq }, frame });
     },
   };
   return s;
@@ -141,7 +137,7 @@ describe('a page older than the server it talks to', () => {
     expect(reloads).toEqual([PPE_SERVER]);
     expect(match.reloading).toBe(true);
     expect(s.requests.length).toBe(requestsBefore);
-    expect(s.emitted.filter((e) => e.event === MATCH_EVENTS.clientToServer)).toEqual([]);
+    expect(s.transport.sent.filter((e) => e.event === MATCH_EVENTS.clientToServer)).toEqual([]);
     expect(reports.map((r) => r.what)).toEqual(['stale-build-reload']);
     expect(reports[0]!.detail).toMatchObject({ page: PAGE, server: PPE_SERVER, cause: 'unreadable' });
     expect(JSON.stringify(reports[0]!.detail.lastInvalid)).toContain('FutureProperty');

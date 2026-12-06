@@ -8,8 +8,9 @@ import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { BoardView, StackEntry } from '../board-view.ts';
-import { closeMatch, startMatch, type LiveMatch, type MatchTransport } from './match.ts';
+import { closeMatch, startMatch, type LiveMatch } from './match.ts';
 import { isMatchGone, liveStatus, MATCH_GONE_SENTENCE, refusalOf, statusText } from './status.ts';
+import { stubMatchTransport } from './transport.testing.ts';
 import { isWaitingForOpponent, theirWaitingOn, waitingSentence } from './waiting.ts';
 
 const HERE = import.meta.dirname ?? 'games/magic/ui/src/play/live';
@@ -36,7 +37,7 @@ describe('LiveBoard.tsx is the composition, and nothing imports it back', () => 
   });
 });
 
-const NO_TRANSPORT: MatchTransport = { on: () => {}, emit: () => {}, request: () => {}, disconnect: () => {} };
+const NO_TRANSPORT = stubMatchTransport();
 let opened: LiveMatch[] = [];
 afterEach(() => {
   for (const m of opened) closeMatch(m);

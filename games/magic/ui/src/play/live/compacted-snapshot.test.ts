@@ -23,7 +23,8 @@ import { createStateHistory } from '../../../../server/src/play/history.ts';
 import { createMatchRegistry, type Match } from '../../../../server/src/play/match.ts';
 import { WATCHER_SEAT } from '../../../../server/src/play/match/forge-session.ts';
 import { foldFrames, type StateFrame } from '../../../../server/src/play/visibility.ts';
-import { closeMatch, startMatch, type LiveMatch, type MatchTransport } from './match.ts';
+import { closeMatch, startMatch, type LiveMatch } from './match.ts';
+import { stubMatchTransport } from './transport.testing.ts';
 
 const TRANSCRIPT = loadTranscript();
 const STATE = new Set(['openView', 'setGameView', 'applyDelta']);
@@ -104,25 +105,18 @@ const GAME_FRAMES = [...SEAT0, ...TAIL];
 
 /** A page's transport whose acks and socket events the test answers by hand. */
 function page(playerId: number): { match: LiveMatch; answer(frames: readonly ServerFrame[]): void; reconnect(): void } {
-  const acks: ((err: Error | null, response: unknown) => void)[] = [];
-  const handlers = new Map<string, (payload: unknown) => void>();
-  const transport: MatchTransport = {
-    on: (event, handler) => void handlers.set(event, handler),
-    emit: () => {},
-    request: (_event, _payload, onAck) => void acks.push(onAck),
-    disconnect: () => {},
-  };
+  const transport = stubMatchTransport();
   const match = startMatch({ matchId: 'm', transport, tabId: 'compacted-snapshot-tab' });
   return {
     match,
     answer(frames) {
       const snapshot: MatchSnapshot = { matchId: 'm', seat: playerId, playerId, cursor: { epoch: 'e', seq: 1 }, frames: [...frames] };
-      acks.shift()!(null, JSON.parse(JSON.stringify(snapshot)));
-      handlers.get('connect')!(undefined);
+      transport.answer(JSON.parse(JSON.stringify(snapshot)));
+      transport.fire('connect');
     },
     reconnect() {
-      handlers.get('disconnect')!('transport close');
-      handlers.get('connect')!(undefined);
+      transport.fire('disconnect', 'transport close');
+      transport.fire('connect');
     },
   };
 }

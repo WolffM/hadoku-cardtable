@@ -47,6 +47,7 @@ const { placedMod, spellMovedBox, ownClickableBox } = vi.hoisted(() => {
 });
 vi.mock('./placed.ts', () => placedMod);
 
+import { stubMatchTransport } from './transport.testing.ts';
 import { forgetPendingPlaced, anchorOf, installPresence, placeAnchor, placeSpot, PRESENCE_STALE_MS, queueHandMove, REPLAY_HELD_EVENT, spotOf, type PresenceHost, CLEARED_GRACE_MS, PARKED_RESTATE_MS } from './presence.ts';
 
 /** A board: the overlay covering it, both seats' battlefields and hands, one card of theirs. */
@@ -103,20 +104,16 @@ function ownHand(canvas: HTMLElement, n: number): void {
 }
 
 function fakeTransport() {
-  const handlers = new Map<string, (payload: unknown) => void>();
-  const sent: { event: string; payload: unknown }[] = [];
+  const transport = stubMatchTransport();
   return {
-    transport: {
-      on: (event: string, handler: (payload: unknown) => void) => handlers.set(event, handler),
-      emit: (event: string, payload: unknown) => sent.push({ event, payload }),
-    },
-    sent,
-    receive: (payload: unknown) => handlers.get(PRESENCE_EVENT)!(payload),
-    receivePlacement: (payload: unknown) => handlers.get(PLACEMENT_EVENT)!(payload),
-    receivePlaced: (payload: unknown) => handlers.get(PLACED_EVENT)!(payload),
-    receiveOffered: (payload: unknown) => handlers.get(OFFERED_EVENT)!(payload),
+    transport,
+    sent: transport.sent,
+    receive: (payload: unknown) => transport.fire(PRESENCE_EVENT, payload),
+    receivePlacement: (payload: unknown) => transport.fire(PLACEMENT_EVENT, payload),
+    receivePlaced: (payload: unknown) => transport.fire(PLACED_EVENT, payload),
+    receiveOffered: (payload: unknown) => transport.fire(OFFERED_EVENT, payload),
     /** What only a replay's own transport ever sends (`../../replay/player.ts`); a server never does. */
-    receiveReplayHeld: (payload: unknown) => handlers.get(REPLAY_HELD_EVENT)!(payload),
+    receiveReplayHeld: (payload: unknown) => transport.fire(REPLAY_HELD_EVENT, payload),
   };
 }
 

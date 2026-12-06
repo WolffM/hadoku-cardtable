@@ -12,8 +12,9 @@ import { parseServerFrame, type ServerFrame } from '@hadoku/forge-wire';
 import { buttonsFrame } from '../../../../packages/forge-wire/src/frames.testing.ts';
 
 import { LiveBoard } from './LiveBoard.tsx';
-import { closeMatch, ingest, startMatch, type LiveMatch, type MatchTransport } from './match.ts';
+import { closeMatch, ingest, startMatch, type LiveMatch } from './match.ts';
 import { fixtureFrames } from './replay-server.ts';
+import { stubMatchTransport } from './transport.testing.ts';
 
 const told = vi.hoisted(() => ({ views: 0 }));
 vi.mock('./placed.ts', async (importOriginal) => {
@@ -42,20 +43,13 @@ afterEach(() => {
 
 /** A match seated on the committed capture, every frame folded, with nothing in flight. */
 async function seated(): Promise<LiveMatch> {
-  const acks: ((err: Error | null, response: unknown) => void)[] = [];
-  const handlers = new Map<string, ((payload?: unknown) => void)[]>();
-  const transport: MatchTransport = {
-    on: (event, handler) => void handlers.set(event, [...(handlers.get(event) ?? []), handler as (payload?: unknown) => void]),
-    emit: () => {},
-    request: (_e, _p, onAck) => void acks.push(onAck),
-    disconnect: () => {},
-  };
+  const transport = stubMatchTransport();
   const m = (match = startMatch({ matchId: 'm', transport }));
   const frames = fixtureFrames();
-  act(() => handlers.get('connect')?.forEach((handler) => handler()));
+  act(() => transport.fire('connect'));
   // The join waits for this tab's id to settle first (`match.ts`'s `fetchSnapshot`).
-  await vi.waitFor(() => expect(acks).toHaveLength(1));
-  act(() => acks.shift()!(null, { matchId: 'm', seat: 0, playerId: 0, cursor: { epoch: 'e', seq: frames.length }, frames }));
+  await vi.waitFor(() => expect(transport.requests).toHaveLength(1));
+  act(() => transport.answer({ matchId: 'm', seat: 0, playerId: 0, cursor: { epoch: 'e', seq: frames.length }, frames }));
   return m;
 }
 

@@ -59,7 +59,6 @@ import {
   startMatch,
   subscribe,
   type LiveMatch,
-  type MatchTransport,
 } from './match.ts';
 import { FLIP_MS } from './CoinToss.tsx';
 import { resetFrames, Stage } from '@hadoku/ui-shell/motion';
@@ -69,6 +68,7 @@ import { confirmAsk, connectReplay, deliver, fixtureFrames, startReplayServer, u
 import { BAR_STUCK_MS } from './bar-hold.ts';
 import { HOLD_MAX_MS } from './timed-hold.ts';
 import { parseMatchAck } from './transport.ts';
+import { stubMatchTransport } from './transport.testing.ts';
 import { PHASE_SETTLE_MS } from './phase-sound.ts';
 import type { DeckRules, SeatChoice } from '../../screens/tables.ts';
 import { currentRoute } from '@hadoku/game-ui/screens/route.ts';
@@ -1063,58 +1063,13 @@ describe('the refusal wire: a gone match, and every other refusal', () => {
  * not come up yet are exactly what a real server does NOT do.
  */
 describe('one state, one line', () => {
-  interface Stub {
-    transport: MatchTransport;
-    /** Fire a socket event at the driver: `connect`, `disconnect`, a frame. */
-    fire: (event: string, payload?: unknown) => void;
-    /** Answer the join or resync the driver has in flight, as the server would. */
-    answer: (response: unknown) => void;
-    /** Fail it, as socket.io does when its ack times out. */
-    fail: (err: Error) => void;
-    /** Joins and resyncs sent and not answered yet. */
-    inFlight: () => number;
-  }
-
-  function stubTransport(): Stub {
-    const handlers = new Map<string, ((payload: unknown) => void)[]>();
-    const acks: ((err: Error | null, response: unknown) => void)[] = [];
-    return {
-      transport: {
-        on: (event, handler) => {
-          const held = handlers.get(event) ?? [];
-          held.push(handler);
-          handlers.set(event, held);
-        },
-        emit: () => {},
-        request: (_event, _payload, onAck) => {
-          acks.push(onAck);
-        },
-        disconnect: () => {},
-      },
-      fire: (event, payload) => {
-        for (const handler of handlers.get(event) ?? []) handler(payload);
-      },
-      answer: (response) => {
-        const onAck = acks.shift();
-        if (onAck === undefined) throw new Error('nothing was in flight to answer');
-        onAck(null, response);
-      },
-      fail: (err) => {
-        const onAck = acks.shift();
-        if (onAck === undefined) throw new Error('nothing was in flight to fail');
-        onAck(err, undefined);
-      },
-      inFlight: () => acks.length,
-    };
-  }
-
   const MATCH_ID = 'm-chrome';
   /** A snapshot that seats this client and carries no state yet. */
   const seatOnly = { matchId: MATCH_ID, seat: 0, playerId: 0, cursor: null, frames: [] };
 
   function stubBoard() {
-    const stub = stubTransport();
-    const m = (match = startMatch({ matchId: MATCH_ID, transport: stub.transport }));
+    const stub = stubMatchTransport();
+    const m = (match = startMatch({ matchId: MATCH_ID, transport: stub }));
     const utils = render(createElement(LiveBoard, { match: m }));
     return { stub, m, ...utils };
   }
@@ -1233,7 +1188,7 @@ describe('one state, one line', () => {
     expect(m.connected).toBe(true);
     only(container, m, 'updating', 'Updating…');
     act(() => stub.fail(new Error('operation has timed out')));
-    expect(stub.inFlight(), 'the join was sent again').toBe(1);
+    expect(stub.requests, 'the join was sent again').toHaveLength(1);
     only(container, m, 'updating', 'Updating…');
     act(() => stub.answer(seatOnly));
     expect(liveStatus(m)).toBe('seated-waiting-for-state');
@@ -1312,8 +1267,8 @@ describe('one state, one line', () => {
   });
 
   it('match-gone inside a room goes back to that room', () => {
-    const stub = stubTransport();
-    const m = (match = startMatch({ matchId: MATCH_ID, transport: stub.transport }));
+    const stub = stubMatchTransport();
+    const m = (match = startMatch({ matchId: MATCH_ID, transport: stub }));
     const { getByTestId } = render(createElement(LiveBoard, { match: m, roomId: 'room 7' }));
     act(() => stub.fire('connect'));
     act(() => stub.answer({ error: 'unknown-match' }));

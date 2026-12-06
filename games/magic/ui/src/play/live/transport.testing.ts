@@ -14,8 +14,8 @@ export interface StubMatchTransport extends MatchTransport {
   readonly sent: { event: string; payload: unknown }[];
   /** Requests (joins and resyncs) not answered yet, oldest first. */
   readonly requests: { event: string; payload: unknown; onAck: OnAck }[];
-  /** Fire a socket event at every handler listening on it, in the order they were added. Returns how many there were. */
-  fire(event: string, payload?: unknown): number;
+  /** Fire a socket event at every handler listening on it, in the order they were added; throws when none is. */
+  fire(event: string, payload?: unknown): void;
   /** Answer the oldest request waiting, as the server would. */
   answer(response: unknown): void;
   /** Fail it, as socket.io does when its ack times out. */
@@ -38,8 +38,8 @@ export function stubMatchTransport(overrides: Partial<MatchTransport> = {}): Stu
     disconnect: () => {},
     fire: (event, payload) => {
       const listening = [...(handlers.get(event) ?? [])];
+      if (listening.length === 0) throw new Error(`nothing listens on ${event}`);
       for (const handler of listening) handler(payload);
-      return listening.length;
     },
     answer: (response) => settle(null, response, 'answer'),
     fail: (err) => settle(err, undefined, 'fail'),

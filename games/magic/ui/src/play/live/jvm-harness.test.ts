@@ -12,6 +12,7 @@ import { expectNoDesync, recordReply, waitUntil, type AskRecord, type DesyncSour
 import { closeMatch, startMatch } from './match.ts';
 import { confirmAsk, fixtureFrames } from './replay-server.ts';
 import { MATCH_EVENTS, type MatchSnapshot, type ServerEnvelope } from './transport.ts';
+import { stubMatchTransport } from './transport.testing.ts';
 
 function openRecord(callId: string): AskRecord {
   return { seat: 0, callId, method: 'showConfirmDialog', ask: confirmAsk(callId), answer: null, outcome: null, framesAfter: 0, stateWhileOpen: 0 };
@@ -76,17 +77,16 @@ function talkingServer() {
   };
   const live = startMatch({
     matchId,
-    transport: {
+    transport: stubMatchTransport({
       on: (event, handler) => {
         if (event === MATCH_EVENTS.serverToClient) deliver = handler as (payload: unknown) => void;
         if (event === 'connect') setTimeout(() => handler(undefined), 0);
       },
-      emit: () => {},
       request: (_e, _p, onAck) => setTimeout(() => onAck(null, snapshot(0)), 0),
       disconnect: () => {
         deliver = undefined;
       },
-    },
+    }),
   });
   const source: DesyncSource & { emitted: typeof emitted } = { match: { id: matchId, session: { snapshot } }, seats: [{ seat: 0, live }], emitted };
   return {
