@@ -13,6 +13,8 @@
  *   lobby          the rooms, restored from disk (`plainRoomType`: marked seats, one kept open,
  *                  a persona per bot), swept when idle, and each one's relay match
  *   people         every member named and dressed from their account (`attachPeople`)
+ *   users          the game's per-account document, if it declares one (`users/store.ts`), erased
+ *                  and merged with the account
  *   rooms          `/api/rooms*` (room-core, with its seat routes) and `/:id/start`, the
  *                  countdown every page counts to (`room/starts.ts`)
  *   settings       the game's declared settings (`RelayGameOptions.settings`): stored with the
@@ -42,6 +44,7 @@ import { createGameAuth, type GameAuth } from './auth.js';
 import { createConfig, type GameServerConfig } from './config.js';
 import { fkOf } from './erase/index.js';
 import { roomsEraseSteps } from './erase/rooms.js';
+import { usersEraseStep } from './erase/users.js';
 import { attachPage } from './http/page.js';
 import { attachRoomCore, badRequest, noMatch } from './http/room-core.js';
 import { callerOf } from './http/request.js';
@@ -58,6 +61,7 @@ import { COUNTDOWN_MS, createStarts, type Starts } from './room/starts.js';
 import { attachRoomFeed } from './room/watching.js';
 import { statsReporterFor } from './stats/reporter.js';
 import { attachResultRoute, type ReportOutcome, type RoundContext } from './stats/relay-results.js';
+import { createUserStore, type UserDocShape, type UserStore } from './users/store.js';
 
 /** A relay room: the platform's view, its bots and, while one is pending, its start. */
 export type RelayRoomView = PlatformRoomView & PlainRoomView & { start: ReturnType<Starts['view']> };
@@ -83,14 +87,16 @@ export class RelayLobby extends RoomLobby<RelayRoomView, RoomCreateInput> {
 	}
 }
 
-/** What every plugin of a relay game reads: the shared parts, built in the kit's own phases. */
-export interface RelayGameState {
+/** What every plugin of a relay game reads: the shared parts, built in the kit's own phases. `D` is the game's per-account document. */
+export interface RelayGameState<D = unknown> {
 	config: GameServerConfig;
 	auth: GameAuth;
 	/** From the `stores` phase on. */
 	lobby: RelayLobby;
 	people: People;
 	starts: Starts;
+	/** From the `stores` phase on, for a game that declares `users`: each account's document, by userId. */
+	users?: UserStore<D>;
 	/**
 	 * Each `/room` connection's friend key, by participant id: the key its round results are reported
 	 * under. A credential, so held only while its participant is connected there or in a room.
@@ -98,7 +104,7 @@ export interface RelayGameState {
 	userKeys: Map<string, string>;
 }
 
-export type RelayGamePlugin = GamePlugin<Record<string, never>, RelayGameState>;
+export type RelayGamePlugin<D = unknown> = GamePlugin<Record<string, never>, RelayGameState<D>>;
 
 /** A directory served beside the bundle (bomberman's `/game`, its WASM build). */
 export interface StaticDir {
@@ -115,7 +121,7 @@ export interface StaticDir {
 	health?: { field: string; problem: string };
 }
 
-export interface RelayGameOptions {
+export interface RelayGameOptions<D = unknown> {
 	/** The game's id: its log services (`<id>-rooms`, …), its restart event, the `/room` app id. */
 	id: string;
 	/** Its name, as the page that stands in for a broken bundle says it. */
@@ -157,8 +163,14 @@ export interface RelayGameOptions {
 		/** The match roster's id for a bot in `seat`. Default `ai:<seat>`. */
 		botClientId?: (seat: number) => string;
 	};
+	/**
+	 * The game's per-account document (`users/store.ts`): kept as `<dataDir>/users/<userId>.json`,
+	 * read and written through `ctx.state.users`, deleted with the account and folded into the kept
+	 * one on a merge by `merge`. Absent: no store.
+	 */
+	users?: UserDocShape<D>;
 	/** More of the game's own plugins, run in their phases after the kit's own of the same phase. */
-	plugins?: readonly RelayGamePlugin[];
+	plugins?: readonly RelayGamePlugin<D>[];
 	/** Kernel config to override (a test's port, signals off). */
 	kernel?: Partial<KernelConfig>;
 }
@@ -169,7 +181,7 @@ function intSetting(raw: string | undefined, fallback: number): number {
 	return Number.isFinite(n) && n >= 0 ? n : fallback;
 }
 
-export async function startRelayGame(options: RelayGameOptions): Promise<GameServer<Record<string, never>, RelayGameState>> {
+export async function startRelayGame<D = unknown>(options: RelayGameOptions<D>): Promise<GameServer<Record<string, never>, RelayGameState<D>>> {
 	// Before anything derives an id: every room, relay and HTTP surface below mints them.
 	configureParticipantIdDomain(options.participantDomain);
 	const { id, envPrefix } = options;
@@ -201,9 +213,9 @@ export async function startRelayGame(options: RelayGameOptions): Promise<GameSer
 		view: (room) => ({ ...base.view(room), start: starts.view(room.id) }),
 	};
 
-	const state = { config, auth, starts, userKeys: new Map<string, string>() } as RelayGameState;
+	const state = { config, auth, starts, userKeys: new Map<string, string>() } as RelayGameState<D>;
 
-	const lobbyPlugin: RelayGamePlugin = {
+	const lobbyPlugin: RelayGamePlugin<D> = {
 		name: 'lobby',
 		phase: 'stores',
 		async setup(ctx) {
@@ -239,6 +251,8 @@ export async function startRelayGame(options: RelayGameOptions): Promise<GameSer
 			const accounts = attachPeople(lobby, people);
 			void accounts.sweep();
 			arrived = (roomId, memberId, userId) => void accounts.arrived(roomId, memberId, userId);
+			const users = options.users === undefined ? undefined : createUserStore({ dir: join(config.dataDir, 'users'), shape: options.users, log: jsonLogger(`${id}-users`) });
+			ctx.state.users = users;
 			return {
 				shutdown: () => {
 					clearInterval(sweep);
@@ -246,7 +260,7 @@ export async function startRelayGame(options: RelayGameOptions): Promise<GameSer
 					void lobby.removed();
 				},
 				drain: () => lobby.flushed(),
-				erase: roomsEraseSteps({ lobby, liveMatches: () => [], forfeit: () => {}, closed: () => {}, forfeited: () => {} }),
+				erase: [...roomsEraseSteps({ lobby, liveMatches: () => [], forfeit: () => {}, closed: () => {}, forfeited: () => {} }), ...(users === undefined ? [] : [usersEraseStep(users)])],
 			};
 		},
 	};
@@ -258,7 +272,7 @@ export async function startRelayGame(options: RelayGameOptions): Promise<GameSer
 	// The chat's roster by room, once the room socket is up (`socketsPlugin`).
 	let roomHere: (roomId: string) => ReadonlySet<string> = () => new Set();
 
-	const roomsPlugin: RelayGamePlugin = {
+	const roomsPlugin: RelayGamePlugin<D> = {
 		name: 'rooms',
 		phase: 'routes',
 		setup(ctx) {
@@ -306,7 +320,7 @@ export async function startRelayGame(options: RelayGameOptions): Promise<GameSer
 		},
 	};
 
-	const pagePlugin: RelayGamePlugin = {
+	const pagePlugin: RelayGamePlugin<D> = {
 		name: 'page',
 		phase: 'routes',
 		setup(ctx) {
@@ -338,7 +352,7 @@ export async function startRelayGame(options: RelayGameOptions): Promise<GameSer
 		},
 	};
 
-	const socketsPlugin: RelayGamePlugin = {
+	const socketsPlugin: RelayGamePlugin<D> = {
 		name: 'sockets',
 		phase: 'sockets',
 		async setup(ctx) {
@@ -417,7 +431,7 @@ export async function startRelayGame(options: RelayGameOptions): Promise<GameSer
 		return { fields, problems };
 	};
 
-	const server = await createGameServer<Record<string, never>, RelayGameState>({
+	const server = await createGameServer<Record<string, never>, RelayGameState<D>>({
 		id,
 		config: {
 			host: config.host,
