@@ -30,6 +30,15 @@ describe('rocks', () => {
     expect(rocks('k', 0.5), 'the same blow throws the same rocks').toEqual(rocks('k', 0.5));
   });
 
+  it('a key throws the same rocks on every screen, so the layout is pinned exactly: a change to how a key is hashed moves them', () => {
+    const px = (x: number): number => Math.round(x) || 0; // a rock a hair above its start rounds to -0, which toEqual tells from 0
+    const layout = rocks('k', 1).map((r) => [px(r.dx), px(r.dy), px(r.size)]);
+    expect(layout).toEqual([
+      [42, 49, 12], [57, 40, 17], [58, 64, 13], [26, 73, 7], [-7, 64, 10], [-14, 88, 7], [-40, 73, 12], [-49, 59, 8], [-99, 28, 8], [-85, 19, 8],
+      [-40, 13, 17], [-54, -20, 10], [-43, -8, 15], [-45, -23, 17], [9, -2, 12], [36, -15, 8], [82, 1, 17], [66, 0, 16], [57, 3, 17], [89, 7, 11],
+    ]);
+  });
+
   it('a share of a beat’s budget throws fewer, never none (`particles.ts`)', () => {
     const full = rocks('k', 1).length;
     expect(rocks('k', 1, 0.5).length).toBe(Math.floor(full / 2));
