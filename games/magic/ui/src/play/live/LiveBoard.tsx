@@ -54,17 +54,6 @@
  * to `selectCard` / `selectPlayer`, which check the CURRENT state again before
  * sending anything.
  *
- * ## The pointer belongs to the gesture layer
- *
- * Dragging a card, box-drawing over attackers, the targeter arrow: none of it
- * is in this file. It lives in `./gestures/` — framework-free, delegated from
- * this component's own root — and this component's whole part in it is one
- * effect that installs it on the canvas and disposes it when the match handle
- * changes (`installGestures`, `GestureHandle`). The seam is the element, not a
- * prop — the gesture layer is handed `.live` itself and finds the board, the
- * cards and the overlay root under it. So nothing here knows what a drop means,
- * and nothing there knows React.
- *
  * ## The corner holds controls, and the log is its own overlay
  *
  * The control cluster keeps every CONTROL and has no text row at all: Forge's
@@ -172,12 +161,9 @@ import { promptTileFor } from '../prompts/PromptShell.tsx';
 import { SelectionPrompt } from '../prompts/index.ts';
 import { attackWith } from './gestures/commit.ts';
 import { setChainHalted } from './placed.ts';
-import { isPacedTransport } from './pace.ts';
 import { NO_PRIORITY_CUE, nextPriorityCue, type PriorityCue } from './priority-cue.ts';
 import { gameOutcome, GameResultScreen, MatchEndedNotice } from './series/GameResultScreen.tsx';
 import { hoverControl, playRole } from '@hadoku/game-ui/sound/index.ts';
-import { useMatchMusic } from '../../sound/match-music.ts';
-import { boardStage } from '../motion.ts';
 import {
   asksForHandCards,
   abortAsk,
@@ -226,7 +212,7 @@ import { TossCoin } from './CoinToss.tsx';
 import { CoinFlips } from './coin-flip.tsx';
 import { WatcherLeave, WatcherStatus } from './WatcherStatus.tsx';
 import { TurnCue, useYourTurnCue } from './TurnCue.tsx';
-import { installDialogMover, OffersHandContext, QuestionHost } from './movable.tsx';
+import { OffersHandContext, QuestionHost } from './movable.tsx';
 import { useConfirmKey } from './keys.ts';
 import { answerFromIntent, intentReply, ringFor } from './mana-ring.ts';
 import { ManaRings } from './ManaRing.tsx';
@@ -237,7 +223,6 @@ import { isWaitingForOpponent, opponentHoldsAWindow, theirWaitingOn, theyLeft, w
 import { nextStepName, PhaseRail, whoseTurn } from './PhaseRail.tsx';
 import { endTurn, listField, pressWithSound, reportSound, soundThrow, useBarStuckReport } from './live-report.ts';
 import { ConcedeAsk, LivePrompt, ManaFloatingAsk, PaymentWindow, PromptBoundary, RestartAsk, WaitingPop, type BarAnswerProps } from './LiveSheets.tsx';
-import { useAfterTheBoard, useGameEnded } from './board-sound.ts';
 import { ActionBar } from './ActionBar.tsx';
 import { useMatchSounds } from './useMatchSounds.ts';
 import { useCoinToss } from './useCoinToss.ts';
@@ -536,13 +521,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   const watcher = match.role === 'watcher';
   const over = match.over;
   const pending = currentAsk(match);
-  // The match's music: one of your deck's colours, once the server has said which (`../../sound/match-music.ts`).
-  useMatchMusic(match.matchId, match.deckColors);
-  // The board's stage: its pacer's, whose beats it waits on, else its own; what draws on the board finds it (`Stage.of`).
-  const stage = useMemo(() => (isPacedTransport(match.transport) ? match.transport.stage : boardStage()), [match.transport]);
-  // The result screen waits for the board to finish drawing what ended the game.
-  const resultShown = useAfterTheBoard(useGameEnded(match), stage);
-  useMatchSounds(match, acts, watcher, stage, resultShown);
+  const { stage, resultShown } = useMatchSounds(match, acts, watcher);
   /*
    * One answer is no question. `@hadoku/shared`'s `selfAnswer`
    * is the only place that decides it — the server reads the same rule for the other seat's banner; here it is sent, and the prompt that
@@ -896,13 +875,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   const rootRef = useRef<HTMLDivElement>(null);
   // Every render: the root is a new element when the match comes back from gone.
   useEffect(() => (rootRef.current === null ? undefined : stage.attach(rootRef.current)));
-  // Every floating dialog over the board can be moved by the player (`./movable.tsx`).
-  useEffect(() => {
-    const root = rootRef.current;
-    return root === null ? undefined : installDialogMover(root);
-  }, []);
-  const { conceding, setConceding, logOpen, setLogOpen, logbookId, menuOpen, setMenuOpen, chatOpen, setChatOpen, portrait, menuDrawsSettings, logListRef, logWindow, logWindowListRef, popOutLog, ownDeck, closeOwnDeck, toggleOwnDeck } = useLivePanels(match);
-
+  const { conceding, setConceding, logOpen, setLogOpen, logbookId, menuOpen, setMenuOpen, chatOpen, setChatOpen, portrait, menuDrawsSettings, logListRef, logWindow, logWindowListRef, popOutLog, ownDeck, closeOwnDeck, toggleOwnDeck } = useLivePanels(match, rootRef);
   /*
    * The control box's one game button, `End Turn`, is always drawn and enabled
    * only while Forge names its button two `End Turn` (`InputPassPriority`'s

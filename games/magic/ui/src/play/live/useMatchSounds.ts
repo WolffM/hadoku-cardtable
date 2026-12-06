@@ -3,10 +3,13 @@ import { useEffect, useMemo, useRef } from 'react';
 import { playSoundEvents } from '@hadoku/game-ui/sound/index.ts';
 import type { DelayedSoundEvent } from '@hadoku/ui-shell/sound';
 import type { Stage } from '@hadoku/ui-shell/motion';
+import { useMatchMusic } from '../../sound/match-music.ts';
 import type { BoardView } from '../board-view.ts';
-import { afterTheHits, END_ROLES, fromTheBoard } from './board-sound.ts';
+import { boardStage } from '../motion.ts';
+import { afterTheHits, END_ROLES, fromTheBoard, useAfterTheBoard, useGameEnded } from './board-sound.ts';
 import { reportSound, stillEndingTurn } from './live-report.ts';
 import type { LiveMatch } from './match-types.ts';
+import { isPacedTransport } from './pace.ts';
 import { phaseSoundGate } from './phase-sound.ts';
 import { deriveSoundEvents } from './sound-events.ts';
 import { openWindows } from './waiting.ts';
@@ -15,9 +18,16 @@ import { openWindows } from './waiting.ts';
  * The table's sound: every view the pacer releases is diffed against the one
  * before it (`./sound-events.ts`), so a sound starts with the change on screen.
  * A watching window stays silent: the seat's own window is already playing it.
- * The game's end sounds with its result screen (`resultShown`).
+ * With them, the match's music, and the board's stage the sounds wait on; the
+ * game's end sounds with its result screen (`resultShown`).
  */
-export function useMatchSounds(match: LiveMatch, acts: boolean, watcher: boolean, stage: Stage, resultShown: boolean): void {
+export function useMatchSounds(match: LiveMatch, acts: boolean, watcher: boolean): { stage: Stage; resultShown: boolean } {
+  // The match's music: one of your deck's colours, once the server has said which (`../../sound/match-music.ts`).
+  useMatchMusic(match.matchId, match.deckColors);
+  // The board's stage: its pacer's, whose beats it waits on, else its own; what draws on the board finds it (`Stage.of`).
+  const stage = useMemo(() => (isPacedTransport(match.transport) ? match.transport.stage : boardStage()), [match.transport]);
+  // The result screen waits for the board to finish drawing what ended the game.
+  const resultShown = useAfterTheBoard(useGameEnded(match), stage);
   const soundView = match.view;
   const lastSoundView = useRef<BoardView | null>(null);
   /** The game's end sound, from the view that ended it, held for the result screen. */
@@ -72,4 +82,5 @@ export function useMatchSounds(match: LiveMatch, acts: boolean, watcher: boolean
   useEffect(() => {
     phaseSound.hold(openWindows(match));
   });
+  return { stage, resultShown };
 }

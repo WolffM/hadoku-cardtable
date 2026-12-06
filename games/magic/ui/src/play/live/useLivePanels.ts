@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
 
 import { usePopOutWindow } from '@hadoku/game-ui/pop-out-window.ts';
 import { useDismiss } from '@hadoku/game-ui/popover.ts';
@@ -6,13 +6,22 @@ import { useHostDrawsSettings } from '@hadoku/game-ui/settings/Settings.tsx';
 import { usePortraitLayout } from '../portrait.ts';
 import { reportClient } from './match-reports.ts';
 import type { LiveMatch } from './match-types.ts';
+import { installDialogMover } from './movable.tsx';
 import { fetchOwnDeck, type OwnDeck } from './own-deck.tsx';
 
 /** What the menu's outside press leaves open: its toggle and its items. */
 const keepsMenu = (target: Node): boolean => !(target instanceof Element) || target.closest('[data-testid="action-menu"], .live__menu-items') !== null;
 
-/** The panels a seat opens over the board and what each is open on: Concede's confirmation, the log (on the board or in its own window), the portrait menu and chat sheet, and the seat's own deck. */
-export function useLivePanels(match: LiveMatch) {
+/**
+ * The panels a seat opens over the board and what each is open on: Concede's confirmation, the log (on the
+ * board or in its own window), the portrait menu and chat sheet, and the seat's own deck. Every floating
+ * dialog over the board's root can be moved by the player (`./movable.tsx`).
+ */
+export function useLivePanels(match: LiveMatch, rootRef: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const root = rootRef.current;
+    return root === null ? undefined : installDialogMover(root);
+  }, []);
   /*
    * Concede's confirmation is open. Local state, not a `LiveMatch` field: it
    * is this component's own question, nothing on the wire is waiting on it,

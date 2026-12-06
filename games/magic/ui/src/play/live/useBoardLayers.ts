@@ -58,11 +58,15 @@ function watchCombat(canvas: HTMLElement, match: LiveMatch): () => void {
 }
 
 /**
- * The pointer layer is `./gestures/`'s, and the element is the whole
- * contract: `installGestures` is handed `.live` and finds the board, the
- * cards and the overlay root under it. No `onChange` — the board redraws
- * off `match.revision` (`LiveBoard`), and the arrow is drawn in the overlay by the
- * gesture layer itself, so there is nothing here for a callback to do.
+ * The pointer belongs to the gesture layer. Dragging a card, box-drawing over attackers, the targeter
+ * arrow: none of it is in `LiveBoard`. It lives in `./gestures/` — framework-free, delegated from the
+ * board's own root — and the board's whole part in it is the effect here that installs it on the canvas
+ * and disposes it when the match handle changes (`installGestures`, `GestureHandle`). The seam is the
+ * element, not a prop — the gesture layer is handed `.live` itself and finds the board, the cards and the
+ * overlay root under it. So nothing here knows what a drop means, and nothing there knows React. No
+ * `onChange`: the board redraws off `match.revision`, and the arrow is drawn in the overlay by the gesture
+ * layer itself, so there is nothing for a callback to do.
+ *
  * The arrangement both seats see and the other seat's presence are installed on the same element.
  */
 export function useBoardLayers(match: LiveMatch, acts: boolean, rootRef: RefObject<HTMLElement | null>, boardLayout: BoardLayout): void {
