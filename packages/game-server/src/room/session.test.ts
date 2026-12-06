@@ -9,7 +9,7 @@
 
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { Server as SocketIOServer, type Socket as ServerSocket } from 'socket.io';
 import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
 import { SESSION_EVENTS, type SessionClaimAnswer } from '@wolffm/rooms-protocol';
@@ -17,6 +17,7 @@ import { SESSION_EVENTS, type SessionClaimAnswer } from '@wolffm/rooms-protocol'
 import { deriveParticipantId } from './identity.ts';
 import { attachSessions, playsIn, type SessionHandle } from './session.ts';
 import { installTelemetry, type TelemetryContext } from '../telemetry.ts';
+import { waitUntil } from '../wait-until.testing.ts';
 
 const idOf = (name: string): string => deriveParticipantId({ accountId: `user-${name}`, socketId: 'unused' });
 const ROOM = 'r-0123456789ab';
@@ -107,8 +108,6 @@ function serverSocket(h: Harness, client: ClientSocket): ServerSocket {
 	if (s === undefined) throw new Error('no server socket for that client');
 	return s;
 }
-
-const waitUntil = (p: () => boolean, label: string, timeout = 5_000) => vi.waitFor(() => expect(p(), label).toBe(true), { timeout, interval: 5 });
 
 describe('the claim a screen sends', () => {
 	it('a player’s first tab is granted', async () => {

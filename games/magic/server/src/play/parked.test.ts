@@ -24,6 +24,7 @@ import { OPENING } from './match.testing.js';
 import { openParkedStore, type ParkedStore, type ParkedStoreDeps } from './parked.js';
 import * as edgeMod from '@hadoku/game-server/edge-auth';
 import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
+import { waitUntil } from '@hadoku/game-server/wait-until.testing';
 import { snapshotWriter } from '@hadoku/game-server/persist/snapshot-writer';
 import { identityFromHeaders } from '@hadoku/game-server/room/identity';
 import * as parkedRoutesMod from '../http/parked.ts';
@@ -68,7 +69,6 @@ const headersOf = (user: string): Record<string, string> => ({ ...edgeHeaders(us
 const idOf = (user: string): string => identityFromHeaders(headersOf(user), 'test');
 
 /** Returns the moment `p` holds; the ceiling is for a loaded host (land's check at load ~75 went past 5 s), inside CI's 30 s test timeout. */
-const waitUntil = (p: () => boolean, label: string, timeout = 20_000) => vi.waitFor(() => expect(p(), label).toBe(true), { timeout, interval: 5 });
 
 /* ── The registry ────────────────────────────────────────────────────── */
 
@@ -419,7 +419,7 @@ async function parkedGame(s: Stack): Promise<string> {
 	if (!made.ok) throw new Error('no room');
 	s.lobby.join(made.room.id, caller('bob'));
 	const started = s.handle.start({ headers: headersOf('alice') } as never, TWO_HUMANS, [idOf('alice')]);
-	await waitUntil(() => s.hosts.length > 0, 'the host');
+	await waitUntil(() => s.hosts.length > 0, 'the host', 20_000);
 	(s.hosts.at(-1) as ReplayHost).push(...OPENING);
 	const outcome = await started;
 	if (!outcome.ok) throw new Error(outcome.error);
@@ -429,7 +429,7 @@ async function parkedGame(s: Stack): Promise<string> {
 	(s.hosts.at(-1) as ReplayHost).push(SNAPSHOT);
 	match.session.setFullControl(0, true);
 	for (const socket of sockets) socket.disconnect();
-	await waitUntil(() => s.store.get(match.id) !== null && s.handle.matches.get(match.id) === undefined, 'the game to be parked and let go of');
+	await waitUntil(() => s.store.get(match.id) !== null && s.handle.matches.get(match.id) === undefined, 'the game to be parked and let go of', 20_000);
 	return match.id;
 }
 
@@ -462,7 +462,7 @@ describe('the parked games’ routes', () => {
 		const matchId = await parkedGame(s);
 		const rooms = s.lobby.list().length;
 		const resuming = send(s, 'bob', 'POST', `/play/parked/${matchId}/resume`);
-		await waitUntil(() => s.hosts.length === 2, 'the resumed game’s host');
+		await waitUntil(() => s.hosts.length === 2, 'the resumed game’s host', 20_000);
 		const host = s.hosts[1] as ReplayHost;
 		expect(host.spec).toMatchObject({ scenario: SNAPSHOT.state, restore: true, skipOpening: true });
 		host.push(...OPENING);
@@ -491,7 +491,7 @@ describe('the parked games’ routes', () => {
 		const matchId = await parkedGame(s);
 		const rooms = s.lobby.list().length;
 		const resuming = send(s, 'alice', 'POST', `/play/parked/${matchId}/resume`);
-		await waitUntil(() => s.hosts.length === 2, 'the resumed game’s host');
+		await waitUntil(() => s.hosts.length === 2, 'the resumed game’s host', 20_000);
 		(s.hosts[1] as ReplayHost).push({ t: 'fatal', message: 'Puzzle: no card named Grizzly Bearz' });
 		const refused = await resuming;
 		expect(refused.status).toBe(500);
@@ -505,23 +505,23 @@ describe('the parked games’ routes', () => {
 		const s = await stack();
 		const matchId = await parkedGame(s);
 		const resuming = send(s, 'alice', 'POST', `/play/parked/${matchId}/resume`);
-		await waitUntil(() => s.hosts.length === 2, 'the resumed game’s host');
+		await waitUntil(() => s.hosts.length === 2, 'the resumed game’s host', 20_000);
 		(s.hosts[1] as ReplayHost).push(...OPENING);
 		const { matchId: secondId } = (await resuming).body as { matchId: string };
 		// Nobody comes: it parks again, from the snapshot it opened on.
-		await waitUntil(() => s.store.get(secondId) !== null, 'the resumed game to park again');
+		await waitUntil(() => s.store.get(secondId) !== null, 'the resumed game to park again', 20_000);
 		expect(s.store.get(matchId)).toBeNull();
 		expect(s.store.get(secondId)).toMatchObject({ turn: 4, seats: [{ owner: idOf('alice') }, { owner: idOf('bob') }] });
 
 		const again = send(s, 'alice', 'POST', `/play/parked/${secondId}/resume`);
-		await waitUntil(() => s.hosts.length === 3, 'the third game’s host');
+		await waitUntil(() => s.hosts.length === 3, 'the third game’s host', 20_000);
 		(s.hosts[2] as ReplayHost).push(...OPENING);
 		const { matchId: thirdId } = (await again).body as { matchId: string };
 		const sockets = [await joinMatch(s, 'alice', thirdId)];
 		(s.hosts[2] as ReplayHost).push({ t: 'gameover', winner: 'alice' });
 		// The host's line is handled asynchronously: read the list only once the game's end has
 		// reached the parked store, or a loaded runner reads it a moment before.
-		await waitUntil(() => s.logs.some((l) => l.evt === 'parked-finished'), 'the finished game to leave the parked list');
+		await waitUntil(() => s.logs.some((l) => l.evt === 'parked-finished'), 'the finished game to leave the parked list', 20_000);
 		expect(sockets).toHaveLength(1);
 		expect((await send(s, 'alice', 'GET', '/play/parked')).body.games).toEqual([]);
 		expect(s.logs.find((l) => l.evt === 'parked-finished')).toMatchObject({ matchId: secondId, as: thirdId });

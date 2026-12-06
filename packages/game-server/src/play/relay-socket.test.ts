@@ -12,6 +12,7 @@ import { Server as SocketIOServer } from 'socket.io';
 import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
 
 import { edgeHeaders, TEST_EDGE_SECRET } from '../edge-headers.testing.ts';
+import { waitUntil } from '../wait-until.testing.ts';
 import { identityFromHeaders } from '../room/identity.ts';
 import * as socketMod from './relay-socket.ts';
 import * as sessionMod from './runtimes/relay.ts';
@@ -151,8 +152,6 @@ function connect(port: number, headers: Record<string, string>): Promise<Peer> {
 	});
 }
 
-const waitUntil = (p: () => boolean, label: string, timeout = 2_000) => vi.waitFor(() => expect(p(), label).toBe(true), { timeout, interval: 5 });
-
 /* ── Tests ───────────────────────────────────────────────────────────── */
 
 describe('relay:join', () => {
@@ -246,7 +245,7 @@ describe('relay:message', () => {
 		const h = await boot({ m1: { seatCount: 2, seats: { 0: 'alice', 1: 'bob' }, watchers: ['carol'] } });
 		const { alice, bob, carol } = await seated(h);
 		alice.send({ hi: 1 });
-		await waitUntil(() => bob.messages.length === 1 && carol.messages.length === 1, 'bob and carol to hear alice');
+		await waitUntil(() => bob.messages.length === 1 && carol.messages.length === 1, 'bob and carol to hear alice', 2_000);
 		expect(bob.messages).toEqual([{ hi: 1 }]);
 		expect(carol.messages).toEqual([{ hi: 1 }]);
 		expect(alice.messages).toEqual([]);
@@ -261,7 +260,7 @@ describe('relay:message', () => {
 		alice.send(1);
 		alice.send(2);
 		alice.send(3);
-		await waitUntil(() => bob.messages.length === 3, 'bob to hear all three');
+		await waitUntil(() => bob.messages.length === 3, 'bob to hear all three', 2_000);
 		expect(bob.messages).toEqual([1, 2, 3]);
 	});
 
@@ -273,8 +272,8 @@ describe('relay:message', () => {
 		await bob.join('m1');
 		for (let i = 0; i < 5; i += 1) alice.send({ n: i });
 		bob.send({ from: 'bob' });
-		await waitUntil(() => alice.messages.length === 1, 'bob reaches alice');
-		await waitUntil(() => bob.messages.length === 3, "alice's first three reach bob");
+		await waitUntil(() => alice.messages.length === 1, 'bob reaches alice', 2_000);
+		await waitUntil(() => bob.messages.length === 3, "alice's first three reach bob", 2_000);
 		expect(bob.messages).toEqual([{ n: 0 }, { n: 1 }, { n: 2 }]);
 		expect(h.logs.filter((e) => e.evt === 'relay-send-refused' && e.reason === 'rate-limited')).toHaveLength(1);
 	});
@@ -283,7 +282,7 @@ describe('relay:message', () => {
 		const h = await boot({ m1: { seatCount: 2, seats: { 0: 'alice', 1: 'bob' }, watchers: ['carol'] } });
 		const { alice, bob, carol } = await seated(h);
 		carol.send({ sneaky: true });
-		await waitUntil(() => h.logs.some((l) => l.evt === 'relay-send-refused'), 'the refusal to be logged');
+		await waitUntil(() => h.logs.some((l) => l.evt === 'relay-send-refused'), 'the refusal to be logged', 2_000);
 		expect(alice.messages).toEqual([]);
 		expect(bob.messages).toEqual([]);
 	});
@@ -295,11 +294,11 @@ describe('relay:message', () => {
 		await alice.join('m1');
 		await bob.join('m1');
 		bob.socket.disconnect();
-		await waitUntil(() => h.logs.some((l) => l.evt === 'relay-disconnected' && l.seat === 1), 'the old connection to be cleared');
+		await waitUntil(() => h.logs.some((l) => l.evt === 'relay-disconnected' && l.seat === 1), 'the old connection to be cleared', 2_000);
 		const bobAgain = await connect(h.port, edgeHeaders('bob'));
 		await bobAgain.join('m1');
 		alice.send('after rejoin');
-		await waitUntil(() => bobAgain.messages.length === 1, 'the rejoined bob to hear it');
+		await waitUntil(() => bobAgain.messages.length === 1, 'the rejoined bob to hear it', 2_000);
 		expect(bobAgain.messages).toEqual(['after rejoin']);
 	});
 
@@ -310,7 +309,7 @@ describe('relay:message', () => {
 		await alice.join('m1');
 		await bob.join('m1');
 		alice.send({ t: 'over', winners: [0] });
-		await waitUntil(() => h.ended.length === 1, 'the end to be recorded');
+		await waitUntil(() => h.ended.length === 1, 'the end to be recorded', 2_000);
 		expect(h.ended[0]).toEqual({ matchId: 'm1', outcome: { winners: [0] } });
 		expect(h.handle.sessionOf('m1')).toBeUndefined();
 	});
@@ -325,7 +324,7 @@ describe('relay:message', () => {
 		};
 		const [a, b, c] = [heard(alice), heard(bob), heard(carol)];
 		alice.send({ t: 'over', winners: [1] });
-		await waitUntil(() => a.length === 1 && b.length === 1 && c.length === 1, 'every screen to hear the end');
+		await waitUntil(() => a.length === 1 && b.length === 1 && c.length === 1, 'every screen to hear the end', 2_000);
 		expect([a, b, c]).toEqual([[{ winners: [1] }], [{ winners: [1] }], [{ winners: [1] }]]);
 		expect(h.logs).toContainEqual({ evt: 'relay-ended', matchId: 'm1', winners: [1] });
 	});
@@ -340,7 +339,7 @@ describe('relay:message', () => {
 		const carol = await connect(h.port, edgeHeaders('carol'));
 		for (const p of [alice, bob, carol]) await p.join('m1');
 		alice.send({ t: 'over', winners: [0] });
-		await waitUntil(() => h.ended.length === 1, 'the first match to end');
+		await waitUntil(() => h.ended.length === 1, 'the first match to end', 2_000);
 
 		// Until it rejoins, a screen speaks for nothing, even once the room's next match is live:
 		// bob's send goes nowhere after alice is already in the second match.
@@ -349,14 +348,14 @@ describe('relay:message', () => {
 		expect(await bob.join('m1')).toEqual({ ok: true, seat: 1, ended: { winners: [0] } });
 		alice.send('second match');
 		bob.send('bob in the second match');
-		await waitUntil(() => bob.messages.includes('second match'), 'bob to hear the second match');
-		await waitUntil(() => alice.messages.includes('bob in the second match'), 'alice to hear bob in the second match');
+		await waitUntil(() => bob.messages.includes('second match'), 'bob to hear the second match', 2_000);
+		await waitUntil(() => alice.messages.includes('bob in the second match'), 'alice to hear bob in the second match', 2_000);
 		expect(alice.messages).not.toContain('into the void');
 		// Carol has not rejoined: the second match's message does not reach her.
 		expect(carol.messages).not.toContain('second match');
 
 		alice.send({ t: 'over', winners: [1] });
-		await waitUntil(() => h.ended.length === 2, 'the second match to end');
+		await waitUntil(() => h.ended.length === 2, 'the second match to end', 2_000);
 		expect(h.ended[1]).toEqual({ matchId: 'm1', outcome: { winners: [1] } });
 	});
 
@@ -373,10 +372,10 @@ describe('relay:message', () => {
 		// Joined but silent: the lobby before a round, not a round.
 		expect(reg.get('m1')!.underWay).toBe(false);
 		alice.send({ t: 'start' });
-		await waitUntil(() => bob.messages.length === 1, 'bob to hear the start');
+		await waitUntil(() => bob.messages.length === 1, 'bob to hear the start', 2_000);
 		expect(reg.get('m1')!.underWay).toBe(true);
 		alice.send({ t: 'over', winners: [0] });
-		await waitUntil(() => h.ended.length === 1, 'the match to end');
+		await waitUntil(() => h.ended.length === 1, 'the match to end', 2_000);
 		expect(reg.get('m1')!.underWay).toBe(false);
 	});
 
@@ -391,7 +390,7 @@ describe('relay:message', () => {
 		expect(await alice.join('m1')).toEqual({ ok: true, seat: 0 });
 		await bob.join('m1');
 		alice.send({ t: 'over', winners: [1] });
-		await waitUntil(() => h.ended.length === 1, 'the match to end');
+		await waitUntil(() => h.ended.length === 1, 'the match to end', 2_000);
 
 		const carol = await connect(h.port, edgeHeaders('carol'));
 		expect(await carol.join('m1')).toEqual({ ok: true, seat: null, ended: { winners: [1] } });
@@ -400,7 +399,7 @@ describe('relay:message', () => {
 		await alice.join('m1');
 		await bob.join('m1');
 		alice.send({ t: 'start' });
-		await waitUntil(() => bob.messages.length === 1, 'bob to hear the start');
+		await waitUntil(() => bob.messages.length === 1, 'bob to hear the start', 2_000);
 		const dave = await connect(h.port, edgeHeaders('dave'));
 		expect(await dave.join('m1')).toEqual({ ok: true, seat: null });
 	});
@@ -436,12 +435,12 @@ describe('one tab drives a seat', () => {
 
 	it('a second tab takes the seat: the first is told elsewhere and closed, only the second is heard, and the seat is never marked gone', async () => {
 		const { first, second, bob, disconnected } = await aliceTaken();
-		await waitUntil(() => first.roles.length === 1, 'the first tab to be told');
+		await waitUntil(() => first.roles.length === 1, 'the first tab to be told', 2_000);
 		expect(first.roles).toEqual([{ matchId: 'm1', role: 'elsewhere' }]);
-		await waitUntil(() => !first.socket.connected, 'the first tab to be closed');
+		await waitUntil(() => !first.socket.connected, 'the first tab to be closed', 2_000);
 		first.send('from the old tab');
 		second.send('from the new tab');
-		await waitUntil(() => bob.messages.includes('from the new tab'), 'bob to hear the new tab');
+		await waitUntil(() => bob.messages.includes('from the new tab'), 'bob to hear the new tab', 2_000);
 		expect(bob.messages).toEqual(['from the new tab']);
 		expect(second.roles).toEqual([]);
 		expect(disconnected).toEqual([]);
@@ -453,7 +452,7 @@ describe('one tab drives a seat', () => {
 		await first.join('m1');
 		const second = await connect(h.port, edgeHeaders('alice'));
 		await second.join('m1');
-		await waitUntil(() => first.roles.length === 1 && !first.socket.connected, 'the first socket to be told and closed');
+		await waitUntil(() => first.roles.length === 1 && !first.socket.connected, 'the first socket to be told and closed', 2_000);
 		expect(first.roles).toEqual([{ matchId: 'm1', role: 'elsewhere' }]);
 	});
 
@@ -461,9 +460,9 @@ describe('one tab drives a seat', () => {
 		const { h, second, bob, disconnected } = await aliceTaken();
 		const back = await connect(h.port, edgeHeaders('alice'));
 		expect(await back.join('m1', TAB_B)).toEqual({ ok: true, seat: 0 });
-		await waitUntil(() => !second.socket.connected, 'the old socket of the same tab to be closed');
+		await waitUntil(() => !second.socket.connected, 'the old socket of the same tab to be closed', 2_000);
 		back.send('back again');
-		await waitUntil(() => bob.messages.includes('back again'), 'bob to hear the tab that came back');
+		await waitUntil(() => bob.messages.includes('back again'), 'bob to hear the tab that came back', 2_000);
 		expect(second.roles).toEqual([]);
 		expect(back.roles).toEqual([]);
 		expect(bob.roles).toEqual([]);
@@ -486,10 +485,10 @@ describe('roster lifecycle hooks', () => {
 		const alice2 = await connect(h.port, edgeHeaders('alice'));
 		await alice2.join('m1');
 		expect(connected).toEqual([0, 0]);
-		await waitUntil(() => !alice1.socket.connected && h.logs.some((l) => l.evt === 'relay-disconnected' && l.seat === 0), 'the first tab to be closed');
+		await waitUntil(() => !alice1.socket.connected && h.logs.some((l) => l.evt === 'relay-disconnected' && l.seat === 0), 'the first tab to be closed', 2_000);
 		expect(disconnected).toEqual([]);
 		alice2.socket.disconnect();
-		await waitUntil(() => disconnected.length === 1, "the seat's driver to be told gone");
+		await waitUntil(() => disconnected.length === 1, "the seat's driver to be told gone", 2_000);
 		expect(disconnected).toEqual([0]);
 	});
 
@@ -502,7 +501,7 @@ describe('roster lifecycle hooks', () => {
 		const carol = await connect(h.port, edgeHeaders('carol'));
 		await carol.join('m1');
 		carol.socket.disconnect();
-		await waitUntil(() => h.logs.some((l) => l.evt === 'relay-disconnected' && l.seat === null), "carol's disconnect to be logged");
+		await waitUntil(() => h.logs.some((l) => l.evt === 'relay-disconnected' && l.seat === null), "carol's disconnect to be logged", 2_000);
 		expect(connected).toEqual([]);
 		expect(disconnected).toEqual([]);
 	});

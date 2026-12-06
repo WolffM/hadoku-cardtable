@@ -30,6 +30,7 @@ import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
 import type { ForgeMatchSpec } from './forge-spec.js';
 import type { JvmLauncher, JvmTransport } from '@hadoku/game-server/play/jvm-transport';
 import { queueColdStarts } from '@hadoku/game-server/play/start-queue';
+import { waitUntil } from '@hadoku/game-server/wait-until.testing';
 import { LAUNCH_RECORD_FILE, readLaunchRecord, BRIDGE_JVM_FLAGS, CRASH_RECORDS_KEPT, CRASH_RECORD_FILES, CRASH_RECORD_MAX_AGE_MS, BRIDGE_CACHE_MAX_AGE_MS, bridgeLaunch, liveJvmCount, sweepRunDirs, type JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 /** Every test here proves against Forge's own line and command types. */
@@ -84,8 +85,6 @@ const SPEC: ForgeMatchSpec = { seats: [{ name: 'Seat 1', ai: false, deck: null }
 /** `host.ts`'s liveness check period (not exported): the pool looks at a JVM's silence this often. */
 const LIVENESS_CHECK_MS = 1000;
 
-const waitUntil = (p: () => boolean, label: string, timeout = 10_000) => vi.waitFor(() => expect(p(), label).toBe(true), { timeout, interval: 10 });
-
 interface Recorder extends HostEvents<BridgeLine, BridgeCommand> {
 	lines: BridgeLine[];
 	exits: string[];
@@ -136,7 +135,7 @@ afterEach(async () => {
 	for (const p of pools.splice(0)) p.close();
 	delete process.env.FAKE_BRIDGE_MODE;
 	delete process.env.FAKE_BRIDGE_DEAF_STOP;
-	await waitUntil(() => liveJvmCount() === 0, 'every child to exit');
+	await waitUntil(() => liveJvmCount() === 0, 'every child to exit', 10_000);
 });
 
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
@@ -146,28 +145,28 @@ describe('placement: matches share a JVM, up to perJvm each', () => {
 		const poolLog: Record<string, unknown>[] = [];
 		const pool = jvmHostFactory(config, { log: (e) => poolLog.push(e) });
 		pools.push(pool);
-		await waitUntil(() => pool.room() === 'warm', 'the warm JVM');
+		await waitUntil(() => pool.room() === 'warm', 'the warm JVM', 10_000);
 		const first = pool.jvms()[0]!.hostId;
 
 		const [a, b] = [recorder(), recorder()];
 		const hostA = track(pool('m-000000000001', SPEC, a));
 		const hostB = track(pool('m-000000000002', SPEC, b));
-		await waitUntil(() => ready(a) && ready(b), 'both ready');
+		await waitUntil(() => ready(a) && ready(b), 'both ready', 10_000);
 		expect([a, b].map((r) => r.logs.find((l) => l.evt === 'match-placed')?.hostId)).toEqual([first, first]);
 		// Full at perJvm = 2: another JVM was launched behind it.
-		await waitUntil(() => pool.room() === 'warm' && pool.jvms().length === 2, 'the next warm JVM');
+		await waitUntil(() => pool.room() === 'warm' && pool.jvms().length === 2, 'the next warm JVM', 10_000);
 		expect(liveJvmCount()).toBe(2);
 
 		// Each command reaches its own match, and each answer comes back to it alone.
 		hostA.send({ t: 'act', seat: 0, frame: { kind: 'act', method: 'selectButtonOk' } as never });
-		await waitUntil(() => a.lines.some((l) => l.t === 'rejected' && l.message === 'echo'), "A's echo");
+		await waitUntil(() => a.lines.some((l) => l.t === 'rejected' && l.message === 'echo'), "A's echo", 10_000);
 		await new Promise((r) => setTimeout(r, 100));
 		expect(b.lines.map((l) => l.t)).toEqual(['ready']);
 		expect(poolLog.filter((l) => l.evt === 'bridge-wrong-match' || l.evt === 'bridge-noise')).toEqual([]);
 
 		// A match's exit is its own `stopped`; the other plays on in the same JVM.
 		hostB.stop();
-		await waitUntil(() => b.exits.length > 0, "B's stop");
+		await waitUntil(() => b.exits.length > 0, "B's stop", 10_000);
 		expect(b.exits).toEqual(['stopped']);
 		expect(a.exits).toEqual([]);
 		expect(pool.jvms().find((j) => j.hostId === first)?.matches).toEqual(['m-000000000001']);
@@ -182,7 +181,7 @@ describe('placement: matches share a JVM, up to perJvm each', () => {
 		expect(pool.booting()).toBe(1);
 		const events = recorder();
 		track(pool('m-000000000003', SPEC, events));
-		await waitUntil(() => ready(events), 'ready');
+		await waitUntil(() => ready(events), 'ready', 10_000);
 		expect(events.logs.find((l) => l.evt === 'match-placed')).toMatchObject({ warm: false, matches: 1 });
 		expect(liveJvmCount()).toBe(1);
 	});
@@ -194,10 +193,10 @@ describe('placement: matches share a JVM, up to perJvm each', () => {
 		expect(pool.room()).toBe('none');
 		const events = recorder();
 		const host = pool('m-000000000004', SPEC, events);
-		await waitUntil(() => ready(events), 'ready');
+		await waitUntil(() => ready(events), 'ready', 10_000);
 		expect(liveJvmCount()).toBe(1);
 		host.stop();
-		await waitUntil(() => liveJvmCount() === 0, 'the empty JVM to be retired');
+		await waitUntil(() => liveJvmCount() === 0, 'the empty JVM to be retired', 10_000);
 		expect(events.exits).toEqual(['stopped']);
 		expect(poolLog.find((l) => l.evt === 'jvm-retired')?.why).toBe('no match left, and no JVM is kept warm');
 		// Asked to go, and went: a clean end, so its directory is gone.
@@ -209,7 +208,7 @@ describe('placement: matches share a JVM, up to perJvm each', () => {
 		pools.push(pool);
 		const events = recorder();
 		track(pool('m-000000000005', SPEC, events));
-		await waitUntil(() => ready(events), 'ready');
+		await waitUntil(() => ready(events), 'ready', 10_000);
 		expect(pool.room()).toBe('none');
 		expect(() => pool('m-000000000006', SPEC, recorder())).toThrow(/every Forge JVM is full \(1 of 1, 1 matches each\)/);
 		expect(liveJvmCount()).toBe(1);
@@ -221,7 +220,7 @@ describe('placement: matches share a JVM, up to perJvm each', () => {
 		pools.push(pool);
 		const events = recorder();
 		pool('m-000000000007', SPEC, events);
-		await waitUntil(() => events.exits.length > 0, 'the refusal');
+		await waitUntil(() => events.exits.length > 0, 'the refusal', 10_000);
 		expect(events.lines).toEqual([{ t: 'fatal', message: 'Forge refused the match: java.lang.IllegalArgumentException: no deck' }]);
 		expect(events.exits).toEqual(['Forge failed: Forge refused the match: java.lang.IllegalArgumentException: no deck']);
 	});
@@ -234,11 +233,11 @@ describe('placement: matches share a JVM, up to perJvm each', () => {
 		const [a, b] = [recorder(), recorder()];
 		const hostA = track(pool('m-00000000000c', SPEC, a));
 		track(pool('m-00000000000d', SPEC, b));
-		await waitUntil(() => ready(a) && ready(b), 'both ready');
+		await waitUntil(() => ready(a) && ready(b), 'both ready', 10_000);
 		const jvm = pool.jvms()[0]!.hostId;
 
 		hostA.send({ t: 'act', seat: 0, frame: { kind: 'act', method: 'cutoff' } as never });
-		await waitUntil(() => cutoffs.length === 2, 'both cutoffs');
+		await waitUntil(() => cutoffs.length === 2, 'both cutoffs', 10_000);
 		expect(cutoffs).toEqual([
 			{ hostId: jvm, matchId: 'm-00000000000c', where: 'AiController.chooseSpellAbilityToPlayFromList' },
 			{ hostId: jvm, matchId: null, where: null },
@@ -258,11 +257,11 @@ describe('placement: matches share a JVM, up to perJvm each', () => {
 		const [a, b] = [recorder(), recorder()];
 		const host = pool('m-000000000008', SPEC, a);
 		track(pool('m-000000000009', SPEC, b));
-		await waitUntil(() => ready(a) && ready(b), 'ready');
+		await waitUntil(() => ready(a) && ready(b), 'ready', 10_000);
 		host.stop();
 		await new Promise((r) => setTimeout(r, 100));
 		expect(a.exits).toEqual([]);
-		await waitUntil(() => a.exits.length > 0, 'the stop to be given up on');
+		await waitUntil(() => a.exits.length > 0, 'the stop to be given up on', 10_000);
 		expect(a.exits).toEqual(['stopped']);
 		expect(a.logs.find((l) => l.evt === 'match-stop-unanswered')).toMatchObject({ matchId: 'm-000000000008', afterMs: 300 });
 		expect(pool.jvms()[0]?.matches).toEqual(['m-000000000009']);
@@ -279,15 +278,15 @@ describe('a JVM that dies fails every match on it', () => {
 		const [a, b] = [recorder(), recorder()];
 		pool('m-000000000011', SPEC, a);
 		pool('m-000000000012', SPEC, b);
-		await waitUntil(() => ready(a) && ready(b), 'both ready');
+		await waitUntil(() => ready(a) && ready(b), 'both ready', 10_000);
 		const hostId = pool.jvms()[0]!.hostId;
 		process.kill(spawned(poolLog, hostId).pid, 'SIGKILL');
-		await waitUntil(() => a.exits.length > 0 && b.exits.length > 0, 'both exits');
+		await waitUntil(() => a.exits.length > 0 && b.exits.length > 0, 'both exits', 10_000);
 		for (const r of [a, b]) expect(r.exits[0]).toMatch(/^the JVM exited \(code null, signal SIGKILL\); see .+bridge\.stderr\.txt$/);
 		expect(poolLog.find((l) => l.evt === 'jvm-lost')).toMatchObject({ level: 'error', id: hostId, matches: ['m-000000000011', 'm-000000000012'] });
 		// A crash: the record stays, pruned, with every match's decks in its jvm.json.
 		const run = spawned(poolLog, hostId).run;
-		await waitUntil(() => existsSync(join(run, 'crash.json')), 'the crash record');
+		await waitUntil(() => existsSync(join(run, 'crash.json')), 'the crash record', 10_000);
 		expect(readdirSync(run).sort()).toEqual([...CRASH_RECORD_FILES].sort());
 		expect(readJvmRecord(run)?.matches.map((m) => m.matchId)).toEqual(['m-000000000011', 'm-000000000012']);
 		expect(readFileSync(join(run, 'bridge.stderr.txt'), 'utf8')).toMatch(/^fake-bridge stderr: --host h-/);
@@ -299,14 +298,14 @@ describe('a JVM that dies fails every match on it', () => {
 		const poolLog: Record<string, unknown>[] = [];
 		const pool = jvmHostFactory(config, { warmRetryMs: 20, log: (e) => poolLog.push(e) });
 		pools.push(pool);
-		await waitUntil(() => poolLog.some((l) => l.evt === 'warm-disabled'), 'the pool to give up');
+		await waitUntil(() => poolLog.some((l) => l.evt === 'warm-disabled'), 'the pool to give up', 10_000);
 		expect(poolLog.filter((l) => l.evt === 'jvm-boot-failed')).toHaveLength(WARM_MAX_FAILURES);
 		expect(pool.room()).toBe('none');
 
 		delete process.env.FAKE_BRIDGE_MODE;
 		const events = recorder();
 		track(pool('m-000000000013', SPEC, events));
-		await waitUntil(() => ready(events), 'ready');
+		await waitUntil(() => ready(events), 'ready', 10_000);
 	});
 });
 
@@ -324,7 +323,7 @@ describe('liveness: a JVM that stops saying anything is killed, and every match 
 		const [a, b] = [recorder(), recorder()];
 		pool('m-0000000000f1', SPEC, a);
 		pool('m-0000000000f2', SPEC, b);
-		await waitUntil(() => ready(a) && ready(b), 'ready');
+		await waitUntil(() => ready(a) && ready(b), 'ready', 10_000);
 		const hostId = pool.jvms()[0]!.hostId;
 		await new Promise((r) => setTimeout(r, 2500));
 		expect(a.exits).toEqual([]);
@@ -335,7 +334,7 @@ describe('liveness: a JVM that stops saying anything is killed, and every match 
 
 		const { pid, run } = spawned(poolLog, hostId);
 		process.kill(pid, 'SIGSTOP');
-		await waitUntil(() => a.exits.length > 0 && b.exits.length > 0, 'the stopped JVM to be failed');
+		await waitUntil(() => a.exits.length > 0 && b.exits.length > 0, 'the stopped JVM to be failed', 10_000);
 		for (const r of [a, b]) expect(r.exits[0]).toMatch(/^the JVM stopped answering \(nothing from it for \d+ s\), so it was killed$/);
 		const unresponsive = poolLog.find((l) => l.evt === 'jvm-unresponsive');
 		expect(unresponsive).toMatchObject({ id: hostId, matches: ['m-0000000000f1', 'm-0000000000f2'] });
@@ -362,7 +361,7 @@ describe('the JVM\'s flags', () => {
 		pools.push(pool);
 		const events = recorder();
 		track(pool('m-0000000000f7', SPEC, events));
-		await waitUntil(() => ready(events), 'ready');
+		await waitUntil(() => ready(events), 'ready', 10_000);
 		const { run } = spawned(poolLog, pool.jvms()[0]!.hostId);
 		const argv = readFileSync(join(run, 'bridge.stderr.txt'), 'utf8').split('\n').find((l) => l.startsWith('fake-java argv: ')) ?? '';
 		expect(argv).toContain(' -XX:+ExitOnOutOfMemoryError ');
@@ -493,7 +492,7 @@ describe('the bridge is compiled once per version, not in every JVM', () => {
 		const poolLog: Record<string, unknown>[] = [];
 		const pool = jvmHostFactory(f.cfg, { warm: true, sweep: false, log: (e) => poolLog.push(e) });
 		pools.push(pool);
-		await waitUntil(() => poolLog.some((l) => l.evt === 'jvm-launch-failed'), 'the warm launch to fail');
+		await waitUntil(() => poolLog.some((l) => l.evt === 'jvm-launch-failed'), 'the warm launch to fail', 10_000);
 		expect(poolLog.find((l) => l.evt === 'jvm-launch-failed')?.error).toMatch(/^the JVM could not be started: the bridge does not compile: no javac/);
 		expect(() => pool('m-0000000000c1', SPEC, recorder())).toThrow(/^the JVM could not be started: the bridge does not compile: no javac/);
 		expect(pool.jvms()).toEqual([]);
@@ -522,14 +521,14 @@ describe('the run directory', () => {
 		pools.push(pool);
 		const events = recorder();
 		const host = pool('m-000000000021', SPEC, events);
-		await waitUntil(() => ready(events), 'ready');
+		await waitUntil(() => ready(events), 'ready', 10_000);
 		const hostId = pool.jvms()[0]!.hostId;
 		const { run } = spawned(poolLog, hostId);
 		expect(readLaunchRecord(run)).toMatchObject({ hostId, pid: spawned(poolLog, hostId).pid });
 		appendFileSync(join(run, 'bridge.stderr.txt'), '[bridge] showPromptMessage: parts could not be read (java.lang.NullPointerException); the prompt goes without it\n');
 
 		host.stop();
-		await waitUntil(() => poolLog.some((l) => l.evt === 'run-dir-removed'), 'the run dir to be settled');
+		await waitUntil(() => poolLog.some((l) => l.evt === 'run-dir-removed'), 'the run dir to be settled', 10_000);
 		expect(poolLog.find((l) => l.evt === 'bridge-diagnostics')).toMatchObject({
 			id: hostId,
 			lines: [{ line: '[bridge] showPromptMessage: parts could not be read (java.lang.NullPointerException); the prompt goes without it', count: 1 }],
@@ -541,10 +540,10 @@ describe('the run directory', () => {
 	it('close() retires the idle warm JVM and leaves nothing behind', async () => {
 		const poolLog: Record<string, unknown>[] = [];
 		const pool = jvmHostFactory(config, { log: (e) => poolLog.push(e) });
-		await waitUntil(() => pool.room() === 'warm', 'the warm JVM');
+		await waitUntil(() => pool.room() === 'warm', 'the warm JVM', 10_000);
 		const { run } = spawned(poolLog, pool.jvms()[0]!.hostId);
 		pool.close();
-		await waitUntil(() => poolLog.some((l) => l.evt === 'run-dir-removed'), 'its dir to be settled');
+		await waitUntil(() => poolLog.some((l) => l.evt === 'run-dir-removed'), 'its dir to be settled', 10_000);
 		expect(existsSync(run)).toBe(false);
 	});
 
@@ -554,11 +553,11 @@ describe('the run directory', () => {
 		pools.push(pool);
 		const events = recorder();
 		const host = pool('m-000000000022', SPEC, events);
-		await waitUntil(() => ready(events) && pool.room() === 'warm', 'the match and a warm JVM behind it');
+		await waitUntil(() => ready(events) && pool.room() === 'warm', 'the match and a warm JVM behind it', 10_000);
 		expect(pool.jvms()).toHaveLength(2);
 		host.stop();
 		// Its JVM is empty and the warm one has room: one of the two goes, the other stays.
-		await waitUntil(() => poolLog.some((l) => l.evt === 'jvm-retired'), 'an idle JVM to be retired');
+		await waitUntil(() => poolLog.some((l) => l.evt === 'jvm-retired'), 'an idle JVM to be retired', 10_000);
 		await new Promise((r) => setTimeout(r, 600));
 		expect(pool.jvms()).toHaveLength(1);
 		expect(pool.room()).toBe('warm');
@@ -613,7 +612,7 @@ describe('the boot sweep — against a fixture work dir, never the real one', ()
 		const dir = join(root, name);
 		mkdirSync(dir, { recursive: true });
 		const squatter = spawn('sleep', ['30'], { cwd: dir, stdio: 'ignore' });
-		await waitUntil(() => squatter.pid !== undefined, 'the squatter');
+		await waitUntil(() => squatter.pid !== undefined, 'the squatter', 10_000);
 		const pid = squatter.pid as number;
 		writeFileSync(join(dir, file), JSON.stringify(record(pid)));
 		return { dir, pid, kill: () => squatter.kill('SIGKILL') };
@@ -635,7 +634,7 @@ describe('the boot sweep — against a fixture work dir, never the real one', ()
 
 		// A real process standing in the live dir, as a JVM stands in its run dir.
 		const squatter = spawn('sleep', ['30'], { cwd: live, stdio: 'ignore' });
-		await waitUntil(() => squatter.pid !== undefined, 'the squatter');
+		await waitUntil(() => squatter.pid !== undefined, 'the squatter', 10_000);
 		try {
 			const swept = sweepRunDirs(root, now);
 			expect(swept.skipped).toBeUndefined();
@@ -803,7 +802,7 @@ describe('a JVM that outlives the process that started it', () => {
 
 		// And the transport works in the other direction too, over the re-opened fifos, to that match alone.
 		hostA.send({ t: 'act', seat: 0, frame: { kind: 'act', method: 'selectButtonOk' } });
-		await waitUntil(() => a.lines.some((l) => l.t === 'rejected'), 'the echo from the re-attached JVM');
+		await waitUntil(() => a.lines.some((l) => l.t === 'rejected'), 'the echo from the re-attached JVM', 10_000);
 		expect(a.lines.filter((l) => l.t === 'rejected')).toMatchObject([{ message: 'echo', command: 'act' }]);
 		expect(b.lines.map((l) => l.t)).toEqual(['ready']);
 		// Lines and commands keep going to each match's stream, so it survives the next restart too.
@@ -819,7 +818,7 @@ describe('a JVM that outlives the process that started it', () => {
 		pools.push(pool);
 		expect(await pool.orphans()).toEqual([]);
 		expect(poolLog.find((l) => l.evt === 'jvm-retired')?.why).toMatch(/past ORPHAN_MAX_MS$/);
-		await waitUntil(() => !running(pid), 'the expired JVM to go');
+		await waitUntil(() => !running(pid), 'the expired JVM to go', 10_000);
 	}, 30_000);
 });
 
@@ -832,9 +831,9 @@ describe('handing matches over on the way out', () => {
 		const [a, b] = [recorder(), recorder()];
 		const hostA = first('m-0000000000b1', SPEC, a);
 		first('m-0000000000b2', SPEC, b);
-		await waitUntil(() => ready(a) && ready(b), 'ready');
+		await waitUntil(() => ready(a) && ready(b), 'ready', 10_000);
 		hostA.send({ t: 'act', seat: 0, frame: { kind: 'act', method: 'selectButtonOk' } });
-		await waitUntil(() => a.lines.some((l) => l.t === 'rejected'), 'the echo');
+		await waitUntil(() => a.lines.some((l) => l.t === 'rejected'), 'the echo', 10_000);
 		const hostId = first.jvms()[0]!.hostId;
 		const { pid } = spawned(poolLog, hostId);
 
@@ -863,7 +862,7 @@ describe('handing matches over on the way out', () => {
 		pools.push(first);
 		const events = recorder();
 		first('m-0000000000b3', SPEC, events);
-		await waitUntil(() => ready(events), 'ready');
+		await waitUntil(() => ready(events), 'ready', 10_000);
 		first.handOverAll();
 
 		const poolLog: Record<string, unknown>[] = [];
@@ -926,7 +925,7 @@ describe('going down: what must die before we do', () => {
 			} catch {
 				return false;
 			}
-		}, `${matchId}'s JVM to be standing in its run dir`);
+		}, `${matchId}'s JVM to be standing in its run dir`, 10_000);
 		return { host, hostId, pid, run };
 	}
 
@@ -1002,7 +1001,7 @@ describe('going down: what must die before we do', () => {
 		const hostId = pool.jvms()[0]!.hostId;
 		const { pid, run } = spawned(poolLog, hostId);
 		strays.push(pid);
-		await waitUntil(() => running(pid), 'the warm JVM to be running');
+		await waitUntil(() => running(pid), 'the warm JVM to be running', 10_000);
 
 		pool.close();
 		// A real idle JVM takes ~314 ms to `halt(0)`; this one never will.
@@ -1450,7 +1449,7 @@ describe.skipIf(!canUnshare)(`a full disk${canUnshare ? '' : ' — SKIPPED: unsh
 		const [a, b] = [recorder(), recorder()];
 		const hostA = track(pool('m-0000000000e1', SPEC, a));
 		const hostB = track(pool('m-0000000000e2', SPEC, b));
-		await waitUntil(() => ready(a) && ready(b), 'ready');
+		await waitUntil(() => ready(a) && ready(b), 'ready', 10_000);
 		const dir = join(workDir, pool.jvms()[0]!.hostId);
 		expect(readJvmRecord(dir)?.matches.map((m) => m.matchId)).toEqual(['m-0000000000e1', 'm-0000000000e2']);
 
@@ -1469,7 +1468,7 @@ describe.skipIf(!canUnshare)(`a full disk${canUnshare ? '' : ' — SKIPPED: unsh
 		expect(b.logs.find((l) => l.evt === 'match-degraded')?.why).toMatch(/^its stream could not be written \(ENOSPC/);
 		expect(existsSync(streamFile(dir, 'm-0000000000e2'))).toBe(false);
 		// The matches still play in this process.
-		await waitUntil(() => b.lines.some((l) => l.t === 'rejected' && l.message === 'echo'), 'the echo');
+		await waitUntil(() => b.lines.some((l) => l.t === 'rejected' && l.message === 'echo'), 'the echo', 10_000);
 
 		expect(hostA.handOver?.()).toBe(false);
 		expect(hostB.handOver?.()).toBe(false);

@@ -34,6 +34,7 @@ import { identityFromHeaders } from '@hadoku/game-server/room/identity';
 import { attachSessions, IDLE_MS } from '@hadoku/game-server/room/session';
 import * as edgeMod from '@hadoku/game-server/edge-auth';
 import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
+import { waitUntil } from '@hadoku/game-server/wait-until.testing';
 
 vi.hoisted(() => {
 	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
@@ -225,8 +226,6 @@ function connect(
 		socket.on('connect_error', (err) => fail(err));
 	});
 }
-
-const waitUntil = (p: () => boolean, label: string, timeout = 5_000) => vi.waitFor(() => expect(p(), label).toBe(true), { timeout, interval: 5 });
 
 /** POST a match and feed the recorded opening to its host, so the route can answer. */
 async function startMatch(

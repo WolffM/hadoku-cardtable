@@ -21,6 +21,7 @@ import { runBots } from '@hadoku/draft';
 import * as eraseDrafts from '@hadoku/game-server/erase/drafts';
 import * as eraseMod from '@hadoku/game-server/erase/index';
 import { TEST_EDGE_SECRET } from '@hadoku/game-server/edge-headers.testing';
+import { waitUntil } from '@hadoku/game-server/wait-until.testing';
 
 import * as roomsMod from '../room/draftRooms.ts';
 import * as lobbyMod from '../room/lobby.ts';
@@ -80,8 +81,6 @@ const PLAN: DraftPlan = { rounds: [CUBE, CUBE, CUBE] };
 function resolver(cards: readonly DraftCard[]) {
 	return { cards: () => cards, name: (src: PoolSource) => (src.kind === 'cube' ? CUBE_NAME : src.code) };
 }
-
-const waitUntil = (p: () => boolean | Promise<boolean>, label: string, timeout = 20_000) => vi.waitFor(async () => expect(await p(), label).toBe(true), { timeout, interval: 5 });
 
 async function recordLines(dir: string): Promise<DraftRecord[]> {
 	const text = await readFile(join(dir, 'drafts.jsonl'), 'utf8').catch(() => '');
@@ -150,20 +149,20 @@ describe('a draft completed through the socket', () => {
 			peer!.on('connect_error', fail);
 		});
 		peer.emit(DRAFT_CHANNEL.clientToServer, joinDraft(roomId));
-		await waitUntil(() => views.length > 0, 'the owner to be seated');
+		await waitUntil(() => views.length > 0, 'the owner to be seated', 20_000);
 
 		// The owner picks the first card of every pack; at `botPickMs: 0` the bots catch up within each pick.
 		for (let picks = 0; picks < 45; picks++) {
-			await waitUntil(() => views.at(-1)?.viewer.kind === 'seat' && (views.at(-1)!.viewer as { pack: DraftCard[] }).pack.length > 0, `pack ${picks + 1}`);
+			await waitUntil(() => views.at(-1)?.viewer.kind === 'seat' && (views.at(-1)!.viewer as { pack: DraftCard[] }).pack.length > 0, `pack ${picks + 1}`, 20_000);
 			const before = views.length;
 			const pack = (views.at(-1)!.viewer as { pack: DraftCard[] }).pack;
 			peer.emit(DRAFT_CHANNEL.clientToServer, pickCard(roomId, pack[0]!.cardId));
-			await waitUntil(() => views.length > before, `pick ${picks + 1} to land`);
+			await waitUntil(() => views.length > before, `pick ${picks + 1} to land`, 20_000);
 		}
 
 		const dir = join(stateDir, 'history');
 		// The store counts a record only after its line is synced, so wait on the count, not the file.
-		await waitUntil(() => history.draftRecordStore().countBySource().get(`cube:${CUBE_ID}`) !== undefined, 'the record to be counted');
+		await waitUntil(() => history.draftRecordStore().countBySource().get(`cube:${CUBE_ID}`) !== undefined, 'the record to be counted', 20_000);
 		const records = await recordLines(dir);
 		expect(records).toHaveLength(1);
 		const [record] = records as [DraftRecord];
@@ -282,7 +281,7 @@ describe('a room closed mid-draft', () => {
 
 		history.recordDraftsAbandoned('r-w127abandon', rooms, store, room.createdAt + 50_000);
 		history.recordDraftsAbandoned('r-w127abandon', rooms, store, room.createdAt + 60_000);
-		await waitUntil(async () => (await recordLines(dir)).length > 0, 'the abandoned record');
+		await waitUntil(async () => (await recordLines(dir)).length > 0, 'the abandoned record', 20_000);
 		presence.dispose();
 
 		const records = await recordLines(dir);
@@ -314,7 +313,7 @@ describe("a format's draft, recorded", () => {
 		const lobby = { get: () => undefined, podDraft: () => ({ seats: 2, humans: [], bots: [], plan: PLAN }), usersOf: () => [], departedOf: () => [] };
 
 		history.recordDraftDone(room, { lobby, rooms }, store, room.createdAt + 1_000);
-		await waitUntil(async () => (await recordLines(dir)).length > 0, 'the record');
+		await waitUntil(async () => (await recordLines(dir)).length > 0, 'the record', 20_000);
 		presence.dispose();
 
 		const [record] = await recordLines(dir);
