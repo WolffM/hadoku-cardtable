@@ -110,6 +110,20 @@ describe('ChessClock', () => {
 		expect(clock.left(6_000)).toEqual([3 * MIN - 1_000, MIN]);
 	});
 
+	it('counts every seat it is handed: of three, only the running one is charged, and it flags at zero', () => {
+		const clock = new ChessClock([MIN, MIN, 20_000]);
+		clock.set([false, false, true], 0);
+		expect(clock.nextFlag(5_000)).toEqual({ seat: 2, inMs: 15_000 });
+		expect(clock.flagged(19_999)).toBeNull();
+		expect(clock.left(20_000)).toEqual([MIN, MIN, 0]);
+		expect(clock.flagged(20_000)).toBe(2);
+		expect(clock.reading(20_000)).toEqual([
+			{ ms: MIN, running: false },
+			{ ms: MIN, running: false },
+			{ ms: 0, running: true },
+		]);
+	});
+
 	it('holds both seats still while paused, whatever is waited on, and says so on every reading', () => {
 		const clock = new ChessClock([MIN, MIN]);
 		clock.set([true, false], 0);

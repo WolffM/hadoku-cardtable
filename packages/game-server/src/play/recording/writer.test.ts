@@ -51,6 +51,22 @@ describe('createMatchRecordingWriter', () => {
 		]);
 	});
 
+	it('writes a header that names its seats and an opaque game blob as v:3, and an end line that names a seat past the second', async () => {
+		dir = mkdtempSync(join(tmpdir(), 'cardtable-recordings-'));
+		const seats = [{ name: 'A', ai: false }, { name: 'B', ai: false }, { name: 'C', ai: true }];
+		const writer = createMatchRecordingWriter({
+			dir,
+			matchId: 'm-v3',
+			actionsHeader: { matchId: 'm-v3', roomId: null, pin: null, bridge: 'def', server: '0.0.0', startedAt: '2026-01-01T00:00:00.000Z', spec: {} },
+			publicHeader: { matchId: 'm-v3', roomId: null, seats, game: { board: 'hex' }, startedAt: '2026-01-01T00:00:00.000Z' },
+		});
+		await writer.finish({ endedAt: '2026-01-01T00:01:00.000Z', reason: 'game-over' }, { endedAt: '2026-01-01T00:01:00.000Z', winner: 2 });
+		expect(linesOf(join(dir, 'm-v3.public.jsonl.gz'))).toEqual([
+			{ t: 'header', v: 3, matchId: 'm-v3', roomId: null, seats, game: { board: 'hex' }, startedAt: '2026-01-01T00:00:00.000Z' },
+			{ t: 'end', endedAt: '2026-01-01T00:01:00.000Z', winner: 2 },
+		]);
+	});
+
 	it("keeps each seat's live ask count on the action log's end line, and only there", async () => {
 		dir = mkdtempSync(join(tmpdir(), 'cardtable-recordings-'));
 		const writer = createMatchRecordingWriter({
