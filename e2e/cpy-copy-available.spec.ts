@@ -15,6 +15,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { castUntilOnStack, makeTitled, offeredNamed, serverLog, stackCount } from './play/board.ts';
+import { decisionOk } from './play/combat.ts';
 import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -23,7 +24,6 @@ const titled = makeTitled(forge);
 
 const opponentFace = (page: Page): Locator => page.locator('[data-player-face]:not([data-viewer])');
 const opponentLife = (page: Page): Locator => page.locator('.seat:not([data-viewer]) [data-testid="life"]');
-const decisionOk = (page: Page): Locator => page.locator('[data-testid="live-decision-ok"]:enabled');
 
 /** Alice's priority judgements from `from` on, as `evt rule plays`. */
 const aliceStops = (stack: PlayStack, from: number): string[] =>
@@ -58,7 +58,7 @@ forgeTest(titled('a seat holding a playable Twincast keeps priority over its own
   console.log(`[cpy] twincast: ${first}; rows [${aliceStops(stack, from).join(' | ')}]`);
   expect(first, 'the window was kept for the copier, and the log names it').toMatch(/^prompt-forwarded copy-available .*"name":"Twincast"/);
   await expect
-    .poll(async () => (await stackCount(alice.page)) === 1 && (await decisionOk(alice.page).count()) === 1, { timeout: 15_000, message: 'alice holds priority over her own Bolt' })
+    .poll(async () => (await stackCount(alice.page)) === 1 && (await decisionOk(alice.page, { enabled: true }).count()) === 1, { timeout: 15_000, message: 'alice holds priority over her own Bolt' })
     .toBe(true);
   expect(await offeredNamed(alice.page, 'Twincast'), 'with Twincast offered').not.toBeUndefined();
   await expect(opponentLife(alice.page), 'the Bolt has not resolved').toHaveText('20');

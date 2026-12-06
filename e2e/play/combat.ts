@@ -253,9 +253,9 @@ export function blockArrow(page: Page, blockerId: number, attackerId: number): L
   return page.locator(`[data-testid="stack-target-arrow"][data-key="${blockArrowKey(blockerId, attackerId)}"]`);
 }
 
-/** The decision pop-up's button one: Done Attacking / Done Blocking while declaring. */
-export function decisionOk(page: Page): Locator {
-  return page.getByTestId('live-decision-ok');
+/** The decision pop-up's button one: Done Attacking / Done Blocking while declaring; with `enabled`, only while it takes a press. */
+export function decisionOk(page: Page, { enabled = false }: { enabled?: boolean } = {}): Locator {
+  return enabled ? page.locator('[data-testid="live-decision-ok"]:enabled') : page.getByTestId('live-decision-ok');
 }
 
 /** Whether the decision pop-up's button one is drawn refused: a declaration Forge's rules would turn away (`refusal1`). */

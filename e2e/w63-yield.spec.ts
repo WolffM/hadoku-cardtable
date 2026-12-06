@@ -20,6 +20,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { castUntilOnStack, makeTitled, offeredCard, resizeWindow, serverLog, stackCount } from './play/board.ts';
+import { decisionOk } from './play/combat.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -62,8 +63,7 @@ forgeTest(
     let aliceBarLive = false;
     while (!(await hit()) && Date.now() < resolvedBy) {
       if (await endTurnSlot(page).isEnabled() && (await endTurnSlot(page).getAttribute('data-yield')) === null) aliceBarLive = true;
-      const decisionOk = page.getByTestId('live-decision-ok');
-      if ((await decisionOk.count()) > 0 && (await decisionOk.isEnabled())) aliceBarLive = true;
+      if ((await decisionOk(page).count()) > 0 && (await decisionOk(page).isEnabled())) aliceBarLive = true;
       await page.waitForTimeout(40);
     }
     expect(aliceBarLive, "alice's own bar never enabled for bob's spell").toBe(false);

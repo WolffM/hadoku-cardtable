@@ -17,7 +17,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { castUntilOnStack, lifeOf, makeTitled, offeredNamed, serverLog, stackCount } from './play/board.ts';
-import { railAt } from './play/combat.ts';
+import { decisionOk, railAt } from './play/combat.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -25,7 +25,6 @@ const forge = forgeAvailability();
 const titled = makeTitled(forge);
 
 const opponentFace = (page: Page): Locator => page.locator('[data-player-face]:not([data-viewer])');
-const decisionOk = (page: Page): Locator => page.locator('[data-testid="live-decision-ok"]:enabled');
 
 forgeTest(titled("after End Turn, the opponent's spell still gives the seat a window to answer it"), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
@@ -49,7 +48,7 @@ forgeTest(titled("after End Turn, the opponent's spell still gives the seat a wi
   let held = false;
   const deadline = Date.now() + 30_000;
   while (Date.now() < deadline) {
-    if ((await stackCount(a)) === 1 && (await decisionOk(a).count()) === 1) {
+    if ((await stackCount(a)) === 1 && (await decisionOk(a, { enabled: true }).count()) === 1) {
       held = true;
       break;
     }
@@ -66,6 +65,6 @@ forgeTest(titled("after End Turn, the opponent's spell still gives the seat a wi
   expect(rows, 'the server forwarded that window as a play').toContain('prompt-forwarded priority kept has-play');
 
   // Her answer is hers: OK passes, and the Bolt resolves.
-  await decisionOk(a).click();
+  await decisionOk(a, { enabled: true }).click();
   await expect(lifeOf(a, 'me'), 'the Bolt resolved once alice passed').toHaveText('17', { timeout: 20_000 });
 });

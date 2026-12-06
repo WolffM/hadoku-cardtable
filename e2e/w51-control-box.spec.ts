@@ -41,7 +41,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { castUntilOnStack, clickHandCard, clickOnce, enabledOk, makeTitled, nextPhaseLive, offeredCard, resizeWindow, says, stackCount } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
-import { clickCombat } from './play/combat.ts';
+import { clickCombat, decisionOk } from './play/combat.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -67,7 +67,6 @@ async function expectBox(page: Page, where: string, endTurnLabel = 'End Turn'): 
 
 const endTurn = (page: Page): Locator => page.getByTestId('live-button-end-turn');
 const decision = (page: Page): Locator => page.getByTestId('live-decision');
-const decisionOk = (page: Page): Locator => page.getByTestId('live-decision-ok');
 const bobLife = (page: Page): Locator => page.locator('.seat:not([data-viewer]) [data-testid="life"]');
 const opponentFace = (page: Page): Locator => page.locator('[data-player-face]:not([data-viewer])');
 

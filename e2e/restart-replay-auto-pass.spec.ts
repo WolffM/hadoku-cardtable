@@ -20,6 +20,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { castUntilOnStack, lifeOf, makeTitled, offeredNamed, serverLog, stackCount } from './play/board.ts';
+import { decisionOk } from './play/combat.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { pressInMenu } from './play/phone.ts';
@@ -32,7 +33,6 @@ const BACK_WITHIN_MS = 2_500;
 
 const endTurnSlot = (page: Page) => page.getByTestId('live-button-end-turn');
 const ownLife = (page: Page) => lifeOf(page, 'me');
-const decisionOk = (page: Page) => page.locator('[data-testid="live-decision-ok"]:enabled');
 
 /** Bob bolts alice: the offered Bolt, cast onto the stack targeting her face. */
 async function bobBolts(bob: Page, stack: { serverLogFile: string }): Promise<void> {
@@ -75,7 +75,7 @@ forgeTest(titled('a restart replays an already-auto-passed window without sendin
 
   await bobBolts(bob.page, stack);
   await expect
-    .poll(async () => (await stackCount(a)) === 1 && (await decisionOk(a).count()) === 1, { timeout: 30_000, message: "alice holds priority over bob's Bolt" })
+    .poll(async () => (await stackCount(a)) === 1 && (await decisionOk(a, { enabled: true }).count()) === 1, { timeout: 30_000, message: "alice holds priority over bob's Bolt" })
     .toBe(true);
 
   const logFrom = serverLog(stack).length;

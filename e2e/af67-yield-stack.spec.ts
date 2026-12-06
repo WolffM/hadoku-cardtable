@@ -16,6 +16,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { castUntilOnStack, lifeOf, makeTitled, offeredNamed, serverLog, stackCount } from './play/board.ts';
+import { decisionOk } from './play/combat.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { pressInMenu } from './play/phone.ts';
@@ -26,7 +27,6 @@ const titled = makeTitled(forge);
 const endTurnSlot = (page: Page): Locator => page.getByTestId('live-button-end-turn');
 const opponentFace = (page: Page): Locator => page.locator('[data-player-face]:not([data-viewer])');
 const ownLife = (page: Page): Locator => lifeOf(page, 'me');
-const decisionOk = (page: Page): Locator => page.locator('[data-testid="live-decision-ok"]:enabled');
 
 /** Bob bolts alice: the offered Bolt, then her face, until it is cast. */
 async function bobBolts(bob: Page, stack: { serverLogFile: string }): Promise<void> {
@@ -46,7 +46,7 @@ forgeTest(titled("under Full Control, Auto Yield pressed over bob's Bolt passes 
   // Bob's first Bolt: alice, in Full Control, holds priority over it.
   await bobBolts(bob.page, stack);
   await expect
-    .poll(async () => (await stackCount(a)) === 1 && (await decisionOk(a).count()) === 1, { timeout: 30_000, message: "alice holds priority over bob's Bolt" })
+    .poll(async () => (await stackCount(a)) === 1 && (await decisionOk(a, { enabled: true }).count()) === 1, { timeout: 30_000, message: "alice holds priority over bob's Bolt" })
     .toBe(true);
 
   const logFrom = serverLog(stack).length;
@@ -61,7 +61,7 @@ forgeTest(titled("under Full Control, Auto Yield pressed over bob's Bolt passes 
   let aliceBarLive = false;
   const resolvedBy = Date.now() + 30_000;
   while (!(await hit()) && Date.now() < resolvedBy) {
-    if ((await decisionOk(a).count()) > 0) aliceBarLive = true;
+    if ((await decisionOk(a, { enabled: true }).count()) > 0) aliceBarLive = true;
     await a.waitForTimeout(40);
   }
   const after = serverLog(stack).slice(logFrom).filter((r) => r.seat === 0);
