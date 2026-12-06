@@ -55,7 +55,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as Reac
 import { HOUSE_CURVE, liftGhost, pinFixed, type At, type Ghost } from '../lift.ts';
 import { GLIDE_MS } from '../motion.ts';
 import { everyFrame, flip, type Box } from '@hadoku/ui-shell/motion';
-import { clickLatch, pastSlop } from '../live/gestures/types.ts';
+import { clickLatch, pastSlop } from '@hadoku/game-ui/input.ts';
 import { eventTarget, hitAt, scopeOf } from '@hadoku/game-ui/dom.ts';
 
 export interface DropTargetSpec {

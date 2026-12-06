@@ -128,7 +128,7 @@
  * entirely, which dismisses rather than leave a panel anchored to nothing.
  */
 
-import { pastSlop } from '../live/gestures/types.ts';
+import { pastSlop } from '@hadoku/game-ui/input.ts';
 import { scopeOf } from '@hadoku/game-ui/dom.ts';
 import { clampSpan } from '@hadoku/game-ui/popover.ts';
 import { topLayerIn } from '@hadoku/game-ui/topLayer.tsx';

@@ -299,7 +299,6 @@ import { installMarks, markScanWanted } from './intent.ts';
 import { clearMarquee, drawMarquee } from './marquee.ts';
 import { MOVABLE_DIALOG } from '../movable.tsx';
 import { pressRingFor, tapManaPress } from '../mana-press.ts';
-import { guardTextSelection } from './text-press.ts';
 import { commitStackTarget, stackAsk, stackItemBox, stackItemUnder } from './stack.ts';
 import { playRole } from '@hadoku/game-ui/sound/index.ts';
 import { centreOf } from '../../lift.ts';
@@ -307,21 +306,9 @@ import { battlefieldEntry, viewerOf } from '../../board-view.ts';
 import { battlefieldCard, cardBox, faceBox, overlayOf } from '../board-dom.ts';
 import { boxOf, cardIdUnder, targetUnder } from './targets.ts';
 import { CARD_LONG_PRESS, openCardView, refreshCardView, type CardViewAction } from '../../inspect/index.ts';
-import {
-  byFinger,
-  clickLatch,
-  pansSideways,
-  pastSlop,
-  pastSlopAcross,
-  pastSlopUpward,
-  type DragState,
-  type DropTarget,
-  type GestureHandle,
-  type GestureOptions,
-  type MarqueeState,
-  type Point,
-} from './types.ts';
-import { eventTarget, hitAt, scopeOf } from '@hadoku/game-ui/dom.ts';
+import type { DragState, DropTarget, GestureHandle, GestureOptions, MarqueeState, Point } from './types.ts';
+import { eventTarget, scopeOf } from '@hadoku/game-ui/dom.ts';
+import { byFinger, clickLatch, guardTextSelection, pansSideways, pastSlop, pastSlopAcross, pastSlopUpward, retarget } from '@hadoku/game-ui/input.ts';
 import { timed } from '../work-meter.ts';
 import './gestures.css';
 
@@ -1037,24 +1024,9 @@ export function installGestures(options: GestureOptions): GestureHandle {
     if (event.cancelable) event.preventDefault();
   }
 
-  /**
-   * What is under the pointer's CURRENT position, for `onPointerMove`/`onPointerUp` ONLY — never
-   * `onPointerDown`, where the press's own target already IS the current position.
-   *
-   * This module's header claims "the move and the release are listened for on `window` with no
-   * pointer capture, so the event's own target is the element UNDER the pointer" — true for a mouse,
-   * and false for touch: a touch's synthesized pointer events never retarget as the finger moves
-   * (Chromium carries the Touch Events spec's "every event of one touch sequence names the element
-   * first hit" into them), so `eventTarget(event)` at a touch's `pointermove`/`pointerup` is always
-   * the press's own origin — measured live (wave 89 §D): dragging a hand card up by touch released
-   * reporting the hand card's OWN element as the target, so `resolveLift`'s `overHome(node, 'hand')`
-   * read "released back inside the hand" however far the finger actually travelled, and the card
-   * never left. `hitAt` (`../../../dom.ts`) is the same real hit test a mouse's own retargeting gives
-   * for free; only touch ever needs it asked for.
-   */
+  /** What is under the pointer's CURRENT position, for `onPointerMove`/`onPointerUp` only (`retarget`: a touch is hit-tested). */
   function liveTarget(event: PointerEvent): EventTarget | null {
-    if (event.pointerType !== 'touch') return eventTarget(event);
-    return hitAt(scopeOf(canvas), event.clientX, event.clientY) ?? eventTarget(event);
+    return retarget(scopeOf(canvas), event);
   }
 
   /**

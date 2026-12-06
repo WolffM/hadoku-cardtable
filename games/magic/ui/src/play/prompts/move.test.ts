@@ -19,7 +19,7 @@ import { dragRow, expectWireReply, forgeCardLabel, mountPrompt, POOL, POOL_ID_BA
 import { cardImageUrl } from '../../draft/cardImage.ts';
 import { GHOST_ATTR } from '../lift.ts';
 import { GLIDE_MS } from '../motion.ts';
-import { DRAG_SLOP_PX } from '../live/gestures/types.ts';
+import { DRAG_SLOP_PX } from '@hadoku/game-ui/input.ts';
 import { PromptFor } from './index.ts';
 import type { AskOf } from './types.ts';
 

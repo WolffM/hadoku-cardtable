@@ -22,7 +22,7 @@ import type { BoardCard, BoardPlayer, BoardView } from '../board-view.ts';
 import { Board } from '../Board.tsx';
 import type { BoardInteraction } from '../interaction.ts';
 import { CARD_LONG_PRESS, LONG_PRESS_MS, mountInspector, OPEN_WINDOW, openCardView, PREF_W, type CardLongPress } from './index.ts';
-import { DRAG_SLOP_PX } from '../live/gestures/types.ts';
+import { DRAG_SLOP_PX } from '@hadoku/game-ui/input.ts';
 
 /** Uuid-shaped, so the art resolver accepts it; nothing is fetched in jsdom. */
 const SCRYFALL_ID = '00000000-0000-4000-8000-000000000001';

@@ -41,7 +41,7 @@ import { eventTarget } from '@hadoku/game-ui/dom.ts';
 import type { ArrangeSlot, DropTarget } from './arrangement.ts';
 import { LONG_PRESS_MS } from './inspect/index.ts';
 import { liftGhost, type Ghost } from './lift.ts';
-import { clickLatch, pastSlop } from './live/gestures/types.ts';
+import { clickLatch, pastSlop } from '@hadoku/game-ui/input.ts';
 import { clearPlacementColumns, drawSnap, showPlacementColumns, viewerGeometry } from './placement.ts';
 import { snapTo, type SlotGeometry, type Snap } from './snap.ts';
 

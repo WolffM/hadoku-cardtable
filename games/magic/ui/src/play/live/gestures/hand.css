@@ -43,7 +43,7 @@
 /*
  * Portrait's hand is a sideways-scrolling carousel, to go back and forth through the hand: there the
  * browser keeps the sideways swipe, and only a vertical drag reaches `install.ts` — which leaves the
- * press alone until it clearly goes up (`pastSlopUpward`, `./types.ts`) and lets a `pointercancel` from
+ * press alone until it clearly goes up (`pastSlopUpward`, `@hadoku/game-ui/input.ts`) and lets a `pointercancel` from
  * the pan drop it quietly (`gestures.test.ts`, "portrait hand carousel — a sideways swipe scrolls, an
  * upward drag plays").
  */

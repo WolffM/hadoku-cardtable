@@ -47,95 +47,6 @@ export interface Point {
   y: number;
 }
 
-/**
- * How far the pointer must travel before a press is a DRAG (or a box-draw)
- * rather than a click — every press-drag on the table and in a prompt, and the
- * drift that cancels the inspector's long-press. Below it the card's own
- * button handles the click.
- */
-export const DRAG_SLOP_PX = 6;
-
-/** Whether the pointer has travelled from `press` to `at` far enough to be a drag. */
-export function pastSlop(press: Point, at: Point): boolean {
-  return Math.hypot(at.x - press.x, at.y - press.y) >= DRAG_SLOP_PX;
-}
-
-/**
- * `pastSlop` for a touch press the browser may pan sideways (`touch-action: pan-x`, portrait's hand
- * carousel in `./hand.css`): it becomes this layer's drag only once it is past the slop AND upward AND
- * more vertical than horizontal. Anything else is the browser's pan to take, with a `pointercancel`.
- */
-export function pastSlopUpward(press: Point, at: Point): boolean {
-  const up = press.y - at.y;
-  return pastSlop(press, at) && up > 0 && up > Math.abs(at.x - press.x);
-}
-
-/**
- * The same for a card in a portrait lane (`../../portrait.css`): past the slop and more vertical than
- * horizontal, up or down — what the browser itself leaves a `pan-x` element, so an attacker or a blocker
- * carried toward a target off to its side is still this layer's. Only a hand card must go up (it plays).
- */
-export function pastSlopAcross(press: Point, at: Point): boolean {
-  return pastSlop(press, at) && Math.abs(press.y - at.y) >= Math.abs(at.x - press.x);
-}
-
-/** A press by a finger or a pen: the browser may pan it, and no box is ever drawn by one. */
-export function byFinger(event: PointerEvent): boolean {
-  return event.pointerType === 'touch' || event.pointerType === 'pen';
-}
-
-/**
- * Whether the browser may pan a touch press on `node` sideways: the nearest element at or above it that
- * sets a `touch-action` names `pan-x` — a portrait lane's card, or the lane itself between its cards.
- */
-export function pansSideways(node: EventTarget | null): boolean {
-  for (let el = node instanceof Element ? node : null; el !== null; el = el.parentElement) {
-    const action = getComputedStyle(el).touchAction;
-    if (action !== '' && action !== 'auto') return action.includes('pan-x');
-  }
-  return false;
-}
-
-/**
- * The native `click` a resolved press leaves behind, swallowed once: `arm` it
- * when a press is claimed, `reset` it at the top of every fresh press (a press
- * that never produced a click must not eat an unrelated later one), and hang
- * `swallow` as a CAPTURE-phase click listener, so it runs before React's own
- * delegated handler — and the card's `onClick` — ever sees the click.
- *
- * Only a pointer's click is a press's own (`detail` ≥ 1). A drag that ends over
- * another element leaves no click, so the latch can stay armed until the next
- * press; a keyboard press or a programmatic click (`detail` 0) in that gap is
- * never the drag's, and goes through.
- */
-export interface ClickLatch {
-  /** `by`: the branch that claimed the press, said again when its click is swallowed. */
-  arm(by: string): void;
-  reset(): void;
-  /** The branch whose click this swallowed, or null when it let the click through. */
-  swallow(event: Pick<MouseEvent, 'preventDefault' | 'stopPropagation' | 'detail'>): string | null;
-}
-
-export function clickLatch(): ClickLatch {
-  let armed: string | null = null;
-  return {
-    arm: (by) => {
-      armed = by;
-    },
-    reset: () => {
-      armed = null;
-    },
-    swallow: (event) => {
-      const by = armed;
-      if (by === null || event.detail === 0) return null;
-      armed = null;
-      event.preventDefault();
-      event.stopPropagation();
-      return by;
-    },
-  };
-}
-
 export interface DragState {
   /** The card the gesture started on. Null: a pointing gesture inside a selection. */
   source: number | null;
@@ -156,7 +67,7 @@ export interface DragState {
   /** Where the pointer is, in client coordinates. */
   at: Point;
   target: DropTarget | null;
-  /** The pointer has travelled past `DRAG_SLOP_PX`. */
+  /** The pointer has travelled past `DRAG_SLOP_PX` (`@hadoku/game-ui/input.ts`). */
   moved: boolean;
   /**
    * The zone `source` was lifted out of, when it is a card Forge offered at
