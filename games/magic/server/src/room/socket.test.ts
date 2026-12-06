@@ -70,6 +70,7 @@ import * as roomsMod from './draftRooms.ts';
 import type { DraftRoom, DraftRooms } from './draftRooms.js';
 import { singlePoolResolver } from './draftRooms.testing.ts';
 import { TEST_EDGE_SECRET, edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
+import { waitUntil } from '@hadoku/game-server/wait-until.testing';
 import { identityFromHeaders } from '@hadoku/game-server/room/identity';
 import { attachSessions, playsIn } from '@hadoku/game-server/room/session';
 import * as lobbyMod from './lobby.ts';
@@ -294,8 +295,6 @@ function connect(port: number, headers: Record<string, string>): Promise<Peer> {
 		socket.on('connect_error', (err) => fail(err));
 	});
 }
-
-const waitUntil = (p: () => boolean, label: string, timeout = 5_000) => vi.waitFor(() => expect(p(), label).toBe(true), { timeout, interval: 5 });
 
 /** The most recent envelope carrying a payload, or null. */
 function lastView(peer: Peer): DraftView | null {

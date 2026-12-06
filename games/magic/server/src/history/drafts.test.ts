@@ -25,6 +25,7 @@ import { waitUntil } from '@hadoku/game-server/wait-until.testing';
 
 import * as roomsMod from '../room/draftRooms.ts';
 import * as lobbyMod from '../room/lobby.ts';
+import { createdRoom } from '../room/lobby.testing.ts';
 import * as socketMod from '../room/socket.ts';
 import type { DraftRecord } from './drafts.ts';
 import * as history from './index.ts';
@@ -110,9 +111,7 @@ describe('a draft completed through the socket', () => {
 		const lobbyDir = await mkdtemp(join(tmpdir(), 'cardtable-history-lobby-'));
 		dirs.push(lobbyDir);
 		const lobby = await lobbyMod.openLobby({ dir: lobbyDir });
-		const made = lobby.create(owner, { name: 'w127 record', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error(`the lobby refused the room: ${made.reason}`);
-		const roomId = made.room.id;
+		const { id: roomId } = createdRoom(lobby, owner, { name: 'w127 record', gameType: 'draft', clientMode: 'builtin' });
 		for (let seat = 1; seat < 8; seat++) expect(lobby.aiSeat(roomId, owner.id, seat, true).ok).toBe(true);
 		expect(lobby.setPodPlan(roomId, owner.id, PLAN, { ok: true, cards: 400 }).ok).toBe(true);
 		expect(lobby.setReady(roomId, owner.id, true)).toBe(true);

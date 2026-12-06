@@ -31,6 +31,7 @@ import { deckFromPool, dckTextOf } from '../../../ui/src/draft/deckFromPool.ts';
 import { createDraftRooms, DEFAULT_PLAN, joinDraftRoom, saveBuiltDeck, stateOf, type DraftRooms } from '../room/draftRooms.js';
 import { singlePoolResolver } from '../room/draftRooms.testing.ts';
 import * as lobbyMod from '../room/lobby.ts';
+import { seatedRoom } from '../room/lobby.testing.ts';
 import { loadPool } from '../room/pool.js';
 import * as socketMod from '../room/socket.ts';
 import { REPO_ROOT } from '../root.js';
@@ -128,10 +129,7 @@ function built(pool: readonly DraftCard[], draftId: string): string {
 
 /** A two-drafter pod room past its draft, Alice's build saved and legal, nobody's Play pressed yet. */
 function builtPod(s: Stack): string {
-	const made = s.lobby.create({ id: ALICE, name: 'user-alice', userId: null }, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
-	if (!made.ok) throw new Error(made.reason);
-	const id = made.room.id;
-	expect(s.lobby.join(id, { id: BOB, name: 'user-bob', userId: null }).ok).toBe(true);
+	const { id } = seatedRoom(s.lobby, { id: ALICE, name: 'user-alice', userId: null }, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' }, { id: BOB, name: 'user-bob', userId: null });
 	for (const member of [ALICE, BOB]) expect(s.lobby.sitSeat(id, member).ok).toBe(true);
 	s.lobby.get(id)!.game!.pod!.seats.forEach((seat, at) => {
 		if (seat === null) expect(s.lobby.aiSeat(id, ALICE, at, true).ok).toBe(true);

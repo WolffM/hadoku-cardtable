@@ -20,6 +20,7 @@ import { snapshotWriter } from '@hadoku/game-server/persist/snapshot-writer';
 
 import { identityFromHeaders } from '@hadoku/game-server/room/identity';
 import { openLobby, type Lobby } from '../room/lobby.js';
+import { seatedRoom } from '../room/lobby.testing.ts';
 import { loadTablesLibrary } from './library.js';
 import { attachTables } from './routes.js';
 import { REPO_ROOT } from '../root.js';
@@ -61,13 +62,10 @@ async function boot(dir?: string, roomId?: string): Promise<Stack> {
 	const lobby = await openLobby({ dir: at, defaultFormat: ERA, formats: library.formats });
 	let id = roomId;
 	if (id === undefined) {
-		const made = lobby.create(ALICE, { name: 'seats', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		id = made.room.id;
-		lobby.join(id, BOB);
-		lobby.join(id, CAROL);
+		const made = seatedRoom(lobby, ALICE, { name: 'seats', gameType: 'constructed-1v1', clientMode: 'builtin' }, BOB, CAROL);
+		id = made.id;
 		// Alice and Bob sat as they came in (`Lobby.join`); these tests start from a table they have left.
-		const tableId = made.room.tables[0]!.id;
+		const { tableId } = made;
 		lobby.stand(id, tableId, ALICE.id);
 		lobby.stand(id, tableId, BOB.id);
 		expect(lobby.setMode(id, ALICE.id, { mode: 'classic', modeOptions: {} }).ok).toBe(true);

@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { openLobby } from '../room/lobby.js';
+import { seatedRoom } from '../room/lobby.testing.ts';
 import { loadTablesLibrary } from './library.js';
 import { attachTables, relayAvatarToMatch, type TablesMatches, type TablesRooms } from './routes.js';
 import { REPO_ROOT } from '../root.js';
@@ -118,17 +119,14 @@ describe('a room and its match across a restart', () => {
 		const first = await openLobby({ dir, log: () => undefined });
 		const rooms: string[] = [];
 		for (const matchId of ['m-adopted0001', 'm-died0000001']) {
-			const made = first.create(ALICE, { name: matchId, gameType: 'constructed-1v1', clientMode: 'builtin' });
-			if (!made.ok) throw new Error('create failed');
-			first.join(made.room.id, BOB);
-			first.setAvatar(made.room.id, ALICE.id, 'sage');
-			first.setAvatar(made.room.id, BOB.id, 'herald');
-			const tableId = made.room.tables[0]!.id;
-			first.sit(made.room.id, tableId, ALICE.id);
-			first.sit(made.room.id, tableId, BOB.id);
-			first.setSeatReady(made.room.id, tableId, ALICE.id, true);
-			first.setTableMatch(made.room.id, tableId, matchId);
-			rooms.push(made.room.id);
+			const { id, tableId } = seatedRoom(first, ALICE, { name: matchId, gameType: 'constructed-1v1', clientMode: 'builtin' }, BOB);
+			first.setAvatar(id, ALICE.id, 'sage');
+			first.setAvatar(id, BOB.id, 'herald');
+			first.sit(id, tableId, ALICE.id);
+			first.sit(id, tableId, BOB.id);
+			first.setSeatReady(id, tableId, ALICE.id, true);
+			first.setTableMatch(id, tableId, matchId);
+			rooms.push(id);
 		}
 		return { dir, adoptedRoom: rooms[0]!, diedRoom: rooms[1]! };
 	}

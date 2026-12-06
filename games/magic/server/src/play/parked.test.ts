@@ -30,6 +30,7 @@ import { identityFromHeaders } from '@hadoku/game-server/room/identity';
 import * as parkedRoutesMod from '../http/parked.ts';
 import * as lobbyMod from '../room/lobby.ts';
 import type { Lobby } from '../room/lobby.js';
+import { seatedRoom } from '../room/lobby.testing.ts';
 import { magicView } from '../room/magic-view.js';
 import * as socketMod from './socket.ts';
 
@@ -420,9 +421,7 @@ async function joinMatch(page: ClientSocket, matchId: string): Promise<ClientSoc
 /** A room game between alice and bob, both seated and gone, parked at turn 4. */
 async function parkedGame(s: Stack): Promise<string> {
 	const caller = (user: string) => ({ id: idOf(user), name: user, userId: `user-${user}` });
-	const made = s.lobby.create(caller('alice'), { name: 'Friday night', gameType: 'constructed-1v1', clientMode: 'builtin' });
-	if (!made.ok) throw new Error('no room');
-	s.lobby.join(made.room.id, caller('bob'));
+	const { id, tableId } = seatedRoom(s.lobby, caller('alice'), { name: 'Friday night', gameType: 'constructed-1v1', clientMode: 'builtin' }, caller('bob'));
 	const pages = [await pageOf(s, 'alice'), await pageOf(s, 'bob')];
 	const started = s.handle.start({ headers: headersOf('alice') } as never, TWO_HUMANS, [idOf('alice')]);
 	await waitUntil(() => s.hosts.length > 0, 'the host', 20_000);
@@ -430,7 +429,7 @@ async function parkedGame(s: Stack): Promise<string> {
 	const outcome = await started;
 	if (!outcome.ok) throw new Error(outcome.error);
 	const { match } = outcome;
-	s.lobby.setTableMatch(made.room.id, made.room.tables[0]!.id, match.id);
+	s.lobby.setTableMatch(id, tableId, match.id);
 	for (const page of pages) await joinMatch(page, match.id);
 	(s.hosts.at(-1) as ReplayHost).push(SNAPSHOT);
 	match.session.setFullControl(0, true);

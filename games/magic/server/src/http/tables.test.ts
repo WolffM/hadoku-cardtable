@@ -70,6 +70,7 @@ import { loadTablesLibrary } from './library.js';
 import { createSeatPresence, SEAT_RELEASE_MS } from '../room/socket.js';
 import { REPO_ROOT } from '../root.js';
 import { magicView } from '../room/magic-view.js';
+import { seatedRoom } from '../room/lobby.testing.ts';
 import * as playMod from '../play/socket.ts';
 import * as routesMod from './routes.ts';
 
@@ -3292,10 +3293,7 @@ describe('a pod table plays each drafter’s own pool', () => {
 		try {
 			const lobby = await openLobby({ dir });
 			routesMod.attachTables(express.Router(), { library, draftRooms: h.rooms, log: () => {}, rooms: lobby });
-			const made = lobby.create({ id: ALICE, name: 'user-alice', userId: null }, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
-			if (!made.ok) throw new Error(made.reason);
-			const id = made.room.id;
-			expect(lobby.join(id, { id: BOB, name: 'user-bob', userId: null }).ok).toBe(true);
+			const { id } = seatedRoom(lobby, { id: ALICE, name: 'user-alice', userId: null }, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' }, { id: BOB, name: 'user-bob', userId: null });
 			for (const member of [ALICE, BOB]) expect(lobby.sitSeat(id, member).ok).toBe(true);
 			lobby.get(id)!.game!.pod!.seats.forEach((s, seat) => {
 				if (s === null) expect(lobby.aiSeat(id, ALICE, seat, true).ok).toBe(true);

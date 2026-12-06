@@ -30,6 +30,7 @@ import { mulberry32 } from '@hadoku/platform-wire/random';
 import { DRAFT_CHANNEL, answerAsk, joinDraft, pickCard, safeParseServerMessage, splitPods, POD_SEATS, type DraftBots, type DraftCard, type DraftView, type PodView } from '@hadoku/shared';
 import { choosePick, waitingOn } from '@hadoku/draft';
 import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
+import { waitUntil } from '@hadoku/game-server/wait-until.testing';
 import { deriveParticipantId } from '@hadoku/game-server/room/identity';
 import { createDraftRecordStore, useDraftRecordStore } from '../history/index.ts';
 import * as botDeckMod from './botDeck.ts';
@@ -267,8 +268,6 @@ function connect(sim: Sim, d: Drafter, seed: number): Promise<void> {
 		socket.on('connect_error', (err) => fail(err));
 	});
 }
-
-const waitUntil = (p: () => boolean, label: string, timeout: number) => vi.waitFor(() => expect(p(), label).toBe(true), { timeout, interval: 10 });
 
 function pod(sim: Sim): PodView {
 	const view = sim.lobby.get(sim.roomId)!.game!.pod;
