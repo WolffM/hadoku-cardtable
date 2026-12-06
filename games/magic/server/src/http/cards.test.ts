@@ -40,7 +40,7 @@ function card(name: string, set: string, collector: string, releasedAt: string, 
 		lang: 'en',
 		layout: 'normal',
 		set,
-		set_name: set.toUpperCase(),
+		set_name: `Name of ${set}`,
 		set_type: 'expansion',
 		collector_number: collector,
 		released_at: releasedAt,
@@ -99,7 +99,7 @@ const NamedBody = z.strictObject({ cards: z.array(DraftCardSchema.nullable()) })
 const FIXTURE_CATALOG = resolve(import.meta.dirname, '../../../../../e2e/fixtures/sets-catalog.json');
 const PrintingsBody = z.strictObject({
 	name: z.string(),
-	printings: z.array(z.strictObject({ scryfallId: z.string(), set: z.string(), collectorNumber: z.string(), releasedAt: z.string().nullable(), artist: z.string().nullable() })),
+	printings: z.array(z.strictObject({ scryfallId: z.string(), set: z.string(), collectorNumber: z.string(), releasedAt: z.string().nullable(), artist: z.string().nullable(), setName: z.string().nullable() })),
 });
 
 describe('GET /api/cards/printings', () => {
@@ -110,9 +110,9 @@ describe('GET /api/cards/printings', () => {
 		const body = PrintingsBody.parse(res.json);
 		expect(body.name).toBe('Lightning Bolt');
 		expect(body.printings).toEqual([
-			{ scryfallId: BOLT_LEA.id, set: 'LEA', collectorNumber: '161', releasedAt: '1993-08-05', artist: 'Christopher Rush' },
-			{ scryfallId: BOLT_2ED.id, set: '2ED', collectorNumber: '162', releasedAt: '1993-12-01', artist: 'Artist of 2ed' },
-			{ scryfallId: BOLT_M10.id, set: 'M10', collectorNumber: '146', releasedAt: '2009-07-17', artist: 'Artist of m10' },
+			{ scryfallId: BOLT_LEA.id, set: 'LEA', collectorNumber: '161', releasedAt: '1993-08-05', artist: 'Christopher Rush', setName: 'Name of lea' },
+			{ scryfallId: BOLT_2ED.id, set: '2ED', collectorNumber: '162', releasedAt: '1993-12-01', artist: 'Artist of 2ed', setName: 'Name of 2ed' },
+			{ scryfallId: BOLT_M10.id, set: 'M10', collectorNumber: '146', releasedAt: '2009-07-17', artist: 'Artist of m10', setName: 'Name of m10' },
 		]);
 	});
 

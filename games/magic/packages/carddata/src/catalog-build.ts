@@ -91,6 +91,12 @@
  * paper printings oldest first from these: the art picker's choices, and what
  * "always use oldest art" means. `paper` is written only when false, so the
  * common case costs nothing in the file.
+ *
+ * ## `sets`
+ *
+ * Every set a printing was read from, upper-case code -> Scryfall's `set_name`: what the
+ * Library's printing strip filters by name (`LEA` is "Limited Edition Alpha"). One map, not a
+ * name on every ref, so a basic land's hundreds of printings do not each repeat it.
  */
 
 import { access, writeFile, mkdir } from 'node:fs/promises';
@@ -162,6 +168,8 @@ export interface CatalogFile {
    * out instead of drawing a name box.
    */
   alchemy: string[];
+  /** Upper-case set code -> Scryfall's `set_name`, for every set a printing was read from. */
+  sets: Record<string, string>;
 }
 
 /**
@@ -174,6 +182,7 @@ export function buildCatalog(index: CardIndex): CatalogFile {
   const cards: Record<string, unknown> = {};
   const aliases: Record<string, string> = {};
   const printings: Record<string, PrintingRef> = {};
+  const sets: Record<string, string> = {};
 
   for (const [key, bucket] of index.byName) {
     if (bucket.length === 0) continue;
@@ -189,7 +198,9 @@ export function buildCatalog(index: CardIndex): CatalogFile {
         const set = typeof raw.set === 'string' ? raw.set : null;
         const collector = typeof raw.collector_number === 'string' ? raw.collector_number : null;
         if (set === null || collector === null) continue;
-        const printingKey = `${set.toUpperCase()}:${collector}`;
+        const code = set.toUpperCase();
+        if (typeof raw.set_name === 'string' && !(code in sets)) sets[code] = raw.set_name;
+        const printingKey = `${code}:${collector}`;
         if (printingKey in printings) continue; // first one wins; two cards sharing a set+collector number should not happen
         printings[printingKey] = printingRef(key, raw);
       }
@@ -199,7 +210,7 @@ export function buildCatalog(index: CardIndex): CatalogFile {
   }
 
   const alchemy = [...new Set(index.alchemyNames.map(normaliseName))].sort();
-  return { cards, aliases, printings, alchemy };
+  return { cards, aliases, printings, alchemy, sets };
 }
 
 export interface RunBuildCatalogOptions {

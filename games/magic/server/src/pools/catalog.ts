@@ -52,7 +52,9 @@
  * in an Alchemy set, or has no Scryfall id (no image to draw). The date and
  * the artist come from refs `build-catalog` writes since wave 125; a file
  * built before then still answers, its printings undated (`releasedAt: null`,
- * listed after every dated one, by set and number).
+ * listed after every dated one, by set and number). Each printing carries its
+ * set's name from the file's `sets` map, null for a set the file does not name
+ * (a file built before it carried one).
  *
  * `search(q, { sets, limit })` is the deck builder's card search: every card
  * whose name starts with `q`, then every card whose name contains it, each
@@ -109,6 +111,8 @@ export interface CardPrinting {
 	releasedAt: string | null;
 	/** Null in a catalog built before printings carried it. */
 	artist: string | null;
+	/** Scryfall's name for `set`; null for a set the catalog file does not name. */
+	setName: string | null;
 }
 
 export interface CardPrintings {
@@ -147,6 +151,8 @@ interface CatalogFile {
 	printings?: Record<string, unknown>;
 	/** Normalised names `build-catalog` left out as Alchemy. Absent on an older file. */
 	alchemy?: unknown;
+	/** Upper-case set code -> its name. Absent on an older file. */
+	sets?: Record<string, unknown>;
 }
 
 interface CatalogState {
@@ -164,13 +170,15 @@ interface CatalogState {
 	byId: Map<string, string>;
 	/** Every deck card, by name: what `search` scans. */
 	searchable: { key: string; name: string; norm: string }[];
+	/** Upper-case set code -> its name: what a printing's `setName` reads. */
+	setNames: Map<string, string>;
 	/** `printingsOf`'s answers so far, by canonical key: a basic land has hundreds of printings to sort, and a match start asks for every card of two decks. */
 	sortedPrintings: Map<string, readonly CardPrinting[]>;
 }
 
 const log = jsonLogger('cardtable-pools');
 
-const EMPTY_STATE: CatalogState = { cards: new Map(), aliases: new Map(), printings: new Map(), inSet: new Map(), alchemy: new Set(), printingsByKey: new Map(), byId: new Map(), searchable: [], sortedPrintings: new Map() };
+const EMPTY_STATE: CatalogState = { cards: new Map(), aliases: new Map(), printings: new Map(), inSet: new Map(), alchemy: new Set(), printingsByKey: new Map(), byId: new Map(), searchable: [], setNames: new Map(), sortedPrintings: new Map() };
 
 /** A type line's first word that says the card is no deck's card: a plane, a scheme, a vanguard, a sticker sheet, a token. */
 const NOT_A_DECK_CARD = /^(plane|phenomenon|scheme|ongoing|vanguard|dungeon|stickers|conspiracy|token|hero|card|emblem)\b/i;
@@ -268,6 +276,11 @@ function parseCatalogState(path: string): CatalogState | null {
 		if (ref.scryfallId !== undefined) byId.set(ref.scryfallId, key);
 	}
 
+	const setNames = new Map<string, string>();
+	if (typeof file.sets === 'object' && file.sets !== null) {
+		for (const [code, name] of Object.entries(file.sets)) if (typeof name === 'string') setNames.set(code, name);
+	}
+
 	const searchable: CatalogState['searchable'] = [];
 	for (const [key, card] of cards) {
 		if (NOT_A_DECK_CARD.test(card.typeLine.trim())) continue;
@@ -277,7 +290,7 @@ function parseCatalogState(path: string): CatalogState | null {
 
 	log({ evt: 'catalog-loaded', path, cards: cards.size, aliases: aliases.size, printings: printings.size, alchemy: alchemy.size, rejected, printingsRejected });
 
-	return { cards, aliases, printings, inSet, alchemy, printingsByKey, byId, searchable, sortedPrintings: new Map() };
+	return { cards, aliases, printings, inSet, alchemy, printingsByKey, byId, searchable, setNames, sortedPrintings: new Map() };
 }
 
 /** Oldest first; an undated printing after every dated one; then by set, then by collector number as a number. */
@@ -380,7 +393,8 @@ export function loadCardCatalog(path: string): CardCatalog {
 				const ref = state.printings.get(at)!;
 				if (!ref.paper || ref.scryfallId === undefined) continue;
 				const colon = at.indexOf(':');
-				out.push({ scryfallId: ref.scryfallId, set: at.slice(0, colon), collectorNumber: at.slice(colon + 1), releasedAt: ref.releasedAt ?? null, artist: ref.artist ?? null });
+				const set = at.slice(0, colon);
+				out.push({ scryfallId: ref.scryfallId, set, collectorNumber: at.slice(colon + 1), releasedAt: ref.releasedAt ?? null, artist: ref.artist ?? null, setName: state.setNames.get(set) ?? null });
 			}
 			out.sort(oldestFirst);
 			state.sortedPrintings.set(key, out);

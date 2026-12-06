@@ -11,7 +11,7 @@
  *   (`play/token-art.ts`, each `cardId` its `t:<tokenscript>`) follow the cards, at most
  *   {@link TOKEN_SHARE_MAX} and a third of the page, and the cards fill the rest.
  *
- * GET /api/cards/printings?name=<card name> → `{ name, printings: [{ scryfallId, set, collectorNumber, releasedAt, artist }] }`
+ * GET /api/cards/printings?name=<card name> → `{ name, printings: [{ scryfallId, set, collectorNumber, releasedAt, artist, setName }] }`
  *
  *   A card's paper printings with art, oldest first (`printingsOf`): the art picker's choices, and
  *   `printings[0]` is what "always use oldest art" means. 404 for a name the catalog does not know.

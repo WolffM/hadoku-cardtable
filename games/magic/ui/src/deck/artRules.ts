@@ -30,6 +30,8 @@ const PrintingSchema = z.object({
   collectorNumber: z.string(),
   releasedAt: z.string().nullable(),
   artist: z.string().nullable(),
+  /** The set's name; absent from a server that predates it. */
+  setName: z.string().nullable().default(null),
 });
 export type CardPrinting = z.infer<typeof PrintingSchema>;
 

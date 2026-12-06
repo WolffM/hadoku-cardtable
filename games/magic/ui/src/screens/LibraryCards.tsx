@@ -8,9 +8,9 @@
  * the one your card draws (your pick, else the oldest when "Always use oldest art" is on, else the
  * default), credited as a deck tile's art is (`DeckArt`). Reset to default clears the pick.
  *
- * The strip has its own filter: a typed token matches the set code, the set's name (from the
- * committed `set-names.json`), its year or its artist. It hides printings and never changes which
- * printing the card draws, which stays the whole strip's.
+ * The strip has its own filter: a typed token matches the set code, the set's name (the server's
+ * `setName`), its year or its artist. It hides printings and never changes which printing the card
+ * draws, which stays the whole strip's.
  *
  * A token is opened, picked and marked by its key (`artKey`, its `t:<tokenscript>` cardId), never its
  * name: many tokens are called "Zombie". Its printings are undated, so none is the oldest, and its
@@ -34,7 +34,6 @@ import { cardLookup, cardSearch, facesForNames, SEARCH_LIMIT, type CardLookup, t
 import { ChipFilterBar } from './DeckFilterBar.tsx';
 import { deckCardArtId, useNamedArt } from './libraryPeek.ts';
 import { DeckArt } from './deckChooser.tsx';
-import setNamesJson from '../set-names.json' with { type: 'json' };
 import './LibraryCards.css';
 
 /** How long typing rests before the search is asked. */
@@ -58,28 +57,16 @@ export function drawnPrinting(strip: readonly StripPrinting[], oldest: boolean, 
   return strip.find((p) => p.picked)?.scryfallId ?? (oldest ? strip.find((p) => p.oldest)?.scryfallId : undefined) ?? defaultId;
 }
 
-// Scryfall codes come upper case on printings; the committed set index is keyed lower.
-const SET_NAMES = setNamesJson.sets as Readonly<Record<string, string>>;
-
-/** The set's official name for a printing's Scryfall code, or null when the index does not know it. */
-export function setNameOf(code: string): string | null {
-  return SET_NAMES[code.toLowerCase()] ?? null;
-}
-
 /**
  * The printings a strip shows under a filter. A printing survives when every whitespace token of
  * `text` sits in its haystack of code, set name, year and artist. No text is every printing, so an
  * untouched filter hides none.
  */
-export function filterStrip(
-  strip: readonly StripPrinting[],
-  text: string,
-  nameOf: (set: string) => string | null = setNameOf,
-): StripPrinting[] {
+export function filterStrip(strip: readonly StripPrinting[], text: string): StripPrinting[] {
   const tokens = text.toLowerCase().split(/\s+/).filter((t) => t !== '');
   return strip.filter((p) => {
     if (tokens.length === 0) return true;
-    const hay = [p.set, nameOf(p.set), p.year, p.artist]
+    const hay = [p.set, p.setName, p.year, p.artist]
       .filter((v): v is string => typeof v === 'string')
       .join(' ')
       .toLowerCase();
@@ -241,9 +228,6 @@ export function LibraryCards({ art: givenArt, search: givenSearch, lookup: given
                 </button>
               ))}
             </div>
-            {strip !== null && strip.length > 1 && visible.length === 0 && (
-              <p className="library-cards__none" data-testid="library-printing-none">No printing matches that filter.</p>
-            )}
             <button type="button" className="ct-action library-cards__reset" data-testid="library-art-reset" disabled={rules === null || pickFor(openKey) === undefined} onClick={() => pick(openKey, null)}>
               <span className="ct-action__label">Reset to default</span>
             </button>

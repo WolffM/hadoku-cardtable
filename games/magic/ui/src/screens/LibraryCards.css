@@ -169,13 +169,6 @@
   max-width: none;
 }
 
-/* The strip filtered to nothing: the card still draws its printing, the strip says why none show. */
-.library-cards__none {
-  margin: 0;
-  color: var(--ink-dim);
-  font-size: 13px;
-}
-
 /* A phone: two cards a row, and an open card's printings above the results. */
 @media (max-width: 600px) {
   .library-cards__grid {
