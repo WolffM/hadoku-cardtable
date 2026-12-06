@@ -208,7 +208,9 @@ export const GUARDS: Guard[] = [
     // in `css-ownership.test.ts`'s `SHARED`, like `button`).
     // `play/live/placed.css`: read by the board's tree (`placed.ts`, the stack) and the seat's
     // (`AbilityChip.tsx`, the emblem chips `seat.tsx` draws).
-    paths: /^(games\/magic\/ui\/src\/(styles|screens\/(screens|LibraryScreen|SoundBuilder)|components\/(spectate|card-back)|rooms\/CloseRoom|play\/live\/placed)|packages\/(ui-shell\/src\/chrome\/(chrome|trim)|game-ui\/src\/components\/Button))\.css$/,
+    // `packages/game-ui/src/front/front-card.css`: the front card, read by `PatchNotesCard.tsx` and
+    // `Gallery.tsx`, two trees, so a game mounting either one gets the card painted.
+    paths: /^(games\/magic\/ui\/src\/(styles|screens\/(screens|LibraryScreen|SoundBuilder)|components\/(spectate|card-back)|rooms\/CloseRoom|play\/live\/placed)|packages\/(ui-shell\/src\/chrome\/(chrome|trim)|game-ui\/src\/(components\/Button|front\/front-card)))\.css$/,
     specs: ['table-fit.spec.ts'],
     jvm: [],
   },

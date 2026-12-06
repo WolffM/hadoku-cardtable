@@ -1,6 +1,8 @@
 /*
- * The banner — a row of cards, each a raised surface with a 3px top border by kind (patch notes
- * blue-ish, upcoming green-ish, wildcard varies). Theme tokens only, never a literal colour (AGENTS.md).
+ * The banner — a row of cards, each a raised surface with a 3px top border by kind (upcoming
+ * green-ish, wildcard varies). The card itself, the patch notes and the gallery are game-ui's
+ * (`front-card.css`); this sheet adds Magic's kinds and rows. Theme tokens only, never a literal
+ * colour (AGENTS.md).
  */
 
 .front-banner {
@@ -16,19 +18,6 @@
 
 .front-banner > * {
   max-height: 380px;
-}
-
-.front-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-height: 0;
-  overflow: hidden;
-  background: var(--bg-raised);
-  border: 1px solid var(--line);
-  border-top: 3px solid var(--line);
-  border-radius: var(--radius);
-  padding: 14px;
 }
 
 .front-live {
@@ -66,10 +55,6 @@
   overflow: hidden;
 }
 
-.front-card--patch-notes {
-  border-top-color: var(--accent);
-}
-
 .front-card--upcoming {
   border-top-color: var(--success);
   /* Always the banner's cap: turning from Calendar to a shorter Polls page never moves the page under the reader. */
@@ -78,213 +63,6 @@
 
 .front-card--wildcard {
   border-top-color: var(--warn);
-}
-
-.front-card__head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.front-card__title {
-  margin: 0;
-  font-size: 15px;
-}
-
-.front-card__version {
-  font-size: 12px;
-  color: var(--ink-faint);
-}
-
-.front-card__empty {
-  margin: 0;
-  color: var(--ink-faint);
-  font-size: 13px;
-}
-
-.front-card__release-title {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.front-card__bullets {
-  margin: 0;
-  padding-left: 18px;
-  font-size: 12px;
-  color: var(--ink-dim);
-  overflow: hidden;
-  flex: 1 1 auto;
-}
-
-.front-card__foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-top: auto;
-}
-
-/* A card's one action — "Read all", the wildcard's "Open Discord" — right-aligned, in the card's accent; a link drawn as one too. */
-.front-card__more {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  text-decoration: none;
-  color: var(--accent-ink);
-  border-color: var(--accent);
-  cursor: pointer;
-}
-
-.front-card__more:hover,
-.front-card__more:focus-visible {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
-/* The full notes, in `../components/Modal.tsx`: every release, newest first. */
-.patch-notes {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.patch-notes__release + .patch-notes__release {
-  padding-top: 18px;
-  border-top: 1px solid var(--line);
-}
-
-.patch-notes__title {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  margin: 0;
-  font-size: 15px;
-}
-
-.patch-notes__version {
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--ink-faint);
-}
-
-.patch-notes__summary {
-  margin: 6px 0 0;
-  font-size: 13px;
-  color: var(--ink-dim);
-}
-
-.patch-notes__section {
-  margin: 12px 0 4px;
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--ink-faint);
-}
-
-.patch-notes__bullets {
-  margin: 0;
-  padding-left: 18px;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--ink-dim);
-}
-
-.patch-notes__bullets li + li {
-  margin-top: 4px;
-}
-
-.patch-notes__bullets strong {
-  color: var(--ink);
-}
-
-/* A credited name, marked as the Discord post marks it: bold, italic, underlined. */
-.patch-notes__credit {
-  color: var(--ink);
-  font-weight: 700;
-  font-style: italic;
-  text-decoration: underline;
-}
-
-/*
- * A card as a manual gallery (`Gallery.tsx`): the arrows in its head, the page between, the dots
- * in its foot. A page fills what the card has left and scrolls inside itself, never the card.
- */
-.gallery__arrows {
-  display: inline-flex;
-  gap: 4px;
-  margin-left: auto;
-}
-
-.gallery__arrow {
-  width: 26px;
-  height: 26px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  color: var(--ink-dim);
-  background: transparent;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  cursor: pointer;
-}
-
-.gallery__chevron {
-  width: 14px;
-  height: 14px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.25;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.gallery__arrow:hover,
-.gallery__arrow:focus-visible {
-  color: var(--ink);
-  border-color: var(--ink-faint);
-}
-
-.gallery__page {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  flex: 1 1 auto;
-  overflow: hidden;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .gallery__page {
-    animation: gallery-page-in 200ms ease-out;
-  }
-}
-
-@keyframes gallery-page-in {
-  from {
-    opacity: 0;
-    transform: translateX(8px);
-  }
-}
-
-.gallery__dots {
-  display: inline-flex;
-  gap: 6px;
-}
-
-.gallery__dot {
-  width: 8px;
-  height: 8px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: var(--line);
-  cursor: pointer;
-}
-
-.gallery__dot[aria-current='true'] {
-  background: var(--ink-dim);
 }
 
 /* Calendar and Polls rows: a date block, then the title, dim detail lines and the row's buttons. One list, scrolling. */

@@ -295,12 +295,6 @@ select:disabled {
   border-color: var(--color-primary);
 }
 
-/* A line saying what failed, wherever it is drawn: the place that draws it lays it out. */
-.ct-error {
-  margin: 0;
-  color: var(--danger);
-}
-
 .segmented {
   display: inline-flex;
   border: 1px solid var(--line);

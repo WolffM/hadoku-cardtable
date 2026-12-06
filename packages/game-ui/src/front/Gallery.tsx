@@ -10,6 +10,7 @@ import { useState, type ReactNode } from 'react';
 
 import { playRole } from '../sound/index.ts';
 import { keepPage, stepPage } from './gallery.ts';
+import './front-card.css';
 
 /**
  * The arrow inside a gallery's round button, drawn, not typed: a text ‹ › sits wherever its font

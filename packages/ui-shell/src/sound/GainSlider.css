@@ -1,0 +1,18 @@
+/* A gain slider and its value, on one line; the screen that draws it places it. */
+.sound-gain {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--color-text-secondary);
+}
+
+.sound-gain input[type='range'] {
+  width: 96px;
+}
+
+.sound-gain output {
+  font-variant-numeric: tabular-nums;
+  min-width: 2.6em;
+}

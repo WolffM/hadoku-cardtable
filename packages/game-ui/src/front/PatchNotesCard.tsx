@@ -8,6 +8,7 @@ import { Fragment, useLayoutEffect, useRef, useState, type ReactNode, type RefOb
 
 import { Modal } from '../components/Modal.tsx';
 import { creditRuns, fittingBullets, newestFirst, parseReleaseNotes, versionOfPath, type ParsedRelease } from './patchNotes.ts';
+import './front-card.css';
 
 // Vite bundles every match eagerly, as raw text, at build time (no server round trip for the notes).
 const RELEASE_FILES = import.meta.glob('../../../../docs/releases/v*.md', { query: '?raw', eager: true, import: 'default' }) as Record<string, string>;

@@ -5,6 +5,8 @@
 
 import { useEffect, useState } from 'react';
 
+import './GainSlider.css';
+
 export interface GainSliderProps {
   label: string;
   value: number;

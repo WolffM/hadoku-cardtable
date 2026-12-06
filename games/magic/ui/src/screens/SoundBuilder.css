@@ -112,24 +112,6 @@ a.sound-builder__btn {
   min-width: 0;
 }
 
-.sound-gain {
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-  margin-top: 4px;
-  font-size: 11px;
-  color: var(--color-text-secondary);
-}
-
-.sound-gain input[type='range'] {
-  width: 96px;
-}
-
-.sound-gain output {
-  font-variant-numeric: tabular-nums;
-  min-width: 2.6em;
-}
-
 .sound-sandbox__scenario {
   display: block;
   width: 100%;

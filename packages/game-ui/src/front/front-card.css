@@ -1,0 +1,233 @@
+/*
+ * A front card (`PatchNotesCard.tsx`, and a game's own cards around a `Gallery`): a raised surface
+ * with a 3px top border by kind, a head, its body and a foot with its one action. The game's own
+ * kinds (`front-card--<kind>`) set the border's colour, and its own rows go in its own sheet.
+ * Theme tokens only.
+ */
+
+.front-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-top: 3px solid var(--color-border);
+  border-radius: var(--hdk-radius-lg);
+  padding: 14px;
+}
+
+.front-card--patch-notes {
+  border-top-color: var(--color-primary);
+}
+
+.front-card__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.front-card__title {
+  margin: 0;
+  font-size: 15px;
+}
+
+.front-card__version {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.front-card__empty {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+
+.front-card__release-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.front-card__bullets {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  overflow: hidden;
+  flex: 1 1 auto;
+}
+
+.front-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: auto;
+}
+
+/*
+ * A card's one action ("Read all", a game's own link drawn as one), right-aligned, in the theme's
+ * primary: as text it is mixed 35% toward the ink, which keeps the hue and stays readable on a card.
+ */
+.front-card__more {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  color: color-mix(in srgb, var(--color-primary) 35%, var(--color-text));
+  border-color: var(--color-primary);
+  cursor: pointer;
+}
+
+.front-card__more:hover,
+.front-card__more:focus-visible {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+/* The full notes, in `../components/Modal.tsx`: every release, newest first. */
+.patch-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.patch-notes__release + .patch-notes__release {
+  padding-top: 18px;
+  border-top: 1px solid var(--color-border);
+}
+
+.patch-notes__title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+  font-size: 15px;
+}
+
+.patch-notes__version {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--color-text-secondary);
+}
+
+.patch-notes__summary {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+
+.patch-notes__section {
+  margin: 12px 0 4px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-secondary);
+}
+
+.patch-notes__bullets {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+}
+
+.patch-notes__bullets li + li {
+  margin-top: 4px;
+}
+
+.patch-notes__bullets strong {
+  color: var(--color-text);
+}
+
+/* A credited name, marked as the Discord post marks it: bold, italic, underlined. */
+.patch-notes__credit {
+  color: var(--color-text);
+  font-weight: 700;
+  font-style: italic;
+  text-decoration: underline;
+}
+
+/*
+ * A card as a manual gallery (`Gallery.tsx`): the arrows in its head, the page between, the dots
+ * in its foot. A page fills what the card has left and scrolls inside itself, never the card.
+ */
+.gallery__arrows {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.gallery__arrow {
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  color: var(--color-text-secondary);
+  background: transparent;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.gallery__chevron {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.gallery__arrow:hover,
+.gallery__arrow:focus-visible {
+  color: var(--color-text);
+  border-color: var(--color-text-secondary);
+}
+
+.gallery__page {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .gallery__page {
+    animation: gallery-page-in 200ms ease-out;
+  }
+}
+
+@keyframes gallery-page-in {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+}
+
+.gallery__dots {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.gallery__dot {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-border);
+  cursor: pointer;
+}
+
+.gallery__dot[aria-current='true'] {
+  background: var(--color-text-secondary);
+}

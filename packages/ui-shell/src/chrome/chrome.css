@@ -24,6 +24,12 @@
   box-shadow: var(--hdk-shadow-lg);
 }
 
+/* A line saying what failed, wherever it is drawn: the place that draws it lays it out. */
+.ct-error {
+  margin: 0;
+  color: var(--color-danger);
+}
+
 /* A round icon button in a head: the decks, the stats, the settings gear. */
 .ct-round-button {
   display: inline-flex;
