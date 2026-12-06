@@ -21,7 +21,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { clickHandCard, dragHandCard, handCardNamed, makeTitled, offeredNamed, pressPaymentAuto, resizeWindow, says, stackCount } from './play/board.ts';
 import { chipOf } from './play/chip.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
-import { answerPrompt } from './play/prompts.ts';
+import { answerPrompt, pickTiles, pressIfThere, sheetTiles } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -30,39 +30,7 @@ const titled = makeTitled(forge);
 const TRAILER = { width: 1920, height: 1080 };
 type Box = { left: number; top: number; right: number; bottom: number };
 
-/** The open sheet's card tiles, and the text each shows. */
-async function tiles(page: Page): Promise<{ id: number; text: string }[]> {
-  return page
-    .locator('[data-testid="live-selection-host"], [data-testid="live-prompt"]')
-    .first()
-    .locator('[data-testid="prompt-cards"] > li[data-card-id]')
-    .evaluateAll((els) => els.map((e) => ({ id: Number(e.getAttribute('data-card-id')), text: (e.textContent ?? '').replace(/\s+/g, ' ').trim() })));
-}
-
-/**
- * Tick `ids` on the open sheet and submit it — only if it is still that sheet: a pick that reaches its
- * maximum is answered by its last tick, and the sheet then open is the NEXT question (claw run
- * 41174121649 answered Scapeshift's search with nothing this way).
- */
-async function pick(page: Page, ids: readonly number[]): Promise<void> {
-  const sheet = page.locator('[data-testid="live-selection-host"], [data-testid="live-prompt"]').first();
-  for (const id of ids) await sheet.locator(`[data-testid="prompt-cards"] > li[data-card-id="${id}"]`).click({ timeout: 2_000 }).catch(() => undefined);
-  await page.waitForTimeout(400);
-  if (ids.length === 0) return;
-  // A pick that reaches its max closes itself and the next sheet can already be up: press only a Done
-  // in a sheet that still shows these tiles, never the next question's.
-  const ours = page
-    .locator('[data-testid="live-selection-host"], [data-testid="live-prompt"]')
-    .filter({ has: page.locator(ids.map((id) => `[data-testid="prompt-cards"] > li[data-card-id="${id}"]`).join(', ')) });
-  await ours.locator('[data-testid="selection-done"]:enabled, [data-testid="prompt-submit"]:enabled').first().click({ timeout: 2_000 }).catch(() => undefined);
-}
-
 const okEnabled = (page: Page) => page.locator('[data-testid="live-decision-ok"]:enabled');
-
-async function pressIfThere(page: Page, selector: string): Promise<void> {
-  const target = page.locator(selector);
-  if ((await target.count()) > 0) await target.first().click({ timeout: 1_000 }).catch(() => undefined);
-}
 
 const boxOf = (r: { x: number; y: number; width: number; height: number }): Box => ({ left: r.x, top: r.y, right: r.x + r.width, bottom: r.y + r.height });
 const meets = (a: Box, b: Box): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
@@ -86,17 +54,17 @@ forgeTest(titled('promo-valakut at 1920×1080: all ten triggers drawn, inside th
         const text = await says(page);
         if (text !== lastSays) console.log(`[w87b-valakut] alice says "${(lastSays = text).trim().slice(0, 120)}"`);
         if (/Valakut, the Molten Pinnacle/.test(text) && !/^Priority|^Do you want to deal/.test(text)) return true;
-        const sheet = await tiles(page);
+        const sheet = await sheetTiles(page);
         if (sheet.some((t) => /Valakut/.test(t.text))) {
-          await pick(page, [...sheet.filter((t) => /Valakut/.test(t.text)), ...sheet.filter((t) => t.text.startsWith('Mountain'))].map((t) => t.id));
+          await pickTiles(page, [...sheet.filter((t) => /Valakut/.test(t.text)), ...sheet.filter((t) => t.text.startsWith('Mountain'))].map((t) => t.id));
           searched = true;
         } else if (sheet.length >= 11 && !searched) {
-          await pick(page, sheet.map((t) => t.id));
+          await pickTiles(page, sheet.map((t) => t.id));
         } else if (!(await pressPaymentAuto(page))) {
-          await pressIfThere(page, '[data-testid="prompt-confirm-yes"]:enabled');
+          await pressIfThere(page.locator('[data-testid="prompt-confirm-yes"]:enabled'));
           if (searched) await answerPrompt(page).catch(() => null);
         }
-        await pressIfThere(bob.page, '[data-testid="live-decision-ok"]:enabled');
+        await pressIfThere(bob.page.locator('[data-testid="live-decision-ok"]:enabled'));
         return false;
       },
       { timeout: 120_000, intervals: [300], message: "alice's first Valakut target question is up" },
@@ -140,7 +108,7 @@ async function aim(seat: Page, target: string): Promise<boolean> {
   const list = seat.locator('section[data-prompt="getChoices"] li', { hasText: target }).first();
   if ((await list.count()) > 0) {
     await list.locator('label').click().catch(() => undefined);
-    await pressIfThere(seat, 'section[data-prompt="getChoices"] [data-testid="prompt-submit"]:enabled');
+    await pressIfThere(seat.locator('section[data-prompt="getChoices"] [data-testid="prompt-submit"]:enabled'));
     return true;
   }
   const item = seat.locator(`[data-stack-id][aria-label*="${target}"]`).first();
@@ -173,7 +141,7 @@ async function respond(seat: Page, other: Page, name: string, target: string | n
           await release(seat, name);
           released = Date.now();
         } else {
-          await pressIfThere(other, '[data-testid="live-decision-ok"]:enabled');
+          await pressIfThere(other.locator('[data-testid="live-decision-ok"]:enabled'));
         }
         return false;
       },

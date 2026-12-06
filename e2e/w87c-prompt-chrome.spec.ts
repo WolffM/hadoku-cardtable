@@ -19,7 +19,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { dragHandCard, makeTitled, offeredNamed, pressPaymentAuto, resizeWindow, says, stackCount } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
-import { answerPrompt } from './play/prompts.ts';
+import { answerPrompt, pickTiles, pressIfThere, sheetTiles } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -28,10 +28,6 @@ const titled = makeTitled(forge);
 const SIZE = { width: 1920, height: 1080 };
 
 const okEnabled = (page: Page): Locator => page.locator('[data-testid="live-decision-ok"]:enabled');
-
-async function pressIfThere(target: Locator): Promise<void> {
-  if ((await target.count()) > 0) await target.first().click({ timeout: 1_000 }).catch(() => undefined);
-}
 
 /** Poll `step` until it answers true, or fail naming `what`. */
 async function until(what: string, step: () => Promise<boolean>, timeout = 90_000): Promise<void> {
@@ -45,29 +41,6 @@ async function cast(page: Page, name: string): Promise<void> {
   const field = await page.locator('.seat[data-viewer] [data-zone="battlefield"]').first().boundingBox();
   if (field === null) throw new Error('no battlefield');
   expect(await dragHandCard(page, id!, { x: field.x + field.width / 2, y: field.y + field.height * 0.35 }), `${name} lifted`).toBe(true);
-}
-
-const sheet = (page: Page): Locator => page.locator('[data-testid="live-selection-host"], [data-testid="live-prompt"]').first();
-
-async function tiles(page: Page): Promise<{ id: number; text: string }[]> {
-  return sheet(page)
-    .locator('[data-testid="prompt-cards"] > li[data-card-id]')
-    .evaluateAll((els) => els.map((e) => ({ id: Number(e.getAttribute('data-card-id')), text: (e.textContent ?? '').replace(/\s+/g, ' ').trim() })));
-}
-
-/** Tick each tile in `ids`, then press the sheet's own Done while it is still this sheet. */
-async function pick(page: Page, ids: readonly number[]): Promise<void> {
-  if (ids.length === 0) return;
-  for (const id of ids) {
-    const tile = sheet(page).locator(`[data-testid="prompt-cards"] > li[data-card-id="${id}"] label`);
-    if ((await tile.count()) > 0) await tile.click({ timeout: 2_000 }).catch(() => undefined);
-  }
-  // A pick that reaches its max closes itself, and the next sheet can already be up: press only a Done
-  // in a sheet that still shows these tiles (a run once answered Scapeshift's search with nothing).
-  const ours = page
-    .locator('[data-testid="live-selection-host"], [data-testid="live-prompt"]')
-    .filter({ has: page.locator(ids.map((id) => `[data-testid="prompt-cards"] > li[data-card-id="${id}"]`).join(', ')) });
-  await pressIfThere(ours.locator('[data-testid="selection-done"]:enabled, [data-testid="prompt-submit"]:enabled'));
 }
 
 /** What is drawn at an element's centre: itself (or inside it), or the element that covers it. */
@@ -110,21 +83,21 @@ forgeTest(titled('1920×1080, ten Valakut triggers: the same-target box is on to
   // Scapeshift: sacrifice all eleven lands, fetch Valakut and ten Mountains.
   await cast(page, 'Scapeshift');
   await until('the sacrifice sheet', async () => {
-    if ((await tiles(page)).length >= 11) return true;
+    if ((await sheetTiles(page)).length >= 11) return true;
     await pressPaymentAuto(page);
     await pressIfThere(page.locator('[data-testid="prompt-confirm-yes"]:enabled'));
     await pressIfThere(okEnabled(bob.page));
     return false;
   });
-  await pick(page, (await tiles(page)).map((t) => t.id));
+  await pickTiles(page, (await sheetTiles(page)).map((t) => t.id));
   await until('the search sheet', async () => {
-    if ((await tiles(page)).some((t) => /Valakut/.test(t.text))) return true;
+    if ((await sheetTiles(page)).some((t) => /Valakut/.test(t.text))) return true;
     await pressIfThere(page.locator('[data-testid="prompt-confirm-yes"]:enabled'));
     await pressIfThere(okEnabled(bob.page));
     return false;
   });
-  const library = await tiles(page);
-  await pick(page, [...library.filter((t) => /Valakut/.test(t.text)), ...library.filter((t) => t.text.startsWith('Mountain'))].map((t) => t.id));
+  const library = await sheetTiles(page);
+  await pickTiles(page, [...library.filter((t) => /Valakut/.test(t.text)), ...library.filter((t) => t.text.startsWith('Mountain'))].map((t) => t.id));
 
   await until('the first Valakut target question', async () => {
     if (asksValakutTarget(await says(page)) && (await same.count()) > 0) return true;
@@ -171,8 +144,8 @@ async function respond(seat: Page, other: Page, name: string, target: string | n
     const asking = (await seat.getByTestId('live-prompt').count()) > 0 || /pay|choose|select|target|exile|return/i.test(await says(seat));
     if ((await stackCount(seat)) >= depth && placed && !asking) return true;
     if (alt !== undefined && alt.asks.test(await says(seat))) {
-      const tile = (await tiles(seat)).find((t) => t.text.startsWith(alt.card));
-      if (tile !== undefined) await pick(seat, [tile.id]);
+      const tile = (await sheetTiles(seat)).find((t) => t.text.startsWith(alt.card));
+      if (tile !== undefined) await pickTiles(seat, [tile.id]);
       return false;
     }
     if (target !== null && (await aimAt(seat, target))) return false;

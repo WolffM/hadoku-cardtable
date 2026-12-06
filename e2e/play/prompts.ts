@@ -36,6 +36,33 @@ export async function chooseAbility(page: Page, want: RegExp): Promise<void> {
   await abilityRows(page).nth(Math.max(0, labels.findIndex((l) => want.test(l)))).click();
 }
 
+/** Press `target` once if it is on the page now; never wait for it. */
+export async function pressIfThere(target: Locator): Promise<void> {
+  if ((await target.count()) > 0) await target.first().click({ timeout: 1_000 }).catch(() => undefined);
+}
+
+const SHEETS = '[data-testid="live-selection-host"], [data-testid="live-prompt"]';
+const tileAt = (id: number): string => `[data-testid="prompt-cards"] > li[data-card-id="${id}"]`;
+
+/** The open sheet's card tiles (or `sheet`'s, where a layout draws them elsewhere), and the text each shows. */
+export async function sheetTiles(page: Page, sheet: Locator = page.locator(SHEETS).first()): Promise<{ id: number; text: string }[]> {
+  return sheet
+    .locator('[data-testid="prompt-cards"] > li[data-card-id]')
+    .evaluateAll((els) => els.map((e) => ({ id: Number(e.getAttribute('data-card-id')), text: (e.textContent ?? '').replace(/\s+/g, ' ').trim() })));
+}
+
+/**
+ * Tick `ids` on the open sheet and submit it, only while it is still that sheet: a pick that reaches its
+ * maximum is answered by its last tick, and the sheet then open is the next question, whose Done is not ours.
+ */
+export async function pickTiles(page: Page, ids: readonly number[]): Promise<void> {
+  for (const id of ids) await page.locator(SHEETS).first().locator(tileAt(id)).click({ timeout: 2_000 }).catch(() => undefined);
+  await page.waitForTimeout(400);
+  if (ids.length === 0) return;
+  const ours = page.locator(SHEETS).filter({ has: page.locator(ids.map(tileAt).join(', ')) });
+  await ours.locator('[data-testid="selection-done"]:enabled, [data-testid="prompt-submit"]:enabled').first().click({ timeout: 2_000 }).catch(() => undefined);
+}
+
 /**
  * Answer the prompt showing on `page`, if any. Returns its method and callId,
  * or null when nothing is showing, it answers itself, or its method is one the

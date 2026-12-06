@@ -29,14 +29,14 @@
  * `RoomShell.tsx`/`live.css`, B's and C's files) still draws at its desktop height, which the
  * integrated post-land run should re-check against the viewport once every lane is in.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
 import { SESSION_COOKIE } from './identities.ts';
 import { keepPrefsLocal, setPlayFastModeDefault } from './prefsLocal.ts';
 import { clickHandCard, makeTitled, offeredNamed, pressPaymentAuto, resizeWindow, says } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { expectBarAnchored, inMore, laneCues, noSideways, pinch, PHONE, raiseHand } from './play/phone.ts';
-import { answerPrompt } from './play/prompts.ts';
+import { answerPrompt, pickTiles, pressIfThere, sheetTiles } from './play/prompts.ts';
 import { matchUrl, startScenarioVsAi } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -248,32 +248,6 @@ forgeTest(titled('promo-valakut in portrait: chips, four lanes, card width, no s
 
 /* ── the stack chip opens the stack list (Settled 2) ──────────────────────────────────── */
 
-/** The open sheet's card tiles, and the text each shows — `e2e/w87b-stack.spec.ts`'s own shape, reused. */
-async function tiles(page: Page): Promise<{ id: number; text: string }[]> {
-  return page
-    .locator('[data-testid="live-selection-host"], [data-testid="live-prompt"]')
-    .first()
-    .locator('[data-testid="prompt-cards"] > li[data-card-id]')
-    .evaluateAll((els) => els.map((e) => ({ id: Number(e.getAttribute('data-card-id')), text: (e.textContent ?? '').replace(/\s+/g, ' ').trim() })));
-}
-
-/** Tick `ids` on the open sheet and submit it — `e2e/w87b-stack.spec.ts`'s own shape, reused. */
-async function pick(page: Page, ids: readonly number[]): Promise<void> {
-  const sheet = page.locator('[data-testid="live-selection-host"], [data-testid="live-prompt"]').first();
-  for (const id of ids) await sheet.locator(`[data-testid="prompt-cards"] > li[data-card-id="${id}"]`).click({ timeout: 2_000 }).catch(() => undefined);
-  await page.waitForTimeout(400);
-  if (ids.length === 0) return;
-  const ours = page
-    .locator('[data-testid="live-selection-host"], [data-testid="live-prompt"]')
-    .filter({ has: page.locator(ids.map((id) => `[data-testid="prompt-cards"] > li[data-card-id="${id}"]`).join(', ')) });
-  await ours.locator('[data-testid="selection-done"]:enabled, [data-testid="prompt-submit"]:enabled').first().click({ timeout: 2_000 }).catch(() => undefined);
-}
-
-async function pressIfThere(page: Page, selector: string): Promise<void> {
-  const target = page.locator(selector);
-  if ((await target.count()) > 0) await target.first().click({ timeout: 1_000 }).catch(() => undefined);
-}
-
 forgeTest(titled('promo-valakut in portrait: the stack chip opens the stack list, ten Valakut triggers grouped ×10'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
   const { alice } = await startScenarioVsAi(browser, stack, 'promo-valakut');
@@ -294,14 +268,14 @@ forgeTest(titled('promo-valakut in portrait: the stack chip opens the stack list
       async () => {
         const text = await says(page);
         if (/Valakut, the Molten Pinnacle/.test(text) && !/^Priority|^Do you want to deal/.test(text)) return true;
-        const sheet = await tiles(page);
+        const sheet = await sheetTiles(page);
         if (sheet.some((t) => /Valakut/.test(t.text))) {
-          await pick(page, [...sheet.filter((t) => /Valakut/.test(t.text)), ...sheet.filter((t) => t.text.startsWith('Mountain'))].map((t) => t.id));
+          await pickTiles(page, [...sheet.filter((t) => /Valakut/.test(t.text)), ...sheet.filter((t) => t.text.startsWith('Mountain'))].map((t) => t.id));
           searched = true;
         } else if (sheet.length >= 11 && !searched) {
-          await pick(page, sheet.map((t) => t.id));
+          await pickTiles(page, sheet.map((t) => t.id));
         } else if (!(await pressPaymentAuto(page))) {
-          await pressIfThere(page, '[data-testid="prompt-confirm-yes"]:enabled');
+          await pressIfThere(page.locator('[data-testid="prompt-confirm-yes"]:enabled'));
           if (searched) await answerPrompt(page).catch(() => null);
         }
         return false;

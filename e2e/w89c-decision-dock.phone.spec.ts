@@ -18,6 +18,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { makeTitled, offeredNamed } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { expectBarAnchored, raiseHand } from './play/phone.ts';
+import { sheetTiles } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -139,12 +140,6 @@ async function pumpOpponent(page: Page): Promise<void> {
   await tapDecisionOk(page);
 }
 
-async function tiles(page: Page): Promise<{ id: number; text: string }[]> {
-  return dock(page)
-    .locator('[data-testid="prompt-cards"] > li[data-card-id]')
-    .evaluateAll((els) => els.map((el) => ({ id: Number(el.getAttribute('data-card-id')), text: (el.textContent ?? '').replace(/\s+/g, ' ').trim() })));
-}
-
 async function tapTile(page: Page, id: number): Promise<void> {
   await dock(page)
     .locator(`[data-testid="prompt-cards"] > li[data-card-id="${id}"] label`)
@@ -200,18 +195,18 @@ forgeTest(titled('ten Valakut triggers: the dock is as tall as its question and 
   await until('the sacrifice sheet (up to 11 lands) opens', async () => {
     await tapConfirmYes(alice.page);
     await pumpOpponent(bob.page);
-    return (await tiles(alice.page)).length >= 10;
+    return (await sheetTiles(alice.page, dock(alice.page))).length >= 10;
   });
-  const lands = await tiles(alice.page);
+  const lands = await sheetTiles(alice.page, dock(alice.page));
   for (const t of lands) await tapTile(alice.page, t.id);
   await tapIfEnabled(doneFor(alice.page, lands.map((t) => t.id)));
 
   await until('the search sheet (Valakut + ten Mountains) opens', async () => {
     await tapConfirmYes(alice.page);
     await pumpOpponent(bob.page);
-    return (await tiles(alice.page)).some((t) => /Valakut/.test(t.text));
+    return (await sheetTiles(alice.page, dock(alice.page))).some((t) => /Valakut/.test(t.text));
   });
-  const library = await tiles(alice.page);
+  const library = await sheetTiles(alice.page, dock(alice.page));
   const picked = [...library.filter((t) => /Valakut/.test(t.text)), ...library.filter((t) => t.text.startsWith('Mountain'))];
   for (const t of picked) await tapTile(alice.page, t.id);
   await tapIfEnabled(doneFor(alice.page, picked.map((t) => t.id)));
@@ -330,10 +325,10 @@ forgeTest(titled("Scapeshift's library search opens the dock full, scrolls only 
       await tapIfEnabled(yes);
     }
     await pumpOpponent(bob.page);
-    return (await tiles(alice.page)).length >= 10;
+    return (await sheetTiles(alice.page, dock(alice.page))).length >= 10;
   });
   expect(yesNoSeen, 'the yes/no was seen in the bar').toBe(true);
-  const lands = await tiles(alice.page);
+  const lands = await sheetTiles(alice.page, dock(alice.page));
   for (const t of lands) await tapTile(alice.page, t.id);
   await tapIfEnabled(doneFor(alice.page, lands.map((t) => t.id)));
 
@@ -358,7 +353,7 @@ forgeTest(titled("Scapeshift's library search opens the dock full, scrolls only 
   expect(doneBox.y + doneBox.height, "Done sits inside the dock's own box").toBeLessThanOrEqual(dockBox.y + dockBox.height + 1);
 
   // Every tile is reachable by scrolling the body — not a fixed row, not a second scroller.
-  for (const t of await tiles(alice.page)) {
+  for (const t of await sheetTiles(alice.page, dock(alice.page))) {
     await dock(alice.page)
       .locator(`[data-card-id="${t.id}"]`)
       .scrollIntoViewIfNeeded();

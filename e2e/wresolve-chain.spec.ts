@@ -37,7 +37,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { clickHandCard, makeTitled, offeredNamed, pressPaymentAuto, resizeWindow, says, serverLog } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { jankIn, longFrames, timeOrigin, watchLongFrames } from './play/jank.ts';
-import { answerPrompt } from './play/prompts.ts';
+import { answerPrompt, pickTiles, pressIfThere, sheetTiles } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { setPlayFastModeDefault } from './prefsLocal.ts';
 
@@ -64,31 +64,6 @@ const SLOWEST_MS = 900;
 const EARLY_SLACK_MS = 20;
 /** Past its gap (or its frame's arrival), plus the long frames in between: a timer, a task hop, React's render and a frame. */
 const LATE_ALLOWANCE_MS = 80;
-
-/** The open sheet's card tiles, and the text each shows. */
-async function tiles(page: Page): Promise<{ id: number; text: string }[]> {
-  return page
-    .locator('[data-testid="live-selection-host"], [data-testid="live-prompt"]')
-    .first()
-    .locator('[data-testid="prompt-cards"] > li[data-card-id]')
-    .evaluateAll((els) => els.map((e) => ({ id: Number(e.getAttribute('data-card-id')), text: (e.textContent ?? '').replace(/\s+/g, ' ').trim() })));
-}
-
-async function pick(page: Page, ids: readonly number[]): Promise<void> {
-  const sheet = page.locator('[data-testid="live-selection-host"], [data-testid="live-prompt"]').first();
-  for (const id of ids) await sheet.locator(`[data-testid="prompt-cards"] > li[data-card-id="${id}"]`).click({ timeout: 2_000 }).catch(() => undefined);
-  await page.waitForTimeout(400);
-  if (ids.length === 0) return;
-  const ours = page
-    .locator('[data-testid="live-selection-host"], [data-testid="live-prompt"]')
-    .filter({ has: page.locator(ids.map((id) => `[data-testid="prompt-cards"] > li[data-card-id="${id}"]`).join(', ')) });
-  await ours.locator('[data-testid="selection-done"]:enabled, [data-testid="prompt-submit"]:enabled').first().click({ timeout: 2_000 }).catch(() => undefined);
-}
-
-async function pressIfThere(page: Page, selector: string): Promise<void> {
-  const target = page.locator(selector);
-  if ((await target.count()) > 0) await target.first().click({ timeout: 1_000 }).catch(() => undefined);
-}
 
 /** Every fireball (`projectile.ts`'s `.effect-hit`) set off on `page` from now on, by the page's own clock. */
 async function watchFireballs(page: Page): Promise<void> {
@@ -137,14 +112,14 @@ forgeTest(titled('promo-valakut, bob on Auto Yield: the triggers resolve one at 
         const text = await says(page);
         if (text !== lastSays) console.log(`[wresolve] alice says "${(lastSays = text).trim().slice(0, 120)}"`);
         if (/Valakut, the Molten Pinnacle/.test(text) && !/^Priority|^Do you want to deal/.test(text)) return true;
-        const sheet = await tiles(page);
+        const sheet = await sheetTiles(page);
         if (sheet.some((t) => /Valakut/.test(t.text))) {
-          await pick(page, [...sheet.filter((t) => /Valakut/.test(t.text)), ...sheet.filter((t) => t.text.startsWith('Mountain'))].map((t) => t.id));
+          await pickTiles(page, [...sheet.filter((t) => /Valakut/.test(t.text)), ...sheet.filter((t) => t.text.startsWith('Mountain'))].map((t) => t.id));
           searched = true;
         } else if (sheet.length >= 11 && !searched) {
-          await pick(page, sheet.map((t) => t.id));
+          await pickTiles(page, sheet.map((t) => t.id));
         } else if (!(await pressPaymentAuto(page))) {
-          await pressIfThere(page, '[data-testid="prompt-confirm-yes"]:enabled');
+          await pressIfThere(page.locator('[data-testid="prompt-confirm-yes"]:enabled'));
           if (searched) await answerPrompt(page).catch(() => null);
         }
         return false;
@@ -167,7 +142,7 @@ forgeTest(titled('promo-valakut, bob on Auto Yield: the triggers resolve one at 
   await expect
     .poll(
       async () => {
-        await pressIfThere(page, '[data-testid="prompt-confirm-yes"]:enabled');
+        await pressIfThere(page.locator('[data-testid="prompt-confirm-yes"]:enabled'));
         return Number(await bobLife.textContent());
       },
       { timeout: 60_000, intervals: [250], message: 'the triggers took bob to 0' },
