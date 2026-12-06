@@ -188,14 +188,12 @@ import { installArrangementSync } from './arrangement-sync.ts';
 import { isPacedTransport } from './pace.ts';
 import { watchFrames, type FrameWatch } from '@hadoku/game-ui/perf/frame-watch.ts';
 import { boardFacts, FRAME_SEAMS } from './frame-facts.ts';
-import { deriveSoundEvents } from './sound-events.ts';
-import { phaseSoundGate } from './phase-sound.ts';
 import { NO_PRIORITY_CUE, nextPriorityCue, type PriorityCue } from './priority-cue.ts';
 import { matchEntry, matchStartSounded } from './matchStart.ts';
 import { gameOutcome, GameResultScreen, MatchEndedNotice } from './series/GameResultScreen.tsx';
-import { hoverControl, playRole, playSoundEvents, takeUiTally } from '@hadoku/game-ui/sound/index.ts';
+import { hoverControl, playRole, takeUiTally } from '@hadoku/game-ui/sound/index.ts';
 import { firstSounding } from '@hadoku/game-ui/sound/once.ts';
-import { isMuted, type DelayedSoundEvent } from '@hadoku/ui-shell/sound';
+import { isMuted } from '@hadoku/ui-shell/sound';
 import { useMatchMusic } from '../../sound/match-music.ts';
 import { boardStage } from '../motion.ts';
 import { motionState, nextFrame, prefersReducedMotion } from '@hadoku/ui-shell/motion';
@@ -264,12 +262,13 @@ import { ManaRings } from './ManaRing.tsx';
 import { GameLog } from './log/GameLog.tsx';
 import { LogWindow } from './log/LogWindow.tsx';
 import { liveStatus, statusText, type LiveStatus } from './status.ts';
-import { isWaitingForOpponent, openWindows, opponentHoldsAWindow, theirWaitingOn, theyLeft, waitingSentence } from './waiting.ts';
+import { isWaitingForOpponent, opponentHoldsAWindow, theirWaitingOn, theyLeft, waitingSentence } from './waiting.ts';
 import { nextStepName, PhaseRail, whoseTurn } from './PhaseRail.tsx';
-import { endTurn, listField, pressWithSound, reportSound, soundThrow, stillEndingTurn, tossSounds, UI_TALLY_EVERY_MS, useBarStuckReport } from './live-report.ts';
+import { endTurn, listField, pressWithSound, reportSound, soundThrow, tossSounds, UI_TALLY_EVERY_MS, useBarStuckReport } from './live-report.ts';
 import { ConcedeAsk, LivePrompt, ManaFloatingAsk, PaymentWindow, PromptBoundary, RestartAsk, WaitingPop, type BarAnswerProps } from './LiveSheets.tsx';
-import { afterTheHits, END_ROLES, fromTheBoard, useAfterTheBoard, useGameEnded } from './board-sound.ts';
+import { useAfterTheBoard, useGameEnded } from './board-sound.ts';
 import { ActionBar } from './ActionBar.tsx';
+import { useMatchSounds } from './useMatchSounds.ts';
 import { battlefieldCardIds, decisionsOf } from './decisions.ts';
 
 /* ── The stack sits right above the decision area ─────────────────────── */
@@ -622,71 +621,13 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   const watcher = match.role === 'watcher';
   const over = match.over;
   const pending = currentAsk(match);
-  /*
-   * The table's sound: every view the pacer releases is diffed against the one
-   * before it (`./sound-events.ts`), so a sound starts with the change on screen.
-   * A watching window stays silent: the seat's own window is already playing it.
-   */
   // The match's music: one of your deck's colours, once the server has said which (`../../sound/match-music.ts`).
   useMatchMusic(match.matchId, match.deckColors);
-  const soundView = match.view;
   // The board's stage: its pacer's, whose beats it waits on, else its own; what draws on the board finds it (`Stage.of`).
   const stage = useMemo(() => (isPacedTransport(match.transport) ? match.transport.stage : boardStage()), [match.transport]);
   // The result screen waits for the board to finish drawing what ended the game.
   const resultShown = useAfterTheBoard(useGameEnded(match), stage);
-  const lastSoundView = useRef<BoardView | null>(null);
-  /** The game's end sound, from the view that ended it, held for the result screen. */
-  const endSound = useRef<{ events: DelayedSoundEvent[]; prevSeq: number } | null>(null);
-  // A phase's sound waits for the phase to hold, so a step Forge passes straight through makes none (./phase-sound.ts).
-  const phaseSound = useMemo(
-    () =>
-      phaseSoundGate((event, phase, how) => {
-        playSoundEvents([event]);
-        reportSound(match, 'phase', [event], { phase, how });
-      }),
-    [match],
-  );
-  useEffect(() => () => phaseSound.drop(), [phaseSound]);
-  useEffect(() => {
-    if (soundView === null) return;
-    const prev = lastSoundView.current;
-    lastSoundView.current = soundView;
-    if (!acts && !watcher) return;
-    try {
-      const ending = stillEndingTurn(match, soundView);
-      const all = deriveSoundEvents(prev, soundView);
-      const phase = all.find((e) => e.role === 'g.phase');
-      if (ending || (prev !== null && soundView.turn !== prev.turn)) phaseSound.drop();
-      if (phase !== undefined && !ending) phaseSound.enter(soundView.phase ?? '', phase, openWindows(match));
-      const end = all.filter((e) => END_ROLES.has(e.role));
-      if (end.length > 0) endSound.current = { events: end, prevSeq: prev?.seq ?? -1 };
-      const events = [
-        ...afterTheHits(
-          all.filter((e) => e.role !== 'g.phase' && !END_ROLES.has(e.role)),
-          soundView.seq,
-          stage,
-        ),
-        ...fromTheBoard(soundView.seq, stage),
-      ];
-      playSoundEvents(events);
-      reportSound(match, 'view', events, { prevSeq: prev?.seq ?? -1 });
-    } catch (err) {
-      // Sound must never take the board down; say so in the console instead.
-      console.error('[cardtable] sound events for this view failed', err);
-    }
-  }, [soundView, acts, watcher, match, stage]);
-  // The game's end sounds with its result screen, once the board has drawn what ended it.
-  useEffect(() => {
-    const end = endSound.current;
-    if (!resultShown || end === null) return;
-    endSound.current = null;
-    playSoundEvents(end.events);
-    reportSound(match, 'view', end.events, { prevSeq: end.prevSeq, end: true });
-  }, [resultShown, soundView, match]);
-  // Every redraw: a window that opened since the phase began is the phase holding, and its sound plays now.
-  useEffect(() => {
-    phaseSound.hold(openWindows(match));
-  });
+  useMatchSounds(match, acts, watcher, stage, resultShown);
   /*
    * One answer is no question. `@hadoku/shared`'s `selfAnswer`
    * is the only place that decides it — the server reads the same rule for the other seat's banner; here it is sent, and the prompt that
