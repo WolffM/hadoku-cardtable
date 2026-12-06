@@ -1,8 +1,6 @@
 {
 	".animate(": {},
-	"requestAnimationFrame(": {
-		"games/magic/ui/src/play/live/frame-watch.ts": 1
-	},
+	"requestAnimationFrame(": {},
 	"style.transition =": {
 		"games/magic/ui/src/play/lift.ts": 1
 	}

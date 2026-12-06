@@ -1,10 +1,9 @@
 /**
- * Where a slow stretch's time went, in any browser (the operator, 2026-10-23: "just telemetry is fine
- * actually as long as its comprehensive"). Chrome attributes a long frame itself (`frame-watch.ts`'s
- * `loaf`); Firefox and Safari attribute nothing, so every stretch the operator's own Firefox reported
- * read `attribution: none`. Our own hot paths add their time here, by label, and `frame-watch.ts` reports
- * what each spent inside a stretch — whatever the stretch spent beyond them was the browser's: style,
- * layout, paint and compositing.
+ * Where a slow stretch's time went, in any browser, so the telemetry alone says it. Chrome attributes a
+ * long frame itself (`@hadoku/game-ui`'s `perf/frame-watch.ts`, its `loaf`); Firefox and Safari attribute
+ * nothing, so every stretch they report reads `attribution: none`. Our own hot paths add their time
+ * here, by label, and `perf/frame-watch.ts` reports what each spent inside a stretch — whatever the
+ * stretch spent beyond them was the browser's: style, layout, paint and compositing.
  *
  * - `forge`: a frame from the server, applied to the match (`match.ts`'s `ingest`).
  * - `board`: the board's render, from its function to its layout effects (`Board.tsx`), `effects` included.

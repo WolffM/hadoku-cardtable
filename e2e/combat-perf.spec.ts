@@ -1,6 +1,5 @@
 /**
- * The operator, 2026-10-22: "i'm still noticing some performance lag in combat. when cards start moving
- * out to attack, i notice framerate drops."
+ * Where combat's frame rate goes as cards move out to attack.
  *
  * A full attack on a real match (`combat-perf.state`), on both screens: alice declares six attackers by
  * hand (they turn), bob blocks two, and the other four charge his avatar — the ram (`ram.ts`), the crash
@@ -21,7 +20,7 @@
  * shake is measured against. The shake was the cost (runs 39873498443, 39874040430): unpromoted, every
  * frame of it re-rastered the whole board — about 440 ms/s on each raster worker against 115 without it,
  * 38 fps against 52 while the copies were out — and the copies' shadows, layout reads and script were
- * not; the board is now its own layer for the length of a shake (`crash.css`). Nothing is asserted on
+ * not; the board is now its own layer for the length of a shake (Magic's `bolt-colours.css`). Nothing is asserted on
  * milliseconds — a CI runner draws in software; the lines are the evidence.
  *
  * Needs a Forge build (`CARDTABLE_FORGE_JAR` + `CARDTABLE_FORGE_RES`); without one the test SKIPS and its

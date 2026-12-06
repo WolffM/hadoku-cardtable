@@ -19,9 +19,7 @@ export const CLIENT_EVENT = 'forge:client';
  * played card's stand-in giving way to its stack card; `landing`: to the
  * card in its row — on either screen. `sound`: what the table raised to
  * play and why — a view's derived events, a decision's chime, a button's
- * press — so "it played three times" is read from the log (the operator,
- * 2026-10-10: *"as we investigate these things, please make sure we have
- * ample telemetry"*). `bar-stuck`: the server's latest bar for this seat had
+ * press — so "it played three times" is read from the log. `bar-stuck`: the server's latest bar for this seat had
  * an enabled button and the screen offered nothing to press for longer than
  * `BAR_STUCK_MS` (`phase: 'held'`), and again when that ends (`'cleared'`).
  * `stand-in`: the other seat's back, standing in for a play of theirs, taken
@@ -34,7 +32,7 @@ export const CLIENT_EVENT = 'forge:client';
  * (landed, floated home unanswered, offered back, …), after how long, and
  * the decision open at that moment, so "it went back to my hand while the
  * question was up" is read from the log.
- * `perf`: the frame rate (`live/frame-watch.ts`) — a stretch of dropped
+ * `perf`: the frame rate (`@hadoku/game-ui`'s `perf/frame-watch.ts`) — a stretch of dropped
  * frames, what the board was drawing as it began and, where the browser
  * can say, the code the long frames ran; and a periodic summary of every
  * frame, so "it has gotten a lot more laggy" is read from the log.
