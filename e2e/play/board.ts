@@ -524,10 +524,26 @@ export async function clickHandCard(
 ): Promise<boolean> {
   if (isPhone()) return tapCardView(page, cardId, ['cast', 'play']);
   if (!(await liftHandCard(page, cardId, opts.timeout))) return false;
-  const point = opts.to ?? centreOfBox(await ownBattlefieldBox(page, opts.row));
+  const point = opts.to ?? (opts.row === undefined ? centreOfBox(await ownBattlefieldBox(page)) : await slotCentre(page, opts.row));
   if (point === null) return false;
   await page.mouse.click(point.x, point.y);
   return true;
+}
+
+/**
+ * The centre of the viewer's own `row` slot, checked: that slot is under the point, beneath anything drawn over
+ * the board. A centre that misses is measured once more and the move is printed; `null` when the second misses too.
+ */
+async function slotCentre(page: Page, row: 'back' | 'front'): Promise<{ x: number; y: number } | null> {
+  const miss = async (at: { x: number; y: number } | null): Promise<string | null> =>
+    at === null ? 'nothing' : page.evaluate(({ x, y, row }) => (document.elementsFromPoint(x, y).some((e) => e.closest(`.seat[data-viewer] [data-arrange-slot="${row}"]`)) ? null : (document.elementFromPoint(x, y)?.outerHTML.slice(0, 80) ?? 'nothing')), { ...at, row });
+  const show = (b: { x: number; y: number; width: number; height: number } | null) => (b === null ? 'none' : [b.x, b.y, b.width, b.height].map(Math.round).join(','));
+  const first = await ownBattlefieldBox(page, row);
+  const hit = await miss(centreOfBox(first));
+  if (hit === null) return centreOfBox(first);
+  const second = await ownBattlefieldBox(page, row);
+  console.log(`[click-hand-card] slot ${row} moved: ${show(first)} → ${show(second)} (hit ${hit})`);
+  return (await miss(centreOfBox(second))) === null ? centreOfBox(second) : null;
 }
 
 /**
