@@ -185,8 +185,6 @@ import { installPresence, type Side } from './presence.ts';
 import { reportStackDrags, setChainHalted } from './placed.ts';
 import { installArrangementSync } from './arrangement-sync.ts';
 import { isPacedTransport } from './pace.ts';
-import { watchFrames, type FrameWatch } from '@hadoku/game-ui/perf/frame-watch.ts';
-import { boardFacts, FRAME_SEAMS } from './frame-facts.ts';
 import { NO_PRIORITY_CUE, nextPriorityCue, type PriorityCue } from './priority-cue.ts';
 import { gameOutcome, GameResultScreen, MatchEndedNotice } from './series/GameResultScreen.tsx';
 import { hoverControl, playRole } from '@hadoku/game-ui/sound/index.ts';
@@ -266,6 +264,7 @@ import { useAfterTheBoard, useGameEnded } from './board-sound.ts';
 import { ActionBar } from './ActionBar.tsx';
 import { useMatchSounds } from './useMatchSounds.ts';
 import { useCoinToss } from './useCoinToss.ts';
+import { useFrameWatch } from './useFrameWatch.ts';
 import { battlefieldCardIds, decisionsOf } from './decisions.ts';
 
 /* ── The stack sits right above the decision area ─────────────────────── */
@@ -667,38 +666,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
    */
   const seated = match.stats.snapshots > 0;
   const tells = acts || (watcher && match.source === 'socket' && !match.followsTurn && seated);
-  // The frame rate, in the match's log (game-ui's `perf/frame-watch.ts`): its bad stretches, what the board was doing, and a summary every few turns.
-  const frameWatch = useRef<FrameWatch | null>(null);
-  useEffect(() => {
-    if (!tells) return undefined;
-    const watch = watchFrames({
-      ...FRAME_SEAMS,
-      report: (data) => reportClient(match, 'perf', data),
-      board: () => ({
-        ...boardFacts(match.view),
-        beats: stage.drawingCount,
-        paceQueue: isPacedTransport(match.transport) ? match.transport.queued() : -1,
-        ui: __HADOKU_UI_VERSION__,
-      }),
-    });
-    frameWatch.current = watch;
-    return () => {
-      frameWatch.current = null;
-      watch.dispose();
-    };
-  }, [match, tells, stage]);
-  const frameTurn = match.view?.turn ?? -1;
-  useEffect(() => {
-    if (frameTurn >= 0) frameWatch.current?.noteTurn(frameTurn);
-  }, [frameTurn]);
-  const framePhase = match.view?.phase ?? 'none';
-  useEffect(() => {
-    frameWatch.current?.notePhase(framePhase);
-  }, [framePhase]);
-  const frameOver = match.view?.gameOver === true;
-  useEffect(() => {
-    if (frameOver) frameWatch.current?.noteGameOver();
-  }, [frameOver]);
+  useFrameWatch(match, tells, stage);
   const carriedColour = confirmPrompt && match.promptManaColors !== null && match.manaIntent !== null ? answerFromIntent({ manaColors: match.promptManaColors }, match.manaIntent.colors) : null;
   useEffect(() => {
     if (carriedColour === null || carriedColour.kind !== 'button') return;
