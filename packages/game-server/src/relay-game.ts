@@ -20,6 +20,8 @@
  *   settings       the game's declared settings (`RelayGameOptions.settings`): stored with the
  *                  room, in every room body, the leader's to change by `PATCH /:id { settings }`,
  *                  a `LIVE` field locked from a Start's countdown until its round is over
+ *   telemetry      `/api/usage` (the page's usage trail) and `/api/client-events` (a page's own
+ *                  telemetry, for a page `PageEventSchema` names), after the game's own routes
  *   page           the game's own static directories, then index.html for every client route
  *   /room          chat, roster and presence (`room/serve.ts`)
  *   relay + feed   the match socket, and the room list pushed to the front page
@@ -45,9 +47,11 @@ import { createConfig, type GameServerConfig } from './config.js';
 import { fkOf } from './erase/index.js';
 import { roomsEraseSteps } from './erase/rooms.js';
 import { usersEraseStep } from './erase/users.js';
+import { attachClientEvents } from './http/client-events.js';
 import { attachPage } from './http/page.js';
 import { attachRoomCore, badRequest, noMatch } from './http/room-core.js';
 import { callerOf } from './http/request.js';
+import { attachUsage } from './http/usage.js';
 import { attachPeople, createPeople, type People } from './people.js';
 import { leaderSeatOf, wireRelayRooms } from './play/relay-rooms.js';
 import { relayMatches } from './play/runtimes/relay-match.js';
@@ -324,6 +328,8 @@ export async function startRelayGame<D = unknown>(options: RelayGameOptions<D>):
 		name: 'page',
 		phase: 'routes',
 		setup(ctx) {
+			attachUsage(ctx.api);
+			attachClientEvents(ctx.api, { log: jsonLogger(`${id}-client`) });
 			for (const s of statics) {
 				if (s.built) {
 					ctx.app.use(
