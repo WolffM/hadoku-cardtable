@@ -68,7 +68,7 @@ afterAll(() => {
 	else process.env.CARDTABLE_PLAY_PROBE = probeBefore;
 });
 
-import { deck, finishMulligan, forgeDescribe, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, scenarioText, startScenario, waitUntil, type Card, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('W46C A', ['40 Mountain']), deck('W46C B', ['40 Mountain'])];
 const EVIDENCE_DIR = join(tmpdir(), 'cardtable-wave46-evidence', 'C');
@@ -244,6 +244,27 @@ async function driveDefenderThroughBlock(s: Scenario, defender: number, blockerI
 	};
 }
 
+/** The scripted creature on seat 0's battlefield (the attacker) and the one on seat 1's (the blocker), once both boards show them. */
+async function attackerAndBlocker(s: Scenario): Promise<{ attackerCreature: Card; blocker: Card }> {
+	const creatureOf = async (seat: number, label: string): Promise<Card> => {
+		await waitUntil(
+			() => {
+				s.answerAsks();
+				return s.zone(seat, 'Battlefield').some((c) => c.creature);
+			},
+			label,
+			20_000,
+			s,
+		);
+		const creature = s.zone(seat, 'Battlefield').find((c) => c.creature);
+		if (creature === undefined) throw new Error(`no creature on seat ${seat}'s battlefield`);
+		return creature;
+	};
+	const attackerCreature = await creatureOf(0, "the attacker's board to reflect the scripted creature");
+	const blocker = await creatureOf(1, "the defender's board to reflect the scripted blocker");
+	return { attackerCreature, blocker };
+}
+
 function writeEvidence(name: string, result: DriveResult): void {
 	mkdirSync(EVIDENCE_DIR, { recursive: true });
 	writeFileSync(join(EVIDENCE_DIR, `${name}.json`), JSON.stringify(result, null, 2));
@@ -268,26 +289,7 @@ forgeDescribe("the defender's clicks around a declared attack, against real Forg
 			const s = await startScenario(config, { seed: 4601, decks: DECKS, scenario: scenarioText('w46-c-blocker-idle') });
 			try {
 				await finishMulligan(s);
-				const attackerCreature = await waitUntil(
-					() => {
-						s.answerAsks();
-						return s.zone(0, 'Battlefield').some((c) => c.creature);
-					},
-					"the attacker's board to reflect the scripted creature",
-					20_000,
-					s,
-				).then(() => s.zone(0, 'Battlefield').find((c) => c.creature));
-				if (attackerCreature === undefined) throw new Error("no creature on seat 0's battlefield");
-				const blocker = await waitUntil(
-					() => {
-						s.answerAsks();
-						return s.zone(1, 'Battlefield').some((c) => c.creature);
-					},
-					"the defender's board to reflect the scripted blocker",
-					20_000,
-					s,
-				).then(() => s.zone(1, 'Battlefield').find((c) => c.creature));
-				if (blocker === undefined) throw new Error("no creature on seat 1's battlefield");
+				const { attackerCreature, blocker } = await attackerAndBlocker(s);
 
 				await driveAttackDeclaration(s, 0, attackerCreature.id, () => /^Select creatures to block/.test(s.prompt(1)));
 				const result = await driveDefenderThroughBlock(s, 1, blocker.id);
@@ -313,26 +315,7 @@ forgeDescribe("the defender's clicks around a declared attack, against real Forg
 			const s = await startScenario(config, { seed: 4602, decks: DECKS, scenario: scenarioText('w46-c-blocker-reactive') });
 			try {
 				await finishMulligan(s);
-				const attackerCreature = await waitUntil(
-					() => {
-						s.answerAsks();
-						return s.zone(0, 'Battlefield').some((c) => c.creature);
-					},
-					"the attacker's board to reflect the scripted creature",
-					20_000,
-					s,
-				).then(() => s.zone(0, 'Battlefield').find((c) => c.creature));
-				if (attackerCreature === undefined) throw new Error("no creature on seat 0's battlefield");
-				const blocker = await waitUntil(
-					() => {
-						s.answerAsks();
-						return s.zone(1, 'Battlefield').some((c) => c.creature);
-					},
-					"the defender's board to reflect the scripted blocker",
-					20_000,
-					s,
-				).then(() => s.zone(1, 'Battlefield').find((c) => c.creature));
-				if (blocker === undefined) throw new Error("no creature on seat 1's battlefield");
+				const { attackerCreature, blocker } = await attackerAndBlocker(s);
 				expect(s.zone(1, 'Hand').some((c) => c.name === 'Lightning Bolt'), 'the defender holds the scripted instant').toBe(true);
 
 				// The defender is held once the attack is declared (its Bolt is a play), so the attacker's
