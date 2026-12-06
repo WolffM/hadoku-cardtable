@@ -6,11 +6,10 @@
  * anyone but itself.
  */
 import { expect, it } from 'vitest';
-import type { ServerFrame } from '@hadoku/forge-wire';
 
 import { DELTA_TYPE, deltaKey, idsOf } from '@hadoku/forge-wire';
 
-import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil } from './scenario.js';
+import { deck, forgeDescribe, scenarioText, startScenario, thoughtseizeTakes, waitUntil } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Seen A', ['40 Mountain']), deck('Seen B', ['40 Mountain'])];
 
@@ -31,38 +30,7 @@ forgeDescribe("the owner is told which of its cards the other seat saw, against 
 		async () => {
 			const s = await startScenario(config, { seed: 4201, decks: DECKS, scenario: scenarioText('thoughtseize') });
 			try {
-				await finishMulligan(s);
-				await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, 'seat 0 to hold priority at its own turn-1 main phase', 20_000, s);
-				const seize = s.zone(0, 'Hand').find((c) => c.name === 'Thoughtseize')!;
-				const alice = s.match.seats[0]?.playerId as number;
-				const bob = s.match.seats[1]?.playerId as number;
-				const mark = s.sent.length;
-				s.select(0, seize.id);
-				let targeted = false;
-				let answered = false;
-				await waitUntil(
-					() => {
-						s.answerAsks();
-						if (!targeted && /target/i.test(s.prompt(0))) {
-							targeted = true;
-							s.match.session.fromClient(0, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: bob }, triggerEvent: null } as never);
-						}
-						if (s.buttons(0)?.label1 === 'Auto' && s.buttons(0)?.enable1 === true) s.ok(0);
-						const ask = s.sent
-							.slice(mark)
-							.map((x) => x.envelope.frame)
-							.find((f) => f.kind === 'ask' && f.method === 'chooseSingleEntityForEffect') as Extract<ServerFrame, { kind: 'ask'; method: 'chooseSingleEntityForEffect' }> | undefined;
-						if (!answered && ask !== undefined) {
-							answered = true;
-							const mystic = s.zone(1, 'Hand').find((c) => c.name === 'Elvish Mystic')!;
-							s.match.session.fromClient(0, { kind: 'reply', callId: ask.callId, method: 'chooseSingleEntityForEffect', result: { kind: 'card', id: mystic.id } } as never);
-						}
-						return answered && s.zone(1, 'Graveyard').length === 1;
-					},
-					'Thoughtseize to take Elvish Mystic',
-					30_000,
-					s,
-				);
+				const { alice, bob } = await thoughtseizeTakes(s, 'Elvish Mystic');
 				const kept = s.zone(1, 'Hand');
 				const lookOnBob = (id: number): number[] => idsOf(s.state(1).get(deltaKey(DELTA_TYPE.card, id)), 'PlayerMayLook');
 				await waitUntil(() => kept.every((c) => lookOnBob(c.id).includes(alice)), "seat 1's state to name seat 0 on its kept cards", 10_000, s);

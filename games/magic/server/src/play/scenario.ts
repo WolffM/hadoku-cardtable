@@ -1073,6 +1073,48 @@ export function castResolved(s: Scenario, seat: number, cardId: number, from: nu
 	return at >= from && /^Stack: Empty$/m.test(s.prompt(seat)) && s.buttons(seat)?.enable1 === true;
 }
 
+/**
+ * The `thoughtseize` scenario's opening: both seats keep, seat 0 casts Thoughtseize at seat 1 from its
+ * turn-1 main phase and takes `take` from that hand, and returns once it is in seat 1's graveyard.
+ */
+export async function thoughtseizeTakes(s: Scenario, take: string): Promise<{ alice: number; bob: number }> {
+	await finishMulligan(s);
+	await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, 'seat 0 to hold priority at its own turn-1 main phase', 20_000, s);
+	const seize = s.zone(0, 'Hand').find((c) => c.name === 'Thoughtseize');
+	if (seize === undefined) throw new Error('no Thoughtseize in hand');
+	const alice = s.match.seats[0]?.playerId as number;
+	const bob = s.match.seats[1]?.playerId as number;
+	const mark = s.sent.length;
+	s.select(0, seize.id);
+	let targeted = false;
+	let answered = false;
+	await waitUntil(
+		() => {
+			s.answerAsks();
+			if (!targeted && /target/i.test(s.prompt(0))) {
+				targeted = true;
+				s.match.session.fromClient(0, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: bob }, triggerEvent: null } as never);
+			}
+			if (s.buttons(0)?.label1 === 'Auto' && s.buttons(0)?.enable1 === true) s.ok(0);
+			const ask = s.sent
+				.slice(mark)
+				.map((x) => x.envelope.frame)
+				.find((f) => f.kind === 'ask' && f.method === 'chooseSingleEntityForEffect') as Extract<ServerFrame, { kind: 'ask'; method: 'chooseSingleEntityForEffect' }> | undefined;
+			if (!answered && ask !== undefined) {
+				answered = true;
+				const card = s.zone(1, 'Hand').find((c) => c.name === take);
+				if (card === undefined) throw new Error(`no ${take} in seat 1's hand`);
+				s.match.session.fromClient(0, { kind: 'reply', callId: ask.callId, method: 'chooseSingleEntityForEffect', result: { kind: 'card', id: card.id } } as never);
+			}
+			return answered && s.zone(1, 'Graveyard').length === 1;
+		},
+		`Thoughtseize to take ${take}`,
+		30_000,
+		s,
+	);
+	return { alice, bob };
+}
+
 /** Click `name` in the seat's hand and wait until it is on the battlefield with the stack empty again. */
 export async function castNamed(s: Scenario, seat: number, name: string): Promise<void> {
 	await waitUntil(() => {
