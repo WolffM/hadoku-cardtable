@@ -50,7 +50,7 @@ test('a ban double-clicked is one act: no refusal, no error line, the room no ta
       page.evaluate(() => {
         const shell = document.querySelector<HTMLElement>('.shell')!;
         // The room's own height, slack or none: what a scroll bar appears for.
-        const room = shell.querySelector<HTMLElement>('.lobby--room')!;
+        const room = shell.querySelector<HTMLElement>('.room-screen')!;
         return { room: room.offsetHeight, scrollHeight: shell.scrollHeight, clientHeight: shell.clientHeight };
       });
     const before = await extent();

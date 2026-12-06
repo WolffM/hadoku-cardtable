@@ -120,7 +120,7 @@ export function RoomShell({
         </header>
       )}
 
-      <main className="lobby lobby--room" aria-busy={pending ? 'true' : undefined}>
+      <main className="room-screen" aria-busy={pending ? 'true' : undefined}>
         {pending && pendingBody}
         {streamed && streamedBody}
         {/* Everything below is the builtin room. It waits for the room record as well as the
@@ -130,7 +130,7 @@ export function RoomShell({
           <>
             {locked !== null && (
               <form
-                className="lobby__locked ct-panel"
+                className="room-screen__locked ct-panel"
                 data-testid="room-locked"
                 onSubmit={(e) => {
                   e.preventDefault();

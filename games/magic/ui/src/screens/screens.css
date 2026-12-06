@@ -174,42 +174,7 @@
 
 /* ── a room before it has answered (`RoomSkeleton`) ─────────────────── */
 
-/* Each placeholder takes the box of the thing it stands for, so the loaded
-   room lands on the same lines; a slow sheen says it is coming. */
-.skeleton {
-  display: block;
-  border-radius: var(--hdk-radius);
-  background: linear-gradient(
-    90deg,
-    var(--color-bg-alt) 0%,
-    var(--color-bg-hover) 50%,
-    var(--color-bg-alt) 100%
-  );
-  background-size: 200% 100%;
-  animation: skeleton-sheen 1.6s ease-in-out infinite;
-}
-
-@keyframes skeleton-sheen {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: -100% 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .skeleton {
-    animation: none;
-  }
-}
-
-/* The title's line box: 28px type at the UA's normal line height. */
-.skeleton--title {
-  width: min(16rem, 70%);
-  height: 34px;
-}
-
+/* Magic's placeholders' sizes; the sheen and the room title's are game-ui's (`RoomShell.css`). */
 .skeleton--heading {
   width: 8rem;
   height: 22px;
@@ -443,49 +408,6 @@
   stroke-linejoin: round;
 }
 
-/* The locked-room prompt. A direct link to a room you have the password for
-   is a valid way in — the screen asks rather than sending you to the list. */
-.lobby__locked {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  margin: 16px 0;
-  padding: 16px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--hdk-radius-lg);
-  background: var(--color-bg-card);
-}
-
-.lobby__locked p {
-  flex: 1 1 100%;
-  margin: 0;
-}
-
-.lobby__locked input {
-  padding: 7px 10px;
-  border: 1px solid var(--color-border-light);
-  border-radius: var(--hdk-radius);
-  background: var(--color-bg-alt);
-  color: var(--color-text);
-  font: inherit;
-}
-
-.lobby__locked button {
-  padding: 7px 16px;
-  border: 1px solid var(--color-border-light);
-  border-radius: var(--hdk-radius);
-  background: var(--color-bg-hover);
-  color: var(--color-text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.lobby__locked button:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
 /* ── a draft room's lobby, before the cards exist ────────────────────── */
 
 /* ── a streamed room: one screen per seat ────────────────────────────── */
@@ -634,15 +556,12 @@
 }
 
 /*
- * A room is rows, not columns, and it scrolls as one.
+ * The Library is rows, as a room is (game-ui's `.room-screen`), and it scrolls as one.
  *
- * The room's `.lobby` is a column, each card a row at its content height: a side
- * column would sit mostly empty, since "At the table" never grows taller.
- *
- * The deck grid is drawn at its full height and the room's screen
- * (`.shell--fit`) is the one box that scrolls: a grid scrolling on its own is one
- * tile row high at 1024x700, and not one whole tile on a phone. The page itself
- * never grows (`e2e/lobby-fit.spec.ts`).
+ * Its `.lobby` is a column, each section a row at its content height. The deck grid is drawn
+ * at its full height and the screen (`.shell--fit`) is the one box that scrolls: a grid
+ * scrolling on its own is one tile row high at 1024x700, and not one whole tile on a phone.
+ * The page itself never grows (`e2e/lobby-fit.spec.ts`).
  */
 .lobby--room {
   display: flex;
@@ -650,13 +569,6 @@
   /* `.lobby`'s `start` is the grid's; in a column it would stop every card
      stretching to the screen's width. */
   align-items: stretch;
-}
-
-/* A room holding a bundled game (`BundleSlot`) gives it the rest of the screen, down to the
-   window's bottom: the game sizes its board to that box. Every other room stays rows at their
-   content height. */
-.lobby--room:has(> .room-bundle-slot) {
-  flex: 1 0 auto;
 }
 
 /* A line that wraps: a room's first row (`rooms/RoomHeader.tsx`, its type and its event), "At the
