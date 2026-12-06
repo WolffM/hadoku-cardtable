@@ -6,7 +6,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
+import { declarations, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 import { uiPath, uiSheets } from '../ui-sources.testing.ts';
 
@@ -166,30 +166,40 @@ describe('danger and success as text', () => {
     { token: 'danger', theme: 'danger' },
     { token: 'success', theme: 'success' },
   ];
+  /** The lowest contrast, on the page or on a card in any theme, of the theme's `theme` fill at `s` mixed toward the ink. */
+  const worstAt = (theme: string, s: number): number => {
+    let worst = Infinity;
+    for (const t of themes) {
+      const fill = hex(t.vars[theme]);
+      const ink = hex(t.vars.text);
+      if (fill === null || ink === null) continue;
+      const mixed = fill.map((c, i) => Math.round(c * s + ink[i] * (1 - s))) as Rgb;
+      worst = Math.min(worst, contrast(mixed, t.bg), contrast(mixed, t.card));
+    }
+    return worst;
+  };
 
   for (const { token, theme } of inks) {
     const mixOf = new RegExp(`--${token}-ink:\\s*color-mix\\(in srgb,\\s*var\\(--${token}\\)\\s*(\\d+)%,\\s*var\\(--ink\\)\\)`).exec(ownCss);
     const share = mixOf === null ? 1 : Number(mixOf[1]) / 100;
-    const worstAt = (s: number): number => {
-      let worst = Infinity;
-      for (const t of themes) {
-        const fill = hex(t.vars[theme]);
-        const ink = hex(t.vars.text);
-        if (fill === null || ink === null) continue;
-        const mixed = fill.map((c, i) => Math.round(c * s + ink[i] * (1 - s))) as Rgb;
-        worst = Math.min(worst, contrast(mixed, t.bg), contrast(mixed, t.card));
-      }
-      return worst;
-    };
 
     it(`--${token} is the theme's own, and --${token}-ink clears 4.5:1 on the page and on a card in every theme`, () => {
       expect(ownCss).toContain(`--${token}: var(--color-${theme});`);
       expect(mixOf).not.toBeNull();
-      expect(worstAt(share)).toBeGreaterThanOrEqual(4.5);
+      expect(worstAt(theme, share)).toBeGreaterThanOrEqual(4.5);
       // The reason the ink token exists: the raw fill does not.
-      expect(worstAt(1)).toBeLessThan(3);
+      expect(worstAt(theme, 1)).toBeLessThan(3);
     });
   }
+
+  // The kit draws every game's error line, and a game has the theme's tokens and nothing else: its default ink is the same mix, in them.
+  it('the kit’s error line is the danger mixed toward the text, and clears 4.5:1 on the page and on a card in every theme', () => {
+    const chromeCss = readFileSync(new URL('../../../../../packages/ui-shell/src/chrome/chrome.css', import.meta.url), 'utf8');
+    const color = /color:\s*var\(--ct-error-ink,\s*(.+)\);$/.exec(declarations(chromeCss, '.ct-error'))?.[1];
+    const mix = /^color-mix\(in srgb,\s*var\(--color-danger\)\s*(\d+)%,\s*var\(--color-text\)\)$/.exec(color ?? '');
+    const share = color === 'var(--color-danger)' ? 1 : Number(mix?.[1]) / 100;
+    expect(worstAt('danger', share), `.ct-error's default ink, ${color}`).toBeGreaterThanOrEqual(4.5);
+  });
 
   it('nothing on the board says danger, success or emphasis in a colour-pie hue any more', () => {
     const play = ['../play/card.css', '../play/card-badges.css', '../play/face.css', '../play/prompts/ConfirmPrompt.css', '../play/live/live.css', '../play/live/series/result.css', '../play/live/phase-rail.css', '../play/live/action-bar.css', '../play/live/gestures/gestures.css'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8'));
