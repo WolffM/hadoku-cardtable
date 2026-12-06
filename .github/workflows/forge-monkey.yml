@@ -141,16 +141,21 @@ jobs:
       # (745–853 MB RSS running); an `-Xmx` in CARDTABLE_PLAY_JVM_OPTS beats the
       # default.
       - name: Monkey — play every (or a sample of) library deck's matches
+        # The dispatch inputs reach the script as env, never as `${{ }}` text spliced into it: an
+        # input holding a quote would otherwise run as shell (#254), as the sweep and pvp steps do.
         env:
           CARDTABLE_PLAY_JVM_OPTS: -Xmx1g
+          MONKEY_SEED: ${{ inputs.monkey_seed }}
+          MONKEY_DECK: ${{ inputs.monkey_deck }}
+          MONKEY_SAMPLE: ${{ inputs.monkey_sample }}
         run: |
           echo "host at start: $(uptime)"; free -m | sed -n 2p
           args=()
-          [ -n "${{ inputs.monkey_seed }}" ] && args+=(--seed "${{ inputs.monkey_seed }}")
-          if [ -n "${{ inputs.monkey_deck }}" ]; then
-            args+=(--deck "${{ inputs.monkey_deck }}")
-          elif [ -n "${{ inputs.monkey_sample }}" ]; then
-            args+=(--sample "${{ inputs.monkey_sample }}")
+          [ -n "$MONKEY_SEED" ] && args+=(--seed "$MONKEY_SEED")
+          if [ -n "$MONKEY_DECK" ]; then
+            args+=(--deck "$MONKEY_DECK")
+          elif [ -n "$MONKEY_SAMPLE" ]; then
+            args+=(--sample "$MONKEY_SAMPLE")
           elif [ "${{ github.event_name }}" = 'workflow_dispatch' ]; then
             args+=(--sample 8)
           fi

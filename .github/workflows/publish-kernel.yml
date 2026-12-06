@@ -263,7 +263,9 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Carry the hosted job's start, so the reported duration is real
-        run: echo "JOB_STARTED_AT=${{ needs.npmjs.outputs.started-at }}" >> "$GITHUB_ENV"
+        env:
+          STARTED_AT: ${{ needs.npmjs.outputs.started-at }}
+        run: echo "JOB_STARTED_AT=$STARTED_AT" >> "$GITHUB_ENV"
 
       - name: Report the outcome so a silent failure can't hide
         if: always()

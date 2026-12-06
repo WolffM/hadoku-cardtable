@@ -34,7 +34,9 @@ runs:
         include-hidden-files: ${{ inputs.include-hidden-files }}
     - if: steps.first.outcome == 'failure'
       shell: bash
-      run: echo "::warning::upload of ${{ inputs.name }} failed — trying once more in 30 s"; sleep 30
+      env:
+        ARTIFACT_NAME: ${{ inputs.name }}
+      run: echo "::warning::upload of $ARTIFACT_NAME failed — trying once more in 30 s"; sleep 30
     # `overwrite`: the failed attempt may have created the artifact before it died.
     - if: steps.first.outcome == 'failure'
       uses: actions/upload-artifact@v6
