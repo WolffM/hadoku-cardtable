@@ -2027,6 +2027,7 @@ describe('a newer connection for a seat takes it', () => {
 		expect(first.roles).toEqual([{ matchId, role: 'player' }, { matchId, role: 'elsewhere' }]);
 		const left = h.logs.filter((l) => l.evt === 'left' && l.seat === 0);
 		expect(left).toEqual([expect.objectContaining({ reason: 'server namespace disconnect', stillHere: true })]);
+		expect(h.logs.filter((l) => l.evt === 'seat-departing' && l.seat === 0)).toEqual([]);
 	});
 
 	it('a join with no tab id (a bundle from before them) takes the seat the same way', async () => {

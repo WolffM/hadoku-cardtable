@@ -1873,6 +1873,19 @@ describe('a match that outlives its server', () => {
 		expect(resumed?.session.seatIdentities().map((s) => s.avatarId)).toEqual(['sage', 'rogue']);
 	});
 
+	it('a headless record is not adopted: adopt answers null, and the same record as a played match is', () => {
+		const { factory, attach, state } = survivable();
+		const deps = { host: factory, attach, log: () => undefined, overGraceMs: 60_000, emit: () => undefined };
+		const { match: first } = harness(deps);
+		first.claim(ALICE);
+		first.claim(BOB);
+		state.push(...OPENING);
+		first.handOver();
+		const record = recordFor(first, state);
+		expect(createMatchRegistry(deps).adopt({ ...record, spec: { ...record.spec, headless: { bestOf: 1, gameS: 180 } } })).toBeNull();
+		expect(createMatchRegistry(deps).adopt(record)).not.toBeNull();
+	});
+
 	it('replays every state frame parsed whole: a broken packet the live run forwarded unsampled is dropped and counted', () => {
 		const r = running();
 		r.state.push(brokenDelta(SEAT0_DELTA));
