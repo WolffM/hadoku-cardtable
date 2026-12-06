@@ -9,8 +9,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { ClientFrameSchema } from '@hadoku/forge-wire';
 
 import { readPromptFacts } from '../auto.js';
-import { loadTranscript, replayFactory } from '../fixtures/transcript.js';
+import { replayFactory } from '../fixtures/transcript.js';
 import { createMatchRegistry } from '../match.js';
+import { OPENING } from '../match.testing.js';
 
 vi.mock('../auto.js', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('../auto.js')>();
@@ -19,13 +20,8 @@ vi.mock('../auto.js', async (importOriginal) => {
 
 const reads = vi.mocked(readPromptFacts);
 
+/** The seat whose coin-toss bar is live once the opening has played. */
 const SEAT = 1;
-const TRANSCRIPT = loadTranscript();
-/** Everything before the transcript's first ask: both seats open, seat 1's coin-toss bar live. */
-const OPENING = TRANSCRIPT.slice(
-	0,
-	TRANSCRIPT.findIndex((l) => l.t === 'frame' && (l.frame as { kind: string }).kind === 'ask'),
-);
 /** The other seat's upkeep: outside every stop, so the server passes it for the seat. */
 const UPKEEP = 'Priority: Seat 2\nTurn: 1 (Seat 2)\nPhase: Upkeep step\nStack: Empty';
 /** The other seat's main phase: a stop, so the seat is shown it. */

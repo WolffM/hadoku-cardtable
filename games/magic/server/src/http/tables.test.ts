@@ -42,7 +42,8 @@ import {
 	type RoomModeState,
 	type RoomTable,
 } from '@hadoku/shared';
-import { loadTranscript, replayFactory, type ReplayHost } from '../play/fixtures/transcript.js';
+import { replayFactory, type ReplayHost } from '../play/fixtures/transcript.js';
+import { OPENING } from '../play/match.testing.js';
 import { botPoolAt, botSeatAcrossFrom, createDraftRooms, DEFAULT_PLAN, joinDraftRoom, saveBuiltDeck, stateOf, type DraftRooms } from '../room/draftRooms.js';
 import type { GameHooks } from '../room/pods.js';
 import { singlePoolResolver } from '../room/draftRooms.testing.ts';
@@ -265,12 +266,6 @@ describe('checkSeat', () => {
 		});
 	});
 });
-
-/* ── through the real play route ─────────────────────────────────────── */
-
-/** Forge's recorded opening, up to its first question: enough for the route to answer 201. */
-const TRANSCRIPT = loadTranscript();
-const OPENING = TRANSCRIPT.slice(0, TRANSCRIPT.findIndex((l) => l.t === 'frame' && (l.frame as { kind: string }).kind === 'ask'));
 
 /* ── a stand-in for the lobby ────────────────────────────────────────── */
 

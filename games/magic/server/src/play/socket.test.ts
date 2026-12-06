@@ -29,6 +29,7 @@ import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
 import { leaked, loadTranscript, rawStatesOf, replayFactory, ReplayHost, secretsFor } from './fixtures/transcript.js';
 import { foldFrames, type StateFrame } from './visibility.js';
 import { WATCHER_SEAT } from './match/forge-session.js';
+import { AFTER_PROBE, OPENING, PROBE_ASK, PROBE_AT } from './match.testing.js';
 import { identityFromHeaders } from '@hadoku/game-server/room/identity';
 import { attachSessions, IDLE_MS } from '@hadoku/game-server/room/session';
 import * as edgeMod from '@hadoku/game-server/edge-auth';
@@ -40,10 +41,6 @@ vi.hoisted(() => {
 });
 
 const TRANSCRIPT = loadTranscript();
-const PROBE_AT = TRANSCRIPT.findIndex((l) => l.t === 'frame' && (l.frame as { kind: string }).kind === 'ask');
-const OPENING = TRANSCRIPT.slice(0, PROBE_AT);
-const PROBE_ASK = TRANSCRIPT[PROBE_AT] as Extract<BridgeLine, { t: 'frame' }>;
-const AFTER_PROBE = TRANSCRIPT.slice(PROBE_AT + 1);
 
 /* ── Harness ─────────────────────────────────────────────────────────── */
 

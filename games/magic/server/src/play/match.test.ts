@@ -30,7 +30,7 @@ import type { HostEvents, MatchRecord, MatchHost, MatchHostFactory, TurnSnapshot
 import type { ForgeMatchSpec } from './forge-spec.js';
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
 import { createMatchRegistry, NEW_GAME_CLOCK_GRACE_MS, type Match, type MatchSpecWithIdentity } from './match.js';
-import { castOwn, envelopesFor, harness, OPENING, OWN_CARD, TWO_HUMANS, type Harness } from './match.testing.js';
+import { AFTER_PROBE, castOwn, envelopesFor, harness, OPENING, OWN_CARD, PROBE_ASK, PROBE_AT, TWO_HUMANS, type Harness } from './match.testing.js';
 import { frameGist, MATCH_ENDED_TITLE, PENDING_REVEAL_CHOICE_MS, SAYS_KEPT } from './match/forge-frames.js';
 import { ANSWER_SILENCE_MS } from './match/forge-frames.js';
 import { ACT_SILENCE_MS, WATCHER_SEAT } from './match/forge-session.js';
@@ -58,10 +58,6 @@ const CAROL = 'dev:cccccccccccccccc';
 const EPHEMERAL = 'eph:socket-123';
 
 const TRANSCRIPT = loadTranscript();
-/** The probe's ask: the first ask in the transcript, right after `OPENING`. */
-const PROBE_AT = TRANSCRIPT.findIndex((l) => l.t === 'frame' && (l.frame as { kind: string }).kind === 'ask');
-const PROBE_ASK = TRANSCRIPT[PROBE_AT] as Extract<BridgeLine, { t: 'frame' }>;
-const AFTER_PROBE = TRANSCRIPT.slice(PROBE_AT + 1);
 
 function reply(callId: string, result: unknown): ClientFrame {
 	return ClientFrameSchema.parse({ kind: 'reply', callId, method: 'showConfirmDialog', result });

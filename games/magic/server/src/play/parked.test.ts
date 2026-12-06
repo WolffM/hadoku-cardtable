@@ -17,9 +17,10 @@ import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
 
 import type { ForgeMatchSpec } from './forge-spec.js';
 import type { BridgeLine } from './bridge-protocol.js';
-import { loadTranscript, replayFactory, type ReplayHost } from './fixtures/transcript.js';
+import { replayFactory, type ReplayHost } from './fixtures/transcript.js';
 import { createMatchRegistry, type Match } from './match.js';
 import { ENDED_KEPT, restoredSpec } from './match/registry.js';
+import { OPENING } from './match.testing.js';
 import { openParkedStore, type ParkedStore, type ParkedStoreDeps } from './parked.js';
 import * as edgeMod from '@hadoku/game-server/edge-auth';
 import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
@@ -44,8 +45,6 @@ vi.hoisted(() => {
  * else in this repo, not this app's own users, so nothing there needed scrubbing.
  */
 const PARKED_SAMPLE = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'parked.sample.json');
-const TRANSCRIPT = loadTranscript();
-const OPENING = TRANSCRIPT.slice(0, TRANSCRIPT.findIndex((l) => l.t === 'frame' && (l.frame as { kind: string }).kind === 'ask'));
 const SNAPSHOT = { t: 'snapshot', turn: 4, state: 'turn=4\nactiveplayer=p1\nactivephase=UNTAP\nactivephaseadvance=UPKEEP\np0life=12\n', ms: 2 } as const satisfies BridgeLine;
 const DECK = (name: string): string => `[metadata]\nName=${name}\n[main]\n20 Mountain\n`;
 const TWO_HUMANS: ForgeMatchSpec = { seats: [{ name: 'alice', ai: false, deck: DECK('Burn') }, { name: 'bob', ai: false, deck: DECK('Ramp') }], format: 'free' };

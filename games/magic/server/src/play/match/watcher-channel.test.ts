@@ -4,8 +4,9 @@ import type { ServerEnvelope } from '@hadoku/shared';
 
 import { createArtIds } from '../art-ids.js';
 import type { BridgeLine } from '../bridge-protocol.js';
-import { loadTranscript, rawStatesOf, replayFactory, type ReplayHost } from '../fixtures/transcript.js';
+import { rawStatesOf, replayFactory, type ReplayHost } from '../fixtures/transcript.js';
 import { createMatchRegistry } from '../match.js';
+import { OPENING } from '../match.testing.js';
 import { watcherStreamOf } from '../recording/rebuild.js';
 import type { StateFrame } from '../visibility.js';
 import { WATCHER_SEAT } from './forge-session.js';
@@ -57,9 +58,6 @@ describe('the watcher gate', () => {
 	});
 });
 
-/** The transcript's opening, both seats, up to its first ask: no turn has begun, so the first human seat is the one watched. */
-const TRANSCRIPT = loadTranscript();
-const OPENING = TRANSCRIPT.slice(0, TRANSCRIPT.findIndex((l) => l.t === 'frame' && (l.frame as { kind: string }).kind === 'ask'));
 const SPEC = {
 	seats: [
 		{ name: 'Seat 1', ai: false, deck: null },
@@ -67,7 +65,7 @@ const SPEC = {
 	],
 };
 
-/** A channel fed the opening as live play feeds it: each seat's frames, its player named by its `openView`. */
+/** A channel fed the opening as live play feeds it: each seat's frames, its player named by its `openView`; no turn has begun, so the first human seat is the one watched. */
 function fedChannel() {
 	const sent: ServerEnvelope[] = [];
 	const seats = SPEC.seats.map((s) => ({ ai: s.ai, playerId: null as number | null }));

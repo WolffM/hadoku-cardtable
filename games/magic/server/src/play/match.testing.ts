@@ -42,8 +42,14 @@ export const TWO_HUMANS = {
 
 const TRANSCRIPT = loadTranscript();
 
+/** Where the probe's ask sits: the transcript's first ask. */
+export const PROBE_AT = TRANSCRIPT.findIndex((l) => l.t === 'frame' && (l.frame as { kind: string }).kind === 'ask');
+/** The probe's ask: the first ask in the transcript, right after {@link OPENING}. */
+export const PROBE_ASK = TRANSCRIPT[PROBE_AT] as Extract<BridgeLine, { t: 'frame' }>;
 /** The transcript up to (not including) its first ask: the opening, both seats. */
-export const OPENING: readonly BridgeLine[] = TRANSCRIPT.slice(0, TRANSCRIPT.findIndex((l) => l.t === 'frame' && (l.frame as { kind: string }).kind === 'ask'));
+export const OPENING: readonly BridgeLine[] = TRANSCRIPT.slice(0, PROBE_AT);
+/** Everything the transcript plays after the probe's ask. */
+export const AFTER_PROBE: readonly BridgeLine[] = TRANSCRIPT.slice(PROBE_AT + 1);
 
 export function harness(deps: Partial<RegistryDeps> = {}, { open = false, spec }: { open?: boolean; spec?: ForgeMatchSpec } = {}): Harness {
 	const { factory, hosts } = replayFactory();
