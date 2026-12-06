@@ -6,6 +6,17 @@ import { MAGIC_CONFIG } from '../../config.js';
 import type { SeatState } from './seat-state.js';
 import type { WireObj } from '../visibility.js';
 
+/** Who `MatchDeps.seatAvatar` is asked about for Forge's AI seat, which nobody holds. */
+export const AI_SEAT_OWNER = 'ai';
+
+/**
+ * How long an ask answered under a disabled bar ({@link SeatState.staleBar}) may go with no
+ * window back before the server re-sends the seat's own live window. Forge answers a picked
+ * ability within milliseconds (a payment, a target, the next priority bar); silence this long
+ * is Forge keeping the input it already showed.
+ */
+export const ANSWER_SILENCE_MS = 1_500;
+
 /** Trace every stop decision (`stop-decided`) — probe mode only, see `maybeAutoPass`. */
 export const TRACE_STOPS = MAGIC_CONFIG.playProbe;
 

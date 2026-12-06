@@ -41,6 +41,7 @@ import type { GameSession } from '@hadoku/game-server/play/game-adapter';
 import type { MatchDeps, SeatSpecWithIdentity } from '../match.js';
 import { type ClientOutcome, type MatchShell } from '@hadoku/game-server/play/match/shell';
 import {
+	ANSWER_SILENCE_MS,
 	answersAnInput,
 	askGist,
 	asReveal,
@@ -76,9 +77,6 @@ import { GameLog, type GameLogSession } from './game-log.js';
 import { createPlayTally, type PlayTally } from '../../stats/facts.js';
 import { faceUpOnBattlefield, type ObjTable, type StateFrame, type WireObj } from '../visibility.js';
 
-/** Who `MatchDeps.seatAvatar` is asked about for Forge's AI seat, which nobody holds. */
-export const AI_SEAT_OWNER = 'ai';
-
 /**
  * How long an input act may go with nothing at all back for its seat before
  * the server asks the bridge to re-send that seat's pending asks
@@ -89,13 +87,6 @@ export const AI_SEAT_OWNER = 'ai';
  */
 export const ACT_SILENCE_MS = 10_000;
 
-/**
- * How long an ask answered under a disabled bar ({@link SeatState.staleBar}) may go with no
- * window back before the server re-sends the seat's own live window. Forge answers a picked
- * ability within milliseconds (a payment, a target, the next priority bar); silence this long
- * is Forge keeping the input it already showed.
- */
-export const ANSWER_SILENCE_MS = 1_500;
 
 /**
  * The asks an abort may close: for these the bridge answers Forge with the

@@ -48,8 +48,6 @@ export {
   meetsNeed,
   seatLabel,
   isWaiting,
-  parseDraftView,
-  safeParseDraftView,
   type DraftId,
   type ParticipantId,
   type SeatId,
@@ -77,7 +75,7 @@ export {
   type ValidationFailure,
 } from './draft.ts';
 
-export { semanticIssues, formatPath } from './semantics.ts';
+export { semanticIssues, formatPath, parseDraftView, safeParseDraftView } from './semantics.ts';
 export type { ParseOutcome } from '@hadoku/forge-wire';
 
 export {

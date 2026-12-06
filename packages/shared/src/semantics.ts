@@ -21,7 +21,7 @@
 
 import { formatPath, type WireIssue as ValidationFailure } from '@hadoku/forge-wire';
 
-import { CardFaceSchema, DraftCardSchema } from './draft.ts';
+import { CardFaceSchema, DraftCardSchema, DraftViewSchema, type DraftView } from './draft.ts';
 
 export { formatPath, type ValidationFailure };
 
@@ -34,15 +34,9 @@ export { formatPath, type ValidationFailure };
  * field the schema grew until someone remembered this file: a realistic pack's `foil` card rejected
  * the WHOLE state message as "unexpected field" and froze the pod on no error (2026-10-22). The
  * schema has no image field, so deriving from it keeps the image control whole.
- *
- * Built on first use, not at load: `draft.ts` imports this module, so its schemas are not yet
- * defined while this one evaluates.
  */
-let cardFields: { card: ReadonlySet<string>; face: ReadonlySet<string> } | null = null;
-function fieldSets(): { card: ReadonlySet<string>; face: ReadonlySet<string> } {
-  cardFields ??= { card: new Set(Object.keys(DraftCardSchema.shape)), face: new Set(Object.keys(CardFaceSchema.shape)) };
-  return cardFields;
-}
+const CARD_FIELDS: ReadonlySet<string> = new Set(Object.keys(DraftCardSchema.shape));
+const FACE_FIELDS: ReadonlySet<string> = new Set(Object.keys(CardFaceSchema.shape));
 
 /**
  * What an image reference looks like, however it is spelled.
@@ -81,9 +75,9 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
-function checkCard(card: unknown, path: Array<string | number>, out: ValidationFailure[], fields: ReadonlySet<string> = fieldSets().card): void {
+function checkCard(card: unknown, path: Array<string | number>, out: ValidationFailure[], fields: ReadonlySet<string> = CARD_FIELDS): void {
   if (!isRecord(card)) return;
-  if (fields === fieldSets().card && Array.isArray(card.faces)) card.faces.forEach((face, i) => checkCard(face, [...path, 'faces', i], out, fieldSets().face));
+  if (fields === CARD_FIELDS && Array.isArray(card.faces)) card.faces.forEach((face, i) => checkCard(face, [...path, 'faces', i], out, FACE_FIELDS));
   for (const key of Object.keys(card)) {
     if (fields.has(key)) continue;
     // Field NAME or URL-shaped value only — never free text. "image" is a
@@ -239,4 +233,44 @@ export function semanticIssues(raw: unknown): ValidationFailure[] {
   }
 
   return out;
+}
+
+/**
+ * Parse an unknown payload, throwing with the offending path.
+ *
+ * Replaces `games/magic/ui/src/draft/validate.ts`'s `expectDraftView`, which existed
+ * only because this schema did not.
+ */
+export function parseDraftView(raw: unknown, label = 'payload'): DraftView {
+  const result = safeParseDraftView(raw);
+  if (result.ok) return result.value;
+  const detail = result.errors.map((e) => `  ${e.path}: ${e.message}`).join('\n');
+  throw new Error(`${label} is not a valid DraftView:\n${detail}`);
+}
+
+/**
+ * Non-throwing parse, reporting every failure at once.
+ *
+ * Runs BOTH checks: the structural schema, and `semanticIssues` over the raw
+ * input. The second is not optional — Zod strips unknown keys, so a card that
+ * grew an `image_uris` parses clean and the D13 violation is silently discarded
+ * rather than reported. See `semanticIssues` above.
+ */
+export function safeParseDraftView(
+  raw: unknown,
+): { ok: true; value: DraftView } | { ok: false; errors: ValidationFailure[] } {
+  const structural = DraftViewSchema.safeParse(raw);
+  const semantic = semanticIssues(raw);
+
+  const errors: ValidationFailure[] = [];
+  if (!structural.success) {
+    for (const issue of structural.error.issues) {
+      errors.push({ path: formatPath(issue.path as Array<string | number>), message: issue.message });
+    }
+  }
+  errors.push(...semantic);
+
+  if (errors.length > 0) return { ok: false, errors };
+  // Safe: no errors means the structural parse succeeded.
+  return { ok: true, value: (structural as { data: DraftView }).data };
 }

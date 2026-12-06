@@ -39,7 +39,6 @@
 
 import { PoolColorSchema } from '@hadoku/forge-wire';
 import { z } from 'zod';
-import { formatPath, semanticIssues, type ValidationFailure } from './semantics.ts';
 
 /** Opaque id for one draft. */
 export const DraftIdSchema = z.string().min(1);
@@ -400,46 +399,6 @@ export function isWaiting(view: DraftView, id: SeatId): boolean {
   return view.waitingOn.includes(id);
 }
 
-/**
- * Parse an unknown payload, throwing with the offending path.
- *
- * Replaces `games/magic/ui/src/draft/validate.ts`'s `expectDraftView`, which existed
- * only because this schema did not.
- */
-export function parseDraftView(raw: unknown, label = 'payload'): DraftView {
-  const result = safeParseDraftView(raw);
-  if (result.ok) return result.value;
-  const detail = result.errors.map((e) => `  ${e.path}: ${e.message}`).join('\n');
-  throw new Error(`${label} is not a valid DraftView:\n${detail}`);
-}
-
-/**
- * Non-throwing parse, reporting every failure at once.
- *
- * Runs BOTH checks: the structural schema, and `semanticIssues` over the raw
- * input. The second is not optional — Zod strips unknown keys, so a card that
- * grew an `image_uris` parses clean and the D13 violation is silently discarded
- * rather than reported. See `semantics.ts`.
- */
-export function safeParseDraftView(
-  raw: unknown,
-): { ok: true; value: DraftView } | { ok: false; errors: ValidationFailure[] } {
-  const structural = DraftViewSchema.safeParse(raw);
-  const semantic = semanticIssues(raw);
-
-  const errors: ValidationFailure[] = [];
-  if (!structural.success) {
-    for (const issue of structural.error.issues) {
-      errors.push({ path: formatPath(issue.path as Array<string | number>), message: issue.message });
-    }
-  }
-  errors.push(...semantic);
-
-  if (errors.length > 0) return { ok: false, errors };
-  // Safe: no errors means the structural parse succeeded.
-  return { ok: true, value: (structural as { data: DraftView }).data };
-}
-
 /*
  * ── The deck HTTP contract ────────────────────────────────────────────────
  *
@@ -538,4 +497,4 @@ export const DECK_NAME_MAX = 60;
 export const RenameDeckBodySchema = z.strictObject({ name: z.string().trim().min(1).max(DECK_NAME_MAX) });
 export type RenameDeckBody = z.infer<typeof RenameDeckBodySchema>;
 
-export type { ValidationFailure } from './semantics.ts';
+export type { WireIssue as ValidationFailure } from '@hadoku/forge-wire';

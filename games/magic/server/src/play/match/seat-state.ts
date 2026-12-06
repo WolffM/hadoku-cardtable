@@ -17,8 +17,7 @@ import type { MatchDeps, SeatSpecWithIdentity } from '../match.js';
 import { targetAbilityOf, type SameTarget } from '../trigger-targets.js';
 import type { Fallback } from '../unparsed.js';
 import { createProjector, type SeatProjector, type StateFrame } from '../visibility.js';
-import { type ButtonsFrame, type PromptFrame, type RevealFrame, stackTopHostCardId, type StuckWindow, TARGET_QUESTION, WAITING_ON_GRACE_MS, type WindowMark, type WireSend } from './forge-frames.js';
-import { AI_SEAT_OWNER } from './forge-session.js';
+import { AI_SEAT_OWNER, type ButtonsFrame, type PromptFrame, type RevealFrame, stackTopHostCardId, type StuckWindow, TARGET_QUESTION, WAITING_ON_GRACE_MS, type WindowMark, type WireSend } from './forge-frames.js';
 import type { LogHold } from './watcher-channel.js';
 
 export interface OpenAsk {
