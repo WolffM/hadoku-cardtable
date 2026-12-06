@@ -80,9 +80,17 @@ forgeDescribe('a prompt Forge writes an ability into reaches the seat split into
 			for (const p of seen) console.log(`[qt] ${JSON.stringify(p)}`);
 			const split = (re: RegExp) => seen.filter((p) => re.test(p.message)).map((p) => p.parts);
 
-			expect(split(/Select target creature or planeswalker/), 'the target prompt: the target, and the spell under it').toEqual([
-				{ input: 'target', question: 'Select target creature or planeswalker', context: 'Destroy target creature or planeswalker. (Additional cost: Sacrifice a creature)' },
-			]);
+			// Forge may show one input twice: each change to its input queue shows whatever input is on top when the EDT gets to it
+			// (InputProxy.update), so a removed sacrifice and a pushed target can both show the target.
+			const target = split(/Select target creature or planeswalker/);
+			expect(target.length, 'the target was asked').toBeGreaterThan(0);
+			for (const p of target) {
+				expect(p, 'the target prompt: the target, and the spell under it').toEqual({
+					input: 'target',
+					question: 'Select target creature or planeswalker',
+					context: 'Destroy target creature or planeswalker. (Additional cost: Sacrifice a creature)',
+				});
+			}
 			const sacrifice = split(/to sacrifice/);
 			expect(sacrifice.length, 'the sacrifice was asked').toBeGreaterThan(0);
 			for (const p of sacrifice) {
