@@ -14,7 +14,8 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 
 import { ManaCost, ManaPip } from '../../components/ManaPip.tsx';
-import { answerAsk, pressButton, undoManaChoice, type LiveAsk, type LiveMatch } from './match.ts';
+import { answerAsk, pressButton, type LiveAsk, type LiveMatch } from './match.ts';
+import { undoManaChoice } from './presses.ts';
 import { undoableManaSource } from './payment.ts';
 import { echoOfManaPress, heldManaPress, MANA_PRESS_EVENT, pickHeldPress, releaseHeldPress, type ManaPress } from './mana-press.ts';
 import { clampOffset, pointerAt, type PressPoint } from './movable.tsx';

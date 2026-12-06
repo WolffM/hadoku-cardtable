@@ -236,8 +236,6 @@
 import {
   boardInteraction,
   choosingMulligan,
-  clickCard,
-  combatAimer,
   landsOffered,
   pressButton,
   selectCard,
@@ -245,6 +243,7 @@ import {
   type LiveAsk,
   type LiveMatch,
 } from '../match.ts';
+import { clickCard, combatAimer } from '../presses.ts';
 import { declaringAttackers, declaringCombat, insufficientBlockers, ownBlocker, pickedOf } from '../combat.ts';
 import { payingMana } from '../payment.ts';
 import { reportSwallowedClick } from '../match-reports.ts';

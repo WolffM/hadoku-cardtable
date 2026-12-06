@@ -6,18 +6,8 @@
  * gestures. `../match.ts` re-checks Forge's CURRENT offer inside both senders,
  * so no decision taken here can put an id on the wire that Forge did not name.
  */
-import {
-  afterMarked,
-  assignBlock,
-  boardInteraction,
-  combatAimer,
-  clickCard,
-  landsOffered,
-  removeBlock,
-  selectCard,
-  selectPlayer,
-  type LiveMatch,
-} from '../match.ts';
+import { boardInteraction, landsOffered, selectCard, selectPlayer, type LiveMatch } from '../match.ts';
+import { afterMarked, assignBlock, clickCard, combatAimer, removeBlock } from '../presses.ts';
 import { attackAssignment, isBlockAssignment, isMarked, ownBlocker } from '../combat.ts';
 import { viewerOf } from '../../board-view.ts';
 import { cardBox } from '../board-dom.ts';
@@ -146,9 +136,6 @@ export function attackWith(match: LiveMatch, attackers: readonly number[], targe
   const picked = target.kind === 'card' ? selectCard(match, target.id) : selectPlayer(match, target.id);
   if (picked) afterMarked(match, target, declare);
 }
-
-/** The box a marquee draws (`./marquee.ts` reads it from here). */
-export type { Rect };
 
 /** The marquee's box, from the press and the pointer — either drag direction. */
 export function rectOf(a: { x: number; y: number }, b: { x: number; y: number }): Rect {

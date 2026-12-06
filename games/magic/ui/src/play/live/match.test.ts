@@ -34,10 +34,8 @@ import {
   concede,
   currentAsk,
   drawnOffer,
-  combatAimer,
   dismissReveal,
   doomAskOf,
-  undoManaChoice,
   payWithLife,
   payFromPool,
   genuinelyAsked,
@@ -66,6 +64,7 @@ import {
   subscribe,
   type LiveMatch,
 } from './match.ts';
+import { combatAimer, undoManaChoice } from './presses.ts';
 import { attackAssignment, attackIntents, declaringAttackers, defenderChoices, blockFocusOf, combatCandidates, declaringBlockers, pickedOf, declaringCombat, isBlockAssignment, attackersLeft } from './combat.ts';
 import { lifePayable, lifePerPress, lifePayer, payingMana, undoableManaSource, poolChoice, poolPays } from './payment.ts';
 import { NO_SNAPSHOT_REPORT_MS, reportSwallowedClick, SLOW_CONNECT_REPORT_MS } from './match-reports.ts';

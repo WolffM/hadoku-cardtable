@@ -8,7 +8,7 @@
  * never takes the pointer.
  */
 import { placeOver } from '../departures.ts';
-import type { Rect } from './commit.ts';
+import type { Rect } from '@hadoku/ui-shell/motion';
 
 export function drawMarquee(overlay: HTMLElement, rect: Rect): void {
   const box = overlay.getBoundingClientRect();

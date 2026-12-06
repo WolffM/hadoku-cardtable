@@ -15,7 +15,8 @@
  * tap was (the operator: "let's make sure it only displays once").
  */
 
-import { clickCard, type LiveMatch } from './match.ts';
+import type { LiveMatch } from './match.ts';
+import { clickCard } from './presses.ts';
 import { intentOf, pressRing, type Ring, type RingAnswer } from './mana-ring.ts';
 import type { PressPoint } from './movable.tsx';
 

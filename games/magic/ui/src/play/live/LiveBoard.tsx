@@ -180,7 +180,6 @@ import {
   liveBar,
   nothingToDecide,
   choosingMulligan,
-  clickCard,
   payFromPool,
   pressButton,
   reportRefusedClick,
@@ -197,6 +196,7 @@ import {
   type LiveClickables,
   type LiveMatch,
 } from './match.ts';
+import { clickCard } from './presses.ts';
 import { attackAssignment, blockFocusOf, combatCandidates, declaringAttackers, declaringBlockers, declaringCombat, pickedOf } from './combat.ts';
 import { poolChoice, poolPays } from './payment.ts';
 import { reportClient } from './match-reports.ts';

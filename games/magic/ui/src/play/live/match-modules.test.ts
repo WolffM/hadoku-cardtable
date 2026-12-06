@@ -4,12 +4,14 @@
  * imports never imports it back at run time, nor imports a module that does. A type import is erased
  * before anything runs, so it is exempt.
  */
-// @reads games/magic/ui/src/play/live/match.ts games/magic/ui/src/play/live/match-types.ts games/magic/ui/src/play/live/transport.ts games/magic/ui/src/play/live/match-reports.ts games/magic/ui/src/play/live/payment.ts games/magic/ui/src/play/live/combat.ts
+// @reads games/magic/ui/src/play/live/match.ts games/magic/ui/src/play/live/match-types.ts games/magic/ui/src/play/live/transport.ts games/magic/ui/src/play/live/match-reports.ts games/magic/ui/src/play/live/payment.ts games/magic/ui/src/play/live/combat.ts games/magic/ui/src/play/live/presses.ts
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 /** The driver and every module cut from it. */
-const MODULES = ['match.ts', 'match-types.ts', 'transport.ts', 'match-reports.ts', 'payment.ts', 'combat.ts'];
+const MODULES = ['match.ts', 'match-types.ts', 'transport.ts', 'match-reports.ts', 'payment.ts', 'combat.ts', 'presses.ts'];
+/** The modules above the driver: they import it, so it never loads them. */
+const ABOVE = ['presses.ts'];
 
 const read = (file: string): string => readFileSync(new URL(`./${file}`, import.meta.url), 'utf8');
 
@@ -41,7 +43,7 @@ describe('the match modules', () => {
   });
 
   it('are each loaded by the driver, but the types, which load nothing', () => {
-    expect(runtimeImports('match.ts').sort()).toEqual(MODULES.filter((m) => m !== 'match.ts' && m !== 'match-types.ts').sort());
+    expect(runtimeImports('match.ts').sort()).toEqual(MODULES.filter((m) => m !== 'match.ts' && m !== 'match-types.ts' && !ABOVE.includes(m)).sort());
     expect([...read('match-types.ts').matchAll(RUNTIME_IMPORT)].map((m) => m[1])).toEqual([]);
   });
 });
