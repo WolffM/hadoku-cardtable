@@ -232,7 +232,6 @@ import { useMatchPrefs } from './useMatchPrefs.ts';
 import { useBoardLayers } from './useBoardLayers.ts';
 import { useLiveLayout } from './useLiveLayout.ts';
 import { battlefieldCardIds, decisionsOf } from './decisions.ts';
-
 export { questionTopOf } from './useLiveLayout.ts';
 
 /** Forge's priority status block with something on the stack: "Priority: … / Turn: … / Phase: … / Stack: N to Resolve." */

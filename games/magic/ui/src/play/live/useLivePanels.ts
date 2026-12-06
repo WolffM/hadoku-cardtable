@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
-
 import { usePopOutWindow } from '@hadoku/game-ui/pop-out-window.ts';
 import { useDismiss } from '@hadoku/game-ui/popover.ts';
 import { useHostDrawsSettings } from '@hadoku/game-ui/settings/Settings.tsx';
@@ -12,11 +11,7 @@ import { fetchOwnDeck, type OwnDeck } from './own-deck.tsx';
 /** What the menu's outside press leaves open: its toggle and its items. */
 const keepsMenu = (target: Node): boolean => !(target instanceof Element) || target.closest('[data-testid="action-menu"], .live__menu-items') !== null;
 
-/**
- * The panels a seat opens over the board and what each is open on: Concede's confirmation, the log (on the
- * board or in its own window), the portrait menu and chat sheet, and the seat's own deck. Every floating
- * dialog over the board's root can be moved by the player (`./movable.tsx`).
- */
+/** The panels a seat opens over the board (Concede's confirmation, the log and its window, the portrait menu and chat sheet, its own deck); every floating dialog over the root moves (`./movable.tsx`). */
 export function useLivePanels(match: LiveMatch, rootRef: RefObject<HTMLElement | null>) {
   useEffect(() => {
     const root = rootRef.current;
@@ -111,9 +106,7 @@ export function useLivePanels(match: LiveMatch, rootRef: RefObject<HTMLElement |
    */
   const { win: logWindow, open: openLogWindow } = usePopOutWindow(`cardtable-log-${match.matchId}`, 'popup,width=440,height=760');
   const logWindowListRef = useRef<HTMLDivElement>(null);
-  const popOutLog = (): void => {
-    if (openLogWindow() !== null) setLogOpen(false);
-  };
+  const popOutLog = (): void => void (openLogWindow() !== null && setLogOpen(false));
   useEffect(() => {
     for (const el of [logOpen ? logListRef.current : null, logWindowListRef.current]) if (el !== null) el.scrollTop = el.scrollHeight;
   }, [logOpen, logWindow, match.says.length]);

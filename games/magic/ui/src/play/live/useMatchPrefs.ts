@@ -1,12 +1,10 @@
 import { useEffect } from 'react';
-
 import { usePrefs } from '@wolffm/prefs-client/react';
 import { motionState, prefersReducedMotion } from '@hadoku/ui-shell/motion';
 import { usePublishLiveMatchSettings } from '../../settings/liveMatch.ts';
 import type { BoardLayout } from '../arrangement.ts';
-import { playsSeat, sendStopPreference } from './match.ts';
+import { playsSeat, sendStopPreference, type LiveMatch } from './match.ts';
 import { reportClient } from './match-reports.ts';
-import type { LiveMatch } from './match-types.ts';
 import { isPacedTransport } from './pace.ts';
 import { getPlayPrefsClient, PLAY_PREFS_DEFAULTS } from './prefs.ts';
 import { FAST_TEMPO, setGameTempo } from './tempo.ts';

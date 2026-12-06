@@ -1,5 +1,4 @@
 import { useEffect } from 'react';
-
 import { NO_FACE, type Face } from '@hadoku/game-ui/components/Avatar.tsx';
 import { playRole, takeUiTally } from '@hadoku/game-ui/sound/index.ts';
 import { firstSounding } from '@hadoku/game-ui/sound/once.ts';
@@ -10,10 +9,7 @@ import { reportClient } from './match-reports.ts';
 import type { LiveMatch } from './match-types.ts';
 import { matchEntry, matchStartSounded } from './matchStart.ts';
 
-/**
- * The match's opening on this screen: the log hears how the page walked in, the coin toss is resolved to
- * faces and names and sounded, and the interface sounds the screen raises are tallied into the log.
- */
+/** The match's opening on this screen: how the page walked in, the coin toss drawn and sounded, and the interface sounds' tally in the log. */
 export function useCoinToss(match: LiveMatch, acts: boolean, watcher: boolean): { coinToss: { winner: number; name: string; face: Face; loserFace: Face; at: number } | null; coinFlipping: boolean } {
   /*
    * The coin toss on both screens (`CoinToss.tsx`): the server's fact,

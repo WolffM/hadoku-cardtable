@@ -1,5 +1,4 @@
 import { useEffect, useRef, type RefObject } from 'react';
-
 import { nextFrame } from '@hadoku/ui-shell/motion';
 import { opponentOf, viewerOf, type BoardView } from '../board-view.ts';
 import type { BoardLayout } from '../arrangement.ts';
@@ -11,9 +10,8 @@ import { castLandingWeight } from './gestures/cast.ts';
 import { installGestures } from './gestures/index.ts';
 import { blockArrows } from './gestures/install.ts';
 import { stackAsk } from './gestures/stack.ts';
-import { playerIdOfSeat, subscribe, viewerPlayerIdOf } from './match.ts';
+import { playerIdOfSeat, subscribe, viewerPlayerIdOf, type LiveMatch } from './match.ts';
 import { reportClient } from './match-reports.ts';
-import type { LiveMatch } from './match-types.ts';
 import { reportStackDrags } from './placed.ts';
 import { installPresence, type Side } from './presence.ts';
 import { RAMMING_ATTR } from './ram.ts';
@@ -65,9 +63,8 @@ function watchCombat(canvas: HTMLElement, match: LiveMatch): () => void {
  * element, not a prop — the gesture layer is handed `.live` itself and finds the board, the cards and the
  * overlay root under it. So nothing here knows what a drop means, and nothing there knows React. No
  * `onChange`: the board redraws off `match.revision`, and the arrow is drawn in the overlay by the gesture
- * layer itself, so there is nothing for a callback to do.
- *
- * The arrangement both seats see and the other seat's presence are installed on the same element.
+ * layer itself, so there is nothing for a callback to do. The arrangement and the other seat's presence
+ * are installed on the same element.
  */
 export function useBoardLayers(match: LiveMatch, acts: boolean, rootRef: RefObject<HTMLElement | null>, boardLayout: BoardLayout): void {
   useEffect(() => {

@@ -1,8 +1,6 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
-
 import { nextFrame } from '@hadoku/ui-shell/motion';
-import { relayout } from './match.ts';
-import type { LiveMatch } from './match-types.ts';
+import { relayout, type LiveMatch } from './match.ts';
 import { restingTop } from './movable.tsx';
 
 /** What occupies the decision column: a pop-up's sheet, or a card staged for its target. */

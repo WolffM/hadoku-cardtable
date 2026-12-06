@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react';
-
 import { playSoundEvents } from '@hadoku/game-ui/sound/index.ts';
 import type { DelayedSoundEvent } from '@hadoku/ui-shell/sound';
 import type { Stage } from '@hadoku/ui-shell/motion';
 import { useMatchMusic } from '../../sound/match-music.ts';
-import type { BoardView } from '../board-view.ts';
 import { boardStage } from '../motion.ts';
 import { afterTheHits, END_ROLES, fromTheBoard, useAfterTheBoard, useGameEnded } from './board-sound.ts';
 import { reportSound, stillEndingTurn } from './live-report.ts';
@@ -18,8 +16,7 @@ import { openWindows } from './waiting.ts';
  * The table's sound: every view the pacer releases is diffed against the one
  * before it (`./sound-events.ts`), so a sound starts with the change on screen.
  * A watching window stays silent: the seat's own window is already playing it.
- * With them, the match's music, and the board's stage the sounds wait on; the
- * game's end sounds with its result screen (`resultShown`).
+ * With them, the match's music and the board's `stage`; the end waits for `resultShown`.
  */
 export function useMatchSounds(match: LiveMatch, acts: boolean, watcher: boolean): { stage: Stage; resultShown: boolean } {
   // The match's music: one of your deck's colours, once the server has said which (`../../sound/match-music.ts`).
@@ -29,7 +26,7 @@ export function useMatchSounds(match: LiveMatch, acts: boolean, watcher: boolean
   // The result screen waits for the board to finish drawing what ended the game.
   const resultShown = useAfterTheBoard(useGameEnded(match), stage);
   const soundView = match.view;
-  const lastSoundView = useRef<BoardView | null>(null);
+  const lastSoundView = useRef<LiveMatch['view']>(null);
   /** The game's end sound, from the view that ended it, held for the result screen. */
   const endSound = useRef<{ events: DelayedSoundEvent[]; prevSeq: number } | null>(null);
   // A phase's sound waits for the phase to hold, so a step Forge passes straight through makes none (./phase-sound.ts).

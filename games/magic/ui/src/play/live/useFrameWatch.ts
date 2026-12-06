@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react';
-
 import { watchFrames, type FrameWatch } from '@hadoku/game-ui/perf/frame-watch.ts';
 import type { Stage } from '@hadoku/ui-shell/motion';
 import { boardFacts, FRAME_SEAMS } from './frame-facts.ts';

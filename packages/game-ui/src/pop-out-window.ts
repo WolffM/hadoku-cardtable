@@ -1,10 +1,8 @@
 import { useEffect, useState } from 'react';
 
 /**
- * A panel popped out into a browser window of its own, made by `window.open` from `name` and `features`.
- * `open` opens it, or brings the open one forward rather than opening another, and answers null where the
- * browser refused one; `win` is the open one. It is forgotten when its page goes (`pagehide`: its player
- * closed it) and closed when the component holding it unmounts.
+ * A panel's own browser window (`window.open`'s `name` and `features`): `open` opens it or brings the open one
+ * forward (null where the browser refused one). Forgotten on its `pagehide`, closed when its holder unmounts.
  */
 export function usePopOutWindow(name: string, features: string): { win: Window | null; open: () => Window | null } {
   const [win, setWin] = useState<Window | null>(null);
