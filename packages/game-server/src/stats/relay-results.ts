@@ -7,9 +7,10 @@
  * the game's bundle reports and `matchId` is the ROUND's own id, minted by the host (the store
  * keeps the first report per id, so one id per room would drop every round after the first).
  *
- * The game turns its own payload into the store's report (`toReport`). Everything else is here:
- * who may report (the room's leader, or anyone seated, since whoever pressed Start hosts), the id
- * check, and who sits where.
+ * The game turns its own payload into the store's report (`toReport`), seeing the room's game type
+ * and settings. Everything else is here: who may report (the room's leader, or anyone seated, since
+ * whoever pressed Start hosts; anyone not in the room is told what every room route tells them,
+ * `NO_MATCH`), the id check, and who sits where.
  *
  * ## Identity comes from the server, never from the result
  *
@@ -27,7 +28,7 @@ import { AI_SEAT, CLOSED_SEAT } from '@hadoku/platform-wire/seats';
 import { participantHandle } from '@wolffm/rooms-protocol';
 
 import { callerOf } from '../http/request.js';
-import { refuse } from '../http/room-core.js';
+import { noMatch, refuse } from '../http/room-core.js';
 import { ratedSeats } from './rated.js';
 import type { StatsReporter } from './reporter.js';
 
@@ -42,12 +43,20 @@ export interface RoundContext {
 	roomId: string;
 	endedAt: number;
 	seats: readonly FrozenSeat[];
+	/**
+	 * The room it was played in: its game type and its settings now (`settings` undefined for a game
+	 * that declares none). The kit's rooms always name their game type; optional so a context a game
+	 * built against the type before it still compiles.
+	 */
+	room?: { gameType: string; settings: unknown };
 }
 
 export type ReportOutcome = { ok: true; report: MatchReport } | { ok: false; reason: string };
 
-/** A room as this reads it: who holds each seat, its members, and its bots' names. */
+/** A room as this reads it: what it plays, who holds each seat, its members, and its bots' names. */
 export interface ResultRoom {
+	gameType?: string;
+	settings?: unknown;
 	leader: string;
 	seats: readonly (string | null)[];
 	members: readonly { id: string; name: string }[];
@@ -100,14 +109,15 @@ export function attachResultRoute(api: Router, deps: ResultRouteDeps): void {
 	api.post('/rooms/:id/result', (req: Request, res: Response) => {
 		const roomId = String(req.params.id);
 		const room = deps.lobby.get(roomId);
-		if (room === undefined) return refuse(res, 404, 'no such room');
 		const caller = callerOf(req);
+		if (room === undefined || !room.members.some((m) => m.id === caller.id)) return noMatch(res);
 		if (room.leader !== caller.id && !room.seats.includes(caller.id)) return refuse(res, 403, 'only a seated player may report a result');
 		const body = req.body as { result?: unknown; matchId?: unknown } | undefined;
 		const matchId = body?.matchId;
 		if (typeof matchId !== 'string' || !MATCH_ID_PATTERN.test(matchId)) return refuse(res, 400, "a result needs its round's own matchId");
 		const seats = buildFrozenSeats(room, deps.userKeys, deps.botClientId);
-		const built = deps.toReport(body?.result, { matchId, roomId, endedAt: now(), seats });
+		const where = room.gameType === undefined ? {} : { room: { gameType: room.gameType, settings: room.settings } };
+		const built = deps.toReport(body?.result, { matchId, roomId, endedAt: now(), seats, ...where });
 		if (!built.ok) {
 			deps.log({ evt: 'stats-refused', roomId, reason: built.reason });
 			res.status(built.reason === 'bad-result' ? 400 : 422).json({ ok: false, error: built.reason });
