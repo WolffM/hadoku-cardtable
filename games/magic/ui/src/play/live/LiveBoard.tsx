@@ -159,13 +159,11 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 
 import { selfAnswer, type ClientEvent, type RestartState } from '@hadoku/shared';
 import { isPriorityPrompt } from '@hadoku/forge-wire';
-import { usePrefs } from '@wolffm/prefs-client/react';
 
 import { routeHash } from '@hadoku/game-ui/screens/route.ts';
 import { ActionButton } from '@hadoku/game-ui/components/ActionButton.tsx';
 import { opponentOf, sameValue, seatOfCard, viewerOf, type BoardView, type PoolColor, type StackEntry } from '../board-view.ts';
 import { Board } from '../Board.tsx';
-import type { BoardLayout } from '../arrangement.ts';
 import type { BoardInteraction, HeldTags } from '../interaction.ts';
 import { lookupFromState, plainRulesText, promptLines, promptText, selectionText } from '../prompts/lookup.ts';
 import { RevealNotice } from '../prompts/RevealNotice.tsx';
@@ -190,8 +188,7 @@ import { gameOutcome, GameResultScreen, MatchEndedNotice } from './series/GameRe
 import { hoverControl, playRole } from '@hadoku/game-ui/sound/index.ts';
 import { useMatchMusic } from '../../sound/match-music.ts';
 import { boardStage } from '../motion.ts';
-import { motionState, nextFrame, prefersReducedMotion } from '@hadoku/ui-shell/motion';
-import { FAST_TEMPO, setGameTempo } from './tempo.ts';
+import { nextFrame } from '@hadoku/ui-shell/motion';
 import {
   asksForHandCards,
   abortAsk,
@@ -215,7 +212,6 @@ import {
   reportRefusedClick,
   selectCard,
   selectPlayer,
-  sendStopPreference,
   setAutoYield,
   playerIdOfSeat,
   playsSeat,
@@ -232,11 +228,9 @@ import {
 import { attackAssignment, blockFocusOf, combatCandidates, declaringAttackers, declaringBlockers, declaringCombat, pickedOf } from './combat.ts';
 import { poolChoice, poolPays } from './payment.ts';
 import { reportClient } from './match-reports.ts';
-import { getPlayPrefsClient, PLAY_PREFS_DEFAULTS } from './prefs.ts';
 import { MistakeBubble } from './MistakeBubble.tsx';
 import { OwnDeckPeek } from './own-deck.tsx';
 import { HostDrawsSettingsProvider, SettingsGear } from '@hadoku/game-ui/settings/Settings.tsx';
-import { usePublishLiveMatchSettings } from '../../settings/liveMatch.ts';
 import { castForbiddenTip, costTip, keywordTip, mulliganSaid } from '../tip/words.ts';
 import './live.css';
 import './series/result.css';
@@ -263,6 +257,7 @@ import { useMatchSounds } from './useMatchSounds.ts';
 import { useCoinToss } from './useCoinToss.ts';
 import { useFrameWatch } from './useFrameWatch.ts';
 import { useLivePanels } from './useLivePanels.ts';
+import { useMatchPrefs } from './useMatchPrefs.ts';
 import { battlefieldCardIds, decisionsOf } from './decisions.ts';
 
 /* ── The stack sits right above the decision area ─────────────────────── */
@@ -1050,62 +1045,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
     match.buttons,
     match.barHold,
   ]);
-  /*
-   * The seat's preferences (`./prefs.ts`), applied from the service itself: board layout, Game
-   * speed, "Say my mistakes" and the End step stop. The settings panel only saves
-   * (`../../settings/GameSettings.tsx`), and it may be drawn by a host this board never sees, the
-   * fleet header's popout, so whatever changes them, this reads the change and applies it.
-   * Before the first read, each is its default.
-   */
-  const { prefs } = usePrefs(getPlayPrefsClient());
-  const boardLayout: BoardLayout = prefs?.boardLayout === 'type-separated' ? 'type-separated' : PLAY_PREFS_DEFAULTS.boardLayout;
-  const gameSpeed = prefs?.gameSpeed ?? PLAY_PREFS_DEFAULTS.gameSpeed;
-  /** Game speed `instant` is Fast Mode: the pacer lets go and the beats that would hold it are not drawn. */
-  const fastMode = gameSpeed === 'instant';
-  const mistakeBubbles = prefs?.mistakeBubbles ?? PLAY_PREFS_DEFAULTS.mistakeBubbles;
-  const prefsRead = prefs !== null;
-  const endStepStop = prefs?.endStepStop ?? PLAY_PREFS_DEFAULTS.endStepStop;
-  const endStepAlways = prefs?.endStepAlways ?? PLAY_PREFS_DEFAULTS.endStepAlways;
-  /*
-   * Game speed is client-only: nothing about pacing crosses to the server.  `fast` is a tempo every beat and
-   * every gap shares (`./tempo.ts`); `instant`, the pacer let go. `match.transport` is
-   * `./match.ts`'s own field (read, not written) — `isPacedTransport` narrows it without
-   * `match.ts` knowing pacing exists at all.
-   */
-  useEffect(() => {
-    setGameTempo(gameSpeed === 'fast' ? FAST_TEMPO : 1);
-    if (isPacedTransport(match.transport)) match.transport.setFast(fastMode);
-  }, [match, fastMode, gameSpeed]);
-  // Whose acts go out as Forge sends them (`./pace.ts`, "The seat's own acts"): this seat's player, never a watcher's.
-  useEffect(() => {
-    if (isPacedTransport(match.transport)) match.transport.setSeatPlayer(() => (playsSeat(match) ? match.playerId : null));
-  }, [match]);
-  usePublishLiveMatchSettings(match, acts);
-  // The seat's settings, in the match's log: once they have been read and the seat has joined, and on
-  // every change — with the window they are laid out in, so a layout report is read from the log rather
-  // than guessed. The server keeps a joined socket's reports only, so one sent before the join's
-  // snapshot is lost: prefs that read before the join wait for it.
-  useEffect(() => {
-    if (!tells || !prefsRead || !seated) return;
-    reportClient(match, 'info', { ui: __HADOKU_UI_VERSION__, fastMode, gameSpeed, boardLayout, reducedMotion: prefersReducedMotion(), screenShake: motionState().screenShake, ambientMotion: motionState().ambientMotion, window: `${window.innerWidth}x${window.innerHeight}` });
-  }, [match, tells, prefsRead, seated, fastMode, gameSpeed, boardLayout]);
-  /*
-   * The End step stop is the one preference the server hears of, and it remembers nothing: sent on
-   * every change, and on join and resync, since the server's default is off. `match.stats.snapshots` —
-   * bumped by every successful `forge:join` /
-   * `forge:resync` (`./match.ts`'s `fetchSnapshot`), and not `match.stats` itself, a
-   * mutated-in-place object with a stable identity — is the join/resync trigger. `force: true`
-   * because the stored value may already equal the client's own initial one while the server still
-   * needs telling (`sendStopPreference`'s own doc comment).
-   */
-  useEffect(() => {
-    // `snapshots === 0` is "no join has completed yet" — sending before that
-    // would fire on mount, before the socket has so much as connected, and
-    // then fire AGAIN the moment the real join lands (`stats.snapshots`
-    // 0 → 1), which is a real double-send and not merely a wasted one.
-    if (!acts || !prefsRead || match.stats.snapshots === 0) return;
-    sendStopPreference(match, endStepStop, true, endStepAlways);
-  }, [match, prefsRead, endStepStop, endStepAlways, acts, match.stats.snapshots]);
+  const { boardLayout, fastMode, mistakeBubbles } = useMatchPrefs(match, acts, tells, seated);
 
   /*
    * The pointer layer is `./gestures/`'s, and the element is the whole

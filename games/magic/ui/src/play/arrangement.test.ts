@@ -194,6 +194,7 @@ describe('the model is not Board.tsx’s', () => {
       'live/prefs.ts',
       '../settings/GameSettings.tsx',
       'live/LiveBoard.tsx',
+      'live/useMatchPrefs.ts',
     ];
     const throughBoard = importers.flatMap((file) =>
       importsOf(read(resolve(here, file)))
