@@ -13,14 +13,14 @@
 // @reads games/magic/server/src/http/routes.ts games/magic/server/src/http/table-state.ts games/magic/server/src/http/table-library.ts
 // @reads games/magic/server/src/http/table-hooks.ts games/magic/server/src/http/table-start.ts
 // @reads games/magic/ui/src/play/live/match-types.ts games/magic/ui/src/play/live/match-reports.ts
-// @reads games/magic/ui/src/play/live/combat.ts games/magic/ui/src/play/live/payment.ts
+// @reads games/magic/ui/src/play/live/combat.ts games/magic/ui/src/play/live/payment.ts games/magic/ui/src/play/live/presence-anchor.ts
 // @reads games/magic/ui/src/screens/magic-room-ui.tsx games/magic/ui/src/screens/room-table/useRoomDeckOptions.ts
 // @reads games/magic/ui/src/screens/room-table/useGauntletRoom.ts games/magic/ui/src/screens/room-table/useTournamentTable.ts
 // @reads games/magic/ui/src/screens/room-table/useMatchFollow.ts
 // @reads packages/game-ui/src/rooms/StreamedSeats.tsx packages/game-ui/src/rooms/latest.ts
 // @reads packages/game-ui/src/rooms/screen/useRoomWrites.ts packages/game-ui/src/rooms/screen/followRoomRead.ts
 // @reads packages/ui-shell/src/motion/box.ts packages/ui-shell/src/effects/index.ts packages/ui-shell/src/effects/context.ts
-// @reads packages/ui-shell/src/effects/projectile.ts packages/ui-shell/src/effects/crash.ts
+// @reads packages/ui-shell/src/effects/projectile.ts packages/ui-shell/src/effects/crash.ts packages/ui-shell/src/effects/arrow.ts
 // @reads packages/game-ui/src/input.ts packages/game-ui/src/tile-layout.ts packages/game-ui/src/shared-hands.ts
 // @reads packages/game-ui/src/pointer-presence.ts packages/game-ui/src/perf/frame-watch.ts
 // @reads packages/game-ui/src/perf/scroll-watch.ts packages/game-ui/src/perf/page-frames.ts
@@ -46,6 +46,7 @@ const FILES = [
   'games/magic/ui/src/play/live/match-reports.ts',
   'games/magic/ui/src/play/live/combat.ts',
   'games/magic/ui/src/play/live/payment.ts',
+  'games/magic/ui/src/play/live/presence-anchor.ts',
   // The live board's hooks, each called where its block stands in the board.
   'games/magic/ui/src/play/live/useMatchSounds.ts',
   'games/magic/ui/src/play/live/useCoinToss.ts',
@@ -85,6 +86,7 @@ const FILES = [
   'packages/ui-shell/src/effects/context.ts',
   'packages/ui-shell/src/effects/projectile.ts',
   'packages/ui-shell/src/effects/crash.ts',
+  'packages/ui-shell/src/effects/arrow.ts',
   'packages/game-ui/src/input.ts',
   'packages/game-ui/src/tile-layout.ts',
   'packages/game-ui/src/shared-hands.ts',
