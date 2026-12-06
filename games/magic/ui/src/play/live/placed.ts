@@ -101,7 +101,7 @@ import { artistsReady } from '../../draft/artists.ts';
 import { artReady, cardImageUrl } from '../../draft/cardImage.ts';
 import { battlefieldCardWidth, handCardWidth, onCardWidthsChanged, sizeAsCard } from '../card-size.ts';
 import { CUE, GLIDE_MS, HOUSE_DURATIONS, loopPhase, PLACEMENT_WAIT_MS } from '../motion.ts';
-import { nextFrame, prefersReducedMotion, restartMark, Stage, timerSet, writeDurations } from '@hadoku/ui-shell/motion';
+import { nextFrame, prefersReducedMotion, restartMark, Stage, timerSet, writeDurations, type Rect } from '@hadoku/ui-shell/motion';
 import { AbilityChip } from './AbilityChip.tsx';
 import { resolvedTempo } from './tempo.ts';
 import { HiddenCard } from '../HiddenCard.tsx';
@@ -547,13 +547,6 @@ export function forgetPlacements(): void {
 }
 
 /* ── pure geometry, unit-tested directly ──────────────────────────────── */
-
-export interface Rect {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-}
 
 function rectOf(el: Element): Rect {
   const r = el.getBoundingClientRect();

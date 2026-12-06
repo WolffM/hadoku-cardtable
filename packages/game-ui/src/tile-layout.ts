@@ -5,19 +5,7 @@
  * between two spots crosses a box (`slideCrosses`). DOM-free: every box is client coordinates, as numbers.
  */
 
-/** A point, in client coordinates. */
-export interface Point {
-  readonly x: number;
-  readonly y: number;
-}
-
-/** A box by its edges, in client coordinates. */
-export interface Rect {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-}
+import type { Point, Rect } from '@hadoku/ui-shell/motion';
 
 /** How far inside its bounds a tile stays (`within`). */
 export const EDGE_GAP = 6;

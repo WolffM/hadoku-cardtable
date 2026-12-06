@@ -9,6 +9,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeRect, stubBox, stubLayout, type Box } from '@hadoku/game-ui/fake-layout.testing.ts';
 import { readSheet, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
+import type { Rect } from '@hadoku/ui-shell/motion';
 
 // The artist table is a lazy chunk a chip's credit waits for (`draft/artists.ts`). Loaded here, with the
 // file, so the credit's own import is answered from the module cache: fetched inside a test, the half
@@ -29,7 +30,6 @@ import {
   releaseSpell,
   gripStackItem,
   reportStackDrags,
-  type Rect,
   COUNTERED_MS,
   COUNTER_HOLD_MS,
   PLACED_PENDING_MS,

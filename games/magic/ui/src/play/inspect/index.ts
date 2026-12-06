@@ -133,6 +133,7 @@ import { scopeOf } from '@hadoku/game-ui/dom.ts';
 import { clampSpan } from '@hadoku/game-ui/popover.ts';
 import { topLayerIn } from '@hadoku/game-ui/topLayer.tsx';
 import { playRole } from '@hadoku/game-ui/sound/index.ts';
+import type { Rect } from '@hadoku/ui-shell/motion';
 import './inspect.css';
 
 /** A card's height over its width — the 488 × 680 proportion `card.css` draws. */
@@ -235,14 +236,6 @@ const EMBLEM_CHIPS = 'data-emblem-chips';
  */
 export const OPEN_WINDOW =
   '.live__prompt:not(:has([data-testid="live-waiting-pop"])):not([data-pass]), [data-testid="pile-view"], [data-testid="deck-peek"], [data-ring-extent]';
-
-/** The box vocabulary `placeInspector` speaks. Client coordinates. */
-export interface Rect {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-}
 
 function rectOf(r: DOMRect): Rect {
   return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };

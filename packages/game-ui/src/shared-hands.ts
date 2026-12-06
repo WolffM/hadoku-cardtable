@@ -4,12 +4,7 @@
  * another screen's arrives a relay apart, and between relays it keeps moving along the velocity its last
  * two points measured. The caller owns the hands and their ease lengths; this draws where they put it.
  */
-
-/** A point, in client coordinates. */
-export interface Point {
-  readonly x: number;
-  readonly y: number;
-}
+import type { Point } from '@hadoku/ui-shell/motion';
 
 /**
  * A hand on a dragged thing: where it is drawn from (`from`, at `since`), its latest point (`to`), and

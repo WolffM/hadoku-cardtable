@@ -4,7 +4,9 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { HOVER_REACH, scatter, settleStack, slideCrosses, squareWidth, STACK_CORE, type Rect } from './tile-layout.ts';
+import type { Rect } from '@hadoku/ui-shell/motion';
+
+import { HOVER_REACH, scatter, settleStack, slideCrosses, squareWidth, STACK_CORE } from './tile-layout.ts';
 
 describe('scatter and squareWidth', () => {
   it('scatter: the same nudge for the same id on every call, different ones for different ids, never past a fifth of the width or a quarter of the height', () => {

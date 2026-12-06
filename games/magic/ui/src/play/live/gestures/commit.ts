@@ -24,6 +24,7 @@ import { cardBox } from '../board-dom.ts';
 import { cardElements, cardIdUnder, targetUnder } from './targets.ts';
 import type { DragState, DropTarget } from './types.ts';
 import { playRole } from '@hadoku/game-ui/sound/index.ts';
+import type { Rect } from '@hadoku/ui-shell/motion';
 
 /**
  * What a release of `source` over `node` sends as its TARGET, or null — and so
@@ -144,14 +145,6 @@ export function attackWith(match: LiveMatch, attackers: readonly number[], targe
   if (isMarked(match, target)) { declare(); return; }
   const picked = target.kind === 'card' ? selectCard(match, target.id) : selectPlayer(match, target.id);
   if (picked) afterMarked(match, target, declare);
-}
-
-/** A rectangle in client coordinates. */
-export interface Rect {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
 }
 
 /** The marquee's box, from the press and the pointer — either drag direction. */

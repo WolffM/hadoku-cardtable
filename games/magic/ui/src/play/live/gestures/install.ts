@@ -258,7 +258,7 @@ import { carryCastOffStack, claimOwnLanding, endPlacement, notePlayedTo, placeme
 import { gripStackItem, holdSpell, isPlaced, onSpellDrawn, placeSpell, releaseSpell, stackBoxOf } from '../placed.ts';
 import { spotOf } from '../presence.ts';
 import { GLIDE_MS, HOUSE_DURATIONS } from '../../motion.ts';
-import { afterGlide, nextFrame, perFrame, prefersReducedMotion, writeDurations } from '@hadoku/ui-shell/motion';
+import { afterGlide, centre, nextFrame, perFrame, prefersReducedMotion, writeDurations } from '@hadoku/ui-shell/motion';
 import { drawnCentreOf, reportHandover, type HandoverFacts } from '../handover-report.ts';
 import type { GameEntityRef } from '@hadoku/forge-wire';
 import { combatArrows, type AutoTargetArrow } from './auto-targets.ts';
@@ -284,7 +284,7 @@ import { CAST_LANDING_ATTR, expectedGapBox,
   type CastZone,
 } from './cast.ts';
 import { closePileView } from '../../PileView.tsx';
-import { aimedTarget, clearTapPending, commitAim, commitDrag, commitMarquee, landsInBox, markTapPending, rectOf, type Rect } from './commit.ts';
+import { aimedTarget, clearTapPending, commitAim, commitDrag, commitMarquee, landsInBox, markTapPending, rectOf } from './commit.ts';
 import {
   clearHandIndicator,
   commitHandReorder,
@@ -1087,7 +1087,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
     const column = spell ? null : placementAt(over, typeLine);
     const liftedNow = cardBox(canvas, source);
     const liftedRect = liftedNow instanceof HTMLElement ? liftedNow.getBoundingClientRect() : null;
-    const ghostAt = liftedRect !== null && liftedRect.width > 0 ? { x: liftedRect.left + liftedRect.width / 2, y: liftedRect.top + liftedRect.height / 2 } : point;
+    const ghostAt = liftedRect !== null && liftedRect.width > 0 ? centre(liftedRect) : point;
     const spot = column === null ? null : spotOf(canvas, ghostAt);
     const placement = column === null || spot === null ? undefined : { slot: column.slot, target: column.target, at: spot };
     if (!selectCard(match, source, placement)) {
@@ -1128,7 +1128,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
         if (gap === null) return null;
         return () => {
           if (parked !== me) return;
-          me.at = { x: gap.left + gap.width / 2, y: gap.top + gap.height / 2 };
+          me.at = centre(gap);
           // A creature held on the stack first is drawn where its stand-in now waits, not back at
           // the release point (the Viridian Shaman recording, 2026-10-09). Only while the
           // registration is still the card's own: once promoted it is the stack item's.
@@ -1462,7 +1462,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
       const ghost = p.ghost;
       // From where the stack last drew it (`stackBoxOf`), when it resolved off the stack; else where it was let go.
       const drawn = stackBoxOf(p.source);
-      const from = drawn === null ? p.at : { x: drawn.left + drawn.width / 2, y: drawn.top + drawn.height / 2 };
+      const from = drawn === null ? p.at : centre(drawn);
       // §S: if the stack handoff already retired this ghost (`ghostHandedOff`),
       // it is detached right now — re-attach it, WHERE THE STACK LAST DREW IT, on
       // this same synchronous frame, so hiding the real card below never opens
@@ -2341,5 +2341,3 @@ function originId(el: Element): number | null {
   const raw = el.getAttribute('data-board-card') ?? el.getAttribute('data-card-id');
   return raw !== null && /^\d+$/.test(raw) ? Number(raw) : null;
 }
-
-export type { Rect };

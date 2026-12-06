@@ -4,13 +4,9 @@
  * over as it moves, and where a press may start a text selection. Every board gesture measures in
  * client coordinates.
  */
-import { eventTarget, hitAt } from './dom.ts';
+import type { Point } from '@hadoku/ui-shell/motion';
 
-/** A point in client coordinates. */
-export interface Point {
-  readonly x: number;
-  readonly y: number;
-}
+import { eventTarget, hitAt } from './dom.ts';
 
 /**
  * How far the pointer must travel before a press is a DRAG (or a box-draw) rather than a click: every

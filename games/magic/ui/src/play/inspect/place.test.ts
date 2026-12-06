@@ -20,7 +20,8 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { CARD_TALL, GAP, PREF_W, placeBesideModal, placeInspector, type Rect } from './index.ts';
+import type { Rect } from '@hadoku/ui-shell/motion';
+import { CARD_TALL, GAP, PREF_W, placeBesideModal, placeInspector } from './index.ts';
 
 const BOARD: Rect = { left: 0, top: 0, right: 1200, bottom: 800 };
 
