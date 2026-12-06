@@ -36,7 +36,7 @@
  * Every element is in the board's overlay, never a transform on a card in a row (table-fit).
  */
 
-import { animate, markTempo, STILL, weightEase, type MotionContext, type Point } from '../motion/index.ts';
+import { animate, centre, markTempo, rel, STILL, weightEase, type MotionContext, type Point } from '../motion/index.ts';
 import { damageSize, motionContext, seedOf } from './context.ts';
 
 import './projectile.css';
@@ -150,7 +150,7 @@ function trail(ball: HTMLElement, look: ProjectileLook, key: string, ms: number,
     return () => shed(r, b);
   });
   function shed(r: DOMRect, b: DOMRect): void {
-    const here = { x: r.left - b.left + r.width / 2, y: r.top - b.top + r.height / 2 };
+    const here = centre(rel(r, b));
     const from = last ?? here;
     const steps = Math.min(budget - n, Math.max(1, Math.round(Math.hypot(here.x - from.x, here.y - from.y) / spacing)));
     for (let k = 1; k <= steps; k++) {

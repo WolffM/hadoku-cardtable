@@ -11,7 +11,7 @@
  * `telemetry.ts`, `match-reports.ts`'s `reportClient`): flat scalars, a bounded field
  * set, one event per hand-over.
  */
-import { perFrame } from '@hadoku/ui-shell/motion';
+import { centre, perFrame } from '@hadoku/ui-shell/motion';
 import { GLIDE_MS } from '../motion.ts';
 import type { Point } from './gestures/types.ts';
 
@@ -48,7 +48,7 @@ export interface HandoverFacts {
 export function drawnCentreOf(el: Element | null | undefined): Point | null {
   if (el === null || el === undefined || !el.isConnected) return null;
   const r = el.getBoundingClientRect();
-  return r.width > 0 && r.height > 0 ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+  return r.width > 0 && r.height > 0 ? centre(r) : null;
 }
 
 function shown(el: Element): boolean {

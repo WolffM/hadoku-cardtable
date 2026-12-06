@@ -14,7 +14,7 @@
  * motion at all.
  */
 
-import { animate, standIn as kitStandIn, type MotionContext, type Running } from '@hadoku/ui-shell/motion';
+import { animate, centre, standIn as kitStandIn, type MotionContext, type Running } from '@hadoku/ui-shell/motion';
 
 import { copyOfCard, LEAVING_GAP_ATTR } from './departures.ts';
 import type { CrackLook, EntryWeight } from './entries.ts';
@@ -36,7 +36,7 @@ export interface Anchor {
 /** `el` as a blow's anchor: its centre and its own size. */
 export function anchorOf(el: Element): Anchor {
   const r = el.getBoundingClientRect();
-  return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height };
+  return { ...centre(r), w: r.width, h: r.height };
 }
 
 /**
@@ -280,8 +280,9 @@ async function shove(board: HTMLElement, at: Anchor, self: Element | null, weigh
   const ty = at.y;
   /** Which ring a card is in: 1 within one card every way, 2 within two, else 0. */
   const ringOf = (b: DOMRect): number => {
-    const dx = Math.abs(b.left + b.width / 2 - tx);
-    const dy = Math.abs(b.top + b.height / 2 - ty);
+    const c = centre(b);
+    const dx = Math.abs(c.x - tx);
+    const dy = Math.abs(c.y - ty);
     if (dx <= t.width * 1.6 && dy <= t.height * 1.5) return 1;
     if (dx <= t.width * 2.7 && dy <= t.height * 2.5) return 2;
     return 0;
@@ -292,9 +293,9 @@ async function shove(board: HTMLElement, at: Anchor, self: Element | null, weigh
     .filter((n) => n.ring > 0 && n.ring <= weight.shove.rings);
   await Promise.all(
     near.map(({ el, ring }, i) => {
-      const b = el.getBoundingClientRect();
-      const vx = b.left + b.width / 2 - tx;
-      const vy = b.top + b.height / 2 - ty;
+      const c = centre(el.getBoundingClientRect());
+      const vx = c.x - tx;
+      const vy = c.y - ty;
       const len = Math.hypot(vx, vy) || 1;
       const r = (k: string): number => seedOf(`${key}:sh${i}:${k}`);
       const strength = weight.shove.strength * (ring === 1 ? 1 : 0.4);

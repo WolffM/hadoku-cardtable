@@ -142,7 +142,7 @@ import {
   REVEAL_BEAT_MS,
   type BoardSound,
 } from '../motion.ts';
-import { at, hold, markTempo, moment, particleShare, prefersReducedMotion, restartMark, Stage, timerSet, together, writeDurations, type Running, type Timed } from '@hadoku/ui-shell/motion';
+import { at, centre, hold, markTempo, moment, particleShare, prefersReducedMotion, restartMark, Stage, timerSet, together, writeDurations, type Running, type Timed } from '@hadoku/ui-shell/motion';
 import { battlefieldCard, faceBox, overlayOf, zoneOf } from './board-dom.ts';
 import { DEPARTURE_ATTR, departureCause, departuresOf, exitMotionFor, exitMs, LEAVING_GAP_ATTR, type Departure } from './departures.ts';
 import { ALIGN_MS, bendOf, BLAST_MS, blast, boxIn, contactMs, fanOf, ram, RAM_STAGGER_MS, ramMs, strikeOffset, windUpOf, type Point, type RamEnd, type RamKind } from './ram.ts';
@@ -591,8 +591,8 @@ function boxOf(target: Boxed): Pick<DOMRect, 'left' | 'top' | 'width' | 'height'
 
 /** The overlay-relative centre of a box, plus a pixel offset — what every spawn and every drift target is placed in terms of. */
 function centreIn(target: Boxed, box: DOMRect, dx = 0, dy = 0): { x: number; y: number } {
-  const r = boxOf(target);
-  return { x: r.left + r.width / 2 - box.left + dx, y: r.top + r.height / 2 - box.top + dy };
+  const c = centre(boxOf(target));
+  return { x: c.x - box.left + dx, y: c.y - box.top + dy };
 }
 
 export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): NumbersHandle {
@@ -987,9 +987,9 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     if (origin === 'stack' && from !== null) box = boxOf(from);
     const hand = origin === 'hand' && pileOwner !== null ? zoneOf(canvas, pileOwner, 'hand') : null;
     if (hand !== null) {
-      const h = hand.getBoundingClientRect();
+      const mid = centre(hand.getBoundingClientRect());
       const c = card.getBoundingClientRect();
-      box = { left: h.left + h.width / 2 - c.width / 2, top: h.top + h.height / 2 - c.height / 2, width: c.width, height: c.height };
+      box = { left: mid.x - c.width / 2, top: mid.y - c.height / 2, width: c.width, height: c.height };
     }
     if (box === null) return null;
     const at = box;
@@ -1081,8 +1081,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
       const ghost = parkedGhost(canvas, cardId);
       if (ghost === null) return settle();
       ghost.removeAttribute(ARRIVING_ATTR);
-      const r = boxOf(from);
-      landCastGhost(canvas, null, ghost, { x: r.left + r.width / 2, y: r.top + r.height / 2 }, now, landingWeight(heft), tempo);
+      landCastGhost(canvas, null, ghost, centre(boxOf(from)), now, landingWeight(heft), tempo);
       schedule(() => now.removeAttribute(ARRIVING_ATTR), GLIDE_MS / tempo);
     }, delayMs, tempo);
   }

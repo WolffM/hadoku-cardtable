@@ -30,7 +30,7 @@
  * have nowhere else to come from. `playLanding` is the landing alone, for Fast Mode: no travel.
  */
 
-import { animate, markTempo, rel, type Box, type MotionContext } from '@hadoku/ui-shell/motion';
+import { animate, centre, markTempo, rel, type Box, type MotionContext } from '@hadoku/ui-shell/motion';
 
 import { powerEase, powerSize } from '../motion.ts';
 import { motionContext, seedOf } from '@hadoku/ui-shell/effects';
@@ -255,10 +255,11 @@ export async function playEntry(run: EntryRun): Promise<void> {
   // 1. Arrive at the hang point, by origin. Every offset is from the slot, which the stand-in follows.
   if (motion === 'rise' && src !== null) {
     const slot = s.box();
-    const dx = src.left + src.width / 2 - (slot.left + slot.width / 2);
-    const dy = src.top + src.height / 2 - (slot.top + slot.height / 2);
+    const [srcAt, slotAt] = [centre(src), centre(slot)];
+    const dx = srcAt.x - slotAt.x;
+    const dy = srcAt.y - slotAt.y;
     const s0 = Math.max(0.3, src.width / slot.width);
-    trailShadow({ x: src.left + src.width / 2, y: src.top + src.height / 2 }, { x: slot.left + slot.width / 2, y: slot.top + slot.height / 2 - lift }, key, ctx);
+    trailShadow(srcAt, { x: slotAt.x, y: slotAt.y - lift }, key, ctx);
     await animate(
       wrap,
       [
@@ -296,8 +297,8 @@ export async function playEntry(run: EntryRun): Promise<void> {
   } else {
     // Cast: from where the card is drawn (the stack's card, its stand-in) up over its slot, hung there for the drop.
     const slot = s.box();
-    const dx = src === null ? 0 : src.left + src.width / 2 - (slot.left + slot.width / 2);
-    const dy = src === null ? -lift * 2 : src.top + src.height / 2 - (slot.top + slot.height / 2);
+    const dx = src === null ? 0 : centre(src).x - centre(slot).x;
+    const dy = src === null ? -lift * 2 : centre(src).y - centre(slot).y;
     await animate(
       wrap,
       [

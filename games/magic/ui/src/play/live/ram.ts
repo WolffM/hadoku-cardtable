@@ -44,7 +44,7 @@
  */
 
 import { along, seedOf } from '@hadoku/ui-shell/effects';
-import { animate, Stage, type Point } from '@hadoku/ui-shell/motion';
+import { animate, centre, rel, Stage, type Point } from '@hadoku/ui-shell/motion';
 
 import { homeEase, powerEase } from '../motion.ts';
 import { copyOfCard } from './departures.ts';
@@ -481,8 +481,7 @@ function blastFrames(at: Point, away: Point, power: number, tilt = 0): Keyframe[
 /** The centre and size of `el`, in `root`'s coordinates. */
 export function boxIn(el: Element, root: Element): Box {
   const r = el.getBoundingClientRect();
-  const o = root.getBoundingClientRect();
-  return { x: r.left - o.left + r.width / 2, y: r.top - o.top + r.height / 2, w: r.width, h: r.height };
+  return { ...centre(rel(r, root.getBoundingClientRect())), w: r.width, h: r.height };
 }
 
 /**

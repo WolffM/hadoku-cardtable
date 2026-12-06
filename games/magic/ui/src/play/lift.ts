@@ -20,6 +20,8 @@
  * containment), the copy's first measured box says where that block's origin
  * is, and every move is corrected by it.
  */
+import { centre } from '@hadoku/ui-shell/motion';
+
 import './lift.css';
 
 /** A point in viewport coordinates. */
@@ -138,6 +140,5 @@ export function liftGhost(source: HTMLElement, host: Element, press: At, id: str
 
 /** An element's box centre, in viewport coordinates. */
 export function centreOf(el: Element): At {
-  const r = el.getBoundingClientRect();
-  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  return centre(el.getBoundingClientRect());
 }

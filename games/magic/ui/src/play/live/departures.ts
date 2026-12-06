@@ -50,7 +50,7 @@ import type { BoardCard, BoardView, DeathCause } from '../board-view.ts';
 import { seedOf } from '@hadoku/ui-shell/effects';
 import './bolt-colours.css';
 import './departures.css';
-import { claimParticles, markTempo, particleShare, prefersReducedMotion, shared, Stage, timerSet } from '@hadoku/ui-shell/motion';
+import { centre, claimParticles, markTempo, particleShare, prefersReducedMotion, shared, Stage, timerSet } from '@hadoku/ui-shell/motion';
 import { overlayOf } from './board-dom.ts';
 
 /** An overlay stand-in over `at` (client box) relative to the overlay's `box`; `card`: a copy sizes by `--card-w`, which the overlay is outside of. */
@@ -601,8 +601,9 @@ export function installDepartures(canvas: HTMLElement, host: DeparturesHost): De
 
   /** The way from the stand-in to where it lands (`to`, the landing's box), written on it for its keyframes. */
   function aim(wrap: HTMLElement, at: DOMRect, to: DOMRect): void {
-    wrap.style.setProperty('--to-x', `${to.left + to.width / 2 - (at.left + at.width / 2)}px`);
-    wrap.style.setProperty('--to-y', `${to.top + to.height / 2 - (at.top + at.height / 2)}px`);
+    const [from, dest] = [centre(at), centre(to)];
+    wrap.style.setProperty('--to-x', `${dest.x - from.x}px`);
+    wrap.style.setProperty('--to-y', `${dest.y - from.y}px`);
     wrap.style.setProperty('--to-scale', String(at.width > 0 && to.width > 0 ? Math.min(1.2, to.width / at.width) : 1));
   }
 
