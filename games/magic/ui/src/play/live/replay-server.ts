@@ -43,9 +43,9 @@ import { getConfig } from '@testing-library/react';
 import { isTierC, parseServerFrame, safeParseClientFrame, type ServerFrame } from '@hadoku/forge-wire';
 
 import game1 from '../fixtures/tierc-game1-seq1-27.json';
-import { subscribe, type LiveMatch } from './match.ts';
+import { startMatch, subscribe, type LiveMatch, type LiveMatchOptions } from './match.ts';
 import { setHoldClock, type HoldClock } from './timed-hold.ts';
-import { MATCH_EVENTS, type MatchSnapshot, type ServerEnvelope, type WireCursor } from './transport.ts';
+import { MATCH_EVENTS, socketIoMatchTransport, type MatchSnapshot, type ServerEnvelope, type WireCursor } from './transport.ts';
 
 interface IoSocket {
   id: string;
@@ -420,6 +420,25 @@ export async function startReplayServer(options: { matchId?: string; playerId?: 
   await new Promise<void>((ready) => http.listen(0, '127.0.0.1', ready));
   server.url = `http://127.0.0.1:${(http.address() as AddressInfo).port}`;
   return server;
+}
+
+/** A board joined to `s` over a real socket.io connection: how a live test boots a replay. */
+export function connectReplay(s: ReplayServer, options: Omit<LiveMatchOptions, 'matchId' | 'transport'> = {}): LiveMatch {
+  return startMatch({ matchId: s.matchId, transport: socketIoMatchTransport({ url: s.url, path: '/socket.io/', transports: ['websocket'] }), ...options });
+}
+
+/**
+ * Send `frames` (each read as a server frame, and stamped with `input` when given) and wait until `m`
+ * has applied every one, and so sent whatever they make it send. The wait is on the counter that says
+ * so, never on what the last frame draws: every frame goes to the socket at once, and on a loaded host
+ * a wait on the last one's effect ran out with the board still frames behind.
+ */
+export async function deliver(s: ReplayServer, m: LiveMatch, frames: readonly unknown[], input?: number): Promise<void> {
+  const target = m.stats.applied + frames.length;
+  for (const f of frames) s.send(parseServerFrame(f), input);
+  await untilMatch(m, () => {
+    if (m.stats.applied < target) throw new Error(`${String(m.stats.applied)} of ${String(target)} frames applied`);
+  });
 }
 
 /** How long {@link untilMatch} waits: well inside a test's 30 s, so a stall fails here and says what it waited on. */
