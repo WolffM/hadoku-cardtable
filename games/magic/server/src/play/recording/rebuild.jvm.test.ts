@@ -19,7 +19,7 @@
  *   at the same frames and says the same messages as the live one did.
  */
 
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
@@ -35,7 +35,7 @@ import type { ForgeMatchSpec } from '../forge-spec.js';
 import { createMatchRegistry } from '../match.js';
 import { WATCHER_SEAT } from '../match/forge-session.js';
 import { boardDiff, boardDigest, normalisedBoard } from './position.js';
-import { deck, finishMulligan, forgeDescribe, forgeJvmHostFactory, inOwnMain, plainAnswer, scenarioText, startScenario, waitUntil } from '../scenario.js';
+import { deck, finishMulligan, forgeDescribe, forgeJvmHostFactory, inOwnMain, plainAnswer, precon, scenarioText, startScenario, waitUntil } from '../scenario.js';
 import { COLD_STARTS, queueColdStarts } from '@hadoku/game-server/play/start-queue';
 import { foldFrames, type StateFrame, type WireObj } from '../visibility.js';
 import { createRecorder, forgePin } from './recorder.js';
@@ -54,10 +54,6 @@ import { BRIDGE_SOURCE } from '../../root.js';
 const available = jvmHostConfig(BRIDGE_SOURCE);
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
-
-function precon(config: JvmHostConfig, name: string): string {
-	return readFileSync(join(config.res, 'quest', 'precons', `${name}.dck`), 'utf8');
-}
 
 const recordingsDir = process.env.CARDTABLE_RECORDINGS_DIR ?? join(tmpdir(), 'cardtable-rebuild-test');
 mkdirSync(recordingsDir, { recursive: true });

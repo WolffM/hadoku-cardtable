@@ -50,13 +50,13 @@
  * every time, 133-204 secrets per seat, 103 board objects at the refresh.
  */
 
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, expect, it, onTestFinished } from 'vitest';
 import { ClientFrameSchema } from '@hadoku/forge-wire';
 
 import { type JvmHostFactory } from '@hadoku/game-server/play/host';
-import { jvmHostConfig, liveJvmCount, type JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
+import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm';
 import type { ForgeMatchSpec } from './forge-spec.js';
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
 import { createMatchRegistry, type Match } from './match.js';
@@ -64,13 +64,9 @@ import { foldFrames, type StateFrame } from './visibility.js';
 import type { ServerEnvelope } from '@hadoku/shared';
 import { leaked, rawStatesOf, secretsFor } from './fixtures/transcript.js';
 import { BRIDGE_SOURCE } from '../root.js';
-import { forgeDescribe, forgeJvmHostFactory, waitUntil } from './scenario.js';
+import { forgeDescribe, forgeJvmHostFactory, precon, waitUntil } from './scenario.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
-
-function precon(config: JvmHostConfig, name: string): string {
-	return readFileSync(join(config.res, 'quest', 'precons', `${name}.dck`), 'utf8');
-}
 
 forgeDescribe('a real Forge match in a child JVM', (config) => {
 	const matches: Match[] = [];

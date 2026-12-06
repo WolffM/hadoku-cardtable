@@ -450,6 +450,8 @@ export interface Scenario {
 	state(seat: number): Map<string, WireObj>;
 	/** `of`'s zone (default `seat`'s own) as `seat`'s wire shows it — an AI seat has no wire, so its board is read through seat 0's. */
 	zone(seat: number, name: 'Hand' | 'Battlefield' | 'Graveyard' | 'Exile' | 'Command', of?: number): Card[];
+	/** The card called `name` in that zone (see {@link Scenario.zone}); throws naming what the zone holds when none is. */
+	card(seat: number, zone: 'Hand' | 'Battlefield' | 'Graveyard' | 'Exile' | 'Command', name: string, of?: number): Card;
 	/**
 	 * `of`'s player object (default `seat`'s own) as `seat`'s wire holds it; undefined before that wire names it. An AI
 	 * seat is never told its player id, so its player is the one player in the view that is not `seat`'s.
@@ -706,6 +708,12 @@ export async function startScenario(config: JvmHostConfig, options: ScenarioOpti
 					sick: (view?.Sickness as { v?: boolean } | undefined)?.v === true,
 				};
 			});
+		},
+		card(seat, zone, name, of = seat) {
+			const cards = self.zone(seat, zone, of);
+			const card = cards.find((c) => c.name === name);
+			if (card === undefined) throw new Error(`no ${name} in seat ${of}'s ${zone} as seat ${seat} sees it (it holds: ${cards.map((c) => c.name).join(', ') || 'nothing'})`);
+			return card;
 		},
 		turn(seat) {
 			const m = /Turn: (\d+) \(([^)]*)\)/.exec(self.prompt(seat));
@@ -1010,6 +1018,17 @@ export function forgeFrames(s: Scenario, seat: number, from = 0): ForgeFrame[] {
 		out.push({ ...l.frame, at, method: l.frame.method });
 	}
 	return out;
+}
+
+/** The cards in the last `setWeaklySelectable` Forge sent `seat`: what it offers the seat now, none after a `clearWeaklySelectable`. */
+export function offeredTo(s: Scenario, seat: number): number[] {
+	const last = forgeFrames(s, seat).findLast((f) => f.method === 'setWeaklySelectable' || f.method === 'clearWeaklySelectable');
+	return last?.method === 'setWeaklySelectable' ? (last.cards ?? []).map((c) => c.id) : [];
+}
+
+/** The text of Forge's bundled precon `name` (`res/quest/precons/<name>.dck`). */
+export function precon(config: JvmHostConfig, name: string): string {
+	return readFileSync(join(config.res, 'quest', 'precons', `${name}.dck`), 'utf8');
 }
 
 /**

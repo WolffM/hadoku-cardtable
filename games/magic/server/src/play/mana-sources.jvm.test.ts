@@ -32,7 +32,7 @@
 
 import { expect, it } from 'vitest';
 
-import { deck, finishMulligan, forgeDescribe, inOwnMain, landPayer, startScenario, waitUntil, type Scenario } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, inOwnMain, landPayer, offeredTo, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Forests', ['40 Forest']), deck('Islands', ['40 Island'])];
 
@@ -53,15 +53,6 @@ function state(zones: { hand0?: string; field0: string; field1: string }): strin
 		'ailibrary=Island;Island;Island;Island;Island;Island',
 		'aigraveyard=',
 	].join('\n');
-}
-
-/** The cards Forge offers `seat` now: its last `setWeaklySelectable` (none after a `clearWeaklySelectable`). */
-function offeredTo(s: Scenario, seat: number): number[] {
-	const last = [...s.lines]
-		.reverse()
-		.find((l) => l.t === 'frame' && l.seat === seat && /^(set|clear)WeaklySelectable$/.test(String((l.frame as { method?: unknown } | null)?.method)));
-	const frame = (last as { frame?: unknown } | undefined)?.frame as { method: string; cards?: { id: number }[] } | undefined;
-	return frame?.method === 'setWeaklySelectable' ? (frame.cards ?? []).map((c) => c.id) : [];
 }
 
 const tappedOn = (s: Scenario, id: number): boolean => s.zone(0, 'Battlefield').some((c) => c.id === id && c.tapped);
@@ -205,7 +196,7 @@ forgeDescribe('every kind of mana source, against real Forge', (config) => {
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, "seat 0's main phase with the scripted board", 60_000, s);
-				const source = s.zone(0, 'Battlefield').find((c) => c.name === row.source)!;
+				const source = s.card(0, 'Battlefield', row.source);
 				const forest = s.zone(0, 'Battlefield').find((c) => c.name === 'Forest' && c.id !== source.id)!;
 				// A Signet's {1} is paid by tapping the land beside it, the way the board pays it.
 				const pay = landPayer(s, 0);
@@ -234,7 +225,7 @@ forgeDescribe('every kind of mana source, against real Forge', (config) => {
 		try {
 			await finishMulligan(s);
 			await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, "seat 0's main phase with the scripted board", 60_000, s);
-			const river = s.zone(0, 'Battlefield').find((c) => c.name === 'River of Tears')!;
+			const river = s.card(0, 'Battlefield', 'River of Tears');
 			const untap = async (what: string): Promise<void> => {
 				await waitUntil(() => { s.answerAsks(); return offeredTo(s, 0).includes(river.id); }, `the River, tapped ${what}, offered for the untap click`, 20_000, s);
 				s.select(0, river.id);
@@ -243,7 +234,7 @@ forgeDescribe('every kind of mana source, against real Forge', (config) => {
 
 			await tap(s, river.id, 'the River for {U}');
 			await untap('for {U}');
-			const island = s.zone(0, 'Hand').find((c) => c.name === 'Island')!;
+			const island = s.card(0, 'Hand', 'Island');
 			await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1) && offeredTo(s, 0).includes(island.id); }, 'the Island offered to play', 20_000, s);
 			s.select(0, island.id);
 			await waitUntil(() => { s.answerAsks(); return s.zone(0, 'Battlefield').some((c) => c.id === island.id) && inOwnMain(s, 0, 1); }, 'the Island played', 20_000, s);
@@ -265,7 +256,7 @@ forgeDescribe('every kind of mana source, against real Forge', (config) => {
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, "seat 0's main phase with the scripted board", 60_000, s);
-				const source = s.zone(0, 'Battlefield').find((c) => c.name === row.source)!;
+				const source = s.card(0, 'Battlefield', row.source);
 				await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1) && offeredTo(s, 0).includes(source.id); }, `${row.source} offered at priority`, 20_000, s);
 				s.select(0, source.id);
 				try {
@@ -294,7 +285,7 @@ forgeDescribe('every kind of mana source, against real Forge', (config) => {
 		try {
 			await finishMulligan(s);
 			await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, "seat 0's main phase with the scripted board", 60_000, s);
-			const tide = s.zone(0, 'Hand').find((c) => c.name === 'High Tide')!;
+			const tide = s.card(0, 'Hand', 'High Tide');
 			await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1) && offeredTo(s, 0).includes(tide.id); }, 'High Tide offered', 20_000, s);
 			s.select(0, tide.id);
 			const pay = landPayer(s, 0);
@@ -328,7 +319,7 @@ forgeDescribe('every kind of mana source, against real Forge', (config) => {
 				await finishMulligan(s);
 				const logsBefore = s.logs.length;
 				await waitUntil(() => { s.answerAsks(); return s.zone(0, 'Hand').some((c) => c.name === 'Raging Goblin'); }, "seat 0's scripted Raging Goblin", 20_000, s);
-				const goblin = s.zone(0, 'Hand').find((c) => c.name === 'Raging Goblin')!;
+				const goblin = s.card(0, 'Hand', 'Raging Goblin');
 				// One select, once Forge's own offer names the Goblin: a second `selectCard` while
 				// Forge still handles the first runs beside it on another thread (main's 38013980995).
 				await waitUntil(() => { s.answerAsks(); return offeredTo(s, 0).includes(goblin.id); }, 'Forge offers seat 0 the Goblin', 20_000, s);
@@ -349,7 +340,7 @@ forgeDescribe('every kind of mana source, against real Forge', (config) => {
 							/Stack: 1 to Resolve/.test((l.frame as { message?: string }).message ?? ''),
 					);
 				await waitUntil(() => { s.answerAsks(); return windowAt() >= 0; }, "seat 1's window over the Goblin", 20_000, s);
-				const source = s.zone(1, 'Battlefield').find((c) => c.name === name)!;
+				const source = s.card(1, 'Battlefield', name);
 				const passed = (): boolean => s.logs.slice(logsBefore).some((l) => l.evt === 'auto-passed' && l.seat === 1);
 				const shown = (): boolean =>
 					s.sent.some(

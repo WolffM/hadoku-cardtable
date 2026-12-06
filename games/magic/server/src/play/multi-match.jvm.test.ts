@@ -32,17 +32,13 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { afterAll, expect, it } from 'vitest';
 
-import { bridgeLaunch, jvmHostConfig, stageRunDir, type JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
+import { bridgeLaunch, jvmHostConfig, stageRunDir } from '@hadoku/game-server/play/local-jvm';
 import { BRIDGE_SOURCE } from '../root.js';
-import { forgeDescribe, waitUntil } from './scenario.js';
+import { forgeDescribe, precon, waitUntil } from './scenario.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
 
 type Line = { t: string; match: string; [k: string]: unknown };
-
-function precon(config: JvmHostConfig, name: string): string {
-	return readFileSync(join(config.res, 'quest', 'precons', `${name}.dck`), 'utf8');
-}
 
 /** The card names a `.dck` lists (`4 Shock|M19` → `Shock`). */
 function cardNames(dck: string): Set<string> {

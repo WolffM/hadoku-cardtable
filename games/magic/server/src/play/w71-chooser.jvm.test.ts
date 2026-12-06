@@ -43,8 +43,6 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { expect, it } from 'vitest';
 
 import { jvmHostConfig, liveJvmCount, type JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
@@ -52,16 +50,12 @@ import type { ForgeMatchSpec } from './forge-spec.js';
 import type { BridgeLine } from './bridge-protocol.js';
 import { createMatchRegistry } from './match.js';
 import { BRIDGE_SOURCE } from '../root.js';
-import { forgeDescribe, forgeJvmHostFactory, waitUntil } from './scenario.js';
+import { forgeDescribe, forgeJvmHostFactory, precon, waitUntil } from './scenario.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
 
 /** Five fixed seeds. The first is `seed.jvm.test.ts`'s own, for continuity with its evidence. */
 const SEEDS = [20260918, 20261011, 20261012, 20261013, 20261014];
-
-function precon(config: JvmHostConfig, name: string): string {
-	return readFileSync(join(config.res, 'quest', 'precons', `${name}.dck`), 'utf8');
-}
 
 /** Forge's own `IGuiGame.updateButtons` for the play/draw ask — see this file's header. */
 function isPlayOrDraw(frame: unknown): boolean {

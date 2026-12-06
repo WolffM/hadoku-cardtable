@@ -28,8 +28,6 @@
  *   pnpm exec vitest run games/magic/server/src/play/seed.jvm.test.ts
  */
 
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { expect, it } from 'vitest';
 
 import { deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
@@ -41,15 +39,11 @@ import { createMatchRegistry, type Match } from './match.js';
 import { type WireObj } from './visibility.js';
 import { rawStatesOf } from './fixtures/transcript.js';
 import { BRIDGE_SOURCE } from '../root.js';
-import { forgeDescribe, forgeJvmHostFactory, waitUntil } from './scenario.js';
+import { forgeDescribe, forgeJvmHostFactory, precon, waitUntil } from './scenario.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
 
 const SEED = 20260918;
-
-function precon(config: JvmHostConfig, name: string): string {
-	return readFileSync(join(config.res, 'quest', 'precons', `${name}.dck`), 'utf8');
-}
 
 /** A zone list on a PlayerView, as the wire codec shapes it: `{ v: [{ v: id }] }`. */
 function zoneIds(player: WireObj | undefined, zone: string): number[] {

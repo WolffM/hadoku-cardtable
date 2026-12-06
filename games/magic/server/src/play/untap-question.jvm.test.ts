@@ -16,7 +16,7 @@
 import { expect, it } from 'vitest';
 
 import { STRICT_PAYMENT_POLICY } from './auto.js';
-import { deck, finishMulligan, forgeDescribe, inOwnMain, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, inOwnMain, offeredTo, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Mountains', ['40 Mountain']), deck('Islands', ['40 Island'])];
 
@@ -37,21 +37,7 @@ const state = (hand: string): string =>
 		'aigraveyard=',
 	].join('\n');
 
-/** The cards of the last actionable set Forge sent `seat`. */
-function offeredTo(s: Scenario, seat: number): number[] {
-	const last = [...s.lines]
-		.reverse()
-		.find((l) => l.t === 'frame' && l.seat === seat && /^(set|clear)WeaklySelectable$/.test(String((l.frame as { method?: unknown } | null)?.method)));
-	const frame = (last as { frame?: unknown } | undefined)?.frame as { method: string; cards?: { id: number }[] } | undefined;
-	return frame?.method === 'setWeaklySelectable' ? (frame.cards ?? []).map((c) => c.id) : [];
-}
-
 const tappedOn = (s: Scenario, id: number): boolean => s.zone(0, 'Battlefield').some((c) => c.id === id && c.tapped);
-const named = (s: Scenario, zone: 'Hand' | 'Battlefield', name: string): number => {
-	const id = s.zone(0, zone).find((c) => c.name === name)?.id;
-	if (id === undefined) throw new Error(`no ${name} in seat 0's ${zone}`);
-	return id;
-};
 const opponent = (s: Scenario): number => {
 	const id = s.match.seats[1]?.playerId;
 	if (id === undefined || id === null) throw new Error('no player id for seat 1');
@@ -62,7 +48,7 @@ const opponent = (s: Scenario): number => {
 async function forestTapped(s: Scenario, hand: string): Promise<number> {
 	await finishMulligan(s);
 	await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1) && s.zone(0, 'Hand').some((c) => c.name === hand); }, "seat 0's main phase with the scripted board", 60_000, s);
-	const forest = named(s, 'Battlefield', 'Forest');
+	const forest = s.card(0, 'Battlefield', 'Forest').id;
 	await waitUntil(() => { s.answerAsks(); return offeredTo(s, 0).includes(forest); }, 'the Forest offered at priority', 20_000, s);
 	s.select(0, forest);
 	await waitUntil(() => { s.answerAsks(); return tappedOn(s, forest) && inOwnMain(s, 0, 1); }, 'the Forest tapped, priority back', 20_000, s);
@@ -79,7 +65,7 @@ forgeDescribe('a land tapped for mana untaps on a click while a question is open
 			const s = await startScenario(config, { seed: 2401, decks: DECKS, scenario: state('Shock') });
 			try {
 				const forest = await forestTapped(s, 'Shock');
-				s.select(0, named(s, 'Hand', 'Shock'));
+				s.select(0, s.card(0, 'Hand', 'Shock').id);
 				await waitUntil(() => { s.answerAsks(); return targeting(s); }, "Shock's targets asked", 20_000, s);
 				await waitUntil(() => offeredTo(s, 0).includes(forest), 'the tapped Forest offered while targeting', 10_000, s);
 				s.select(0, forest);
@@ -102,7 +88,7 @@ forgeDescribe('a land tapped for mana untaps on a click while a question is open
 			const s = await startScenario(config, { seed: 2402, decks: DECKS, scenario: state('Shock'), policy: STRICT_PAYMENT_POLICY });
 			try {
 				const forest = await forestTapped(s, 'Shock');
-				s.select(0, named(s, 'Hand', 'Shock'));
+				s.select(0, s.card(0, 'Hand', 'Shock').id);
 				await waitUntil(() => { s.answerAsks(); return targeting(s); }, "Shock's targets asked", 20_000, s);
 				s.match.session.fromClient(0, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: opponent(s) }, triggerEvent: null } as never);
 				await waitUntil(() => { s.answerAsks(); return paying(s); }, "Shock's cost asked", 20_000, s);
@@ -110,7 +96,7 @@ forgeDescribe('a land tapped for mana untaps on a click while a question is open
 				s.select(0, forest);
 				await waitUntil(() => { s.answerAsks(); return !tappedOn(s, forest); }, 'the Forest untapped by the click', 10_000, s);
 				expect(paying(s), 'still paying').toBe(true);
-				const mountain = named(s, 'Battlefield', 'Mountain');
+				const mountain = s.card(0, 'Battlefield', 'Mountain').id;
 				s.select(0, mountain);
 				await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1) && s.zone(0, 'Hand').length === 0; }, 'Shock paid and resolved', 20_000, s);
 				expect(offeredTo(s, 0)).not.toContain(mountain);
@@ -140,7 +126,7 @@ forgeDescribe('a land tapped for mana untaps on a click while a question is open
 			});
 			try {
 				const forest = await forestTapped(s, 'Fireball');
-				s.select(0, named(s, 'Hand', 'Fireball'));
+				s.select(0, s.card(0, 'Hand', 'Fireball').id);
 				await waitUntil(() => { s.answerAsks(); return s.sent.some((x) => x.seat === 0 && x.envelope.frame.kind === 'ask' && x.envelope.frame.method !== 'getAbilityToPlay'); }, "Fireball's X asked", 20_000, s);
 				s.select(0, forest);
 				holding = false;

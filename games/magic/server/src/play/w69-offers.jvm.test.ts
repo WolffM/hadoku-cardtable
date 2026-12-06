@@ -15,16 +15,10 @@
 
 import { expect, it } from 'vitest';
 
-import { deck, finishMulligan, forgeDescribe, forgeFrames, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, forgeFrames, inOwnMain, offeredTo, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Plains', ['40 Plains']), deck('Mountains', ['40 Mountain'])];
 const TAP_TARGET_LAND = /tap target land/i;
-
-/** The cards in the last `setWeaklySelectable` Forge sent `seat`; [] after a `clearWeaklySelectable`. */
-function offeredTo(s: Scenario, seat: number): number[] {
-	const last = forgeFrames(s, seat).findLast((f) => f.method === 'setWeaklySelectable' || f.method === 'clearWeaklySelectable');
-	return last?.method === 'setWeaklySelectable' ? (last.cards ?? []).map((c) => c.id) : [];
-}
 
 /** The ability labels of every `getAbilityToPlay` Forge asked `seat` from line `from` on. */
 function abilityAsks(s: Scenario, seat: number, from: number): string[][] {
@@ -33,11 +27,9 @@ function abilityAsks(s: Scenario, seat: number, from: number): string[][] {
 		.map((f) => ((f as { abilities?: { label?: string }[] }).abilities ?? []).map((a) => a.label ?? ''));
 }
 
-const cardNamed = (s: Scenario, seat: number, zone: 'Hand' | 'Battlefield', name: string) => s.zone(seat, zone).find((c) => c.name === name);
-
 async function landed(s: Scenario, name: string): Promise<void> {
 	await finishMulligan(s);
-	await waitUntil(() => { s.answerAsks(); return cardNamed(s, 0, 'Battlefield', name) !== undefined || cardNamed(s, 0, 'Hand', name) !== undefined; }, `seat 0's scripted ${name}`, 20_000, s);
+	await waitUntil(() => { s.answerAsks(); return [...s.zone(0, 'Battlefield'), ...s.zone(0, 'Hand')].some((c) => c.name === name); }, `seat 0's scripted ${name}`, 20_000, s);
 	await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1) && offeredTo(s, 0).length > 0; }, "seat 0's own first main with Forge's offer", 30_000, s);
 }
 
@@ -48,11 +40,11 @@ forgeDescribe('w69 offers: the highlight and the ability choice leave out what F
 			const s = await startScenario(config, { seed: 69, decks: DECKS, scenario: scenarioText('w69-port-alone') });
 			try {
 				await landed(s, 'Rishadan Port');
-				const port = cardNamed(s, 0, 'Battlefield', 'Rishadan Port')!;
+				const port = s.card(0, 'Battlefield', 'Rishadan Port');
 				expect(offeredTo(s, 0), 'the Port is offered for its own {C}').toContain(port.id);
 				const from = s.lines.length;
 				s.select(0, port.id);
-				await waitUntil(() => { s.answerAsks(); return cardNamed(s, 0, 'Battlefield', 'Rishadan Port')?.tapped === true; }, 'the Port to tap', 20_000, s);
+				await waitUntil(() => { s.answerAsks(); return s.zone(0, 'Battlefield').find((c) => c.id === port.id)?.tapped === true; }, 'the Port to tap', 20_000, s);
 				const asks = abilityAsks(s, 0, from);
 				console.log(`[w69-offers.jvm] port alone: getAbilityToPlay asked [${asks.map((a) => a.join(' | ')).join(' ; ')}]`);
 				expect(asks.flat().filter((l) => TAP_TARGET_LAND.test(l))).toEqual([]);
@@ -70,7 +62,7 @@ forgeDescribe('w69 offers: the highlight and the ability choice leave out what F
 			const s = await startScenario(config, { seed: 69, decks: DECKS, scenario: scenarioText('w69-port-forest') });
 			try {
 				await landed(s, 'Rishadan Port');
-				const port = cardNamed(s, 0, 'Battlefield', 'Rishadan Port')!;
+				const port = s.card(0, 'Battlefield', 'Rishadan Port');
 				const from = s.lines.length;
 				s.select(0, port.id);
 				await waitUntil(() => abilityAsks(s, 0, from).length > 0, 'the ability question', 20_000, s);
@@ -91,7 +83,7 @@ forgeDescribe('w69 offers: the highlight and the ability choice leave out what F
 			const s = await startScenario(config, { seed: 69, decks: DECKS, scenario: scenarioText('w69-serra') });
 			try {
 				await landed(s, 'Serra Avenger');
-				const serra = cardNamed(s, 0, 'Hand', 'Serra Avenger')!;
+				const serra = s.card(0, 'Hand', 'Serra Avenger');
 				const toss = s.logs.find((l) => l.evt === 'coin-toss');
 				const before = toss?.winner === 0 ? 1 : 0;
 				const rows: { turn: number; own: number; offered: boolean }[] = [];
@@ -156,7 +148,7 @@ forgeDescribe('w69 offers: the highlight and the ability choice leave out what F
 				const s = await startScenario(config, { seed: 69, decks: DECKS, scenario: state });
 				try {
 					await landed(s, 'Searing Blaze');
-					const blaze = cardNamed(s, 0, 'Hand', 'Searing Blaze')!;
+					const blaze = s.card(0, 'Hand', 'Searing Blaze');
 					console.log(`[w69-offers.jvm] searing blaze ${row.what}: offered ${JSON.stringify(offeredTo(s, 0))}, blaze ${blaze.id}`);
 					expect(offeredTo(s, 0).includes(blaze.id), `Searing Blaze ${row.what}`).toBe(row.offered);
 				} finally {

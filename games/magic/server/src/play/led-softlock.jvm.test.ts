@@ -16,17 +16,9 @@
 
 import { expect, it } from 'vitest';
 
-import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, inOwnMain, offeredTo, scenarioText, startScenario, timeline, waitUntil } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Forests', ['40 Forest']), deck('Islands', ['40 Island'])];
-
-function offeredTo(s: Scenario, seat: number): number[] {
-	const last = [...s.lines]
-		.reverse()
-		.find((l) => l.t === 'frame' && l.seat === seat && /^(set|clear)WeaklySelectable$/.test(String((l.frame as { method?: unknown } | null)?.method)));
-	const frame = (last as { frame?: unknown } | undefined)?.frame as { method: string; cards?: { id: number }[] } | undefined;
-	return frame?.method === 'setWeaklySelectable' ? (frame.cards ?? []).map((c) => c.id) : [];
-}
 
 forgeDescribe("two Lion's Eye Diamonds sacrificed one after the other, against real Forge", (config) => {
 	it(

@@ -21,7 +21,7 @@ import { afterAll, expect, it } from 'vitest';
 import { ClientFrameSchema } from '@hadoku/forge-wire';
 import type { ServerEnvelope } from '@hadoku/shared';
 
-import { jvmHostConfig, liveJvmCount, type JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
+import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm';
 import type { ForgeMatchSpec } from '../forge-spec.js';
 import type { BridgeCommand } from '../bridge-protocol.js';
 import { createMatchRegistry } from '../match.js';
@@ -29,15 +29,11 @@ import { WATCHER_SEAT } from '../match/forge-session.js';
 import { bridgeDigest, createRecorder, forgePin, serverVersion } from './recorder.js';
 import { ACTIONS_SUFFIX, PUBLIC_SUFFIX } from '@hadoku/game-server/play/recording/retention';
 import { BRIDGE_SOURCE } from '../../root.js';
-import { deck, forgeDescribe, forgeJvmHostFactory, waitUntil } from '../scenario.js';
+import { deck, forgeDescribe, forgeJvmHostFactory, precon, waitUntil } from '../scenario.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
-
-function precon(config: JvmHostConfig, name: string): string {
-	return readFileSync(join(config.res, 'quest', 'precons', `${name}.dck`), 'utf8');
-}
 
 function linesOf(path: string): { t: string; [k: string]: unknown }[] {
 	return gunzipSync(readFileSync(path))

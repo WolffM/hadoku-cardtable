@@ -19,8 +19,6 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { expect, it } from 'vitest';
 
 import { jvmHostConfig, liveJvmCount, type JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
@@ -30,13 +28,9 @@ import { rawStatesOf } from './fixtures/transcript.js';
 import { createMatchRegistry } from './match.js';
 import { parseStartBody } from './socket.js';
 import { BRIDGE_SOURCE } from '../root.js';
-import { forgeDescribe, forgeJvmHostFactory, waitUntil } from './scenario.js';
+import { forgeDescribe, forgeJvmHostFactory, precon, waitUntil } from './scenario.js';
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
-
-function precon(config: JvmHostConfig, name: string): string {
-	return readFileSync(join(config.res, 'quest', 'precons', `${name}.dck`), 'utf8');
-}
 
 /** Every player's life in seat 0's newest folded state, in player-id order: empty before Forge sends one. */
 function livesOf(raw: readonly BridgeLine[]): (number | null)[] {

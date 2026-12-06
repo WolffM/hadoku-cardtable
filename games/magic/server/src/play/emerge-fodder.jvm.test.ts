@@ -17,7 +17,7 @@
 
 import { expect, it } from 'vitest';
 
-import { deck, finishMulligan, forgeDescribe, inOwnMain, startScenario, waitUntil, type Scenario } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, inOwnMain, offeredTo, startScenario, waitUntil } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Swamps', ['40 Swamp']), deck('Islands', ['40 Island'])];
 
@@ -39,14 +39,6 @@ function state(hand0: string, field0: string): string {
 	].join('\n');
 }
 
-function offeredTo(s: Scenario, seat: number): number[] {
-	const last = [...s.lines]
-		.reverse()
-		.find((l) => l.t === 'frame' && l.seat === seat && /^(set|clear)WeaklySelectable$/.test(String((l.frame as { method?: unknown } | null)?.method)));
-	const frame = (last as { frame?: unknown } | undefined)?.frame as { method: string; cards?: { id: number }[] } | undefined;
-	return frame?.method === 'setWeaklySelectable' ? (frame.cards ?? []).map((c) => c.id) : [];
-}
-
 const ROWS = [
 	{ kind: 'emerge from artifact (Crabomination), a Talisman', hand: 'Crabomination', source: 'Talisman of Resilience' },
 	{ kind: 'emerge (Elder Deep-Fiend), a mana creature', hand: 'Elder Deep-Fiend', source: 'Llanowar Elves' },
@@ -59,7 +51,7 @@ forgeDescribe('a permanent an emerge in hand would sacrifice stays usable, again
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 3) && offeredTo(s, 0).length > 0; }, 'seat 0 main, its offer sent', 60_000, s);
-				const source = s.zone(0, 'Battlefield').find((c) => c.name === row.source)!;
+				const source = s.card(0, 'Battlefield', row.source);
 				const names = new Map(s.zone(0, 'Battlefield').concat(s.zone(0, 'Hand')).map((c) => [c.id, c.name]));
 				console.log(`[emerge-fodder] ${row.kind}: offered ${JSON.stringify(offeredTo(s, 0).map((id) => names.get(id)))}`);
 				expect(offeredTo(s, 0), `${row.source} is offered with ${row.hand} in hand`).toContain(source.id);

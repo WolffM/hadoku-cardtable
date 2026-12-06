@@ -74,7 +74,7 @@ import { expect, it } from 'vitest';
 
 import { DELTA_TYPE, idsOf } from '@hadoku/forge-wire';
 
-import { deck, finishMulligan, forgeDescribe, landPayer, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, landPayer, offeredTo, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 import { type WireObj } from './visibility.js';
 
 const DECKS: [string, string] = [deck('Land A', ['40 Mountain']), deck('Land B', ['40 Mountain'])];
@@ -83,15 +83,6 @@ const DECKS: [string, string] = [deck('Land A', ['40 Mountain']), deck('Land B',
 function stackIds(s: Scenario, seat: number): number[] {
 	const game = [...s.state(seat).values()].find((o: WireObj) => o._type === DELTA_TYPE.game);
 	return idsOf(game, 'Stack');
-}
-
-/** The cards Forge offers `seat` now: its last `setWeaklySelectable`, none after a `clearWeaklySelectable`. */
-function offeredTo(s: Scenario, seat: number): number[] {
-	const last = [...s.lines]
-		.reverse()
-		.find((l) => l.t === 'frame' && l.seat === seat && /^(set|clear)WeaklySelectable$/.test(String((l.frame as { method?: unknown } | null)?.method)));
-	const frame = (last as { frame?: unknown } | undefined)?.frame as { method: string; cards?: { id: number }[] } | undefined;
-	return frame?.method === 'setWeaklySelectable' ? (frame.cards ?? []).map((c) => c.id) : [];
 }
 
 forgeDescribe("wave 35 §S follow-up: a spell resolves unattended for the seat holding only lands, against real Forge", (config) => {
@@ -103,7 +94,7 @@ forgeDescribe("wave 35 §S follow-up: a spell resolves unattended for the seat h
 				await finishMulligan(s);
 				const logsBefore = s.logs.length;
 
-				const goblin = await waitUntil(
+				await waitUntil(
 					() => {
 						s.answerAsks();
 						return s.zone(0, 'Hand').some((c) => c.name === 'Raging Goblin');
@@ -111,8 +102,8 @@ forgeDescribe("wave 35 §S follow-up: a spell resolves unattended for the seat h
 					"seat 0's hand to reflect the scripted Raging Goblin",
 					20_000,
 					s,
-				).then(() => s.zone(0, 'Hand').find((c) => c.name === 'Raging Goblin'));
-				if (goblin === undefined) throw new Error('no Raging Goblin in hand');
+				);
+				const goblin = s.card(0, 'Hand', 'Raging Goblin');
 
 				// One select, sent once Forge's own offer names the Goblin — the scenario-start
 				// race (`BridgeGui.java`'s `refreshActionable`) is over then. Never a retry (the
@@ -153,6 +144,7 @@ forgeDescribe("wave 35 §S follow-up: a spell resolves unattended for the seat h
 					20_000,
 					s,
 				);
+				expect(() => s.card(0, 'Hand', 'Raging Goblin'), 'the cast Goblin is out of the hand, and a read of it says so').toThrow("no Raging Goblin in seat 0's Hand");
 
 				// The precondition lane E's finding depends on, checked from the
 				// RECORDED history rather than a live poll (the same race as above —
