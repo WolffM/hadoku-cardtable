@@ -13,7 +13,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { enabledCancel, makeTitled, ownNamed, passOverStack, says, serverLog, stackCount } from './play/board.ts';
+import { boardCard, enabledCancel, isOffered, isTapped, makeTitled, ownNamed, passOverStack, says, serverLog, stackCount } from './play/board.ts';
 import { confirmYes } from './play/confirm.ts';
 import { forgeAvailability, forgeTest, type ForgeFixtures, type PlayStack } from './play/harness.ts';
 import { startScenarioMatch, type ScenarioMatch } from './play/scenario.ts';
@@ -25,7 +25,6 @@ const titled = makeTitled(forge);
 const handPick = (page: Page) => page.locator('[data-zone="hand"][data-owner="you"] [data-board-card][data-selectable]');
 const handNames = (page: Page) => page.locator('[data-zone="hand"][data-owner="you"] .card__name').allTextContents();
 const theirBattlefield = (page: Page) => page.locator('[data-zone="battlefield"][data-owner="them"] .card__name').allTextContents();
-const isTapped = (page: Page, id: number) => page.locator(`[data-board-card="${id}"]`).evaluate((e) => e.hasAttribute('data-tapped'));
 
 /**
  * The Vial's card choice is open: Grizzly Bears is offered from the hand. One Island cannot cast the
@@ -53,15 +52,14 @@ async function tapVial(seated: ScenarioMatch, stack: PlayStack, done: (from: num
   const { alice, bob } = seated;
   const [vial] = await ownNamed(alice.page, 'Aether Vial');
   expect(vial, 'alice controls the Vial').toBeDefined();
-  const card = alice.page.locator(`[data-board-card="${vial!}"]`);
   await expect
-    .poll(() => card.evaluate((e) => e.hasAttribute('data-selectable')), {
+    .poll(() => isOffered(alice.page, vial!), {
       timeout: 45_000,
       message: 'the Vial is offered at priority',
     })
     .toBe(true);
   const from = serverLog(stack).length;
-  await card.locator('button').first().click();
+  await boardCard(alice.page, vial!).locator('button').first().click();
   await expect
     .poll(() => isTapped(alice.page, vial!), {
       timeout: 15_000,

@@ -14,7 +14,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { clickHandCard, enabledOk, handCardNamed, makeTitled, pressOffered, pressPaymentAuto, says, serverLog, stackCount } from './play/board.ts';
+import { boardCard, clickHandCard, enabledOk, handCardNamed, isOffered, makeTitled, pressOffered, pressPaymentAuto, says, serverLog, stackCount } from './play/board.ts';
 import { answerConfirm, confirmOpen } from './play/confirm.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { abilityChoices, answerPrompt, chooseAbility } from './play/prompts.ts';
@@ -26,9 +26,6 @@ const titled = makeTitled(forge);
 const OWN_BATTLEFIELD = '.seat[data-viewer] [data-zone="battlefield"]';
 const THEIR_BATTLEFIELD = '[data-zone="battlefield"][data-owner="them"]';
 const DESTROY_TARGET_LAND = /destroy target land/i;
-
-const card = (page: Page, id: number) => page.locator(`[data-board-card="${id}"]`);
-const isOffered = (page: Page, id: number) => card(page, id).evaluate((e) => e.hasAttribute('data-selectable')).catch(() => false);
 
 async function namedAll(page: Page, zone: string, name: string): Promise<number[]> {
   return page
@@ -58,7 +55,7 @@ async function castGoblin(alice: Page, bob: Page): Promise<'bob-window' | 'resol
   while (Date.now() < deadline) {
     if (await bobHoldsTheStack(bob)) return 'bob-window';
     if ((await namedAll(alice, OWN_BATTLEFIELD, 'Raging Goblin')).length > 0) return 'resolved';
-    if (!clicked && (await isOffered(alice, goblin!))) clicked = await clickHandCard(alice, goblin!);
+    if (!clicked && (await isOffered(alice, goblin!).catch(() => false))) clicked = await clickHandCard(alice, goblin!);
     await pressPaymentAuto(alice);
     await alice.waitForTimeout(150);
   }
@@ -81,13 +78,13 @@ forgeTest(titled('an untapped Ghost Quarter holds its owner\'s window on the opp
 
   // The operator's response: Ghost Quarter, on alice's Mountain.
   const mountains = await namedAll(b, THEIR_BATTLEFIELD, 'Mountain');
-  await expect.poll(() => pressOffered(card(b, quarter)), { timeout: 15_000, message: 'Ghost Quarter is offered at bob’s window, and pressed' }).toBe(true);
+  await expect.poll(() => pressOffered(boardCard(b, quarter)), { timeout: 15_000, message: 'Ghost Quarter is offered at bob’s window, and pressed' }).toBe(true);
   await expect.poll(() => abilityChoices(b), { timeout: 15_000, message: 'a click on Ghost Quarter asks which ability' }).toContainEqual(expect.stringMatching(DESTROY_TARGET_LAND));
   const choices = await abilityChoices(b);
   await chooseAbility(b, DESTROY_TARGET_LAND);
   const target = mountains[0]!;
-  await expect.poll(() => isOffered(b, target), { timeout: 15_000, message: 'alice\'s Mountain is offered as the target' }).toBe(true);
-  expect(await pressOffered(card(b, target)), 'alice’s Mountain pressed as the target').toBe(true);
+  await expect.poll(() => isOffered(b, target).catch(() => false), { timeout: 15_000, message: 'alice\'s Mountain is offered as the target' }).toBe(true);
+  expect(await pressOffered(boardCard(b, target)), 'alice’s Mountain pressed as the target').toBe(true);
 
   // Ghost Quarter resolves first; alice is asked whether to search for a basic land, and declines.
   const deadline = Date.now() + 60_000;

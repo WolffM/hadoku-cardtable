@@ -17,7 +17,7 @@
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { castCard, dragHandCard, enabledOk, handCardNamed, makeTitled, offeredCard, ownNamed, promptMethod, serverLog } from './play/board.ts';
+import { boardCard, castCard, dragHandCard, enabledOk, handCardNamed, makeTitled, offeredCard, ownNamed, promptMethod, serverLog } from './play/board.ts';
 import { assignBlock, passToDeclareAttackers, undoBlock } from './play/combat.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { PHONE, raiseHand, touchDrag } from './play/phone.ts';
@@ -32,7 +32,6 @@ const centre = async (l: Locator): Promise<{ x: number; y: number }> => {
   const b = (await l.boundingBox())!;
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
 };
-const card = (page: Page, id: number): Locator => page.locator(`[data-board-card="${id}"]`);
 const theirNamed = (page: Page, name: string): Promise<number[]> =>
   page
     .locator('[data-testid^="lane-their-"] li.board-card')
@@ -78,7 +77,7 @@ forgeTest(titled('a finger scrolls a lane and the hand sideways and starts nothi
 
   // A slow drag up and back home: a second and a half under the finger, and no long-press read.
   const bolt = await offeredCard(page, 'Lightning Bolt', { zone: 'hand' });
-  const home = await centre(card(page, bolt));
+  const home = await centre(boardCard(page, bolt));
   let views = 0;
   const counting = setInterval(() => {
     void page.getByTestId('card-view').count().then((n) => (views += n));
@@ -95,10 +94,10 @@ forgeTest(titled('a finger scrolls a lane and the hand sideways and starts nothi
   const sent = serverLog(stack).length;
   const park = await centre(page.getByTestId('lane-my-permanents'));
   expect(await dragHandCard(page, bolt, park), 'the finger lifted Bolt').toBe(true);
-  await expect(card(page, goyf!), 'Forge asks for Bolt’s target').toHaveAttribute('data-selectable', 'true', { timeout: 20_000 });
+  await expect(boardCard(page, goyf!), 'Forge asks for Bolt’s target').toHaveAttribute('data-selectable', 'true', { timeout: 20_000 });
   // A finger has no hover to aim with: it carries the arrow from the parked card itself.
   const parked = await centre(page.locator(`[data-cast-ghost="${bolt}"], [data-board-card="${bolt}"]`).first());
-  await touchDrag(page, parked, line(parked, await centre(card(page, goyf!)), 14));
+  await touchDrag(page, parked, line(parked, await centre(boardCard(page, goyf!)), 14));
   await expect
     .poll(() => commands(stack, 0, sent), { timeout: 20_000, message: 'Bolt was cast, and Tarmogoyf chosen as its target' })
     .toEqual(expect.arrayContaining([`selectCard:${bolt}`, `selectCard:${goyf}`]));
@@ -125,31 +124,31 @@ forgeTest(titled('attackers dragged by a finger onto a player and onto a planesw
   const [elspeth] = await theirNamed(page, "Elspeth, Sun's Champion");
   const face = page.locator('[data-testid="seat-chip-opp"] [data-player-face]');
   // Elspeth is the last of bob's permanents, past the lane's right edge: a player scrolls to her first.
-  await card(page, elspeth!).scrollIntoViewIfNeeded();
+  await boardCard(page, elspeth!).scrollIntoViewIfNeeded();
   for (const [who, target, what] of [
     [bears!, face, 'bob'],
-    [elves!, card(page, elspeth!), 'Elspeth'],
+    [elves!, boardCard(page, elspeth!), 'Elspeth'],
   ] as const) {
     // A player scrolls each lane to the card it wants first: on this board both run past the screen.
-    await card(page, who).scrollIntoViewIfNeeded();
+    await boardCard(page, who).scrollIntoViewIfNeeded();
     await target.scrollIntoViewIfNeeded();
-    const from = await centre(card(page, who));
+    const from = await centre(boardCard(page, who));
     await touchDrag(page, from, line(from, await centre(target), 14));
-    await expect(card(page, who), `dragged onto ${what}, it attacks`).toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
+    await expect(boardCard(page, who), `dragged onto ${what}, it attacks`).toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
   }
   await enabledOk(page).click();
 
   // Bob blocks the Bears by dragging his Serra Angel onto it, then takes it back with a second tap.
   await expect.poll(() => bob.page.getByTestId('live-says').textContent(), { timeout: 30_000 }).toMatch(/block/i);
   const [angel] = await ownNamed(bob.page, 'Serra Angel');
-  await card(bob.page, angel!).scrollIntoViewIfNeeded();
-  await card(bob.page, bears!).scrollIntoViewIfNeeded();
+  await boardCard(bob.page, angel!).scrollIntoViewIfNeeded();
+  await boardCard(bob.page, bears!).scrollIntoViewIfNeeded();
   await assignBlock(bob.page, angel!, bears!);
-  await expect(card(bob.page, angel!), 'dragged onto the Bears, the Angel blocks').toHaveAttribute('data-blocking', 'true', { timeout: 10_000 });
+  await expect(boardCard(bob.page, angel!), 'dragged onto the Bears, the Angel blocks').toHaveAttribute('data-blocking', 'true', { timeout: 10_000 });
   const sent = serverLog(stack).length;
   await undoBlock(bob.page, angel!);
   await expect.poll(() => commands(stack, 1, sent), { timeout: 10_000, message: 'the second tap reached Forge' }).toContain(`selectCard:${angel}`);
-  await expect(card(bob.page, angel!), 'and the block is taken back').not.toHaveAttribute('data-blocking', 'true', { timeout: 10_000 });
+  await expect(boardCard(bob.page, angel!), 'and the block is taken back').not.toHaveAttribute('data-blocking', 'true', { timeout: 10_000 });
 });
 
 forgeTest(titled('a card dragged by a finger within Ponder’s library order moves there'), async ({ browser, stack }) => {

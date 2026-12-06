@@ -16,7 +16,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { clickHandCard, clickOnce, makeTitled, pressOffered, pressPaymentAuto, says, serverLog } from './play/board.ts';
+import { boardCard, clickHandCard, clickOnce, isOffered, isTapped, makeTitled, pressOffered, pressPaymentAuto, says, serverLog } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { abilityChoices, chooseAbility } from './play/prompts.ts';
@@ -29,9 +29,6 @@ const THEIR_BATTLEFIELD = '[data-zone="battlefield"][data-owner="them"]';
 const HAND = '[data-zone="hand"][data-owner="you"]';
 const TAP_TARGET_LAND = /tap target land/i;
 
-const card = (page: Page, id: number) => page.locator(`[data-board-card="${id}"]`);
-const isTapped = (page: Page, id: number) => card(page, id).evaluate((e) => e.hasAttribute('data-tapped')).catch(() => false);
-const isOffered = (page: Page, id: number) => card(page, id).evaluate((e) => e.hasAttribute('data-selectable')).catch(() => false);
 const poolTotal = (page: Page) =>
   page.locator('.seat[data-viewer] [data-mana-pool]').evaluate((el) => Number(el.getAttribute('data-mana-total') ?? '0'));
 
@@ -51,11 +48,11 @@ forgeTest(titled('Rishadan Port with no other mana: "{1},{T}: Tap target land" i
   const a = alice.page;
   await expect.poll(() => named(a, OWN_BATTLEFIELD, 'Rishadan Port'), { timeout: 45_000, message: 'alice controls the Port' }).not.toBeUndefined();
   const port = (await named(a, OWN_BATTLEFIELD, 'Rishadan Port'))!;
-  await expect.poll(() => isOffered(a, port), { timeout: 45_000, message: 'the Port is offered at priority (its own mana)' }).toBe(true);
+  await expect.poll(() => isOffered(a, port).catch(() => false), { timeout: 45_000, message: 'the Port is offered at priority (its own mana)' }).toBe(true);
 
   // The operator's click, and whatever Forge asks after it — taking "Tap target land" wherever it is offered, as they did.
   const logFrom = serverLog(stack).length;
-  expect(await pressOffered(card(a, port)), 'the click on the Port').toBe(true);
+  expect(await pressOffered(boardCard(a, port)), 'the click on the Port').toBe(true);
   const offeredAbilities: string[] = [];
   const deadline = Date.now() + 15_000;
   while (Date.now() < deadline) {
@@ -66,14 +63,14 @@ forgeTest(titled('Rishadan Port with no other mana: "{1},{T}: Tap target land" i
       continue;
     }
     const mountain = await named(a, THEIR_BATTLEFIELD, 'Mountain');
-    if (mountain !== undefined) await pressOffered(card(a, mountain));
+    if (mountain !== undefined) await pressOffered(boardCard(a, mountain));
     if (autoCancelled(stack, logFrom).length > 0) break;
-    if ((await isTapped(a, port)) && (await poolTotal(a)) === 1) break;
+    if ((await isTapped(a, port).catch(() => false)) && (await poolTotal(a)) === 1) break;
     await a.waitForTimeout(200);
   }
   await a.waitForTimeout(1_500);
   const cancelled = autoCancelled(stack, logFrom);
-  const tapped = await isTapped(a, port);
+  const tapped = await isTapped(a, port).catch(() => false);
   const pool = await poolTotal(a);
   console.log(
     `[w69-offers] port alone: abilities offered on the click [${offeredAbilities.join(' | ')}]; auto-cancelled ${cancelled.length} (${cancelled.map((l) => String(l.cost)).join(', ')}); Port ${tapped ? 'tapped' : 'untapped'}; pool ${pool}`,
@@ -83,7 +80,7 @@ forgeTest(titled('Rishadan Port with no other mana: "{1},{T}: Tap target land" i
   expect(tapped, 'the click tapped the Port').toBe(true);
   expect(pool, 'for its {C}').toBe(1);
   const bobPort = await named(bob.page, THEIR_BATTLEFIELD, 'Rishadan Port');
-  await expect.poll(() => isTapped(bob.page, bobPort!), { timeout: 10_000, message: 'bob sees the Port tapped' }).toBe(true);
+  await expect.poll(() => isTapped(bob.page, bobPort!).catch(() => false), { timeout: 10_000, message: 'bob sees the Port tapped' }).toBe(true);
 });
 
 forgeTest(titled('Rishadan Port beside a Forest: "{1},{T}: Tap target land" is offered and taps bob\'s Mountain'), async ({ browser, stack }) => {
@@ -94,35 +91,35 @@ forgeTest(titled('Rishadan Port beside a Forest: "{1},{T}: Tap target land" is o
   const port = (await named(a, OWN_BATTLEFIELD, 'Rishadan Port'))!;
   const forest = (await named(a, OWN_BATTLEFIELD, 'Forest'))!;
   const mountain = (await named(a, THEIR_BATTLEFIELD, 'Mountain'))!;
-  await expect.poll(() => isOffered(a, port), { timeout: 45_000, message: 'the Port is offered at priority' }).toBe(true);
+  await expect.poll(() => isOffered(a, port).catch(() => false), { timeout: 45_000, message: 'the Port is offered at priority' }).toBe(true);
 
   const logFrom = serverLog(stack).length;
-  expect(await pressOffered(card(a, port)), 'the click on the Port').toBe(true);
+  expect(await pressOffered(boardCard(a, port)), 'the click on the Port').toBe(true);
   await expect.poll(() => abilityChoices(a), { timeout: 15_000, message: 'a click on the Port asks which ability' }).toContainEqual(expect.stringMatching(TAP_TARGET_LAND));
   const choices = await abilityChoices(a);
   await chooseAbility(a, TAP_TARGET_LAND);
 
   const steps: string[] = [];
   const deadline = Date.now() + 30_000;
-  while (!(await isTapped(a, mountain)) && Date.now() < deadline) {
-    if (!steps.includes('target') && (await pressOffered(card(a, mountain)))) {
+  while (!(await isTapped(a, mountain).catch(() => false)) && Date.now() < deadline) {
+    if (!steps.includes('target') && (await pressOffered(boardCard(a, mountain)))) {
       steps.push('target');
     } else if (await pressPaymentAuto(a)) {
       steps.push('auto');
-    } else if (!(await isTapped(a, forest)) && steps.includes('target') && (await pressOffered(card(a, forest)))) {
+    } else if (!(await isTapped(a, forest).catch(() => false)) && steps.includes('target') && (await pressOffered(boardCard(a, forest)))) {
       steps.push('forest');
     }
     await a.waitForTimeout(300);
   }
   const bobMountain = (await named(bob.page, OWN_BATTLEFIELD, 'Mountain'))!;
   console.log(
-    `[w69-offers] port + forest: abilities [${choices.join(' | ')}]; steps [${steps.join(', ')}]; Port ${(await isTapped(a, port)) ? 'tapped' : 'untapped'}, Forest ${(await isTapped(a, forest)) ? 'tapped' : 'untapped'}, Mountain ${(await isTapped(a, mountain)) ? 'tapped' : 'untapped'}; auto-cancelled ${autoCancelled(stack, logFrom).length}`,
+    `[w69-offers] port + forest: abilities [${choices.join(' | ')}]; steps [${steps.join(', ')}]; Port ${(await isTapped(a, port).catch(() => false)) ? 'tapped' : 'untapped'}, Forest ${(await isTapped(a, forest).catch(() => false)) ? 'tapped' : 'untapped'}, Mountain ${(await isTapped(a, mountain).catch(() => false)) ? 'tapped' : 'untapped'}; auto-cancelled ${autoCancelled(stack, logFrom).length}`,
   );
-  expect(await isTapped(a, mountain), 'the Port tapped bob\'s Mountain').toBe(true);
-  expect(await isTapped(a, port), 'the Port is tapped for its cost').toBe(true);
-  expect(await isTapped(a, forest), 'the Forest paid the {1}').toBe(true);
+  expect(await isTapped(a, mountain).catch(() => false), 'the Port tapped bob\'s Mountain').toBe(true);
+  expect(await isTapped(a, port).catch(() => false), 'the Port is tapped for its cost').toBe(true);
+  expect(await isTapped(a, forest).catch(() => false), 'the Forest paid the {1}').toBe(true);
   expect(autoCancelled(stack, logFrom), 'no payment was cancelled').toEqual([]);
-  await expect.poll(() => isTapped(bob.page, bobMountain), { timeout: 10_000, message: 'bob sees his Mountain tapped' }).toBe(true);
+  await expect.poll(() => isTapped(bob.page, bobMountain).catch(() => false), { timeout: 10_000, message: 'bob sees his Mountain tapped' }).toBe(true);
 });
 
 forgeTest(titled('Serra Avenger is not offered on its caster\'s first three turns, and is offered and casts on the fourth'), async ({ browser, stack }) => {
@@ -158,7 +155,7 @@ forgeTest(titled('Serra Avenger is not offered on its caster\'s first three turn
         }, { timeout: 15_000, message: `alice's offer for turn ${seen}` })
         .toBe(true);
       await a.waitForTimeout(500);
-      const row: (typeof rows)[number] = { gameTurn: seen, own: before + rows.length, offered: await isOffered(a, serra) };
+      const row: (typeof rows)[number] = { gameTurn: seen, own: before + rows.length, offered: await isOffered(a, serra).catch(() => false) };
       rows.push(row);
       if (row.own >= 4) break;
       if (row.offered && !rows.some((r) => r.returned !== undefined)) {

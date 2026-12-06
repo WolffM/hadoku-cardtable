@@ -79,10 +79,10 @@
  * `play/harness.ts` serves `apps/ui/dist`, never the source.
  */
 
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 import { away, centre, eight, landing, tips, type Box, type Point } from './aim.ts';
-import { makeTitled, says, stackCount } from './play/board.ts';
+import { boardCard, makeTitled, says, stackCount } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -182,8 +182,6 @@ async function ownCardIds(page: Page, zone: 'hand' | 'battlefield', name: string
     );
 }
 
-const card = (page: Page, id: number): Locator => page.locator(`[data-board-card="${id}"]`);
-
 forgeTest(titled("the cast arrow, measured in a real browser: no arrow while lifted or held over the battlefield, then — at release — a tail pinned where the card parked and a tip just inside the nearest of the target card's eight edge points"), async ({ browser, stack, seat }) => {
   test.setTimeout(3 * 60_000);
 
@@ -195,7 +193,7 @@ forgeTest(titled("the cast arrow, measured in a real browser: no arrow while lif
 
     const [blade] = await ownCardIds(page, 'hand', 'Doom Blade');
     expect(blade, "Doom Blade is in alice's hand, as the scenario scripts").toBeDefined();
-    await expect(card(page, blade!), 'Forge offers alice her Doom Blade to cast').toHaveAttribute('data-selectable', /.*/, { timeout: 45_000 });
+    await expect(boardCard(page, blade!), 'Forge offers alice her Doom Blade to cast').toHaveAttribute('data-selectable', /.*/, { timeout: 45_000 });
     const theirs = page.locator('[data-zone="battlefield"][data-owner="them"] [data-board-card]');
     await expect(theirs, "bob's one creature is on his battlefield").toHaveCount(1);
     const dst = Number(await theirs.getAttribute('data-board-card'));
@@ -246,7 +244,7 @@ forgeTest(titled("the cast arrow, measured in a real browser: no arrow while lif
     // Past the drag slop, sideways along the hand, never into the battlefield.
     const liftedAt = { x: bladeC.x + 20, y: bladeC.y };
     await page.mouse.move(liftedAt.x, liftedAt.y);
-    await expect(card(page, blade!), 'the press lifted Doom Blade').toHaveAttribute('data-cast-lift', 'lifted');
+    await expect(boardCard(page, blade!), 'the press lifted Doom Blade').toHaveAttribute('data-cast-lift', 'lifted');
     await expect(page.getByTestId('targeter'), 'no arrow while the card is lifted: nothing is aimed at anything yet').toHaveCount(0);
     const lifted = (await page.evaluate(shoot, [blade!])).cards[String(blade)];
     expect(away(centre(lifted!), liftedAt), "the lifted card's centre is the pointer").toBeLessThanOrEqual(TOL);
@@ -262,7 +260,7 @@ forgeTest(titled("the cast arrow, measured in a real browser: no arrow while lif
     await page.waitForTimeout(200);
     await expect(page.getByTestId('targeter'), 'still no arrow: holding over the battlefield is not a release').toHaveCount(0);
     expect(await stackCount(page), 'still nothing cast: holding over the battlefield is not a release').toBe(0);
-    await expect(card(page, blade!), 'Doom Blade is still lifted, not parked').toHaveAttribute('data-cast-lift', 'lifted');
+    await expect(boardCard(page, blade!), 'Doom Blade is still lifted, not parked').toHaveAttribute('data-cast-lift', 'lifted');
 
     /* ── the release: letting go over the battlefield casts it and parks it there ── */
     await page.mouse.up();
@@ -270,7 +268,7 @@ forgeTest(titled("the cast arrow, measured in a real browser: no arrow while lif
     await expect(page.getByTestId('live-says'), 'the cast reached Forge: it opened its own targeting ask for Doom Blade').toHaveText(/Doom Blade.*target/is, {
       timeout: 10_000,
     });
-    await expect(card(page, dst), "Forge's ask offers bob's creature").toHaveAttribute('data-selectable', /.*/, { timeout: 10_000 });
+    await expect(boardCard(page, dst), "Forge's ask offers bob's creature").toHaveAttribute('data-selectable', /.*/, { timeout: 10_000 });
     await expect(page.getByTestId('targeter'), 'the arrow is still out').toHaveCount(1);
 
     /*
@@ -390,7 +388,7 @@ forgeTest(titled("the cast arrow, measured in a real browser: no arrow while lif
         message: "Forge's Cancel put Doom Blade back in alice's hand",
       })
       .toBe(true);
-    await expect(card(page, blade!), 'and Forge offers it to cast again').toHaveAttribute('data-selectable', /.*/, { timeout: 10_000 });
+    await expect(boardCard(page, blade!), 'and Forge offers it to cast again').toHaveAttribute('data-selectable', /.*/, { timeout: 10_000 });
     expect(await stackCount(page), 'nothing is on the stack').toBe(0);
     expect(await says(page), 'the targeting ask is gone').not.toMatch(/target/i);
     await expect(page.locator('[data-zone="battlefield"][data-owner="you"] [data-board-card][data-tapped]'), 'no Swamp was tapped').toHaveCount(0);

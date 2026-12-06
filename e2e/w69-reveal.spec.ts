@@ -13,7 +13,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { enabledOk, makeTitled, pressOffered, resizeWindow, says, serverLog } from './play/board.ts';
+import { boardCard, enabledOk, isOffered, makeTitled, pressOffered, resizeWindow, says, serverLog } from './play/board.ts';
 import { confirmOpen, confirmYes } from './play/confirm.ts';
 import { abilityChoices, answerPrompt, chooseAbility } from './play/prompts.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
@@ -34,9 +34,6 @@ async function namedOn(page: Page, side: 'own' | 'theirs', name: string): Promis
   return ids[0];
 }
 
-const card = (page: Page, id: number) => page.locator(`[data-board-card="${id}"]`);
-const isOffered = (page: Page, id: number) => card(page, id).evaluate((e) => e.hasAttribute('data-selectable'));
-
 /** Where the board is: the page's own scroll, the match shell's, and bob's battlefield on screen. */
 const boardAt = (page: Page) =>
   page.evaluate(() => {
@@ -55,12 +52,12 @@ forgeTest(titled("Ghost Quarter's fail to find: bob's library reveal fits the wi
   await expect.poll(() => isOffered(alice.page, quarter), { timeout: 45_000, message: 'Ghost Quarter is offered at alice’s priority' }).toBe(true);
 
   // The click offers its two abilities; she picks the destroy one, then clicks bob's land as its target.
-  expect(await pressOffered(card(alice.page, quarter)), 'Ghost Quarter pressed').toBe(true);
+  expect(await pressOffered(boardCard(alice.page, quarter)), 'Ghost Quarter pressed').toBe(true);
   await expect.poll(() => abilityChoices(alice.page), { timeout: 15_000, message: 'Ghost Quarter offers its destroy ability' }).toContainEqual(expect.stringMatching(/destroy/i));
   console.log(`[w69-reveal] alice's ability choice: ${(await abilityChoices(alice.page)).join(' | ')}`);
   await chooseAbility(alice.page, /destroy/i);
   await expect.poll(() => isOffered(alice.page, river), { timeout: 15_000, message: 'bob’s Underground River is offered as the target' }).toBe(true);
-  expect(await pressOffered(card(alice.page, river)), 'Underground River pressed as the target').toBe(true);
+  expect(await pressOffered(boardCard(alice.page, river)), 'Underground River pressed as the target').toBe(true);
   console.log(`[w69-reveal] alice targeted Underground River; she says: "${await says(alice.page)}"`);
 
   // Both pass priority until the ability resolves; bob searches, and the search shows him his library.

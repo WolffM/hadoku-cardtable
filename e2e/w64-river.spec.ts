@@ -24,15 +24,12 @@
  * — rebuild before running.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { clickHandCard, makeTitled, ownNamed, pressOffered, says } from './play/board.ts';
+import { boardCard, clickHandCard, isOffered, isTapped, makeTitled, ownNamed, pressOffered, says } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
-
-const card = (page: Page, id: number) => page.locator(`[data-board-card="${id}"]`);
-const isTapped = (page: Page, id: number) => card(page, id).evaluate((e) => e.hasAttribute('data-tapped'));
 
 async function handNamed(page: Page, name: string): Promise<number> {
   const ids = await page
@@ -135,10 +132,10 @@ forgeTest(titled('measuring: tapping Underground River directly prints every pro
   const [river] = await ownNamed(alice.page, 'Underground River');
   if (river === undefined) throw new Error('no Underground River on the battlefield');
   await expect
-    .poll(() => card(alice.page, river).evaluate((e) => e.hasAttribute('data-selectable')), { timeout: 45_000, message: 'the River is offered at priority' })
+    .poll(() => isOffered(alice.page, river), { timeout: 45_000, message: 'the River is offered at priority' })
     .toBe(true);
 
-  expect(await pressOffered(card(alice.page, river)), 'the River pressed').toBe(true);
+  expect(await pressOffered(boardCard(alice.page, river)), 'the River pressed').toBe(true);
   wordRows.length = 0;
   // A direct tap is always Forge's ability ask first (the River has three), drawn as its ring (its discs: the
   // ring's own box is empty, so never visible) or the sheet.
@@ -173,7 +170,7 @@ forgeTest(titled('measuring: tapping Underground River to PAY for Dark Ritual pr
   if (river === undefined) throw new Error('no Underground River on the battlefield');
   const ritual = await handNamed(alice.page, 'Dark Ritual');
   await expect
-    .poll(() => card(alice.page, river).evaluate((e) => e.hasAttribute('data-selectable')), { timeout: 45_000, message: 'the River is offered at priority' })
+    .poll(() => isOffered(alice.page, river), { timeout: 45_000, message: 'the River is offered at priority' })
     .toBe(true);
 
   // Lift Dark Ritual out of the hand and release it on the viewer's own battlefield — the one
@@ -190,7 +187,7 @@ forgeTest(titled('measuring: tapping Underground River to PAY for Dark Ritual pr
 
   if (next === 'payment') {
     // Tap the River itself to pay — the same board button, mid-payment.
-    expect(await pressOffered(card(alice.page, river)), 'the River pressed to pay').toBe(true);
+    expect(await pressOffered(boardCard(alice.page, river)), 'the River pressed to pay').toBe(true);
   }
   wordRows.length = 0;
   await drainPrompts(alice.page, 'pay-tap');

@@ -15,7 +15,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { makeTitled, manaPool, nextPhaseLive, ownNamed, pressPaymentAuto, serverLog } from './play/board.ts';
+import { isOffered, isTapped, makeTitled, manaPool, nextPhaseLive, ownNamed, pressPaymentAuto, serverLog } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { pressPoint, ring, ringOption, ringOptions } from './mana-ring.ts';
@@ -23,9 +23,6 @@ import { pressPoint, ring, ringOption, ringOptions } from './mana-ring.ts';
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
 
-const card = (page: Page, id: number) => page.locator(`[data-board-card="${id}"]`);
-const isTapped = (page: Page, id: number) => card(page, id).evaluate((e) => e.hasAttribute('data-tapped'));
-const isOffered = (page: Page, id: number) => card(page, id).evaluate((e) => e.hasAttribute('data-selectable'));
 const poolTotal = (page: Page) =>
   page.locator('.seat[data-viewer] [data-mana-pool]').evaluate((el) => Number(el.getAttribute('data-mana-total') ?? '0'));
 

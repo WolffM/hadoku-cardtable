@@ -9,7 +9,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { clickHandCard, handCardNamed, makeTitled } from './play/board.ts';
+import { boardCard, clickHandCard, handCardNamed, isOffered, makeTitled } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -20,8 +20,6 @@ const OWN_BATTLEFIELD = '.seat[data-viewer] [data-zone="battlefield"]';
 const THEIR_BATTLEFIELD = '[data-zone="battlefield"][data-owner="them"]';
 const HAND = '[data-zone="hand"][data-owner="you"]';
 
-const card = (page: Page, id: number) => page.locator(`[data-board-card="${id}"]`);
-const isOffered = (page: Page, id: number) => card(page, id).evaluate((e) => e.hasAttribute('data-selectable')).catch(() => false);
 const handSize = (page: Page) => page.locator(`${HAND} [data-board-card]`).count();
 
 async function clueIn(page: Page, zone: string): Promise<number | undefined> {
@@ -37,18 +35,18 @@ forgeTest(titled('a Clue beside four untapped lands is offered, before and after
   const a = alice.page;
   await expect.poll(() => clueIn(a, OWN_BATTLEFIELD), { timeout: 45_000, message: 'alice controls the Clue' }).not.toBeUndefined();
   const clue = (await clueIn(a, OWN_BATTLEFIELD))!;
-  await expect.poll(() => isOffered(a, clue), { timeout: 30_000, message: 'the Clue is offered at priority, no mana floating' }).toBe(true);
+  await expect.poll(() => isOffered(a, clue).catch(() => false), { timeout: 30_000, message: 'the Clue is offered at priority, no mana floating' }).toBe(true);
   console.log('[w70-clue] before the land: clue offered');
 
   const marsh = await handCardNamed(a, 'Smoldering Marsh');
   expect(marsh, 'the Marsh is in hand').not.toBeUndefined();
   expect(await clickHandCard(a, marsh!, { row: 'back' }), 'the Marsh is played').toBe(true);
-  await expect.poll(() => card(a, marsh!).evaluate((e) => e.closest('[data-zone="battlefield"]') !== null).catch(() => false), { timeout: 20_000, message: 'the Marsh on the battlefield' }).toBe(true);
-  await expect.poll(() => isOffered(a, clue), { timeout: 20_000, message: 'the Clue is offered after the land play' }).toBe(true);
+  await expect.poll(() => boardCard(a, marsh!).evaluate((e) => e.closest('[data-zone="battlefield"]') !== null).catch(() => false), { timeout: 20_000, message: 'the Marsh on the battlefield' }).toBe(true);
+  await expect.poll(() => isOffered(a, clue).catch(() => false), { timeout: 20_000, message: 'the Clue is offered after the land play' }).toBe(true);
   console.log('[w70-clue] after the land: clue offered');
 
   const before = await handSize(a);
-  const box = (await card(a, clue).boundingBox())!;
+  const box = (await boardCard(a, clue).boundingBox())!;
   await a.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect.poll(() => clueIn(a, OWN_BATTLEFIELD), { timeout: 20_000, message: 'alice: the Clue is sacrificed' }).toBeUndefined();
   await expect.poll(() => handSize(a), { timeout: 20_000, message: 'alice draws a card' }).toBe(before + 1);

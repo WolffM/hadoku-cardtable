@@ -15,17 +15,13 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { clickHandCard, makeTitled, pressOffered, says } from './play/board.ts';
+import { boardCard, clickHandCard, isOffered, isTapped, makeTitled, pressOffered, says } from './play/board.ts';
 import { pressInMenu } from './play/phone.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
-
-const card = (page: Page, id: number) => page.locator(`[data-board-card="${id}"]`);
-const isTapped = (page: Page, id: number) => card(page, id).evaluate((e) => e.hasAttribute('data-tapped'));
-const isOffered = (page: Page, id: number) => card(page, id).evaluate((e) => e.hasAttribute('data-selectable')).catch(() => false);
 
 async function named(page: Page, zone: string, name: string): Promise<number | undefined> {
   const ids = await page
@@ -46,7 +42,7 @@ forgeTest(titled('Izzet Signet tapped inside Divination’s payment: the cast re
   await expect.poll(() => named(a, HAND, 'Divination'), { timeout: 45_000, message: 'alice holds Divination' }).not.toBeUndefined();
   const divination = (await named(a, HAND, 'Divination'))!;
   const signet = (await named(a, BATTLEFIELD, 'Izzet Signet'))!;
-  await expect.poll(() => isOffered(a, divination), { timeout: 45_000, message: 'Divination is offered (only the Signet makes it payable)' }).toBe(true);
+  await expect.poll(() => isOffered(a, divination).catch(() => false), { timeout: 45_000, message: 'Divination is offered (only the Signet makes it payable)' }).toBe(true);
   // Full control leaves every payment to her (`FULL_CONTROL_POLICY`'s `unambiguousPayment: 'ask'`): since the
   // 2026-11-08 pin Forge's Auto chains a Signet (`ComputerUtilMana.prepayFilterManaAbility`), and the server
   // would press it for her, so the window this spec pays by hand would never open.
@@ -68,13 +64,13 @@ forgeTest(titled('Izzet Signet tapped inside Divination’s payment: the cast re
     if (/^Priority:[\s\S]*Stack: 1 to Resolve/.test(await says(a)) && (await resolve.count()) > 0) {
       // Paid: under full control she holds priority over her own spell, and lets it resolve.
       await resolve.first().click();
-    } else if (!(await isTapped(a, signet)) && (await pressOffered(card(a, signet)))) {
+    } else if (!(await isTapped(a, signet)) && (await pressOffered(boardCard(a, signet)))) {
       clicked.push('Izzet Signet');
     } else {
       const islands = await a
         .locator(`${BATTLEFIELD} [data-board-card][data-selectable]:not([data-tapped])`)
         .evaluateAll((els) => els.filter((e) => e.querySelector('.card__name')?.textContent?.trim() === 'Island').map((e) => Number(e.getAttribute('data-board-card'))));
-      if (islands[0] !== undefined && (await pressOffered(card(a, islands[0])))) {
+      if (islands[0] !== undefined && (await pressOffered(boardCard(a, islands[0])))) {
         clicked.push(`Island#${islands[0]}`);
       }
     }

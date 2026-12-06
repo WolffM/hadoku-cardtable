@@ -12,7 +12,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { openFriend } from './play/browser.ts';
-import { enabledOk, makeTitled, pressOffered, resizeWindow, says, serverLog } from './play/board.ts';
+import { boardCard, enabledOk, isOffered, makeTitled, pressOffered, resizeWindow, says, serverLog } from './play/board.ts';
 import { confirmOpen, confirmYes } from './play/confirm.ts';
 import { abilityChoices, answerPrompt, chooseAbility } from './play/prompts.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
@@ -22,8 +22,6 @@ const forge = forgeAvailability();
 const titled = makeTitled(forge);
 
 const notice = (page: Page) => page.getByTestId('live-reveal');
-const card = (page: Page, id: number) => page.locator(`[data-board-card="${id}"]`);
-const isOffered = (page: Page, id: number) => card(page, id).evaluate((e) => e.hasAttribute('data-selectable'));
 
 async function idsOn(page: Page, side: 'own' | 'theirs', name: string): Promise<number[]> {
   const seat = side === 'own' ? '.seat[data-viewer]' : '.seat:not([data-viewer])';
@@ -35,7 +33,7 @@ async function idsOn(page: Page, side: 'own' | 'theirs', name: string): Promise<
 /** Alice presses Ghost Quarter `quarter` and picks its destroy ability. */
 async function crackQuarter(alice: Page, quarter: number): Promise<void> {
   await expect.poll(() => isOffered(alice, quarter), { timeout: 45_000, message: 'Ghost Quarter is offered at alice’s priority' }).toBe(true);
-  expect(await pressOffered(card(alice, quarter)), 'Ghost Quarter pressed').toBe(true);
+  expect(await pressOffered(boardCard(alice, quarter)), 'Ghost Quarter pressed').toBe(true);
   await expect.poll(() => abilityChoices(alice), { timeout: 15_000, message: 'Ghost Quarter offers its destroy ability' }).toContainEqual(expect.stringMatching(/destroy/i));
   await chooseAbility(alice, /destroy/i);
 }
@@ -55,7 +53,7 @@ forgeTest(titled("a watcher's reveal notice closes on the revealing seat's next 
 
   await crackQuarter(alice.page, quarters[0]!);
   await expect.poll(() => isOffered(alice.page, river!), { timeout: 15_000, message: 'her own Underground River is offered as the target' }).toBe(true);
-  expect(await pressOffered(card(alice.page, river!)), 'Underground River pressed as the target').toBe(true);
+  expect(await pressOffered(boardCard(alice.page, river!)), 'Underground River pressed as the target').toBe(true);
 
   // Both pass until it resolves; alice says Yes to the search, which finds nothing and shows her library.
   const deadline = Date.now() + 60_000;

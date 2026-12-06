@@ -14,16 +14,13 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { makeTitled } from './play/board.ts';
+import { boardCard, isOffered, isTapped, makeTitled } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
 
-const card = (page: Page, id: number) => page.locator(`[data-board-card="${id}"]`);
-const isTapped = (page: Page, id: number) => card(page, id).evaluate((e) => e.hasAttribute('data-tapped'));
-const isOffered = (page: Page, id: number) => card(page, id).evaluate((e) => e.hasAttribute('data-selectable'));
 const poolTotal = (page: Page) =>
   page.locator('.seat[data-viewer] [data-mana-pool]').evaluate((el) => Number(el.getAttribute('data-mana-total') ?? '0'));
 
@@ -52,7 +49,7 @@ forgeTest(titled('Through the Breach is offered when only Izzet Signet’s mana 
 
   // Urza's Mine alone ({C}, its amount a variable): tap it, click it.
   for (let i = 0; i < 10 && !(await isTapped(a, mine)); i++) {
-    await card(a, mine).locator('button').first().click();
+    await boardCard(a, mine).locator('button').first().click();
     await expect.poll(() => isTapped(a, mine), { timeout: 1_000 }).toBe(true).catch(() => undefined);
   }
   expect(await isTapped(a, mine), 'the Mine tapped on a click').toBe(true);
@@ -60,7 +57,7 @@ forgeTest(titled('Through the Breach is offered when only Izzet Signet’s mana 
   // The pool reads 1 before Forge's next window offers the tapped Mine back (CI, 11-24: the click came
   // 36 ms early and was refused as nothing offered).
   await expect.poll(() => isOffered(a, mine), { timeout: 10_000, message: 'the tapped Mine is offered back' }).toBe(true);
-  await card(a, mine).locator('button').first().click();
+  await boardCard(a, mine).locator('button').first().click();
   const back = await expect.poll(() => isTapped(a, mine), { timeout: 8_000 }).toBe(false).then(() => true, () => false);
   console.log(`[w68-breach] Urza's Mine alone, tapped then clicked: ${back ? 'untapped' : 'STILL TAPPED'}, pool ${await poolTotal(a)}`);
   expect.soft(back, 'a click on the tapped Mine untapped it').toBe(true);
