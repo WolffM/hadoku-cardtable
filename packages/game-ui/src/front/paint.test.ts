@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 /*
- * game-ui ships the paint for its front page and its seats: every class `RoomFront`, `LobbyShell`,
- * `SeatList` and `SpectatorRow` draw is styled by a stylesheet in this package or in ui-shell, so a
- * game gets a finished page by importing the components, never by copying cardtable's sheets
- * (bomberman's `lobby.css` and `SeatOverlay.css` were exactly those copies). The few classes left
- * to the host are named below with why.
+ * game-ui ships the paint for what it draws: every class its front page, seats, patch notes,
+ * gallery and room screen draw, and ui-shell's gain slider, is styled by a stylesheet the component
+ * itself reaches through its imports, so a game gets a finished page by importing the components,
+ * never by copying cardtable's sheets (bomberman's `lobby.css` and `SeatOverlay.css` were exactly
+ * those copies). The few classes left to the host are named below with why.
  */
 
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -22,28 +22,89 @@ import { LobbyShell } from './LobbyShell.tsx';
 import { SeatList } from '../seats/SeatChip.tsx';
 import { SpectatorRow } from '../seats/SpectatorRow.tsx';
 import { registerPlayerMark } from '../components/Avatar.tsx';
+import { PatchNotesCard } from './PatchNotesCard.tsx';
+import { Gallery, GallerySkeleton } from './Gallery.tsx';
+import { RoomShell, type RoomShellProps } from '../rooms/screen/RoomShell.tsx';
+import { RoomHomeProvider } from '../rooms/screen/room-exit.tsx';
+import { Reveal } from '@hadoku/ui-shell/components';
+import { GainSlider } from '@hadoku/ui-shell/sound';
 
 registerPlayerMark(({ className }) => createElement('svg', { className }));
 
 afterEach(cleanup);
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const ROOTS = [resolve(HERE, '..'), resolve(HERE, '../../../ui-shell/src')];
+const GAME_UI = resolve(HERE, '..');
+const UI_SHELL = resolve(HERE, '../../../ui-shell/src');
+const ROOTS = [GAME_UI, UI_SHELL];
 
-/** Every class some sheet under game-ui's or ui-shell's `src` styles. */
-function styledClasses(): Set<string> {
-  const out = new Set<string>();
-  const walk = (dir: string): void => {
-    for (const e of readdirSync(dir, { withFileTypes: true })) {
-      const p = join(dir, e.name);
-      if (e.isDirectory()) walk(p);
-      else if (e.name.endsWith('.css')) {
-        const css = withoutComments(readFileSync(p, 'utf8'));
-        for (const m of css.matchAll(/([^{};]+)\{/g)) for (const c of m[1]!.replace(/\[[^\]]*\]/g, '').matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)) out.add(c[1]!);
-      }
+/**
+ * ui-shell's chrome sheet is global: the host mounts the chrome once, and its rules (the error line)
+ * paint whatever draws their class, wherever it is.
+ */
+const GLOBAL = [resolve(UI_SHELL, 'chrome/chrome.css')];
+
+/** The two packages by name, for a bare `@hadoku/<package>/<path>` import: where each is, and its `exports`. */
+const PACKAGES = new Map(
+  ROOTS.map((src) => {
+    const manifest = JSON.parse(readFileSync(resolve(src, '../package.json'), 'utf8')) as { name: string; exports: Record<string, string> };
+    return [manifest.name, { root: resolve(src, '..'), exports: manifest.exports }] as const;
+  }),
+);
+
+/** The file an `exports` map names for `sub` (`./front/Gallery`), its `./*` pattern included. */
+function exported(exports: Record<string, string>, sub: string): string | undefined {
+  if (exports[sub] !== undefined) return exports[sub];
+  for (const [key, target] of Object.entries(exports)) {
+    const star = key.indexOf('*');
+    if (star >= 0 && sub.startsWith(key.slice(0, star)) && sub.endsWith(key.slice(star + 1))) return target.replace('*', sub.slice(star, sub.length - (key.length - star - 1)));
+  }
+  return undefined;
+}
+
+const isFile = (p: string): boolean => existsSync(p) && statSync(p).isFile();
+
+/** Where `spec`, imported by `from`, is on disk; null for a package outside these two (react, the themes). */
+function resolveImport(spec: string, from: string): string | null {
+  if (spec.startsWith('.')) {
+    const p = resolve(dirname(from), spec);
+    return [p, `${p}.ts`, `${p}.tsx`, join(p, 'index.ts')].find(isFile) ?? null;
+  }
+  const name = spec.split('/').slice(0, 2).join('/');
+  const pkg = PACKAGES.get(name);
+  const target = pkg === undefined ? undefined : exported(pkg.exports, `.${spec.slice(name.length)}`);
+  return pkg === undefined || target === undefined ? null : resolve(pkg.root, target);
+}
+
+const IMPORT = /^\s*(?:import|export)\s+(type\s+)?(?:[^'";]*?\s+from\s+)?['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)/gm;
+
+/** Every sheet `entries` (the modules a game imports to draw them) reach through their value imports, and the global ones. */
+function sheetsReached(entries: string[]): string[] {
+  const seen = new Set<string>();
+  const sheets = [...GLOBAL];
+  const visit = (file: string): void => {
+    if (seen.has(file)) return;
+    seen.add(file);
+    if (file.endsWith('.css')) sheets.push(file);
+    if (!/\.tsx?$/.test(file)) return;
+    for (const m of readFileSync(file, 'utf8').matchAll(IMPORT)) {
+      const spec = m[2] ?? m[3];
+      if (m[1] !== undefined || spec === undefined) continue;
+      const to = resolveImport(spec, file);
+      if (to !== null) visit(to);
     }
   };
-  for (const r of ROOTS) walk(r);
+  for (const entry of entries) visit(entry);
+  return sheets;
+}
+
+/** Every class `sheets` style. */
+function styledClasses(sheets: string[]): Set<string> {
+  const out = new Set<string>();
+  for (const p of sheets) {
+    const css = withoutComments(readFileSync(p, 'utf8'));
+    for (const m of css.matchAll(/([^{};]+)\{/g)) for (const c of m[1]!.replace(/\[[^\]]*\]/g, '').matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)) out.add(c[1]!);
+  }
   return out;
 }
 
@@ -51,10 +112,13 @@ function styledClasses(): Set<string> {
 const HOST: Record<string, string> = {
   shell: 'the host’s own screen shell (`LobbyShell.css` adds to it under `lobby-shell`)',
   'shell--fit': 'the host’s own screen shell, fitted to the window',
+  shell__head: 'the host’s screen shell’s head row; the chrome lays out what sits beside it',
+  shell__title: 'the host’s screen shell’s title',
+  shell__tools: 'the host’s screen shell’s tool row',
+  button: 'the host’s plain button: a front card’s one action (`front-card__more`) adds the card’s accent to it',
   'ct-surface': 'not drawn here: a host passes its raised surface as `createPanelClassName`',
   'ct-panel': 'the trim hook: ui-shell’s `trim.css` decorates it only when a trim is chosen',
   'ct-panel__title': 'the trim hook’s title, decorated only when a trim is chosen',
-  'ct-error': 'the host’s error-line class, beside `rooms__error` (which this package paints)',
   'hdk-icon': '`@wolffm/themes`’ own icon (the dialog’s close), painted by the themes package',
 };
 
@@ -88,10 +152,14 @@ function client(rooms: RoomFrontRoom[]): RoomFrontClient<RoomFrontRoom> {
 /** Every class token in the document, the portalled dialog included. */
 const drawn = (): Set<string> => new Set([...document.querySelectorAll('[class]')].flatMap((el) => [...el.classList]));
 
-function unpainted(): string[] {
-  const styled = styledClasses();
+/** What is drawn and neither painted by a sheet `entries` reach nor the host's. */
+function unpainted(entries: string[]): string[] {
+  const styled = styledClasses(sheetsReached(entries));
   return [...drawn()].filter((c) => !styled.has(c) && HOST[c] === undefined).sort();
 }
+
+const gameUi = (path: string): string => resolve(GAME_UI, path);
+const uiShell = (path: string): string => resolve(UI_SHELL, path);
 
 const mount = (el: ReactElement): void => {
   render(el);
@@ -168,7 +236,7 @@ describe('game-ui paints what it draws', () => {
     await waitFor(() => expect(screen.getAllByTestId('room-row')).toHaveLength(2));
     screen.getByTestId('room-create-open').click();
     await waitFor(() => expect(screen.getByTestId('room-create')).toBeTruthy());
-    expect(unpainted()).toEqual([]);
+    expect(unpainted([gameUi('front/LobbyShell.tsx'), gameUi('front/RoomFront.tsx')])).toEqual([]);
   });
 
   it('the seats: open, closed, the bot, a member with every action, and the spectators', () => {
@@ -201,6 +269,60 @@ describe('game-ui paints what it draws', () => {
         }),
       ]),
     );
-    expect(unpainted()).toEqual([]);
+    expect(unpainted([gameUi('seats/SeatChip.tsx'), gameUi('seats/SpectatorRow.tsx')])).toEqual([]);
+  });
+
+  it('the patch notes: the card, and every release opened to "Read all", credits included', async () => {
+    mount(createElement(PatchNotesCard));
+    screen.getByTestId('front-patch-notes-read-all').click();
+    await waitFor(() => expect(screen.getByTestId('front-patch-notes-modal')).toBeTruthy());
+    expect(document.querySelector('.patch-notes__credit'), 'the newest notes credit someone').not.toBeNull();
+    expect(unpainted([gameUi('front/PatchNotesCard.tsx')])).toEqual([]);
+  });
+
+  it('a gallery of two pages, under its skeleton while it loads', () => {
+    const pages = [
+      { key: 'one', title: 'One', body: createElement('p', null, 'first'), action: createElement('span', null, 'act') },
+      { key: 'two', title: 'Two', body: createElement('p', null, 'second') },
+    ];
+    mount(
+      createElement(Reveal, {
+        name: 'gallery',
+        shown: false,
+        skeleton: createElement(GallerySkeleton, { title: 'One', dots: 2, children: createElement('p', null, 'loading') }),
+        children: createElement(Gallery, { testId: 'g', pages }),
+      }),
+    );
+    expect(screen.getAllByTestId('g-dot')).toHaveLength(2);
+    expect(unpainted([gameUi('front/Gallery.tsx'), uiShell('components/Reveal.tsx')])).toEqual([]);
+  });
+
+  it('the room screen: loading, locked, one it could not read, and a room with its game in the body', () => {
+    const base: RoomShellProps = { dataMembers: 2, roomTitle: 'One', resolved: true, children: null };
+    mount(createElement(RoomShell, { ...base, dataMembers: undefined, roomTitle: undefined, resolved: false, pending: true }));
+    mount(createElement(RoomShell, { ...base, locked: 'need' }));
+    mount(createElement(RoomShell, { ...base, roomTitle: undefined, settled: true, roomMissingMessage: 'This room is gone.' }));
+    mount(
+      createElement(RoomHomeProvider, {
+        value: () => undefined,
+        children: createElement(RoomShell, {
+          ...base,
+          leave: () => Promise.resolve(),
+          headerTools: createElement('button', { type: 'button' }, 'Close'),
+          children: createElement('div', { 'data-testid': 'the-game' }),
+        }),
+      }),
+    );
+    expect(screen.getByTestId('room-locked')).toBeTruthy();
+    expect(screen.getByTestId('room-missing')).toBeTruthy();
+    expect(screen.getByTestId('room-leave')).toBeTruthy();
+    expect(unpainted([gameUi('rooms/screen/RoomShell.tsx')])).toEqual([]);
+  });
+});
+
+describe('ui-shell paints what it draws', () => {
+  it('the gain slider', () => {
+    mount(createElement(GainSlider, { label: 'Role', value: 1, onCommit: () => undefined }));
+    expect(unpainted([uiShell('sound/GainSlider.tsx')])).toEqual([]);
   });
 });

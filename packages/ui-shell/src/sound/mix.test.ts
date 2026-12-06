@@ -135,6 +135,21 @@ describe('createMixPlanner (the ambient/zero-argument form)', () => {
     configured.setAssignments({ 'cue.a|play': ['a/take-1.ogg'] }, {});
     expect(configured.plan({ role: 'cue.a' }, 0, DEFAULT_MIX).voices).toHaveLength(1);
   });
+
+  // platform-wire's one rule: every draw comes from `crypto`, never `Math.random`.
+  it('picks among a cell’s takes from crypto, never Math.random', () => {
+    configureSoundRoles(REGISTRY);
+    const random = vi.spyOn(Math, 'random');
+    try {
+      const bare = createMixPlanner();
+      bare.setAssignments({ 'cue.a|play': ['a/take-1.ogg', 'a/take-2.ogg', 'a/take-3.ogg'] }, {});
+      const files = [0, 100, 200].map((t) => bare.plan({ role: 'cue.a' }, t, DEFAULT_MIX).voices[0]?.file);
+      expect(files.every((f) => f !== undefined)).toBe(true);
+      expect(random).not.toHaveBeenCalled();
+    } finally {
+      random.mockRestore();
+    }
+  });
 });
 
 describe('a role outside the registry plays nothing: the runtime half, with no audio node ever built', () => {
