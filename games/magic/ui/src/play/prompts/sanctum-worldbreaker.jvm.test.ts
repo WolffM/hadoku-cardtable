@@ -50,58 +50,12 @@
 
 import { expect, it } from 'vitest';
 
-import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from '../../../../server/src/play/scenario.ts';
+import { deck, forgeDescribe, waitUntil, type Scenario } from '../../../../server/src/play/scenario.ts';
 import { classifySelection } from './SelectionPrompt.tsx';
+import { castWorldBreakerToTarget, type OpenSelection } from './worldbreaker.testing.ts';
 import { isConfirmPrompt } from './ConfirmPrompt.tsx';
-import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 const DECKS: [string, string] = [deck('SW A', ['40 Mountain']), deck('SW B', ['40 Mountain'])];
-
-interface OpenSelection {
-  cards: number[];
-  min: number;
-  max: number;
-}
-
-/** Cast World Breaker and drive to its own target selection — never answers it. */
-async function castWorldBreakerWithSanctum(config: JvmHostConfig, seed: number): Promise<{ s: Scenario; selection: OpenSelection }> {
-  const s = await startScenario(config, { seed, decks: DECKS, scenario: scenarioText('w42-sanctum-worldbreaker') });
-  await finishMulligan(s);
-  // A cast sent before Forge's priority input is live is dropped, and the
-  // hand can show the card a frame before that input opens.
-  await waitUntil(
-    () => {
-      s.answerAsks();
-      return inOwnMain(s, 0, 1) && s.zone(0, 'Hand').some((c) => c.name === 'World Breaker');
-    },
-    "seat 0's hand to reflect the scripted World Breaker",
-    20_000,
-    s,
-  );
-  const card = s.zone(0, 'Hand').find((c) => c.name === 'World Breaker');
-  if (card === undefined) throw new Error('no World Breaker in hand');
-  s.select(0, card.id);
-
-  let selection: OpenSelection | null = null;
-  await waitUntil(
-    () => {
-      s.answerAsks(); // the cast confirm, World Breaker's own trigger confirm
-      const bar = s.buttons(0);
-      if (bar?.label1 === 'Auto' && bar.enable1) s.ok(0); // pay {6}{G}
-      const last = [...s.sent].reverse().find((x) => x.seat === 0 && x.envelope.frame.method === 'setSelectables');
-      if (last !== undefined) {
-        const f = last.envelope.frame as unknown as { cards: { id: number }[]; min: number; max: number };
-        selection = { cards: f.cards.map((c) => c.id), min: f.min, max: f.max };
-      }
-      return selection !== null && /Select target/.test(s.prompt(0));
-    },
-    "World Breaker's own target selection",
-    20_000,
-    s,
-  );
-  if (selection === null) throw new Error('unreachable');
-  return { s, selection };
-}
 
 /**
  * Past the target selection, into Sanctum's own trigger — the Yes/No bar.
@@ -132,7 +86,7 @@ forgeDescribe('W18+W16 are one event: World Breaker’s own target then Sanctum�
   it(
     "World Breaker's own target selection is on-board (every id a battlefield land) and carries World Breaker's OWN text — never Sanctum's",
     async () => {
-      const { s, selection } = await castWorldBreakerWithSanctum(config, 6101);
+      const { s, selection } = await castWorldBreakerToTarget(config, 6101, 'w42-sanctum-worldbreaker', DECKS);
       try {
         expect(selection.min).toBe(1);
         expect(selection.max).toBe(1);
@@ -156,7 +110,7 @@ forgeDescribe('W18+W16 are one event: World Breaker’s own target then Sanctum�
   it(
     "after picking World Breaker's target, Sanctum's OWN Yes/No question appears next — sequential, not conflated — and isConfirmPrompt is true for it",
     async () => {
-      const { s, selection } = await castWorldBreakerWithSanctum(config, 6102);
+      const { s, selection } = await castWorldBreakerToTarget(config, 6102, 'w42-sanctum-worldbreaker', DECKS);
       try {
         await resolveTargetAndReachSanctum(s, selection);
         const bar = s.buttons(0);
@@ -178,7 +132,7 @@ forgeDescribe('W18+W16 are one event: World Breaker’s own target then Sanctum�
   );
 
   it('answering Yes sacrifices the Sanctum and searches the library', async () => {
-    const { s, selection } = await castWorldBreakerWithSanctum(config, 6103);
+    const { s, selection } = await castWorldBreakerToTarget(config, 6103, 'w42-sanctum-worldbreaker', DECKS);
     try {
       await resolveTargetAndReachSanctum(s, selection);
       s.ok(0); // "Yes"
@@ -198,7 +152,7 @@ forgeDescribe('W18+W16 are one event: World Breaker’s own target then Sanctum�
   }, 60_000);
 
   it('answering No keeps the Sanctum in play, and the game continues (priority returns, no lock)', async () => {
-    const { s, selection } = await castWorldBreakerWithSanctum(config, 6104);
+    const { s, selection } = await castWorldBreakerToTarget(config, 6104, 'w42-sanctum-worldbreaker', DECKS);
     try {
       await resolveTargetAndReachSanctum(s, selection);
       s.cancel(0); // "No"

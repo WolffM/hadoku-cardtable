@@ -37,62 +37,17 @@
 
 import { expect, it } from 'vitest';
 
-import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from '../../../../server/src/play/scenario.ts';
+import { deck, forgeDescribe, waitUntil } from '../../../../server/src/play/scenario.ts';
 import { classifySelection } from './SelectionPrompt.tsx';
-import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
+import { castWorldBreakerToTarget } from './worldbreaker.testing.ts';
 
 const DECKS: [string, string] = [deck('WB A', ['40 Mountain']), deck('WB B', ['40 Mountain'])];
-
-interface OpenSelection {
-  cards: number[];
-  min: number;
-  max: number;
-}
-
-async function castWorldBreakerAndWaitForTarget(config: JvmHostConfig, seed: number): Promise<{ s: Scenario; selection: OpenSelection }> {
-  const s = await startScenario(config, { seed, decks: DECKS, scenario: scenarioText('w42-worldbreaker') });
-  await finishMulligan(s);
-  // A cast sent before Forge's priority input is live is dropped, and the
-  // hand can show the card a frame before that input opens.
-  await waitUntil(
-    () => {
-      s.answerAsks();
-      return inOwnMain(s, 0, 1) && s.zone(0, 'Hand').some((c) => c.name === 'World Breaker');
-    },
-    "seat 0's hand to reflect the scripted World Breaker",
-    20_000,
-    s,
-  );
-  const card = s.zone(0, 'Hand').find((c) => c.name === 'World Breaker');
-  if (card === undefined) throw new Error('no World Breaker in hand');
-  s.select(0, card.id);
-
-  let selection: OpenSelection | null = null;
-  await waitUntil(
-    () => {
-      s.answerAsks(); // the "play this trigger?" ask
-      const bar = s.buttons(0);
-      if (bar?.label1 === 'Auto' && bar.enable1) s.ok(0); // pay {6}{G}
-      const last = [...s.sent].reverse().find((x) => x.seat === 0 && x.envelope.frame.method === 'setSelectables');
-      if (last !== undefined) {
-        const f = last.envelope.frame as unknown as { cards: { id: number }[]; min: number; max: number };
-        selection = { cards: f.cards.map((c) => c.id), min: f.min, max: f.max };
-      }
-      return selection !== null && /Select target/.test(s.prompt(0));
-    },
-    "the cast trigger's own target selection",
-    20_000,
-    s,
-  );
-  if (selection === null) throw new Error('unreachable');
-  return { s, selection };
-}
 
 forgeDescribe("W16: World Breaker's cast-trigger target, against a real Forge match", (config) => {
   it(
     'is a real setSelectables naming every land on the table (on-board), carrying Forge’s own trigger text — the data a pop-up needs is on the wire',
     async () => {
-      const { s, selection } = await castWorldBreakerAndWaitForTarget(config, 5301);
+      const { s, selection } = await castWorldBreakerToTarget(config, 5301, 'w42-worldbreaker', DECKS);
       try {
         expect(selection.min).toBe(1);
         expect(selection.max).toBe(1);
@@ -126,7 +81,7 @@ forgeDescribe("W16: World Breaker's cast-trigger target, against a real Forge ma
   it(
     'clicking one of the on-board targets exiles exactly that permanent',
     async () => {
-      const { s, selection } = await castWorldBreakerAndWaitForTarget(config, 5302);
+      const { s, selection } = await castWorldBreakerToTarget(config, 5302, 'w42-worldbreaker', DECKS);
       try {
         const targetId = selection.cards.find((id) => s.zone(1, 'Battlefield').some((c) => c.id === id)) ?? selection.cards[0]!;
         s.select(0, targetId);
