@@ -26,11 +26,12 @@
 
 /*
  * A line saying what failed, wherever it is drawn: the place that draws it lays it out. In the
- * theme's danger, as the room list's error line is; `--ct-error-ink` lets a host give it its own ink.
+ * theme's danger mixed toward the text, as the room list's error line is, because the raw danger does
+ * not read as text in every theme; `--ct-error-ink` lets a host give it its own ink.
  */
 .ct-error {
   margin: 0;
-  color: var(--ct-error-ink, var(--color-danger));
+  color: var(--ct-error-ink, color-mix(in srgb, var(--color-danger) 50%, var(--color-text)));
 }
 
 /* A round icon button in a head: the decks, the stats, the settings gear. */
