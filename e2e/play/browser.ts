@@ -81,6 +81,11 @@ function isPolling(url: string): boolean {
   return url.includes('/socket.io/') && url.includes('transport=polling');
 }
 
+/** Signs `context` in as `name`: the session cookie the stand-in edge reads, httpOnly and Strict as its own sign-in sets it (`edge.ts`). */
+export async function signIn(context: BrowserContext, name: string): Promise<void> {
+  await context.addCookies([{ name: SESSION_COOKIE, value: name, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
+}
+
 /**
  * `options` shapes the context (a phone's, `play/phone.ts`'s `PHONE`, for one watcher in a desktop spec); the rest is every friend's.
  * `origin` is the edge preference traffic stays on (the play stack's by default); `fastMode: false` leaves the
