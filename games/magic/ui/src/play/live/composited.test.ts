@@ -26,7 +26,7 @@ function keyframes(sheet: string): Map<string, Set<string>> {
 
 describe('busy-board motion runs on the compositor', () => {
   for (const [sheet, prefix] of [
-    ['projectile.css', 'effect-trail'],
+    ['../../../../../../packages/ui-shell/src/effects/projectile.css', 'effect-trail'],
     ['pt-impact.css', 'pt-glint'],
   ] as const) {
     it(`${sheet}: every ${prefix} keyframe animates only opacity and transforms`, () => {

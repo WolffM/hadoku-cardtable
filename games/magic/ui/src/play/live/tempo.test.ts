@@ -196,7 +196,8 @@ describe('the board’s tempo, for the pacer and the stack layer', () => {
 describe('the browser’s side of an instance’s clock', () => {
   it('every finite beat a beat sheet animates divides its length by --tempo', () => {
     const here = import.meta.dirname ?? 'games/magic/ui/src/play/live';
-    const sheets = ['numbers.css', 'projectile.css', 'crash.css', 'departures.css', 'mill.css', 'pt-impact.css'];
+    const kit = '../../../../../../packages/ui-shell/src/effects/';
+    const sheets = ['numbers.css', `${kit}projectile.css`, `${kit}crash.css`, 'departures.css', 'mill.css', 'pt-impact.css'];
     for (const sheet of sheets) {
       const css = withoutComments(readSheet(here, sheet));
       for (const [, value] of css.matchAll(/(?<![\w-])animation(?:-delay|-duration)?\s*:([^;{}]*)/g)) {
