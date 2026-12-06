@@ -60,7 +60,7 @@ import {
 } from '../match.ts';
 import { clickCard, combatAimer, MARK_WAIT_MS } from '../presses.ts';
 import { attackAssignment, declaringBlockers } from '../combat.ts';
-import { forgetPlacements, onSpellMoved } from '../placed.ts';
+import { forgetPlacements, onSpellMoved } from '../stack-registry.ts';
 import { connectReplay, deliver, fixtureFrames, startReplayServer, untilMatch, type ReplayServer } from '../replay-server.ts';
 import { needsTarget } from './cast.ts';
 import { GLIDE_MS } from '../../motion.ts';

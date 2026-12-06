@@ -12,7 +12,7 @@ import { blockArrows } from './gestures/install.ts';
 import { stackAsk } from './gestures/stack.ts';
 import { playerIdOfSeat, subscribe, viewerPlayerIdOf, type LiveMatch } from './match.ts';
 import { reportClient } from './match-reports.ts';
-import { reportStackDrags } from './placed.ts';
+import { reportStackDrags } from './stack-registry.ts';
 import { installPresence, type Side } from './presence.ts';
 import { RAMMING_ATTR } from './ram.ts';
 

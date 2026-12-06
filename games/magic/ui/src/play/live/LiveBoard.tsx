@@ -160,7 +160,7 @@ import { ConfirmPrompt, DRAW_LABEL, PLAY_LABEL, playOrDrawMessage, offersEndTurn
 import { promptTileFor } from '../prompts/PromptShell.tsx';
 import { SelectionPrompt } from '../prompts/index.ts';
 import { attackWith } from './gestures/commit.ts';
-import { setChainHalted } from './placed.ts';
+import { setChainHalted } from './stack-registry.ts';
 import { NO_PRIORITY_CUE, nextPriorityCue, type PriorityCue } from './priority-cue.ts';
 import { gameOutcome, GameResultScreen, MatchEndedNotice } from './series/GameResultScreen.tsx';
 import { hoverControl, playRole } from '@hadoku/game-ui/sound/index.ts';

@@ -14,7 +14,7 @@ import { forgetPendingPlacements, pendingPlacementFor } from '../placement.ts';
 import { GLIDE_MS, PLACEMENT_WAIT_MS } from '../motion.ts';
 
 /*
- * `placed.ts` (lane S) is the seam this module calls into for the stack
+ * `stack-registry.ts` (lane S) is the seam this module calls into for the stack
  * layer's own drawing (`placeSpell`/`gripStackItem`/`onSpellMoved`)
  * — this module "calls them and never draws" (wave 59's Settled seam). Mocked
  * here so this file's own receive/send logic proves itself without needing
@@ -45,7 +45,7 @@ const { placedMod, spellMovedBox, ownClickableBox } = vi.hoisted(() => {
   };
   return { placedMod, spellMovedBox, ownClickableBox };
 });
-vi.mock('./placed.ts', () => placedMod);
+vi.mock('./stack-registry.ts', () => placedMod);
 
 import { stubMatchTransport } from './transport.testing.ts';
 import { forgetPendingPlaced, installPresence, PRESENCE_STALE_MS, queueHandMove, REPLAY_HELD_EVENT, type PresenceHost, CLEARED_GRACE_MS, PARKED_RESTATE_MS } from './presence.ts';

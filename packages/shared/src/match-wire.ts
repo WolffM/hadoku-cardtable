@@ -587,7 +587,7 @@ export const SeatIdentitySchema = z
     /**
      * This seat holds a window Forge forwarded it right now: the chain has halted on it. Told the
      * moment it changes, never after `waitingOn`'s grace, so the other screen draws an ability chip
-     * for a pass however quick (`games/magic/ui/src/play/live/placed.ts`'s `setChainHalted`). Absent: it holds none.
+     * for a pass however quick (`games/magic/ui/src/play/live/stack-registry.ts`'s `setChainHalted`). Absent: it holds none.
      */
     holds: z.literal(true).optional(),
     /**

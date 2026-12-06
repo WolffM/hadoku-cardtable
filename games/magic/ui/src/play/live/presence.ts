@@ -54,7 +54,7 @@
  * A SPELL is different: nothing travels. A release
  * carrying `placing.at` parks the back AT that exact point and waits — not a
  * battlefield gap, a spell has none — until the id shows up (their spell is
- * now on the stack, `cardsOf`): `./placed.ts`'s `placeSpell`
+ * now on the stack, `cardsOf`): `./stack-registry.ts`'s `placeSpell`
  * takes the stand-in over from there, drawn as a card at the same point. This
  * module never draws the placed-card layer itself, only the plain back while
  * the id is still unknown, and calls `gripStackItem` when
@@ -84,7 +84,7 @@ import { expectedGapBox, landCastGhost } from './gestures/cast.ts';
 import { copyOfCard } from './departures.ts';
 import type { EntryWeight } from './entries.ts';
 import { drawnCentreOf, PRESENCE_CARD_ATTR, reportHandover, type HandoverFacts, type Report } from './handover-report.ts';
-import { gripStackItem, holdSpell, onOwnClickable, onSpellMoved, placeSpell, releaseSpell, setPeerClickable, stackBoxOf, type Grip } from './placed.ts';
+import { gripStackItem, holdSpell, onOwnClickable, onSpellMoved, placeSpell, releaseSpell, setPeerClickable, stackBoxOf, type Grip } from './stack-registry.ts';
 import { handCardWidth, sizeAsCard } from '../card-size.ts';
 import { GLIDE_MS, HOUSE_DURATIONS, PLACEMENT_WAIT_MS } from '../motion.ts';
 import { afterGlide, centre, everyFrame, nextFrame, prefersReducedMotion, writeDurations, type Point } from '@hadoku/ui-shell/motion';
@@ -1182,13 +1182,13 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
   }
 
   /**
-   * This seat's hand on a stack item (`placed.ts`'s `gripStackItem`, `gestures/install.ts`'s drag —
+   * This seat's hand on a stack item (`stack-registry.ts`'s `gripStackItem`, `gestures/install.ts`'s drag —
    * any item, either seat's): tell the other screens where it took hold, moved and let go. Only this
    * screen's own hand is ever told on, so a move relayed from the other seat never bounces back out.
    * Throttled to `PRESENCE_SEND_MS` like the pointer, the latest point of each id winning, and its
    * grip kept: a pick-up or a let-go is never lost behind a move, since the server keeps who holds
    * what by them. Every message is a full repaint of the stack layer on the other screen, which
-   * eases between them (`placed.ts`'s `drawnPoint`), and one per pointer event outruns
+   * eases between them (`stack-registry.ts`'s `drawnPoint`), and one per pointer event outruns
    * that screen's frames: the chip lags there.
    */
   const placedDue = new Map<number, { at: PresenceSpot; grip: Grip }>();

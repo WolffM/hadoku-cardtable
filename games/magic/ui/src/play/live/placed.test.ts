@@ -21,29 +21,31 @@ import {
   besideSource,
   clampToLane,
   defaultSpot,
-  forgetPlacements,
-  holdSpell,
   installPlaced as installLayer,
   LEAVE_FADE_MS,
-  onSpellMoved,
-  placeSpell,
-  releaseSpell,
-  gripStackItem,
-  reportStackDrags,
   COUNTERED_MS,
   COUNTER_HOLD_MS,
   PLACED_PENDING_MS,
   STACK_HOVER_MAX,
   RESOLVE_BLINK_MS,
-  setChainHalted,
   STACK_SETTLE_ATTR,
   SHIMMER_MS,
-  stackBoxOf,
   CHIP_DWELL_MS,
   DRAG_HOLD_MS,
+} from './placed.ts';
+import {
+  forgetPlacements,
+  holdSpell,
+  onSpellMoved,
+  placeSpell,
+  releaseSpell,
+  gripStackItem,
+  reportStackDrags,
+  setChainHalted,
+  stackBoxOf,
   onOwnClickable,
   setPeerClickable,
-} from './placed.ts';
+} from './stack-registry.ts';
 
 /** The board's stage, attached to the page every test draws on (`Stage.of` finds it from anything there): a new one each test, its cues its own. */
 let stage = boardStage();
