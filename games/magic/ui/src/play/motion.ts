@@ -26,8 +26,8 @@ export const HOUSE_DURATIONS = [
 ] as const;
 
 /*
- * A resolution's effects, as beats (the operator, 2026-10-14: Kalitas's Zombie and Sorin, Grim
- * Nemesis's reveal-then-drain were "too instant"). Forge applies a resolution in one frame; the
+ * A resolution's effects, as beats: drawn all at once, a token made or a reveal-then-drain is too
+ * sudden to follow. Forge applies a resolution in one frame; the
  * board draws it in Forge's order — a reveal is shown, then what it caused travels to its target;
  * a created permanent travels from what made it — each beat short, the whole ≲1.2 s. Nothing here
  * holds input: an ask that arrives meanwhile is drawn at once, over the motion.
@@ -39,8 +39,7 @@ export const REVEAL_BEAT_MS = 450;
  * The other seat's attackers, drawn attacking, before anything after them is drawn — their blow above
  * all: as long as a spell stands on the stack before it resolves (`live/pace.ts`'s resolve gap). A
  * person's attack is seen one declaration at a time and its blow seconds later; the Forge AI's came in
- * the same moment as its blow (the operator, 2026-10-19: "they attack me and i dont even see their
- * creatures do the attack because everything happens so fast").
+ * the same moment as its blow, so its creatures were never seen attacking at all.
  */
 export const ATTACK_BEAT_MS = 600;
 /** A hit (damage, life lost or gained) travelling from its source to the player or creature it changes — on its arc, speeding up (`@hadoku/ui-shell/effects`' `fly`). */
@@ -48,13 +47,10 @@ export const HIT_MS = 850;
 
 /**
  * The damage at which every effect is at its heaviest — one scale, for every damage effect, creature
- * combat blows included (AF420: the spell-damage preview, approved 2026-10-27, "looks great. i can
- * approve that animation"; asked whether combat should share a spell's cap, the recommendation taken
- * was yes, kept as this one constant so it can be changed back on its own). It was 20 (the operator,
- * 2026-10-16: "let's allow it to scale up to 20"), then 10 (re-anchored 2026-10-17 on a survey of every
- * loaded deck — ledger AF149: 1,459 decks, 21,361 creature copies — median power 2, p90 5, p99 10 —
- * after the operator found the growth "too linear"), and 20 again from AF420's preview, which found the
- * ten-point scale left a spell's biggest hits looking the same size.
+ * combat blows included, kept as this one constant so combat's cap can part from a spell's on its own.
+ * Twenty, not ten: a survey of the loaded decks (1,459 decks, 21,361 creature copies) puts a creature's
+ * median power at 2, its p90 at 5 and its p99 at 10, but a ten-point scale left a spell's biggest hits
+ * all looking the same size.
  */
 export const MAX_DAMAGE = 20;
 
@@ -63,8 +59,7 @@ export const MAX_DAMAGE = 20;
  * the heaviest, on a square-root curve so the first few points each count and the top still climbs
  * (a log curve flattened out near its cap, and 9 looked no lighter than 10): a two is a sixth of the
  * way, a three a bit over a fifth, a five nearly half, a ten two thirds. Every damage effect
- * scales with it — its size, its pace and its sound (the operator, 2026-10-16: "any animation
- * involving damage (spell or combat) must scale with how much damage it is").
+ * scales with it — its size, its pace and its sound — spell or combat alike.
  */
 export function damagePower(amount: number): number {
   return Math.sqrt(Math.min(1, Math.max(0, (amount - 1) / (MAX_DAMAGE - 1))));
@@ -75,7 +70,7 @@ export function powerSize(power: number): number {
   return 0.8 + 1.1 * power;
 }
 
-/** A move's pace and its way home at `power` (the operator, 2026-10-16: "weaker creatures can start faster but have less accelleration. stronger creatures start slower with more accelleration. that way the time to complete the animation is still the same"). */
+/** A move's pace and its way home at `power`: a weaker creature starts faster and accelerates less, a stronger one starts slower and accelerates more, so every move takes the same time. */
 export { weightEase as powerEase, homeEase } from '@hadoku/ui-shell/motion';
 
 /**
@@ -92,8 +87,8 @@ export const BEAT_STAGGER_MS = 120;
 export const BOLT_STAGGER_MS = 300;
 
 /**
- * How far through its beats the board is when what waits on them may go (the operator, 2026-10-28: "let's
- * "unlock" the game state when it's waiting on the last ~10% of an animation"). The pacer's every wait on the
+ * How far through its beats the board is when what waits on them may go: the game is not held for an
+ * animation's last tenth. The pacer's every wait on the
  * board's beats ends here (its stage's `whenUnlocked`) — a view's beats (`live/numbers.ts`), a die or a coin in
  * the air (`live/dice.ts`, `live/coin-flip.tsx`, `live/pace.ts`), the running animations
  * (the stage's `settled`) — while the beat itself still plays to its end, under whatever is drawn next.
@@ -101,9 +96,8 @@ export const BOLT_STAGGER_MS = 300;
 export const UNLOCK_AT = 0.9;
 
 /*
- * What the board is drawing now, for what must wait until it is over (the operator, 2026-10-15: "the
- * game-loss trigger should also only happen after the fireball actually hits"; 2026-10-17: "the final
- * creature doesn't even get to attack because the game ends immediately"): the game's end is the last
+ * What the board is drawing now, for what must wait until it is over, so a game is never lost before the
+ * fireball that ends it hits, nor before the last creature's attack is seen: the game's end is the last
  * beat — its result screen and its sound come once every beat drawn before it has played out (its stage's
  * `whenStill`). The pacer's frames go sooner, at each beat's {@link UNLOCK_AT} (`whenUnlocked`): a bolt's view
  * ends as it hits, so its 90% is still in the air. Each board has its own stage (`@hadoku/ui-shell/motion`'s
@@ -118,8 +112,8 @@ export const unlockAfter = (ms: number): number => Math.round(ms * UNLOCK_AT);
 /**
  * The moments a view's sounds wait for, as the board's cues (`stage.cue(CUE.life, seq, at)`): a life
  * total's, until its first hit on a player lands; a creature's damage, until its first hit on a card; a
- * permanent leaving, until its first exit starts; a mill, until its first card leaves the library (the
- * operator, 2026-10-16, of the rams: "be careful with sound effects here"). `sounds` carries the
+ * permanent leaving, until its first exit starts; a mill, until its first card leaves the library, so
+ * no sound runs ahead of what it is the sound of. `sounds` carries the
  * {@link BoardSound}s only the board's drawing knows the moment of. `effects`, keyed by the stack item that
  * resolved: when what it did is drawn by (epoch ms), for its spell to fade after (`live/placed.ts`).
  */

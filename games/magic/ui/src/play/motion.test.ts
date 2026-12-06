@@ -22,9 +22,8 @@ describe('the board’s stage (`boardStage`)', () => {
 });
 
 describe('how heavy a hit is', () => {
-  // AF420 (2026-10-27): the spell-damage preview put the cap back at twenty — the ten-point scale
-  // (ledger AF149) left a spell's biggest hits all looking the same size — as one constant every
-  // damage effect shares, creature combat blows included.
+  // The cap is twenty — a ten-point scale left a spell's biggest hits all looking the same size — as
+  // one constant every damage effect shares, creature combat blows included.
   it('a point is the lightest, TWENTY and anything above the heaviest, and the middle climbs fast', () => {
     expect(MAX_DAMAGE).toBe(20);
     expect(damagePower(1)).toBe(0);

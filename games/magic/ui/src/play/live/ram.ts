@@ -1,26 +1,22 @@
 /*
- * Combat damage is a creature ramming what it hit (the operator, 2026-10-16: "we want the card to
- * physically 'ram' eachother and the player avatar"), and how a fight ends decides how it is drawn
- * (the operator, after the first cut was "too bouncy"):
+ * Combat damage is a creature ramming what it hit, a card into a card or into the player's avatar, and
+ * how a fight ends decides how it is drawn, rather than every fight bouncing alike:
  *
  *  - both die: a brief rear back, they ram into each other and crumple into each other there;
  *  - one dies: the stronger one rams and stays still on the blow, then goes slowly back to its place;
  *    the weaker one is knocked back from it, cracking and crumbling to dust as it goes;
  *  - neither dies: they ram and bounce off each other at once, each a little to one side, turning, then
- *    settle and go slowly back — the winner's own way back (the operator: "on collision i think they
- *    should bounce back quickly rather than lingering … a slight randomness to what direction they get
- *    bounced off");
+ *    settle and go slowly back — the winner's own way back. The bounce is quick, never lingering, and
+ *    its direction a little random;
  *  - at a player: it rears back and turns to face the avatar, in a cone with the others attacking —
  *    spread a little apart, all pointing at it — then arcs in for the slam, pauses on the blow and goes
- *    back, straightening — a light one at once, a heavy one lingering and slow to set off (`homeOf`) (the operator: "rear back and rotate the card so it 'faces' the players
- *    avatar … then arc towards it for the slam … correct back to position"; "when there are a lot of
- *    attckers it would be nice if they spread out a bit in a sort of 'cone formation'").
+ *    back, straightening — a light one at once, a heavy one lingering and slow to set off (`homeOf`). The
+ *    cone keeps many attackers apart, each facing what it strikes.
  *
  * A heavier blow feels heavier and arrives at the same moment: every move keeps its length whatever the
  * damage, and the damage shapes its pace — a weak one sets off quickly and barely speeds up, a strong
- * one starts slow and accelerates hard; its rear back and its way home take the same pace (the
- * operator: "creatures with greater attack must have a greater impact feeling but should arrive at the
- * location in the same time"). `motion.ts`'s `powerEase` and `homeEase`.
+ * one starts slow and accelerates hard; its rear back and its way home take the same pace. So a
+ * greater attack feels greater, and still arrives with the rest. `motion.ts`'s `powerEase` and `homeEase`.
  * A charge at a player is a punch instead: it winds up, drawing slowly back (`windUpOf`), then snaps into the
  * blow (`punchAt`), as hard whichever way its curve bends (`alongLength`), and its blow moves the table as a
  * landing does (`quake.ts`). The heavier, the deeper and longer the wind-up and the harder the snap.
@@ -96,9 +92,8 @@ export function contactMs(kind: RamKind): number {
 
 /**
  * A charger's way home after its blow at `weight` (`entries.ts`'s `entryWeight(damage).power`): how long it
- * holds the blow, how long it takes home, and its pace there (the operator, 2026-10-31: "1 damage card should
- * be quickest to retreat back after landing. stronger cards should linger a bit more and accelerate more
- * slowly to their starting position"). A point holds a tenth of a second and is off at once, home in under
+ * holds the blow, how long it takes home, and its pace there: the lightest is quickest back, and a stronger
+ * card lingers and accelerates more slowly home, so its weight is felt on the way back too. A point holds a tenth of a second and is off at once, home in under
  * six tenths; fifteen and up lingers a third of a second and barely stirs before it sets off, home in 1.2 s.
  */
 export function homeOf(weight: number): { holdMs: number; ms: number; ease: string } {
@@ -215,15 +210,11 @@ const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.m
 
 /**
  * Where each of a pack of chargers forms up before it flies, as an offset from where it stands. All of
- * it points at the player — the cone the operator asked for ("they all point towards the enemy avatar"),
- * every charger a card's longest side and more from the next however they turn ("try to spread them out
- * a little bit so they aren't on top of eachother once they start 'the punch'").
+ * it points at the player, a cone, every charger a card's longest side and more from the next however
+ * they turn, so none is on top of another once the punch starts.
  *
  * Every charger forms up whole on `table`, the visible table, on the board's side of the player — never
- * behind it or round it (the operator, 2026-10-20: "with a very large number of creatures (15+) they fan
- * out in a circle around the opponent, but they should fan out in a cone around the opponent, towards
- * the visible part of the board", then: "cone is maybe the wrong word. just keep the creatures on the
- * board.").
+ * behind it or round it: fifteen and more would otherwise ring the player, half of them off the board.
  *
  * A pack that fits stands as it did: each drawn back from the player along its own line, so it keeps the
  * loose arrangement it stood in, neighbours pushed apart around the player only as far as spacing needs,
@@ -336,8 +327,7 @@ export function fanOf(froms: readonly Box[], to: Box, key: string, table: Box): 
  * Which way each of a pack's chargers bends its charge at `to`, from its place in the fan (`spots`, where it
  * winds up): outward, the ones on the pack's left out to the left and those on its right out to the right,
  * so the pack opens like a hand and no two paths cross; one alone, or near the pack's middle, tosses a coin
- * (the operator, 2026-10-31: "everyone attacking in the same arc is weird. and the arc shouldn't always bend
- * in the same direction"). +1 is the charger's right as it faces `to`, as in `chargeControl`.
+ * — a pack all on one arc, always bending the same way, looks mechanical. +1 is the charger's right as it faces `to`, as in `chargeControl`.
  */
 export function bendOf(spots: readonly Point[], to: Point, random: () => number = Math.random): (-1 | 1)[] {
   const c = { x: spots.reduce((n, p) => n + p.x, 0) / Math.max(1, spots.length), y: spots.reduce((n, p) => n + p.y, 0) / Math.max(1, spots.length) };
@@ -373,9 +363,8 @@ function bounceFrames(strike: Point, toward: Point, tilt: number, key: string, p
 /**
  * A charger's wind-up at `weight` (`entries.ts`'s `entryWeight(damage).power`, the landing's curve):
  * how far it draws back from its place in the fan, away from the player, and for how long, before it
- * punches. The operator, 2026-10-31: "first slowly backward, then rapidly forward … kind of like the
- * slam is being wound up. this 'back up' should be further exaggerated with higher power creatures.
- * they have a slower start and longer wind up". A point, a few px in a tenth of a second; fifteen and
+ * punches: first slowly backward, then rapidly forward, the slam wound up, and the heavier the further
+ * back and the longer the wind-up. A point, a few px in a tenth of a second; fifteen and
  * up, most of a card's height over two fifths of a second.
  */
 export function windUpOf(weight: number): { px: number; ms: number } {
@@ -385,10 +374,8 @@ export function windUpOf(weight: number): { px: number; ms: number } {
 
 /**
  * How far along its flight a punch at `power` is at `t` (both 0 to 1): from rest at the end of its
- * wind-up it bursts, accelerating hard right into the blow (the operator, 2026-10-17: "burst into motion
- * with intense acceleration until impact"; 2026-10-30: "both the floor and the ceiling for how much
- * velocity is reached with each 'punch' should be harder"; 2026-10-31: "then an even faster and harder
- * punch"); then a tenth off every level ("we can actually shave off 10% of the top speed for all levels").
+ * wind-up it bursts, accelerating hard right into the blow, the lightest punch hard and the heaviest
+ * harder; its top speed at every level is a tenth below the hardest that was tried.
  * No creep of its own: the wind-up is its slow start. The heavier, the harder the burst, though less and
  * less so, since a heavier wind-up leaves it less time to land in. An exponential, since a cubic bezier
  * ease could not hold still long enough and still burst.
@@ -402,8 +389,7 @@ export function punchAt(t: number, power: number): number {
 /**
  * A charge's curve: its control point off the straight line to `side` (+1 its right, −1 its left; a coin
  * when not given), from barely to well over a third of its length, and anywhere from early to late along
- * it — so one swings wide at once and the next hooks in at the end (the operator, 2026-10-17: "add a bit of
- * variance for the direction and curvature of the arc? a bit of randomness would be nice here"). `random`
+ * it — so one swings wide at once and the next hooks in at the end, and no two arcs are alike. `random`
  * gives 0 to 1; each charge draws its own.
  */
 export function chargeControl(start: Point, end: Point, random: () => number, side?: -1 | 1): Point {
@@ -549,9 +535,8 @@ export function ram(
   let tilt: number;
   if (kind === 'charge') {
     // Every charger starts turning to face the player at once, to its place in the fan, and keeps
-    // drawing back until its own turn to fly — never standing still in between (the operator,
-    // 2026-10-17: "once a card has reached it's starting position for the 'punch' it should transition
-    // to that right away").
+    // drawing back until its own turn to fly — never standing still in between: a card that has reached
+    // its place for the punch goes straight on into it.
     const align = alignOf(from, to, formation.at ?? fanOf([from], to, key, boxIn(root, root))[0]!);
     tilt = align.rot;
     const formed = delayMs + ALIGN_MS;

@@ -828,11 +828,11 @@ describe('installNumbers: a resolution’s hits', () => {
     card9.getBoundingClientRect = card9Box;
     const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
     const revealed = { cardIds: [9], at: Date.now() };
-    // The spell (item 40, source 8) resolves with the reveal and nothing else — 0 hits of its own.
+    // The spell (stack id 40, source 8) resolves with the reveal and nothing else — 0 hits of its own.
     handle.notify(withStack(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 20)]), [item(40, 8)]));
     handle.notify(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 20)]), revealed);
     expect(card9Box, 'not read yet: nothing travelled for the spell itself').not.toHaveBeenCalled();
-    // Its reflexive trigger (item 41, the SAME source) appears and resolves seconds later — no reveal
+    // Its reflexive trigger (stack id 41, the SAME source) appears and resolves seconds later — no reveal
     // is resent, and the trigger was never seen on any earlier stack: `firstSeen` holds nothing for it.
     vi.advanceTimersByTime(4000);
     handle.notify(withStack(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 20)]), [item(41, 8)]));
@@ -865,7 +865,7 @@ describe('installNumbers: a resolution’s hits', () => {
     handle.dispose();
   });
 
-  /** A creature spell (item 41, card 9) on the stack, drawn there by `placed.ts`, resolving onto the viewer's battlefield. */
+  /** A creature spell (stack id 41, card 9) on the stack, drawn there by `placed.ts`, resolving onto the viewer's battlefield. */
   function resolveBears(landingDrawn?: (cardId: number) => boolean): { overlay: HTMLElement; bears: HTMLElement; handle: ReturnType<typeof installNumbers> } {
     const { canvas, overlay } = sorinBoard();
     stubBox(overlay, { left: 0, top: 0, width: 1200, height: 800 });
@@ -965,7 +965,7 @@ describe('diffViews: Forge’s own hits and what left the battlefield', () => {
 });
 
 describe('installNumbers: a sweeper (the operator’s Slagstorm, 2026-10-15)', () => {
-  /** Two of my creatures, 7 and 9, and Slagstorm (item 40, card 131) drawn on the stack. */
+  /** Two of my creatures, 7 and 9, and Slagstorm (stack id 40, card 131) drawn on the stack. */
   function sweeperBoard(): { canvas: HTMLElement; overlay: HTMLElement } {
     const { canvas } = board();
     const field = canvas.querySelector('[data-zone="battlefield"][data-owner="you"]')!;
@@ -1171,10 +1171,9 @@ describe('installNumbers: combat damage', () => {
 });
 
 /*
- * The operator, 2026-11-01, of trailer cut 3's Ghoul: "the crack looks ugly. but something i would have
- * liked is the actual player avatar moving a bit from the impact. currently it doesn't move at all".
- * A charge on a player cracks nothing (the crack is a landing's alone) and recoils the struck face's
- * avatar, away from its attacker, on the blow's own frame, as hard as the blow.
+ * A charge on a player cracks nothing (the crack is a landing's alone: one out of a portrait looks
+ * wrong) and recoils the struck face's avatar, away from its attacker, on the blow's own frame, as hard
+ * as the blow, so a player feels the hit.
  */
 describe('installNumbers: a charge on a player', () => {
   /** `task`: which timer callback played it (0 for none), as the browser may paint between any two. */
@@ -1330,7 +1329,6 @@ describe('planRams', () => {
   });
 
   it('a multi-attack goes in order of strength, the strongest last; ties in the order Forge dealt them; a pair that meets by its heavier', () => {
-    // The operator, 2026-10-31: "when handling a multi-attack scenario have the creature attack in order of strength with the strongest creatures hitting at the end."
     const at = (seq: number, sourceId: number, amount: number) => ({ seq, playerId: 1, sourceId, amount, combat: true });
     const { rams, hitAt } = planRams([], [at(1, 10, 5), at(2, 11, 1), at(3, 12, 9), at(4, 13, 3), at(5, 14, 3)], anyone);
     expect(rams.map((r) => [r.sourceId, r.amount, r.delayMs])).toEqual([
@@ -1608,8 +1606,8 @@ describe('installNumbers: the stylesheet reads its durations', () => {
 });
 
 /*
- * The operator, 2026-11-01, trailer cut 4's Blasphemous Act: thirteen creatures read `2/-12` while the fireballs
- * were still in the air. A creature's damage is drawn as what hits it lands (`./damage-hold.ts`).
+ * A creature's damage is drawn as what hits it lands (`./damage-hold.ts`), so a wipe's creatures never
+ * read `2/-12` while its fireballs are still in the air.
  */
 describe('installNumbers: a creature’s damage waits for its hit', () => {
   it('a creature hit by a bolt keeps its old damage drawn until the bolt lands', () => {

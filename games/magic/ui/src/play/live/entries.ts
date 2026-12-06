@@ -1,14 +1,14 @@
 /*
  * A creature entering the battlefield is drawn arriving, and it lands as hard as it hits. Approved
- * design, after six preview rounds (AF413, ledger): https://claude.ai/artifact/U1nYg5D394VmKECMWbzpeu.
+ * design, after six preview rounds: https://claude.ai/artifact/U1nYg5D394VmKECMWbzpeu.
  *
  * Two independent parts, mirroring `departures.ts`'s `EXIT_MOTIONS`:
  *
  *  - an ENTRY MOTION, chosen by where the card came from (`entryMotionFor`): cast off the stack or
  *    put there out of a hand, raised out of a graveyard, returned from exile. A new origin or a per-card motion is an entry
- *    in `ENTRY_MOTIONS` plus its keyframes; nothing else knows a motion's name. The operator did not
- *    pick between the preview's two reanimate styles (a shadowed rise out of the pile, or a rift
- *    opening in the slot): shipped is `rise`; the other, `unearth`, is not ported — no dead code;
+ *    in `ENTRY_MOTIONS` plus its keyframes; nothing else knows a motion's name. Of the preview's two
+ *    reanimate styles (a shadowed rise out of the pile, or a rift opening in the slot), `rise` is
+ *    drawn; the other, `unearth`, is not ported — no dead code;
  *  - a LANDING, chosen by the creature's power (`entryWeight`), shared by every motion and every
  *    effect growing continuously with it, point by point, to `ENTRY_MAX` — no tier where several
  *    points look the same: the drop, a pressure ring from 2 power, debris thrown off the card's
@@ -88,10 +88,9 @@ export function entryPower(power: number): number {
 
 /**
  * What a permanent's landing is weighed by: a creature by its power, every other permanent —
- * artifact, enchantment, planeswalker, battle — by its mana value (the operator, 2026-10-27: "all
- * non-creature permanents … similar entry but based on CMC"). A land's mana value is 0, so it just
- * drops. Instants and sorceries are out of scope — the operator is still deciding how a resolution
- * itself should look, a separate question from a permanent's own entry.
+ * artifact, enchantment, planeswalker, battle — by its mana value, so every permanent enters the same
+ * way. A land's mana value is 0, so it just drops. Instants and sorceries are out of scope: how a
+ * resolution itself looks is a separate question from a permanent's own entry.
  */
 export function entryHeft(card: { readonly typeLine: string; readonly power?: string | null; readonly manaValue?: number | null }): number {
   return /\bCreature\b/.test(card.typeLine) ? Number(card.power ?? 0) || 0 : (card.manaValue ?? 0);
@@ -100,8 +99,8 @@ export function entryHeft(card: { readonly typeLine: string; readonly power?: st
 /**
  * Every effect of a landing at `power`. Each starts at its own threshold and grows continuously to
  * `ENTRY_MAX` — no tier where several points look the same, no step where one point doubles it:
- * the thump and a wisp of debris from 2, no screen movement before 5 (the operator, 2026-10-27),
- * all the debris by 7, no cracks before 7 either (the operator, same day: "no crackles until 7"),
+ * the thump and a wisp of debris from 2, no screen movement before 5,
+ * all the debris by 7, no cracks before 7 either,
  * starting small (2-3 cracks, 2-3 breaks each, no forks) and growing in number, breaks, reach,
  * width and glow to 15 — forks only from 10, one level (a fork never forks again) — the shove from
  * 8, its second ring from 12. A 0-heft permanent lands light: nothing but the drop.
@@ -144,7 +143,7 @@ export const ENTRY_MOTIONS = {
   rise: { ms: 640 },
   /** Back from exile: it flickers in out of light. */
   blink: { ms: 420 },
-  /** A token made: it appears over the place it will take, a touch small and bright, held there a beat, then let go (the operator, 2026-10-27: "created tokens drop onto the space they appear on as if released in that space"). */
+  /** A token made: it appears over the place it will take, a touch small and bright, held there a beat, then let go, dropping onto its space as if released there. */
   release: { ms: 220 },
 } as const;
 export type EntryMotion = keyof typeof ENTRY_MOTIONS;

@@ -1,7 +1,7 @@
 /*
  * Client telemetry for a played card's two hand-overs, on BOTH screens: the
  * stand-in giving way to the stack card (`handover`), and to the card in its
- * row (`landing`). What the operator sees as jitter is a fact of the painted
+ * row (`landing`). What a player sees as jitter is a fact of the painted
  * frame — how far the stand-in actually was from where its replacement is
  * drawn, how far into its glide, and whether two copies of the card were up
  * at once — so those are measured off the DOM at the moment it happens, never

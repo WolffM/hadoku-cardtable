@@ -217,8 +217,7 @@ function refOf(el: Element): string | null {
  * Forge's stack, on every frame: `aimed` holds each `kind:id` a stack item targets now. A committed arrow
  * whose target has left the board goes at once, and so does one whose stack item has been and gone —
  * the ability resolved before the stack drew its own arrow, which is the one `retireCommitted` waits
- * for. The operator, 2026-11-07, on Guul Draz Assassin: "killed the target very quickly, but then the
- * targeting arrow still lingered there for a few seconds afterwards."
+ * for. So no arrow outlives what it aimed at: a target killed at once takes its arrow with it.
  */
 export function followStack(overlay: HTMLElement | null, aimed: ReadonlySet<string>): void {
   for (const [svg, c] of [...committed]) {

@@ -116,9 +116,7 @@ describe('fanOf', () => {
     row.forEach((b, i) => expect(Math.hypot(spots[i]!.x - player.x, spots[i]!.y - player.y), `${i} drawn back from the player`).toBeGreaterThan(Math.hypot(b.x - player.x, b.y - player.y)));
   });
   /*
-   * The operator, 2026-10-20: "with a very large number of creatures (15+) they fan out in a circle around
-   * the opponent, but they should fan out in a cone around the opponent, towards the visible part of the
-   * board." Then: "cone is maybe the wrong word. just keep the creatures on the board." Up to thirty
+   * A big pack stays on the board, never ringing the player or standing off the visible table. Up to thirty
    * attackers in two rows, at the other seat's avatar (the top of the left bar), at ours (its bottom), at
    * an avatar in the middle of the top edge, and at a planeswalker at the left of the other seat's row.
    */
@@ -202,10 +200,8 @@ describe('a charge’s wind-up and punch', () => {
   /**
    * The charge a creature dealing `amount` damage hands the browser, over a 400px straight line: where
    * its card is at each ms from its turn to face the player to the blow, read off its keyframes (run
-   * linear). The operator, 2026-10-31, on the first harder punch: "it can still be improved if the arc
-   * was instead first slowly backward, then rapidly forward … kind of like the slam is being wound up.
-   * this 'back up' should be further exaggerated with higher power creatures. they have a slower start
-   * and longer wind up, but then an even faster and harder punch."
+   * linear). It is first slowly backward, then rapidly forward, the slam wound up; the heavier, the
+   * slower its start, the longer its wind-up and the faster and harder its punch.
    * The punch before it (on w87a's first cut): 6.30, 9.36, 11.44, 13.54 px/ms at 1, 4, 10, 20 damage.
    */
   const charge = (amount: number, draw = 0): { peak: number; lands: number; back: number; windMs: number; windPeak: number } => {
@@ -274,13 +270,12 @@ describe('a charge’s wind-up and punch', () => {
   it('then punches faster and harder the heavier: a point, four, ten and twenty each past the first cut, a tenth under the second', () => {
     const peaks = [1, 4, 10, 20].map((a) => charge(a).peak);
     console.log(`[w87a] charge peak px/ms at 1, 4, 10, 20 damage: ${peaks.map((p) => p.toFixed(2)).join(', ')}; on its latest-bending curve ${[1, 4, 10, 20].map((a) => charge(a, 0.99).peak.toFixed(2)).join(', ')}`);
-    // The operator on the second cut (2026-10-31): "we can actually shave off 10% of the top speed for all levels". It peaked at 7.50, 12.59, 17.58, 20.92.
+    // A tenth off the second cut's top speed at every level. It peaked at 7.50, 12.59, 17.58, 20.92.
     const second = [7.5, 12.59, 17.58, 20.92];
     peaks.forEach((p, i) => expect(Math.abs(p / second[i]! - 0.9), `${[1, 4, 10, 20][i]} damage: within 2% of a tenth off`).toBeLessThan(0.02));
     for (let i = 1; i < peaks.length; i++) expect(peaks[i]!).toBeGreaterThan(peaks[i - 1]! * 1.15);
   });
   it('a pack bends outward, each its own arc: those on the left of it arc out left, those on the right out right, so no two cross', () => {
-    // The operator, 2026-10-31: "i would prefer a bit of randomness to the arc, everyone attacking in the same arc is weird. and the arc shouldn't always bend in the same direction."
     const root = document.createElement('div');
     stubBox(root, { left: 0, top: 0, width: 1000, height: 1000 });
     document.body.append(root);
@@ -339,9 +334,8 @@ describe('a charge’s wind-up and punch', () => {
 
 describe('a charge’s way home', () => {
   /**
-   * The operator, 2026-10-31, on the third cut: "enhance the 'weight' of the stronger cards a bit more. 1 damage card
-   * should be quickest to retreat back after landing. stronger cards should linger a bit more and accelerate more
-   * slowly to their starting position." Before: every charge held the blow 180 ms and went home in 620 ms, its ease
+   * A stronger card's weight shows on the way home: the lightest is quickest back after the blow, and a stronger
+   * one lingers and accelerates more slowly to its place. Before: every charge held the blow 180 ms and went home in 620 ms, its ease
    * set off a little slower the heavier (`homeEase`).
    */
   const home = (amount: number): { hold: number; ms: number; ease: string; ends: number } => {

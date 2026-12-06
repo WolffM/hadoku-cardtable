@@ -105,7 +105,7 @@ export function liftGhost(source: HTMLElement, host: Element, press: At, id: str
     // The list is only there for its stylesheet; its layout must not move or resize the row. A pile
     // sizes its rows off a variable only the pile's own box defines (`prompts.css`'s `--w`) and
     // lays them out from its foot (`column-reverse`): the copy came out smaller, at the foot, and
-    // so down and left of the pointer that had grabbed it (the operator, 2026-10-19, on Ponder).
+    // so down and left of the pointer that had grabbed it.
     list.style.display = 'block';
     list.style.padding = '0';
     copy.style.margin = '0';

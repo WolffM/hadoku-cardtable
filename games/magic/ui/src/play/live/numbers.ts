@@ -1,7 +1,6 @@
 /*
  * Floating combat numbers: life changing at a seat's face. A creature gets no
- * number since 2026-10-15 — its hit is the projectile's impact (the operator:
- * "we dont have to show a number, just the impact would be fine"), and the
+ * number — its hit is the projectile's impact, which says enough, and the
  * damage that stays is its P/T badge's. Approved design (its creature
  * artboards are retired):
  * https://claude.ai/artifact/BZGfndqa4MeDCDrDwDdCvn — four artboards (damage
@@ -39,12 +38,11 @@
  * (`lifeChunks`: one of Forge's damage events, or what the total moved beyond
  * them) lands on it whole — the new total at once, in the loss or gain colour
  * for `LIFE_COLOUR_MS`, with a punch — never counted down a point at a time
- * (the operator, 2026-11-01). React has already rendered the final total
+ * (`lifeChunks`). React has already rendered the final total
  * there; the span reads the old one until the first instance lands. A hit
  * that lands after a newer change to the same total was drawn writes
- * nothing: its number is history by then. Nothing is drawn beside it: the operator, 2026-10-10,
- * of a struck-through old value that sat above the counter, *"let's just remove
- * teh weird crossed out number so the UI doesn't shift"*.
+ * nothing: its number is history by then. Nothing is drawn beside it: a
+ * struck-through old value above the counter would shift the UI as it came and went.
  *
  * ## Reduced motion and Fast Mode
  *
@@ -59,10 +57,9 @@
  * ## A resolution's effects, in beats
  *
  * Forge applies a resolution in ONE frame: the spell or ability leaves the
- * stack, the life total moves, the token is on the battlefield (the operator,
- * 2026-10-14: Kalitas's Zombie "was too instant"; Sorin, Grim Nemesis's +1
- * "reveals a card and then does damage. we need some kind of reveal and then
- * damage dealt animation"). In a frame where a stack item resolved
+ * stack, the life total moves, the token is on the battlefield — too sudden
+ * to read, and an ability that reveals a card and then deals damage needs the
+ * reveal seen before the damage. In a frame where a stack item resolved
  * (`ViewDiff.resolved`), what it changed is drawn in Forge's order instead:
  *
  *  1. a reveal first — when a reveal (`Revealed`) arrived while
@@ -100,9 +97,8 @@
  *
  * ## A combat loss counts up, blow by blow
  *
- * A player struck by several attackers gets ONE number that counts up as each one strikes (the operator,
- * 2026-10-28: "the first creature does one damage it shows "-1" then the next creature does 4 damage and
- * it gets updated to show "-5""), and the counter lands each blow whole with it. The amounts are Forge's
+ * A player struck by several attackers gets ONE number that counts up as each one strikes (a 1 then a 4
+ * reads -1, then -5), and the counter lands each blow whole with it. The amounts are Forge's
  * own per-source hits (`diff.faceHits`, `BridgeGui.java`'s `faceDamage`), each timed to its ram's blow
  * (`combat.hitAt`); what the life total moved beyond them is one more instance after the last blow
  * (`lifeChunks`). The number holds where it appeared (`data-number-running`), bumps on each new total
@@ -188,7 +184,7 @@ export const RESOLUTION_CARRY_MS = 1000;
 const ARRIVE_FADE_MS = 240;
 
 /**
- * How far a SPELL's own blow shakes the table (px), 0 to the cap (AF420): nothing below 5, 0.6px at
+ * How far a SPELL's own blow shakes the table (px), 0 to the cap: nothing below 5, 0.6px at
  * 5 climbing straight to 16px at the cap. A creature's blow shakes by `entryWeight` (`quake.ts`).
  */
 export function boltShakePx(amount: number): number {
@@ -298,18 +294,17 @@ export interface RamPlan {
 }
 
 /**
- * Who rams what, and when each blow lands (the operator, 2026-10-16: creatures "'ram' eachother and
- * the player avatar"). Every hit whose source is a creature drawn on a battlefield (`canRam`) — on a
- * card, or on a player in combat — is that creature's ram; a creature that hit several things (a
- * trampler, its blocker and the player) rams the first card it hit, else the player, and every one of
- * its hits lands as it strikes. Two creatures that hit each other first meet halfway, at one time.
- * A hit on a card that is no creature — a planeswalker, a battle — is a charge at it, as at a player:
- * nothing can fight back (the operator, 2026-10-17: "make sure that works when attacking planeswalkers also").
- * Rams go one after another, `RAM_STAGGER_MS` apart, weakest first and the strongest last, ties in the order
- * Forge dealt the damage (the operator, 2026-10-31: "have the creature attack in order of strength with the
- * strongest creatures hitting at the end"); a pair that meets goes by the heavier of the two. Each as hard
- * as its heaviest hit, and two that meet as hard as the heavier of them, so they arrive together. `hitAt`: when
- * each hit (by `seq`) lands; a hit not in it has no ram and lands at once.
+ * Who rams what, and when each blow lands: creatures ram each other and the player's avatar. Every hit
+ * whose source is a creature drawn on a battlefield (`canRam`) — on a card, or on a player in combat — is
+ * that creature's ram; a creature that hit several things (a trampler, its blocker and the player) rams
+ * the first card it hit, else the player, and every one of its hits lands as it strikes. Two creatures
+ * that hit each other first meet halfway, at one time. A hit on a card that is no creature — a
+ * planeswalker, a battle — is a charge at it, as at a player: nothing can fight back.
+ * Rams go one after another, `RAM_STAGGER_MS` apart, weakest first and the strongest last, so the
+ * strongest hit at the end, ties in the order Forge dealt the damage; a pair that meets goes by the
+ * heavier of the two. Each as hard as its heaviest hit, and two that meet as hard as the heavier of
+ * them, so they arrive together. `hitAt`: when each hit (by `seq`) lands; a hit not in it has no ram and
+ * lands at once.
  */
 export function planRams(
   hits: readonly DamageHit[],
@@ -432,8 +427,8 @@ export function diffViews(prev: BoardView | null, next: BoardView): ViewDiff {
     return before !== undefined && now !== undefined && before.hand == null && now.handCount < before.handCount;
   };
   const arrivals: Arrival[] = [];
-  // Every permanent that reaches a battlefield arrives, however it got there (the operator,
-  // 2026-11-11: "if they ever hit the board, all the effect should always happen consistently").
+  // Every permanent that reaches a battlefield arrives, however it got there: anything that hits the
+  // board gets the whole effect, every time.
   // Something made it: a maker Forge names (Kalitas's Zombie in combat damage), or a resolution in
   // this same view. Never a board being set up — a match's opening state, a scenario putting its
   // permanents in place as its libraries fill — which no resolution or maker explains: drawn as
@@ -505,9 +500,8 @@ export interface LifeChunk {
 }
 
 /**
- * A player's life change as the instances that made it, each landing whole (the operator, 2026-11-01:
- * "individual instances of health gain or loss should land as a full instance rather than counting the
- * life total down"). Each instance is one of Forge's per-source damage events (`diff.faceHits`), in the
+ * A player's life change as the instances that made it, each landing whole rather than counting the
+ * life total down. Each instance is one of Forge's per-source damage events (`diff.faceHits`), in the
  * order they land; hits landing at the same moment are one instance, since they land together. The life
  * total is the fact, and Forge says nothing else per instance: whatever it moved that the hits do not
  * account for (a gain beside the damage — lifelink — or a loss that was not damage) is one more instance,
@@ -628,8 +622,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
    * When the last hit drawn at each card is due to land (epoch ms), across views, until it has. Forge sends a wipe as more than one
    * view (measured, Blasphemous Act: the resolution with every hit and five deaths, then the other six deaths
    * 30–80 ms later, with no hits): a card that leaves in a later view than the hit that killed it still goes
-   * as that hit lands, never before it (the operator, 2026-10-28: "6 opponent creatures all did their death
-   * animation immediately before being hit by a fireball").
+   * as that hit lands, never before it: a creature never dies before the fireball that kills it arrives.
    */
   const hitsDue = new Map<number, { at: number; tempo: number }>();
   /** When each creature attacking now was first drawn attacking: how long its attack was seen before it rammed. */
@@ -677,7 +670,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     return next - by; // the count BEFORE this change — the index a spawn wants
   }
 
-  /** A number's text, colour and size for `delta` (AF420: 15px for a point to 38px at the cap; the pop stays an accent). */
+  /** A number's text, colour and size for `delta` (15px for a point to 38px at the cap; the pop stays an accent). */
   function dress(el: HTMLElement, delta: number, isReduced: boolean): void {
     el.dataset.numberColour = lifeColour(delta);
     if (Math.abs(delta) >= POP_THRESHOLD && !isReduced) el.dataset.numberPop = '';
@@ -782,8 +775,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
 
   /**
    * The flash a hit leaves on the card it reached, once. Never on a player's avatar: its ring drew as a box,
-   * clipped to bars by the seat, around the avatar (the operator, 2026-10-17: "an awkward red box or red
-   * bars above/below the avatar when i get hit. can we just get rid of those?") — the impact, the number and
+   * clipped to bars by the seat, around the avatar — the impact, the number and
    * the life total landing are the hit there.
    */
   function flash(target: Element | null, colour: NumberColour, tempo: number): void {
@@ -943,7 +935,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
       schedule(() => {
         ball.remove();
         impact(root, end, look, key, hue ?? 'C', power, tempo);
-        // AF420: a spell's own blow shakes the table too (`boltShakePx`).
+        // A spell's own blow shakes the table too (`boltShakePx`).
         if (look === 'bolt') shakes.add(shake(canvas, boltShakePx(amount), key, tempo));
         flash(target.isConnected ? target : (retarget?.() ?? target), colour, tempo);
         land();
@@ -956,11 +948,10 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
    * the table shaking, as heavy as the damage: the crash by `damagePower` (`crash.ts`), the table as a
    * landing of that power moves it (`entries.ts`'s `entryWeight`, the one curve). At `at` when given
    * (where two cards meet), else on `to`. A charge's blow (`charger`, the size of the card that struck)
-   * is a landing's quake (`quake.ts`) less its cracks: from 8 the cards around it are knocked away (the
-   * operator, 2026-10-30: "remember how we added that nice board animation for when emrakul hits the
-   * board? i want to try something similar with when strong creatures hit the opponent"), but the
-   * table cracks only under a landing (2026-11-01, of a crack out of the struck player's portrait: "the
-   * crack looks ugly"); two creatures' blow only shakes it, the rammers being out on the table.
+   * is a landing's quake (`quake.ts`) less its cracks: from 8 the cards around it are knocked away, as a
+   * big creature's landing knocks them, but the table cracks only under a landing (a crack out of the
+   * struck player's portrait looks wrong); two creatures' blow only shakes it, the
+   * rammers being out on the table.
    */
   function bang(to: Element, key: string, amount: number, tempo: number, at: Point | null = null, share = 1, charger: { w: number; h: number } | null = null): void {
     const root = overlay();
@@ -1108,16 +1099,16 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     // What it does starts at once (a reveal's beat aside); the spell waits on the stack meanwhile and goes last (`placed.ts`).
     const startMs = reveal?.waitMs ?? 0;
     /**
-     * A hit is drawn in its spell's colour (the operator, 2026-10-15): the resolving card's first colour,
-     * colourless for none — a land's as its sounds take it, from what it makes (2026-10-17: "the source
-     * damage for valakut should be red, not colorless"; `sound-events.ts`'s `cardColours`).
+     * A hit is drawn in its spell's colour: the resolving card's first colour, colourless for none — a
+     * land's as its sounds take it, from what it makes, so a land that makes red deals red damage
+     * (`sound-events.ts`'s `cardColours`).
      */
     const sourceOnBoard = item?.sourceCardId == null ? undefined : battlefieldEntry(before, item.sourceCardId)?.card;
     const spellHue = item?.sourceCard == null ? null : ((cardColours(item.sourceCard, sourceOnBoard?.choices)[0] as ManaColor | undefined) ?? null);
     if (item !== undefined) lastResolution = { item, origin, hue: spellHue, at: Date.now() };
     let beat = 0;
     const nextDelay = (): number => startMs + beat++ * BEAT_STAGGER_MS;
-    /** Bolts go one after another, far enough apart that each one's slam (and the death it causes) reads on its own (the operator, 2026-10-15: "all cards seem to go away at the same time"). */
+    /** Bolts go one after another, far enough apart that each one's slam (and the death it causes) reads on its own, never every card going at once. */
     let bolt = 0;
     const nextBolt = (): number => startMs + bolt++ * BOLT_STAGGER_MS;
     /** The view's timeline, each part set off as it is reached, on this instance's clock: its length is theirs. */
@@ -1126,7 +1117,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     const parts: Running[] = [];
     const play = (clip: Timed): void => void parts.push(clip(ctx));
     const leaving = new Map(diff.departures.map((d) => [d.cardId, d]));
-    /** When the hit on each card that is leaving lands: it goes then (the operator: "die when they get impacted"). */
+    /** When the hit on each card that is leaving lands: it dies when it is struck. */
     const fatalLand = new Map<number, number>();
     /** When the first hit on a player lands, this view: its life total's sound waits for it. */
     let firstLifeLand: number | null = null;
@@ -1136,8 +1127,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     /** The sounds only this drawing knows the moment of (a charge, a blow, a crack), in ms from now. */
     const sounds: { role: string; ms: number; intensity: number; mine: boolean; colourCell?: string | null }[] = [];
     /**
-     * Each ball is heard as it slams in, once per target (the operator, 2026-10-25: Pyroclasm's fire "multiple
-     * times for each target", and an impact "when the fireball hits"): on the caster's side, a spell's with its
+     * Each ball is heard as it slams in, once per target, an impact as each fireball hits: on the caster's side, a spell's with its
      * colour's spell cell on top, as `sound-events.ts` layers the resolve.
      */
     const caster = before?.players.find((p) => p.name === item?.controllerName) ?? before?.players.find((p) => p.id === before.activePlayerId);
@@ -1290,7 +1280,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
         const delay = nextBolt();
         play(hold(delay + HIT_MS));
         if (firstLifeLand === null) firstLifeLand = delay + HIT_MS;
-        // AF420: seeded by the resolution too (the stack item's own id), so every cast flies its own
+        // Seeded by the resolution too (the stack item's own id), so every cast flies its own
         // arc — the same key on both screens; a later instance of the same resolution adds its index.
         const key = i === 0 ? `player:${change.playerId}:${hitItem.id}` : `player:${change.playerId}:${hitItem.id}:${i}`;
         hit(hitOrigin, face, key, lifeColour(chunk.delta), delay, land, item === undefined ? (carried?.hue ?? null) : spellHue, Math.abs(chunk.delta), tempo);
@@ -1309,7 +1299,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
       // Its badge keeps the damage it had until the hit lands: Forge marks a wipe's damage before any of it is drawn.
       const wasDamage = before?.players.flatMap((pl) => pl.battlefield).find((c) => c.id === h.cardId)?.damage;
       if (wasDamage !== undefined) host.holdDamage?.(h.cardId, wasDamage);
-      // No number: the slam is the hit (the operator, 2026-10-15) — what is left of its toughness is the badge's.
+      // No number: the slam is the hit — what is left of its toughness is the badge's.
       const land = (): void => {
         if (wasDamage !== undefined) host.releaseDamage?.(h.cardId);
         flash(hitTarget(h.cardId) ?? target, 'danger', tempo);
@@ -1484,7 +1474,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
         const contact = plan.delayMs + contactMs(plan.kind);
         const mine = viewers(plan.sourceId);
         // On a player the blow is as big as its damage, and a crowd cheers from 5 (`impactRole`, `cheerRole`).
-        // A charge into a planeswalker or a battle is its own blow (the operator, 2026-10-25).
+        // A charge into a planeswalker or a battle is its own blow.
         const blow = plan.kind !== 'charge' ? 'g.crash' : 'playerId' in plan.target ? impactRole(plan.amount) : 'g.walker-hit';
         sounds.push({ role: blow, ms: contact, intensity: plan.power, mine });
         const cheer = plan.kind === 'charge' ? cheerRole(plan.amount) : null;

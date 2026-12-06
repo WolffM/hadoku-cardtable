@@ -1,8 +1,7 @@
 /*
- * A permanent leaving the battlefield is drawn leaving — never just gone from its row. The operator,
- * 2026-10-15: Slagstorm resolved and "it and all my creatures instantly went to the graveyard. that
- * was lame … we should have seen it be played and then seen an animation for my cards being
- * destroyed. That should be the default until we get custom animations."
+ * A permanent leaving the battlefield is drawn leaving — never just gone from its row. A sweeper that
+ * sends every creature to the graveyard at once is seen played, and then each card is seen destroyed;
+ * that is the default for every card with no motion of its own.
  *
  * ## How a departure is drawn
  *
@@ -21,8 +20,7 @@
  *
  * ## One exit motion today; more to come
  *
- * The operator, 2026-10-15: *"we'll probably incorporate different death animations in the future so
- * just make sure this is built in a good way where we can plug in a different animations"*. An exit
+ * Different deaths will get different animations, so a new one plugs in without touching the rest. An exit
  * motion is a name in {@link EXIT_MOTIONS} — its length and how many copies of the card it cuts the card into, here — and keyframes in `departures.css`
  * under `[data-exit="<name>"][data-exit-go]`. {@link exitMotionFor} is the one place a departure's
  * motion is chosen; it sees the card and where it went, so a motion per destination, per card type or
@@ -35,11 +33,10 @@
  * destination as `--to-x`/`--to-y` (from its centre to the destination's) and `--to-scale` (the
  * destination's width over its own), and its keyframes end there. The destination's own element is
  * hidden (`[data-departure-landing]`) until the stand-in reaches it, so the card is drawn once. Back to a
- * hand (the operator, 2026-10-16: "next let's work on the return to hand animation") is the one today:
+ * hand is the one today:
  * the card lifts off its row and flies into its owner's hand — to its own card in a hand this screen
  * sees, else onto that hand's newest back. Face up all the way, into either: it was on the battlefield
- * for everyone to see (the operator, 2026-10-16: "i notice the unsummon flips the card around. this is
- * unecessary").
+ * for everyone to see, so flipping it over on the way would hide nothing.
  *
  * Reduced motion: no stand-in; the gap closes at the card's beat.
  */
@@ -116,22 +113,18 @@ export const EXIT_MOTIONS = {
   /** Died some other way — sacrificed, no toughness left: a shudder, then it crumples away. */
   crumple: { ms: 400, pieces: 1 },
   /**
-   * Killed by damage: it cracks, then crumbles to dust (the operator, 2026-10-16: "i also like how cards
-   * 'crack' and then crumble to dust when they die"). Cracks run out from a point near its middle
+   * Killed by damage: it cracks, then crumbles to dust. Cracks run out from a point near its middle
    * (`shards`), then the pieces they cut part, turn and fall, and dust drifts down.
    */
   shatter: { ms: 950, pieces: 7, shards: true, specks: 34 },
   /**
-   * Destroyed: a slash crosses it and it falls apart in two halves that drift off and fade (the operator,
-   * 2026-10-15: "a 'slice in half' effect where the card is cut in half and then fades away").
+   * Destroyed: a slash crosses it and it falls apart in two halves that drift off and fade.
    */
   slice: { ms: 620, pieces: 2 },
   /** Back to a hand: it lifts off its row and flies, face up, to its own card there or the hand's newest back. */
   return: { ms: 760, pieces: 1, travels: true },
   /**
-   * Exiled: it dissolves (the operator, 2026-10-16: "for exile can we try something 'disolving' or
-   * 'disintegrating'? might be nice to apply a color effect also dependning on the color source of the
-   * spell"). An edge crosses it from one corner to the other, eating it away with a ragged border that
+   * Exiled: it dissolves, coloured by what exiled it. An edge crosses it from one corner to the other, eating it away with a ragged border that
    * glows in the colour of what exiled it, and it sheds motes of that colour as the edge passes. Two
    * copies: the card, and the crumbs trailing behind the edge in a second, coarser grain, so the two
    * grains together read as crumbling rather than as a pattern.
@@ -309,8 +302,8 @@ function destinationIn(view: BoardView, cardId: number): { to: ExitDestination |
  * departures of earlier views whose places are still kept — put back ({@link withLeaving}). Forge sends a
  * wipe as more than one view (measured, Blasphemous Act: the resolution and five deaths, then the other
  * six 30–80 ms later), and an index into `prev`'s own list put the later ones' gaps where the earlier
- * ones' cards stood, so their stand-ins were drawn over those (the operator, 2026-10-28: "two creatures
- * instantly disappeared … the disappeared creature suddenly reappeared underneath the ones that just died").
+ * ones' cards stood, so their stand-ins were drawn over those: two creatures vanished at once, and one
+ * reappeared underneath the ones that had just died.
  */
 export function departuresOf(prev: BoardView | null, next: BoardView, stillLeaving: readonly Departure[] = []): Departure[] {
   if (prev === null) return [];
@@ -375,9 +368,8 @@ export interface DeparturesHost {
   /** The card's exit is over (or there was none to draw): its row may close up. */
   onDone(cardId: number): void;
   /**
-   * Told once per commit that drew departures how the board held still — the operator, 2026-10-15, of a
-   * Slagstorm: "all the cards drifted down when the card start resolving", which the demo board never
-   * showed: `copyDx`/`copyDy`, the most a copy sits off the card it stands in for; `rowShift`, the most
+   * Told once per commit that drew departures how the board held still — a sweeper's cards once drifted
+   * down as it started resolving, which the demo board never showed: `copyDx`/`copyDy`, the most a copy sits off the card it stands in for; `rowShift`, the most
    * any card still on a battlefield moved in that commit, and `rowShiftLater` 250 ms on, with the card
    * that moved most.
    */
@@ -401,7 +393,7 @@ export interface DeparturesHandle {
   /**
    * The hit that killed `cardId` has landed: its exit starts now, if it has not yet. Its `delayMs` is when
    * that hit was due; the hit's own drawing runs on its own timers, which a busy page runs late, and a death
-   * drawn before its blow is the operator's 11b ("did their death animation immediately before being hit").
+   * drawn before its blow reads as dying before it was hit.
    */
   strike(cardId: number): void;
   /** Whether `cardId`'s exit is still to come or still playing: its place is kept until `onDone`, however late its hit lands. */
@@ -690,11 +682,11 @@ export function installDepartures(canvas: HTMLElement, host: DeparturesHost): De
         /*
          * Where the card was drawn in the frame before, at its place's size: its row may have been gliding
          * as a card beside it closed up (measured: 62–186 px off its gap, a wipe's later deaths, whose
-         * stand-ins were drawn over the earlier ones' — the operator's "two creatures instantly disappeared").
+         * stand-ins were drawn over the earlier ones', and two creatures vanished at once).
          * `at` is the card's upright place, as the gap is: a turned card's own box starts its step below that
          * (the step is a margin on the card, `card.css`), and `fitTurned` moves the stand-in down by it. Taking
          * the turned box itself counted the step twice, and every tapped creature that died dropped a step
-         * (the operator, 2026-11-17, of an Incinerate on an attacked Figure of Destiny: 42 px).
+         * (42 px, measured on an attacking creature burned in combat).
          */
         const at = was === undefined ? place : new DOMRect(was.left, was.top - (turn?.step ?? 0), place.width, place.height);
         const landing = travels(motion) ? handLanding(canvas, departure, taken) : null;
