@@ -53,7 +53,7 @@ const call = (base: string, method: string, tier: string, body?: unknown) =>
 describe('/api/trim', () => {
 	it('is null until an admin sets it, and says who may edit', async () => {
 		const base = await openApp(await trimFile());
-		expect(await call(base, 'GET', 'friend')).toEqual({ status: 200, body: { trim: null, canEdit: false }, text: expect.any(String) });
+		expect(await call(base, 'GET', 'friend')).toEqual({ status: 200, body: { trim: null, canEdit: false }, text: expect.any(String), headers: expect.any(Headers) });
 		expect((await call(base, 'GET', 'admin')).body.canEdit).toBe(true);
 	});
 
@@ -61,7 +61,7 @@ describe('/api/trim', () => {
 		const file = await trimFile();
 		const base = await openApp(file);
 		const trim = { frame: 'scoop', ground: 'triangles', groundCorner: 'gems' };
-		expect(await call(base, 'PUT', 'admin', { trim })).toEqual({ status: 200, body: { trim }, text: expect.any(String) });
+		expect(await call(base, 'PUT', 'admin', { trim })).toEqual({ status: 200, body: { trim }, text: expect.any(String), headers: expect.any(Headers) });
 		expect((await call(base, 'GET', 'friend')).body.trim).toEqual(trim);
 		expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ trim });
 		const again = await openApp(file);

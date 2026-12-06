@@ -81,7 +81,7 @@ describe('a relay game’s settings', () => {
 		const changed = await call('PATCH', `/api/rooms/${id}`, LEADER, { settings: { mode: 'roguelike', pickTimer: false } });
 		expect(changed.status).toBe(200);
 		expect(changed.body.settings).toEqual({ mode: 'roguelike', pickTimer: false, music: false });
-		expect(await call('PATCH', `/api/rooms/${id}`, OTHER, { settings: { mode: 'sandbox' } })).toEqual({ status: 403, body: { error: 'only the room leader can change the settings' }, text: expect.any(String) });
+		expect(await call('PATCH', `/api/rooms/${id}`, OTHER, { settings: { mode: 'sandbox' } })).toEqual({ status: 403, body: { error: 'only the room leader can change the settings' }, text: expect.any(String), headers: expect.any(Headers) });
 		expect((await call('GET', `/api/rooms/${id}`, OTHER)).body.settings).toMatchObject({ mode: 'roguelike' });
 	});
 
@@ -105,6 +105,7 @@ describe('a relay game’s settings', () => {
 			status: 409,
 			body: { error: 'a match is under way; the settings cannot change until it is over', reason: 'match-live' },
 			text: expect.any(String),
+			headers: expect.any(Headers),
 		});
 		const music = await call('PATCH', `/api/rooms/${id}`, LEADER, { settings: { music: true } });
 		expect(music.status).toBe(200);
