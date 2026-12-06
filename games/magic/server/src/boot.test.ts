@@ -29,6 +29,7 @@ import { DEFAULT_PLAN, joinDraftRoom, leaveDraftRoom, stateOf } from './room/dra
 import { singlePoolResolver } from './room/draftRooms.testing.ts';
 import { act, drawGauntlet, newGauntlet, startBanpick, type GauntletEraPool, type GauntletState } from './room/gauntlet.ts';
 import { GAME_DRAWN_AFTER_MS, openLobby, type Lobby } from './room/lobby.ts';
+import { seatedRoom } from './room/lobby.testing.ts';
 import { UNNAMED } from '@hadoku/game-server/room/constants';
 import type { GameHooks } from './room/pods.ts';
 import { participantHandle } from '@hadoku/game-server/room/identity';
@@ -135,10 +136,7 @@ function gauntletInChoose(players: [string, string]): GauntletState {
 }
 
 function created(lobby: Lobby, name: string, options: Omit<Parameters<Lobby['create']>[1], 'name'>): string {
-	const made = lobby.create(ALICE, { ...options, name });
-	if (!made.ok) throw new Error(`create ${name}: ${made.reason}`);
-	for (const m of [BOB, CAROL]) expect(lobby.join(made.room.id, m).ok).toBe(true);
-	return made.room.id;
+	return seatedRoom(lobby, ALICE, { ...options, name }, BOB, CAROL).id;
 }
 
 /** A draft room ready to deal: everyone ready, the open seats AI, the plan checked. */

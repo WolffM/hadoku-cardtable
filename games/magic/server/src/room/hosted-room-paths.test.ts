@@ -22,6 +22,7 @@ import { attachTables, type TablesHandle } from '../http/routes.ts';
 import { attachTableActions } from '../http/table-actions.ts';
 import { tableGamesOf } from '../play/table-game.ts';
 import { openLobby, type Lobby, type RoomView } from './lobby.ts';
+import { createdRoom } from '@hadoku/game-server/room/lobby.testing';
 import { magicView } from './magic-view.ts';
 
 registerGameType({ id: 'hosted-paths-game', seats: { min: 1, max: 4 }, runtime: 'relay' });
@@ -41,13 +42,9 @@ beforeAll(async () => {
 	dir = await mkdtemp(join(tmpdir(), 'cardtable-hosted-paths-'));
 	lobby = await openLobby({ dir });
 	me = identityFromHeaders({ 'x-user-id': 'user-hosted-paths' }, 'http-hosted-paths');
-	const made = lobby.create({ id: me, name: 'hosted-paths', userId: null }, { name: 'Not Magic', gameType: 'hosted-paths-game', clientMode: 'builtin' });
-	if (!made.ok) throw new Error(made.reason);
-	hosted = made.room;
+	hosted = createdRoom(lobby, { id: me, name: 'hosted-paths', userId: null }, { name: 'Not Magic', gameType: 'hosted-paths-game', clientMode: 'builtin' }).room;
 	// A Magic room beside it, so a path that walks every room has one it should read.
-	const magic = lobby.create({ id: me, name: 'hosted-paths', userId: null }, { name: 'Magic', gameType: 'constructed-1v1', clientMode: 'builtin' });
-	if (!magic.ok) throw new Error(magic.reason);
-	magicRoomId = magic.room.id;
+	magicRoomId = createdRoom(lobby, { id: me, name: 'hosted-paths', userId: null }, { name: 'Magic', gameType: 'constructed-1v1', clientMode: 'builtin' }).id;
 
 	const app = express();
 	const api = express.Router();

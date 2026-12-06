@@ -73,6 +73,7 @@ import { TEST_EDGE_SECRET, edgeHeaders } from '@hadoku/game-server/edge-headers.
 import { identityFromHeaders } from '@hadoku/game-server/room/identity';
 import { attachSessions, playsIn } from '@hadoku/game-server/room/session';
 import * as lobbyMod from './lobby.ts';
+import { createdRoom, seatedRoom } from './lobby.testing.ts';
 import type { Lobby } from './lobby.js';
 import { loadPool, type CubePool } from './pool.ts';
 import { magicView } from './magic-view.js';
@@ -146,9 +147,7 @@ async function bootLobby(settings: Partial<RoomSettings> = {}): Promise<Lobby> {
 	dirs.push(dir);
 	const lobby = await lobbyMod.openLobby({ dir });
 	const make = (name: string, gameType: 'draft' | 'constructed-1v1'): string => {
-		const made = lobby.create(OWNER, { name, gameType, clientMode: 'builtin' });
-		if (!made.ok) throw new Error(`the lobby refused to create ${name}: ${made.reason}`);
-		return made.room.id;
+		return createdRoom(lobby, OWNER, { name, gameType, clientMode: 'builtin' }).id;
 	};
 	startedRoomId = make('pod-socket-started', 'draft');
 	pendingRoomId = make('pod-socket-pending', 'draft');
@@ -1247,10 +1246,7 @@ function twoDraftersMidDraft(): { id: string; bob: string; seatOfBob: () => numb
 	const { lobby, rooms } = live();
 	const alice = { id: identityFromHeaders(edgeHeaders('mid-alice'), 'unused'), name: 'alice', userId: null };
 	const bob = { id: identityFromHeaders(edgeHeaders('mid-bob'), 'unused'), name: 'bob', userId: null };
-	const made = lobby.create(alice, { name: 'midway', gameType: 'draft', clientMode: 'builtin' });
-	if (!made.ok) throw new Error(made.reason);
-	const id = made.room.id;
-	expect(lobby.join(id, bob).ok).toBe(true);
+	const { id } = seatedRoom(lobby, alice, { name: 'midway', gameType: 'draft', clientMode: 'builtin' }, bob);
 	for (const m of [alice, bob]) expect(lobby.sitSeat(id, m.id).ok).toBe(true);
 	lobby.get(id)!.game!.pod!.seats.forEach((s, seat) => {
 		if (s === null) expect(lobby.aiSeat(id, alice.id, seat, true).ok).toBe(true);
@@ -1268,10 +1264,7 @@ describe('a drafter who leaves the room mid-draft', () => {
 		const { lobby, rooms } = live();
 		const alice = { id: identityFromHeaders(edgeHeaders('leave-alice'), 'unused'), name: 'alice', userId: null };
 		const bob = { id: identityFromHeaders(edgeHeaders('leave-bob'), 'unused'), name: 'bob', userId: null };
-		const made = lobby.create(alice, { name: 'leavers', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error(made.reason);
-		const id = made.room.id;
-		expect(lobby.join(id, bob).ok).toBe(true);
+		const { id } = seatedRoom(lobby, alice, { name: 'leavers', gameType: 'draft', clientMode: 'builtin' }, bob);
 		for (const m of [alice, bob]) expect(lobby.sitSeat(id, m.id).ok).toBe(true);
 		lobby.get(id)!.game!.pod!.seats.forEach((s, seat) => {
 			if (s === null) expect(lobby.aiSeat(id, alice.id, seat, true).ok).toBe(true);
@@ -1873,9 +1866,7 @@ describe('a seat with nobody connected to it, for the window', () => {
 function ninePods(settings: Partial<RoomSettings> = {}): { id: string; people: { id: string; name: string; userId: null }[]; one: number; two: number } {
 	const { lobby, rooms } = live();
 	const people = Array.from({ length: 9 }, (_, i) => ({ id: identityFromHeaders(edgeHeaders(`pod-m${i}`), 'unused'), name: `m${i}`, userId: null }));
-	const made = lobby.create(people[0]!, { name: 'pods', gameType: 'draft', clientMode: 'builtin' });
-	if (!made.ok) throw new Error(made.reason);
-	const id = made.room.id;
+	const { id } = createdRoom(lobby, people[0]!, { name: 'pods', gameType: 'draft', clientMode: 'builtin' });
 	for (const m of people.slice(1)) expect(lobby.join(id, m).ok).toBe(true);
 	for (const m of people) expect(lobby.sitSeat(id, m.id).ok).toBe(true);
 	lobby.get(id)!.game!.pod!.seats.forEach((s, seat) => {
@@ -1996,9 +1987,7 @@ describe('the pod socket under one live tab per player', () => {
 		harness = await boot({ sessions: true });
 		const lobby = live().lobby;
 		const alice = { id: aliceId(), name: 'user-alice', userId: 'uid-alice' };
-		const made = lobby.create(alice, { name: 'pod-session', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error(made.reason);
-		const id = made.room.id;
+		const { id } = createdRoom(lobby, alice, { name: 'pod-session', gameType: 'draft', clientMode: 'builtin' });
 		for (let seat = 1; seat < 8; seat++) expect(lobby.aiSeat(id, alice.id, seat, true).ok).toBe(true);
 		expect(lobby.setPodPlan(id, alice.id, lobby.get(id)!.game!.pod!.plan!, { ok: true, cards: 1 }).ok).toBe(true);
 		expect(lobby.setReady(id, alice.id, true)).toBe(true);

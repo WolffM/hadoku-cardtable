@@ -23,6 +23,7 @@ import { tempDirs } from '@hadoku/game-server/temp-dirs.testing';
 import { createDraftRooms } from './draftRooms.ts';
 import { singlePoolResolver } from './draftRooms.testing.ts';
 import { openLobby } from './lobby.ts';
+import { createdRoom, seatedRoom } from './lobby.testing.ts';
 import { loadPool, type CubePool } from './pool.ts';
 import { createSeatPresence, SEAT_RELEASE_MS } from './socket.js';
 
@@ -88,9 +89,7 @@ beforeAll(() => {
 describe('a room mutation', () => {
 	it('makes no synchronous filesystem call, whatever it changes', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'Counted', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('not made');
-		const id = made.room.id;
+		const { id } = createdRoom(lobby, ALICE, { name: 'Counted', gameType: 'constructed-1v1', clientMode: 'builtin' });
 		const perMutation: Record<string, string[]> = {
 			join: syncFsCallsDuring(() => void lobby.join(id, BOB)),
 			ready: syncFsCallsDuring(() => void lobby.setReady(id, BOB.id, true)),
@@ -106,12 +105,10 @@ describe('a room mutation', () => {
 
 	it('is serialized once, with no copy of the room made first', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'Uncopied', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('not made');
-		expect(lobby.join(made.room.id, BOB).ok).toBe(true);
+		const made = seatedRoom(lobby, ALICE, { name: 'Uncopied', gameType: 'constructed-1v1', clientMode: 'builtin' }, BOB);
 		const clone = vi.spyOn(globalThis, 'structuredClone');
 		try {
-			expect(lobby.setReady(made.room.id, BOB.id, true)).toBe(true);
+			expect(lobby.setReady(made.id, BOB.id, true)).toBe(true);
 			expect(clone).not.toHaveBeenCalled();
 		} finally {
 			clone.mockRestore();
@@ -122,13 +119,11 @@ describe('a room mutation', () => {
 	it('asked to shut down the moment after it, is on disk once the drain resolves', async () => {
 		const dir = await tempDir();
 		const lobby = await openLobby({ dir });
-		const made = lobby.create(ALICE, { name: 'Before', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('not made');
-		expect(lobby.join(made.room.id, BOB).ok).toBe(true);
-		expect(lobby.setReady(made.room.id, BOB.id, true)).toBe(true);
+		const made = seatedRoom(lobby, ALICE, { name: 'Before', gameType: 'constructed-1v1', clientMode: 'builtin' }, BOB);
+		expect(lobby.setReady(made.id, BOB.id, true)).toBe(true);
 		// The SIGTERM path: the rooms plugin's drain awaits exactly this, with nothing between.
 		await lobby.flushed();
-		const file = join(dir, `${Buffer.from(made.room.id, 'utf8').toString('base64url')}.json`);
+		const file = join(dir, `${Buffer.from(made.id, 'utf8').toString('base64url')}.json`);
 		const saved = JSON.parse(fs.readFileSync(file, 'utf8')) as { members: { participantId: string; app: { ready: boolean } | null }[] };
 		expect(saved.members.find((m) => m.participantId === BOB.id)?.app?.ready).toBe(true);
 	});
@@ -137,12 +132,11 @@ describe('a room mutation', () => {
 		const dir = await tempDir();
 		const lobby = await openLobby({ dir });
 		await lobby.flushed();
-		const { value: made } = withStalledDisk(() => lobby.create(ALICE, { name: 'Crashing', gameType: 'constructed-1v1', clientMode: 'builtin' }));
-		if (!made.ok) throw new Error('not made');
-		withStalledDisk(() => lobby.join(made.room.id, BOB));
+		const { value: made } = withStalledDisk(() => createdRoom(lobby, ALICE, { name: 'Crashing', gameType: 'constructed-1v1', clientMode: 'builtin' }));
+		withStalledDisk(() => lobby.join(made.id, BOB));
 		// A crash or `process.exit`: the writer's exit handler, synchronous, before anything async ran.
 		snapshotWriter().drainSync();
-		const file = join(dir, `${Buffer.from(made.room.id, 'utf8').toString('base64url')}.json`);
+		const file = join(dir, `${Buffer.from(made.id, 'utf8').toString('base64url')}.json`);
 		const saved = JSON.parse(fs.readFileSync(file, 'utf8')) as { members: { participantId: string }[] };
 		expect(saved.members.map((m) => m.participantId)).toEqual([ALICE.id, BOB.id]);
 		await lobby.flushed();
@@ -153,11 +147,10 @@ describe('a write on a stalled disk', () => {
 	it('a room made in the lobby returns before its file is on disk, and is there once the writer is idle', async () => {
 		const dir = await tempDir();
 		const lobby = await openLobby({ dir });
-		const { value: made, ms } = withStalledDisk(() => lobby.create(ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' }));
-		if (!made.ok) throw new Error('not made');
+		const { value: made, ms } = withStalledDisk(() => createdRoom(lobby, ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' }));
 		expect(ms).toBeLessThan(STALL_MS / 2);
 		await snapshotWriter().idle();
-		expect((await new FileRoomStore(dir).load(made.room.id))?.app).toMatchObject({ name: 'Cube night' });
+		expect((await new FileRoomStore(dir).load(made.id))?.app).toMatchObject({ name: 'Cube night' });
 	});
 
 	it('a dealt draft returns before its snapshot is on disk, and a restart finds it once the writer is idle', async () => {

@@ -5,6 +5,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 
 import { challenges, challengeRoomName, seedStandingChallenge } from './challenge.ts';
 import { openLobby, type Lobby } from './lobby.ts';
+import { createdRoom } from '@hadoku/game-server/room/lobby.testing';
 import { AI_SEAT } from '@hadoku/game-server/room/record';
 import { REPO_ROOT } from '../root.ts';
 
@@ -62,13 +63,12 @@ describe('a Challenge room', () => {
 
 	it('seats the whole field for a full replay, Swiss then the cut, with the caller at their player’s final standing', async () => {
 		const { lobby } = await lobbyIn();
-		const made = challenges(lobby, REPO_ROOT).create(ALICE, { collection: LEGACY, player: 'Matiuzzzo', field: 'full' });
-		if (!made.ok) throw new Error(made.reason);
-		const seats = seatIds(lobby, made.room.id);
+		const { id } = createdRoom(challenges(lobby, REPO_ROOT), ALICE, { collection: LEGACY, player: 'Matiuzzzo', field: 'full' });
+		const seats = seatIds(lobby, id);
 		expect(seats).toHaveLength(32);
 		expect(seats.indexOf(ALICE.id), 'Matiuzzzo finished 4th').toBe(3);
 		expect(seats.filter((s) => s === AI_SEAT)).toHaveLength(31);
-		expect(lobby.get(made.room.id)!.name).toBe('Legacy Challenge 32, 2026-02-07');
+		expect(lobby.get(id)!.name).toBe('Legacy Challenge 32, 2026-02-07');
 	});
 
 	it('refuses an unknown event and a player who was not in the field asked for', async () => {
@@ -80,9 +80,7 @@ describe('a Challenge room', () => {
 
 	it('keeps its field: no seat can be given to or taken from the AI, or closed', async () => {
 		const { lobby } = await lobbyIn();
-		const made = challenges(lobby, REPO_ROOT).create(ALICE, { collection: LEGACY, player: 'Ozymandias17', field: 'top8' });
-		if (!made.ok) throw new Error(made.reason);
-		const id = made.room.id;
+		const { id } = createdRoom(challenges(lobby, REPO_ROOT), ALICE, { collection: LEGACY, player: 'Ozymandias17', field: 'top8' });
 		const ai = seatIds(lobby, id).indexOf(AI_SEAT);
 		expect(lobby.aiSeat(id, ALICE.id, ai, false)).toEqual({ ok: false, reason: 'historical' });
 		expect(lobby.closeSeat(id, ALICE.id, ai, true)).toEqual({ ok: false, reason: 'historical' });
@@ -94,11 +92,10 @@ describe('a Challenge room', () => {
 
 	it('survives a restart with its field, its lists and its locks', async () => {
 		const { lobby, dir } = await lobbyIn();
-		const made = challenges(lobby, REPO_ROOT).create(ALICE, { collection: LEGACY, player: 'Ozymandias17', field: 'top8' });
-		if (!made.ok) throw new Error(made.reason);
-		const before = lobby.get(made.room.id)!;
+		const { id } = createdRoom(challenges(lobby, REPO_ROOT), ALICE, { collection: LEGACY, player: 'Ozymandias17', field: 'top8' });
+		const before = lobby.get(id)!;
 		const { lobby: again } = await lobbyIn(dir);
-		const after = again.get(made.room.id)!;
+		const after = again.get(id)!;
 		// Names are not stored (R12); who sits where, and on what list, is.
 		const seated = (room: typeof before) => room.game!.pod!.seats.map((s) => s?.memberId ?? null);
 		expect(seated(after)).toEqual(seated(before));

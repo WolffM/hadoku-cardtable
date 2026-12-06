@@ -20,6 +20,7 @@ import { tempDirs } from '@hadoku/game-server/temp-dirs.testing';
 
 import { roundNamesOf } from './plan.ts';
 import { openLobby, type Lobby, type MagicRoomView } from './lobby.ts';
+import { createdRoom } from './lobby.testing.ts';
 import type { GameHooks, SeriesEnd } from './pods.ts';
 import { magicView } from './magic-view.js';
 
@@ -70,9 +71,7 @@ async function tournament(n: number, opts: { watchingLeader?: boolean; dir?: str
 	const lobby = await openLobby({ dir, now, onSeriesEnd: (end) => ended.push(end) });
 	const players = Array.from({ length: n }, (_, i) => member(i + 1));
 	const leader = opts.watchingLeader === true ? member(9) : players[0]!;
-	const made = lobby.create(leader, { name: `Break it ${n}`, gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'classic', modeOptions: {} } });
-	if (!made.ok) throw new Error(`create: ${made.reason}`);
-	const id = made.room.id;
+	const { id } = createdRoom(lobby, leader, { name: `Break it ${n}`, gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'classic', modeOptions: {} } });
 	for (const p of players) if (p.id !== leader.id) expect(lobby.join(id, p).ok).toBe(true);
 	expect(lobby.setSettings(id, leader.id, { tournament: true, tournamentDecks: 'locked' }).ok).toBe(true);
 	// Seated before anyone counts as ready, or the lock would fire on the second seat.

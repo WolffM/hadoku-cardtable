@@ -22,6 +22,7 @@ import type { TablesLibrary } from '../http/library.ts';
 import { attachTables } from '../http/routes.ts';
 import { identityFromHeaders } from '@hadoku/game-server/room/identity';
 import { openLobby, type Lobby } from './lobby.ts';
+import { createdRoom, seatedRoom } from '@hadoku/game-server/room/lobby.testing';
 import { FileRoomStore } from '@wolffm/rooms-server/store';
 
 /** This game's own bot marker — opaque to the registry and the lobby; only the game's own rules and the test assign it meaning. */
@@ -64,10 +65,8 @@ describe('a registered game type Magic never wrote', () => {
 
 		// open — no `GAME_TYPES` entry for 'ten-seat-game', and no code change: the room registry asks
 		// the spec registry, not a closed enum (`room-modes.ts`'s `GameTypeSchema`).
-		const made = lobby.create(ALICE, { name: 'Bomberman match', gameType: BOMBERMAN.id, clientMode: 'builtin' });
-		expect(made.ok).toBe(true);
-		if (!made.ok) throw new Error(made.reason);
-		const roomId = made.room.id;
+		const made = createdRoom(lobby, ALICE, { name: 'Bomberman match', gameType: BOMBERMAN.id, clientMode: 'builtin' });
+		const { id: roomId } = made;
 		expect(made.room.gameType).toBe('ten-seat-game');
 
 		// seat 7 — past index 1, which is as far as a plain 1v1 table ever reaches.
@@ -96,15 +95,14 @@ describe('a registered game type Magic never wrote', () => {
 	it('an unregistered game type still quarantines on restore, exactly as a type outside the old closed enum always did', async () => {
 		const dir = await tempDir();
 		const lobby = await openLobby({ dir });
-		const made = lobby.create(ALICE, { name: 'Unknown game', gameType: BOMBERMAN.id, clientMode: 'builtin' });
-		if (!made.ok) throw new Error(made.reason);
+		const made = createdRoom(lobby, ALICE, { name: 'Unknown game', gameType: BOMBERMAN.id, clientMode: 'builtin' });
 		// The file as a build that had a type this one never registered wrote it.
 		await lobby.flushed();
 		const store = new FileRoomStore(dir);
-		const snapshot = (await store.load(made.room.id))!;
+		const snapshot = (await store.load(made.id))!;
 		store.saveSync({ ...snapshot, app: { ...(snapshot.app as object), gameType: 'some-game-nobody-registered' } });
 		const reopened = await openLobby({ dir });
-		expect(reopened.get(made.room.id)).toBeUndefined();
+		expect(reopened.get(made.id)).toBeUndefined();
 	});
 
 	it('a type of fewer than eight seats survives a restart, its pod read back at its own size', async () => {
@@ -113,25 +111,20 @@ describe('a registered game type Magic never wrote', () => {
 		registerGameType({ id: 'four-seat', seats: { min: 2, max: 4 }, runtime: 'relay' });
 		const dir = await tempDir();
 		const lobby = await openLobby({ dir });
-		const made = lobby.create(ALICE, { name: 'Four of us', gameType: 'four-seat', clientMode: 'builtin' });
-		if (!made.ok) throw new Error(made.reason);
-		expect(lobby.join(made.room.id, BOB).ok).toBe(true);
-		const seats = lobby.get(made.room.id)?.seats;
+		const made = seatedRoom(lobby, ALICE, { name: 'Four of us', gameType: 'four-seat', clientMode: 'builtin' }, BOB);
+		const seats = lobby.get(made.id)?.seats;
 		expect(seats).toEqual([ALICE.id, BOB.id, null, null]);
 
 		const logged: Record<string, unknown>[] = [];
 		const reopened = await openLobby({ dir, log: (entry) => logged.push(entry) });
 		expect(logged.filter((e) => e.event === 'room-quarantined')).toEqual([]);
-		expect(reopened.get(made.room.id)?.gameType).toBe('four-seat');
-		expect(reopened.get(made.room.id)?.seats).toEqual(seats);
+		expect(reopened.get(made.id)?.gameType).toBe('four-seat');
+		expect(reopened.get(made.id)?.seats).toEqual(seats);
 	});
 
 	it('seats 10, and refuses an 11th', async () => {
 		const lobby: Lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'Bomberman match', gameType: BOMBERMAN.id, clientMode: 'builtin' });
-		expect(made.ok).toBe(true);
-		if (!made.ok) throw new Error(made.reason);
-		const roomId = made.room.id;
+		const { id: roomId } = createdRoom(lobby, ALICE, { name: 'Bomberman match', gameType: BOMBERMAN.id, clientMode: 'builtin' });
 
 		// The room opens at eight seats, Alice in the first; nine bots fill the rest of this game's own ceiling.
 		expect(lobby.get(roomId)?.seats).toHaveLength(8);
@@ -153,12 +146,10 @@ describe('a registered game type Magic never wrote, over a real table route', ()
 	it('GET /api/tables/rooms/:roomId has no table for it: its seats are the game seats, reachable to its own spec\'s ceiling', async () => {
 		const lobby: Lobby = await openLobby({ dir: await tempDir() });
 		const me = identityFromHeaders({ 'x-user-id': 'user-bomberman-table' }, 'http-bomberman-table');
-		const made = lobby.create({ id: me, name: 'bomberman-table', userId: null }, { name: 'Bomberman table', gameType: BOMBERMAN.id, clientMode: 'builtin' });
-		expect(made.ok).toBe(true);
-		if (!made.ok) throw new Error(made.reason);
+		const made = createdRoom(lobby, { id: me, name: 'bomberman-table', userId: null }, { name: 'Bomberman table', gameType: BOMBERMAN.id, clientMode: 'builtin' });
 
 		// seat 7 — reachable because this room's own pod ceiling is `BOMBERMAN.seats.max` (10), not a table's two.
-		expect(lobby.sitSeat(made.room.id, me, 7).ok).toBe(true);
+		expect(lobby.sitSeat(made.id, me, 7).ok).toBe(true);
 
 		const app = express();
 		const api = express.Router();
@@ -168,10 +159,10 @@ describe('a registered game type Magic never wrote, over a real table route', ()
 		await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
 		try {
 			const port = (server.address() as AddressInfo).port;
-			const res = await fetch(`http://127.0.0.1:${port}/api/tables/rooms/${made.room.id}`, { headers: { 'x-user-id': 'user-bomberman-table' } });
+			const res = await fetch(`http://127.0.0.1:${port}/api/tables/rooms/${made.id}`, { headers: { 'x-user-id': 'user-bomberman-table' } });
 			// Magic's table routes find only a room Magic plays; this one's seats are its game seats.
 			expect(res.status).toBe(404);
-			expect(lobby.get(made.room.id)?.seats[7]).toBe(me);
+			expect(lobby.get(made.id)?.seats[7]).toBe(me);
 		} finally {
 			await new Promise<void>((done) => server.close(() => done()));
 		}

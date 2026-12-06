@@ -21,6 +21,7 @@ import { ROOM_FEED_CHANNEL, type RoomChanged } from '@wolffm/rooms-protocol';
 import { attachRoomFeed } from '@hadoku/game-server/room/watching';
 import { deriveParticipantId } from '@hadoku/game-server/room/identity';
 import { openLobby, type Lobby } from './lobby.ts';
+import { createdRoom } from './lobby.testing.ts';
 import { ROOM_STALE_MS } from '@hadoku/game-server/room/constants';
 import { magicView } from './magic-view.js';
 import { roomLiveFeedKey, roomOfFeedKey } from '@hadoku/shared';
@@ -98,9 +99,7 @@ async function watch(peer: Peer, rooms: string[], list = false): Promise<void> {
 const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 60));
 
 function room(lobby: Lobby, owner: Person): string {
-	const made = lobby.create({ id: owner.id, name: owner.name, userId: null }, { name: 'tonight', gameType: 'constructed-1v1', clientMode: 'builtin' });
-	if (!made.ok) throw new Error(made.reason);
-	return made.room.id;
+	return createdRoom(lobby, { id: owner.id, name: owner.name, userId: null }, { name: 'tonight', gameType: 'constructed-1v1', clientMode: 'builtin' }).id;
 }
 
 describe('the room feed', () => {

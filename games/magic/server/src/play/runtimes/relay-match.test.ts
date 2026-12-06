@@ -7,6 +7,7 @@ import { tempDirs } from '@hadoku/game-server/temp-dirs.testing';
 import { registerGameType, type GameTypeSpec } from '@hadoku/platform-wire/game-type-spec';
 
 import { openLobby } from '../../room/lobby.ts';
+import { createdRoom, seatedRoom } from '@hadoku/game-server/room/lobby.testing';
 import { createRelayMatch, createRelayMatchRegistry, relayMatches, type RelayMatchDeps } from '@hadoku/game-server/play/runtimes/relay-match';
 
 const ALICE = 'fk:aaaaaaaaaaaaaaaa';
@@ -429,32 +430,27 @@ describe("room/lobby.ts's own hook (the ≤30-line start call site)", () => {
 		const lobby = await openLobby({ dir: await tempDir() });
 		const told: unknown[][] = [];
 		lobby.onRelayRoomOpened((...args) => told.push(args));
-		const made = lobby.create(ALICE_MEMBER, { name: 'relay type test', gameType: RELAY_LOBBY_TEST_TYPE.id, clientMode: 'builtin' });
-		if (!made.ok) throw new Error(made.reason);
-		expect(told).toEqual([[made.room.id, 2, RELAY_LOBBY_TEST_TYPE.id]]);
+		const made = createdRoom(lobby, ALICE_MEMBER, { name: 'relay type test', gameType: RELAY_LOBBY_TEST_TYPE.id, clientMode: 'builtin' });
+		expect(told).toEqual([[made.id, 2, RELAY_LOBBY_TEST_TYPE.id]]);
 	});
 
 	it('a relay room restored from disk gets a fresh RelayMatch the moment the hook is wired: no match outlives a restart, the room does', async () => {
 		const dir = await tempDir();
 		const before = await openLobby({ dir });
-		const made = before.create(ALICE_MEMBER, { name: 'relay restart test', gameType: RELAY_LOBBY_TEST_TYPE.id, clientMode: 'builtin' });
-		if (!made.ok) throw new Error(made.reason);
-		const ordinary = before.create(ALICE_MEMBER, { name: 'ordinary restart test', gameType: NON_RELAY_TEST_TYPE.id, clientMode: 'builtin' });
-		if (!ordinary.ok) throw new Error(ordinary.reason);
+		const made = createdRoom(before, ALICE_MEMBER, { name: 'relay restart test', gameType: RELAY_LOBBY_TEST_TYPE.id, clientMode: 'builtin' });
+		createdRoom(before, ALICE_MEMBER, { name: 'ordinary restart test', gameType: NON_RELAY_TEST_TYPE.id, clientMode: 'builtin' });
 
 		const after = await openLobby({ dir });
 		const told: unknown[][] = [];
 		after.onRelayRoomOpened((...args) => told.push(args));
-		expect(told).toEqual([[made.room.id, 2, RELAY_LOBBY_TEST_TYPE.id]]);
+		expect(told).toEqual([[made.id, 2, RELAY_LOBBY_TEST_TYPE.id]]);
 	});
 
 	it("a `runtime: 'relay'` room registers a `RelayMatch` under its own room id, sized from the game type's seats, the moment it is created", async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
 		wireRelay(lobby);
-		const made = lobby.create(ALICE_MEMBER, { name: 'relay lobby test', gameType: RELAY_LOBBY_TEST_TYPE.id, clientMode: 'builtin' });
-		expect(made.ok).toBe(true);
-		if (!made.ok) throw new Error(made.reason);
-		const match = relayMatches.get(made.room.id);
+		const made = createdRoom(lobby, ALICE_MEMBER, { name: 'relay lobby test', gameType: RELAY_LOBBY_TEST_TYPE.id, clientMode: 'builtin' });
+		const match = relayMatches.get(made.id);
 		expect(match).toBeDefined();
 		expect(match?.seatCount).toBe(2);
 	});
@@ -464,10 +460,7 @@ describe("room/lobby.ts's own hook (the ≤30-line start call site)", () => {
 		wireRelay(lobby);
 		const bob = { id: 'fk:2222222222222222', name: 'bob', userId: 'uid-bob' };
 		const carol = { id: 'fk:3333333333333333', name: 'carol', userId: 'uid-carol' };
-		const made = lobby.create(ALICE_MEMBER, { name: 'relay watcher test', gameType: RELAY_LOBBY_TEST_TYPE.id, clientMode: 'builtin' });
-		if (!made.ok) throw new Error(made.reason);
-		const roomId = made.room.id;
-		expect(lobby.join(roomId, bob).ok).toBe(true);
+		const { id: roomId } = seatedRoom(lobby, ALICE_MEMBER, { name: 'relay watcher test', gameType: RELAY_LOBBY_TEST_TYPE.id, clientMode: 'builtin' }, bob);
 		const joined = lobby.join(roomId, carol);
 		if (!joined.ok) throw new Error(joined.reason);
 		expect(joined.room.members.map((m) => m.id)).toEqual([ALICE_MEMBER.id, bob.id, carol.id]);
@@ -483,10 +476,7 @@ describe("room/lobby.ts's own hook (the ≤30-line start call site)", () => {
 		const lobby = await openLobby({ dir: await tempDir() });
 		wireRelay(lobby);
 		const bob = { id: 'fk:2222222222222222', name: 'bob', userId: 'uid-bob' };
-		const made = lobby.create(ALICE_MEMBER, { name: 'relay leader leaves test', gameType: RELAY_LOBBY_TEST_TYPE.id, clientMode: 'builtin' });
-		if (!made.ok) throw new Error(made.reason);
-		const roomId = made.room.id;
-		expect(lobby.join(roomId, bob).ok).toBe(true);
+		const { id: roomId } = seatedRoom(lobby, ALICE_MEMBER, { name: 'relay leader leaves test', gameType: RELAY_LOBBY_TEST_TYPE.id, clientMode: 'builtin' }, bob);
 		const match = relayMatches.get(roomId);
 		if (match === undefined) throw new Error('no match registered');
 		// Alice joins (roleOf) first: she is both the room's leader and this round's host.
@@ -510,10 +500,7 @@ describe("room/lobby.ts's own hook (the ≤30-line start call site)", () => {
 		const lobby = await openLobby({ dir: await tempDir() });
 		wireRelay(lobby);
 		const bob = { id: 'fk:2222222222222222', name: 'bob', userId: 'uid-bob' };
-		const made = lobby.create(ALICE_MEMBER, { name: 'relay host outlives leadership test', gameType: RELAY_LOBBY_TEST_TYPE.id, clientMode: 'builtin' });
-		if (!made.ok) throw new Error(made.reason);
-		const roomId = made.room.id;
-		expect(lobby.join(roomId, bob).ok).toBe(true);
+		const { id: roomId } = seatedRoom(lobby, ALICE_MEMBER, { name: 'relay host outlives leadership test', gameType: RELAY_LOBBY_TEST_TYPE.id, clientMode: 'builtin' }, bob);
 		const match = relayMatches.get(roomId);
 		if (match === undefined) throw new Error('no match registered');
 		expect(match.roleOf(ALICE_MEMBER.id)).toBe(0);
@@ -532,17 +519,13 @@ describe("room/lobby.ts's own hook (the ≤30-line start call site)", () => {
 	it('an ordinary (non-relay) room registers no `RelayMatch` at all', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
 		wireRelay(lobby);
-		const made = lobby.create(ALICE_MEMBER, { name: 'ordinary lobby test', gameType: NON_RELAY_TEST_TYPE.id, clientMode: 'builtin' });
-		expect(made.ok).toBe(true);
-		if (!made.ok) throw new Error(made.reason);
-		expect(relayMatches.get(made.room.id)).toBeUndefined();
+		const made = createdRoom(lobby, ALICE_MEMBER, { name: 'ordinary lobby test', gameType: NON_RELAY_TEST_TYPE.id, clientMode: 'builtin' });
+		expect(relayMatches.get(made.id)).toBeUndefined();
 	});
 
 	it('without the hook wired (a unit suite, or before the plugin runs), a relay room is created with no RelayMatch at all, never throwing', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE_MEMBER, { name: 'unwired relay lobby test', gameType: RELAY_LOBBY_TEST_TYPE.id, clientMode: 'builtin' });
-		expect(made.ok).toBe(true);
-		if (!made.ok) throw new Error(made.reason);
-		expect(relayMatches.get(made.room.id)).toBeUndefined();
+		const made = createdRoom(lobby, ALICE_MEMBER, { name: 'unwired relay lobby test', gameType: RELAY_LOBBY_TEST_TYPE.id, clientMode: 'builtin' });
+		expect(relayMatches.get(made.id)).toBeUndefined();
 	});
 });

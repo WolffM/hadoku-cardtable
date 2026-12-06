@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { ParticipantId } from '@wolffm/rooms-protocol';
 import { describe, expect, it } from 'vitest';
 import { openLobby } from '../room/lobby.ts';
+import { createdRoom, seatedRoom } from '../room/lobby.testing.ts';
 import { createAccountErase } from '@hadoku/service-kernel/erase';
 import { edgeSealed } from '@hadoku/game-server/edge-auth';
 import { fkOf, personOf } from '@hadoku/game-server/erase/index';
@@ -24,15 +25,9 @@ describe("account erase in the person's rooms and games", () => {
 	it('forfeits their live game, closes the room only they are in, leaves the shared ones, and anonymises what is left', async () => {
 		const dir = await mkdtemp(join(tmpdir(), 'erase-rooms-'));
 		const lobby = await openLobby({ dir });
-		const room = (made: ReturnType<typeof lobby.create>): string => {
-			if (!made.ok) throw new Error(made.reason);
-			return made.room.id;
-		};
-		const alone = room(lobby.create(ALICE, { name: 'Alone', gameType: 'constructed-1v1', clientMode: 'builtin' }));
-		const theirs = room(lobby.create(ALICE, { name: 'Hers', gameType: 'constructed-1v1', clientMode: 'builtin' }));
-		expect(lobby.join(theirs, BOB).ok).toBe(true);
-		const bobs = room(lobby.create(BOB, { name: 'His', gameType: 'constructed-1v1', clientMode: 'builtin' }));
-		expect(lobby.join(bobs, ALICE).ok).toBe(true);
+		const alone = createdRoom(lobby, ALICE, { name: 'Alone', gameType: 'constructed-1v1', clientMode: 'builtin' }).id;
+		const theirs = seatedRoom(lobby, ALICE, { name: 'Hers', gameType: 'constructed-1v1', clientMode: 'builtin' }, BOB).id;
+		const bobs = seatedRoom(lobby, BOB, { name: 'His', gameType: 'constructed-1v1', clientMode: 'builtin' }, ALICE).id;
 
 		const seated: LiveMatch = { seatOf: (id) => (id === ALICE.id ? 0 : 1) };
 		const elsewhere: LiveMatch = { seatOf: (id) => (id === BOB.id ? 0 : null) };
@@ -79,16 +74,10 @@ describe("account merge in the person's rooms and games", () => {
 	it("forfeits the guest's live game, moves every room to the kept account, and leaves a room both sat in to the erase sweep", async () => {
 		const dir = await mkdtemp(join(tmpdir(), 'merge-rooms-'));
 		const lobby = await openLobby({ dir });
-		const room = (made: ReturnType<typeof lobby.create>): string => {
-			if (!made.ok) throw new Error(made.reason);
-			return made.room.id;
-		};
-		const alone = room(lobby.create(ALICE, { name: 'Alone', gameType: 'constructed-1v1', clientMode: 'builtin' }));
-		const theirs = room(lobby.create(ALICE, { name: 'Hers', gameType: 'constructed-1v1', clientMode: 'builtin' }));
-		expect(lobby.join(theirs, BOB).ok).toBe(true);
+		const alone = createdRoom(lobby, ALICE, { name: 'Alone', gameType: 'constructed-1v1', clientMode: 'builtin' }).id;
+		const theirs = seatedRoom(lobby, ALICE, { name: 'Hers', gameType: 'constructed-1v1', clientMode: 'builtin' }, BOB).id;
 		// Both of her accounts sat in this one: the kept account's place in it wins.
-		const both = room(lobby.create(ALICE, { name: 'Both', gameType: 'constructed-1v1', clientMode: 'builtin' }));
-		expect(lobby.join(both, KEPT).ok).toBe(true);
+		const both = seatedRoom(lobby, ALICE, { name: 'Both', gameType: 'constructed-1v1', clientMode: 'builtin' }, KEPT).id;
 
 		const seated: LiveMatch = { seatOf: (id) => (id === ALICE.id ? 0 : 1) };
 		const forfeits: [LiveMatch, ParticipantId][] = [];

@@ -38,6 +38,7 @@ import * as roomsMod from './draftRooms.ts';
 import type { DraftRooms } from './draftRooms.js';
 import { singlePoolResolver } from './draftRooms.testing.ts';
 import * as lobbyMod from './lobby.ts';
+import { createdRoom } from './lobby.testing.ts';
 import type { Lobby } from './lobby.js';
 import { loadPool, type CubePool } from './pool.ts';
 import * as podsMod from './pods.ts';
@@ -172,9 +173,7 @@ async function boot(opts: { n: number; draftBots: DraftBots; seed: number; pickT
 
 	const people = Array.from({ length: opts.n }, (_, i) => memberFor(i));
 	const owner = people[0]!;
-	const made = lobby.create({ id: owner.id, name: owner.name, userId: owner.userId }, { name: 'Cardtable Draft Major (sim)', gameType: 'draft', clientMode: 'builtin' });
-	if (!made.ok) throw new Error(`create: ${made.reason}`);
-	const roomId = made.room.id;
+	const { id: roomId } = createdRoom(lobby, { id: owner.id, name: owner.name, userId: owner.userId }, { name: 'Cardtable Draft Major (sim)', gameType: 'draft', clientMode: 'builtin' });
 	expect(lobby.setSettings(roomId, owner.id, { draftBots: opts.draftBots, ...(opts.pickTimer === undefined ? {} : { pickTimer: opts.pickTimer }), ...(opts.botsPlay === undefined ? {} : { botsPlay: opts.botsPlay }) }).ok).toBe(true);
 	for (const p of people.slice(1)) expect(lobby.join(roomId, { id: p.id, name: p.name, userId: p.userId }).ok, `${p.name} joins`).toBe(true);
 	for (const p of people) expect(lobby.sitSeat(roomId, p.id).ok, `${p.name} sits`).toBe(true);

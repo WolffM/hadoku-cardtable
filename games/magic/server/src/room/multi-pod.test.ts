@@ -16,6 +16,7 @@ import { POD_MAX_SEATS, POD_SEATS } from '@hadoku/shared';
 import { createDraftRooms, DEFAULT_PLAN, stateOf } from './draftRooms.ts';
 import { singlePoolResolver } from './draftRooms.testing.ts';
 import { openLobby, type Lobby } from './lobby.ts';
+import { createdRoom, seatedRoom } from './lobby.testing.ts';
 import { splitIntoPods, type GameHooks } from './pods.ts';
 import { loadPool } from './pool.ts';
 import { roundNamesOf } from './plan.ts';
@@ -68,9 +69,7 @@ async function readyRoom(n: number, dir?: string): Promise<{ lobby: Lobby; id: s
 		},
 	});
 	const people = Array.from({ length: n }, (_, i) => member(i));
-	const made = lobby.create(people[0]!, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
-	if (!made.ok) throw new Error('create failed');
-	const id = made.room.id;
+	const { id } = createdRoom(lobby, people[0]!, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
 	for (const m of people.slice(1)) expect(lobby.join(id, m).ok).toBe(true);
 	for (const m of people) expect(lobby.sitSeat(id, m.id).ok, `${m.name} sits`).toBe(true);
 	expect(lobby.get(id)!.game!.pod!.seats).toHaveLength(Math.max(n, POD_SEATS));
@@ -94,21 +93,17 @@ describe('Joining past 8: every room auto-sits a newcomer, so the ninth person i
 	it('grows the room a seat for each newcomer past 8, up to the ceiling', async () => {
 		const lobby = await openLobby({ dir: await tempDir(), now: () => T0 });
 		const people = Array.from({ length: 12 }, (_, i) => member(i));
-		const made = lobby.create(people[0]!, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		for (const m of people.slice(1)) expect(lobby.join(made.room.id, m).ok).toBe(true);
-		expect(lobby.get(made.room.id)!.game!.pod!.seats.map((s) => s?.memberId)).toEqual(people.map((m) => m.id));
+		const made = seatedRoom(lobby, people[0]!, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' }, ...people.slice(1));
+		expect(lobby.get(made.id)!.game!.pod!.seats.map((s) => s?.memberId)).toEqual(people.map((m) => m.id));
 	});
 
 	it('someone back in after leaving keeps the seat they left in, and is never given a second', async () => {
 		const lobby = await openLobby({ dir: await tempDir(), now: () => T0 });
 		const people = Array.from({ length: 9 }, (_, i) => member(i));
-		const made = lobby.create(people[0]!, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		for (const m of people.slice(1)) expect(lobby.join(made.room.id, m).ok).toBe(true);
-		expect(lobby.leave(made.room.id, people[3]!.id).ok).toBe(true);
-		expect(lobby.join(made.room.id, people[3]!).ok).toBe(true);
-		expect(lobby.get(made.room.id)!.game!.pod!.seats.map((s) => s?.memberId)).toEqual(people.map((m) => m.id));
+		const made = seatedRoom(lobby, people[0]!, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' }, ...people.slice(1));
+		expect(lobby.leave(made.id, people[3]!.id).ok).toBe(true);
+		expect(lobby.join(made.id, people[3]!).ok).toBe(true);
+		expect(lobby.get(made.id)!.game!.pod!.seats.map((s) => s?.memberId)).toEqual(people.map((m) => m.id));
 	});
 });
 
@@ -293,9 +288,7 @@ describe('the room grows and shrinks a seat at a time, as one list', () => {
 	it('a sit with no seat open adds one seat; standing out of the last one takes it away', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
 		const people = Array.from({ length: 9 }, (_, i) => member(i));
-		const made = lobby.create(people[0]!, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
+		const { id } = createdRoom(lobby, people[0]!, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
 		for (const m of people.slice(1)) lobby.join(id, m);
 		// Joining seated all nine (the room grew one); the ninth stands to watch, and the room shrinks back.
 		expect(lobby.get(id)!.game!.pod!.seats).toHaveLength(9);
@@ -311,9 +304,7 @@ describe('the room grows and shrinks a seat at a time, as one list', () => {
 	it('the AI button on the seat past the last grows the room too, and a bad seat past it is refused', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
 		const owner = member(0);
-		const made = lobby.create(owner, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
+		const { id } = createdRoom(lobby, owner, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
 		standAll(lobby, id);
 		expect(lobby.aiSeat(id, owner.id, 9, true)).toMatchObject({ ok: false, reason: 'bad-seat' });
 		for (let seat = 0; seat < 8; seat++) expect(lobby.aiSeat(id, owner.id, seat, true).ok).toBe(true);
@@ -325,9 +316,7 @@ describe('the room grows and shrinks a seat at a time, as one list', () => {
 	it('stops at 64 seats, eight pods’ worth', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
 		const owner = member(0);
-		const made = lobby.create(owner, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
+		const { id } = createdRoom(lobby, owner, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
 		standAll(lobby, id);
 		for (let seat = 0; seat < POD_MAX_SEATS; seat++) expect(lobby.aiSeat(id, owner.id, seat, true).ok, `seat ${seat}`).toBe(true);
 		expect(lobby.aiSeat(id, owner.id, POD_MAX_SEATS, true)).toMatchObject({ ok: false, reason: 'bad-seat' });

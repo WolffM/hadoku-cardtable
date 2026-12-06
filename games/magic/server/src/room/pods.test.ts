@@ -17,6 +17,7 @@ import { tempDirs } from '@hadoku/game-server/temp-dirs.testing';
 import type { PodStandingsRow, PodView } from '@hadoku/shared';
 
 import { openLobby } from './lobby.ts';
+import { createdRoom } from './lobby.testing.ts';
 import { podForPeople } from './pods.ts';
 
 const tempDir = tempDirs('cardtable-pods-');
@@ -26,9 +27,7 @@ const alice = { id: 'fk:0000000000000001', name: 'alice', userId: 'u-alice' };
 describe('an AI seat drawn before its drafter’s own look resolves', () => {
 	it('never shows the AI wearing the face a human in the room now wears', async () => {
 		const lobby = await openLobby({ dir: await tempDir(), now: () => 1_700_000_000_000, log: () => undefined });
-		const made = lobby.create(alice, { name: 'solo pod', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
+		const { id } = createdRoom(lobby, alice, { name: 'solo pod', gameType: 'draft', clientMode: 'builtin' });
 		expect(lobby.sitSeat(id, alice.id).ok).toBe(true);
 		// Down to the smallest pod: alice's own seat 0, and seat 1 for the AI.
 		for (const seat of [2, 3, 4, 5, 6, 7]) expect(lobby.closeSeat(id, alice.id, seat, true).ok, `seat ${seat} closes`).toBe(true);

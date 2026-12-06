@@ -12,6 +12,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 
 import { roundNamesOf } from './plan.ts';
 import { openLobby, type Lobby } from './lobby.ts';
+import { createdRoom, seatedRoom } from './lobby.testing.ts';
 import type { GameHooks } from './pods.ts';
 import { standAll } from './testing-seats.ts';
 
@@ -47,10 +48,7 @@ function hooks(built: ReadonlySet<string> = new Set()): GameHooks {
 describe('Lobby.nextDeck', () => {
 	it('a locked tournament: each entrant’s own snapshot, from the lock on, whatever their seat holds after', async () => {
 		const lobby = await lobbyOf(hooks());
-		const made = lobby.create(ALICE, { name: 'locked', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'classic', modeOptions: {} } });
-		if (!made.ok) throw new Error(made.reason);
-		const id = made.room.id;
-		expect(lobby.join(id, BOB).ok).toBe(true);
+		const { id } = seatedRoom(lobby, ALICE, { name: 'locked', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'classic', modeOptions: {} } }, BOB);
 		expect(lobby.setSettings(id, ALICE.id, { tournament: true, tournamentDecks: 'locked' }).ok).toBe(true);
 		standAll(lobby, id);
 		[ALICE, BOB].forEach((p, seat) => expect(lobby.sitSeat(id, p.id, seat).ok).toBe(true));
@@ -64,9 +62,7 @@ describe('Lobby.nextDeck', () => {
 
 	it('a per-round tournament or a plain table: what the seat holds now', async () => {
 		const lobby = await lobbyOf(hooks());
-		const made = lobby.create(ALICE, { name: 'plain', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'classic', modeOptions: {} } });
-		if (!made.ok) throw new Error(made.reason);
-		const id = made.room.id;
+		const { id } = createdRoom(lobby, ALICE, { name: 'plain', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'classic', modeOptions: {} } });
 		expect(lobby.nextDeck(id, ALICE.id), 'nothing loaded').toBeNull();
 		lobby.setPlayerState(id, ALICE.id, { held: 'mine' });
 		expect(lobby.nextDeck(id, ALICE.id)).toEqual({ state: { held: 'mine' } });
@@ -77,10 +73,7 @@ describe('Lobby.nextDeck', () => {
 	it('a draft pod: the build its next table seats, once there is one, and never another drafter’s', async () => {
 		const built = new Set<string>();
 		const lobby = await lobbyOf(hooks(built));
-		const made = lobby.create(ALICE, { name: 'pod', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error(made.reason);
-		const id = made.room.id;
-		expect(lobby.join(id, BOB).ok).toBe(true);
+		const { id } = seatedRoom(lobby, ALICE, { name: 'pod', gameType: 'draft', clientMode: 'builtin' }, BOB);
 		lobby.setPlayerState(id, ALICE.id, { held: 'a stale seat' });
 		expect(lobby.nextDeck(id, ALICE.id), 'nothing built yet: not a stale seat either').toBeNull();
 		built.add(ALICE.id);

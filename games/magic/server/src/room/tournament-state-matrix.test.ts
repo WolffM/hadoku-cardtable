@@ -26,6 +26,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { attachPeople, type People, type Person as Account } from '@hadoku/game-server/people';
 
 import { MIN_DRAFT_TOURNAMENT_PEOPLE, openLobby, type Lobby, type MagicRoomView } from './lobby.ts';
+import { createdRoom } from './lobby.testing.ts';
 import { magicView } from './magic-view.js';
 import { roundNamesOf } from './plan.ts';
 import { isAiEntrant, podDraftId, type GameHooks } from './pods.ts';
@@ -139,9 +140,7 @@ async function lobbyPod(field: Field, dir?: string): Promise<Pod> {
 	const players = Array.from({ length: field.humans }, (_, i) => person(i + 1));
 	const watcher = person(60);
 	const leader = players[0]!;
-	const made = lobby.create(leader, { name: `Matrix ${field.name}`, gameType: 'draft', clientMode: 'builtin' });
-	if (!made.ok) throw new Error(made.reason);
-	const id = made.room.id;
+	const { id } = createdRoom(lobby, leader, { name: `Matrix ${field.name}`, gameType: 'draft', clientMode: 'builtin' });
 	for (const p of [...players.slice(1), watcher]) expect(lobby.join(id, p).ok).toBe(true);
 	await settle();
 	// The watcher was auto-seated like everyone; they stand to watch.

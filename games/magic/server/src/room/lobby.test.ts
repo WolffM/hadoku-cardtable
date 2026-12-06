@@ -46,6 +46,7 @@ import {
 	type Lobby,
 	type RoomView,
 } from './lobby.ts';
+import { createdRoom, seatedRoom, seatedTable } from './lobby.testing.ts';
 import { UNNAMED, ROOM_STALE_MS } from '@hadoku/game-server/room/constants';
 import { AI_SEAT, CLOSED_SEAT } from '@hadoku/game-server/room/record';
 import { FINISHED_TOURNAMENT_SHOWN_MS, isAiEntrant, type BotGameAsk, type GameHooks, type SeriesEnd } from './pods.ts';
@@ -74,13 +75,10 @@ const CUBE_FILE = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../
 /** A draft room with `members` in it, all of them ready, and its draft started. */
 /** A draft room with `members` in it, all ready, no seat open — `startDraft`'s OWN gates are all clear, but its plan verdict is still whatever the lobby gave it (null, absent a `checkPlan`). */
 async function readyToStart(lobby: Lobby, members: Array<{ id: string; name: string; userId: string | null }> = [ALICE]): Promise<string> {
-	const made = lobby.create(members[0], { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
-	expect(made.ok).toBe(true);
-	if (!made.ok) throw new Error(made.reason);
-	for (const member of members.slice(1)) expect(lobby.join(made.room.id, member).ok).toBe(true);
-	for (const member of members) expect(lobby.setReady(made.room.id, member.id, true)).toBe(true);
-	fillWithAi(lobby, made.room.id, members[0].id);
-	return made.room.id;
+	const made = seatedRoom(lobby, members[0], { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' }, ...members.slice(1));
+	for (const member of members) expect(lobby.setReady(made.id, member.id, true)).toBe(true);
+	fillWithAi(lobby, made.id, members[0].id);
+	return made.id;
 }
 
 async function startedDraft(lobby: Lobby, members: Array<{ id: string; name: string; userId: string | null }> = [ALICE]): Promise<string> {
@@ -345,8 +343,7 @@ describe('a room’s format', () => {
 	it('a fixed defaultFormat wins over the draw, for every new room', async () => {
 		const lobby = await openLobby({ dir: await tempDir(), defaultFormat: POOLS[0], random: () => 0.999999 });
 		for (const name of ['One', 'Two']) {
-			const made = lobby.create(ALICE, { name, gameType: 'constructed-1v1', clientMode: 'builtin' });
-			if (!made.ok) throw new Error(made.reason);
+			const made = createdRoom(lobby, ALICE, { name, gameType: 'constructed-1v1', clientMode: 'builtin' });
 			expect(made.room.game!.format).toBe(POOLS[0]);
 		}
 	});
@@ -369,8 +366,7 @@ describe('a room’s format', () => {
 
 		// The top of [0, 1) is the catalog's last era — the broken one, were it offered.
 		const lobby = await openLobby({ dir: await tempDir(), random: () => 0.999999, formats: library.formats });
-		const made = lobby.create(ALICE, { name: 'Fresh', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error(made.reason);
+		const made = createdRoom(lobby, ALICE, { name: 'Fresh', gameType: 'constructed-1v1', clientMode: 'builtin' });
 		expect(made.room.game!.format).toBe('2012-07-13');
 	});
 
@@ -414,19 +410,16 @@ describe('a room’s format', () => {
 describe('Lobby.setFormat', () => {
 	/** A room with ALICE leading, BOB in it, both seated, both ready and both holding a deck. */
 	async function loadedRoom(lobby: Lobby): Promise<string> {
-		const made = lobby.create(ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		expect(made.ok).toBe(true);
-		if (!made.ok) throw new Error(made.reason);
-		expect(lobby.join(made.room.id, BOB).ok).toBe(true);
-		const tableId = made.room.tables[0]!.id;
+		const made = seatedRoom(lobby, ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' }, BOB);
+		const tableId = made.tableId;
 		for (const who of [ALICE, BOB]) {
-			expect(lobby.setReady(made.room.id, who.id, true)).toBe(true);
-			expect(lobby.sit(made.room.id, tableId, who.id) && lobby.setSeatReady(made.room.id, tableId, who.id, true)).toBe(true);
+			expect(lobby.setReady(made.id, who.id, true)).toBe(true);
+			expect(lobby.sit(made.id, tableId, who.id) && lobby.setSeatReady(made.id, tableId, who.id, true)).toBe(true);
 			// The deck's verdict, in the blob `http/routes.ts` owns. Opaque here on
 			// purpose: this file drops it, it never reads it.
-			expect(lobby.setPlayerState(made.room.id, who.id, { v: 1, verdict: { legal: true } })).toBe(true);
+			expect(lobby.setPlayerState(made.id, who.id, { v: 1, verdict: { legal: true } })).toBe(true);
 		}
-		return made.room.id;
+		return made.id;
 	}
 	const seatReadys = (lobby: Lobby, id: string) => lobby.seats(id, magicView(lobby.get(id))!.tables[0]!.id).map((s) => s.ready);
 
@@ -496,16 +489,13 @@ describe('Free play’s pool moves with its mode', () => {
 
 	it('a room made as Free play is on the whole library', async () => {
 		const lobby = await openLobby({ dir: await tempDir(), defaultFormat: NEWEST });
-		const made = lobby.create(ALICE, { name: 'Free table', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'freeplay', modeOptions: {} } });
-		if (!made.ok) throw new Error(made.reason);
+		const made = createdRoom(lobby, ALICE, { name: 'Free table', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'freeplay', modeOptions: {} } });
 		expect(made.room.game).toMatchObject({ mode: 'freeplay', modeOptions: {}, format: FREE_PICK });
 	});
 
 	it('choosing Free play puts the room on the whole library, and any other mode back on an era', async () => {
 		const lobby = await openLobby({ dir: await tempDir(), defaultFormat: NEWEST });
-		const made = lobby.create(ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'classic', modeOptions: {} } });
-		if (!made.ok) throw new Error(made.reason);
-		const id = made.room.id;
+		const { id } = createdRoom(lobby, ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'classic', modeOptions: {} } });
 		expect(lobby.setFormat(id, ALICE.id, POOLS[0]!).ok).toBe(true);
 		const free = lobby.setMode(id, ALICE.id, { mode: 'freeplay', modeOptions: {} });
 		expect(free.ok && free.room.game).toMatchObject({ mode: 'freeplay', format: FREE_PICK });
@@ -518,9 +508,7 @@ describe('Free play’s pool moves with its mode', () => {
 
 	it('refuses to set Free play’s pool by hand, or any pool while the room plays Free play', async () => {
 		const lobby = await openLobby({ dir: await tempDir(), defaultFormat: NEWEST });
-		const made = lobby.create(ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'classic', modeOptions: {} } });
-		if (!made.ok) throw new Error(made.reason);
-		const id = made.room.id;
+		const { id } = createdRoom(lobby, ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'classic', modeOptions: {} } });
 		expect(lobby.setFormat(id, ALICE.id, FREE_PICK)).toEqual({ ok: false, reason: 'free-play' });
 		expect(lobby.get(id)?.game).toMatchObject({ mode: 'classic', format: NEWEST });
 		expect(lobby.setMode(id, ALICE.id, { mode: 'freeplay', modeOptions: {} }).ok).toBe(true);
@@ -531,20 +519,17 @@ describe('Free play’s pool moves with its mode', () => {
 
 describe('Lobby.setSettings', () => {
 	async function twoReady(lobby: Lobby): Promise<string> {
-		const made = lobby.create(ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error(made.reason);
-		expect(lobby.join(made.room.id, BOB).ok).toBe(true);
+		const made = seatedRoom(lobby, ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' }, BOB);
 		for (const who of [ALICE, BOB]) {
-			expect(lobby.setReady(made.room.id, who.id, true)).toBe(true);
-			expect(lobby.setPlayerState(made.room.id, who.id, { v: 1, ready: true })).toBe(true);
+			expect(lobby.setReady(made.id, who.id, true)).toBe(true);
+			expect(lobby.setPlayerState(made.id, who.id, { v: 1, ready: true })).toBe(true);
 		}
-		return made.room.id;
+		return made.id;
 	}
 
 	it('starts a new room with hand smoothing on, in every body that carries the room', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error(made.reason);
+		const made = createdRoom(lobby, ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
 		expect(made.room.settings).toEqual({ ...DEFAULT_ROOM_SETTINGS });
 		expect(lobby.list().map((r) => r.settings)).toEqual([{ ...DEFAULT_ROOM_SETTINGS }]);
 	});
@@ -575,12 +560,11 @@ describe('Lobby.setSettings', () => {
 			for (const clock of ['on', 'off'] as const) {
 				for (const on of [true, false]) {
 					const lobby = await openLobby({ dir: await tempDir() });
-					const made = lobby.create(ALICE, { name: 'Cube night', gameType: kind.gameType, clientMode: 'builtin' });
-					if (!made.ok) throw new Error(made.reason);
-					if (kind.tournament) expect(lobby.setSettings(made.room.id, ALICE.id, { tournament: true }).ok).toBe(true);
-					const set = lobby.setSettings(made.room.id, ALICE.id, { clock, pickTimer: { on, speed: 2 } });
+					const made = createdRoom(lobby, ALICE, { name: 'Cube night', gameType: kind.gameType, clientMode: 'builtin' });
+					if (kind.tournament) expect(lobby.setSettings(made.id, ALICE.id, { tournament: true }).ok).toBe(true);
+					const set = lobby.setSettings(made.id, ALICE.id, { clock, pickTimer: { on, speed: 2 } });
 					expect(set.ok, `${kind.gameType} tournament=${kind.tournament} clock=${clock} pick=${on}`).toBe(true);
-					const settings = magicView(lobby.get(made.room.id))!.settings;
+					const settings = magicView(lobby.get(made.id))!.settings;
 					expect(settings.pickTimer).toEqual({ on, speed: 2 });
 					expect(settings.tournament).toBe(kind.tournament);
 					// What the server reads when a game starts (`http/routes.ts`'s clock), whatever the room is.
@@ -614,11 +598,10 @@ describe('Lobby.setSettings', () => {
 	it('survives a restart', async () => {
 		const dir = await tempDir();
 		const first = await openLobby({ dir });
-		const made = first.create(ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error(made.reason);
-		expect(first.setSettings(made.room.id, ALICE.id, { handSmoothing: false }).ok).toBe(true);
+		const made = createdRoom(first, ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
+		expect(first.setSettings(made.id, ALICE.id, { handSmoothing: false }).ok).toBe(true);
 		const second = await openLobby({ dir });
-		expect(magicView(second.get(made.room.id))?.settings).toEqual({ handSmoothing: false, tournament: false, tournamentDecks: 'locked', clock: 'auto', clockStart: 'seated', pickTimer: { on: false, speed: 1 }, draftBots: 'model', botsPlay: true, deckEdits: true, ruleset: null });
+		expect(magicView(second.get(made.id))?.settings).toEqual({ handSmoothing: false, tournament: false, tournamentDecks: 'locked', clock: 'auto', clockStart: 'seated', pickTimer: { on: false, speed: 1 }, draftBots: 'model', botsPlay: true, deckEdits: true, ruleset: null });
 	});
 
 	it('reads each setting a record does not hold back on its default', async () => {
@@ -707,10 +690,7 @@ describe('Lobby.sweep: eight hours for a room that is not a tournament, never wh
 	async function constructed(opts: { tournament?: boolean } = {}) {
 		let clock = 5_000_000_000_000;
 		const lobby = await openLobby({ dir: await tempDir(), now: () => clock });
-		const made = lobby.create(ALICE, { name: 'kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
-		const tableId = made.room.tables[0]!.id;
+		const { id, tableId } = createdRoom(lobby, ALICE, { name: 'kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
 		if (opts.tournament === true) expect(lobby.setSettings(id, ALICE.id, { tournament: true }).ok).toBe(true);
 		return { lobby, id, tableId, advance: (ms: number) => void (clock += ms) };
 	}
@@ -768,23 +748,8 @@ describe('Lobby.sweep: eight hours for a room that is not a tournament, never wh
  * generic `not-draft`): a classic table has no AI-occupies-a-seat idea of its own.
  */
 describe("a 1v1 room's leader removes a seated opponent, lowers the table's seat count, or is refused the AI replace (wave 120 §S2)", () => {
-	async function seatedTable() {
-		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
-		const tableId = made.room.tables[0]!.id;
-		expect(lobby.join(id, BOB).ok).toBe(true);
-		expect(lobby.sit(id, tableId, ALICE.id) && lobby.sit(id, tableId, BOB.id)).toBe(true);
-		// `RoomView.seats` is `gameSeatsOf`'s non-pod branch — the table's own occupants, not a
-		// second, disconnected lineup — so this reads the same as `tables[0].players` above.
-		expect(magicView(lobby.get(id))?.tables[0]?.players.map((p) => p.memberId)).toEqual([ALICE.id, BOB.id]);
-		expect(lobby.get(id)?.seats).toEqual([ALICE.id, BOB.id]);
-		return { lobby, id, tableId };
-	}
-
 	it("removeFromSeat evicts the opponent from the table, to the spectator row, still a member", async () => {
-		const { lobby, id } = await seatedTable();
+		const { lobby, id } = seatedTable(await openLobby({ dir: await tempDir() }), ALICE, BOB);
 		expect(lobby.removeFromSeat(id, ALICE.id, BOB.id)).toMatchObject({ ok: true });
 		expect(magicView(lobby.get(id))?.tables[0]?.players.map((p) => p.memberId)).toEqual([ALICE.id]);
 		expect(lobby.roleOf(id, BOB.id)).toBe('spectator');
@@ -796,25 +761,25 @@ describe("a 1v1 room's leader removes a seated opponent, lowers the table's seat
 	});
 
 	it("removeFromSeat refuses not-draft once the table plays a live match — nothing here unseats a live opponent", async () => {
-		const { lobby, id, tableId } = await seatedTable();
+		const { lobby, id, tableId } = seatedTable(await openLobby({ dir: await tempDir() }), ALICE, BOB);
 		expect(lobby.setTableMatch(id, tableId, 'm-live')).toBe(true);
 		expect(lobby.removeFromSeat(id, ALICE.id, BOB.id)).toEqual({ ok: false, reason: 'not-draft' });
 	});
 
 	it('lowerSeatCapacity reaches the table too — a no-op at the floor (a 1v1 table never has more than two), refused below it', async () => {
-		const { lobby, id } = await seatedTable();
+		const { lobby, id } = seatedTable(await openLobby({ dir: await tempDir() }), ALICE, BOB);
 		expect(lobby.lowerSeatCapacity(id, ALICE.id, 2)).toMatchObject({ ok: true, evicted: [] });
 		expect(magicView(lobby.get(id))?.tables[0]?.players.map((p) => p.memberId)).toEqual([ALICE.id, BOB.id]);
 		expect(lobby.lowerSeatCapacity(id, ALICE.id, 1)).toEqual({ ok: false, reason: 'too-few' });
 	});
 
 	it('botReplacesHuman refuses a classic room truthfully (no-bot-seat) — never the plain not-draft, which would say this room does not seat through game seats at all', async () => {
-		const { lobby, id } = await seatedTable();
+		const { lobby, id } = seatedTable(await openLobby({ dir: await tempDir() }), ALICE, BOB);
 		expect(lobby.botReplacesHuman(id, ALICE.id, 0)).toEqual({ ok: false, reason: 'no-bot-seat' });
 	});
 
 	it("sitSeat/standSeat/aiSeat/closeSeat stay not-draft for a classic room exactly as before — extraSeatTarget never widens them", async () => {
-		const { lobby, id } = await seatedTable();
+		const { lobby, id } = seatedTable(await openLobby({ dir: await tempDir() }), ALICE, BOB);
 		expect(lobby.sitSeat(id, ALICE.id)).toEqual({ ok: false, reason: 'not-draft' });
 		expect(lobby.standSeat(id, ALICE.id)).toEqual({ ok: false, reason: 'not-draft' });
 		expect(lobby.aiSeat(id, ALICE.id, 0, true)).toEqual({ ok: false, reason: 'not-draft' });
@@ -1052,10 +1017,7 @@ describe('a draft that has started', () => {
 		const dir = await tempDir();
 		const checks = fakeChecks({ draftComplete: true, built: new Set([ALICE.id, BOB.id]) });
 		const first = await openLobby({ dir });
-		const made = first.create(ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
-		expect(first.join(id, BOB).ok).toBe(true);
+		const { id } = seatedRoom(first, ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' }, BOB);
 		expect(first.sitSeat(id, ALICE.id, 0).ok).toBe(true);
 		expect(first.sitSeat(id, BOB.id, 1).ok).toBe(true);
 		for (const m of [ALICE, BOB]) expect(first.setReady(id, m.id, true)).toBe(true);
@@ -1382,10 +1344,7 @@ describe('a rename or an avatar change', () => {
 		const dir = await tempDir();
 		let now = 1_000;
 		const lobby = await openLobby({ dir, now: () => now });
-		const made = lobby.create(ALICE, { name: 'Ageing', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('not made');
-		const id = made.room.id;
-		expect(lobby.join(id, BOB).ok).toBe(true);
+		const { id } = seatedRoom(lobby, ALICE, { name: 'Ageing', gameType: 'constructed-1v1', clientMode: 'builtin' }, BOB);
 		await lobby.flushed();
 		const before = (await new FileRoomStore(dir).load(id))!;
 		const told: string[] = [];
@@ -1500,12 +1459,7 @@ describe('Lobby.releaseTableMatch', () => {
 
 	it('un-readies only the FINISHED table\'s members, not a second table\'s, in the same room', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'Big room', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
-		const table1 = made.room.tables[0]!.id;
-		expect(lobby.join(id, BOB).ok).toBe(true);
-		expect(lobby.join(id, CAROL).ok).toBe(true);
+		const { id, tableId: table1 } = seatedRoom(lobby, ALICE, { name: 'Big room', gameType: 'constructed-1v1', clientMode: 'builtin' }, BOB, CAROL);
 		const table2 = openSecondTable(lobby, id);
 
 		expect(lobby.sit(id, table1, ALICE.id) && lobby.sit(id, table1, BOB.id)).toBe(true);
@@ -1526,11 +1480,7 @@ describe('a Constructed series — Bo1, a Rematch converts it to Bo3, and its re
 		const logged: Record<string, unknown>[] = [];
 		const lobby = await openLobby({ dir: opts.dir ?? (await tempDir()), onSeriesEnd: (end) => ended.push(end), log: (e) => void logged.push(e) });
 		if (opts.checks !== undefined) wireChecks(lobby, opts.checks);
-		const made = lobby.create(ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
-		const tableId = made.room.tables[0]!.id;
-		expect(lobby.join(id, BOB).ok).toBe(true);
+		const { id, tableId } = seatedRoom(lobby, ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' }, BOB);
 		expect(lobby.sit(id, tableId, ALICE.id) && lobby.sit(id, tableId, BOB.id)).toBe(true);
 		expect(lobby.setTableMatch(id, tableId, 'm-game-1')).toBe(true);
 		return { lobby, id, tableId, ended, logged };
@@ -1547,10 +1497,7 @@ describe('a Constructed series — Bo1, a Rematch converts it to Bo3, and its re
 	it('a board-state room never converts: its game is settled, and the next start is a series of its own on the scripted board again', async () => {
 		const ended: SeriesEnd[] = [];
 		const lobby = await openLobby({ dir: await tempDir(), onSeriesEnd: (end) => ended.push(end) });
-		const made = lobby.create(ALICE, { name: 'Board', gameType: 'constructed-1v1', clientMode: 'builtin', scenario: 'turn=1\nactiveplayer=human' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
-		const tableId = made.room.tables[0]!.id;
+		const { id, tableId } = createdRoom(lobby, ALICE, { name: 'Board', gameType: 'constructed-1v1', clientMode: 'builtin', scenario: 'turn=1\nactiveplayer=human' });
 		expect(lobby.sit(id, tableId, ALICE.id)).toBe(true);
 		expect(lobby.setTableMatch(id, tableId, 'm-board-1')).toBe(true);
 		lobby.recordGameResult(id, tableId, { matchId: 'm-board-1', winner: 1 });
@@ -1731,10 +1678,7 @@ describe('a Constructed series — Bo1, a Rematch converts it to Bo3, and its re
 	it('against the AI: the AI seat is null, the one player’s Rematch converts it, and a Bo3 the room closes on records its finished game as a Bo1', async () => {
 		const ended: SeriesEnd[] = [];
 		const lobby = await openLobby({ dir: await tempDir(), onSeriesEnd: (end) => ended.push(end) });
-		const made = lobby.create(ALICE, { name: 'Solo', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
-		const tableId = made.room.tables[0]!.id;
+		const { id, tableId } = createdRoom(lobby, ALICE, { name: 'Solo', gameType: 'constructed-1v1', clientMode: 'builtin' });
 		expect(lobby.sit(id, tableId, ALICE.id)).toBe(true);
 		expect(lobby.setTableMatch(id, tableId, 'm-bot-1')).toBe(true);
 		lobby.recordGameResult(id, tableId, { matchId: 'm-bot-1', winner: 0 });
@@ -1968,13 +1912,12 @@ describe('a Constructed series — Bo1, a Rematch converts it to Bo3, and its re
 
 	it('a draft pod table is Bo3 with sideboarding from its first game', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
+		const made = createdRoom(lobby, ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
 		expect(made.room.tables[0]?.series.length).toBe(3);
-		const tableId = made.room.tables[0]!.id;
-		expect(lobby.join(made.room.id, BOB).ok && lobby.sit(made.room.id, tableId, ALICE.id) && lobby.sit(made.room.id, tableId, BOB.id)).toBe(true);
-		expect(lobby.setTableMatch(made.room.id, tableId, 'm-pod-1')).toBe(true);
-		expect(lobby.recordGameResult(made.room.id, tableId, { matchId: 'm-pod-1', winner: 0 })).toMatchObject({ phase: 'sideboarding' });
+		const tableId = made.tableId;
+		expect(lobby.join(made.id, BOB).ok && lobby.sit(made.id, tableId, ALICE.id) && lobby.sit(made.id, tableId, BOB.id)).toBe(true);
+		expect(lobby.setTableMatch(made.id, tableId, 'm-pod-1')).toBe(true);
+		expect(lobby.recordGameResult(made.id, tableId, { matchId: 'm-pod-1', winner: 0 })).toMatchObject({ phase: 'sideboarding' });
 	});
 
 	it('false only for no such room or table', async () => {
@@ -1989,11 +1932,7 @@ describe('a Constructed series — Bo1, a Rematch converts it to Bo3, and its re
 		const dir = await tempDir();
 		const ended: SeriesEnd[] = [];
 		const first = await openLobby({ dir, onSeriesEnd: (end) => ended.push(end) });
-		const made = first.create(ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
-		const tableId = made.room.tables[0]!.id;
-		expect(first.join(id, BOB).ok).toBe(true);
+		const { id, tableId } = seatedRoom(first, ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' }, BOB);
 		expect(first.sit(id, tableId, ALICE.id) && first.sit(id, tableId, BOB.id)).toBe(true);
 		expect(first.setTableMatch(id, tableId, 'm-game-1')).toBe(true);
 		first.recordGameResult(id, tableId, { matchId: 'm-game-1', winner: 0 });
@@ -2024,14 +1963,10 @@ describe('a testing room’s series never reaches match stats', () => {
 	it('a decided Bo1 reports through onSeriesEnd for an ordinary room, and not at all for a testing one', async () => {
 		const ended: SeriesEnd[] = [];
 		const lobby = await openLobby({ dir: await tempDir(), onSeriesEnd: (end) => ended.push(end) });
-		const ordinary = lobby.create(ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!ordinary.ok) throw new Error('create failed');
-		const testing = lobby.create(ALICE, { name: 'Testing: fake', gameType: 'constructed-1v1', clientMode: 'builtin', testing: true });
-		if (!testing.ok) throw new Error('create failed');
+		const ordinary = createdRoom(lobby, ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
+		const testing = createdRoom(lobby, ALICE, { name: 'Testing: fake', gameType: 'constructed-1v1', clientMode: 'builtin', testing: true });
 
-		for (const made of [ordinary, testing]) {
-			const id = made.room.id;
-			const tableId = made.room.tables[0]!.id;
+		for (const { id, tableId } of [ordinary, testing]) {
 			expect(lobby.join(id, BOB).ok).toBe(true);
 			expect(lobby.sit(id, tableId, ALICE.id) && lobby.sit(id, tableId, BOB.id)).toBe(true);
 			expect(lobby.setTableMatch(id, tableId, `m-${id}`)).toBe(true);
@@ -2039,20 +1974,16 @@ describe('a testing room’s series never reaches match stats', () => {
 		}
 		// Neither Bo1 is reported yet (open to a Rematch) — leaving the room, like `close`, settles it for good.
 		expect(ended).toEqual([]);
-		expect(lobby.leave(ordinary.room.id, ALICE.id).ok).toBe(true);
-		expect(lobby.leave(testing.room.id, ALICE.id).ok).toBe(true);
-		expect(ended).toEqual([expect.objectContaining({ roomId: ordinary.room.id })]);
-		expect(ended.some((e) => e.roomId === testing.room.id), 'the testing room’s series never shows up').toBe(false);
+		expect(lobby.leave(ordinary.id, ALICE.id).ok).toBe(true);
+		expect(lobby.leave(testing.id, ALICE.id).ok).toBe(true);
+		expect(ended).toEqual([expect.objectContaining({ roomId: ordinary.id })]);
+		expect(ended.some((e) => e.roomId === testing.id), 'the testing room’s series never shows up').toBe(false);
 	});
 
 	it('a logged series-end still happens for a testing room — only the external report is skipped', async () => {
 		const logged: Record<string, unknown>[] = [];
 		const lobby = await openLobby({ dir: await tempDir(), log: (e) => void logged.push(e) });
-		const testing = lobby.create(ALICE, { name: 'Testing: fake', gameType: 'constructed-1v1', clientMode: 'builtin', testing: true });
-		if (!testing.ok) throw new Error('create failed');
-		const id = testing.room.id;
-		const tableId = testing.room.tables[0]!.id;
-		expect(lobby.join(id, BOB).ok).toBe(true);
+		const { id, tableId } = seatedRoom(lobby, ALICE, { name: 'Testing: fake', gameType: 'constructed-1v1', clientMode: 'builtin', testing: true }, BOB);
 		expect(lobby.sit(id, tableId, ALICE.id) && lobby.sit(id, tableId, BOB.id)).toBe(true);
 		expect(lobby.setTableMatch(id, tableId, 'm-1')).toBe(true);
 		lobby.recordGameResult(id, tableId, { matchId: 'm-1', winner: 0 });
@@ -2074,10 +2005,8 @@ describe('a room stored with the old match-length settings', () => {
 describe('Lobby.sit / stand / setSeatReady', () => {
 	it('seats newcomers as they come in, while a seat is open, and never re-seats a returning member', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
-		const tableId = made.room.tables[0]!.id;
+		const made = createdRoom(lobby, ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
+		const { id, tableId } = made;
 		expect(made.room.tables[0]?.players.map((p) => p.memberId), 'the creator sits').toEqual([ALICE.id]);
 		lobby.join(id, BOB);
 		lobby.join(id, CAROL);
@@ -2089,12 +2018,7 @@ describe('Lobby.sit / stand / setSeatReady', () => {
 
 	it('never seats a newcomer ahead of a member already waiting for a seat', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'Party', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
-		const tableId = made.room.tables[0]!.id;
-		lobby.join(id, BOB);
-		lobby.join(id, CAROL);
+		const { id, tableId } = seatedRoom(lobby, ALICE, { name: 'Party', gameType: 'constructed-1v1', clientMode: 'builtin' }, BOB, CAROL);
 		// Alice leaves (the loser's Main menu) and comes back in: Carol was waiting first.
 		lobby.leave(id, ALICE.id);
 		lobby.join(id, ALICE);
@@ -2104,10 +2028,7 @@ describe('Lobby.sit / stand / setSeatReady', () => {
 
 	it('seats nobody at a table a match holds', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
-		const tableId = made.room.tables[0]!.id;
+		const { id, tableId } = createdRoom(lobby, ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
 		expect(lobby.setTableMatch(id, tableId, 'm-vs-ai')).toBe(true);
 		lobby.join(id, BOB);
 		expect(lobby.seats(id, tableId).map((s) => s.memberId)).toEqual([ALICE.id]);
@@ -2116,10 +2037,7 @@ describe('Lobby.sit / stand / setSeatReady', () => {
 	// The operator, 2026-11-02: "please unify all rooms. it's irrelevant what type of room it is".
 	it('seats a draft room’s newcomers in its pod, in the order they come, and never ahead of a member waiting', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'Pod', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
-		lobby.join(id, BOB);
+		const { id } = seatedRoom(lobby, ALICE, { name: 'Pod', gameType: 'draft', clientMode: 'builtin' }, BOB);
 		const pod = () => lobby.get(id)!.game!.pod!.seats.map((s) => s?.memberId ?? null);
 		expect(pod().slice(0, 3)).toEqual([ALICE.id, BOB.id, null]);
 		expect(magicView(lobby.get(id))!.tables[0]!.players, 'the 1v1 table is not a pod room’s').toEqual([]);
@@ -2130,11 +2048,7 @@ describe('Lobby.sit / stand / setSeatReady', () => {
 
 	it('carries the players into the other seats when the room changes between the table and the pod, and leaves its spectators watching', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'Switch', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
-		lobby.join(id, BOB);
-		lobby.join(id, CAROL);
+		const { id } = seatedRoom(lobby, ALICE, { name: 'Switch', gameType: 'constructed-1v1', clientMode: 'builtin' }, BOB, CAROL);
 		const pod = () => lobby.get(id)!.game!.pod!.seats.filter((s) => s !== null).map((s) => s.memberId);
 		const table = () => magicView(lobby.get(id))!.tables[0]!.players.map((p) => p.memberId);
 		expect(table()).toEqual([ALICE.id, BOB.id]);
@@ -2151,12 +2065,7 @@ describe('Lobby.sit / stand / setSeatReady', () => {
 
 	it('seats members in the order they sat, two at most, and a stand leaves the seat empty, the other keeping theirs and their Ready', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
-		const tableId = made.room.tables[0]!.id;
-		lobby.join(id, BOB);
-		lobby.join(id, CAROL);
+		const { id, tableId } = seatedRoom(lobby, ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' }, BOB, CAROL);
 		// Alice and Bob sat as they came in; this test starts from a table they have left.
 		lobby.stand(id, tableId, ALICE.id);
 		lobby.stand(id, tableId, BOB.id);
@@ -2177,11 +2086,7 @@ describe('Lobby.sit / stand / setSeatReady', () => {
 	it('seats a member in the seat they pick, as a pod does: a taken seat is refused, a seated member moves, and an empty first seat stays empty', async () => {
 		const ended: SeriesEnd[] = [];
 		const lobby = await openLobby({ dir: await tempDir(), onSeriesEnd: (end) => ended.push(end) });
-		const made = lobby.create(ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
-		const tableId = made.room.tables[0]!.id;
-		lobby.join(id, BOB);
+		const { id, tableId } = seatedRoom(lobby, ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' }, BOB);
 		lobby.stand(id, tableId, ALICE.id);
 		lobby.stand(id, tableId, BOB.id);
 		expect(lobby.sit(id, tableId, ALICE.id, 1)).toBe(true);
@@ -2205,11 +2110,9 @@ describe('Lobby.sit / stand / setSeatReady', () => {
 	it('moves a member who sits at another table, and leaving the room gives the seat back', async () => {
 		const dir = await tempDir();
 		const lobby = await openLobby({ dir });
-		const made = lobby.create(ALICE, { name: 'Big room', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
-		lobby.join(id, BOB);
-		const first = made.room.tables[0]!.id;
+		const made = seatedRoom(lobby, ALICE, { name: 'Big room', gameType: 'constructed-1v1', clientMode: 'builtin' }, BOB);
+		const { id } = made;
+		const first = made.tableId;
 		const added = openSecondTable(lobby, id);
 		expect(lobby.sit(id, first, ALICE.id) && lobby.setSeatReady(id, first, ALICE.id, true)).toBe(true);
 		expect(lobby.sit(id, first, BOB.id)).toBe(true);
@@ -2231,19 +2134,8 @@ describe('Lobby.sit / stand / setSeatReady', () => {
 	 * match, a series between its games, or a Gauntlet in progress (ruling 13: "nobody sits or stands").
 	 */
 	describe('Lobby.releaseAbandonedSeats', () => {
-		async function seatedTable(): Promise<{ lobby: Lobby; id: string; tableId: string }> {
-			const lobby = await openLobby({ dir: await tempDir() });
-			const made = lobby.create(ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
-			if (!made.ok) throw new Error('create failed');
-			const id = made.room.id;
-			const tableId = made.room.tables[0]!.id;
-			expect(lobby.join(id, BOB).ok).toBe(true);
-			expect(lobby.sit(id, tableId, ALICE.id) && lobby.sit(id, tableId, BOB.id)).toBe(true);
-			return { lobby, id, tableId };
-		}
-
 		it('gives the seat back and forgets the held deck, the same as a stand', async () => {
-			const { lobby, id, tableId } = await seatedTable();
+			const { lobby, id, tableId } = seatedTable(await openLobby({ dir: await tempDir() }), ALICE, BOB);
 			expect(lobby.setPlayerState(id, ALICE.id, { held: 'a deck' })).toBe(true);
 			expect(lobby.releaseAbandonedSeats(ALICE.id)).toEqual([{ roomId: id, tableId }]);
 			expect(lobby.seats(id, tableId)).toEqual([{ memberId: BOB.id, ready: false, seat: 1 }]);
@@ -2252,23 +2144,22 @@ describe('Lobby.sit / stand / setSeatReady', () => {
 
 		// The e2e run of 2026-11-05: a room made (and auto-sat) 4 ms before an earlier window's release fired.
 		it('leaves a seat taken after the mark it is given, and releases one held before it', async () => {
-			const { lobby, id, tableId } = await seatedTable();
+			const { lobby, id, tableId } = seatedTable(await openLobby({ dir: await tempDir() }), ALICE, BOB);
 			const mark = lobby.seatMark();
-			const made = lobby.create(ALICE, { name: 'Made in the window', gameType: 'constructed-1v1', clientMode: 'builtin' });
-			if (!made.ok) throw new Error('create failed');
-			const fresh = made.room.tables[0]!.id;
-			expect(lobby.seats(made.room.id, fresh).map((s) => s.memberId)).toEqual([ALICE.id]);
+			const made = createdRoom(lobby, ALICE, { name: 'Made in the window', gameType: 'constructed-1v1', clientMode: 'builtin' });
+			const { tableId: fresh } = made;
+			expect(lobby.seats(made.id, fresh).map((s) => s.memberId)).toEqual([ALICE.id]);
 			expect(lobby.releaseAbandonedSeats(ALICE.id, mark)).toEqual([{ roomId: id, tableId }]);
-			expect(lobby.seats(made.room.id, fresh).map((s) => s.memberId)).toEqual([ALICE.id]);
+			expect(lobby.seats(made.id, fresh).map((s) => s.memberId)).toEqual([ALICE.id]);
 		});
 
 		it('is a no-op for a member who holds no seat anywhere', async () => {
-			const { lobby } = await seatedTable();
+			const { lobby } = seatedTable(await openLobby({ dir: await tempDir() }), ALICE, BOB);
 			expect(lobby.releaseAbandonedSeats('fk:not-a-member')).toEqual([]);
 		});
 
 		it('never releases a seat while its table has a live match', async () => {
-			const { lobby, id, tableId } = await seatedTable();
+			const { lobby, id, tableId } = seatedTable(await openLobby({ dir: await tempDir() }), ALICE, BOB);
 			expect(lobby.setTableMatch(id, tableId, 'm-live')).toBe(true);
 			expect(lobby.releaseAbandonedSeats(ALICE.id)).toEqual([]);
 			expect(lobby.seats(id, tableId).map((s) => s.memberId)).toContain(ALICE.id);
@@ -2277,7 +2168,7 @@ describe('Lobby.sit / stand / setSeatReady', () => {
 		// rhomancer, 2026-11-07: closed the tab 15 s after winning game 1 of a pod's Bo3, and the
 		// release emptied the table mid-series — no seat, no deck, no way back to game 2.
 		it('never releases a seat while its series is under way, and keeps the deck it holds', async () => {
-			const { lobby, id, tableId } = await seatedTable();
+			const { lobby, id, tableId } = seatedTable(await openLobby({ dir: await tempDir() }), ALICE, BOB);
 			expect(lobby.setPlayerState(id, ALICE.id, { held: 'a deck' })).toBe(true);
 			expect(lobby.setTableMatch(id, tableId, 'm-game-1')).toBe(true);
 			lobby.recordGameResult(id, tableId, { matchId: 'm-game-1', winner: 1 });
@@ -2298,7 +2189,7 @@ describe('Lobby.sit / stand / setSeatReady', () => {
 		});
 
 		it('never releases a seat a Gauntlet holds — ruling 13, "nobody sits or stands" while one is under way', async () => {
-			const { lobby, id, tableId } = await seatedTable();
+			const { lobby, id, tableId } = seatedTable(await openLobby({ dir: await tempDir() }), ALICE, BOB);
 			expect(lobby.setMode(id, ALICE.id, { mode: 'gauntlet', modeOptions: {} }).ok).toBe(true);
 			const revealing = { ...newGauntlet(), phase: 'reveal' as const };
 			expect(lobby.setGauntlet(id, revealing, tableId)).toBe(true);
@@ -2437,22 +2328,20 @@ describe('Lobby.offered', () => {
 
 	it('resolves a match id to its room', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'tonight', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
+		const made = createdRoom(lobby, ALICE, { name: 'tonight', gameType: 'constructed-1v1', clientMode: 'builtin' });
 		expect(lobby.roomOfMatch('m-1')).toBeUndefined();
 		expect(lobby.roomIdOfMatch('m-1')).toBeUndefined();
-		lobby.setTableMatch(made.room.id, made.room.tables[0]!.id, 'm-1');
-		expect(lobby.roomOfMatch('m-1')?.id).toBe(made.room.id);
-		expect(lobby.roomIdOfMatch('m-1')).toBe(made.room.id);
+		lobby.setTableMatch(made.id, made.tableId, 'm-1');
+		expect(lobby.roomOfMatch('m-1')?.id).toBe(made.id);
+		expect(lobby.roomIdOfMatch('m-1')).toBe(made.id);
 	});
 
 	it('resolves a match id to its room id without building the room\'s view', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'tonight', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		lobby.setTableMatch(made.room.id, made.room.tables[0]!.id, 'm-000000000001');
+		const made = createdRoom(lobby, ALICE, { name: 'tonight', gameType: 'constructed-1v1', clientMode: 'builtin' });
+		lobby.setTableMatch(made.id, made.tableId, 'm-000000000001');
 		const views = vi.spyOn(lobby as unknown as { view: (room: unknown) => unknown }, 'view');
-		expect(lobby.roomIdOfMatch('m-000000000001')).toBe(made.room.id);
+		expect(lobby.roomIdOfMatch('m-000000000001')).toBe(made.id);
 		expect(lobby.roomIdOfMatch('m-000000000002')).toBeUndefined();
 		expect(views, 'the id alone builds no view').not.toHaveBeenCalled();
 		lobby.roomOfMatch('m-000000000001');
@@ -2464,38 +2353,36 @@ describe('Lobby.offered', () => {
 		// after the other screen's read had released it, found none, and greyed Rematch out.
 		const dir = await tempDir();
 		const lobby = await openLobby({ dir });
-		const made = lobby.create(ALICE, { name: 'tonight', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const tableId = made.room.tables[0]!.id;
-		lobby.setTableMatch(made.room.id, tableId, 'm-first0000001');
-		lobby.releaseTableMatch(made.room.id, tableId);
-		expect(magicView(lobby.get(made.room.id))?.matchId).toBeNull();
-		expect(lobby.roomOfMatch('m-first0000001')?.id, 'released').toBe(made.room.id);
-		expect(lobby.roomIdOfMatch('m-first0000001'), 'released').toBe(made.room.id);
-		lobby.setTableMatch(made.room.id, tableId, 'm-second000001');
-		expect(lobby.roomOfMatch('m-first0000001')?.id, 'after the rematch started').toBe(made.room.id);
-		expect(lobby.roomIdOfMatch('m-first0000001'), 'after the rematch started').toBe(made.room.id);
+		const made = createdRoom(lobby, ALICE, { name: 'tonight', gameType: 'constructed-1v1', clientMode: 'builtin' });
+		const { tableId } = made;
+		lobby.setTableMatch(made.id, tableId, 'm-first0000001');
+		lobby.releaseTableMatch(made.id, tableId);
+		expect(magicView(lobby.get(made.id))?.matchId).toBeNull();
+		expect(lobby.roomOfMatch('m-first0000001')?.id, 'released').toBe(made.id);
+		expect(lobby.roomIdOfMatch('m-first0000001'), 'released').toBe(made.id);
+		lobby.setTableMatch(made.id, tableId, 'm-second000001');
+		expect(lobby.roomOfMatch('m-first0000001')?.id, 'after the rematch started').toBe(made.id);
+		expect(lobby.roomIdOfMatch('m-first0000001'), 'after the rematch started').toBe(made.id);
 
 		const rebooted = await openLobby({ dir });
-		expect(magicView(rebooted.get(made.room.id))?.matchId, 'a restart restores the current match').toBe('m-second000001');
-		expect(rebooted.roomOfMatch('m-first0000001')?.id, 'after a restart').toBe(made.room.id);
-		expect(rebooted.roomOfMatch('m-second000001')?.id).toBe(made.room.id);
-		expect(rebooted.roomIdOfMatch('m-first0000001'), 'after a restart').toBe(made.room.id);
+		expect(magicView(rebooted.get(made.id))?.matchId, 'a restart restores the current match').toBe('m-second000001');
+		expect(rebooted.roomOfMatch('m-first0000001')?.id, 'after a restart').toBe(made.id);
+		expect(rebooted.roomOfMatch('m-second000001')?.id).toBe(made.id);
+		expect(rebooted.roomIdOfMatch('m-first0000001'), 'after a restart').toBe(made.id);
 	});
 
 	it(`remembers a room's last ${ROOM_MATCHES_KEPT} matches, and no more`, async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'tonight', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const tableId = made.room.tables[0]!.id;
+		const made = createdRoom(lobby, ALICE, { name: 'tonight', gameType: 'constructed-1v1', clientMode: 'builtin' });
+		const { tableId } = made;
 		for (let i = 0; i <= ROOM_MATCHES_KEPT; i += 1) {
-			lobby.releaseTableMatch(made.room.id, tableId);
-			lobby.setTableMatch(made.room.id, tableId, `m-${String(i).padStart(12, '0')}`);
+			lobby.releaseTableMatch(made.id, tableId);
+			lobby.setTableMatch(made.id, tableId, `m-${String(i).padStart(12, '0')}`);
 		}
 		expect(lobby.roomOfMatch(`m-${'0'.repeat(12)}`), 'the oldest is forgotten').toBeUndefined();
 		expect(lobby.roomIdOfMatch(`m-${'0'.repeat(12)}`), 'the oldest is forgotten').toBeUndefined();
-		expect(lobby.roomOfMatch(`m-${String(1).padStart(12, '0')}`)?.id).toBe(made.room.id);
-		expect(lobby.roomIdOfMatch(`m-${String(1).padStart(12, '0')}`)).toBe(made.room.id);
+		expect(lobby.roomOfMatch(`m-${String(1).padStart(12, '0')}`)?.id).toBe(made.id);
+		expect(lobby.roomIdOfMatch(`m-${String(1).padStart(12, '0')}`)).toBe(made.id);
 	});
 });
 
@@ -2506,10 +2393,7 @@ describe('Lobby.onChange', () => {
 		const lobby = await openLobby({ dir: await tempDir() });
 		const heard: string[] = [];
 		const stop = lobby.onChange((id) => heard.push(id));
-		const made = lobby.create(ALICE, { name: 'tonight', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
-		const tableId = made.room.tables[0]!.id;
+		const { id, tableId } = createdRoom(lobby, ALICE, { name: 'tonight', gameType: 'constructed-1v1', clientMode: 'builtin' });
 		expect(heard).toEqual([id]);
 
 		lobby.join(id, BOB);
@@ -2538,13 +2422,12 @@ describe('Lobby.onChange', () => {
 	it('names a room the sweep forgets', async () => {
 		let clock = 4_000_000_000_000;
 		const lobby = await openLobby({ dir: await tempDir(), now: () => clock });
-		const made = lobby.create(ALICE, { name: 'tonight', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
+		const made = createdRoom(lobby, ALICE, { name: 'tonight', gameType: 'constructed-1v1', clientMode: 'builtin' });
 		const heard: string[] = [];
 		lobby.onChange((id) => heard.push(id));
 		clock += ROOM_IDLE_MS + 1;
-		expect(lobby.sweep()).toEqual([made.room.id]);
-		expect(heard).toEqual([made.room.id]);
+		expect(lobby.sweep()).toEqual([made.id]);
+		expect(heard).toEqual([made.id]);
 	});
 
 	it('poolNamesChanged names every draft room, and only draft rooms — a plan name read before the names warmed is read again', async () => {
@@ -2565,10 +2448,9 @@ describe('Lobby.onChange', () => {
 			throw new Error('broken subscriber');
 		});
 		lobby.onChange((id) => heard.push(id));
-		const made = lobby.create(ALICE, { name: 'tonight', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		expect(heard).toEqual([made.room.id]);
-		expect(lobby.get(made.room.id)?.name).toBe('tonight');
+		const made = createdRoom(lobby, ALICE, { name: 'tonight', gameType: 'constructed-1v1', clientMode: 'builtin' });
+		expect(heard).toEqual([made.id]);
+		expect(lobby.get(made.id)?.name).toBe('tonight');
 	});
 });
 
@@ -2715,11 +2597,9 @@ describe('Lobby.startDraft — no open seat, and only the seated are waited on',
 	// seats", "the room should not wait on spectators to be ready".
 	async function room(): Promise<{ lobby: Lobby; id: string }> {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		expect(lobby.join(made.room.id, BOB).ok).toBe(true);
-		standAll(lobby, made.room.id);
-		return { lobby, id: made.room.id };
+		const made = seatedRoom(lobby, ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' }, BOB);
+		standAll(lobby, made.id);
+		return { lobby, id: made.id };
 	}
 
 	it('does not deal while a seat is open, and deals once the AI holds every other one', async () => {
@@ -2792,9 +2672,7 @@ describe("a draft room's pod — phase, wave 72 §P", () => {
 	it('moves lobby → drafting → building → a full Swiss against its seven bots → done for a single drafter', async () => {
 		const kept: Tournament[] = [];
 		const lobby = await openLobby({ dir: await tempDir(), onTournament: (t) => void kept.push(t) });
-		const made = lobby.create(ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
+		const { id } = createdRoom(lobby, ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
 		expect(lobby.get(id)?.game!.pod?.seats[0], 'the creator sits as they make it').toEqual({ memberId: ALICE.id, name: ALICE.name });
 		standAll(lobby, id);
 		expect(lobby.get(id)?.game!.pod?.phase).toBe('lobby');
@@ -2890,11 +2768,7 @@ function playAll(lobby: Lobby, id: string, members: readonly { id: string }[]): 
 describe('Lobby.playPod', () => {
 	async function buildingPod(): Promise<{ lobby: Lobby; id: string }> {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
-		expect(lobby.join(id, BOB).ok).toBe(true);
-		expect(lobby.join(id, CAROL).ok).toBe(true);
+		const { id } = seatedRoom(lobby, ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' }, BOB, CAROL);
 		expect(lobby.sitSeat(id, ALICE.id, 0).ok).toBe(true);
 		expect(lobby.sitSeat(id, BOB.id, 1).ok).toBe(true);
 		expect(lobby.sitSeat(id, CAROL.id, 2).ok).toBe(true);
@@ -2974,9 +2848,7 @@ describe('Lobby.playPod', () => {
 	describe('deck edits between matches (deckEdits)', () => {
 		async function podOf(deckEdits: boolean): Promise<{ lobby: Lobby; id: string; rebuild: () => void; bobDeck: () => unknown }> {
 			const lobby = await openLobby({ dir: await tempDir() });
-			const made = lobby.create(ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
-			if (!made.ok) throw new Error('create failed');
-			const id = made.room.id;
+			const { id } = createdRoom(lobby, ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
 			if (!deckEdits) expect(lobby.setSettings(id, ALICE.id, { deckEdits: false }).ok).toBe(true);
 			expect(lobby.join(id, BOB).ok).toBe(true);
 			expect(lobby.join(id, CAROL).ok).toBe(true);
@@ -3092,10 +2964,7 @@ describe('Lobby.playPod', () => {
 
 	it('two players in a pod of eight, six of them AI: humans first pairs the two of them together, and the six bots play each other out', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
-		expect(lobby.join(id, BOB).ok).toBe(true);
+		const { id } = seatedRoom(lobby, ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' }, BOB);
 		expect(lobby.sitSeat(id, ALICE.id, 2).ok).toBe(true);
 		expect(lobby.sitSeat(id, BOB.id, 3).ok).toBe(true);
 		for (const m of [ALICE, BOB]) expect(lobby.setReady(id, m.id, true)).toBe(true);
@@ -3126,11 +2995,7 @@ describe('Lobby.playPod', () => {
 describe('a 3-human pod with a bye, through two rounds — wave 72 §P', () => {
 	async function threeHumanPod(): Promise<{ lobby: Lobby; id: string }> {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
-		expect(lobby.join(id, BOB).ok).toBe(true);
-		expect(lobby.join(id, CAROL).ok).toBe(true);
+		const { id } = seatedRoom(lobby, ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' }, BOB, CAROL);
 		expect(lobby.sitSeat(id, ALICE.id, 0).ok).toBe(true);
 		expect(lobby.sitSeat(id, BOB.id, 1).ok).toBe(true);
 		expect(lobby.sitSeat(id, CAROL.id, 2).ok).toBe(true);
@@ -3165,9 +3030,7 @@ describe('a 3-human pod with a bye, through two rounds — wave 72 §P', () => {
 
 	it('three humans and two bots are a five-entrant Swiss: humans first pairs two of the three humans together, and a bot — never the third human — takes the bye', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
+		const { id } = createdRoom(lobby, ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
 		for (const m of [BOB, CAROL]) expect(lobby.join(id, m).ok).toBe(true);
 		for (const [seat, m] of [ALICE, BOB, CAROL].entries()) expect(lobby.sitSeat(id, m.id, seat).ok).toBe(true);
 		for (const m of [ALICE, BOB, CAROL]) expect(lobby.setReady(id, m.id, true)).toBe(true);
@@ -3197,9 +3060,7 @@ describe('a 3-human pod with a bye, through two rounds — wave 72 §P', () => {
 
 	it('with Bots play off, the same pod pairs its three humans alone: the bots only drafted, and a human takes the bye', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
+		const { id } = createdRoom(lobby, ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
 		for (const m of [BOB, CAROL]) expect(lobby.join(id, m).ok).toBe(true);
 		for (const [seat, m] of [ALICE, BOB, CAROL].entries()) expect(lobby.sitSeat(id, m.id, seat).ok).toBe(true);
 		for (const m of [ALICE, BOB, CAROL]) expect(lobby.setReady(id, m.id, true)).toBe(true);
@@ -3222,9 +3083,7 @@ describe('a 3-human pod with a bye, through two rounds — wave 72 §P', () => {
 
 	it('names a bot entrant by its own seat’s character, even with a closed seat before it', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
+		const { id } = createdRoom(lobby, ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
 		standAll(lobby, id);
 		expect(lobby.sitSeat(id, ALICE.id, 0).ok).toBe(true);
 		expect(lobby.setReady(id, ALICE.id, true)).toBe(true);
@@ -3245,9 +3104,7 @@ describe('a 3-human pod with a bye, through two rounds — wave 72 §P', () => {
 
 	it('two of its bots paired together play a bot game, each with the pool its own seat drafted', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
+		const { id } = createdRoom(lobby, ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
 		standAll(lobby, id);
 		expect(lobby.sitSeat(id, ALICE.id, 0).ok).toBe(true);
 		expect(lobby.setReady(id, ALICE.id, true)).toBe(true);
@@ -3338,11 +3195,7 @@ describe('a 3-member draft room that never sits still reaches rounds — wave 72
 	 */
 	it("auto-seats every member at startDraft, so playPod pairs them and a REAL DraftRooms deals to exactly those three", async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
-		expect(lobby.join(id, BOB).ok).toBe(true);
-		expect(lobby.join(id, CAROL).ok).toBe(true);
+		const { id } = seatedRoom(lobby, ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' }, BOB, CAROL);
 		// Nobody ever calls sitPod.
 		for (const m of [ALICE, BOB, CAROL]) expect(lobby.setReady(id, m.id, true)).toBe(true);
 		fillWithAi(lobby, id, ALICE.id);
@@ -3398,10 +3251,7 @@ describe('Lobby.close, and the tournaments a pod leaves behind', () => {
 	async function podInRound1(dir?: string, now: () => number = () => 1_700_000_000_000): Promise<{ lobby: Lobby; id: string; kept: Tournament[] }> {
 		const kept: Tournament[] = [];
 		const lobby = await openLobby({ dir: dir ?? (await tempDir()), now, onTournament: (t) => void kept.push(t) });
-		const made = lobby.create(ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
-		expect(lobby.join(id, BOB).ok).toBe(true);
+		const { id } = seatedRoom(lobby, ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' }, BOB);
 		expect(lobby.sitSeat(id, ALICE.id, 0).ok).toBe(true);
 		expect(lobby.sitSeat(id, BOB.id, 4).ok).toBe(true);
 		for (const m of [ALICE, BOB]) expect(lobby.setReady(id, m.id, true)).toBe(true);
@@ -3499,17 +3349,15 @@ describe('Lobby.close, and the tournaments a pod leaves behind', () => {
 		const kept: Tournament[] = [];
 		const three = await (async () => {
 			const l = await openLobby({ dir: await tempDir(), onTournament: (t) => void kept.push(t) });
-			const made = l.create(ALICE, { name: 'Three', gameType: 'draft', clientMode: 'builtin' });
-			if (!made.ok) throw new Error('create failed');
-			for (const m of [BOB, CAROL]) expect(l.join(made.room.id, m).ok).toBe(true);
-			for (const [i, m] of [ALICE, BOB, CAROL].entries()) expect(l.sitSeat(made.room.id, m.id, i).ok).toBe(true);
-			for (const m of [ALICE, BOB, CAROL]) expect(l.setReady(made.room.id, m.id, true)).toBe(true);
-			closeOpenSeats(l, made.room.id, ALICE.id);
-			approvePlan(l, made.room.id);
-			expect(l.startDraft(made.room.id, ALICE.id).ok).toBe(true);
+			const made = seatedRoom(l, ALICE, { name: 'Three', gameType: 'draft', clientMode: 'builtin' }, BOB, CAROL);
+			for (const [i, m] of [ALICE, BOB, CAROL].entries()) expect(l.sitSeat(made.id, m.id, i).ok).toBe(true);
+			for (const m of [ALICE, BOB, CAROL]) expect(l.setReady(made.id, m.id, true)).toBe(true);
+			closeOpenSeats(l, made.id, ALICE.id);
+			approvePlan(l, made.id);
+			expect(l.startDraft(made.id, ALICE.id).ok).toBe(true);
 			wireChecks(l, fakeChecks({ draftComplete: true, built: new Set([ALICE.id, BOB.id, CAROL.id]) }));
-			expect(playAll(l, made.room.id, [ALICE, BOB, CAROL]).ok).toBe(true);
-			return { l, id: made.room.id };
+			expect(playAll(l, made.id, [ALICE, BOB, CAROL]).ok).toBe(true);
+			return { l, id: made.id };
 		})();
 		const table = three.l.get(three.id)!.game!.pod!.pairings[0]!.tableId;
 		three.l.recordGameResult(three.id, table, { matchId: 'g1', winner: 0 });
@@ -3525,9 +3373,7 @@ describe('the AI seats play as the room’s characters', () => {
 	it('gives each AI seat a character nobody in the room wears, keeps it through a restart, and names the draft’s bots and the opponent after them', async () => {
 		const dir = await tempDir();
 		const lobby = await openLobby({ dir });
-		const made = lobby.create(ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
+		const { id } = createdRoom(lobby, ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
 		expect(lobby.sitSeat(id, ALICE.id, 0).ok).toBe(true);
 		const worn = lobby.get(id)!.members[0]!.avatarId;
 		for (let seat = 1; seat < 8; seat++) expect(lobby.aiSeat(id, ALICE.id, seat, true).ok).toBe(true);
@@ -3569,9 +3415,7 @@ describe('the AI seats play as the room’s characters', () => {
 	it('a 16-seat pod with one human and 15 AI seats wears 16 different characters, drawn at random and kept through a restart', async () => {
 		const dir = await tempDir();
 		const lobby = await openLobby({ dir });
-		const made = lobby.create(ALICE, { name: 'Two pods', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
+		const { id } = createdRoom(lobby, ALICE, { name: 'Two pods', gameType: 'draft', clientMode: 'builtin' });
 		// Alice wears her account's character (`people.ts`), one of the pool's: the AI seats steer around it.
 		expect(lobby.setAvatar(id, ALICE.id, 'sage')).toBe(true);
 		expect(lobby.sitSeat(id, ALICE.id, 0).ok).toBe(true);
@@ -3587,9 +3431,7 @@ describe('the AI seats play as the room’s characters', () => {
 
 	it('past all 23 the AI seats cycle the pool: no face more than twice, and no two neighbours alike', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'Four pods', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
+		const { id } = createdRoom(lobby, ALICE, { name: 'Four pods', gameType: 'draft', clientMode: 'builtin' });
 		// Alice wears her account's character (`people.ts`), one of the pool's: the AI seats steer around it.
 		expect(lobby.setAvatar(id, ALICE.id, 'sage')).toBe(true);
 		expect(lobby.sitSeat(id, ALICE.id, 0).ok).toBe(true);
@@ -3606,8 +3448,7 @@ describe('the AI seats play as the room’s characters', () => {
 
 	it('a 1v1 room’s AI is a character none of its members wears', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
+		const made = createdRoom(lobby, ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
 		const worn = made.room.members[0]!.avatarId;
 		expect(made.room.game!.ai.avatarId).not.toBe(worn);
 		expect(made.room.game!.ai.name.toLowerCase()).toBe(made.room.game!.ai.avatarId);
@@ -3617,11 +3458,9 @@ describe('the AI seats play as the room’s characters', () => {
 describe('closed pod seats', () => {
 	async function draftRoom(): Promise<{ lobby: Lobby; id: string }> {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		expect(lobby.join(made.room.id, BOB).ok).toBe(true);
-		standAll(lobby, made.room.id);
-		return { lobby, id: made.room.id };
+		const made = seatedRoom(lobby, ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' }, BOB);
+		standAll(lobby, made.id);
+		return { lobby, id: made.id };
 	}
 
 	it('the owner closes an empty seat and opens it again; nobody else may, and a taken seat cannot be', async () => {
@@ -3682,9 +3521,7 @@ describe('the pod seat is the draft table', () => {
 
 	it('players in seats 1, 4 and 6 draft from those seats: pack 1 passes from seat 1 to seat 2, and seat 4 receives from seat 3', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
+		const { id } = createdRoom(lobby, ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
 		for (const m of [BOB, CAROL]) expect(lobby.join(id, m).ok).toBe(true);
 		// Seats 1, 4 and 6 of the table, 0-based.
 		expect(lobby.sitSeat(id, ALICE.id, 0).ok).toBe(true);
@@ -3714,9 +3551,7 @@ describe('the pod seat is the draft table', () => {
 
 	it('a player alone at the pod plays the AI that drafted across the table from the seat they chose', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
+		const { id } = createdRoom(lobby, ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
 		expect(lobby.sitSeat(id, ALICE.id, 3).ok).toBe(true);
 		for (const seat of [0, 1, 2, 4, 5, 6, 7]) expect(lobby.aiSeat(id, ALICE.id, seat, true).ok).toBe(true);
 		// Seat 4 of eight faces seat 8.
@@ -3727,16 +3562,13 @@ describe('the pod seat is the draft table', () => {
 describe('a constructed room’s mode', () => {
 	/** ALICE leading, BOB in it, both holding a deck; `seated` sits them at the first table. */
 	async function constructedRoom(lobby: Lobby, seated: boolean): Promise<{ id: string; tableId: string }> {
-		const made = lobby.create(ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		expect(made.ok).toBe(true);
-		if (!made.ok) throw new Error(made.reason);
-		expect(lobby.join(made.room.id, BOB).ok).toBe(true);
-		const tableId = made.room.tables[0]!.id;
+		const made = seatedRoom(lobby, ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' }, BOB);
+		const tableId = made.tableId;
 		for (const who of [ALICE, BOB]) {
-			expect(lobby.setPlayerState(made.room.id, who.id, { v: 1, verdict: { legal: true } })).toBe(true);
-			if (seated) expect(lobby.sit(made.room.id, tableId, who.id)).toBe(true);
+			expect(lobby.setPlayerState(made.id, who.id, { v: 1, verdict: { legal: true } })).toBe(true);
+			if (seated) expect(lobby.sit(made.id, tableId, who.id)).toBe(true);
 		}
-		return { id: made.room.id, tableId };
+		return { id: made.id, tableId };
 	}
 
 	it('is null until chosen, and a create may choose it with its options', async () => {
@@ -3766,9 +3598,8 @@ describe('a constructed room’s mode', () => {
 		expect(lobby.setMode('r-000000000000', ALICE.id, random)).toEqual({ ok: false, reason: 'no-room' });
 		expect(lobby.get(id)?.game!.mode).toBeNull();
 
-		const draft = lobby.create(ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' });
-		if (!draft.ok) throw new Error(draft.reason);
-		expect(lobby.setMode(draft.room.id, ALICE.id, random)).toEqual({ ok: false, reason: 'not-constructed' });
+		const draft = createdRoom(lobby, ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin' }).id;
+		expect(lobby.setMode(draft, ALICE.id, random)).toEqual({ ok: false, reason: 'not-constructed' });
 	});
 
 	it('keeps every seat but clears every readiness flag and deck hold when it changes, and nothing when it does not', async () => {
@@ -3907,29 +3738,29 @@ describe('tournament mode — docs/planning/tournament-mode-plan.md', () => {
 		mode: 'classic' | 'gauntlet' | 'random' = 'classic',
 		testing = false,
 	): Promise<string> {
-		const made = lobby.create(leader, {
-			name: 'Tournament night',
-			gameType: 'constructed-1v1',
-			clientMode: 'builtin',
-			mode: mode === 'random' ? { mode: 'random', modeOptions: { pool: 'full' } } : { mode, modeOptions: {} },
-			...(testing ? { testing: true } : {}),
-		});
-		if (!made.ok) throw new Error('create failed');
 		// Every test below sits some subset of ALICE/BOB/CAROL; joining both
 		// unconditionally keeps the helper the same call for all of them.
-		expect(lobby.join(made.room.id, BOB).ok).toBe(true);
-		expect(lobby.join(made.room.id, CAROL).ok).toBe(true);
-		expect(lobby.setSettings(made.room.id, leader.id, { tournament: true }).ok).toBe(true);
-		standAll(lobby, made.room.id);
-		return made.room.id;
+		const { id } = seatedRoom(
+			lobby,
+			leader,
+			{
+				name: 'Tournament night',
+				gameType: 'constructed-1v1',
+				clientMode: 'builtin',
+				mode: mode === 'random' ? { mode: 'random', modeOptions: { pool: 'full' } } : { mode, modeOptions: {} },
+				...(testing ? { testing: true } : {}),
+			},
+			BOB,
+			CAROL,
+		);
+		expect(lobby.setSettings(id, leader.id, { tournament: true }).ok).toBe(true);
+		standAll(lobby, id);
+		return id;
 	}
 
 	it('turns a Constructed room’s podSeats on: sit/stand/ai/close all refuse "not-draft" until the toggle is on', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
-		expect(lobby.join(id, BOB).ok).toBe(true);
+		const { id } = seatedRoom(lobby, ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' }, BOB);
 		expect(lobby.sitSeat(id, ALICE.id, 0)).toEqual({ ok: false, reason: 'not-draft' });
 		expect(lobby.standSeat(id, ALICE.id)).toEqual({ ok: false, reason: 'not-draft' });
 		expect(lobby.aiSeat(id, ALICE.id, 1, true)).toEqual({ ok: false, reason: 'not-draft' });
@@ -3946,37 +3777,21 @@ describe('tournament mode — docs/planning/tournament-mode-plan.md', () => {
 	describe('tournament + Gauntlet: a per-TABLE GauntletState (this lane), not the old per-room one', () => {
 		it('turns tournament on while the room’s mode is gauntlet, and switches to gauntlet with tournament already on — both now allowed', async () => {
 			const lobby = await openLobby({ dir: await tempDir() });
-			const made = lobby.create(ALICE, {
-				name: 'Kitchen table',
-				gameType: 'constructed-1v1',
-				clientMode: 'builtin',
-				mode: { mode: 'gauntlet', modeOptions: {} },
-			});
-			if (!made.ok) throw new Error('create failed');
-			const id = made.room.id;
+			const { id } = createdRoom(lobby, ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'gauntlet', modeOptions: {} } });
 			expect(lobby.setSettings(id, ALICE.id, { tournament: true }).ok).toBe(true);
 			expect(magicView(lobby.get(id))?.settings.tournament).toBe(true);
 
 			// The other order: tournament already on, then switching the mode to Gauntlet.
-			const classic = lobby.create(ALICE, { name: 'Other table', gameType: 'constructed-1v1', clientMode: 'builtin' });
-			if (!classic.ok) throw new Error('create failed');
-			expect(lobby.setSettings(classic.room.id, ALICE.id, { tournament: true }).ok).toBe(true);
-			expect(lobby.setMode(classic.room.id, ALICE.id, { mode: 'gauntlet', modeOptions: {} }).ok).toBe(true);
-			expect(lobby.get(classic.room.id)?.game!.mode).toBe('gauntlet');
+			const classic = createdRoom(lobby, ALICE, { name: 'Other table', gameType: 'constructed-1v1', clientMode: 'builtin' }).id;
+			expect(lobby.setSettings(classic, ALICE.id, { tournament: true }).ok).toBe(true);
+			expect(lobby.setMode(classic, ALICE.id, { mode: 'gauntlet', modeOptions: {} }).ok).toBe(true);
+			expect(lobby.get(classic)?.game!.mode).toBe('gauntlet');
 		});
 
 		it('keys the Gauntlet by TABLE: two tables of the same room hold independent states, a restart restores both, and clearing one leaves the other', async () => {
 			const dir = await tempDir();
 			const lobby = await openLobby({ dir, defaultFormat: POOLS[POOLS.length - 1] });
-			const made = lobby.create(ALICE, {
-				name: 'Two tables',
-				gameType: 'constructed-1v1',
-				clientMode: 'builtin',
-				mode: { mode: 'gauntlet', modeOptions: {} },
-			});
-			if (!made.ok) throw new Error('create failed');
-			const id = made.room.id;
-			const t1 = made.room.tables[0]!.id;
+			const { id, tableId: t1 } = createdRoom(lobby, ALICE, { name: 'Two tables', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'gauntlet', modeOptions: {} } });
 			const t2 = openSecondTable(lobby, id);
 
 			const g1 = { ...newGauntlet(), phase: 'reveal' as const, era: { id: 'e1', family: 'modern', title: 'e1' } };
@@ -3999,10 +3814,7 @@ describe('tournament mode — docs/planning/tournament-mode-plan.md', () => {
 
 		it('tournamentPairingOf: null outside a tournament, the pairing once locked, AI always last', async () => {
 			const lobby = await openLobby({ dir: await tempDir() });
-			const made = lobby.create(ALICE, { name: 'Pairing', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'gauntlet', modeOptions: {} } });
-			if (!made.ok) throw new Error('create failed');
-			const id = made.room.id;
-			const tableId = made.room.tables[0]!.id;
+			const { id, tableId } = createdRoom(lobby, ALICE, { name: 'Pairing', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'gauntlet', modeOptions: {} } });
 			expect(lobby.tournamentPairingOf(id, tableId)).toBeNull();
 
 			expect(lobby.setSettings(id, ALICE.id, { tournament: true, tournamentDecks: 'locked' }).ok).toBe(true);
@@ -4017,28 +3829,25 @@ describe('tournament mode — docs/planning/tournament-mode-plan.md', () => {
 
 			// A human vs. an AI entrant: the AI's id is always LAST, whichever
 			// order the Swiss pairing itself produced.
-			const vsAi = lobby.create(CAROL, { name: 'Pairing vs AI', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'gauntlet', modeOptions: {} } });
-			if (!vsAi.ok) throw new Error('create failed');
-			expect(lobby.setSettings(vsAi.room.id, CAROL.id, { tournament: true, tournamentDecks: 'per-round' }).ok).toBe(true);
-			expect(lobby.sitSeat(vsAi.room.id, CAROL.id, 0).ok).toBe(true);
-			expect(lobby.aiSeat(vsAi.room.id, CAROL.id, 1, true).ok).toBe(true);
-			expect(lobby.setReady(vsAi.room.id, CAROL.id, true)).toBe(true);
-			expect(lobby.startDraft(vsAi.room.id, CAROL.id).ok).toBe(true);
-			const aiTable = lobby.get(vsAi.room.id)!.game!.pod!.pairings[0]!.tableId;
-			const pairing = lobby.tournamentPairingOf(vsAi.room.id, aiTable);
+			const vsAi = createdRoom(lobby, CAROL, { name: 'Pairing vs AI', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'gauntlet', modeOptions: {} } }).id;
+			expect(lobby.setSettings(vsAi, CAROL.id, { tournament: true, tournamentDecks: 'per-round' }).ok).toBe(true);
+			expect(lobby.sitSeat(vsAi, CAROL.id, 0).ok).toBe(true);
+			expect(lobby.aiSeat(vsAi, CAROL.id, 1, true).ok).toBe(true);
+			expect(lobby.setReady(vsAi, CAROL.id, true)).toBe(true);
+			expect(lobby.startDraft(vsAi, CAROL.id).ok).toBe(true);
+			const aiTable = lobby.get(vsAi)!.game!.pod!.pairings[0]!.tableId;
+			const pairing = lobby.tournamentPairingOf(vsAi, aiTable);
 			expect(pairing?.entrants[0]).toBe(CAROL.id);
 			expect(pairing?.entrants[1]).toMatch(/^ai:/);
 			// …and plays as its own character, the one the pod's standings and pairings name it by.
-			expect(pairing?.ai).toEqual(lobby.get(vsAi.room.id)!.game!.pod!.personas[pairing!.entrants[1]]);
+			expect(pairing?.ai).toEqual(lobby.get(vsAi)!.game!.pod!.personas[pairing!.entrants[1]]);
 			expect(pairing?.ai?.avatarId).toBeDefined();
 			expect(lobby.tournamentPairingOf(id, dealtTable)?.ai).toBeUndefined();
 		});
 
 		it('a Gauntlet tournament locks no decks: it reads per-round whatever the setting, and a switch back to Classic keeps the leader’s locked', async () => {
 			const lobby = await openLobby({ dir: await tempDir() });
-			const made = lobby.create(ALICE, { name: 'Gauntlet event', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'gauntlet', modeOptions: {} } });
-			if (!made.ok) throw new Error('create failed');
-			const id = made.room.id;
+			const { id } = createdRoom(lobby, ALICE, { name: 'Gauntlet event', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'gauntlet', modeOptions: {} } });
 			expect(lobby.setSettings(id, ALICE.id, { tournament: true, tournamentDecks: 'locked' }).ok).toBe(true);
 			expect(magicView(lobby.get(id))!.settings.tournamentDecks).toBe('per-round');
 			expect(lobby.setMode(id, ALICE.id, { mode: 'classic', modeOptions: {} }).ok).toBe(true);
@@ -4049,9 +3858,7 @@ describe('tournament mode — docs/planning/tournament-mode-plan.md', () => {
 
 		it('leaves Classic and All Random unaffected, in either order', async () => {
 			const lobby = await openLobby({ dir: await tempDir() });
-			const made = lobby.create(ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
-			if (!made.ok) throw new Error('create failed');
-			const id = made.room.id;
+			const { id } = createdRoom(lobby, ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
 			expect(lobby.setMode(id, ALICE.id, { mode: 'classic', modeOptions: {} }).ok).toBe(true);
 			expect(lobby.setSettings(id, ALICE.id, { tournament: true }).ok).toBe(true);
 			expect(lobby.setMode(id, ALICE.id, { mode: 'random', modeOptions: { pool: 'full' } }).ok).toBe(true);
@@ -4103,10 +3910,8 @@ describe('tournament mode — docs/planning/tournament-mode-plan.md', () => {
 
 		it('a real run, 2026-10-22 (room r-228e5e39987e): the leader sat at the room’s own 1v1 table before turning Tournament on — the lock unseats it, so nothing stale is left to draw', async () => {
 			const lobby = await openLobby({ dir: await tempDir() });
-			const made = lobby.create(ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'classic', modeOptions: {} } });
-			if (!made.ok) throw new Error('create failed');
-			const id = made.room.id;
-			const staleTableId = made.room.tables[0]!.id;
+			const made = createdRoom(lobby, ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'classic', modeOptions: {} } });
+			const { id, tableId: staleTableId } = made;
 			// Alice sits at the room's ordinary 1v1 table — exactly as she could
 			// before ever touching Tournament — and is never asked to stand.
 			expect(lobby.sit(id, staleTableId, ALICE.id)).toBe(true);
@@ -4645,13 +4450,12 @@ describe("a room's plan checks itself — created or restored, not only PUT", ()
 		const lobby = await openLobby({ dir, checkPlan });
 		const changed: string[] = [];
 		lobby.onChange((id) => changed.push(id));
-		const made = lobby.create(ALICE, { name: 'auto-check', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
+		const made = createdRoom(lobby, ALICE, { name: 'auto-check', gameType: 'draft', clientMode: 'builtin' });
 		// Not synchronous: the create answers before the background check lands.
 		expect(made.room.game!.pod?.verdict).toBeNull();
-		await vi.waitFor(() => expect(lobby.get(made.room.id)?.game!.pod?.verdict).toEqual({ ok: true, cards: 42 }));
+		await vi.waitFor(() => expect(lobby.get(made.id)?.game!.pod?.verdict).toEqual({ ok: true, cards: 42 }));
 		expect(calls).toBe(1);
-		expect(changed).toContain(made.room.id);
+		expect(changed).toContain(made.id);
 	});
 
 	it('dedupes concurrent checks of the identical plan across rooms — one call, not two', async () => {
@@ -4690,10 +4494,9 @@ describe("a room's plan checks itself — created or restored, not only PUT", ()
 		const dir = await tempDir();
 		const checkPlan = vi.fn(async (): Promise<PoolVerdict> => ({ ok: true, cards: 42 }));
 		const lobby = await openLobby({ dir, checkPlan });
-		const made = lobby.create(ALICE, { name: 'switch', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		expect(lobby.setGameType(made.room.id, ALICE.id, 'draft').ok).toBe(true);
-		await vi.waitFor(() => expect(lobby.get(made.room.id)?.game!.pod?.verdict).toEqual({ ok: true, cards: 42 }));
+		const made = createdRoom(lobby, ALICE, { name: 'switch', gameType: 'constructed-1v1', clientMode: 'builtin' });
+		expect(lobby.setGameType(made.id, ALICE.id, 'draft').ok).toBe(true);
+		await vi.waitFor(() => expect(lobby.get(made.id)?.game!.pod?.verdict).toEqual({ ok: true, cards: 42 }));
 		expect(checkPlan).toHaveBeenCalledTimes(1);
 	});
 
@@ -4702,8 +4505,7 @@ describe("a room's plan checks itself — created or restored, not only PUT", ()
 		// Never resolves — simulates a process that died mid-check, leaving the
 		// snapshot on disk with `planVerdict: null`.
 		const first = await openLobby({ dir, checkPlan: () => new Promise<PoolVerdict>(() => {}) });
-		const made = first.create(ALICE, { name: 'r', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
+		const made = createdRoom(first, ALICE, { name: 'r', gameType: 'draft', clientMode: 'builtin' });
 		expect(made.room.game!.pod?.verdict).toBeNull();
 
 		let resolved = 0;
@@ -4714,21 +4516,20 @@ describe("a room's plan checks itself — created or restored, not only PUT", ()
 				return { ok: true, cards: 7 };
 			},
 		});
-		await vi.waitFor(() => expect(second.get(made.room.id)?.game!.pod?.verdict).toEqual({ ok: true, cards: 7 }));
+		await vi.waitFor(() => expect(second.get(made.id)?.game!.pod?.verdict).toEqual({ ok: true, cards: 7 }));
 		expect(resolved).toBe(1);
 	});
 
 	it("a room restored with a verdict is checked again at boot — the saved one was this catalog's and this Forge pin's, not the next process's", async () => {
 		const dir = await tempDir();
 		const first = await openLobby({ dir, checkPlan: async () => ({ ok: true, cards: 534 }) });
-		const made = first.create(ALICE, { name: 'r', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		await vi.waitFor(() => expect(first.get(made.room.id)?.game!.pod?.verdict).toEqual({ ok: true, cards: 534 }));
+		const made = createdRoom(first, ALICE, { name: 'r', gameType: 'draft', clientMode: 'builtin' });
+		await vi.waitFor(() => expect(first.get(made.id)?.game!.pod?.verdict).toEqual({ ok: true, cards: 534 }));
 
 		// The next process no longer has that cube: a shortlist swap, or an importer's delete.
 		const refused: PoolVerdict = { ok: false, unplayable: ['unknown cube: mtgo-vintage-cube-2025-12'], missingText: [] };
 		const second = await openLobby({ dir, checkPlan: async () => refused });
-		await vi.waitFor(() => expect(second.get(made.room.id)?.game!.pod?.verdict).toEqual(refused));
+		await vi.waitFor(() => expect(second.get(made.id)?.game!.pod?.verdict).toEqual(refused));
 	});
 
 	it('a failed check logs rather than throwing, and leaves the verdict null for a later check to pick up', async () => {
@@ -4738,10 +4539,9 @@ describe("a room's plan checks itself — created or restored, not only PUT", ()
 			throw new Error('forge pool service unreachable');
 		};
 		const lobby = await openLobby({ dir, checkPlan, log: (e) => void logged.push(e) });
-		const made = lobby.create(ALICE, { name: 'fails', gameType: 'draft', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
+		const made = createdRoom(lobby, ALICE, { name: 'fails', gameType: 'draft', clientMode: 'builtin' });
 		await vi.waitFor(() => expect(logged.some((e) => e.event === 'plan-check-failed')).toBe(true));
-		expect(lobby.get(made.room.id)?.game!.pod?.verdict).toBeNull();
+		expect(lobby.get(made.id)?.game!.pod?.verdict).toBeNull();
 	});
 });
 
@@ -4750,12 +4550,7 @@ describe('a table resolved from its card: Abandon and Drop match (docs/planning/
 		const ended: SeriesEnd[] = [];
 		const dir = await tempDir();
 		const lobby = await openLobby({ dir, onSeriesEnd: (end) => ended.push(end) });
-		const made = lobby.create(ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
-		const tableId = made.room.tables[0]!.id;
-		expect(lobby.join(id, BOB).ok).toBe(true);
-		expect(lobby.join(id, CAROL).ok).toBe(true);
+		const { id, tableId } = seatedRoom(lobby, ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' }, BOB, CAROL);
 		expect(lobby.sit(id, tableId, ALICE.id) && lobby.sit(id, tableId, BOB.id)).toBe(true);
 		return { lobby, dir, id, tableId, ended };
 	}
@@ -4764,11 +4559,7 @@ describe('a table resolved from its card: Abandon and Drop match (docs/planning/
 		const ended: SeriesEnd[] = [];
 		const dir = await tempDir();
 		const lobby = await openLobby({ dir, onSeriesEnd: (end) => ended.push(end) });
-		const made = lobby.create(ALICE, { name: 'Tournament night', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'classic', modeOptions: {} } });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
-		expect(lobby.join(id, BOB).ok).toBe(true);
-		expect(lobby.join(id, CAROL).ok).toBe(true);
+		const { id } = seatedRoom(lobby, ALICE, { name: 'Tournament night', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'classic', modeOptions: {} } }, BOB, CAROL);
 		expect(lobby.setSettings(id, ALICE.id, { tournament: true }).ok).toBe(true);
 		expect(lobby.sitSeat(id, ALICE.id, 0).ok).toBe(true);
 		expect(lobby.sitSeat(id, BOB.id, 1).ok).toBe(true);
@@ -4845,9 +4636,7 @@ describe('a table resolved from its card: Abandon and Drop match (docs/planning/
 
 	it('a dropped table’s late game end records nothing more while another table of the round still plays', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'Four', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'classic', modeOptions: {} } });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
+		const { id } = createdRoom(lobby, ALICE, { name: 'Four', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'classic', modeOptions: {} } });
 		const DAVE = { id: 'fk:4444444444444444', name: 'user-dave', userId: 'uid-user-dave' };
 		for (const m of [BOB, CAROL, DAVE]) expect(lobby.join(id, m).ok).toBe(true);
 		expect(lobby.setSettings(id, ALICE.id, { tournament: true }).ok).toBe(true);
@@ -4882,9 +4671,7 @@ describe('Leader tools: DQ a player, reset a game', () => {
 		const ended: SeriesEnd[] = [];
 		const dir = await tempDir();
 		const lobby = await openLobby({ dir, log: (e) => entries.push(e), onSeriesEnd: (end) => ended.push(end) });
-		const made = lobby.create(ALICE, { name: 'DQ night', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'classic', modeOptions: {} } });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
+		const { id } = createdRoom(lobby, ALICE, { name: 'DQ night', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'classic', modeOptions: {} } });
 		for (const m of [BOB, CAROL, DAVE]) expect(lobby.join(id, m).ok).toBe(true);
 		expect(lobby.setSettings(id, ALICE.id, { tournament: true }).ok).toBe(true);
 		standAll(lobby, id);
@@ -5049,18 +4836,15 @@ describe('Leader tools: DQ a player, reset a game', () => {
 
 	it('end after this round is a pod’s: a room with no rounds under way refuses it', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		expect(lobby.endAfterRound(made.room.id, ALICE.id)).toEqual({ ok: false, reason: 'no-pod' });
+		const made = createdRoom(lobby, ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
+		expect(lobby.endAfterRound(made.id, ALICE.id)).toEqual({ ok: false, reason: 'no-pod' });
 		expect(lobby.endAfterRound('r-000000000000', ALICE.id)).toEqual({ ok: false, reason: 'no-room' });
 	});
 
 	it('DQ is a pod’s: a room with no rounds under way refuses it', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		expect(lobby.join(made.room.id, BOB).ok).toBe(true);
-		expect(lobby.dqPlayer(made.room.id, ALICE.id, BOB.id)).toEqual({ ok: false, reason: 'no-pod' });
+		const made = seatedRoom(lobby, ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' }, BOB);
+		expect(lobby.dqPlayer(made.id, ALICE.id, BOB.id)).toEqual({ ok: false, reason: 'no-pod' });
 		expect(lobby.dqPlayer('r-000000000000', ALICE.id, BOB.id)).toEqual({ ok: false, reason: 'no-room' });
 	});
 
@@ -5136,10 +4920,7 @@ describe('roomLocks: what the view says is locked is exactly what the setters re
 	}
 
 	async function classic(lobby: Lobby): Promise<string> {
-		const made = lobby.create(ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'classic', modeOptions: {} } });
-		if (!made.ok) throw new Error(made.reason);
-		expect(lobby.join(made.room.id, BOB).ok).toBe(true);
-		return made.room.id;
+		return seatedRoom(lobby, ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'classic', modeOptions: {} } }, BOB).id;
 	}
 
 	it('a fresh room: everything open', async () => {
@@ -5182,9 +4963,8 @@ describe("an event's room seats nobody until 30 minutes before the event", () =>
 	it('a pod: open to come into at once, but no seat, Ready seat, AI or deal until the opening; then seats as any room does', async () => {
 		let clock = START - 2 * 60 * 60_000;
 		const lobby = await openLobby({ dir: await tempDir(), now: () => clock });
-		const made = lobby.create(ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin', scheduledFor: START });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
+		const made = createdRoom(lobby, ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin', scheduledFor: START });
+		const { id } = made;
 		expect(lobby.seatsShutUntil(id)).toBe(OPENS);
 		expect(made.room.game!.pod?.seats.every((s) => s === null), 'the organizer is not seated on making it').toBe(true);
 
@@ -5209,10 +4989,7 @@ describe("an event's room seats nobody until 30 minutes before the event", () =>
 	it('a 1v1 table: sit refused and nobody auto-seated before the opening; after it, sit works as ever', async () => {
 		let clock = START - 60 * 60_000;
 		const lobby = await openLobby({ dir: await tempDir(), now: () => clock });
-		const made = lobby.create(ALICE, { name: 'Cup', gameType: 'constructed-1v1', clientMode: 'builtin', scheduledFor: START });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
-		const tableId = made.room.tables[0]!.id;
+		const { id, tableId } = createdRoom(lobby, ALICE, { name: 'Cup', gameType: 'constructed-1v1', clientMode: 'builtin', scheduledFor: START });
 		expect(lobby.seats(id, tableId)).toEqual([]);
 		lobby.join(id, BOB);
 		expect(lobby.seats(id, tableId)).toEqual([]);
@@ -5228,9 +5005,7 @@ describe("an event's room seats nobody until 30 minutes before the event", () =>
 	it('rescheduling moves the opening with the event', async () => {
 		let clock = START - 60 * 60_000;
 		const lobby = await openLobby({ dir: await tempDir(), now: () => clock });
-		const made = lobby.create(ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin', scheduledFor: START });
-		if (!made.ok) throw new Error('create failed');
-		const id = made.room.id;
+		const { id } = createdRoom(lobby, ALICE, { name: 'Cube night', gameType: 'draft', clientMode: 'builtin', scheduledFor: START });
 		clock = OPENS + 1;
 		expect(lobby.seatsShutUntil(id)).toBeNull();
 
@@ -5246,9 +5021,8 @@ describe("an event's room seats nobody until 30 minutes before the event", () =>
 
 	it('a room no event made is unchanged: its seats are never shut and its creator sits', async () => {
 		const lobby = await openLobby({ dir: await tempDir() });
-		const made = lobby.create(ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
-		if (!made.ok) throw new Error('create failed');
-		expect(lobby.seatsShutUntil(made.room.id)).toBeNull();
+		const made = createdRoom(lobby, ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
+		expect(lobby.seatsShutUntil(made.id)).toBeNull();
 		expect(made.room.tables[0]?.players.map((p) => p.memberId)).toEqual([ALICE.id]);
 	});
 });

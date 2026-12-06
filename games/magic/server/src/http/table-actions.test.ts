@@ -14,6 +14,7 @@ import { snapshotWriter } from '@hadoku/game-server/persist/snapshot-writer';
 import type { ParticipantId } from '@wolffm/rooms-protocol';
 
 import { openLobby, type Lobby } from '../room/lobby.js';
+import { createdRoom, seatedRoom } from '../room/lobby.testing.ts';
 import type { GameHooks } from '../room/pods.js';
 import { newGauntlet } from '../room/gauntlet.ts';
 import { attachRooms } from './rooms.js';
@@ -50,11 +51,7 @@ interface Harness {
 async function open(opts: { refuse?: string; pod?: boolean; starting?: boolean; lossy?: string[]; noClock?: boolean } = {}): Promise<Harness> {
 	const dir = await mkdtemp(join(tmpdir(), 'cardtable-table-actions-'));
 	const lobby = await openLobby({ dir });
-	const made = lobby.create({ id: ALICE, name: 'alice', userId: null }, { name: 'tonight', gameType: 'constructed-1v1', clientMode: 'builtin', ...(opts.pod === true ? { mode: { mode: 'classic', modeOptions: {} } } : {}) });
-	if (!made.ok) throw new Error(made.reason);
-	const roomId = made.room.id;
-	expect(lobby.join(roomId, { id: BOB, name: 'bob', userId: null }).ok).toBe(true);
-	expect(lobby.join(roomId, { id: CAROL, name: 'carol', userId: null }).ok).toBe(true);
+	const { id: roomId } = seatedRoom(lobby, { id: ALICE, name: 'alice', userId: null }, { name: 'tonight', gameType: 'constructed-1v1', clientMode: 'builtin', ...(opts.pod === true ? { mode: { mode: 'classic', modeOptions: {} } } : {}) }, { id: BOB, name: 'bob', userId: null }, { id: CAROL, name: 'carol', userId: null });
 	// A pod: Bob and Carol play the tournament's one pairing, Alice leads it watching.
 	const players = opts.pod === true ? [BOB, CAROL] : [ALICE, BOB];
 	let tableId = magicView(lobby.get(roomId))!.tables[0]!.id;
@@ -504,9 +501,7 @@ describe('the room’s seat routes take an operator as the leader (before the lo
 		const [ALICE, BOB, CAROL, OUTSIDER] = users.map(idOf) as [ParticipantId, ParticipantId, ParticipantId, ParticipantId];
 		const dir = await mkdtemp(join(tmpdir(), 'cardtable-admin-seats-'));
 		const lobby = await openLobby({ dir });
-		const made = lobby.create({ id: ALICE, name: 'alice', userId: null }, { name: 'sunday', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'classic', modeOptions: {} } });
-		if (!made.ok) throw new Error(made.reason);
-		const roomId = made.room.id;
+		const { id: roomId } = createdRoom(lobby, { id: ALICE, name: 'alice', userId: null }, { name: 'sunday', gameType: 'constructed-1v1', clientMode: 'builtin', mode: { mode: 'classic', modeOptions: {} } });
 		for (const p of [BOB, CAROL]) expect(lobby.join(roomId, { id: p, name: p, userId: null }).ok).toBe(true);
 		expect(lobby.setSettings(roomId, ALICE, { tournament: true }).ok).toBe(true);
 		standAll(lobby, roomId);
