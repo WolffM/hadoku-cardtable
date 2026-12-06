@@ -14,10 +14,10 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { dragHandCard, handCardNamed, makeTitled, pressPaymentAuto, resizeWindow, says, stackCount } from './play/board.ts';
+import { makeTitled, resizeWindow } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
-import { answerPrompt } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
+import { respond } from './play/stack-war.ts';
 import { ART_ROUTE } from './art.ts';
 
 const forge = forgeAvailability();
@@ -77,66 +77,6 @@ const overlap = (a: Item, b: Item): number => {
   const h = Math.max(0, Math.min(p.cy + p.hh, q.cy + q.hh) - Math.max(p.cy - p.hh, q.cy - q.hh));
   return (w * h) / Math.min(4 * p.hw * p.hh, 4 * q.hw * q.hh);
 };
-
-/** Release `name` over `seat`'s own battlefield at the trailer's one point. */
-async function release(seat: Page, name: string): Promise<void> {
-  const id = await handCardNamed(seat, name);
-  expect(id, `${name} is in hand`).not.toBeUndefined();
-  const field = (await seat.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox())!;
-  await expect.poll(() => dragHandCard(seat, id!, { x: field.x + field.width / 2, y: field.y + field.height * 0.35 }), { timeout: 10_000 }).toBe(true);
-}
-
-/** Pick `target` for a stack-target ask: its stack item, or its row of a choice list. */
-async function aim(seat: Page, target: string): Promise<boolean> {
-  const list = seat.locator('section[data-prompt="getChoices"] li', { hasText: target }).first();
-  if ((await list.count()) > 0) {
-    await list.locator('label').click().catch(() => undefined);
-    await seat.locator('section[data-prompt="getChoices"] [data-testid="prompt-submit"]:enabled').first().click({ timeout: 1_000 }).catch(() => undefined);
-    return true;
-  }
-  const item = seat.locator(`[data-stack-id][aria-label*="${target}"]`).first();
-  if ((await item.count()) > 0 && /target/i.test(await says(seat))) {
-    await item.click({ timeout: 1_000 }).catch(() => undefined);
-    return true;
-  }
-  return false;
-}
-
-/**
- * `seat` casts `name` (at `target`) and pays, until the stack is `depth` deep. The other seat passes until
- * `seat` holds priority with the card offered; a release that came back to the hand (Forge had not
- * handed `seat` priority after all) is let go again.
- */
-async function respond(seat: Page, other: Page, name: string, target: string | null, depth: number): Promise<void> {
-  const inHand = seat.locator('.seat[data-viewer] [data-zone="hand"] [data-board-card]', { hasText: name });
-  const offered = seat.locator('.seat[data-viewer] [data-zone="hand"] [data-board-card][data-selectable]', { hasText: name });
-  const holds = seat.locator('[data-testid="live-decision-ok"]:enabled');
-  const handBefore = await inHand.count();
-  let released = 0;
-  await expect
-    .poll(
-      async () => {
-        const asking = (await seat.locator('[data-testid="live-prompt"]').count()) > 0 || /pay|choose|select|target/i.test(await says(seat));
-        if ((await stackCount(seat)) >= depth && !asking) return true;
-        if (target !== null && (await aim(seat, target))) return false;
-        if (await pressPaymentAuto(seat)) return false;
-        if (asking) {
-          await answerPrompt(seat).catch(() => null);
-          return false;
-        }
-        if ((await inHand.count()) < handBefore || Date.now() - released < 2_000) return false;
-        if ((await holds.count()) > 0 && (await offered.count()) > 0) {
-          await release(seat, name);
-          released = Date.now();
-        } else {
-          await other.locator('[data-testid="live-decision-ok"]:enabled').first().click({ timeout: 500 }).catch(() => undefined);
-        }
-        return false;
-      },
-      { timeout: 60_000, intervals: [300], message: `${name} is on the stack (${depth})` },
-    )
-    .toBe(true);
-}
 
 forgeTest(titled('a six-deep counter war: every stack card face up, its core clear of the others, with an arrow per aimed spell — on both screens'), async ({ browser, stack }) => {
   test.setTimeout(5 * 60_000);

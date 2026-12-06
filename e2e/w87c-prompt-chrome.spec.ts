@@ -17,10 +17,11 @@
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { dragHandCard, makeTitled, offeredNamed, pressPaymentAuto, resizeWindow, says, stackCount } from './play/board.ts';
+import { dragHandCard, makeTitled, offeredNamed, pressPaymentAuto, resizeWindow, says } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { answerPrompt, pickTiles, pressIfThere, sheetTiles } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
+import { aim, respond } from './play/stack-war.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -131,45 +132,6 @@ forgeTest(titled('1920×1080, ten Valakut triggers: the same-target box is on to
   expect.soft(picks, 'one pick covered every trigger').toBe(1);
 });
 
-/** Pass `other`'s windows until `seat` is offered `name`, cast it, aim it at `target` on the stack, and pay. */
-async function respond(seat: Page, other: Page, name: string, target: string | null, depth: number, alt?: { asks: RegExp; card: string }): Promise<void> {
-  await until(`${name} is offered`, async () => {
-    if ((await offeredNamed(seat, name)) !== undefined) return true;
-    await pressIfThere(okEnabled(other));
-    return false;
-  }, 60_000);
-  await cast(seat, name);
-  await until(`${name} is on the stack`, async () => {
-    const placed = (await seat.locator(`[data-stack-id][aria-label*="${name.split(',')[0]}"]`).count()) > 0;
-    const asking = (await seat.getByTestId('live-prompt').count()) > 0 || /pay|choose|select|target|exile|return/i.test(await says(seat));
-    if ((await stackCount(seat)) >= depth && placed && !asking) return true;
-    if (alt !== undefined && alt.asks.test(await says(seat))) {
-      const tile = (await sheetTiles(seat)).find((t) => t.text.startsWith(alt.card));
-      if (tile !== undefined) await pickTiles(seat, [tile.id]);
-      return false;
-    }
-    if (target !== null && (await aimAt(seat, target))) return false;
-    await pressPaymentAuto(seat);
-    return false;
-  }, 45_000);
-}
-
-/** Answer a stack-target question with `name`: its stack item, or the choice list's row when Forge draws one. */
-async function aimAt(page: Page, name: string): Promise<boolean> {
-  const list = page.locator('section[data-prompt="getChoices"] li', { hasText: name }).first();
-  if ((await list.count()) > 0) {
-    await list.locator('label').click().catch(() => undefined);
-    await pressIfThere(page.locator('section[data-prompt="getChoices"] [data-testid="prompt-submit"]:enabled'));
-    return true;
-  }
-  const item = page.locator(`[data-stack-id][aria-label*="${name}"]`).first();
-  if ((await item.count()) > 0 && /target/i.test(await says(page))) {
-    await item.click().catch(() => undefined);
-    return true;
-  }
-  return false;
-}
-
 /** What of the stack `pop` covers, by name, and where everything stands, for the log. */
 async function stackUnder(page: Page, pop: Locator): Promise<{ under: string[]; said: string }> {
   const popBox = await pop.boundingBox();
@@ -192,7 +154,7 @@ forgeTest(titled('1920×1080, a counter war: while bob aims Spell Pierce, alice 
   await respond(bob.page, alice.page, 'Oko, Thief of Crowns', null, 1);
   await respond(alice.page, bob.page, 'Counterspell', 'Oko', 2);
   await respond(bob.page, alice.page, 'Swan Song', 'Counterspell', 3);
-  await respond(alice.page, bob.page, 'Force of Will', 'Swan Song', 4, { asks: /Exile \d+ card/i, card: 'Brainstorm' });
+  await respond(alice.page, bob.page, 'Force of Will', 'Swan Song', 4, { alt: { asks: /Exile \d+ card/i, card: 'Brainstorm' } });
 
   // Bob casts Spell Pierce and does NOT answer its target yet.
   await until('Spell Pierce is offered', async () => {
@@ -226,7 +188,7 @@ forgeTest(titled('1920×1080, a counter war with the waiting pop put down over t
   await respond(bob.page, alice.page, 'Oko, Thief of Crowns', null, 1);
   await respond(alice.page, bob.page, 'Counterspell', 'Oko', 2);
   await respond(bob.page, alice.page, 'Swan Song', 'Counterspell', 3);
-  await respond(alice.page, bob.page, 'Force of Will', 'Swan Song', 4, { asks: /Exile \d+ card/i, card: 'Brainstorm' });
+  await respond(alice.page, bob.page, 'Force of Will', 'Swan Song', 4, { alt: { asks: /Exile \d+ card/i, card: 'Brainstorm' } });
   await until('Spell Pierce is offered', async () => {
     if ((await offeredNamed(bob.page, 'Spell Pierce')) !== undefined) return true;
     await pressIfThere(okEnabled(alice.page));
@@ -253,7 +215,7 @@ forgeTest(titled('1920×1080, a counter war with the waiting pop put down over t
   // Bob aims Spell Pierce at Force of Will and pays: it lands on alice's stack, and she waits on him again.
   await until('Spell Pierce is on alice’s stack', async () => {
     if ((await alice.page.locator('[data-stack-id][aria-label*="Spell Pierce"]').count()) > 0) return true;
-    if (await aimAt(bob.page, 'Force of Will')) return false;
+    if (await aim(bob.page, 'Force of Will')) return false;
     await pressPaymentAuto(bob.page);
     return false;
   }, 45_000);

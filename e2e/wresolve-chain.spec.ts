@@ -38,8 +38,8 @@ import { clickHandCard, makeTitled, offeredNamed, resizeWindow, serverLog } from
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { jankIn, longFrames, timeOrigin, watchLongFrames } from './play/jank.ts';
 import { pressIfThere } from './play/prompts.ts';
-import { searchToFirstValakutTarget } from './play/valakut.ts';
 import { startScenarioMatch } from './play/scenario.ts';
+import { searchToFirstValakutTarget } from './play/valakut.ts';
 import { setPlayFastModeDefault } from './prefsLocal.ts';
 
 const forge = forgeAvailability();

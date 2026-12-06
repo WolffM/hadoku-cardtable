@@ -16,22 +16,20 @@
  * drawn, inside the board, and none covers the control box. Counter war: Oko, a Counterspell on it and a
  * Swan Song on that: every stack arrow is a hop long enough to read, and no committed target has brackets.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
-import { clickHandCard, dragHandCard, handCardNamed, makeTitled, offeredNamed, pressPaymentAuto, resizeWindow, says, stackCount } from './play/board.ts';
+import { clickHandCard, makeTitled, offeredNamed, resizeWindow } from './play/board.ts';
 import { chipOf } from './play/chip.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
-import { answerPrompt, pressIfThere } from './play/prompts.ts';
-import { searchToFirstValakutTarget } from './play/valakut.ts';
 import { startScenarioMatch } from './play/scenario.ts';
+import { respond } from './play/stack-war.ts';
+import { searchToFirstValakutTarget } from './play/valakut.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
 
 const TRAILER = { width: 1920, height: 1080 };
 type Box = { left: number; top: number; right: number; bottom: number };
-
-const okEnabled = (page: Page) => page.locator('[data-testid="live-decision-ok"]:enabled');
 
 const boxOf = (r: { x: number; y: number; width: number; height: number }): Box => ({ left: r.x, top: r.y, right: r.x + r.width, bottom: r.y + r.height });
 const meets = (a: Box, b: Box): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
@@ -70,61 +68,6 @@ forgeTest(titled('promo-valakut at 1920×1080: all ten triggers drawn, inside th
     expect.soft(new Set(shown.map((c) => `${Math.round(c.left / 4)},${Math.round(c.top / 4)}`)).size, `${who}: no two triggers on one spot`).toBe(shown.length);
   }
 });
-
-/** Release `name` over `seat`'s own battlefield, as the trailer does. */
-async function release(seat: Page, name: string): Promise<void> {
-  const id = await handCardNamed(seat, name);
-  expect(id, `${name} is in hand`).not.toBeUndefined();
-  const field = (await seat.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox())!;
-  await expect.poll(() => dragHandCard(seat, id!, { x: field.x + field.width / 2, y: field.y + field.height * 0.35 }), { timeout: 10_000 }).toBe(true);
-}
-
-/** Pick `target` for a stack-target ask: its stack item, or its row of a choice list. */
-async function aim(seat: Page, target: string): Promise<boolean> {
-  const list = seat.locator('section[data-prompt="getChoices"] li', { hasText: target }).first();
-  if ((await list.count()) > 0) {
-    await list.locator('label').click().catch(() => undefined);
-    await pressIfThere(seat.locator('section[data-prompt="getChoices"] [data-testid="prompt-submit"]:enabled'));
-    return true;
-  }
-  const item = seat.locator(`[data-stack-id][aria-label*="${target}"]`).first();
-  if ((await item.count()) > 0 && /target/i.test(await says(seat))) {
-    await item.click({ timeout: 1_000 }).catch(() => undefined);
-    return true;
-  }
-  return false;
-}
-
-/** `seat` casts `name` (at `target`) and pays, until the stack is `depth` deep. */
-async function respond(seat: Page, other: Page, name: string, target: string | null, depth: number): Promise<void> {
-  const inHand = seat.locator('.seat[data-viewer] [data-zone="hand"] [data-board-card]', { hasText: name });
-  const offered = seat.locator('.seat[data-viewer] [data-zone="hand"] [data-board-card][data-selectable]', { hasText: name });
-  const handBefore = await inHand.count();
-  let released = 0;
-  await expect
-    .poll(
-      async () => {
-        const asking = (await seat.locator('[data-testid="live-prompt"]').count()) > 0 || /pay|choose|select|target/i.test(await says(seat));
-        if ((await stackCount(seat)) >= depth && !asking) return true;
-        if (target !== null && (await aim(seat, target))) return false;
-        if (await pressPaymentAuto(seat)) return false;
-        if (asking) {
-          await answerPrompt(seat).catch(() => null);
-          return false;
-        }
-        if ((await inHand.count()) < handBefore || Date.now() - released < 2_000) return false;
-        if ((await okEnabled(seat).count()) > 0 && (await offered.count()) > 0) {
-          await release(seat, name);
-          released = Date.now();
-        } else {
-          await pressIfThere(other.locator('[data-testid="live-decision-ok"]:enabled'));
-        }
-        return false;
-      },
-      { timeout: 60_000, intervals: [300], message: `${name} is on the stack (${depth})` },
-    )
-    .toBe(true);
-}
 
 forgeTest(titled('promo-counterwar at 1920×1080: every stack arrow is a readable hop, and no committed target wears brackets'), async ({ browser, stack }) => {
   test.setTimeout(5 * 60_000);
