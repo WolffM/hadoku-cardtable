@@ -27,6 +27,10 @@
 // @reads games/magic/ui/src/play/live/useMatchSounds.ts games/magic/ui/src/play/live/useCoinToss.ts games/magic/ui/src/play/live/useFrameWatch.ts
 // @reads games/magic/ui/src/play/live/useLivePanels.ts games/magic/ui/src/play/live/useMatchPrefs.ts games/magic/ui/src/play/live/useBoardLayers.ts
 // @reads games/magic/ui/src/play/live/useLiveLayout.ts packages/game-ui/src/pop-out-window.ts
+// @reads games/magic/ui/src/play/live/presses.ts games/magic/ui/src/play/live/stack-registry.ts
+// @reads games/magic/ui/src/play/live/numbers.ts games/magic/ui/src/play/live/ram.ts games/magic/ui/src/play/live/entries.ts
+// @reads games/magic/ui/src/play/live/departures.ts games/magic/ui/src/play/live/quake.ts games/magic/ui/src/play/live/handover-report.ts
+// @reads games/magic/ui/src/play/motion.ts games/magic/ui/src/play/lift.ts games/magic/ui/src/play/live/gestures/arrow.ts
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -47,6 +51,18 @@ const FILES = [
   'games/magic/ui/src/play/live/combat.ts',
   'games/magic/ui/src/play/live/payment.ts',
   'games/magic/ui/src/play/live/presence-anchor.ts',
+  'games/magic/ui/src/play/live/presses.ts',
+  'games/magic/ui/src/play/live/stack-registry.ts',
+  // The board's effects: what a view's change is drawn as, and the arrows a gesture leaves.
+  'games/magic/ui/src/play/live/numbers.ts',
+  'games/magic/ui/src/play/live/ram.ts',
+  'games/magic/ui/src/play/live/entries.ts',
+  'games/magic/ui/src/play/live/departures.ts',
+  'games/magic/ui/src/play/live/quake.ts',
+  'games/magic/ui/src/play/live/handover-report.ts',
+  'games/magic/ui/src/play/motion.ts',
+  'games/magic/ui/src/play/lift.ts',
+  'games/magic/ui/src/play/live/gestures/arrow.ts',
   // The live board's hooks, each called where its block stands in the board.
   'games/magic/ui/src/play/live/useMatchSounds.ts',
   'games/magic/ui/src/play/live/useCoinToss.ts',
