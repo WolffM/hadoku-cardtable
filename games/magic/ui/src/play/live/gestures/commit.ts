@@ -147,6 +147,9 @@ export function attackWith(match: LiveMatch, attackers: readonly number[], targe
   if (picked) afterMarked(match, target, declare);
 }
 
+/** The box a marquee draws (`./marquee.ts` reads it from here). */
+export type { Rect };
+
 /** The marquee's box, from the press and the pointer — either drag direction. */
 export function rectOf(a: { x: number; y: number }, b: { x: number; y: number }): Rect {
   return {
