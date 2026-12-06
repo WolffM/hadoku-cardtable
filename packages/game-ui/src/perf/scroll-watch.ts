@@ -1,19 +1,17 @@
 /**
- * The room list's scroll smoothness, in the server's log (the operator, 2026-10-28: *"please measure
- * this properly with e2e tests and telemetry not just guessing"*, of Firefox dropping frames while the
- * front page scrolls). A scroll of the box that holds the room list opens a burst; one
- * frame loop (`everyFrame`) times the gap before every frame the list moved in, until it has been
- * still for {@link IDLE_MS}, then sends one `perf` page event (`@hadoku/shared`'s `PageEventSchema`) summarising
- * the burst: how many frames, their median and p95, how many ran over 25 ms (a 60 Hz frame dropped)
- * and over 50 ms, with the browser, its version, the pixel ratio, the window and the room count.
+ * A list's scroll smoothness, in the server's log: a scroll of the box that holds the list opens a
+ * burst; one frame loop (`everyFrame`) times the gap before every frame the list moved in, until it has
+ * been still for {@link IDLE_MS}, then sends one `perf` page event (platform-wire's `PageEventSchema`)
+ * summarising the burst: how many frames, their median and p95, how many ran over 25 ms (a 60 Hz frame
+ * dropped) and over 50 ms, with the browser, its version, the pixel ratio, the window and the room count.
  *
  * No per-frame upload: a frame costs a clock read and a histogram bump (`./frame-watch.ts`'s
  * buckets), and a burst sends one event. Nothing runs while the list is not scrolling.
  */
-import type { PageEvent } from '@hadoku/shared';
+import type { PageEvent } from '@hadoku/platform-wire/telemetry';
 import type { everyFrame } from '@hadoku/ui-shell/motion';
 
-import { BUCKETS, bucketOf, percentile } from '../play/live/frame-watch.ts';
+import { BUCKETS, bucketOf, percentile } from './frame-watch.ts';
 
 type Data = PageEvent['data'];
 

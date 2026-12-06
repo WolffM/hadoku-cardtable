@@ -5,7 +5,7 @@
  *
  *   - Create room offers exactly the hosted games the server lists for this caller, and only with
  *     Experimental features on; a friends-only one has no friends-only switch to choose;
- *   - the room list's own scroll telemetry (`./scroll-watch.ts`) is still wired onto the list's
+ *   - the room list's own scroll telemetry (game-ui's `perf/scroll-watch.ts`) is still wired onto the list's
  *     real `<section>` — moved out of this file's own `useEffect` into `onSectionRef`
  *     (`@hadoku/game-ui/front/RoomFront.tsx`'s own escape hatch) during wave 120 §F, and a red
  *     claw run (`e2e/front-scroll-perf.spec.ts`) once caught it dropped entirely.
@@ -19,7 +19,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { RoomList } from './RoomList.tsx';
 import { roomsClient, type Fetch, type RoomView } from './api.ts';
 import type { RoomFeed } from '@hadoku/game-ui/rooms/feed.ts';
-import type { ScrollWatchHost } from './scroll-watch.ts';
+import type { ScrollWatchHost } from '@hadoku/game-ui/perf/scroll-watch.ts';
 
 afterEach(() => {
   cleanup();
@@ -36,8 +36,8 @@ afterEach(() => {
  * is never this file's problem.
  */
 const scrollWatch = vi.hoisted(() => ({ hosts: [] as ScrollWatchHost[], stops: [] as ReturnType<typeof vi.fn>[] }));
-vi.mock('./scroll-watch.ts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./scroll-watch.ts')>()),
+vi.mock('@hadoku/game-ui/perf/scroll-watch.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@hadoku/game-ui/perf/scroll-watch.ts')>()),
   watchScroll: (host: ScrollWatchHost) => {
     scrollWatch.hosts.push(host);
     const stop = vi.fn();

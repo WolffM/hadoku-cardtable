@@ -1,4 +1,4 @@
-import { PageEventSchema } from '@hadoku/shared';
+import { PageEventSchema } from '@hadoku/platform-wire/telemetry';
 import { describe, expect, it } from 'vitest';
 
 import { browserOf, IDLE_MS, MAX_REPORTS, MIN_SCROLL_MS, watchScroll, type ScrollWatchHost } from './scroll-watch.ts';

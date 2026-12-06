@@ -30,7 +30,8 @@ import { apiUrl, sendJson } from '@hadoku/game-ui/http.ts';
 import { useLoad } from '@hadoku/game-ui/load.ts';
 import { atLeastFriend, useWhoami } from '@hadoku/game-ui/room/whoami.ts';
 import { everyFrame } from '@hadoku/ui-shell/motion';
-import { usePageFrames } from './page-frames.ts';
+import { usePageFrames } from '@hadoku/game-ui/perf/page-frames.ts';
+import { FRAME_SEAMS } from '../play/live/frame-facts.ts';
 import { navigate } from '@hadoku/game-ui/screens/route.ts';
 import {
   RoomFront,
@@ -63,7 +64,7 @@ import { roomCardView } from '../front/roomCard.ts';
 import { loadRoomFilters, matchesRoomFilters, saveRoomFilters, type RoomFilters } from '../front/roomFilters.ts';
 import { defaultRoomName } from './roomName.ts';
 import { mountTips } from '../play/tip/index.ts';
-import { watchScroll } from './scroll-watch.ts';
+import { watchScroll } from '@hadoku/game-ui/perf/scroll-watch.ts';
 import { playRole } from '@hadoku/game-ui/sound/index.ts';
 import './rooms.css';
 
@@ -151,7 +152,7 @@ export function RoomList({ client: given, feed, onFeatured }: RoomListProps) {
   /** How many rooms the list draws, for the scroll telemetry below — the latest read's count; 0 again on one that fails. */
   const roomCount = useRef(0);
   // The front page's frame rate, in the server's log (`page-frames.ts`): its bad stretches and a summary as it closes.
-  usePageFrames('front', true, () => ({ rooms: roomCount.current }));
+  usePageFrames('front', true, () => ({ rooms: roomCount.current, ui: __HADOKU_UI_VERSION__ }), undefined, undefined, FRAME_SEAMS);
 
   const frontClient = useMemo<RoomFrontClient<FrontRoom>>(
     () => ({
@@ -293,7 +294,7 @@ export function RoomList({ client: given, feed, onFeatured }: RoomListProps) {
   const defaultName = useCallback((viewerName: string | null, random: () => number): string => defaultRoomName(viewerName, random), []);
 
   const stopTips = useRef<(() => void) | null>(null);
-  /** How smoothly the list scrolls, one summary per scroll burst, in the server's log (`./scroll-watch.ts`). */
+  /** How smoothly the list scrolls, one summary per scroll burst, in the server's log (`scroll-watch.ts`). */
   const stopScrollWatch = useRef<(() => void) | null>(null);
   const onSectionRef = useCallback((el: HTMLElement | null): void => {
     stopTips.current?.();

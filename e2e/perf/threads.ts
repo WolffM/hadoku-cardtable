@@ -1,7 +1,7 @@
 /**
  * What every thread of the browser spent, from a trace that adds nothing to the page. `measure.ts` and
  * `instrument` run a `requestAnimationFrame` loop in the page, and a rAF loop is itself a cost: each frame
- * the main thread draws samples every running animation (`games/magic/ui/src/play/live/frame-watch.ts`'s
+ * the main thread draws samples every running animation (`packages/game-ui/src/perf/frame-watch.ts`'s
  * header has the case). A page left alone is only measurable without one, so this records nothing but a
  * browser trace: per thread, the CPU its top-level tasks took (the thread's own clock, so a loaded host
  * moves the wall but not this), and the heaviest kinds of work inside them.

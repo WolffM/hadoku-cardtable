@@ -4,7 +4,7 @@
  * and telemetry not just guessing"*.
  *
  * The page scrolls its room list at a steady 1.1 px/ms, driven one frame at a time, bouncing at the
- * ends; the numbers are the app's own (`games/magic/ui/src/rooms/scroll-watch.ts`): the `perf` page event it
+ * ends; the numbers are the app's own (`packages/game-ui/src/perf/scroll-watch.ts`): the `perf` page event it
  * sends to `/api/client-events` as each burst ends, read off the wire here exactly as the server logs
  * it. `[scroll-perf]` lines are the evidence: each burst's frames, median and p95 gap and dropped-frame
  * share, then the median of the bursts per theme.
@@ -80,7 +80,7 @@ test('the front page’s room list scrolls at 40 rooms, measured by its own tele
       const p50s: number[] = [];
       const p95s: number[] = [];
       for (let b = 0; b <= BURSTS; b++) {
-        // The page's frame watch posts to the same route (`rooms/page-frames.ts`): the scroll's own event is the one with `what: 'scroll'`.
+        // The page's frame watch posts to the same route (`perf/page-frames.ts`): the scroll's own event is the one with `what: 'scroll'`.
         const sent = page.waitForRequest(
           (r: Request) => r.url().endsWith('/api/client-events') && r.method() === 'POST' && (r.postDataJSON() as { data?: { what?: string } } | null)?.data?.what === 'scroll',
         );

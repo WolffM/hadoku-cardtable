@@ -15,6 +15,8 @@ const ScalarSchema = z.union([z.string().max(CLIENT_TEXT_MAX), z.number().finite
 /** An event's facts: flat scalars, a bounded field set. */
 export const ClientDataSchema = z.record(z.string().min(1).max(CLIENT_KEY_MAX), ScalarSchema).refine((d) => Object.keys(d).length <= CLIENT_FIELDS_MAX, `at most ${CLIENT_FIELDS_MAX} fields`);
 
+export type ClientData = z.output<typeof ClientDataSchema>;
+
 /** One event from a match's socket, of one of the game's own `kinds`. */
 export const clientEventSchema = <const K extends readonly [string, ...string[]]>(kinds: K) =>
   z.object({ matchId: z.string().min(1), kind: z.enum(kinds), data: ClientDataSchema }).strict();

@@ -186,7 +186,8 @@ import { installPresence, type Side } from './presence.ts';
 import { reportStackDrags, setChainHalted } from './placed.ts';
 import { installArrangementSync } from './arrangement-sync.ts';
 import { isPacedTransport } from './pace.ts';
-import { boardFacts, watchFrames, type FrameWatch } from './frame-watch.ts';
+import { watchFrames, type FrameWatch } from '@hadoku/game-ui/perf/frame-watch.ts';
+import { boardFacts, FRAME_SEAMS } from './frame-facts.ts';
 import { deriveSoundEvents } from './sound-events.ts';
 import { phaseSoundGate } from './phase-sound.ts';
 import { NO_PRIORITY_CUE, nextPriorityCue, type PriorityCue } from './priority-cue.ts';
@@ -783,11 +784,12 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
    */
   const seated = match.stats.snapshots > 0;
   const tells = acts || (watcher && match.source === 'socket' && !match.followsTurn && seated);
-  // The frame rate, in the match's log (`./frame-watch.ts`): its bad stretches, what the board was doing, and a summary every few turns.
+  // The frame rate, in the match's log (game-ui's `perf/frame-watch.ts`): its bad stretches, what the board was doing, and a summary every few turns.
   const frameWatch = useRef<FrameWatch | null>(null);
   useEffect(() => {
     if (!tells) return undefined;
     const watch = watchFrames({
+      ...FRAME_SEAMS,
       report: (data) => reportClient(match, 'perf', data),
       board: () => ({
         ...boardFacts(match.view),

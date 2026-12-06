@@ -5,7 +5,7 @@
  * hands it Chrome's long animation frames.
  */
 import { describe, expect, it } from 'vitest';
-import { ClientEventSchema } from '@hadoku/shared';
+import { clientEventSchema } from '@hadoku/platform-wire/telemetry';
 
 import {
   MAX_REPORTS,
@@ -14,7 +14,6 @@ import {
   REPORT_EVERY_MS,
   SUMMARY_EVERY_TURNS,
   animationTop,
-  boardFacts,
   envFacts,
   gpuRenderer,
   loafFields,
@@ -26,7 +25,9 @@ import {
   type LongFrame,
   type ObserverClass,
 } from './frame-watch.ts';
-import type { BoardView } from '../board-view.ts';
+
+/** The schema a game's perf event is checked against: every report fits the telemetry's limits. */
+const PerfEventSchema = clientEventSchema(['perf']);
 
 type Data = Record<string, string | number | boolean>;
 
@@ -60,7 +61,7 @@ function tab(options: { hidden?: boolean; types?: readonly string[] } = {}) {
   } as unknown as ObserverClass;
   const host: FrameWatchHost = {
     report: (data) => {
-      expect(ClientEventSchema.safeParse({ matchId: 'm', kind: 'perf', data }).success, JSON.stringify(data)).toBe(true);
+      expect(PerfEventSchema.safeParse({ matchId: 'm', kind: 'perf', data }).success, JSON.stringify(data)).toBe(true);
       sent.push(data);
     },
     board: () => {
@@ -473,6 +474,17 @@ describe('watchFrames', () => {
     watch.dispose();
   });
 
+  it('names no work of its own where the game brings no meter: the whole stretch was the browser’s', () => {
+    const t = tab();
+    const watch = watchFrames(t.host);
+    t.frames(60, 16);
+    t.frames(8, 80);
+    t.frames(80, 16);
+    const [stretch] = t.of('stretch');
+    expect(t.of('work')).toEqual([{ what: 'work', n: 1, ms: stretch!.ms, ours: 0, oursPct: 0 }]);
+    watch.dispose();
+  });
+
   it('asks for no frame once the page has drawn nothing new for a while, and asks again at the next change', () => {
     const t = tab();
     const watch = watchFrames(t.host);
@@ -563,15 +575,14 @@ describe('watchFrames', () => {
     });
   });
 
-  // PF-26: a running clock rewrites its text every second, which kept the loop from ever sleeping in a clocked game.
-  it('a match clock ticking is not the page drawing anything new', async () => {
+  it('a node the host calls quiet — a clock ticking — is not the page drawing anything new', async () => {
     const clock = document.createElement('span');
-    clock.className = 'match-clock';
+    clock.className = 'clock';
     clock.textContent = '5:00';
     document.body.append(clock);
     await Promise.resolve();
     let wakes = 0;
-    const stop = pageActivity(() => (wakes += 1));
+    const stop = pageActivity(() => (wakes += 1), (node) => (node instanceof Element ? node : node.parentElement)?.closest('.clock') != null);
     for (let s = 59; s > 49; s -= 1) {
       clock.textContent = `4:${String(s)}`;
       clock.toggleAttribute('data-low', s < 52);
@@ -582,6 +593,28 @@ describe('watchFrames', () => {
     await Promise.resolve();
     expect(wakes, 'anything else still wakes it').toBe(1);
     stop();
+    clock.remove();
+  });
+
+  it('hands the host’s quiet nodes to what wakes it: a clock ticking never starts a sleeping loop, anything else does', async () => {
+    const clock = document.createElement('span');
+    clock.className = 'clock';
+    document.body.append(clock);
+    await Promise.resolve();
+    const t = tab();
+    const watch = watchFrames({ ...t.host, wakeOn: undefined, quiet: (node) => (node instanceof Element ? node : node.parentElement)?.closest('.clock') != null });
+    t.frames(10, 16);
+    t.idle(QUIET_MS + 100);
+    expect(t.scheduled, 'asleep').toBe(false);
+    for (let s = 59; s > 49; s -= 1) {
+      clock.textContent = `4:${String(s)}`;
+      await Promise.resolve();
+    }
+    expect(t.scheduled, 'ten ticks of the clock').toBe(false);
+    document.body.append(document.createElement('div'));
+    await Promise.resolve();
+    expect(t.scheduled, 'anything else wakes it').toBe(true);
+    watch.dispose();
     clock.remove();
   });
 
@@ -610,13 +643,6 @@ describe('the attribution fields', () => {
 
   it('read a frame with no render phase as all script', () => {
     expect(loafFields({ startTime: 100, duration: 80, renderStart: 0, styleAndLayoutStart: 0, blockingDuration: 30, scripts: [] }, 90)).toEqual({ atMs: 10, ms: 80, blockMs: 30, workMs: 80, renderMs: 0, layoutMs: 0, scripts: 0, forcedMs: 0 });
-  });
-
-  it('count the board by side, and say whose turn it is', () => {
-    const player = (id: number, isViewer: boolean, battlefield: number, handCount: number) => ({ id, isViewer, battlefield: Array.from({ length: battlefield }), handCount });
-    const view = { turn: 7, phase: 'COMBAT_DAMAGE', activePlayerId: 2, stack: [{}], players: [player(1, true, 8, 4), player(2, false, 9, 6)] } as unknown as BoardView;
-    expect(boardFacts(view)).toEqual({ phase: 'COMBAT_DAMAGE', turn: 7, whose: 'theirs', mine: 8, theirs: 9, hand: 4, stack: 1 });
-    expect(boardFacts(null)).toEqual({ turn: -1 });
   });
 
   it('reads the machine with no throw where the browser offers nothing — jsdom has no WebGL and no `--ui-scale`', () => {

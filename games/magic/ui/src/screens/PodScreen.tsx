@@ -87,7 +87,8 @@ import { useToolbarPage } from '@hadoku/game-ui/chrome/toolbarPage.tsx';
 import { DrafterTools } from './pod/DrafterTools.tsx';
 import { PodBuilding } from './pod/PodBuilding.tsx';
 import { PodSpectators } from './pod/PodSpectators.tsx';
-import { usePageFrames } from '../rooms/page-frames.ts';
+import { usePageFrames } from '@hadoku/game-ui/perf/page-frames.ts';
+import { FRAME_SEAMS } from '../play/live/frame-facts.ts';
 import { RoomHub } from './pod/RoomHub.tsx';
 import { TablePage } from './pod/TablePage.tsx';
 import { preloadCubeArt, viewerCards } from '../play/live/art-preload.ts';
@@ -177,11 +178,11 @@ export function PodScreen({ draftId, tableId, makeTransport, podSource = livePod
   const { humans, bots, open } = tallySeats(seats);
   const done = draft !== null && isComplete(draft);
   const connection = draft && connectionState(connectionFacts(draft));
-  // The draft's frame rate, in the server's log (`rooms/page-frames.ts`): a summary every few picks, the frames split by
+  // The draft's frame rate, in the server's log (game-ui's `perf/page-frames.ts`): a summary every few picks, the frames split by
   // whether a pack waits on this seat.
   const myPack = view?.viewer.kind === 'seat' ? view.viewer.pack.length : 0;
   const picked = view?.viewer.kind === 'seat' ? view.viewer.pool.length : -1;
-  usePageFrames('draft', view !== null && !done, () => ({ pick: picked, pack: myPack, seats: seats.length, bots }), picked < 0 ? undefined : Math.floor(picked / 3), myPack > 0 ? 'pick' : 'wait');
+  usePageFrames('draft', view !== null && !done, () => ({ pick: picked, pack: myPack, seats: seats.length, bots, ui: __HADOKU_UI_VERSION__ }), picked < 0 ? undefined : Math.floor(picked / 3), myPack > 0 ? 'pick' : 'wait', FRAME_SEAMS);
 
   // This seat's visible cards, warmed in the background as each new pack or pool arrives
   // (the plan's own cards, since no bundled file names them any more — see `art-preload.ts`'s header).

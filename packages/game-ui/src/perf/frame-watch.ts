@@ -1,53 +1,46 @@
 /**
- * The frame rate, in the match's log (the operator, 2026-10-21: *"ship some performance telemetry and
- * capture moments when performance gets bad … ui performance telemetry that fire whenever the framerate
- * gets too low"*). One `requestAnimationFrame` loop times the gap between frames while a match is on
- * screen, its tab is visible and the page is drawing, and sends `perf` client events (`@hadoku/shared`'s
- * `telemetry.ts`):
+ * A game's frame rate, in its log. One `requestAnimationFrame` loop times the gap between frames while
+ * the game is on screen, its tab is visible and the page is drawing, and sends `perf` events (each one
+ * platform-wire's `ClientData`) to the host's `report`:
  *
  * - `what: 'stretch'` — a bad stretch: a second with {@link SLOW_IN_WINDOW} slow gaps, or one gap over
  *   {@link FREEZE_MS}, until the frames recover. One report per stretch, however long it lasts.
- * - `what: 'board'` — what the board was doing at the stretch's worst frame: its beats, the pace queue,
- *   the running animations by what they move, the turn and the counts.
+ * - `what: 'board'` — what the game was doing at the stretch's worst frame (the host's `board`), with
+ *   the page's own facts: the running animations by what they move and the DOM's size.
  * - `what: 'loaf'` — one per long frame the browser attributed (Chrome's `long-animation-frame`): how its
  *   time split between script, the render phase's callbacks and style and layout, and the scripts that ran.
- * - `what: 'work'` — where a reported stretch's time went, in any browser (`./work-meter.ts`): our own
- *   hot paths by label, and what was left, the browser's style, layout, paint and compositing.
+ * - `what: 'work'` — where a reported stretch's time went, in any browser: the game's own hot paths by
+ *   label (the host's `work`), and what was left, the browser's style, layout, paint and compositing.
  * - `what: 'summary'` — every frame since the last summary, every {@link SUMMARY_EVERY_TURNS} turns, as
  *   the game ends and as the board or the tab closes: a baseline even when nothing went bad.
- * - `what: 'phases'` — the same frames by the phase they were drawn in, beside each summary: combat
- *   against a main phase, whether or not anything went bad in either.
- * - `what: 'env'` — once a match, beside the first summary: the machine and the browser a bad number
- *   might be, read apart from a regression (the operator, 2026-11-16: one seat's screen ran at 79 fps
- *   on a board the other seat's ran at 151 on, the same match — `devicePixelRatio`, the CPU's own core
- *   count, the GPU WebGL names back (empty where the browser hides or has none), the UI scale slider,
- *   and the display's own rate, read from the match's own calm frames rather than a fresh sample).
+ * - `what: 'phases'` — the same frames by the phase they were drawn in, beside each summary: one phase
+ *   against another, whether or not anything went bad in either.
+ * - `what: 'env'` — once, beside the first summary: the machine and the browser a bad number might be,
+ *   read apart from a regression, since two screens can draw the same board at very different rates —
+ *   `devicePixelRatio`, the CPU's own core count, the GPU WebGL names back (empty where the browser
+ *   hides or has none), the UI scale slider, and the display's own rate, read from the game's own calm
+ *   frames rather than a fresh sample.
  *
  * A frame costs two clock reads, a few counter writes and one histogram bump: no allocation, no DOM read,
  * no layout. Everything else is computed only when a stretch opens or a report goes out.
  *
  * It never asks for a frame the page would not draw. A `requestAnimationFrame` loop makes the browser
  * draw every frame, and each frame the main thread draws samples every running animation, the ones the
- * compositor runs included: a table of flyers, each looping on the compositor, cost the main thread a
- * restyle of every part of every flyer sixty times a second, for as long as a match was open — a cost
- * that grew with each Thopter a combo made. So once nothing has been drawn for {@link QUIET_MS} (no DOM
- * change, no input, no animation or transition starting: `pageActivity`), and no stretch is open, the
- * loop stops. The next change starts it again. While it is stopped, a timer every {@link HEARTBEAT_MS}
- * stands in for the frames: one that runs over {@link FREEZE_MS} late was a freeze, timed as a frame from
- * when it was due. The frames a summary counts are the frames the page drew.
+ * compositor runs included: a table of looping flyers costs the main thread a restyle of every part of
+ * every flyer sixty times a second, for as long as the game is open. So once nothing has been drawn for
+ * {@link QUIET_MS} (no DOM change but a quiet one, no input, no animation or transition starting:
+ * `pageActivity`), and no stretch is open, the loop stops. The next change starts it again. While it is
+ * stopped, a timer every {@link HEARTBEAT_MS} stands in for the frames: one that runs over
+ * {@link FREEZE_MS} late was a freeze, timed as a frame from when it was due. The frames a summary counts
+ * are the frames the page drew.
  */
-import type { ClientEvent } from '@hadoku/shared';
+import type { ClientData } from '@hadoku/platform-wire/telemetry';
 
-import type { BoardView } from '../board-view.ts';
-import { workSpent } from './work-meter.ts';
-
-type Data = ClientEvent['data'];
+type Data = ClientData;
 
 /**
  * A gap over this is a slow frame, the kind a stretch is made of: a 60 Hz frame missed, motion at 30 fps.
- * It was {@link SLOW_MS} until the operator, 2026-10-22, saw combat drop to ~38 fps ("when cards start
- * moving out to attack, i notice framerate drops") in matches whose telemetry reported nothing: a 33 ms
- * gap never reached 50.
+ * Motion running at ~38 fps is a drop a player sees, and a 33 ms gap never reaches {@link SLOW_MS}.
  */
 export const DROP_MS = 30;
 /** The tier a stretch counts as `over50`: under 20 fps, two 60 Hz frames missed in a row. */
@@ -66,13 +59,12 @@ export const RECOVER_MS = 1_000;
 export const MAX_STRETCH_MS = 15_000;
 /** At most one stretch report this often: a laggy game must not turn its own telemetry into more lag. */
 export const REPORT_EVERY_MS = 10_000;
-/** At most this many stretch reports in one match; the rest are counted in the summaries. */
+/** At most this many stretch reports in one watch; the rest are counted in the summaries. */
 export const MAX_REPORTS = 30;
 /**
  * The page's own facts (`pageFacts`: every running animation, the DOM's size) are read at most this
- * often inside a stretch: one read cost 59 ms in a six-creature attack (`e2e/combat-perf.spec.ts`), and
- * a stretch that keeps getting worse read them at every new worst frame — the monitor adding the lag
- * it reports.
+ * often inside a stretch: one read can cost tens of ms on a busy board, and a stretch that keeps getting
+ * worse would read them at every new worst frame — the monitor adding the lag it reports.
  */
 export const PAGE_EVERY_MS = 1_000;
 /** How many of a stretch's longest frames are attributed, each in its own `loaf` event (the server takes 20 events a second). */
@@ -83,7 +75,7 @@ export const TOP_SCRIPTS = 3;
 export const QUIET_MS = 1_000;
 /** While the loop is stopped, a timer this often times the main thread: a late one was a freeze. */
 export const HEARTBEAT_MS = 100;
-/** A summary every this many turns, beside the one as the match closes. */
+/** A summary every this many turns, beside the one as the game closes. */
 export const SUMMARY_EVERY_TURNS = 4;
 
 /** The last gaps, for what came before a stretch was recognised: a second at up to 512 fps. */
@@ -124,11 +116,11 @@ export interface ObserverClass {
 export interface FrameWatchHost {
   /** Where a `perf` event's data goes. */
   report: (data: Data) => void;
-  /** What the board is doing, read as a stretch opens and again at each new worst frame in it. */
+  /** What the game is doing, read as a stretch opens and again at each new worst frame in it. */
   board: () => Data;
   /** The page's own facts (DOM size, running animations), read with {@link FrameWatchHost.board}. Defaults to {@link pageFacts}. */
   page?: () => Data;
-  /** The machine and the browser (`dpr`, `cores`, `gpu`, `scale`), read once a match. Defaults to {@link envFacts}. */
+  /** The machine and the browser (`dpr`, `cores`, `gpu`, `scale`), read once a watch. Defaults to {@link envFacts}. */
   env?: () => Data;
   /** Test seams: the real `requestAnimationFrame`, `cancelAnimationFrame`, `performance.now`, `document` and `PerformanceObserver` by default. */
   raf?: (callback: (t: number) => void) => number;
@@ -138,9 +130,11 @@ export interface FrameWatchHost {
   /** Where a closing tab says so (`pagehide`): the real `window` by default. */
   win?: Pick<Window, 'addEventListener' | 'removeEventListener' | 'innerWidth' | 'innerHeight'>;
   observer?: ObserverClass | null;
-  /** What our own hot paths have spent, by label (`./work-meter.ts`'s `workSpent`, the default). */
+  /** What the game's own hot paths have spent so far, by label. Absent: a stretch's `work` names none, all of it the browser's. */
   work?: () => ReadonlyMap<string, number>;
-  /** Calls `wake` whenever the page draws something new; returns the uninstall. {@link pageActivity} by default. */
+  /** A DOM change inside such a node is not the page drawing anything new (a clock rewriting its text every second). */
+  quiet?: (node: Node) => boolean;
+  /** Calls `wake` whenever the page draws something new; returns the uninstall. {@link pageActivity} with {@link FrameWatchHost.quiet} by default. */
   wakeOn?: (wake: () => void) => () => void;
   /** The heartbeat's timer: `setTimeout`/`clearTimeout` by default. */
   timer?: { set: (callback: () => void, ms: number) => number; clear: (handle: number) => void };
@@ -234,22 +228,6 @@ export function animationTop(animations: readonly Animation[]): string {
     .slice(0, TEXT_MAX);
 }
 
-/** What the board is doing, for a stretch's `board` event: whose turn and where in it, and how much is on the table. */
-export function boardFacts(view: BoardView | null): Data {
-  if (view === null) return { turn: -1 };
-  const viewer = view.players.find((p) => p.isViewer);
-  const active = view.players.find((p) => p.id === view.activePlayerId);
-  return {
-    phase: view.phase ?? 'none',
-    turn: view.turn,
-    whose: active === undefined ? 'nobody' : active.isViewer ? 'yours' : 'theirs',
-    mine: viewer?.battlefield.length ?? 0,
-    theirs: view.players.reduce((sum, p) => (p.isViewer ? sum : sum + p.battlefield.length), 0),
-    hand: viewer?.handCount ?? 0,
-    stack: view.stack.length,
-  };
-}
-
 /** The page's own facts, read with the board's: the DOM's size and the animations running. */
 export function pageFacts(): Data {
   const animations = typeof document.getAnimations === 'function' ? document.getAnimations() : [];
@@ -284,8 +262,8 @@ export function gpuRenderer(): string {
 }
 
 /**
- * What the page's own hardware and settings are, read once a match (`env`, beside the first summary):
- * what the operator's own screen is the difference, not a regression — `devicePixelRatio`, the CPU's
+ * What the page's own hardware and settings are, read once (`env`, beside the first summary): what
+ * makes one screen differ from another, not a regression — `devicePixelRatio`, the CPU's
  * core count Firefox and Chrome both offer, the GPU WebGL names back, and the UI scale slider
  * (`--ui-scale`, a plain number — never a `calc()`, so `parseFloat` reads it straight).
  */
@@ -302,12 +280,9 @@ export function envFacts(): Data {
 /** What makes the page draw: input, DOM changes, and animations and transitions starting. */
 const ACTIVITY_EVENTS = ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'scroll', 'resize', 'animationstart', 'transitionrun'] as const;
 
-const CLOCK_NODE = (node: Node): boolean => (node instanceof Element ? node : node.parentElement)?.closest('.match-clock') != null;
-
-/** Calls `wake` on everything that makes the page draw a frame (`ACTIVITY_EVENTS`, any DOM change but a clock's). Returns the uninstall. */
-export function pageActivity(wake: () => void): () => void {
-  // A running match clock rewrites its badge every second: never a reason to watch the page's frames.
-  const observer = typeof MutationObserver === 'function' ? new MutationObserver((records) => records.some((r) => !CLOCK_NODE(r.target)) && wake()) : null;
+/** Calls `wake` on everything that makes the page draw a frame (`ACTIVITY_EVENTS`, any DOM change outside a `quiet` node). Returns the uninstall. */
+export function pageActivity(wake: () => void, quiet: (node: Node) => boolean = () => false): () => void {
+  const observer = typeof MutationObserver === 'function' ? new MutationObserver((records) => records.some((r) => !quiet(r.target)) && wake()) : null;
   observer?.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
   const options = { capture: true, passive: true } as const;
   for (const type of ACTIVITY_EVENTS) window.addEventListener(type, wake, options);
@@ -324,6 +299,8 @@ export function attributionOf(observer: ObserverClass | null | undefined): 'loaf
   if (types.includes('longtask')) return 'longtask';
   return 'none';
 }
+
+const NO_WORK = (): ReadonlyMap<string, number> => new Map();
 
 const IDLE: FrameWatch = { noteTurn: () => undefined, notePhase: () => undefined, noteGameOver: () => undefined, dispose: () => undefined };
 
@@ -356,10 +333,10 @@ export function watchFrames(host: FrameWatchHost): FrameWatch {
   const env = host.env ?? envFacts;
   const Observer = host.observer === undefined ? (typeof PerformanceObserver === 'function' ? (PerformanceObserver as unknown as ObserverClass) : null) : host.observer;
   const attribution = attributionOf(Observer);
-  const work = host.work ?? workSpent;
-  const wakeOn = host.wakeOn ?? pageActivity;
+  const work = host.work ?? NO_WORK;
+  const wakeOn = host.wakeOn ?? ((wake: () => void) => pageActivity(wake, host.quiet));
   const timer = host.timer ?? { set: (cb: () => void, ms: number) => window.setTimeout(cb, ms), clear: (h: number) => window.clearTimeout(h) };
-  /** What our hot paths had spent as the open stretch began. */
+  /** What the game's hot paths had spent as the open stretch began. */
   let workAtOpen = new Map<string, number>();
   let phase = 'none';
   let phaseNow: PhaseFrames | null = null;
@@ -505,7 +482,7 @@ export function watchFrames(host: FrameWatchHost): FrameWatch {
     });
     suppressed = 0;
     host.report({ what: 'board', n, ...board });
-    // Our own work inside the stretch, by label; the rest of its frames' time was the browser's.
+    // The game's own work inside the stretch, by label; the rest of its frames' time was the browser's.
     const spentIn: Data = {};
     let ours = 0;
     for (const [label, total] of work()) {
