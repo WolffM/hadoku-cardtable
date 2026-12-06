@@ -36,6 +36,7 @@ import { participantHandle } from '@hadoku/game-server/room/identity';
 import { loadPool, type CubePool } from './room/pool.ts';
 import { attachDraftSocket, createSeatPresence, SEAT_RELEASE_MS } from './room/socket.js';
 import { magicView } from './room/magic-view.js';
+import { listenApp } from '@hadoku/game-server/listen.testing';
 
 /** A throwaway presence tracker — this file never exercises a disconnect grace (`disconnectGraceMs` stays 0 everywhere here), so one instance shared by every `createDraftRooms` call in this file is inert, never a second REAL tracker. */
 const testPresence = createSeatPresence({ seatReleaseMs: SEAT_RELEASE_MS, draftGraceOf: () => 0 });
@@ -420,7 +421,7 @@ describe('one presence tracker, wired production-order (rooms, then play)', () =
 		const io = new SocketIOServer(http, { serveClient: false });
 		const handle = attachDraftSocket(io, { rooms: draftRooms, lobby: restored.lobby, minTier: 'friend', presence: seatPresence });
 		try {
-			await new Promise<void>((done) => http.listen(0, '127.0.0.1', done));
+			await listenApp(http);
 
 			const room = draftRooms.open('pod-presence-round4');
 			joinDraftRoom(room, 'sock-a', ALICE.id, 'friend');

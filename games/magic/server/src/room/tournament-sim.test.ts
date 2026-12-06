@@ -19,13 +19,12 @@
 
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer, type Server as HttpServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Server as SocketIOServer } from 'socket.io';
-import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
+import type { Socket as ClientSocket } from 'socket.io-client';
 import { mulberry32 } from '@hadoku/platform-wire/random';
 import { DRAFT_CHANNEL, answerAsk, joinDraft, pickCard, safeParseServerMessage, splitPods, POD_SEATS, type DraftBots, type DraftCard, type DraftView, type PodView } from '@hadoku/shared';
 import { choosePick, waitingOn } from '@hadoku/draft';
@@ -45,6 +44,7 @@ import { loadPool, type CubePool } from './pool.ts';
 import * as podsMod from './pods.ts';
 import type { GameHooks } from './pods.js';
 import * as socketMod from './socket.ts';
+import { listenApp, testSocket } from '@hadoku/game-server/listen.testing';
 
 vi.hoisted(() => {
 	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
@@ -199,8 +199,7 @@ async function boot(opts: { n: number; draftBots: DraftBots; seed: number; pickT
 		draftbot: flakyDraftbot(7),
 		presence,
 	});
-	await new Promise<void>((done) => http.listen(0, '127.0.0.1', done));
-	const port = (http.address() as AddressInfo).port;
+	const { port } = await listenApp(http);
 	const drafters: Drafter[] = people.map((p, i) => ({ id: p.id, key: p.key, name: p.name, strategy: STRATEGIES[i % STRATEGIES.length]!, socket: null, view: null, picks: 0, afk: false, errors: [] }));
 	return {
 		lobby,
@@ -223,12 +222,7 @@ async function boot(opts: { n: number; draftBots: DraftBots; seed: number; pickT
 function connect(sim: Sim, d: Drafter, seed: number): Promise<void> {
 	const next = mulberry32(seed);
 	return new Promise((done, fail) => {
-		const socket = ioClient(`http://127.0.0.1:${sim.port}`, {
-			transports: ['websocket'],
-			extraHeaders: edgeHeaders(d.key),
-			forceNew: true,
-			reconnection: false,
-		});
+		const socket = testSocket(sim.port, { transports: ['websocket'], headers: edgeHeaders(d.key) });
 		d.socket = socket;
 		let lastAsked = '';
 		socket.on(DRAFT_CHANNEL.serverToClient, (payload: unknown) => {

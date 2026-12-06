@@ -12,10 +12,9 @@
 
 import express from 'express';
 import { createServer, type Server as HttpServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Server as SocketIOServer } from 'socket.io';
-import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
+import type { Socket as ClientSocket } from 'socket.io-client';
 
 import * as transportMod from '@hadoku/shared';
 import * as socketMod from './socket.ts';
@@ -35,6 +34,7 @@ import { attachSessions, IDLE_MS } from '@hadoku/game-server/room/session';
 import * as edgeMod from '@hadoku/game-server/edge-auth';
 import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
 import { waitUntil } from '@hadoku/game-server/wait-until.testing';
+import { closeListened, listenApp, testSocket } from '@hadoku/game-server/listen.testing';
 
 vi.hoisted(() => {
 	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
@@ -56,11 +56,10 @@ interface Harness {
 	close: () => Promise<void>;
 }
 
-const openPeers: ClientSocket[] = [];
 let harness: Harness | null = null;
 
 afterEach(async () => {
-	for (const p of openPeers.splice(0)) p.disconnect();
+	await closeListened();
 	if (harness !== null) await harness.close();
 	harness = null;
 });
@@ -125,10 +124,8 @@ async function boot(
 		seatAvatar: (_matchId, owner) => [...(options.faces ?? [])].find(([user]) => identityFromHeaders(edgeHeaders(user), 'test') === owner)?.[1],
 	});
 	played = handle;
-	await new Promise<void>((done) => http.listen(0, '127.0.0.1', done));
-	const port = (http.address() as AddressInfo).port;
 	harness = {
-		port,
+		port: (await listenApp(http)).port,
 		io,
 		hosts,
 		handle,
@@ -183,14 +180,7 @@ function connect(
 	transport: 'polling' | 'websocket' = 'polling',
 ): Promise<Peer> {
 	return new Promise((done, fail) => {
-		const socket = ioClient(`http://127.0.0.1:${port}`, {
-			transports: [transport],
-			extraHeaders: headers,
-			forceNew: true,
-			reconnection: false,
-			auth,
-		});
-		openPeers.push(socket);
+		const socket = testSocket(port, { transports: [transport], headers, auth });
 		const peer: Peer = {
 			socket,
 			frames: [],

@@ -1,10 +1,10 @@
-import { createServer, type IncomingMessage } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import type { IncomingMessage } from 'node:http';
 import { describe, expect, it, vi } from 'vitest';
 import type { DraftCard } from '@hadoku/shared';
 import { createDraft } from '@hadoku/draft';
 
 import { askDraftbot, chooseByRatings, draftbotTally, httpDraftbot, modelSeatsOf, type Draftbot } from './draftbot.ts';
+import { listenApp } from '@hadoku/game-server/listen.testing';
 
 function card(name: string, oracleId?: string): DraftCard {
 	return {
@@ -122,7 +122,7 @@ describe('draftbotTally', () => {
 
 describe('httpDraftbot', () => {
 	async function serve(answer: (req: IncomingMessage, body: string) => unknown): Promise<{ url: string; close: () => void }> {
-		const server = createServer((req, res) => {
+		const { server, base } = await listenApp((req, res) => {
 			let body = '';
 			req.on('data', (c) => (body += c));
 			req.on('end', () => {
@@ -130,8 +130,7 @@ describe('httpDraftbot', () => {
 				res.end(JSON.stringify(answer(req, body)));
 			});
 		});
-		await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-		return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, close: () => server.close() };
+		return { url: `${base}/`, close: () => server.close() };
 	}
 
 	it('posts the batch with its token and returns the ratings', async () => {

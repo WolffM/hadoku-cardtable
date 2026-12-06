@@ -9,12 +9,10 @@
 
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server as HttpServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { Server as SocketIOServer } from 'socket.io';
-import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
 import { DRAFT_CHANNEL, joinDraft, pickCard, safeParseServerMessage, type DraftCard, type DraftPlan, type DraftView, type PoolSource } from '@hadoku/shared';
 
 import { runBots } from '@hadoku/draft';
@@ -29,6 +27,7 @@ import { createdRoom } from '../room/lobby.testing.ts';
 import * as socketMod from '../room/socket.ts';
 import type { DraftRecord } from './drafts.ts';
 import * as history from './index.ts';
+import { closeListened, listenApp, testSocket } from '@hadoku/game-server/listen.testing';
 
 const { stateDir, saved } = await vi.hoisted(async () => {
 	const fsp = await import('node:fs/promises');
@@ -97,10 +96,9 @@ describe('a draft completed through the socket', () => {
 	let http: HttpServer | null = null;
 	let io: SocketIOServer | null = null;
 	let close: (() => void) | null = null;
-	let peer: ClientSocket | null = null;
 
 	afterEach(async () => {
-		peer?.disconnect();
+		await closeListened();
 		close?.();
 		io?.close();
 		if (http !== null) await new Promise<void>((done) => http!.close(() => done()));
@@ -129,23 +127,20 @@ describe('a draft completed through the socket', () => {
 			handle.close();
 			presence.dispose();
 		};
-		await new Promise<void>((done) => http!.listen(0, '127.0.0.1', done));
-		const port = (http.address() as AddressInfo).port;
+		const { port } = await listenApp(http);
 
 		const views: DraftView[] = [];
-		peer = ioClient(`http://127.0.0.1:${port}`, {
+		const peer = testSocket(port, {
 			transports: ['polling'],
-			extraHeaders: { 'x-edge-auth': TEST_EDGE_SECRET, 'x-hadoku-tier': 'friend', 'x-user-id': OWNER_USER, 'x-user-key': 'friend-key-w127' },
-			forceNew: true,
-			reconnection: false,
+			headers: { 'x-edge-auth': TEST_EDGE_SECRET, 'x-hadoku-tier': 'friend', 'x-user-id': OWNER_USER, 'x-user-key': 'friend-key-w127' },
 		});
 		peer.on(DRAFT_CHANNEL.serverToClient, (payload: unknown) => {
 			const parsed = safeParseServerMessage(payload);
 			if (parsed.ok && (parsed.value.type === 'state' || parsed.value.type === 'update')) views.push(parsed.value.view);
 		});
 		await new Promise<void>((done, fail) => {
-			peer!.on('connect', () => done());
-			peer!.on('connect_error', fail);
+			peer.on('connect', () => done());
+			peer.on('connect_error', fail);
 		});
 		peer.emit(DRAFT_CHANNEL.clientToServer, joinDraft(roomId));
 		await waitUntil(() => views.length > 0, 'the owner to be seated', 20_000);

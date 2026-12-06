@@ -4,11 +4,9 @@
  * `magicView` or reads the field as optional: none of them may throw on it, and none may find a table.
  */
 
-import { createServer, type Server } from 'node:http';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ROOM_ID_RE, type ParticipantId } from '@hadoku/shared';
@@ -24,6 +22,7 @@ import { tableGamesOf } from '../play/table-game.ts';
 import { openLobby, type Lobby, type RoomView } from './lobby.ts';
 import { createdRoom } from '@hadoku/game-server/room/lobby.testing';
 import { magicView } from './magic-view.ts';
+import { closeListened, listenApp } from '@hadoku/game-server/listen.testing';
 
 registerGameType({ id: 'hosted-paths-game', seats: { min: 1, max: 4 }, runtime: 'relay' });
 
@@ -35,7 +34,6 @@ let me: ParticipantId;
 let hosted: RoomView;
 let magicRoomId: string;
 let tables: TablesHandle;
-let server: Server;
 let base: string;
 
 beforeAll(async () => {
@@ -60,13 +58,11 @@ beforeAll(async () => {
 		awardGame: () => false,
 	});
 	app.use('/api', api);
-	server = createServer(app);
-	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-	base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	({ base } = await listenApp(app));
 });
 
 afterAll(async () => {
-	await new Promise<void>((done) => server.close(() => done()));
+	await closeListened();
 	await rm(dir, { recursive: true, force: true });
 });
 

@@ -7,13 +7,12 @@
 import express from 'express';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Server as SocketIOServer } from 'socket.io';
-import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
+import type { Socket as ClientSocket } from 'socket.io-client';
 
 import type { ForgeMatchSpec } from './forge-spec.js';
 import type { BridgeLine } from './bridge-protocol.js';
@@ -33,6 +32,7 @@ import type { Lobby } from '../room/lobby.js';
 import { seatedRoom } from '../room/lobby.testing.ts';
 import { magicView } from '../room/magic-view.js';
 import * as socketMod from './socket.ts';
+import { closeListened, listenApp, testSocket } from '@hadoku/game-server/listen.testing';
 
 vi.hoisted(() => {
 	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
@@ -54,6 +54,7 @@ const TWO_HUMANS: ForgeMatchSpec = { seats: [{ name: 'alice', ai: false, deck: D
 const cleanups: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
 	vi.useRealTimers();
+	await closeListened();
 	for (const c of cleanups.splice(0).reverse()) await c();
 });
 
@@ -388,13 +389,13 @@ async function stack(): Promise<Stack> {
 		onGameOver: (m) => store.finished(m.id),
 	});
 	parkedRoutesMod.attachParked(api, { store, lobby, play: () => handle, log: (e) => logs.push(e), resumeRateLimit: null });
-	await new Promise<void>((done) => http.listen(0, '127.0.0.1', done));
+	const { base } = await listenApp(http);
 	cleanups.push(async () => {
 		handle.close();
 		io.close();
 		await new Promise<void>((done) => http.close(() => done()));
 	});
-	return { origin: `http://127.0.0.1:${(http.address() as AddressInfo).port}`, hosts, handle, lobby, store, logs };
+	return { origin: base, hosts, handle, lobby, store, logs };
 }
 
 async function send(s: Stack, user: string, method: 'GET' | 'POST', path: string): Promise<{ status: number; body: Record<string, unknown> }> {
@@ -404,8 +405,7 @@ async function send(s: Stack, user: string, method: 'GET' | 'POST', path: string
 
 /** A player's open page, joined to no match: while it is open, a game of theirs outlasts the rejoin grace until a late join lands. */
 async function pageOf(s: Stack, user: string): Promise<ClientSocket> {
-	const socket = ioClient(s.origin, { transports: ['websocket'], forceNew: true, reconnection: false, extraHeaders: headersOf(user) });
-	cleanups.push(() => void socket.disconnect());
+	const socket = testSocket(s.origin, { transports: ['websocket'], headers: headersOf(user) });
 	await new Promise<void>((done, fail) => {
 		socket.once('connect', () => done());
 		socket.once('connect_error', fail);

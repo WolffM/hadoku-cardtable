@@ -22,12 +22,13 @@
 import express from 'express';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer, type Server as HttpServer } from 'node:http';
-import { connect as netConnect, type AddressInfo } from 'node:net';
+import { connect as netConnect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Server as SocketIOServer } from 'socket.io';
-import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
+import type { Socket as ClientSocket } from 'socket.io-client';
+import { closeListened, listenApp, testSocket } from '@hadoku/game-server/listen.testing';
 
 const EDGE_SECRET = 'test-edge-auth-secret-gate';
 
@@ -88,8 +89,7 @@ async function bootHttp(): Promise<Reachable> {
 	app.use(edgeMod.requireMinTier);
 	app.get('/x', (_req, res) => res.status(200).send('ok'));
 	const http: HttpServer = createServer(app);
-	await new Promise<void>((done) => http.listen(0, '127.0.0.1', done));
-	const port = (http.address() as AddressInfo).port;
+	const { port } = await listenApp(http);
 	return {
 		close: () => new Promise<void>((done) => http.close(() => done())),
 		admitted: async (headers) => {
@@ -99,19 +99,11 @@ async function bootHttp(): Promise<Reachable> {
 	};
 }
 
-const openSockets: ClientSocket[] = [];
-
 function connectSocket(port: number, headers: Record<string, string>): Promise<ClientSocket> {
 	return new Promise((done, fail) => {
 		// Polling only: `extraHeaders` is applied to the handshake request, which
 		// is the request the gate sanitizes. See `room/socket.test.ts`.
-		const socket = ioClient(`http://127.0.0.1:${port}`, {
-			transports: ['polling'],
-			extraHeaders: headers,
-			forceNew: true,
-			reconnection: false,
-		});
-		openSockets.push(socket);
+		const socket = testSocket(port, { transports: ['polling'], headers });
 		socket.on('connect', () => done(socket));
 		socket.on('connect_error', (err) => fail(err));
 	});
@@ -139,8 +131,7 @@ async function bootDraftSocket(): Promise<Reachable> {
 	// No disconnect grace exercised here either — a throwaway tracker, never the real `state.seatPresence`.
 	const presence = roomSocketMod.createSeatPresence({ seatReleaseMs: roomSocketMod.SEAT_RELEASE_MS, draftGraceOf: () => 0 });
 	const handle = roomSocketMod.attachDraftSocket(io, { rooms: null, lobby, minTier: 'friend', log: () => {}, presence });
-	await new Promise<void>((done) => http.listen(0, '127.0.0.1', done));
-	const port = (http.address() as AddressInfo).port;
+	const { port } = await listenApp(http);
 	return {
 		close: async () => {
 			handle.close();
@@ -160,8 +151,7 @@ async function bootPlaySocket(): Promise<Reachable> {
 	const io = new SocketIOServer(http, { serveClient: false });
 	// No Forge host: this gate test never starts a match, only the handshake.
 	const handle = playSocketMod.attachPlay(io, api, { minTier: 'friend', host: null, log: () => {} });
-	await new Promise<void>((done) => http.listen(0, '127.0.0.1', done));
-	const port = (http.address() as AddressInfo).port;
+	const { port } = await listenApp(http);
 	return {
 		close: async () => {
 			handle.close();
@@ -204,8 +194,7 @@ async function bootStream(): Promise<Reachable> {
 	const http = createServer();
 	const handle = streamMod.attachStream(http, { minTier: 'friend', gateUpgrade: gateMod.gateUpgrade, streamBasePort: 16080, streamCount: 1 });
 	if (handle === null) throw new Error('attachStream refused to attach with streamCount: 1');
-	await new Promise<void>((done) => http.listen(0, '127.0.0.1', done));
-	const port = (http.address() as AddressInfo).port;
+	const { port } = await listenApp(http);
 	return {
 		close: async () => {
 			handle.close();
@@ -234,7 +223,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-	for (const socket of openSockets.splice(0)) socket.disconnect();
+	await closeListened();
 	await Promise.all([httpH.close(), draftH.close(), playH.close(), streamH.close()]);
 });
 

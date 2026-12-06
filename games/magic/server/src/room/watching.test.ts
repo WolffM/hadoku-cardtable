@@ -10,12 +10,11 @@
 
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Server as SocketIOServer } from 'socket.io';
-import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
+import type { Socket as ClientSocket } from 'socket.io-client';
 import { ROOM_FEED_CHANNEL, type RoomChanged } from '@wolffm/rooms-protocol';
 
 import { attachRoomFeed } from '@hadoku/game-server/room/watching';
@@ -25,6 +24,7 @@ import { createdRoom } from './lobby.testing.ts';
 import { ROOM_STALE_MS } from '@hadoku/game-server/room/constants';
 import { magicView } from './magic-view.js';
 import { roomLiveFeedKey, roomOfFeedKey } from '@hadoku/shared';
+import { closeListened, listenApp, testSocket } from '@hadoku/game-server/listen.testing';
 
 interface Person {
 	key: string;
@@ -42,6 +42,7 @@ const CAROL = person('carol');
 
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
+	await closeListened();
 	for (const c of cleanups.splice(0).reverse()) await c();
 });
 
@@ -60,7 +61,7 @@ async function boot(opts: { now?: () => number; touchEveryMs?: number } = {}): P
 		},
 		...(opts.touchEveryMs === undefined ? {} : { touchEveryMs: opts.touchEveryMs }),
 	});
-	await new Promise<void>((done) => http.listen(0, '127.0.0.1', done));
+	const { port } = await listenApp(http);
 	cleanups.push(async () => {
 		feed.close();
 		// Wait for the server to finish with every socket: a disconnect still being handled
@@ -68,7 +69,7 @@ async function boot(opts: { now?: () => number; touchEveryMs?: number } = {}): P
 		await new Promise<void>((done) => io.close(() => done()));
 		await rm(dir, { recursive: true, force: true, maxRetries: 5 });
 	});
-	return { lobby, port: (http.address() as AddressInfo).port, lines, feed };
+	return { lobby, port, lines, feed };
 }
 
 interface Peer {
@@ -77,17 +78,10 @@ interface Peer {
 }
 
 async function connect(port: number, who: Person): Promise<Peer> {
-	const socket = ioClient(`http://127.0.0.1:${port}`, {
-		transports: ['websocket'],
-		forceNew: true,
-		extraHeaders: { 'x-user-key': who.key, 'x-user-id': `user-${who.name}` },
-	});
+	const socket = testSocket(port, { transports: ['websocket'], headers: { 'x-user-key': who.key, 'x-user-id': `user-${who.name}` } });
 	const heard: RoomChanged[] = [];
 	socket.on(ROOM_FEED_CHANNEL.changed, (m: RoomChanged) => heard.push(m));
 	await new Promise<void>((done) => socket.once('connect', () => done()));
-	cleanups.push(() => {
-		socket.close();
-	});
 	return { socket, heard };
 }
 

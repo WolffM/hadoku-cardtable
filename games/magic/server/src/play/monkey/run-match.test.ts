@@ -1,5 +1,4 @@
 import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 
 import { Server } from 'socket.io';
 import { describe, expect, it } from 'vitest';
@@ -10,6 +9,7 @@ import { closeMatch, type MatchTrouble } from '../../../../ui/src/play/live/matc
 
 import { serverEndedDetail, stopFor } from './run-match.ts';
 import { joinSeat, troubleEndsMatch } from './wire-transport.ts';
+import { listenApp } from '@hadoku/game-server/listen.testing';
 
 describe('joinSeat', () => {
   it('counts what Forge turned away, hands every frame to onWire, and keeps the trouble that ends the match', async () => {
@@ -23,10 +23,10 @@ describe('joinSeat', () => {
       // Gone before any snapshot: the board reports `disconnected`, which ends a match.
       setTimeout(() => socket.disconnect(true), 200);
     });
-    await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve));
+    const { base } = await listenApp(http);
     const wire: string[] = [];
     const troubles: MatchTrouble[] = [];
-    const seat = joinSeat({ origin: `http://127.0.0.1:${(http.address() as AddressInfo).port}`, prefix: '/cardtable' }, 'm-1', 'SESSION_COOKIE=monkey', {
+    const seat = joinSeat({ origin: base, prefix: '/cardtable' }, 'm-1', 'SESSION_COOKIE=monkey', {
       onWire: (dir) => wire.push(dir),
       onTrouble: (what) => troubles.push(what),
     });

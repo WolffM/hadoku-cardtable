@@ -4,8 +4,6 @@
  * everything on the monkey's side (`runMatch`, `runPool`, `stopReason`) is the real code.
  */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -15,22 +13,18 @@ import { runPool } from './pool.ts';
 import { stopReason, type MatchResult } from './report.ts';
 import { makeRng } from './rng.ts';
 import { jvmStderrLines, lastServerRows, runMatch } from './run-match.ts';
+import { closeListened, listenApp } from '@hadoku/game-server/listen.testing';
 
-let server: Server | null = null;
-afterEach(() => {
-  server?.close();
-  server = null;
-});
+afterEach(closeListened);
 
 async function standIn(status: number, error: string): Promise<{ origin: string; starts: () => number }> {
   let starts = 0;
-  server = createServer((req, res) => {
+  const { base } = await listenApp((req, res) => {
     if (req.method === 'POST' && req.url === '/cardtable/api/play/matches') starts += 1;
     res.writeHead(status, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ error }));
   });
-  await new Promise<void>((r) => server!.listen(0, '127.0.0.1', r));
-  return { origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, starts: () => starts };
+  return { origin: base, starts: () => starts };
 }
 
 function tasks(origin: string, n: number): (() => Promise<MatchResult>)[] {

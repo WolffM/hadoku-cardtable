@@ -37,13 +37,12 @@
 
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer, type Server as HttpServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Server as SocketIOServer } from 'socket.io';
-import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
+import type { Socket as ClientSocket } from 'socket.io-client';
 import { roleOf, seatOf } from '@wolffm/rooms-protocol';
 import type { PresenceTracker } from '@wolffm/rooms-server';
 import { MultiRateLimiter } from '@wolffm/rooms-server';
@@ -79,6 +78,7 @@ import type { Lobby } from './lobby.js';
 import { loadPool, type CubePool } from './pool.ts';
 import { magicView } from './magic-view.js';
 import * as socketMod from './socket.ts';
+import { closeListened, listenApp, testSocket } from '@hadoku/game-server/listen.testing';
 
 vi.hoisted(() => {
 	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
@@ -137,7 +137,6 @@ interface Harness {
 	pickFor(roomId: string, memberId: string, on: boolean): 'ok' | 'not-drafting' | 'not-a-drafter';
 }
 
-const openPeers: ClientSocket[] = [];
 /** Every temp lobby directory this file made, removed once at the end. */
 const dirs: string[] = [];
 let harness: Harness | null = null;
@@ -221,10 +220,8 @@ async function boot(
 		draftbot: deps.draftbot,
 		presence,
 	});
-	await new Promise<void>((done) => http.listen(0, '127.0.0.1', done));
-	const port = (http.address() as AddressInfo).port;
 	return {
-		port,
+		port: (await listenApp(http)).port,
 		rooms,
 		lobby,
 		io,
@@ -259,13 +256,7 @@ function connect(port: number, headers: Record<string, string>): Promise<Peer> {
 		// is the request `io.engine.use(edgeProvenance)` sanitizes. Letting the
 		// transport upgrade would not change that, but pinning it keeps the test
 		// asserting one thing.
-		const socket = ioClient(`http://127.0.0.1:${port}`, {
-			transports: ['polling'],
-			extraHeaders: headers,
-			forceNew: true,
-			reconnection: false,
-		});
-		openPeers.push(socket);
+		const socket = testSocket(port, { transports: ['polling'], headers });
 		const peer: Peer = {
 			socket,
 			id: '',
@@ -368,7 +359,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-	for (const socket of openPeers.splice(0)) socket.disconnect();
+	await closeListened();
 	await harness?.close();
 	harness = null;
 });

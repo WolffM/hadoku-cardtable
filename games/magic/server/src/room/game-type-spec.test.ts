@@ -12,10 +12,8 @@
  * own spec's `seats.max`.
  */
 
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import express from 'express';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { tempDirs } from '@hadoku/game-server/temp-dirs.testing';
 import { registerGameType, type GameTypeSpec } from '@hadoku/platform-wire/game-type-spec';
 import type { TablesLibrary } from '../http/library.ts';
@@ -24,6 +22,7 @@ import { identityFromHeaders } from '@hadoku/game-server/room/identity';
 import { openLobby, type Lobby } from './lobby.ts';
 import { createdRoom, seatedRoom } from '@hadoku/game-server/room/lobby.testing';
 import { FileRoomStore } from '@wolffm/rooms-server/store';
+import { closeListened, listenApp } from '@hadoku/game-server/listen.testing';
 
 /** This game's own bot marker — opaque to the registry and the lobby; only the game's own rules and the test assign it meaning. */
 const BOMBERMAN_BOT = 'bomberman-bot';
@@ -58,6 +57,8 @@ const ALICE = { id: 'fk:aaaaaaaaaaaaaaaa', name: 'user-alice', userId: 'uid-user
 const BOB = { id: 'fk:bbbbbbbbbbbbbbbb', name: 'user-bob', userId: 'uid-user-bob' };
 
 const tempDir = tempDirs('cardtable-gametype-test-');
+
+afterEach(closeListened);
 
 describe('a registered game type Magic never wrote', () => {
 	it('opens, seats at an index no 1v1 table could ever hold, fills its own open seats with its own bot, and answers its own canStart', async () => {
@@ -155,16 +156,10 @@ describe('a registered game type Magic never wrote, over a real table route', ()
 		const api = express.Router();
 		attachTables(api, { library: EMPTY_LIBRARY, draftRooms: null, rooms: lobby, log: () => {} });
 		app.use('/api', api);
-		const server: Server = createServer(app);
-		await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-		try {
-			const port = (server.address() as AddressInfo).port;
-			const res = await fetch(`http://127.0.0.1:${port}/api/tables/rooms/${made.id}`, { headers: { 'x-user-id': 'user-bomberman-table' } });
-			// Magic's table routes find only a room Magic plays; this one's seats are its game seats.
-			expect(res.status).toBe(404);
-			expect(lobby.get(made.id)?.seats[7]).toBe(me);
-		} finally {
-			await new Promise<void>((done) => server.close(() => done()));
-		}
+		const { base } = await listenApp(app);
+		const res = await fetch(`${base}/api/tables/rooms/${made.id}`, { headers: { 'x-user-id': 'user-bomberman-table' } });
+		// Magic's table routes find only a room Magic plays; this one's seats are its game seats.
+		expect(res.status).toBe(404);
+		expect(lobby.get(made.id)?.seats[7]).toBe(me);
 	});
 });
