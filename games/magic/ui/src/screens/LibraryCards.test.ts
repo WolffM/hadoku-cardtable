@@ -11,7 +11,7 @@ import type { DraftCard } from '@hadoku/shared';
 
 import type { ArtClient, ArtRules, CardPrinting } from '../deck/artRules.ts';
 import { OldestArtToggle } from '../settings/GameSettings.tsx';
-import { drawnPrinting, LibraryCards, printingStrip } from './LibraryCards.tsx';
+import { drawnPrinting, filterStrip, LibraryCards, printingStrip, type StripPrinting } from './LibraryCards.tsx';
 
 afterEach(() => {
   cleanup();
@@ -25,7 +25,9 @@ vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
   return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
 });
 
-const printing = (scryfallId: string, set: string, releasedAt: string | null): CardPrinting => ({ scryfallId, set, collectorNumber: '1', releasedAt, artist: 'Someone' });
+/** The names the server sends; SLD's is unknown to it, as a set an older catalog file does not name. */
+const SET_NAMES: Record<string, string> = { LEA: 'Limited Edition Alpha', M10: 'Magic 2010', A25: 'Masters 25' };
+const printing = (scryfallId: string, set: string, releasedAt: string | null): CardPrinting => ({ scryfallId, set, collectorNumber: '1', releasedAt, artist: 'Someone', setName: SET_NAMES[set] ?? null });
 /** As the server sends them: oldest first. */
 const BOLT = [printing('lea', 'LEA', '1993-08-05'), printing('m10', 'M10', '2009-07-17'), printing('a25', 'A25', '2018-03-16'), printing('sld', 'SLD', null)];
 
@@ -99,6 +101,78 @@ describe('LibraryCards', () => {
     await screen.findByTestId('library-cards-error');
     const after = screen.getAllByTestId('library-printing');
     expect(after.map((el) => el.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false', 'false']);
+  });
+});
+
+const stripOf = (picked: string[]): StripPrinting[] =>
+  BOLT.map((p) => ({ ...p, oldest: p.scryfallId === 'lea', isDefault: p.scryfallId === 'm10', picked: picked.includes(p.scryfallId), year: p.releasedAt?.slice(0, 4) ?? null }));
+const ids = (strip: readonly StripPrinting[]): string[] => strip.map((p) => p.scryfallId);
+
+describe('filterStrip', () => {
+  it('shows every printing when nothing is filtered', () => {
+    const strip = stripOf([]);
+    expect(filterStrip(strip, '')).toEqual(strip);
+    expect(filterStrip(strip, '   ')).toEqual(strip);
+  });
+
+  it('matches the set code and the year, case-insensitively', () => {
+    const strip = stripOf([]);
+    expect(ids(filterStrip(strip, 'lea'))).toEqual(['lea']);
+    expect(ids(filterStrip(strip, '2018'))).toEqual(['a25']);
+  });
+
+  it('matches the set’s name, and a printing whose set has none by the rest', () => {
+    expect(ids(filterStrip(stripOf([]), 'alpha'))).toEqual(['lea']);
+    expect(ids(filterStrip(stripOf([]), 'masters'))).toEqual(['a25']);
+    expect(ids(filterStrip(stripOf([]), 'sld'))).toEqual(['sld']);
+  });
+
+  it('matches the artist', () => {
+    expect(ids(filterStrip(stripOf([]), 'someone'))).toEqual(['lea', 'm10', 'a25', 'sld']);
+  });
+
+  it('requires every token, so a name narrows a year', () => {
+    expect(ids(filterStrip(stripOf([]), 'alpha 1993'))).toEqual(['lea']);
+    expect(ids(filterStrip(stripOf([]), 'alpha 2018'))).toEqual([]);
+  });
+
+  it('matches an undated printing by what it has, never by a year', () => {
+    const undated: StripPrinting[] = [
+      { scryfallId: 't0', set: '', collectorNumber: '', releasedAt: null, artist: 'Someone', setName: null, oldest: false, isDefault: true, picked: false, year: null },
+    ];
+    expect(ids(filterStrip(undated, '1993'))).toEqual([]);
+    expect(ids(filterStrip(undated, 'someone'))).toEqual(['t0']);
+  });
+});
+
+describe('the strip’s filter', () => {
+  it('hides printings by text, and draws the pick it still holds', async () => {
+    const art = artStub({ oldest: false, picks: {} }, true);
+    const strip = await openBolt(art);
+    expect(strip).toHaveLength(4);
+    fireEvent.change(screen.getByTestId('library-printing-search'), { target: { value: 'alpha' } });
+    await waitFor(() => expect(screen.getAllByTestId('library-printing').map((el) => el.getAttribute('data-scryfall-id'))).toEqual(['lea']));
+  });
+
+  it('hides printings without touching the card: the count stays the whole strip’s', async () => {
+    const art = artStub({ oldest: false, picks: {} }, true);
+    await openBolt(art);
+    fireEvent.change(await screen.findByTestId('library-printing-search'), { target: { value: 'zzz' } });
+    await waitFor(() => expect(screen.queryAllByTestId('library-printing')).toHaveLength(0));
+    expect(screen.getByText('4')).toBeTruthy();
+  });
+
+  it('clears when another card is opened', async () => {
+    const art = artStub({ oldest: false, picks: {} }, true);
+    render(createElement(LibraryCards, { art, search: async () => [card('Lightning Bolt'), card('Goblin')], lookup: async (names) => names.map((n) => card(n)) }));
+    fireEvent.change(screen.getByTestId('library-cards-search'), { target: { value: 'x' } });
+    const results = await screen.findAllByTestId('library-card', {}, { timeout: 2_000 });
+    fireEvent.click(results[0]!.querySelector('button')!);
+    fireEvent.change(await screen.findByTestId('library-printing-search'), { target: { value: '1993' } });
+    await waitFor(() => expect(screen.getAllByTestId('library-printing')).toHaveLength(1));
+    fireEvent.click(results[1]!.querySelector('button')!);
+    await waitFor(() => expect(screen.getAllByTestId('library-printing')).toHaveLength(4));
+    expect((screen.getByTestId('library-printing-search') as HTMLInputElement).value).toBe('');
   });
 });
 

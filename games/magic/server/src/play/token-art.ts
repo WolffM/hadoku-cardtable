@@ -33,6 +33,8 @@ export interface TokenPrinting {
 	collectorNumber: string;
 	releasedAt: null;
 	artist: null;
+	/** A token's set is Forge's code, which the catalog's Scryfall names do not key. */
+	setName: null;
 }
 
 /** Each token's printings, by its key: its default row first, then its set rows in table order. */
@@ -58,7 +60,7 @@ const PRINTINGS: ReadonlyMap<string, readonly TokenPrinting[]> = (() => {
 		const seen = new Set<string>();
 		out.set(
 			key,
-			rows.filter((r) => !seen.has(r.scryfallId) && seen.add(r.scryfallId)).map((r) => ({ ...r, collectorNumber: '', releasedAt: null, artist: null })),
+			rows.filter((r) => !seen.has(r.scryfallId) && seen.add(r.scryfallId)).map((r) => ({ ...r, collectorNumber: '', releasedAt: null, artist: null, setName: null })),
 		);
 	}
 	return out;

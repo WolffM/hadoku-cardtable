@@ -187,6 +187,13 @@ describe('buildCatalog printings', () => {
     expect(buildCatalog(buildCardIndex([scholar])).printings['ISD:47']?.artist).toBe('Michael C. Hayes');
   });
 
+  it("names each set a printing was read from once, by its upper-case code, and skips a set Scryfall gave no name", () => {
+    const lea = { ...LEA_BOLT, set_name: 'Limited Edition Alpha' } as unknown as GameplayCard;
+    const m19 = { ...M19_BOLT, set_name: 'Core Set 2019' } as unknown as GameplayCard;
+    const unnamed = { ...M19_BOLT, id: 'dddddddd-0000-4000-8000-000000000007', set: 'zzz', collector_number: '1' } as unknown as GameplayCard;
+    expect(buildCatalog(buildCardIndex([lea, m19, unnamed])).sets).toEqual({ LEA: 'Limited Edition Alpha', M19: 'Core Set 2019' });
+  });
+
   it('does not index a printing missing a set or collector number', () => {
     const noSet = { ...M19_BOLT, id: 'dddddddd-0000-4000-8000-000000000004', set: undefined } as unknown as GameplayCard;
     const index = buildCardIndex([LEA_BOLT, noSet]);
