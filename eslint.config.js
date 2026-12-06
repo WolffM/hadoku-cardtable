@@ -3,6 +3,7 @@ import tsParser from '@typescript-eslint/parser';
 import tsPlugin from '@typescript-eslint/eslint-plugin';
 import globals from 'globals';
 import prettierConfig from 'eslint-config-prettier';
+import { builtinRules } from 'eslint/use-at-your-own-risk';
 
 /**
  * Flat config, matching the hadoku ecosystem's shared shape (watchparty,
@@ -230,6 +231,23 @@ export default [
           selector: "VariableDeclarator[id.type='ArrayPattern'][init.type='AwaitExpression'][init.argument.callee.name='offered']",
           message: 'Pick an offered card by name with offeredCard (e2e/play/board.ts): Forge also offers every untapped land at priority, so a position is not the card a spec means.',
         },
+      ],
+    },
+  },
+
+  // ── e2e: one copy of each kit helper, a warning while it is new ──────
+  // The core rule under its own name: a later block's `no-restricted-syntax` would replace the e2e errors above.
+  {
+    files: ['e2e/*.ts'],
+    ignores: ['e2e/play/**', 'e2e/promo/**', 'e2e/tour/**'],
+    plugins: { 'e2e-kit': { rules: { 'one-copy': builtinRules.get('no-restricted-syntax') } } },
+    rules: {
+      'e2e-kit/one-copy': [
+        'warn',
+        ...Object.entries({ decisionOk: 'play/combat.ts', isOffered: 'play/board.ts', isTapped: 'play/board.ts', sendJson: 'play/api.ts as pageJson', pressIfThere: 'play/prompts.ts', sheetTiles: 'play/prompts.ts', pickTiles: 'play/prompts.ts', logMarks: 'play/marks.ts' }).flatMap(([name, home]) =>
+          ['Program > VariableDeclaration > VariableDeclarator', 'Program > FunctionDeclaration'].map((at) => ({ selector: `${at}[id.name='${name}']`, message: `${name} has one copy, in e2e/${home}: import it.` })),
+        ),
+        { selector: "Program > VariableDeclaration > VariableDeclarator[id.name='titled'][init.type='ArrowFunctionExpression']", message: 'A skip title has one maker, makeTitled(forge) in e2e/play/board.ts: import it.' },
       ],
     },
   },
