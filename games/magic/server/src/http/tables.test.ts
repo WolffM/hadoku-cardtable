@@ -19,11 +19,9 @@ import express from 'express';
 import { readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer, type Server as HttpServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Server as SocketIOServer } from 'socket.io';
-import { io as ioClient } from 'socket.io-client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { moveToMain } from '@hadoku/deck';
 
@@ -73,6 +71,7 @@ import { magicView } from '../room/magic-view.js';
 import { seatedRoom } from '../room/lobby.testing.ts';
 import * as playMod from '../play/socket.ts';
 import * as routesMod from './routes.ts';
+import { closeListened, listenApp, testSocket } from '@hadoku/game-server/listen.testing';
 
 vi.hoisted(() => {
 	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
@@ -508,6 +507,7 @@ interface Harness {
 let harness: Harness | null = null;
 
 afterEach(async () => {
+	await closeListened();
 	if (harness !== null) await harness.close();
 	harness = null;
 });
@@ -594,10 +594,8 @@ async function boot(opts: { lobby?: FakeLobby; host?: MatchHostFactory<BridgeLin
 	});
 	attached = play;
 
-	await new Promise<void>((done) => http.listen(0, '127.0.0.1', done));
-	const port = (http.address() as AddressInfo).port;
 	harness = {
-		port,
+		port: (await listenApp(http)).port,
 		specs,
 		hosts,
 		rooms,
@@ -2191,23 +2189,19 @@ describe('a room table', () => {
 		it('names a player heard from only over the match socket by their key', async () => {
 			const { h, matchId, jvm } = await restarted();
 			await view(h, 'alice');
-			const socket = ioClient(`http://127.0.0.1:${h.port}`, { transports: ['polling'], extraHeaders: edgeHeaders('bob'), forceNew: true, reconnection: false });
-			try {
-				const joined = (await socket.timeout(5000).emitWithAck(MATCH_EVENTS.join, { matchId })) as { seat?: number };
-				expect(joined.seat).toBe(1);
-				const match = h.matches.get(matchId)!;
-				jvm().push({ t: 'gameover', winner: match.spec.seats[0].name });
+			const socket = testSocket(h.port, { transports: ['polling'], headers: edgeHeaders('bob') });
+			const joined = (await socket.timeout(5000).emitWithAck(MATCH_EVENTS.join, { matchId })) as { seat?: number };
+			expect(joined.seat).toBe(1);
+			const match = h.matches.get(matchId)!;
+			jvm().push({ t: 'gameover', winner: match.spec.seats[0].name });
 
-				await vi.waitFor(() => expect(h.reports).toHaveLength(1));
-				expect(h.reports[0]!.rated).toBe(true);
-				expect(h.reports[0]!.seats.map((s) => [s.kind, s.userKey, s.displayName])).toEqual([
-					['user', 'friend-key-alice', 'user-alice'],
-					['user', 'friend-key-bob', 'user-bob'],
-				]);
-				expect(JSON.stringify(h.statsLogs)).not.toContain('friend-key-');
-			} finally {
-				socket.disconnect();
-			}
+			await vi.waitFor(() => expect(h.reports).toHaveLength(1));
+			expect(h.reports[0]!.rated).toBe(true);
+			expect(h.reports[0]!.seats.map((s) => [s.kind, s.userKey, s.displayName])).toEqual([
+				['user', 'friend-key-alice', 'user-alice'],
+				['user', 'friend-key-bob', 'user-bob'],
+			]);
+			expect(JSON.stringify(h.statsLogs)).not.toContain('friend-key-');
 		});
 
 		it('names a player it has heard from nowhere since the restart as a guest, and so ranks nothing', async () => {

@@ -15,8 +15,6 @@
  */
 
 import express from 'express';
-import { createServer, type Server as HttpServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -40,6 +38,7 @@ import { loadTablesLibrary } from './library.ts';
 import * as routesMod from './routes.ts';
 import { createSeatPresence, SEAT_RELEASE_MS } from '../room/socket.js';
 import { REPO_ROOT } from '../root.ts';
+import { closeListened, listenApp } from '@hadoku/game-server/listen.testing';
 
 vi.hoisted(() => {
 	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
@@ -60,7 +59,6 @@ beforeAll(() => {
 	cube = load.pool;
 });
 
-const servers: HttpServer[] = [];
 
 const tempDir = tempDirs('cardtable-drafts-test-');
 
@@ -81,20 +79,15 @@ async function openApp(draftRooms: DraftRooms): Promise<Harness> {
 	routesMod.attachTables(api, { library, draftRooms, rooms: await openLobby({ dir: await tempDir() }) });
 	app.use('/api', api);
 
-	const server = createServer(app);
-	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-	servers.push(server);
-	const { port } = server.address() as AddressInfo;
-	return { base: `http://127.0.0.1:${port}`, draftRooms };
+	const { base } = await listenApp(app);
+	return { base, draftRooms };
 }
 
 afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-afterAll(async () => {
-	for (const server of servers) await new Promise<void>((done) => server.close(() => done()));
-});
+afterAll(closeListened);
 
 /** Seat `who` in `draftId` and hand them a finished 45-card pool — no picks played. */
 function finishPodFor(

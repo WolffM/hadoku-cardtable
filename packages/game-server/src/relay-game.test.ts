@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { TEST_EDGE_SECRET } from './edge-headers.testing.ts';
+import { httpCall } from './http-call.testing.ts';
 import { PAGE_LOAD_RATE_LIMIT } from './http/page.ts';
 import { relayMatches } from './play/runtimes/relay-match.ts';
 import { startRelayGame, type RelayGameState } from './relay-game.ts';
@@ -35,17 +36,7 @@ let base: string;
 
 const asMember = (user: string) => ({ 'x-edge-auth': TEST_EDGE_SECRET, 'x-hadoku-tier': 'friend', 'x-user-id': user, 'content-type': 'application/json' });
 
-async function call(method: string, path: string, user = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', body?: unknown): Promise<{ status: number; json: Record<string, unknown>; text: string }> {
-	const res = await fetch(`${base}${path}`, { method, headers: asMember(user), ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-	const text = await res.text();
-	let json: Record<string, unknown> = {};
-	try {
-		json = JSON.parse(text) as Record<string, unknown>;
-	} catch {
-		// Not every answer is JSON (the page, a static file).
-	}
-	return { status: res.status, json, text };
-}
+const call = (method: string, path: string, user = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', body?: unknown) => httpCall(base, method, path, { as: null, body, headers: asMember(user) });
 
 beforeAll(async () => {
 	root = mkdtempSync(join(tmpdir(), 'relay-game-'));
@@ -91,7 +82,7 @@ describe('startRelayGame', () => {
 	it('answers /health with the game’s own fields, and serves the page and its static directories', async () => {
 		const health = await call('GET', '/health');
 		expect(health.status).toBe(200);
-		expect(health.json).toMatchObject({ status: 'ok', service: 'toy', game: 'built', rooms: 0 });
+		expect(health.body).toMatchObject({ status: 'ok', service: 'toy', game: 'built', rooms: 0 });
 		expect((await call('GET', '/game/')).text).toBe('the game');
 		expect(await call('GET', '/extra/x')).toMatchObject({ status: 503, text: 'not built yet' });
 		expect((await call('GET', '/some/client/route')).text).toContain('/toy/assets/app.js');
@@ -108,32 +99,32 @@ describe('startRelayGame', () => {
 	it('makes rooms with marked seats that keep one open, and names each bot', async () => {
 		const made = await call('POST', '/api/rooms', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', { name: 'Toy night', gameType: 'toy' });
 		expect(made.status).toBe(201);
-		const id = made.json.id as string;
-		expect(made.json.seats).toHaveLength(2);
+		const id = made.body.id as string;
+		expect(made.body.seats).toHaveLength(2);
 		const bot = await call('POST', `/api/rooms/${id}/seats/bot`, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', { seat: 1 });
 		expect(bot.status).toBe(200);
 		// Every seat taken: a third opens by itself.
-		expect(bot.json.seats).toEqual([made.json.you && (made.json.you as { id: string }).id, 'ai', null]);
-		const persona = (bot.json.aiSeats as ({ name: string } | null)[])[1];
+		expect(bot.body.seats).toEqual([made.body.you && (made.body.you as { id: string }).id, 'ai', null]);
+		const persona = (bot.body.aiSeats as ({ name: string } | null)[])[1];
 		expect(typeof persona?.name).toBe('string');
 		const off = await call('POST', `/api/rooms/${id}/seats/bot-off`, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', { seat: 1 });
-		expect(off.json.seats).toHaveLength(2);
-		expect((await call('GET', '/health')).json.rooms).toBe(1);
+		expect(off.body.seats).toHaveLength(2);
+		expect((await call('GET', '/health')).body.rooms).toBe(1);
 	});
 
 	it('a Start answers the room with the pending countdown; a non-member is told no such room', async () => {
 		const made = await call('POST', '/api/rooms', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', { name: 'Start', gameType: 'toy' });
-		const id = made.json.id as string;
+		const id = made.body.id as string;
 		expect((await call('POST', `/api/rooms/${id}/start`, 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', {})).status).toBe(404);
 		const started = await call('POST', `/api/rooms/${id}/start`, 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', {});
 		expect(started.status).toBe(200);
-		expect(started.json.start).toMatchObject({ hostId: (made.json.you as { id: string }).id });
-		expect((started.json.start as { startsInMs: number }).startsInMs).toBeGreaterThan(0);
+		expect(started.body.start).toMatchObject({ hostId: (made.body.you as { id: string }).id });
+		expect((started.body.start as { startsInMs: number }).startsInMs).toBeGreaterThan(0);
 	});
 
 	it('a Start pings the room’s watchers: a pending start is no lobby write, so nothing else would', async () => {
 		const made = await call('POST', '/api/rooms', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', { name: 'Feed', gameType: 'toy' });
-		const id = made.json.id as string;
+		const id = made.body.id as string;
 		const socket = testSocket(base, { transports: ['websocket'], headers: asMember('cccccccc-cccc-4ccc-8ccc-cccccccccccc') });
 		try {
 			const heard: unknown[] = [];
@@ -153,7 +144,7 @@ describe('startRelayGame', () => {
 
 	it('takes a seated player’s round result, and refuses one without its round id', async () => {
 		const made = await call('POST', '/api/rooms', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', { name: 'Results', gameType: 'toy' });
-		const id = made.json.id as string;
+		const id = made.body.id as string;
 		expect((await call('POST', `/api/rooms/${id}/result`, 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', { result: {} })).status).toBe(400);
 		expect((await call('POST', `/api/rooms/${id}/result`, 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', { matchId: 'm-round-0001', result: 'bad' })).status).toBe(400);
 		expect((await call('POST', `/api/rooms/${id}/result`, 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', { matchId: 'm-round-0002', result: {} })).status).toBe(200);
@@ -162,7 +153,7 @@ describe('startRelayGame', () => {
 	it("holds a /room connection's friend key only while its participant is connected or in a room", async () => {
 		const [member, passer] = ['eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', 'ffffffff-ffff-4fff-8fff-ffffffffffff'];
 		const made = await call('POST', '/api/rooms', member, { name: 'Keys', gameType: 'toy' });
-		const id = made.json.id as string;
+		const id = made.body.id as string;
 		const connect = async (user: string, key: string) => {
 			const socket = testSocket(base, { namespace: '/room', transports: ['websocket'], headers: { ...asMember(user), 'x-user-key': key } });
 			await new Promise<void>((resolve, reject) => {
@@ -185,15 +176,15 @@ describe('startRelayGame', () => {
 		const password = 'p'.repeat(150);
 		const made = await call('POST', '/api/rooms', owner, { name: 'Long password', gameType: 'toy', password });
 		expect(made.status).toBe(201);
-		expect(made.json.locked).toBe(true);
-		expect((await call('POST', `/api/rooms/${made.json.id as string}/join`, 'ffffffff-ffff-4fff-8fff-ffffffffffff', { password })).status).toBe(200);
+		expect(made.body.locked).toBe(true);
+		expect((await call('POST', `/api/rooms/${made.body.id as string}/join`, 'ffffffff-ffff-4fff-8fff-ffffffffffff', { password })).status).toBe(200);
 		const bell = await call('POST', '/api/rooms', owner, { name: 'Bell\u0007', gameType: 'toy' });
-		expect([bell.status, bell.json]).toEqual([400, { error: 'name must not contain control characters' }]);
+		expect([bell.status, bell.body]).toEqual([400, { error: 'name must not contain control characters' }]);
 	});
 
 	it("a closed room's relay match is let go", async () => {
 		const made = await call('POST', '/api/rooms', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', { name: 'Gone', gameType: 'toy' });
-		const id = made.json.id as string;
+		const id = made.body.id as string;
 		expect(relayMatches.get(id)).toBeDefined();
 		expect((await call('POST', `/api/rooms/${id}/close`, 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', {})).status).toBe(200);
 		expect(relayMatches.get(id)).toBeUndefined();

@@ -10,6 +10,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { CONFIG } from '../config.ts';
 import * as edgeMod from '../edge-auth.ts';
 import { TEST_EDGE_SECRET } from '../edge-headers.testing.ts';
+import { httpCall } from '../http-call.testing.ts';
 import * as trimMod from './trim.ts';
 import { closeListened, listenApp } from '../listen.testing.ts';
 
@@ -46,31 +47,25 @@ async function trimFile(): Promise<string> {
 	return join(dir, 'trim.json');
 }
 
-async function call(base: string, method: string, tier: string, body?: unknown): Promise<{ status: number; json: Record<string, unknown> }> {
-	const headers: Record<string, string> = { 'x-edge-auth': TEST_EDGE_SECRET, 'x-hadoku-tier': tier, 'x-user-id': 'u-1', 'x-user-name': 'u-1', 'x-user-key': 'k' };
-	if (body !== undefined) headers['content-type'] = 'application/json';
-	const res = await fetch(`${base}/api/trim`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
-	// The tier floor answers below it in plain text, before any route runs.
-	const json = res.headers.get('content-type')?.includes('application/json') ? ((await res.json()) as Record<string, unknown>) : {};
-	return { status: res.status, json };
-}
+const call = (base: string, method: string, tier: string, body?: unknown) =>
+	httpCall(base, method, '/api/trim', { as: null, body, headers: { 'x-edge-auth': TEST_EDGE_SECRET, 'x-hadoku-tier': tier, 'x-user-id': 'u-1', 'x-user-name': 'u-1', 'x-user-key': 'k' } });
 
 describe('/api/trim', () => {
 	it('is null until an admin sets it, and says who may edit', async () => {
 		const base = await openApp(await trimFile());
-		expect(await call(base, 'GET', 'friend')).toEqual({ status: 200, json: { trim: null, canEdit: false } });
-		expect((await call(base, 'GET', 'admin')).json.canEdit).toBe(true);
+		expect(await call(base, 'GET', 'friend')).toEqual({ status: 200, body: { trim: null, canEdit: false }, text: expect.any(String) });
+		expect((await call(base, 'GET', 'admin')).body.canEdit).toBe(true);
 	});
 
 	it('an admin sets the look for everyone, and it survives a restart', async () => {
 		const file = await trimFile();
 		const base = await openApp(file);
 		const trim = { frame: 'scoop', ground: 'triangles', groundCorner: 'gems' };
-		expect(await call(base, 'PUT', 'admin', { trim })).toEqual({ status: 200, json: { trim } });
-		expect((await call(base, 'GET', 'friend')).json.trim).toEqual(trim);
+		expect(await call(base, 'PUT', 'admin', { trim })).toEqual({ status: 200, body: { trim }, text: expect.any(String) });
+		expect((await call(base, 'GET', 'friend')).body.trim).toEqual(trim);
 		expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ trim });
 		const again = await openApp(file);
-		expect((await call(again, 'GET', 'friend')).json.trim).toEqual(trim);
+		expect((await call(again, 'GET', 'friend')).body.trim).toEqual(trim);
 	});
 
 	it('nobody below admin writes it', async () => {
@@ -84,7 +79,7 @@ describe('/api/trim', () => {
 		for (const tier of edgeMod.TIER_ORDER.slice(0, edgeMod.TIER_ORDER.indexOf('admin'))) {
 			expect((await call(base, 'PUT', tier, { trim: { frame: 'hud' } })).status, tier).toBe(read(tier) < floor ? 404 : 403);
 		}
-		expect((await call(base, 'GET', 'friend')).json.trim).toBeNull();
+		expect((await call(base, 'GET', 'friend')).body.trim).toBeNull();
 	});
 
 	it('refuses anything that is not a map of names', async () => {
@@ -98,7 +93,7 @@ describe('/api/trim', () => {
 		const file = await trimFile();
 		await writeFile(file, '{not json');
 		const base = await openApp(file);
-		expect((await call(base, 'GET', 'friend')).json.trim).toBeNull();
+		expect((await call(base, 'GET', 'friend')).body.trim).toBeNull();
 		expect(logged).toContainEqual({ event: 'trim-file-corrupt', reason: 'invalid JSON' });
 	});
 });

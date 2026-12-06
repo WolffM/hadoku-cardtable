@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LIVE, choice, defineRoomSettings, toggle } from '@hadoku/platform-wire/room-settings';
 import type { GameServer } from '@hadoku/service-kernel/server';
 
+import { httpCall } from './http-call.testing.ts';
 import { startRelayGame, type RelayGameState } from './relay-game.ts';
 
 const SETTINGS = defineRoomSettings({
@@ -46,19 +47,13 @@ async function boot(): Promise<void> {
 	base = `http://127.0.0.1:${(server.httpServer.address() as AddressInfo).port}`;
 }
 
-async function call(method: string, path: string, user: string, body?: unknown): Promise<{ status: number; json: Record<string, unknown> }> {
-	const res = await fetch(`${base}${path}`, {
-		method,
-		headers: { 'x-hadoku-tier': 'friend', 'x-user-id': user, 'content-type': 'application/json' },
-		...(body === undefined ? {} : { body: JSON.stringify(body) }),
-	});
-	return { status: res.status, json: (await res.json()) as Record<string, unknown> };
-}
+const call = (method: string, path: string, user: string, body?: unknown) =>
+	httpCall(base, method, path, { as: null, body, headers: { 'x-hadoku-tier': 'friend', 'x-user-id': user, 'content-type': 'application/json' } });
 
 async function room(): Promise<string> {
 	const made = await call('POST', '/api/rooms', LEADER, { name: 'Settings', gameType: 'toyset' });
 	expect(made.status).toBe(201);
-	const id = made.json.id as string;
+	const id = made.body.id as string;
 	expect((await call('POST', `/api/rooms/${id}/join`, OTHER, {})).status).toBe(200);
 	return id;
 }
@@ -78,16 +73,16 @@ afterAll(async () => {
 describe('a relay game’s settings', () => {
 	it('every room body carries them, at their defaults in a new room', async () => {
 		const id = await room();
-		expect((await call('GET', `/api/rooms/${id}`, OTHER)).json.settings).toEqual({ mode: 'classic', pickTimer: true, music: false });
+		expect((await call('GET', `/api/rooms/${id}`, OTHER)).body.settings).toEqual({ mode: 'classic', pickTimer: true, music: false });
 	});
 
 	it('the leader changes them; anyone else is refused', async () => {
 		const id = await room();
 		const changed = await call('PATCH', `/api/rooms/${id}`, LEADER, { settings: { mode: 'roguelike', pickTimer: false } });
 		expect(changed.status).toBe(200);
-		expect(changed.json.settings).toEqual({ mode: 'roguelike', pickTimer: false, music: false });
-		expect(await call('PATCH', `/api/rooms/${id}`, OTHER, { settings: { mode: 'sandbox' } })).toEqual({ status: 403, json: { error: 'only the room leader can change the settings' } });
-		expect((await call('GET', `/api/rooms/${id}`, OTHER)).json.settings).toMatchObject({ mode: 'roguelike' });
+		expect(changed.body.settings).toEqual({ mode: 'roguelike', pickTimer: false, music: false });
+		expect(await call('PATCH', `/api/rooms/${id}`, OTHER, { settings: { mode: 'sandbox' } })).toEqual({ status: 403, body: { error: 'only the room leader can change the settings' }, text: expect.any(String) });
+		expect((await call('GET', `/api/rooms/${id}`, OTHER)).body.settings).toMatchObject({ mode: 'roguelike' });
 	});
 
 	it.each([
@@ -100,7 +95,7 @@ describe('a relay game’s settings', () => {
 		const id = await room();
 		const refused = await call('PATCH', `/api/rooms/${id}`, LEADER, body);
 		expect(refused.status).toBe(400);
-		expect(refused.json.error).toBe(error);
+		expect(refused.body.error).toBe(error);
 	});
 
 	it('from a Start on, a LIVE field cannot change; a field with no lock still can', async () => {
@@ -108,11 +103,12 @@ describe('a relay game’s settings', () => {
 		expect((await call('POST', `/api/rooms/${id}/start`, LEADER, {})).status).toBe(200);
 		expect(await call('PATCH', `/api/rooms/${id}`, LEADER, { settings: { mode: 'sandbox' } })).toEqual({
 			status: 409,
-			json: { error: 'a match is under way; the settings cannot change until it is over', reason: 'match-live' },
+			body: { error: 'a match is under way; the settings cannot change until it is over', reason: 'match-live' },
+			text: expect.any(String),
 		});
 		const music = await call('PATCH', `/api/rooms/${id}`, LEADER, { settings: { music: true } });
 		expect(music.status).toBe(200);
-		expect(music.json.settings).toEqual({ mode: 'classic', pickTimer: true, music: true });
+		expect(music.body.settings).toEqual({ mode: 'classic', pickTimer: true, music: true });
 	});
 
 	it('a restart keeps them', async () => {
@@ -120,7 +116,7 @@ describe('a relay game’s settings', () => {
 		expect((await call('PATCH', `/api/rooms/${id}`, LEADER, { settings: { mode: 'sandbox' } })).status).toBe(200);
 		await server.shutdown('test');
 		await boot();
-		expect((await call('GET', `/api/rooms/${id}`, LEADER)).json.settings).toEqual({ mode: 'sandbox', pickTimer: true, music: false });
+		expect((await call('GET', `/api/rooms/${id}`, LEADER)).body.settings).toEqual({ mode: 'sandbox', pickTimer: true, music: false });
 	});
 
 	it('the gameType PATCH still answers as before', async () => {

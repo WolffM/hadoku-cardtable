@@ -1,6 +1,4 @@
-import { createServer, type Server } from 'node:http';
 import { standAll } from '../room/testing-seats.ts';
-import type { AddressInfo } from 'node:net';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -21,6 +19,7 @@ import { attachRooms } from './rooms.js';
 import { adminActs, attachTableActions } from './table-actions.js';
 import { magicView } from '../room/magic-view.js';
 import { isPodAi } from '@hadoku/shared';
+import { closeListened, listenApp } from '@hadoku/game-server/listen.testing';
 
 const ALICE = 'fk:aaaaaaaaaaaaaaaa' as ParticipantId;
 const BOB = 'fk:bbbbbbbbbbbbbbbb' as ParticipantId;
@@ -29,6 +28,7 @@ const MATCH = 'm-0000000000c1';
 
 const cleanups: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
+	await closeListened();
 	for (const c of cleanups.splice(0).reverse()) await c();
 });
 
@@ -120,14 +120,12 @@ async function open(opts: { refuse?: string; pod?: boolean; starting?: boolean; 
 		},
 	});
 	app.use('/api', api);
-	const server: Server = createServer(app);
-	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+	const { base } = await listenApp(app);
 	cleanups.push(async () => {
-		await new Promise<void>((done) => server.close(() => done()));
 		await snapshotWriter().idle();
 		await rm(dir, { recursive: true, force: true });
 	});
-	return { base: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, lobby, roomId, tableId, acts, stopped, ended, restored, awarded, events, pickedFor, clock };
+	return { base, lobby, roomId, tableId, acts, stopped, ended, restored, awarded, events, pickedFor, clock };
 }
 
 const concede = (h: Harness, as: string, tableId = h.tableId) =>
@@ -517,14 +515,11 @@ describe('the room’s seat routes take an operator as the leader (before the lo
 			audit: adminActs({ log: () => undefined, report: (event, context) => void events.push({ event, ...context }) }),
 		});
 		app.use('/api', api);
-		const server = createServer(app);
-		await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+		const { base } = await listenApp(app);
 		cleanups.push(async () => {
-			await new Promise<void>((done) => server.close(() => done()));
 			await snapshotWriter().idle();
 			await rm(dir, { recursive: true, force: true });
 		});
-		const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 		const seats = () => lobby.get(roomId)!.game!.pod!.seats.map((s) => (s === null ? null : isPodAi(s.memberId) ? 'ai' : s.memberId));
 		const userOf: Record<string, string> = Object.fromEntries(users.map((user) => [idOf(user), user]));
 		const as = (who: string, tier: string) => ({ 'x-user-id': userOf[who]!, 'x-hadoku-tier': tier });

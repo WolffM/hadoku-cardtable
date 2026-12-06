@@ -14,6 +14,7 @@ import { externalGameSpec } from '@hadoku/platform-wire/external-game-spec';
 import type { ExternalGameConfig } from '@hadoku/platform-wire/external-game-spec';
 import { DEFAULT_SEAT_REJOIN_GRACE_MS } from '@hadoku/platform-wire/external-game-manifest';
 import { tempDirs } from '@hadoku/game-server/temp-dirs.testing';
+import { httpCall } from '@hadoku/game-server/http-call.testing';
 import { closeListened, listenApp } from '@hadoku/game-server/listen.testing';
 
 const EDGE_SECRET = 'test-edge-auth-secret';
@@ -123,23 +124,8 @@ function headersFor(user: string, tier = 'friend'): Record<string, string> {
 	};
 }
 
-interface Reply {
-	status: number;
-	text: string;
-	json: () => unknown;
-}
-
-async function call(h: Harness, method: string, path: string, opts: { as?: string; headers?: Record<string, string>; body?: unknown } = {}): Promise<Reply> {
-	const headers: Record<string, string> = { ...headersFor(opts.as ?? 'alice'), ...opts.headers };
-	let body: string | undefined;
-	if (opts.body !== undefined) {
-		body = JSON.stringify(opts.body);
-		headers['content-type'] = 'application/json';
-	}
-	const res = await fetch(`${h.base}${path}`, { method, headers, body });
-	const text = await res.text();
-	return { status: res.status, text, json: () => JSON.parse(text) };
-}
+const call = (h: Harness, method: string, path: string, opts: { as?: string; headers?: Record<string, string>; body?: unknown } = {}) =>
+	httpCall<unknown>(h.base, method, path, { as: null, body: opts.body, headers: { ...headersFor(opts.as ?? 'alice'), ...opts.headers } });
 
 afterEach(() => {
 	logged = [];
@@ -156,7 +142,7 @@ describe('an external game is a registered game type', () => {
 		const h = await openApp(await tempDir());
 		const created = (
 			await call(h, 'POST', '/api/rooms', { as: 'alice', body: { name: 'Boom room', gameType: EXTERNAL_GAME_TYPE } })
-		).json() as import('@hadoku/magic-server/room/lobby').RoomView;
+		).body as import('@hadoku/magic-server/room/lobby').RoomView;
 		expect(created.gameType).toBe(EXTERNAL_GAME_TYPE);
 		// The hosted room type (`@hadoku/game-server/room/lobby`) seats a relay game's room: its game
 		// seats, up to the spec's `seats.max` (10), are the room's `seats`.
@@ -164,13 +150,13 @@ describe('an external game is a registered game type', () => {
 		// No Magic table, nothing of Magic's at all.
 		expect(created.tables).toBeUndefined();
 
-		const joined = (await call(h, 'POST', `/api/rooms/${created.id}/join`, { as: 'bob' })).json() as import('@hadoku/magic-server/room/lobby').RoomView;
+		const joined = (await call(h, 'POST', `/api/rooms/${created.id}/join`, { as: 'bob' })).body as import('@hadoku/magic-server/room/lobby').RoomView;
 		expect(joined.members.map((m) => m.id)).toEqual([created.creator, joined.members[1]!.id]);
 		expect(joined.seats.filter((s) => s !== null)).toHaveLength(2);
 
 		// A THIRD member still gets a seat — the load-bearing difference from a Magic 1v1
 		// table, which would make them a spectator at exactly this point.
-		const third = (await call(h, 'POST', `/api/rooms/${created.id}/join`, { as: 'carol' })).json() as import('@hadoku/magic-server/room/lobby').RoomView;
+		const third = (await call(h, 'POST', `/api/rooms/${created.id}/join`, { as: 'carol' })).body as import('@hadoku/magic-server/room/lobby').RoomView;
 		expect(third.members).toHaveLength(3);
 		expect(third.seats.filter((s) => s !== null)).toHaveLength(3);
 	});
@@ -178,20 +164,20 @@ describe('an external game is a registered game type', () => {
 	it('a game that seats its players on its own server: members join, and nobody is seated here', async () => {
 		const h = await openApp(await tempDir());
 		type View = import('@hadoku/magic-server/room/lobby').RoomView;
-		const created = (await call(h, 'POST', '/api/rooms', { as: 'alice', body: { name: 'Own room', gameType: GAMES[1]!.id } })).json() as View;
+		const created = (await call(h, 'POST', '/api/rooms', { as: 'alice', body: { name: 'Own room', gameType: GAMES[1]!.id } })).body as View;
 		expect(created.gameType).toBe(GAMES[1]!.id);
 		expect(created.seats).toEqual([]);
 		await call(h, 'POST', `/api/rooms/${created.id}/join`, { as: 'bob' });
-		const third = (await call(h, 'POST', `/api/rooms/${created.id}/join`, { as: 'carol' })).json() as View;
+		const third = (await call(h, 'POST', `/api/rooms/${created.id}/join`, { as: 'carol' })).body as View;
 		expect(third.members).toHaveLength(3);
 		expect(third.seats).toEqual([]);
 	});
 
 	it('answers a view with no Magic field: it is hosted on the platform\'s plain room type', async () => {
 		const h = await openApp(await tempDir());
-		const created = (await call(h, 'POST', '/api/rooms', { as: 'alice', body: { name: 'Boom room', gameType: EXTERNAL_GAME_TYPE } })).json() as Record<string, unknown>;
-		const reread = (await call(h, 'GET', `/api/rooms/${String(created.id)}`, { as: 'alice' })).json() as Record<string, unknown>;
-		const listed = ((await call(h, 'GET', '/api/rooms', { as: 'alice' })).json() as { rooms: Record<string, unknown>[] }).rooms.find((r) => r.id === created.id);
+		const created = (await call(h, 'POST', '/api/rooms', { as: 'alice', body: { name: 'Boom room', gameType: EXTERNAL_GAME_TYPE } })).body as Record<string, unknown>;
+		const reread = (await call(h, 'GET', `/api/rooms/${String(created.id)}`, { as: 'alice' })).body as Record<string, unknown>;
+		const listed = ((await call(h, 'GET', '/api/rooms', { as: 'alice' })).body as { rooms: Record<string, unknown>[] }).rooms.find((r) => r.id === created.id);
 		// `room/magic-view.ts`'s `MagicViewPart`: what Magic's two types add, and only theirs.
 		const magicKeys = ['game', 'ai', 'historical', 'aiDeckAssignments', 'seatDecks', 'settings', 'tables', 'locks', 'matchId'];
 		for (const view of [created, reread, listed]) {
@@ -206,7 +192,7 @@ describe('an external game is a registered game type', () => {
 			body: { name: 'Boom room', gameType: EXTERNAL_GAME_TYPE, mode: 'classic' },
 		});
 		expect(res.status).toBe(400);
-		expect(res.json()).toEqual({ error: 'only a constructed room has a mode' });
+		expect(res.body).toEqual({ error: 'only a constructed room has a mode' });
 	});
 
 	it('survives a restart instead of being quarantined', async () => {
@@ -214,14 +200,14 @@ describe('an external game is a registered game type', () => {
 		const h = await openApp(dir);
 		const created = (
 			await call(h, 'POST', '/api/rooms', { as: 'alice', body: { name: 'Boom room', gameType: EXTERNAL_GAME_TYPE } })
-		).json() as import('@hadoku/magic-server/room/lobby').RoomView;
+		).body as import('@hadoku/magic-server/room/lobby').RoomView;
 
 		// A fresh `openLobby` on the SAME dir — `index.ts`'s own restart. An unreadable record
 		// would quarantine (`room-quarantined` in `logged`).
 		const second = await openApp(dir);
 		const reread = await call(second, 'GET', `/api/rooms/${created.id}`, { as: 'bob' });
 		expect(reread.status).toBe(200);
-		expect((reread.json() as { gameType: string }).gameType).toBe(EXTERNAL_GAME_TYPE);
+		expect((reread.body as { gameType: string }).gameType).toBe(EXTERNAL_GAME_TYPE);
 		expect(logged.some((l) => l.event === 'room-quarantined')).toBe(false);
 	});
 
@@ -234,11 +220,11 @@ describe('an external game is a registered game type', () => {
 			const h = await openApp(await tempDir());
 			const created = (
 				await call(h, 'POST', '/api/rooms', { as: 'alice', body: { name: 'Boom room', gameType: EXTERNAL_GAME_TYPE } })
-			).json() as import('@hadoku/magic-server/room/lobby').RoomView;
+			).body as import('@hadoku/magic-server/room/lobby').RoomView;
 			await call(h, 'POST', `/api/rooms/${created.id}/join`, { as: 'bob' });
 			const res = await call(h, 'POST', `/api/rooms/${created.id}/start`, { as: 'alice' });
 			expect(res.status).toBe(409);
-			expect(res.json()).toEqual({ error: 'this room is not playing a draft' });
+			expect(res.body).toEqual({ error: 'this room is not playing a draft' });
 		},
 	);
 
@@ -248,16 +234,16 @@ describe('an external game is a registered game type', () => {
 		// Create still takes any registered type, the external game included.
 		const made = await call(h, 'POST', '/api/rooms', { as: 'alice', body: { name: 'Boom room', gameType: EXTERNAL_GAME_TYPE } });
 		expect(made.status).toBe(201);
-		expect((made.json() as { gameType: string }).gameType).toBe(EXTERNAL_GAME_TYPE);
+		expect((made.body as { gameType: string }).gameType).toBe(EXTERNAL_GAME_TYPE);
 
 		// A plain constructed room, PATCHed toward it: refused at the body, same 400 and same
 		// message a wholly unknown id always got — the room never sees the attempt.
-		const constructed = (await call(h, 'POST', '/api/rooms', { as: 'alice', body: { name: 'Friday night' } })).json() as import('@hadoku/magic-server/room/lobby').RoomView;
+		const constructed = (await call(h, 'POST', '/api/rooms', { as: 'alice', body: { name: 'Friday night' } })).body as import('@hadoku/magic-server/room/lobby').RoomView;
 		const patch = await call(h, 'PATCH', `/api/rooms/${constructed.id}`, { as: 'alice', body: { gameType: EXTERNAL_GAME_TYPE } });
 		expect(patch.status).toBe(400);
-		expect(patch.json()).toEqual({ error: 'gameType must be one of: constructed-1v1, draft' });
+		expect(patch.body).toEqual({ error: 'gameType must be one of: constructed-1v1, draft' });
 		const reread = await call(h, 'GET', `/api/rooms/${constructed.id}`, { as: 'alice' });
-		expect((reread.json() as { gameType: string }).gameType).toBe('constructed-1v1');
+		expect((reread.body as { gameType: string }).gameType).toBe('constructed-1v1');
 	});
 });
 
@@ -276,9 +262,9 @@ describe("each game's own manifest.json decides its seats, its hold and its name
 		const relayGame = { id: 'relay-game', label: 'Relay Game', embedSrc: '/games/relay-game/embed.js', relay: true, friendsOnly: false };
 		const ownServer = { id: 'own-server-game', label: 'Own Server Game', embedSrc: '/own-server/embed/own-server-embed.js', relay: false, friendsOnly: false };
 		const friendsGame = { id: 'friends-game', label: 'Friends Game', embedSrc: '/games/friends-game/embed.js', relay: true, friendsOnly: true };
-		const asFriend = (await call(h, 'GET', '/api/external-games', { as: 'alice' })).json();
+		const asFriend = (await call(h, 'GET', '/api/external-games', { as: 'alice' })).body;
 		expect(asFriend).toEqual({ games: [relayGame, ownServer, friendsGame] });
-		const asMember = (await call(h, 'GET', '/api/external-games', { as: 'gus', headers: { 'x-hadoku-tier': 'member' } })).json();
+		const asMember = (await call(h, 'GET', '/api/external-games', { as: 'gus', headers: { 'x-hadoku-tier': 'member' } })).body;
 		expect(asMember).toEqual({ games: [relayGame, ownServer] });
 	});
 
@@ -346,10 +332,10 @@ describe("an entry with minTier: 'friend' is friends-only, whatever the app's fl
 		const h = await openApp(await tempDir());
 		const created = await call(h, 'POST', '/api/rooms', { as: 'alice', body: { name: 'Cards', gameType: friendsOnly() } });
 		expect(created.status, created.text).toBe(201);
-		const room = created.json() as { id: string; minTier?: string };
+		const room = created.body as { id: string; minTier?: string };
 		expect(room.minTier).toBe('friend');
 		const asLower = { as: 'gus', headers: { 'x-hadoku-tier': tier } };
-		const listed = (await call(h, 'GET', '/api/rooms', asLower)).json() as Array<{ id: string }> | { rooms: Array<{ id: string }> };
+		const listed = (await call(h, 'GET', '/api/rooms', asLower)).body as Array<{ id: string }> | { rooms: Array<{ id: string }> };
 		const ids = (Array.isArray(listed) ? listed : listed.rooms).map((r) => r.id);
 		expect(ids).not.toContain(room.id);
 		const joined = await call(h, 'POST', `/api/rooms/${room.id}/join`, asLower);

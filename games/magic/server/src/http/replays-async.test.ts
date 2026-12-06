@@ -6,15 +6,13 @@
  * directory is counted: once the boot index is built, a list or a replay's people make none, and a
  * synchronous one throws wherever it is made.
  */
-import type { Server as HttpServer } from 'node:http';
-import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import express from 'express';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { TEST_EDGE_SECRET } from '@hadoku/game-server/edge-headers.testing';
+import { closeListened, listenApp } from '@hadoku/game-server/listen.testing';
 
 vi.hoisted(() => {
 	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
@@ -45,7 +43,6 @@ vi.mock('node:fs/promises', async (importActual) => {
 
 let base = '';
 let dir = '';
-let server: HttpServer;
 
 beforeAll(async () => {
 	const fsp = await import('node:fs/promises');
@@ -64,13 +61,11 @@ beforeAll(async () => {
 	const api = express.Router();
 	attachReplays(api, { dir, isTesting: () => false, log: () => undefined, people: { resolve: async () => new Map(), peek: () => undefined } as never });
 	app.use('/api', api);
-	server = createServer(app);
-	await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-	base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	({ base } = await listenApp(app));
 });
 
 afterAll(async () => {
-	await new Promise((r) => server.close(r));
+	await closeListened();
 	const fsp = await import('node:fs/promises');
 	await fsp.rm(dir, { recursive: true, force: true });
 });

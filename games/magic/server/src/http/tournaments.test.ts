@@ -1,5 +1,3 @@
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -8,11 +6,9 @@ import type { Tournament } from '@hadoku/shared';
 import type { People, Person } from '@hadoku/game-server/people';
 import { attachTournaments } from './tournaments.ts';
 import type { DraftSource } from '../history/drafts.ts';
+import { closeListened, listenApp } from '@hadoku/game-server/listen.testing';
 
-const servers: Server[] = [];
-afterEach(async () => {
-	await Promise.all(servers.splice(0).map((s) => new Promise((r) => s.close(r))));
-});
+afterEach(closeListened);
 
 const standing = (id: string, rank: number) => ({ id, matchPoints: 0, opponentMatchWinPct: 0, gameWinPct: 0, opponentGameWinPct: 0, medianGameMs: null, rank, decidedBy: null });
 
@@ -37,10 +33,7 @@ async function serve(list: Tournament[], found: Record<string, Person>, now = Da
 	attachTournaments(api, { tournaments: { record: () => undefined, list: async () => list }, people, now, roundsOf: (id) => rounds[id] ?? null });
 	const app = express();
 	app.use('/api', api);
-	const server = createServer(app);
-	await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-	servers.push(server);
-	return `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/tournaments`;
+	return `${(await listenApp(app)).base}/api/tournaments`;
 }
 
 describe('GET /api/tournaments', () => {

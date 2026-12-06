@@ -3,8 +3,6 @@
  * drafts from the draft record, over real express routes.
  */
 
-import { createServer, type Server as HttpServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { afterAll, describe, expect, it } from 'vitest';
 
@@ -12,6 +10,7 @@ import type { CubeListing, CubeSummary, DraftCard, PoolUsage, SetSummary } from 
 import { attachCubeRoutes, type CubeStore } from './cubes.ts';
 import { attachSetRoutes, type SetsStore } from './sets.ts';
 import { createPoolUsage, type DraftCounts } from './usage.ts';
+import { closeListened, listenApp } from '@hadoku/game-server/listen.testing';
 
 const drafts = (counts: Record<string, { drafts: number; lastAt: number }>): DraftCounts => ({ countBySource: () => new Map(Object.entries(counts)) });
 
@@ -35,20 +34,14 @@ const cubeStore = (cubes: CubeSummary[]): CubeStore =>
 const setSummary = (code: string): SetSummary => ({ code, name: code, date: '2020-01-01', type: 'expansion', cards: 250, verdict: null });
 const setsStore = (sets: SetSummary[]): SetsStore => ({ list: async () => sets }) as unknown as SetsStore;
 
-const servers: HttpServer[] = [];
-afterAll(async () => {
-	for (const server of servers.splice(0)) await new Promise<void>((done) => server.close(() => done()));
-});
+afterAll(closeListened);
 
 async function serve(attach: (api: express.Router) => void): Promise<string> {
 	const app = express();
 	const api = express.Router();
 	attach(api);
 	app.use('/api', api);
-	const server = createServer(app);
-	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-	servers.push(server);
-	return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	return (await listenApp(app)).base;
 }
 
 async function listCubes(base: string): Promise<{ status: number; body: CubeListing[] }> {

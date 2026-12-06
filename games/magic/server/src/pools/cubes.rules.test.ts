@@ -5,8 +5,6 @@
  * the cube's own printing. Proven against the synthetic `fixtures/cubecobra-formats.json`.
  */
 
-import { createServer, type Server as HttpServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -17,6 +15,8 @@ import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import type { CubeListing, DraftCard, PoolVerdict, Ruleset } from '@hadoku/shared';
 import { attachCubeRoutes, createCubeStore, type CubeStore } from './cubes.ts';
 import type { CardCatalog } from './catalog.ts';
+import { httpCall } from '@hadoku/game-server/http-call.testing';
+import { closeListened, listenApp } from '@hadoku/game-server/listen.testing';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURE = join(HERE, 'fixtures', 'cubecobra-formats.json');
@@ -48,13 +48,10 @@ const CATALOG: CardCatalog = {
 const OK_CHECK = async (cards: readonly DraftCard[]): Promise<PoolVerdict> => ({ ok: true, cards: cards.length });
 
 const dirs: string[] = [];
-const servers: HttpServer[] = [];
 afterEach(async () => {
 	for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true });
 });
-afterAll(async () => {
-	for (const server of servers.splice(0)) await new Promise<void>((done) => server.close(() => done()));
-});
+afterAll(closeListened);
 
 async function storeOf(fetched: () => unknown): Promise<{ store: CubeStore; importDir: string; shortlistDir: string }> {
 	const shortlistDir = await mkdtemp(join(tmpdir(), 'cubes-rules-shortlist-'));
@@ -73,21 +70,11 @@ async function openApp(store: CubeStore): Promise<string> {
 	const api = express.Router();
 	attachCubeRoutes(api, { store, check: OK_CHECK, people: { resolve: async () => new Map() }, log: () => undefined, importRateLimit: null });
 	app.use('/api', api);
-	const server = createServer(app);
-	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-	servers.push(server);
-	return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	return (await listenApp(app)).base;
 }
 
-async function call(base: string, method: string, path: string, as: string, body?: unknown, tier = 'friend'): Promise<{ status: number; json: unknown }> {
-	const res = await fetch(`${base}${path}`, {
-		method,
-		headers: { 'x-user-id': `dev-${as}`, 'x-user-key': `fk:${as}`, 'x-hadoku-tier': tier, 'content-type': 'application/json' },
-		body: body === undefined ? undefined : JSON.stringify(body),
-	});
-	const text = await res.text();
-	return { status: res.status, json: text === '' ? null : (JSON.parse(text) as unknown) };
-}
+const call = (base: string, method: string, path: string, as: string, body?: unknown, tier = 'friend') =>
+	httpCall<unknown>(base, method, path, { as: null, body, headers: { 'x-user-id': `dev-${as}`, 'x-user-key': `fk:${as}`, 'x-hadoku-tier': tier } });
 
 const EDITED: Ruleset = { deck: { minMain: 30, maxCopies: 1 }, game: { startingLife: 7 }, draft: { formats: [], choice: null } };
 
@@ -99,7 +86,7 @@ describe('a Cube Cobra cube’s rules', () => {
 
 		const imported = await call(base, 'POST', '/api/pools/cubes/import', 'alice', { link: 'rules-fixture' });
 		expect(imported.status).toBe(201);
-		const listing = imported.json as CubeListing & { primer: { text: string; startingLife?: number; minMain?: number } };
+		const listing = imported.body as CubeListing & { primer: { text: string; startingLife?: number; minMain?: number } };
 		expect(listing.ruleset).toEqual({
 			deck: {},
 			game: {},
@@ -122,7 +109,7 @@ describe('a Cube Cobra cube’s rules', () => {
 		const onDisk = await readFile(join(importDir, `${listing.id}.json`), 'utf8');
 		expect(JSON.parse(onDisk).ruleset).toEqual(listing.ruleset);
 		expect(onDisk, 'the primer is answered, never stored').not.toContain('House rules');
-		const listed = (await call(base, 'GET', '/api/pools/cubes', 'bob')).json as CubeListing[];
+		const listed = (await call(base, 'GET', '/api/pools/cubes', 'bob')).body as CubeListing[];
 		expect(listed.find((c) => c.id === listing.id)).toMatchObject({ ruleset: listing.ruleset, canEdit: false });
 		expect(listed.find((c) => c.id === 'demo-cube')).toMatchObject({ ruleset: null, canEdit: false });
 	});
@@ -131,7 +118,7 @@ describe('a Cube Cobra cube’s rules', () => {
 		let raw = await fixture();
 		const { store, importDir, shortlistDir } = await storeOf(() => raw);
 		const base = await openApp(store);
-		const id = ((await call(base, 'POST', '/api/pools/cubes/import', 'alice', { link: 'rules-fixture' })).json as CubeListing).id;
+		const id = ((await call(base, 'POST', '/api/pools/cubes/import', 'alice', { link: 'rules-fixture' })).body as CubeListing).id;
 
 		const bob = await call(base, 'PUT', `/api/pools/cubes/${id}/ruleset`, 'bob', { ruleset: EDITED });
 		expect(bob.status).toBe(403);
@@ -141,14 +128,14 @@ describe('a Cube Cobra cube’s rules', () => {
 
 		const alice = await call(base, 'PUT', `/api/pools/cubes/${id}/ruleset`, 'alice', { ruleset: EDITED });
 		expect(alice.status).toBe(200);
-		expect(alice.json).toMatchObject({ ruleset: EDITED, canEdit: true });
+		expect(alice.body).toMatchObject({ ruleset: EDITED, canEdit: true });
 		const admin = await call(base, 'PUT', `/api/pools/cubes/${id}/ruleset`, 'carol', { ruleset: { ...EDITED, game: { startingLife: 5 } } }, 'admin');
 		expect(admin.status).toBe(200);
-		expect(admin.json).toMatchObject({ canEdit: true, mine: false });
+		expect(admin.body).toMatchObject({ canEdit: true, mine: false });
 
 		// A refresh brings one format back: the formats are replaced, the deck and game parts kept.
 		raw = { ...raw, formats: [(raw.formats as unknown[])[1]] };
-		const refreshed = (await call(base, 'POST', `/api/pools/cubes/${id}/refresh`, 'bob')).json as CubeListing;
+		const refreshed = (await call(base, 'POST', `/api/pools/cubes/${id}/refresh`, 'bob')).body as CubeListing;
 		expect(refreshed.ruleset).toEqual({ deck: EDITED.deck, game: { startingLife: 5 }, draft: { formats: [expect.objectContaining({ title: 'Head to head' })], choice: null } });
 
 		// And it survives a restart.

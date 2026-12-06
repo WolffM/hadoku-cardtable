@@ -5,8 +5,6 @@
 
 import express from 'express';
 import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
-import { createServer, type Server as HttpServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -18,6 +16,7 @@ import { loadCardCatalog, printingsOf, type CardCatalog } from '../pools/catalog
 import { createMagicUserStore, BUILT_DECKS_MAX, type MagicUserStore } from '../users/index.ts';
 import { tokenPrintings } from '../play/token-art.ts';
 import * as meMod from './me.ts';
+import { closeListened, listenApp } from '@hadoku/game-server/listen.testing';
 
 vi.hoisted(() => {
 	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
@@ -68,9 +67,8 @@ beforeAll(async () => {
 });
 
 const dirs: string[] = [];
-const servers: HttpServer[] = [];
 afterAll(async () => {
-	for (const server of servers) await new Promise<void>((done) => server.close(() => done()));
+	await closeListened();
 	for (const dir of dirs) await rm(dir, { recursive: true, force: true });
 });
 
@@ -84,10 +82,8 @@ async function openApp(opts: { rateLimit?: RateLimitConfig | null; now?: () => n
 	const api = express.Router();
 	meMod.attachMe(api, { users, printings: (name) => printingsOf(catalog, name), rateLimit: opts.rateLimit === undefined ? null : opts.rateLimit, log: () => undefined, ...(opts.now ? { now: opts.now } : {}) });
 	app.use('/api', api);
-	const server = createServer(app);
-	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-	servers.push(server);
-	return { base: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, users, dir: join(dir, 'users') };
+	const { base } = await listenApp(app);
+	return { base, users, dir: join(dir, 'users') };
 }
 
 const headers = (userId: string | null): Record<string, string> => ({

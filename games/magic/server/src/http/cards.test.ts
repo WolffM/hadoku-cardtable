@@ -6,8 +6,6 @@
  * catalog, which predates printing dates, to show an older file still answers.
  */
 
-import { createServer, type Server as HttpServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -21,12 +19,12 @@ import { z } from 'zod';
 import { loadCardCatalog, printingsOf, searchCatalog, type CardCatalog } from '../pools/catalog.ts';
 import artTable from '../play/art-ids.json' with { type: 'json' };
 import { attachCards, NAMED_MAX, type CardsDeps } from './cards.ts';
+import { closeListened, listenApp } from '@hadoku/game-server/listen.testing';
 
-const servers: HttpServer[] = [];
 const dirs: string[] = [];
 
 afterEach(async () => {
-	for (const server of servers.splice(0)) await new Promise<void>((done) => server.close(() => done()));
+	await closeListened();
 	for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true });
 });
 
@@ -83,10 +81,7 @@ async function serve(deps: CardsDeps) {
 	const api = express.Router();
 	attachCards(api, { log: () => undefined, ...deps });
 	app.use('/api', api);
-	const server = createServer(app);
-	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-	servers.push(server);
-	const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	const { base } = await listenApp(app);
 	return async (path: string, as = 'alice', body?: unknown): Promise<{ status: number; json: unknown }> => {
 		const headers = { 'x-user-id': `dev-${as}`, 'x-user-key': `fk:${as}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }) };
 		const res = await fetch(`${base}${path}`, body === undefined ? { headers } : { method: 'POST', headers, body: JSON.stringify(body) });

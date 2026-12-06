@@ -7,8 +7,6 @@
 
 import express from 'express';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { createServer, type Server as HttpServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,6 +28,7 @@ import { createSeatPresence, SEAT_RELEASE_MS } from '../room/socket.js';
 import { createMagicUserStore, type MagicUserStore } from '../users/index.ts';
 import * as decksMod from './decks.ts';
 import * as draftsMod from './drafts.ts';
+import { closeListened, listenApp } from '@hadoku/game-server/listen.testing';
 
 vi.hoisted(() => {
 	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
@@ -50,10 +49,9 @@ beforeAll(() => {
 });
 
 const dirs: string[] = [];
-const servers: HttpServer[] = [];
 
 afterAll(async () => {
-	for (const server of servers) await new Promise<void>((done) => server.close(() => done()));
+	await closeListened();
 	await snapshotWriter().idle();
 	for (const dir of dirs) await rm(dir, { recursive: true, force: true });
 });
@@ -75,10 +73,7 @@ async function openApp(draftRooms: DraftRooms, lobby: Lobby, cubeCover?: (cubeId
 	draftsMod.attachDrafts(api, { draftRooms, log: () => undefined });
 	decksMod.attachDecks(api, { draftRooms, room: (id) => lobby.get(id), ...(cubeCover === undefined ? {} : { cubeCover }), people, ...library, log: () => undefined });
 	app.use('/api', api);
-	const server = createServer(app);
-	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-	servers.push(server);
-	return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	return (await listenApp(app)).base;
 }
 
 /** Seat `who` and hand them a pool, finished or not — no picks played. */

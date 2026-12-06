@@ -13,9 +13,7 @@
  * alone would make slow and indirect to assert.
  */
 
-import { createServer, type Server as HttpServer } from 'node:http';
 import { readFileSync } from 'node:fs';
-import type { AddressInfo } from 'node:net';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -28,6 +26,8 @@ import type { RateLimitConfig } from '@wolffm/rooms-server';
 import { HttpRefusal } from '@hadoku/game-server/http/request';
 import { attachCubeRoutes, createCubeStore, type CubeStore } from './cubes.ts';
 import type { CardCatalog } from './catalog.ts';
+import { httpCall } from '@hadoku/game-server/http-call.testing';
+import { closeListened, listenApp } from '@hadoku/game-server/listen.testing';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURE_PATH = join(HERE, 'fixtures', 'lsvcube-sample.json');
@@ -278,21 +278,15 @@ describe('createCubeStore', () => {
 });
 
 describe('attachCubeRoutes', () => {
-	const servers: HttpServer[] = [];
 
-	afterAll(async () => {
-		for (const server of servers.splice(0)) await new Promise<void>((done) => server.close(() => done()));
-	});
+	afterAll(closeListened);
 
 	async function openApp(store: CubeStore, importRateLimit?: RateLimitConfig): Promise<string> {
 		const app = express();
 		const api = express.Router();
 		attachCubeRoutes(api, { store, check: OK_CHECK, people: PEOPLE, log: () => undefined, ...(importRateLimit ? { importRateLimit } : {}) });
 		app.use('/api', api);
-		const server = createServer(app);
-		await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-		servers.push(server);
-		return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+		return (await listenApp(app)).base;
 	}
 
 	/** The accounts `call` signs requests as (`dev-<who>`), by the names they go by now. Carol's account is gone. */
@@ -301,21 +295,8 @@ describe('attachCubeRoutes', () => {
 		resolve: async (ids: readonly string[]) => new Map(ids.flatMap((id) => (NAMES[id] === undefined ? [] : [[id, { name: NAMES[id]!, sprite: null, look: {} }] as const]))),
 	};
 
-	async function call(
-		base: string,
-		method: string,
-		path: string,
-		as: string,
-		body?: unknown,
-	): Promise<{ status: number; json: unknown }> {
-		const res = await fetch(`${base}${path}`, {
-			method,
-			headers: { 'x-user-id': `dev-${as}`, 'x-user-key': `fk:${as}`, 'content-type': 'application/json' },
-			body: body === undefined ? undefined : JSON.stringify(body),
-		});
-		const text = await res.text();
-		return { status: res.status, json: text === '' ? null : (JSON.parse(text) as unknown) };
-	}
+	const call = (base: string, method: string, path: string, as: string, body?: unknown) =>
+		httpCall<unknown>(base, method, path, { as: null, body, headers: { 'x-user-id': `dev-${as}`, 'x-user-key': `fk:${as}` } });
 
 	it('imports over HTTP, attaching a verdict, and GET lists it first', async () => {
 		const { shortlistDir, importDir } = await makeDirs();
@@ -325,13 +306,13 @@ describe('attachCubeRoutes', () => {
 
 		const imported = await call(base, 'POST', '/api/pools/cubes/import', 'alice', { link: 'lsv-cube-fixture' });
 		expect(imported.status).toBe(201);
-		const summary = imported.json as CubeSummary;
+		const summary = imported.body as CubeSummary;
 		expect(summary.size).toBe(36);
 		expect(summary.verdict).toEqual({ ok: true, cards: 36 });
 
 		const list = await call(base, 'GET', '/api/pools/cubes', 'alice');
 		expect(list.status).toBe(200);
-		const ids = (list.json as CubeSummary[]).map((c) => c.id);
+		const ids = (list.body as CubeSummary[]).map((c) => c.id);
 		expect(ids[0]).toBe(summary.id);
 		expect(ids).toContain('demo-cube');
 	});
@@ -358,7 +339,7 @@ describe('attachCubeRoutes', () => {
 		const res = await call(base, 'POST', '/api/pools/cubes/import', 'alice', { link: 'lsv-cube-fixture' });
 		expect(res.status).toBe(400);
 		const list = await call(base, 'GET', '/api/pools/cubes', 'alice');
-		expect((list.json as CubeSummary[]).some((c) => c.origin === 'cubecobra')).toBe(false);
+		expect((list.body as CubeSummary[]).some((c) => c.origin === 'cubecobra')).toBe(false);
 	});
 
 	it('imports a pasted list under its name, checked, and it is still there after a restart', async () => {
@@ -373,12 +354,12 @@ describe('attachCubeRoutes', () => {
 
 		const imported = await call(base, 'POST', '/api/pools/cubes/import', 'alice', { name: 'Kitchen table', list: '2 Forest\n1x Zzyzzyva (ZZZ) 1\n# a comment\n1 Life/Death' });
 		expect(imported.status).toBe(201);
-		const summary = imported.json as CubeSummary;
+		const summary = imported.body as CubeSummary;
 		expect(summary).toMatchObject({ name: 'Kitchen table', size: 4, origin: 'list', cubeCobraId: null, importedBy: expect.stringMatching(/^fk:/), verdict: { ok: true, cards: 4 } });
 		expect(summary.id).toMatch(/^list-[0-9a-f]{8}$/);
 		expect(summary.artId, 'the first card the catalog knows').toBe('0c3dc1d6-3a09-4b9a-a8b5-5b1d1a3a7f10');
 
-		const cards = (await call(base, 'GET', `/api/pools/cubes/${summary.id}/cards`, 'bob')).json as DraftCard[];
+		const cards = (await call(base, 'GET', `/api/pools/cubes/${summary.id}/cards`, 'bob')).body as DraftCard[];
 		expect(cards.map((c) => c.name), "MTGO's one-slash split card is the catalog's own").toEqual(['Forest', 'Forest', 'Zzyzzyva', 'Life // Death']);
 		expect(cards[2]!.typeLine, 'a name the catalog does not know is kept, with no text').toBe('');
 
@@ -399,23 +380,23 @@ describe('attachCubeRoutes', () => {
 		const store = createCubeStore({ shortlistDir, importDir, catalog: EMPTY_CATALOG });
 		const base = await openApp(store);
 
-		const imported = (await call(base, 'POST', '/api/pools/cubes/import', 'alice', { name: 'Hers', list: 'Forest' })).json as CubeListing;
+		const imported = (await call(base, 'POST', '/api/pools/cubes/import', 'alice', { name: 'Hers', list: 'Forest' })).body as CubeListing;
 		expect(imported).toMatchObject({ importerName: 'Alice', mine: true });
 		const saved = JSON.parse(await readFile(join(importDir, `${imported.id}.json`), 'utf8')) as Record<string, unknown>;
 		expect(saved.importedByUser, 'the account is kept').toBe('dev-alice');
 		expect(JSON.stringify(saved), 'and no name is').not.toContain('Alice');
 
-		const bobs = (await call(base, 'GET', '/api/pools/cubes', 'bob')).json as CubeListing[];
+		const bobs = (await call(base, 'GET', '/api/pools/cubes', 'bob')).body as CubeListing[];
 		expect(bobs.find((c) => c.id === imported.id)).toMatchObject({ importerName: 'Alice', mine: false });
 		expect(bobs.find((c) => c.id === 'demo-cube')).toMatchObject({ importerName: null, mine: false });
 		expect(JSON.stringify(bobs), 'the account never reaches the wire').not.toContain('dev-alice');
 
 		NAMES['dev-alice'] = 'Alicia';
-		const renamed = (await call(base, 'GET', '/api/pools/cubes', 'alice')).json as CubeListing[];
+		const renamed = (await call(base, 'GET', '/api/pools/cubes', 'alice')).body as CubeListing[];
 		expect(renamed.find((c) => c.id === imported.id)).toMatchObject({ importerName: 'Alicia', mine: true });
 		NAMES['dev-alice'] = 'Alice';
 
-		const gone = (await call(base, 'POST', '/api/pools/cubes/import', 'carol', { name: 'Theirs', list: 'Island' })).json as CubeListing;
+		const gone = (await call(base, 'POST', '/api/pools/cubes/import', 'carol', { name: 'Theirs', list: 'Island' })).body as CubeListing;
 		expect(gone, 'an account the lookup does not know is nobody, not an id').toMatchObject({ importerName: null, mine: true });
 	});
 
@@ -424,17 +405,17 @@ describe('attachCubeRoutes', () => {
 		const store = createCubeStore({ shortlistDir, importDir, catalog: EMPTY_CATALOG });
 		const base = await openApp(store);
 		// The id `call` gives alice, read off a cube she imports; then an old file under the same id.
-		const hers = (await call(base, 'POST', '/api/pools/cubes/import', 'alice', { name: 'New', list: 'Forest' })).json as CubeListing;
+		const hers = (await call(base, 'POST', '/api/pools/cubes/import', 'alice', { name: 'New', list: 'Forest' })).body as CubeListing;
 		const old = { id: 'cc-old', name: 'Old', cubeCobraId: 'old', importedBy: hers.importedBy, importedAt: '2026-01-01T00:00:00.000Z', refreshedAt: null, verdict: null, cards: [{ name: 'Island', scryfallId: null }] };
 		await writeFile(join(importDir, 'cc-old.json'), JSON.stringify(old), 'utf8');
 		const reopenedStore = createCubeStore({ shortlistDir, importDir, catalog: EMPTY_CATALOG });
 		const reopened = await openApp(reopenedStore);
 
-		const before = (await call(reopened, 'GET', '/api/pools/cubes', 'bob')).json as CubeListing[];
+		const before = (await call(reopened, 'GET', '/api/pools/cubes', 'bob')).body as CubeListing[];
 		expect(before.find((c) => c.id === 'cc-old')).toMatchObject({ importerName: null, mine: false });
-		const own = (await call(reopened, 'GET', '/api/pools/cubes', 'alice')).json as CubeListing[];
+		const own = (await call(reopened, 'GET', '/api/pools/cubes', 'alice')).body as CubeListing[];
 		expect(own.find((c) => c.id === 'cc-old')).toMatchObject({ importerName: 'Alice', mine: true });
-		const after = (await call(reopened, 'GET', '/api/pools/cubes', 'bob')).json as CubeListing[];
+		const after = (await call(reopened, 'GET', '/api/pools/cubes', 'bob')).body as CubeListing[];
 		expect(after.find((c) => c.id === 'cc-old')).toMatchObject({ importerName: 'Alice', mine: false });
 		await reopenedStore.settled();
 		expect(JSON.parse(await readFile(join(importDir, 'cc-old.json'), 'utf8')).importedByUser).toBe('dev-alice');
@@ -446,7 +427,7 @@ describe('attachCubeRoutes', () => {
 		expect((await call(base, 'POST', '/api/pools/cubes/import', 'alice', { name: 'Empty', list: '# nothing\n' })).status).toBe(400);
 		expect((await call(base, 'POST', '/api/pools/cubes/import', 'alice', { name: '  ', list: 'Forest' })).status).toBe(400);
 		expect((await call(base, 'POST', '/api/pools/cubes/import', 'alice', { link: 'x', list: 'Forest' })).status).toBe(400);
-		expect((await call(base, 'GET', '/api/pools/cubes', 'alice')).json).toHaveLength(1);
+		expect((await call(base, 'GET', '/api/pools/cubes', 'alice')).body).toHaveLength(1);
 	});
 
 	it('limits imports per caller', async () => {
@@ -465,11 +446,11 @@ describe('attachCubeRoutes', () => {
 		const store = createCubeStore({ shortlistDir, importDir, catalog: EMPTY_CATALOG, fetchJson: async () => current });
 		const base = await openApp(store);
 
-		const imported = (await call(base, 'POST', '/api/pools/cubes/import', 'alice', { link: 'lsv-cube-fixture' })).json as CubeSummary;
+		const imported = (await call(base, 'POST', '/api/pools/cubes/import', 'alice', { link: 'lsv-cube-fixture' })).body as CubeSummary;
 		current = { name: 'Refreshed', cards: { mainboard: fixtureA.cards.mainboard.slice(0, 4) } };
 		const refreshed = await call(base, 'POST', `/api/pools/cubes/${imported.id}/refresh`, 'bob');
 		expect(refreshed.status).toBe(200);
-		expect((refreshed.json as CubeSummary).size).toBe(4);
+		expect((refreshed.body as CubeSummary).size).toBe(4);
 	});
 
 	it('delete by a non-importer is refused 403; the importer succeeds', async () => {
@@ -478,19 +459,19 @@ describe('attachCubeRoutes', () => {
 		const store = createCubeStore({ shortlistDir, importDir, catalog: EMPTY_CATALOG, fetchJson: async () => fixture });
 		const base = await openApp(store);
 
-		const imported = (await call(base, 'POST', '/api/pools/cubes/import', 'alice', { link: 'lsv-cube-fixture' })).json as CubeSummary;
+		const imported = (await call(base, 'POST', '/api/pools/cubes/import', 'alice', { link: 'lsv-cube-fixture' })).body as CubeSummary;
 
 		const refusedDelete = await call(base, 'DELETE', `/api/pools/cubes/${imported.id}`, 'bob');
 		expect(refusedDelete.status).toBe(403);
 
 		const stillThere = await call(base, 'GET', '/api/pools/cubes', 'alice');
-		expect((stillThere.json as CubeSummary[]).some((c) => c.id === imported.id)).toBe(true);
+		expect((stillThere.body as CubeSummary[]).some((c) => c.id === imported.id)).toBe(true);
 
 		const okDelete = await call(base, 'DELETE', `/api/pools/cubes/${imported.id}`, 'alice');
 		expect(okDelete.status).toBe(204);
 
 		const gone = await call(base, 'GET', '/api/pools/cubes', 'alice');
-		expect((gone.json as CubeSummary[]).some((c) => c.id === imported.id)).toBe(false);
+		expect((gone.body as CubeSummary[]).some((c) => c.id === imported.id)).toBe(false);
 	});
 
 	it('delete of a shortlist cube is refused 400', async () => {
@@ -515,7 +496,7 @@ describe('attachCubeRoutes', () => {
 		const base = await openApp(store);
 		const res = await call(base, 'GET', '/api/pools/cubes/demo-cube/cards', 'alice');
 		expect(res.status).toBe(200);
-		const cards = res.json as DraftCard[];
+		const cards = res.body as DraftCard[];
 		expect(cards).toHaveLength(2);
 		expect(cards.map((c) => c.name).sort()).toEqual(['Forest', 'Island']);
 	});
@@ -527,7 +508,7 @@ describe('attachCubeRoutes', () => {
 		const own = new Set(store.cards('demo-cube')!.map((c) => c.scryfallId).filter((id) => id !== undefined));
 		const res = await call(base, 'GET', '/api/pools/cubes/demo-cube/arts?n=3', 'alice');
 		expect(res.status).toBe(200);
-		const { arts } = res.json as { arts: string[] };
+		const { arts } = res.body as { arts: string[] };
 		expect(arts.length).toBe(Math.min(3, own.size));
 		for (const id of arts) expect(own.has(id)).toBe(true);
 		expect((await call(base, 'GET', '/api/pools/cubes/nope/arts', 'alice')).status).toBe(404);
@@ -539,7 +520,7 @@ describe('attachCubeRoutes', () => {
 		let current: unknown = fixture;
 		const store = createCubeStore({ shortlistDir, importDir, catalog: EMPTY_CATALOG, fetchJson: async () => current });
 		const base = await openApp(store);
-		const { id } = (await call(base, 'POST', '/api/pools/cubes/import', 'alice', { link: 'lsv-cube-fixture' })).json as CubeSummary;
+		const { id } = (await call(base, 'POST', '/api/pools/cubes/import', 'alice', { link: 'lsv-cube-fixture' })).body as CubeSummary;
 		const url = `${base}/api/pools/cubes/${id}/cards`;
 		const headers = { 'x-user-id': 'dev-alice', 'x-user-key': 'fk:alice' };
 		const stringify = vi.spyOn(JSON, 'stringify');
@@ -576,7 +557,7 @@ describe('attachCubeRoutes', () => {
 		const base = await openApp(store);
 		const res = await call(base, 'GET', '/api/pools/cubes/nope/cards', 'alice');
 		expect(res.status).toBe(404);
-		expect(res.json).toEqual({ error: expect.any(String) });
+		expect(res.body).toEqual({ error: expect.any(String) });
 	});
 });
 

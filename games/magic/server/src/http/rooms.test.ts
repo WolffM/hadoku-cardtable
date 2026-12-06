@@ -21,8 +21,6 @@ import express from 'express';
 import { parseDck } from '@hadoku/carddata/dck';
 import { readFileSync, readdirSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { createServer, type Server as HttpServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
@@ -50,6 +48,7 @@ import { REPO_ROOT } from '../root.ts';
 import { magicView } from '../room/magic-view.js';
 import * as roomsMod from './rooms.ts';
 import * as routesMod from './routes.ts';
+import { closeListened, listenApp } from '@hadoku/game-server/listen.testing';
 
 vi.hoisted(() => {
 	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
@@ -80,7 +79,6 @@ const PASSWORD = 'correct-horse-battery-staple-9137';
 
 /* ── harness ─────────────────────────────────────────────────────────── */
 
-const servers: HttpServer[] = [];
 /** Every structured line the lobby and the router emitted, in order. */
 let logged: Record<string, unknown>[] = [];
 
@@ -138,11 +136,8 @@ async function openApp(
 	});
 	app.use('/api', api);
 
-	const server = createServer(app);
-	await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-	servers.push(server);
-	const { port } = server.address() as AddressInfo;
-	return { base: `http://127.0.0.1:${port}`, lobby };
+	const { base } = await listenApp(app);
+	return { base, lobby };
 }
 
 /**
@@ -178,11 +173,8 @@ async function openFullApp(
 	});
 	app.use('/api', api);
 
-	const server = createServer(app);
-	await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-	servers.push(server);
-	const { port } = server.address() as AddressInfo;
-	return { base: `http://127.0.0.1:${port}`, lobby };
+	const { base } = await listenApp(app);
+	return { base, lobby };
 }
 
 function headersFor(user: string, tier = 'friend'): Record<string, string> {
@@ -248,9 +240,7 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-afterAll(async () => {
-	for (const server of servers) await new Promise<void>((resolve) => server.close(() => resolve()));
-});
+afterAll(closeListened);
 
 /* ── the shape ───────────────────────────────────────────────────────── */
 

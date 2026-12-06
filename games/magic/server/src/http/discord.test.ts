@@ -7,31 +7,20 @@
  */
 
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 
 import express from 'express';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { attachDiscord, CACHE_MS, REFRESH_MS } from './discord.ts';
+import { closeListened, listenApp } from '@hadoku/game-server/listen.testing';
 
 const SECRET = 'test-archivebot-secret';
-const servers: Server[] = [];
-afterEach(async () => {
-	await Promise.all(servers.splice(0).map((s) => new Promise<void>((resolve) => s.close(() => resolve()))));
-});
-
-async function listen(handler: Parameters<typeof createServer>[1]): Promise<string> {
-	const server = createServer(handler);
-	await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-	servers.push(server);
-	return `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
-}
+afterEach(closeListened);
 
 /** ArchiveBot's route, as far as cardtable can tell it apart: its signature check, then an answer. */
 async function fakeArchiveBot(answer: { status: number; body: unknown }) {
 	const seen: { query: string; signed: boolean }[] = [];
-	const url = await listen((req, res) => {
+	const { base: url } = await listenApp((req, res) => {
 		const at = req.url!.indexOf('?');
 		const query = at === -1 ? '' : req.url!.slice(at + 1);
 		const expected = Buffer.from(`sha256=${createHmac('sha256', SECRET).update(query).digest('hex')}`);
@@ -50,7 +39,7 @@ async function openApp(deps: { secret: string; archivebotUrl: string; now?: () =
 	const api = express.Router();
 	attachDiscord(api, { ...deps, log: (e) => logged.push(e) });
 	app.use('/api', api);
-	const base = await listen(app);
+	const { base } = await listenApp(app);
 	const get = async () => {
 		const res = await fetch(`${base}/api/discord/recent`);
 		return { status: res.status, body: res.status === 200 ? ((await res.json()) as unknown) : null };

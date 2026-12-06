@@ -7,13 +7,12 @@
  * everywhere else, the same discipline `room/plan.ts`'s own tests use).
  */
 
-import { createServer, type Server as HttpServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import type { DraftCard, PoolVerdict } from '@hadoku/shared';
 import { attachSetRoutes, createSetsStore, warmSetsStore, type CatalogLookup, type SetsForge, type SetsStore } from './sets.ts';
 import type { BoosterCard, SetSummary as ForgeSetSummary } from './forge.ts';
+import { closeListened, listenApp } from '@hadoku/game-server/listen.testing';
 
 function card(name: string, code: string): DraftCard {
 	return {
@@ -322,21 +321,15 @@ describe('createSetsStore — verdict cache', () => {
 });
 
 describe('attachSetRoutes', () => {
-	const servers: HttpServer[] = [];
 
-	afterAll(async () => {
-		for (const server of servers.splice(0)) await new Promise<void>((done) => server.close(() => done()));
-	});
+	afterAll(closeListened);
 
 	async function openApp(store: SetsStore): Promise<string> {
 		const app = express();
 		const api = express.Router();
 		attachSetRoutes(api, { store, log: () => undefined });
 		app.use('/api', api);
-		const server = createServer(app);
-		await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-		servers.push(server);
-		return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+		return (await listenApp(app)).base;
 	}
 
 	it('GET /api/pools/sets answers the store\'s list', async () => {

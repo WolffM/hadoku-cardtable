@@ -7,8 +7,6 @@
  * copy them): ids, labels, the image hosts, the `{ success, data }` wrapper.
  */
 
-import { createServer, type Server as HttpServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -34,6 +32,7 @@ import { createSetsStore } from '../pools/sets.ts';
 import { attachRally, SYMBOLS_PATH, type RallyDeps } from './rally.ts';
 import { rallySymbols, setGlyphs } from './rally-symbols.ts';
 import { REPO_ROOT, SHORTLIST_DIR } from '../root.ts';
+import { closeListened, listenApp } from '@hadoku/game-server/listen.testing';
 
 const SYMBOLS_DIR = join(REPO_ROOT, 'games', 'magic', 'ui', 'src', 'symbols');
 const PAUPER = 'the-pauper-cube-2026-02';
@@ -53,11 +52,10 @@ function booster(code: string, seed: string): BoosterCard[] {
 	return names(`${code} ${seed}`, 15).map((name, i) => ({ name, set: code, collectorNumber: String(i + 1), foil: i === 14 }));
 }
 
-const servers: HttpServer[] = [];
 const dirs: string[] = [];
 
 afterEach(async () => {
-	for (const server of servers.splice(0)) await new Promise<void>((done) => server.close(() => done()));
+	await closeListened();
 	for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true });
 });
 
@@ -88,10 +86,7 @@ async function setup(opts: { jar?: boolean; packRateLimit?: RallyDeps['packRateL
 		log: () => undefined,
 	});
 	app.use('/api', api);
-	const server = createServer(app);
-	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-	servers.push(server);
-	const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	const { base } = await listenApp(app);
 
 	async function get(path: string, as = 'alice'): Promise<{ status: number; headers: Headers; json: unknown }> {
 		const res = await fetch(`${base}${path}`, { headers: { 'x-user-id': `dev-${as}`, 'x-user-key': `fk:${as}` } });

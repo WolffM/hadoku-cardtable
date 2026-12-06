@@ -14,11 +14,9 @@
 import express from 'express';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer, type Server as HttpServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Server as SocketIOServer } from 'socket.io';
-import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { moveToMain } from '@hadoku/deck';
 import { DRAFT_CHANNEL, joinDraft, safeParseServerMessage, type DraftCard, type ServerMessage } from '@hadoku/shared';
@@ -38,6 +36,7 @@ import { REPO_ROOT } from '../root.js';
 import { loadTablesLibrary } from './library.js';
 import * as roomsMod from './rooms.ts';
 import * as routesMod from './routes.ts';
+import { closeListened, listenApp, testSocket } from '@hadoku/game-server/listen.testing';
 
 vi.hoisted(() => {
 	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
@@ -67,10 +66,9 @@ interface Stack {
 }
 
 const open: Stack[] = [];
-const sockets: ClientSocket[] = [];
 
 afterEach(async () => {
-	for (const socket of sockets.splice(0)) socket.close();
+	await closeListened();
 	for (const stack of open.splice(0)) await stack.close();
 });
 
@@ -97,10 +95,9 @@ async function boot(): Promise<Stack> {
 	const http: HttpServer = createServer(app);
 	const io = new SocketIOServer(http, { serveClient: false });
 	const draftSocket = socketMod.attachDraftSocket(io, { rooms: draftRooms, lobby, minTier: 'friend', log, presence });
-	await new Promise<void>((done) => http.listen(0, '127.0.0.1', done));
-	const { port } = http.address() as AddressInfo;
+	const { port, base } = await listenApp(http);
 	const stack: Stack = {
-		base: `http://127.0.0.1:${port}`,
+		base,
 		port,
 		lobby,
 		draftRooms,
@@ -159,8 +156,7 @@ function call(s: Stack, method: string, path: string, as: string, body?: unknown
 /** The draft socket's first answer to `user`'s `join` of `draftId`. */
 function joinAs(s: Stack, user: string, draftId: string): Promise<ServerMessage> {
 	return new Promise((done, fail) => {
-		const socket = ioClient(`http://127.0.0.1:${s.port}`, { transports: ['polling'], extraHeaders: headersFor(user), forceNew: true, reconnection: false });
-		sockets.push(socket);
+		const socket = testSocket(s.port, { transports: ['polling'], headers: headersFor(user) });
 		socket.on(DRAFT_CHANNEL.serverToClient, (payload: unknown) => {
 			const parsed = safeParseServerMessage(payload);
 			if (parsed.ok) done(parsed.value);

@@ -11,8 +11,6 @@
  */
 
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { createServer, type Server as HttpServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { dirname, join } from 'node:path';
 import express from 'express';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -21,6 +19,7 @@ import { decodeSoundPack, MUSIC_REVIEW_APP_ID } from '@hadoku/shared';
 import { TIER_ORDER } from '@hadoku/game-server/edge-auth';
 import { createMusicReviewStore } from './musicReviewStore.ts';
 import { createPrefsRowsStandIn, standInFetch, type PrefsRowsStandIn } from './prefsRowsStandIn.ts';
+import { closeListened, listenApp } from '@hadoku/game-server/listen.testing';
 
 vi.mock('node:fs/promises', async () => {
 	const actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
@@ -44,7 +43,6 @@ beforeAll(async () => {
 
 /* ── harness ─────────────────────────────────────────────────────────── */
 
-const servers: HttpServer[] = [];
 /** Every structured line `attachSounds` logged, across every harness opened in the running test. */
 let logged: Record<string, unknown>[] = [];
 
@@ -77,11 +75,8 @@ async function openApp(dir: string, mods = { sounds: soundsMod, edge: edgeMod })
 	mods.sounds.attachSounds(api, { dir, reviews, log: (entry) => logged.push(entry) });
 	app.use('/api', api);
 
-	const server = createServer(app);
-	await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-	servers.push(server);
-	const { port } = server.address() as AddressInfo;
-	return { base: `http://127.0.0.1:${port}`, prefs };
+	const { base } = await listenApp(app);
+	return { base, prefs };
 }
 
 function headersFor(tier: string, user = 'user-1'): Record<string, string> {
@@ -161,9 +156,7 @@ afterEach(() => {
 	logged = [];
 });
 
-afterAll(async () => {
-	for (const server of servers) await new Promise<void>((resolve) => server.close(() => resolve()));
-});
+afterAll(closeListened);
 
 /* ── catalogue ───────────────────────────────────────────────────────── */
 

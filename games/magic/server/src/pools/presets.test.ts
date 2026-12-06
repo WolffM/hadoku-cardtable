@@ -8,8 +8,6 @@
  * header pattern `cubes.test.ts` uses, through `identityFromHeaders`.
  */
 
-import { createServer, type Server as HttpServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,6 +17,8 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import type { DraftPlan, DraftPreset } from '@hadoku/shared';
 import { HttpRefusal } from '@hadoku/game-server/http/request';
 import { attachPresetRoutes, createPresetStore, type PresetStore } from './presets.ts';
+import { httpCall } from '@hadoku/game-server/http-call.testing';
+import { closeListened, listenApp } from '@hadoku/game-server/listen.testing';
 
 const PLAN: DraftPlan = {
 	rounds: [
@@ -135,31 +135,18 @@ describe('createPresetStore', () => {
 });
 
 describe('attachPresetRoutes over HTTP', () => {
-	const servers: HttpServer[] = [];
-	afterAll(async () => {
-		for (const server of servers.splice(0)) await new Promise<void>((done) => server.close(() => done()));
-	});
+	afterAll(closeListened);
 
 	async function openApp(store: PresetStore): Promise<string> {
 		const app = express();
 		const api = express.Router();
 		attachPresetRoutes(api, { store, log: () => undefined });
 		app.use('/api', api);
-		const server = createServer(app);
-		await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-		servers.push(server);
-		return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+		return (await listenApp(app)).base;
 	}
 
-	async function call(base: string, method: string, path: string, as: string, body?: unknown): Promise<{ status: number; json: unknown }> {
-		const res = await fetch(`${base}${path}`, {
-			method,
-			headers: { 'x-user-id': `dev-${as}`, 'x-user-key': `fk:${as}`, 'content-type': 'application/json' },
-			body: body === undefined ? undefined : JSON.stringify(body),
-		});
-		const text = await res.text();
-		return { status: res.status, json: text === '' ? null : (JSON.parse(text) as unknown) };
-	}
+	const call = (base: string, method: string, path: string, as: string, body?: unknown) =>
+		httpCall<unknown>(base, method, path, { as: null, body, headers: { 'x-user-id': `dev-${as}`, 'x-user-key': `fk:${as}` } });
 
 	it('a preset saved by Alice (POST, 201) is listed for Bob (GET, 200); Bob\'s DELETE is 403; Alice\'s DELETE is 204', async () => {
 		const store = createPresetStore({ path: await presetsPath() });
@@ -167,7 +154,7 @@ describe('attachPresetRoutes over HTTP', () => {
 
 		const created = await call(base, 'POST', '/api/pools/presets', 'alice', { name: 'ISD x3', plan: PLAN });
 		expect(created.status).toBe(201);
-		const preset = created.json as DraftPreset;
+		const preset = created.body as DraftPreset;
 		// `identityFromHeaders` hashes `X-User-Key` into a derived id, never the
 		// raw header value (`cubes.test.ts`'s own HTTP tests make the same
 		// choice) — what matters here is that it is DETERMINISTIC per caller, so
@@ -176,7 +163,7 @@ describe('attachPresetRoutes over HTTP', () => {
 
 		const listedForBob = await call(base, 'GET', '/api/pools/presets', 'bob');
 		expect(listedForBob.status).toBe(200);
-		expect((listedForBob.json as DraftPreset[]).map((p) => p.id)).toContain(preset.id);
+		expect((listedForBob.body as DraftPreset[]).map((p) => p.id)).toContain(preset.id);
 
 		const bobDelete = await call(base, 'DELETE', `/api/pools/presets/${preset.id}`, 'bob');
 		expect(bobDelete.status).toBe(403);
@@ -185,7 +172,7 @@ describe('attachPresetRoutes over HTTP', () => {
 		expect(aliceDelete.status).toBe(204);
 
 		const listedAfter = await call(base, 'GET', '/api/pools/presets', 'bob');
-		expect((listedAfter.json as DraftPreset[]).map((p) => p.id)).not.toContain(preset.id);
+		expect((listedAfter.body as DraftPreset[]).map((p) => p.id)).not.toContain(preset.id);
 	});
 
 	it('POST refuses a name over 60 characters with 400', async () => {

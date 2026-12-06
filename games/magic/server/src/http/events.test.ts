@@ -8,8 +8,6 @@
 
 import express from 'express';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { createServer, type Server as HttpServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
@@ -27,6 +25,7 @@ import { resetInstallHeaders } from '@hadoku/service-kernel/install-id';
 import * as lobbyMod from '../room/lobby.ts';
 import * as eventDiscordMod from './event-discord.ts';
 import * as eventsHttp from './events.ts';
+import { closeListened, listenApp } from '@hadoku/game-server/listen.testing';
 
 vi.hoisted(() => {
 	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
@@ -39,12 +38,11 @@ const DAY = 24 * HOUR;
 const INSTALL_ID = '0123456789abcdef0123456789abcdef';
 
 const dirs: string[] = [];
-const servers: HttpServer[] = [];
 
 afterEach(async () => {
 	vi.unstubAllEnvs();
 	resetInstallHeaders();
-	await Promise.all(servers.splice(0).map((s) => new Promise<void>((resolve) => s.close(() => resolve()))));
+	await closeListened();
 });
 afterAll(async () => {
 	// The stores write after a route answers, so a write can land while its directory is being removed.
@@ -116,11 +114,8 @@ async function openApp(clock: { now: number }, rally: Record<string, RallyRow> =
 		...(discord === undefined ? {} : { discord }),
 	});
 	app.use('/api', api);
-	const server = createServer(app);
-	await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-	servers.push(server);
-	const { port } = server.address() as AddressInfo;
-	return { base: `http://127.0.0.1:${port}/api`, lobby, closed, rallyCalls, discord, file: join(dir, 'events.json'), settled: () => events.settled() };
+	const { base } = await listenApp(app);
+	return { base: `${base}/api`, lobby, closed, rallyCalls, discord, file: join(dir, 'events.json'), settled: () => events.settled() };
 }
 
 function headersFor(user: string): Record<string, string> {

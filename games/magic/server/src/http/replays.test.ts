@@ -3,8 +3,6 @@
  * fixture `.gz` files written straight to a temp directory, exactly as the recorder would leave them.
  */
 import { mkdtemp, rm } from 'node:fs/promises';
-import { createServer, type Server as HttpServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
@@ -22,6 +20,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { REPLAY_BODY_VERSION } from '@hadoku/shared';
 import { readActionLog, writePublicStream } from '../play/recording/rebuild.ts';
 import * as replaysMod from './replays.ts';
+import { closeListened, listenApp } from '@hadoku/game-server/listen.testing';
 
 vi.hoisted(() => {
 	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
@@ -31,12 +30,11 @@ vi.hoisted(() => {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const dirs: string[] = [];
-const servers: HttpServer[] = [];
 let logged: Record<string, unknown>[] = [];
 let testingRooms = new Set<string>();
 
 afterEach(async () => {
-	await Promise.all(servers.splice(0).map((s) => new Promise((r) => s.close(r))));
+	await closeListened();
 	logged = [];
 	testingRooms = new Set();
 });
@@ -52,10 +50,7 @@ async function openApp(dir: string, extra: Partial<Parameters<typeof replaysMod.
 	api.use(express.json({ limit: '1mb' }));
 	replaysMod.attachReplays(api, { dir, isTesting: (roomId) => roomId !== null && testingRooms.has(roomId), log: (entry) => logged.push(entry), ...extra });
 	app.use('/api', api);
-	const server = createServer(app);
-	await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-	servers.push(server);
-	return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	return (await listenApp(app)).base;
 }
 
 async function recordingsDir(): Promise<string> {

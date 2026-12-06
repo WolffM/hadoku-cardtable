@@ -1,6 +1,4 @@
 import express from 'express';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { GAUNTLET_DECKS, GAUNTLET_REVEAL_MS, GauntletViewSchema, type GauntletPlayer, type GauntletView } from '@hadoku/shared';
 
@@ -9,6 +7,7 @@ import { GAUNTLET_AI_BEAT_MS, attachGauntlet, type GauntletHandle, type Gauntlet
 import { loadTablesLibrary } from './library.ts';
 import { REPO_ROOT } from '../root.ts';
 import { httpCall } from '@hadoku/game-server/http-call.testing';
+import { closeListened, listenApp } from '@hadoku/game-server/listen.testing';
 
 // @reads decks/
 const library = loadTablesLibrary(REPO_ROOT, undefined, { pools: 'later' });
@@ -25,14 +24,13 @@ interface Harness {
 	clock: { now: number };
 	logs: Record<string, unknown>[];
 	handle: GauntletHandle;
-	server: Server;
 	/** Stands in for `room/lobby.ts`'s `Lobby.tournamentPairingOf`, by table id. Empty for a plain (non-tournament) harness. */
 	pairings: Record<string, { entrants: [string, string]; ai?: { name: string; avatarId: string } } | null>;
 }
 
 let open: Harness | null = null;
 afterEach(async () => {
-	await new Promise<void>((done) => open?.server.close(() => done()) ?? done());
+	await closeListened();
 	open = null;
 });
 
@@ -106,13 +104,12 @@ async function bootRoom(input: {
 	});
 	const app = express();
 	app.use('/api/tables', tablesRouter);
-	const server = createServer(app);
-	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+	const { base } = await listenApp(app);
 	const flush = (): void => {
 		while (timers.length > 0) timers.shift()!.fn();
 	};
 	open = {
-		url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/tables`,
+		url: `${base}/api/tables`,
 		room,
 		stored: (tableId = room.tables[0]!.id) => gauntlets.get(tableId) ?? null,
 		flush,
@@ -121,7 +118,6 @@ async function bootRoom(input: {
 		clock,
 		logs,
 		handle,
-		server,
 		pairings,
 	};
 	return open;

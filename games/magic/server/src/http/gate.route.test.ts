@@ -10,8 +10,6 @@
 
 import express from 'express';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { createServer, type Server as HttpServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -23,6 +21,7 @@ import { openLobby } from '../room/lobby.ts';
 import { loadTablesLibrary } from './library.ts';
 import * as routes from './routes.ts';
 import { REPO_ROOT } from '../root.ts';
+import { closeListened, listenApp } from '@hadoku/game-server/listen.testing';
 
 vi.hoisted(() => {
 	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
@@ -36,7 +35,6 @@ const library = loadTablesLibrary(REPO_ROOT, undefined, { pools: 'later' });
 const _noRooms: Parameters<typeof routes.attachTables>[1] = { library, draftRooms: null, log: () => {} };
 
 let base = '';
-let server: HttpServer | null = null;
 let dir = '';
 
 beforeAll(async () => {
@@ -48,13 +46,11 @@ beforeAll(async () => {
 	api.use(express.json({ limit: '1mb' }));
 	routes.attachTables(api, { library, draftRooms: null, rooms: await openLobby({ dir }), log: () => {} });
 	app.use('/api', api);
-	server = createServer(app);
-	await new Promise<void>((done) => server?.listen(0, '127.0.0.1', done));
-	base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	({ base } = await listenApp(app));
 });
 
 afterAll(async () => {
-	await new Promise<void>((done) => (server === null ? done() : server.close(() => done())));
+	await closeListened();
 	await rm(dir, { recursive: true, force: true });
 });
 

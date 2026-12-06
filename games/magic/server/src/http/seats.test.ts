@@ -11,8 +11,6 @@
 
 import express from 'express';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -26,6 +24,7 @@ import { attachTables } from './routes.js';
 import { REPO_ROOT } from '../root.js';
 import { magicView } from '../room/magic-view.js';
 import { openSecondTable } from '../room/testing-seats.js';
+import { closeListened, listenApp } from '@hadoku/game-server/listen.testing';
 
 // @reads decks/
 const library = loadTablesLibrary(REPO_ROOT, undefined, { pools: 'later' });
@@ -47,10 +46,9 @@ interface Stack {
 	close: () => Promise<void>;
 }
 
-const open: Stack[] = [];
 const dirs: string[] = [];
 afterEach(async () => {
-	for (const s of open.splice(0)) await s.close();
+	await closeListened();
 	await snapshotWriter().idle();
 	for (const d of dirs.splice(0)) await rm(d, { recursive: true, force: true });
 });
@@ -75,10 +73,9 @@ async function boot(dir?: string, roomId?: string): Promise<Stack> {
 	attachTables(api, { library, draftRooms: null, log: () => undefined, rooms: lobby, schedule: () => undefined, random: () => 0.25 });
 	const app = express();
 	app.use('/api', api);
-	const server: Server = createServer(app);
-	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-	const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/tables/rooms/${id}`;
-	const stack: Stack = {
+	const { server, base } = await listenApp(app);
+	const url = `${base}/api/tables/rooms/${id}`;
+	return {
 		dir: at,
 		lobby,
 		roomId: id,
@@ -92,8 +89,6 @@ async function boot(dir?: string, roomId?: string): Promise<Stack> {
 		},
 		close: () => new Promise<void>((done) => server.close(() => done())),
 	};
-	open.push(stack);
-	return stack;
 }
 
 /** The table as `user` reads it: each seat's name and ready flag, in seat order, and whether it is locked. */
@@ -226,7 +221,6 @@ describe('a constructed table', () => {
 		await s.call('alice', 'PUT', '/deck', DECK);
 		await s.call('alice', 'POST', '/ready', { ready: true });
 		await s.close();
-		open.splice(open.indexOf(s), 1);
 		const after = await boot(s.dir, s.roomId);
 		// A saved room keeps no names (R12): each player's next request (the rooms router's rename) names them again.
 		expect(roomSeats(after)).toEqual([['friend', 'friend']]);
