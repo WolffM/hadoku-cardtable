@@ -17,8 +17,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { cardName, deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
 
 import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
-import { deck, forgeDescribe, plainAnswer, scenarioText, waitUntil } from './scenario.js';
-import { boot, connect, type Harness, type Peer } from './socket-harness.testing.ts';
+import { deck, forgeDescribe, scenarioText, waitUntil } from './scenario.js';
+import { answerAsks, boot, connect, keepHands, type Harness, type Peer } from './socket-harness.testing.ts';
 import { foldFrames } from './visibility.js';
 import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
@@ -37,37 +37,6 @@ afterEach(async () => {
 async function serve(config: JvmHostConfig): Promise<Harness> {
 	harness = await boot(config, { startTimeoutMs: 120_000, joinWaitMs: 8000, probe: true });
 	return harness;
-}
-
-/** Answer every ask with `scenario.ts`'s `plainAnswer`, never a `selectCard`/`selectButtonOk` act of our own. */
-function answerAsks(peer: Peer, matchId: string): void {
-	for (const f of peer.frames) {
-		const frame = (f as { frame?: Record<string, unknown> }).frame;
-		if (frame === undefined || frame.kind !== 'ask') continue;
-		const callId = frame.callId as string;
-		if (peer.answered.has(callId)) continue;
-		peer.answered.add(callId);
-		peer.send({ matchId, frame: { kind: 'reply', callId, method: frame.method, result: plainAnswer(frame) } });
-	}
-}
-
-/** Press OK on every mulligan / keep-hand prompt for both peers, never on a live priority window. */
-function keepHands(peers: Peer[], matchId: string, handled: Set<unknown>): void {
-	for (const peer of peers) {
-		const last = peer.frames.at(-1);
-		if (last === undefined || handled.has(last)) continue;
-		const promptFrame = [...peer.frames].reverse().find((f) => (f as { frame?: Record<string, unknown> }).frame?.method === 'showPromptMessage') as
-			| { frame: { message: string } }
-			| undefined;
-		const buttonFrame = [...peer.frames].reverse().find((f) => (f as { frame?: Record<string, unknown> }).frame?.method === 'updateButtons') as
-			| { frame: { enable1: boolean } }
-			| undefined;
-		if (promptFrame === undefined || buttonFrame === undefined) continue;
-		if (promptFrame.frame.message.startsWith('Priority:')) continue;
-		if (buttonFrame.frame.enable1 !== true) continue;
-		handled.add(last);
-		peer.send({ matchId, frame: { kind: 'act', method: 'selectButtonOk' } });
-	}
 }
 
 forgeDescribe('a 2-mana cast with lands left over, over the real socket path, against real Forge', (config) => {

@@ -23,8 +23,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import { cardName, DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
 import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
-import { deck, forgeDescribe, plainAnswer, scenarioText, waitUntil } from './scenario.js';
-import { boot, connect, type Harness, type Peer } from './socket-harness.testing.ts';
+import { deck, forgeDescribe, scenarioText, waitUntil } from './scenario.js';
+import { answerAsks, boot, connect, keepHands, type Harness, type Peer } from './socket-harness.testing.ts';
 import { foldFrames } from './visibility.js';
 import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
@@ -50,22 +50,6 @@ async function serve(config: JvmHostConfig): Promise<Harness> {
 		probe: true,
 	});
 	return harness;
-}
-
-/**
- * Answer every `ask` this peer has not already answered, except one matching
- * `skip` (the thing the test wants to observe, not auto-away), with `scenario.ts`'s
- * `plainAnswer`.
- */
-function answerAsks(peer: Peer, matchId: string, skip: (frame: Record<string, unknown>) => boolean): void {
-	for (const f of peer.frames) {
-		const frame = (f as { frame?: Record<string, unknown> }).frame;
-		if (frame === undefined || frame.kind !== 'ask') continue;
-		const callId = frame.callId as string;
-		if (peer.answered.has(callId) || skip(frame)) continue;
-		peer.answered.add(callId);
-		peer.send({ matchId, frame: { kind: 'reply', callId, method: frame.method, result: plainAnswer(frame) } });
-	}
 }
 
 /** Every `forge:s2c` envelope's `frame`, in arrival order, as a readable line. */
@@ -113,32 +97,12 @@ forgeDescribe('R4 over the real socket path, against real Forge', (config) => {
 			const discarder = caster === alice ? bob : alice;
 			expect(casterSeat).toBe(0);
 
-			/** Press OK on every mulligan / keep-hand prompt, for both peers. */
 			const handled = new Set<unknown>();
-			function keepHands(): void {
-				for (const peer of [alice, bob]) {
-					const last = peer.frames.at(-1) as { frame?: Record<string, unknown> } | undefined;
-					if (last === undefined || handled.has(last)) continue;
-					const promptFrame = [...peer.frames].reverse().find((f) => (f as { frame?: Record<string, unknown> }).frame?.method === 'showPromptMessage') as
-						| { frame: { message: string } }
-						| undefined;
-					const buttonFrame = [...peer.frames].reverse().find((f) => (f as { frame?: Record<string, unknown> }).frame?.method === 'updateButtons') as
-						| { frame: { enable1: boolean; label1: string } }
-						| undefined;
-					if (promptFrame === undefined || buttonFrame === undefined) continue;
-					if (promptFrame.frame.message.startsWith('Priority:')) continue;
-					if (buttonFrame.frame.enable1 !== true) continue;
-					handled.add(last);
-					peer.send({ matchId, frame: { kind: 'act', method: 'selectButtonOk' } });
-				}
-			}
-
-			const neverSkip = (): boolean => false;
 			await waitUntil(
 				() => {
-					keepHands();
-					answerAsks(alice, matchId, neverSkip);
-					answerAsks(bob, matchId, neverSkip);
+					keepHands([alice, bob], matchId, handled);
+					answerAsks(alice, matchId);
+					answerAsks(bob, matchId);
 					const p = [...caster.frames].reverse().find((f) => (f as { frame?: Record<string, unknown> }).frame?.method === 'showPromptMessage') as
 						| { frame: { message: string } }
 						| undefined;
@@ -182,8 +146,8 @@ forgeDescribe('R4 over the real socket path, against real Forge', (config) => {
 			const isDiscardAsk = (frame: Record<string, unknown>): boolean => frame.method === 'getChoices' || frame.method === 'chooseSingleEntityForEffect';
 			await waitUntil(
 				() => {
-					keepHands();
-					answerAsks(discarder, matchId, neverSkip);
+					keepHands([alice, bob], matchId, handled);
+					answerAsks(discarder, matchId);
 					answerAsks(caster, matchId, isDiscardAsk);
 					for (const f of caster.frames.slice(logsBefore)) {
 						const frame = (f as { frame?: Record<string, unknown> }).frame;

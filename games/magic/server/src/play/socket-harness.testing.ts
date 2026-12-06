@@ -13,6 +13,7 @@ import { edgeProvenance, requireMinTier } from '@hadoku/game-server/edge-auth';
 import { jvmHostFactory } from '@hadoku/game-server/play/host';
 import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
+import { plainAnswer } from './scenario.ts';
 import { attachPlay, type PlayDeps, type PlayHandle } from './socket.ts';
 
 export interface Harness {
@@ -87,4 +88,42 @@ export function connect(port: number, headers: Record<string, string>): Promise<
 		socket.on('connect', () => done(peer));
 		socket.on('connect_error', (err) => fail(err));
 	});
+}
+
+/**
+ * Answer every ask this peer has not answered yet with `scenario.ts`'s `plainAnswer`, never a
+ * `selectCard`/`selectButtonOk` act of our own, except one matching `skip` (the thing a test wants
+ * to observe, not answer away).
+ */
+export function answerAsks(peer: Peer, matchId: string, skip: (frame: Record<string, unknown>) => boolean = () => false): void {
+	for (const f of peer.frames) {
+		const frame = (f as { frame?: Record<string, unknown> }).frame;
+		if (frame === undefined || frame.kind !== 'ask') continue;
+		const callId = frame.callId as string;
+		if (peer.answered.has(callId) || skip(frame)) continue;
+		peer.answered.add(callId);
+		peer.send({ matchId, frame: { kind: 'reply', callId, method: frame.method, result: plainAnswer(frame) } });
+	}
+}
+
+/**
+ * Press OK on every mulligan / keep-hand prompt for each of `peers`, never on a live priority window.
+ * `handled` holds the last frame each press answered, so one prompt is pressed once.
+ */
+export function keepHands(peers: readonly Peer[], matchId: string, handled: Set<unknown>): void {
+	for (const peer of peers) {
+		const last = peer.frames.at(-1);
+		if (last === undefined || handled.has(last)) continue;
+		const promptFrame = [...peer.frames].reverse().find((f) => (f as { frame?: Record<string, unknown> }).frame?.method === 'showPromptMessage') as
+			| { frame: { message: string } }
+			| undefined;
+		const buttonFrame = [...peer.frames].reverse().find((f) => (f as { frame?: Record<string, unknown> }).frame?.method === 'updateButtons') as
+			| { frame: { enable1: boolean } }
+			| undefined;
+		if (promptFrame === undefined || buttonFrame === undefined) continue;
+		if (promptFrame.frame.message.startsWith('Priority:')) continue;
+		if (buttonFrame.frame.enable1 !== true) continue;
+		handled.add(last);
+		peer.send({ matchId, frame: { kind: 'act', method: 'selectButtonOk' } });
+	}
 }
