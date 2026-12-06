@@ -41,7 +41,7 @@
  *     drag (`gestures/install.ts`, any item, either seat's) or another seat's,
  *     relayed (`forge:placed`, `presence.ts`), with the server's word on who
  *     holds it. It registers the item's point if it had none (an own trigger
- *     nobody placed), and redraws this id's arrows.
+ *     nobody placed), and redraws this id's arrows at the next frame.
  *   - `onSpellMoved(listener)` — every move of this screen's own hand, with its
  *     grip, which is what lane W relays over the wire. Returns the unsubscribe.
  *
@@ -1107,10 +1107,11 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
     // The top of the stack resolves next: its arrows breathe.
     const next = items[0]?.id;
     const seen = new Set<string>();
+    const arrows = new Map([...root.querySelectorAll<SVGSVGElement>('.placed__arrow')].map((el) => [el.getAttribute('data-key') ?? '', el]));
     for (const { key, item, source, to, at, aimed, cause } of aims) {
       seen.add(key);
-      let svg = root.querySelector<SVGSVGElement>(`.placed__arrow[data-key="${key}"]`);
-      if (svg === null) {
+      let svg = arrows.get(key);
+      if (svg === undefined) {
         svg = newArrow({ className: 'placed__arrow', testid: 'placed-arrow' });
         svg.setAttribute('data-for', String(item));
         svg.setAttribute('data-key', key);
@@ -1122,8 +1123,8 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
       positionArrow(svg, aimed.from, aimed.tip, box!, at);
       landArrow(root, svg, to, source);
     }
-    for (const el of [...root.querySelectorAll('.placed__arrow')]) {
-      if (!seen.has(el.getAttribute('data-key') ?? '')) removeArrow(el);
+    for (const [key, el] of arrows) {
+      if (!seen.has(key)) removeArrow(el);
     }
     retireCommitted(root, aims.map((a) => a.to));
   }
@@ -1386,20 +1387,24 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
     });
     // The slide starts from the drawn spot, and a chip just given its size is shown: the next frame, once this one has painted.
     // Hands on an item still easing draw again too, one frame at a time.
-    if ((again || easing) && !frameDue) {
-      frameDue = true;
-      nextFrame(() => {
-        frameDue = false;
-        if (live) render();
-      });
-    }
+    if (again || easing) paintAtFrame();
     easing = false;
   }
 
-  const hook = (): void => render();
+  /** One paint at the next frame, however often asked before it: a drag's grips and the easing frames share it. */
+  function paintAtFrame(): void {
+    if (frameDue) return;
+    frameDue = true;
+    nextFrame(() => {
+      frameDue = false;
+      if (live) render();
+    });
+  }
+
+  const hook = (atFrame: boolean): void => (atFrame ? paintAtFrame() : render());
   repaintHooks.add(hook);
   resized?.observe(canvas);
-  const unsubscribeWidths = onCardWidthsChanged(hook);
+  const unsubscribeWidths = onCardWidthsChanged(render);
 
   return {
     notify(view: BoardView, nextInteraction?: PlacedInteraction): void {

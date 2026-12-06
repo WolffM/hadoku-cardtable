@@ -9,7 +9,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeRect, stubBox, stubLayout, type Box } from '@hadoku/game-ui/fake-layout.testing.ts';
 import { readSheet, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
-import type { Rect } from '@hadoku/ui-shell/motion';
+import { resetFrames, type Rect } from '@hadoku/ui-shell/motion';
 
 // The artist table is a lazy chunk a chip's credit waits for (`draft/artists.ts`). Loaded here, with the
 // file, so the credit's own import is answered from the module cache: fetched inside a test, the half
@@ -161,6 +161,9 @@ function realTimers(): void {
   vi.useRealTimers();
 }
 
+/** The next frame, once its paint has run: a hand's grip paints there, never at once. */
+const painted = (): Promise<number> => new Promise((r) => requestAnimationFrame(r));
+
 afterEach(() => {
   for (const handle of installed.splice(0)) handle.dispose();
   detach();
@@ -261,24 +264,48 @@ describe('the seam', () => {
     realTimers();
   });
 
+  it('a grab and ten moves inside one frame paint the stack once, at that frame, at the last point', async () => {
+    resetFrames();
+    const { canvas } = board();
+    const handle = installPlaced(canvas, { reducedMotion: () => true });
+    handle.notify(view([stackItem(9)]));
+    const el = canvas.querySelector<HTMLElement>('[data-placed-spell="9"]')!;
+    const xs: string[] = [];
+    const write = el.style.setProperty.bind(el.style);
+    vi.spyOn(el.style, 'setProperty').mockImplementation((name: string, value: string | null, priority?: string) => {
+      if (name === '--placed-x') xs.push(value ?? '');
+      write(name, value, priority);
+    });
+    gripStackItem(9, 'you', { x: 200, y: 200 }, 'grab', 'you');
+    for (let n = 1; n <= 10; n++) gripStackItem(9, 'you', { x: 200 + 10 * n, y: 200 }, 'move', 'you');
+    expect(xs, 'nothing painted before the frame').toEqual([]);
+    await painted();
+    expect(xs, 'one paint, at the last point').toEqual(['300px']);
+    handle.dispose();
+  });
+
   describe('two hands on one stack item (the operator, 2026-11-02: "a funny interaction i dont want to kill")', () => {
     const drawnAt = (canvas: HTMLElement, id: number) => {
       const el = canvas.querySelector<HTMLElement>(`[data-placed-spell="${id}"]`)!;
       return { x: Number.parseFloat(el.style.getPropertyValue('--placed-x')), y: Number.parseFloat(el.style.getPropertyValue('--placed-y')) };
     };
 
-    it('tug: it stands between the hands holding it, follows the one left when the other lets go, and the last to let go places it', () => {
+    it('tug: it stands between the hands holding it, follows the one left when the other lets go, and the last to let go places it', async () => {
       const { canvas } = board();
       const handle = installPlaced(canvas, { reducedMotion: () => true });
       handle.notify(view([stackItem(9)]));
       gripStackItem(9, 'you', { x: 200, y: 200 }, 'grab', 'you');
       gripStackItem(9, 'seat:1', { x: 400, y: 300 }, 'grab', 'you');
+      await painted();
       expect(drawnAt(canvas, 9), 'between the two hands').toMatchObject({ x: 300, y: 250 });
       gripStackItem(9, 'you', { x: 100, y: 200 }, 'move', 'you');
+      await painted();
       expect(drawnAt(canvas, 9).x, 'this hand pulls it its way').toBe(250);
       gripStackItem(9, 'you', { x: 100, y: 200 }, 'drop', 'you');
+      await painted();
       expect(drawnAt(canvas, 9), 'the hand left has it').toMatchObject({ x: 400, y: 300 });
       gripStackItem(9, 'seat:1', { x: 420, y: 310 }, 'drop', 'you');
+      await painted();
       expect(drawnAt(canvas, 9), 'placed where the last hand let go').toMatchObject({ x: 420, y: 310 });
       handle.dispose();
     });
@@ -509,25 +536,28 @@ describe('the seam', () => {
       realTimers();
     });
 
-    it('a hand the server no longer names is off the item (a seat whose socket went), and one it names that this screen never heard take hold is on it', () => {
+    it('a hand the server no longer names is off the item (a seat whose socket went), and one it names that this screen never heard take hold is on it', async () => {
       const { canvas } = board();
       const handle = installPlaced(canvas, { reducedMotion: () => true });
       handle.notify(view([stackItem(9)]));
       gripStackItem(9, 'you', { x: 200, y: 200 }, 'grab', 'you');
       // Their grab was lost behind a move: the server's word puts their hand on it all the same.
       gripStackItem(9, 'seat:1', { x: 400, y: 300 }, 'move', 'you', ['you', 'seat:1']);
+      await painted();
       expect(drawnAt(canvas, 9), 'between the two hands').toMatchObject({ x: 300, y: 250 });
       // Their socket went: the server lets their hand go where it last was.
       gripStackItem(9, 'seat:1', { x: 400, y: 300 }, 'drop', 'you', ['you']);
+      await painted();
       expect(drawnAt(canvas, 9), 'their hand is off it: this one has it').toMatchObject({ x: 200, y: 200 });
       handle.dispose();
     });
 
-    it('a move from a hand that holds nothing (a joiner’s replay) is a point of its own, drawn in place', () => {
+    it('a move from a hand that holds nothing (a joiner’s replay) is a point of its own, drawn in place', async () => {
       const { canvas } = board();
       const handle = installPlaced(canvas, { reducedMotion: () => true });
       handle.notify(view([stackItem(9)]));
       gripStackItem(9, 'seat:1', { x: 330, y: 400 }, 'move', 'them');
+      await painted();
       expect(drawnAt(canvas, 9)).toEqual({ x: 330, y: 400 });
       handle.dispose();
     });
@@ -878,12 +908,13 @@ describe('installPlaced: drawing', () => {
     expect(chip).not.toBeNull();
     for (const x of [300, 310, 320]) {
       gripStackItem(8, 'seat:1', { x, y: 400 }, x === 300 ? 'grab' : 'move', 'them');
+      await painted();
       expect(el.querySelector('.placed__back'), 'never a back').toBeNull();
     }
     // A point that is not a drag (a joiner's replay: a move from a hand that holds nothing) is drawn in place.
     gripStackItem(8, 'seat:1', { x: 315, y: 400 }, 'drop', 'them');
     gripStackItem(8, 'seat:1', { x: 330, y: 400 }, 'move', 'them');
-    await new Promise((r) => setTimeout(r, 0));
+    await painted();
     expect(el.querySelector('[data-ability-chip]'), 'the same chip element, never rebuilt').toBe(chip);
     expect(el.style.getPropertyValue('--placed-x')).toBe('330px');
     handle.dispose();
@@ -1248,7 +1279,7 @@ describe('installPlaced: arrows (item 2, item 8’s other mutation point)', () =
     }
   });
 
-  it('a moved spell redraws its arrow at once — drop that call and this fails', () => {
+  it('a moved spell redraws its arrow at once — drop that call and this fails', async () => {
     const { canvas } = board();
     placeSpell(301, { x: 400, y: 300 }, 'you');
     const handle = installPlaced(canvas);
@@ -1265,6 +1296,7 @@ describe('installPlaced: arrows (item 2, item 8’s other mutation point)', () =
     const before = overlay.querySelector('.placed__arrow[data-for="9"] path')!.getAttribute('d');
 
     gripStackItem(9, 'you', { x: 150, y: 150 }, 'grab', 'you');
+    await painted();
     const after = overlay.querySelector('.placed__arrow[data-for="9"] path')!.getAttribute('d');
     expect(after, 'the arrow followed the move without a fresh notify(view)').not.toBe(before);
     handle.dispose();

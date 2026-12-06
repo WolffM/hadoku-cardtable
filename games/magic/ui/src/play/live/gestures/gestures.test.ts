@@ -3814,9 +3814,11 @@ describe('a played card waits where it was let go until Forge has it on the batt
     try {
       fireEvent.pointerDown(placed, { button: 0, clientX: 400, clientY: 300 });
       fireEvent.pointerMove(window, { clientX: 500, clientY: 350 }); // past DRAG_SLOP_PX
+      await frame();
       expect(placed.style.getPropertyValue('--placed-x'), 'moved live, mid-drag').toBe('500px');
       expect(placed.style.getPropertyValue('--placed-y')).toBe('350px');
       fireEvent.pointerUp(window, { clientX: 520, clientY: 360 });
+      await frame();
       expect(placed.style.getPropertyValue('--placed-x'), 'settles at the release point').toBe('520px');
       expect(placed.style.getPropertyValue('--placed-y')).toBe('360px');
       expect((await sent(s, m)).length, 'no cast, no target — nothing new reaches Forge').toBe(before);
@@ -3830,6 +3832,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
       expect(theirItem.hasAttribute('data-mine'), 'theirs').toBe(false);
       fireEvent.pointerDown(theirItem, { button: 0, clientX: 600, clientY: 200 });
       fireEvent.pointerMove(window, { clientX: 660, clientY: 260 });
+      await frame();
       expect(theirItem.style.getPropertyValue('--placed-x'), 'theirs moves live too').toBe('660px');
       fireEvent.pointerUp(window, { clientX: 670, clientY: 270 });
       expect(moved.filter(([id]) => id === 48).map(([, , grip]) => grip)).toEqual(['grab', 'drop']);

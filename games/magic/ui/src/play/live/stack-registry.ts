@@ -52,8 +52,12 @@ const moveListeners = new Set<(id: number, at: Point, grip: Grip) => void>();
  * a guess — the ghost comes off in the SAME synchronous call, atomically.
  */
 export const drawnListeners = new Set<(id: number) => void>();
-/** `placed.ts`'s `installPlaced`'s own repaint hooks — every placement change asks every live instance to redraw. */
-export const repaintHooks = new Set<() => void>();
+/**
+ * `placed.ts`'s `installPlaced`'s own repaint hooks — every placement change asks every live instance to
+ * redraw: now, or at its next frame (`atFrame`) for a hand's grip, so a drag paints once a frame however
+ * many events it sends.
+ */
+export const repaintHooks = new Set<(atFrame: boolean) => void>();
 
 /** The zones a stack item's card target can stand in, as a board view lists them. */
 export type CardZone = 'battlefield' | 'graveyard' | 'exile';
@@ -67,8 +71,8 @@ export function zonesOf(view: BoardView): Map<number, CardZone> {
   return out;
 }
 
-export function requestRepaint(): void {
-  for (const hook of repaintHooks) hook();
+export function requestRepaint(atFrame = false): void {
+  for (const hook of repaintHooks) hook(atFrame);
 }
 
 /** See `setChainHalted`. Null: no live match drives it (a board drawn alone), so every stack item is drawn. */
@@ -123,7 +127,6 @@ export function onOwnClickable(listener: (cards: readonly number[]) => void): ()
 
 function register(records: Map<number, Placement>, id: number, at: Point, side: 'you' | 'them', movedAt: number | null = null): void {
   records.set(id, { at, side, registeredAt: Date.now(), movedAt });
-  requestRepaint();
 }
 
 /**
@@ -134,6 +137,7 @@ function register(records: Map<number, Placement>, id: number, at: Point, side: 
 export function placeSpell(cardId: number, at: Point, side: 'you' | 'them'): void {
   holds.delete(cardId);
   register(releases, cardId, at, side);
+  requestRepaint();
 }
 
 /** Keep the spell `cardId` hidden until its stand-in hands it over — see `holds`. */
@@ -326,7 +330,7 @@ export function gripStackItem(id: number, hand: string, at: Point, grip: Grip, s
   }
   if (hand === 'you') for (const listener of moveListeners) listener(id, at, grip);
   traceDrag(id, hand, at, grip, now, was);
-  requestRepaint();
+  requestRepaint(true);
 }
 
 /**
