@@ -10,6 +10,7 @@ import { closeSync, openSync, readFileSync, statSync, writeFileSync } from 'node
 import express from 'express';
 import * as edgeMod from '@hadoku/game-server/edge-auth';
 import { TEST_EDGE_SECRET } from '@hadoku/game-server/edge-headers.testing';
+import { httpCall } from '@hadoku/game-server/http-call.testing';
 import { personOf } from '@hadoku/game-server/erase/index';
 import { recordingsStep } from '@hadoku/game-server/erase/recordings';
 import { ACTIONS_RETENTION_MS, PUBLIC_RETENTION_MS, sweepRecordings } from '@hadoku/game-server/play/recording/retention';
@@ -89,13 +90,9 @@ function writeActionsOnly(dir: string, matchId: string, opts: { roomId?: string 
 	]);
 }
 
-// Not the kit's httpCall: every answer these cases compare carries its cache header.
-async function call(base: string, path: string, tier = 'friend', body?: unknown, user = 'u-1'): Promise<{ status: number; json: Record<string, unknown>; cache: string | null }> {
-	const headers: Record<string, string> = { 'x-edge-auth': TEST_EDGE_SECRET, 'x-hadoku-tier': tier, 'x-user-id': user, 'x-user-name': 'u-1', 'x-user-key': 'k' };
-	const res = await fetch(`${base}${path}`, body === undefined ? { headers } : { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(body) });
-	const text = await res.text();
-	return { status: res.status, json: (text === '' ? {} : JSON.parse(text)) as Record<string, unknown>, cache: res.headers.get('cache-control') };
-}
+/** A GET, or a POST when there is a body; every answer these cases compare carries its cache header. */
+const call = (base: string, path: string, tier = 'friend', body?: unknown, user = 'u-1') =>
+	httpCall(base, body === undefined ? 'GET' : 'POST', path, { as: null, body, headers: { 'x-edge-auth': TEST_EDGE_SECRET, 'x-hadoku-tier': tier, 'x-user-id': user, 'x-user-name': 'u-1', 'x-user-key': 'k' } }).then(({ status, body: json, headers }) => ({ status, json, cache: headers.get('cache-control') }));
 
 describe('GET /api/replays', () => {
 	it('is empty for an empty directory', async () => {

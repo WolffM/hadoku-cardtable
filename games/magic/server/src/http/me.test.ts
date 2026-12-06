@@ -12,6 +12,7 @@ import type { RateLimitConfig } from '@wolffm/rooms-server';
 import { buildCardIndex, buildCatalog, type GameplayCard } from '@hadoku/carddata';
 import * as edgeMod from '@hadoku/game-server/edge-auth';
 import { TEST_EDGE_SECRET } from '@hadoku/game-server/edge-headers.testing';
+import { httpCall } from '@hadoku/game-server/http-call.testing';
 import { loadCardCatalog, printingsOf, type CardCatalog } from '../pools/catalog.ts';
 import { createMagicUserStore, BUILT_DECKS_MAX, type MagicUserStore } from '../users/index.ts';
 import { tokenPrintings } from '../play/token-art.ts';
@@ -93,12 +94,8 @@ const headers = (userId: string | null): Record<string, string> => ({
 	'content-type': 'application/json',
 });
 
-// Not the kit's httpCall: the caller is a bare user id at member tier, and answers are compared whole as { status, json }.
-async function call(base: string, method: string, path: string, as: string | null = ALICE, body?: unknown): Promise<{ status: number; json: Record<string, unknown> }> {
-	const res = await fetch(`${base}${path}`, { method, headers: headers(as), body: body === undefined ? undefined : JSON.stringify(body) });
-	const text = await res.text();
-	return { status: res.status, json: text === '' ? {} : (JSON.parse(text) as Record<string, unknown>) };
-}
+/** The caller is a bare user id at member tier, and answers are compared whole as `{ status, json }`. */
+const call = (base: string, method: string, path: string, as: string | null = ALICE, body?: unknown) => httpCall(base, method, path, { as: null, headers: headers(as), body }).then(({ status, body: json }) => ({ status, json }));
 
 describe('/api/me', () => {
 	it("answers an empty library for someone with no document, and writes nothing", async () => {

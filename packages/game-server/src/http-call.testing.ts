@@ -1,7 +1,7 @@
 import { edgeHeaders } from './edge-headers.testing.ts';
 
-/** What a call answered: its status, its text, and that text parsed (`{}` when empty, `{ text }` when not JSON). */
-export type HttpReply<B = Record<string, unknown>> = { status: number; body: B; text: string };
+/** What a call answered: its status, its text, that text parsed (`{}` when empty, `{ text }` when not JSON), and its own headers. */
+export type HttpReply<B = Record<string, unknown>> = { status: number; body: B; text: string; headers: Headers };
 
 /**
  * A server test's one HTTP call, sealed as the edge names `as` at `tier` (alice, friend); `as: null` sends no
@@ -17,7 +17,7 @@ export async function httpCall<B = Record<string, unknown>>(
 	const seal = as === null ? {} : edgeHeaders(as, tier);
 	const res = await fetch(`${base}${path}`, { method, headers: { ...seal, ...(sent === undefined ? {} : { 'content-type': 'application/json' }), ...headers }, body: sent });
 	const text = await res.text();
-	return { status: res.status, body: (text === '' ? {} : parsed(text)) as B, text };
+	return { status: res.status, body: (text === '' ? {} : parsed(text)) as B, text, headers: res.headers };
 }
 
 function parsed(text: string): unknown {

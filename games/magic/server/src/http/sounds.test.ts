@@ -19,6 +19,7 @@ import { decodeSoundPack, MUSIC_REVIEW_APP_ID } from '@hadoku/shared';
 import { TIER_ORDER } from '@hadoku/game-server/edge-auth';
 import { createMusicReviewStore } from './musicReviewStore.ts';
 import { createPrefsRowsStandIn, standInFetch, type PrefsRowsStandIn } from './prefsRowsStandIn.ts';
+import { httpCall } from '@hadoku/game-server/http-call.testing';
 import { closeListened, listenApp } from '@hadoku/game-server/listen.testing';
 
 vi.mock('node:fs/promises', async () => {
@@ -89,30 +90,9 @@ function headersFor(tier: string, user = 'user-1'): Record<string, string> {
 	};
 }
 
-interface Reply {
-	status: number;
-	text: string;
-	json: () => unknown;
-	headers: Headers;
-}
-
-// Not the kit's httpCall: these cases read the answer's own headers (its type, cache and etag).
-async function call(
-	h: Harness,
-	method: string,
-	path: string,
-	opts: { tier?: string; body?: unknown; user?: string; key?: string; headers?: Record<string, string> } = {},
-): Promise<Reply> {
-	const headers: Record<string, string> = { ...headersFor(opts.tier ?? 'friend', opts.user), ...(opts.key === undefined ? {} : { 'x-user-key': opts.key }), ...opts.headers };
-	let body: string | undefined;
-	if (opts.body !== undefined) {
-		body = JSON.stringify(opts.body);
-		headers['content-type'] = 'application/json';
-	}
-	const res = await fetch(`${h.base}${path}`, { method, headers, body });
-	const text = await res.text();
-	return { status: res.status, text, json: () => JSON.parse(text), headers: res.headers };
-}
+/** A call as `user` at `tier` (friend), its key overridden by `key` and its headers by `headers`. */
+const call = (h: Harness, method: string, path: string, opts: { tier?: string; body?: unknown; user?: string; key?: string; headers?: Record<string, string> } = {}) =>
+	httpCall(h.base, method, path, { as: null, body: opts.body, headers: { ...headersFor(opts.tier ?? 'friend', opts.user), ...(opts.key === undefined ? {} : { 'x-user-key': opts.key }), ...opts.headers } });
 
 const TAKE = {
 	file: 'm-win/take-synth-1.ogg',
@@ -166,7 +146,7 @@ describe('GET /api/sounds/catalogue', () => {
 		const h = await openApp(dir);
 		const res = await call(h, 'GET', '/api/sounds/catalogue');
 		expect(res.status).toBe(200);
-		expect(res.json()).toEqual({ takes: [] });
+		expect(res.body).toEqual({ takes: [] });
 	});
 
 	it('returns the takes the import tool wrote', async () => {
@@ -175,14 +155,14 @@ describe('GET /api/sounds/catalogue', () => {
 		const h = await openApp(dir);
 		const res = await call(h, 'GET', '/api/sounds/catalogue');
 		expect(res.status).toBe(200);
-		expect(res.json()).toEqual({ takes: [TAKE] });
+		expect(res.body).toEqual({ takes: [TAKE] });
 	});
 
 	it('reads the catalogue again once the import tool rewrites it, and not before', async () => {
 		const dir = await tempDir();
 		await writeCatalogue(dir, [TAKE]);
 		const h = await openApp(dir);
-		const files = async () => ((await call(h, 'GET', '/api/sounds/catalogue')).json() as { takes: { file: string }[] }).takes.map((t) => t.file);
+		const files = async () => ((await call(h, 'GET', '/api/sounds/catalogue')).body as { takes: { file: string }[] }).takes.map((t) => t.file);
 		expect(await files()).toEqual([TAKE.file]);
 		expect(await files()).toEqual([TAKE.file]);
 		await writeCatalogue(dir, [TAKE, { ...TAKE, file: 'm-win/take-synth-2.ogg' }]);
@@ -204,7 +184,7 @@ describe('GET /api/sounds/catalogue', () => {
 		const h = await openApp(dir);
 		const res = await call(h, 'GET', '/api/sounds/catalogue');
 		expect(res.status).toBe(200);
-		expect(res.json()).toEqual({ takes: [] });
+		expect(res.body).toEqual({ takes: [] });
 		expect(logged).toContainEqual(
 			expect.objectContaining({ event: 'sounds-file-corrupt', file: 'catalogue.json', reason: 'invalid JSON' }),
 		);
@@ -216,7 +196,7 @@ describe('GET /api/sounds/catalogue', () => {
 		const h = await openApp(dir);
 		const res = await call(h, 'GET', '/api/sounds/catalogue');
 		expect(res.status).toBe(200);
-		expect(res.json()).toEqual({ takes: [] });
+		expect(res.body).toEqual({ takes: [] });
 		expect(logged).toContainEqual(expect.objectContaining({ event: 'sounds-file-corrupt', file: 'catalogue.json', reason: 'schema' }));
 	});
 });
@@ -228,7 +208,7 @@ describe('GET /api/sounds/assignments', () => {
 		const h = await openApp(await tempDir());
 		const res = await call(h, 'GET', '/api/sounds/assignments', { tier: 'friend' });
 		expect(res.status).toBe(200);
-		expect(res.json()).toEqual({ cells: {}, gains: {}, names: {}, versions: {}, pack: '', canEdit: false });
+		expect(res.body).toEqual({ cells: {}, gains: {}, names: {}, versions: {}, pack: '', canEdit: false });
 	});
 
 	it('canEdit is true only for admin', async () => {
@@ -245,7 +225,7 @@ describe('GET /api/sounds/assignments', () => {
 				continue;
 			}
 			expect(res.status, tier).toBe(200);
-			expect((res.json() as { canEdit: boolean }).canEdit, tier).toBe(tier === 'admin');
+			expect((res.body as { canEdit: boolean }).canEdit, tier).toBe(tier === 'admin');
 		}
 	});
 
@@ -262,7 +242,7 @@ describe('GET /api/sounds/assignments', () => {
 		);
 		const h = await openApp(dir);
 		const res = await call(h, 'GET', '/api/sounds/assignments', { tier: 'admin' });
-		expect(res.json()).toMatchObject({ cells: { 'g.win|play': [TAKE.file] }, gains: { 'g.win|play': 0.5 } });
+		expect(res.body).toMatchObject({ cells: { 'g.win|play': [TAKE.file] }, gains: { 'g.win|play': 0.5 } });
 		expect(logged).toContainEqual(expect.objectContaining({ event: 'sounds-assignments-cells-dropped', count: 3 }));
 	});
 });
@@ -277,7 +257,7 @@ describe('PUT /api/sounds/assignments/:cell', () => {
 		const res = await call(h, 'PUT', cellPath('g.win|play'), { tier: 'friend', body: { files: [TAKE.file] } });
 		expect(res.status).toBe(403);
 		const after = await call(h, 'GET', '/api/sounds/assignments', { tier: 'admin' });
-		expect((after.json() as { cells: unknown }).cells).toEqual({});
+		expect((after.body as { cells: unknown }).cells).toEqual({});
 	});
 
 	it('an admin can write, and a subsequent read sees it', async () => {
@@ -286,9 +266,9 @@ describe('PUT /api/sounds/assignments/:cell', () => {
 		const h = await openApp(dir);
 		const res = await call(h, 'PUT', cellPath('g.win|play'), { tier: 'admin', body: { files: [TAKE.file] } });
 		expect(res.status).toBe(200);
-		expect(res.json()).toEqual({ cell: 'g.win|play', files: [TAKE.file], gain: 1 });
+		expect(res.body).toEqual({ cell: 'g.win|play', files: [TAKE.file], gain: 1 });
 		const after = await call(h, 'GET', '/api/sounds/assignments', { tier: 'admin' });
-		expect((after.json() as { cells: unknown }).cells).toEqual({ 'g.win|play': [TAKE.file] });
+		expect((after.body as { cells: unknown }).cells).toEqual({ 'g.win|play': [TAKE.file] });
 	});
 
 	it('stores a gain beside the files, and a PUT without one keeps it', async () => {
@@ -296,10 +276,10 @@ describe('PUT /api/sounds/assignments/:cell', () => {
 		await writeCatalogue(dir, [TAKE]);
 		const h = await openApp(dir);
 		const res = await call(h, 'PUT', cellPath('g.win|play'), { tier: 'admin', body: { files: [TAKE.file], gain: 0.4 } });
-		expect(res.json()).toEqual({ cell: 'g.win|play', files: [TAKE.file], gain: 0.4 });
+		expect(res.body).toEqual({ cell: 'g.win|play', files: [TAKE.file], gain: 0.4 });
 		await call(h, 'PUT', cellPath('g.win|play'), { tier: 'admin', body: { files: [] } });
 		const after = await call(h, 'GET', '/api/sounds/assignments', { tier: 'admin' });
-		expect(after.json()).toMatchObject({ cells: { 'g.win|play': [] }, gains: { 'g.win|play': 0.4 } });
+		expect(after.body).toMatchObject({ cells: { 'g.win|play': [] }, gains: { 'g.win|play': 0.4 } });
 	});
 
 	it('a gain outside 0..2 is 400', async () => {
@@ -316,7 +296,7 @@ describe('PUT /api/sounds/assignments/:cell', () => {
 		const res = await call(h, 'PUT', cellPath('not-a-cell'), { tier: 'admin', body: { files: [] } });
 		expect(res.status).toBe(400);
 		const after = await call(h, 'GET', '/api/sounds/assignments', { tier: 'admin' });
-		expect((after.json() as { cells: unknown }).cells).toEqual({});
+		expect((after.body as { cells: unknown }).cells).toEqual({});
 	});
 
 	it('a file not in the catalogue is 400, and nothing is persisted', async () => {
@@ -329,7 +309,7 @@ describe('PUT /api/sounds/assignments/:cell', () => {
 		});
 		expect(res.status).toBe(400);
 		const after = await call(h, 'GET', '/api/sounds/assignments', { tier: 'admin' });
-		expect((after.json() as { cells: unknown }).cells).toEqual({});
+		expect((after.body as { cells: unknown }).cells).toEqual({});
 	});
 
 	it('clears a cell with an empty file list', async () => {
@@ -340,7 +320,7 @@ describe('PUT /api/sounds/assignments/:cell', () => {
 		const res = await call(h, 'PUT', cellPath('g.win|play'), { tier: 'admin', body: { files: [] } });
 		expect(res.status).toBe(200);
 		const after = await call(h, 'GET', '/api/sounds/assignments', { tier: 'admin' });
-		expect((after.json() as { cells: unknown }).cells).toEqual({ 'g.win|play': [] });
+		expect((after.body as { cells: unknown }).cells).toEqual({ 'g.win|play': [] });
 	});
 
 	it('two concurrent PUTs to different cells both land — no lost update', async () => {
@@ -354,7 +334,7 @@ describe('PUT /api/sounds/assignments/:cell', () => {
 		expect(r1.status).toBe(200);
 		expect(r2.status).toBe(200);
 		const after = await call(h, 'GET', '/api/sounds/assignments', { tier: 'admin' });
-		expect((after.json() as { cells: unknown }).cells).toEqual({
+		expect((after.body as { cells: unknown }).cells).toEqual({
 			'g.win|play': [TAKE.file],
 			'WU|spell': [TAKE2.file],
 		});
@@ -423,7 +403,7 @@ describe('GET /api/sounds/audio/:folder/:file', () => {
 		await writeTakeFile(dir, 'm-win/take-synth-1.ogg', 'first cut');
 		await writeFile(join(dir, 'assignments.json'), JSON.stringify({ cells: { 'g.draw|play': ['m-win/take-synth-1.ogg'] }, gains: {} }), 'utf8');
 		const h = await openApp(dir);
-		const versionNow = async () => ((await call(h, 'GET', '/api/sounds/assignments')).json() as { versions: Record<string, string> }).versions['m-win/take-synth-1.ogg']!;
+		const versionNow = async () => ((await call(h, 'GET', '/api/sounds/assignments')).body as { versions: Record<string, string> }).versions['m-win/take-synth-1.ogg']!;
 		const first = await versionNow();
 		const at = (v: string) => call(h, 'GET', `/api/sounds/audio/m-win/take-synth-1.ogg?v=${encodeURIComponent(v)}`);
 		expect((await at(first)).headers.get('cache-control')).toBe('private, max-age=31536000, immutable');
@@ -454,7 +434,7 @@ describe('GET /api/sounds/audio/:folder/:file', () => {
 		const cells = { 'g.draw|play': ['g-draw/take-1.ogg'], 'ui.select|play': ['m-win/take-synth-1.ogg'], 'music.match|play': ['music-web/take-1.ogg'] };
 		await writeFile(join(dir, 'assignments.json'), JSON.stringify({ cells, gains: {} }), 'utf8');
 		const h = await openApp(dir);
-		const packNow = async () => ((await call(h, 'GET', '/api/sounds/assignments')).json() as { pack: string }).pack;
+		const packNow = async () => ((await call(h, 'GET', '/api/sounds/assignments')).body as { pack: string }).pack;
 		const first = await packNow();
 		const get = (v: string, extra: Record<string, string> = {}) => fetch(`${h.base}/api/sounds/pack?v=${encodeURIComponent(v)}`, { headers: { ...headersFor('friend'), ...extra } });
 
@@ -533,10 +513,10 @@ describe('POST /api/sounds/retire and /restore', () => {
 		const { dir, h } = await seeded();
 		const res = await call(h, 'POST', '/api/sounds/retire', { tier: 'admin', body: { file: TAKE.file, reason: 'broken' } });
 		expect(res.status).toBe(200);
-		expect(res.json()).toEqual({ file: TAKE.file, reason: 'broken', cells: ['g.win|play', 'g.lose|play'] });
+		expect(res.body).toEqual({ file: TAKE.file, reason: 'broken', cells: ['g.win|play', 'g.lose|play'] });
 
-		expect(((await call(h, 'GET', '/api/sounds/catalogue')).json() as { takes: { file: string }[] }).takes.map((t) => t.file)).toEqual([TAKE2.file]);
-		const { cells } = (await call(h, 'GET', '/api/sounds/assignments')).json() as { cells: Record<string, string[]> };
+		expect(((await call(h, 'GET', '/api/sounds/catalogue')).body as { takes: { file: string }[] }).takes.map((t) => t.file)).toEqual([TAKE2.file]);
+		const { cells } = (await call(h, 'GET', '/api/sounds/assignments')).body as { cells: Record<string, string[]> };
 		expect(cells).toEqual({ 'g.win|play': [TAKE2.file], 'g.lose|play': [TAKE2.file] });
 		expect((await call(h, 'GET', `/api/sounds/audio/${TAKE.file}`)).status).toBe(404);
 		expect(await readFile(join(dir, 'retired', TAKE.file), 'utf8')).toBe('victory bytes');
@@ -552,8 +532,8 @@ describe('POST /api/sounds/retire and /restore', () => {
 		await call(h, 'POST', '/api/sounds/retire', { tier: 'admin', body: { file: TAKE.file, reason: 'bad' } });
 		const res = await call(h, 'POST', '/api/sounds/restore', { tier: 'admin', body: { file: TAKE.file } });
 		expect(res.status).toBe(200);
-		expect(((await call(h, 'GET', '/api/sounds/catalogue')).json() as { takes: { file: string }[] }).takes).toContainEqual(TAKE);
-		const { cells } = (await call(h, 'GET', '/api/sounds/assignments')).json() as { cells: Record<string, string[]> };
+		expect(((await call(h, 'GET', '/api/sounds/catalogue')).body as { takes: { file: string }[] }).takes).toContainEqual(TAKE);
+		const { cells } = (await call(h, 'GET', '/api/sounds/assignments')).body as { cells: Record<string, string[]> };
 		expect(cells['g.win|play']).toEqual([TAKE2.file, TAKE.file]);
 		expect((await call(h, 'GET', `/api/sounds/audio/${TAKE.file}`)).text).toBe('victory bytes');
 		// Nothing left to undo.
@@ -566,7 +546,7 @@ describe('POST /api/sounds/retire and /restore', () => {
 		expect((await call(h, 'POST', '/api/sounds/restore', { tier: 'friend', body: { file: TAKE.file } })).status).toBe(403);
 		expect((await call(h, 'POST', '/api/sounds/retire', { tier: 'admin', body: { file: TAKE.file, reason: 'meh' } })).status).toBe(400);
 		expect((await call(h, 'POST', '/api/sounds/retire', { tier: 'admin', body: { file: 'm-win/take-ghost.ogg', reason: 'bad' } })).status).toBe(404);
-		expect(((await call(h, 'GET', '/api/sounds/catalogue')).json() as { takes: { file: string }[] }).takes).toHaveLength(2);
+		expect(((await call(h, 'GET', '/api/sounds/catalogue')).body as { takes: { file: string }[] }).takes).toHaveLength(2);
 	});
 });
 
@@ -577,14 +557,14 @@ describe('GET and PUT /api/sounds/marks', () => {
 		const dir = await tempDir();
 		await writeCatalogue(dir, [TAKE, TAKE2]);
 		const h = await openApp(dir);
-		expect((await call(h, 'GET', '/api/sounds/marks')).json()).toEqual({ marks: {} });
+		expect((await call(h, 'GET', '/api/sounds/marks')).body).toEqual({ marks: {} });
 		expect((await call(h, 'PUT', '/api/sounds/marks', { tier: 'admin', body: { file: TAKE.file, mark: 'trash' } })).status).toBe(200);
 		await call(h, 'PUT', '/api/sounds/marks', { tier: 'admin', body: { file: TAKE2.file, mark: 'keep' } });
-		expect((await call(h, 'GET', '/api/sounds/marks', { tier: 'friend' })).json()).toEqual({ marks: { [TAKE.file]: 'trash', [TAKE2.file]: 'keep' } });
+		expect((await call(h, 'GET', '/api/sounds/marks', { tier: 'friend' })).body).toEqual({ marks: { [TAKE.file]: 'trash', [TAKE2.file]: 'keep' } });
 		await call(h, 'PUT', '/api/sounds/marks', { tier: 'admin', body: { file: TAKE.file, mark: null } });
-		expect((await call(h, 'GET', '/api/sounds/marks')).json()).toEqual({ marks: { [TAKE2.file]: 'keep' } });
+		expect((await call(h, 'GET', '/api/sounds/marks')).body).toEqual({ marks: { [TAKE2.file]: 'keep' } });
 		// A label only: the take is still in the catalogue.
-		expect(((await call(h, 'GET', '/api/sounds/catalogue')).json() as { takes: unknown[] }).takes).toHaveLength(2);
+		expect(((await call(h, 'GET', '/api/sounds/catalogue')).body as { takes: unknown[] }).takes).toHaveLength(2);
 	});
 
 	it('is admin-only to write, refuses an unknown mark, and 404s a take that is not in the catalogue', async () => {
@@ -725,14 +705,14 @@ describe('POST /api/sounds/music-review and GET /mine', () => {
 		await writeFile(join(dir, 'assignments.json'), JSON.stringify({ cells: { [W]: [WEB.file], 'g.draw|play': [TAKE.file] }, gains: {} }), 'utf8');
 		const h = await openApp(dir);
 		const res = await call(h, 'GET', '/api/sounds/assignments');
-		expect((res.json() as { names: unknown }).names).toEqual({ [WEB.file]: WEB.name });
+		expect((res.body as { names: unknown }).names).toEqual({ [WEB.file]: WEB.name });
 	});
 
 	it('nobody has a review until they submit one', async () => {
 		const h = await openApp(join(await tempDir(), 'does-not-exist'));
 		const res = await call(h, 'GET', '/api/sounds/music-review/mine');
 		expect(res.status).toBe(200);
-		expect(res.json()).toEqual({ review: null });
+		expect(res.body).toEqual({ review: null });
 	});
 
 	it('a friend submits into their own prefs row; a new one replaces it; mine reads their own only', async () => {
@@ -744,7 +724,7 @@ describe('POST /api/sounds/music-review and GET /mine', () => {
 			body: { slots: { [W]: { picks: [JIG.file, FANFARE.file], ratings: { [WEB.file]: 'maybe', [FANFARE.file]: 'no' }, notes: { [JIG.file]: 'the jig' } } } },
 		});
 		expect(first.status).toBe(200);
-		const rec = first.json() as { at: string; slots: unknown };
+		const rec = first.body as { at: string; slots: unknown };
 		expect(rec).toEqual({
 			at: rec.at,
 			slots: { [W]: { picks: [JIG.file, FANFARE.file], ratings: { [WEB.file]: 'maybe', [FANFARE.file]: 'no' }, notes: { [JIG.file]: 'the jig' } } },
@@ -762,15 +742,15 @@ describe('POST /api/sounds/music-review and GET /mine', () => {
 		expect(second.status).toBe(200);
 
 		// Newest replaces older, whole: the first review's W ratings and notes are gone, not merged in.
-		const bob = (await call(h, 'GET', '/api/sounds/music-review/mine', { user: 'bob' })).json() as { review: { slots: unknown } };
+		const bob = (await call(h, 'GET', '/api/sounds/music-review/mine', { user: 'bob' })).body as { review: { slots: unknown } };
 		expect(bob.review.slots).toEqual({
 			[W]: { picks: [WEB.file], ratings: {}, notes: {} },
 			[WU]: { picks: [], ratings: {}, notes: { [SENATE.file]: 'not this one' } },
 		});
 		expect([...h.prefs.rows(MUSIC_REVIEW_APP_ID).keys()].sort()).toEqual(['alice', 'bob']);
-		const alice = (await call(h, 'GET', '/api/sounds/music-review/mine', { tier: 'admin', user: 'alice' })).json() as { review: { slots: unknown } };
+		const alice = (await call(h, 'GET', '/api/sounds/music-review/mine', { tier: 'admin', user: 'alice' })).body as { review: { slots: unknown } };
 		expect(alice.review.slots).toEqual({ [WU]: { picks: [SENATE.file], ratings: {}, notes: {} } });
-		const carol = (await call(h, 'GET', '/api/sounds/music-review/mine', { user: 'carol' })).json();
+		const carol = (await call(h, 'GET', '/api/sounds/music-review/mine', { user: 'carol' })).body;
 		expect(carol).toEqual({ review: null });
 		expect(logged).toContainEqual(expect.objectContaining({ event: 'sounds-music-review-saved', userId: 'bob', slots: 1 }));
 		// No file: a review is the person's row, and nothing of it is kept here.
@@ -780,7 +760,7 @@ describe('POST /api/sounds/music-review and GET /mine', () => {
 	it("an admin's submission goes live: picks join their cells, a no leaves them; a friend's changes nothing", async () => {
 		const dir = await reviewDir();
 		const h = await openApp(dir);
-		const cells = async () => ((await call(h, 'GET', '/api/sounds/assignments')).json() as { cells: Record<string, string[]> }).cells;
+		const cells = async () => ((await call(h, 'GET', '/api/sounds/assignments')).body as { cells: Record<string, string[]> }).cells;
 
 		await call(h, 'POST', '/api/sounds/music-review', { tier: 'friend', user: 'bob', body: { slots: { [W]: { picks: [JIG.file], ratings: { [WEB.file]: 'no' } } } } });
 		expect(await cells()).toEqual({ [W]: [WEB.file] });
@@ -832,7 +812,7 @@ describe('POST /api/sounds/music-review and GET /mine', () => {
 		const dir = await reviewDir();
 		const h = await openApp(dir);
 		h.prefs.rows(MUSIC_REVIEW_APP_ID).set('bob', { blob: { at: 7 }, version: 1, updatedAt: 0 });
-		expect((await call(h, 'GET', '/api/sounds/music-review/mine', { user: 'bob' })).json()).toEqual({ review: null });
+		expect((await call(h, 'GET', '/api/sounds/music-review/mine', { user: 'bob' })).body).toEqual({ review: null });
 		expect(logged).toContainEqual({ event: 'sounds-music-review-bad-row', userId: 'bob' });
 	});
 });
