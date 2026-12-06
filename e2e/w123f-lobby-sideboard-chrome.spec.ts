@@ -25,16 +25,12 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { makeTitled, press, resizeWindow, twoLegalDecks } from './play/board.ts';
+import { enterMatch, makeTitled, press, resizeWindow } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
-import { submitCreateRoom } from './play/rooms.ts';
-import { choosePool } from './play/pool.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
-const PREFIX = '/cardtable';
-const MATCH_URL = /#\/match\/(m-[0-9a-f]{12})$/;
 const DESKTOP = { width: 1600, height: 1000 };
 const PHONE = { width: 390, height: 844 };
 
@@ -58,30 +54,7 @@ forgeTest(
     await resizeWindow(alice.page, DESKTOP);
     await resizeWindow(bob.page, DESKTOP);
 
-    const choice = await twoLegalDecks(alice.context.request, stack.origin);
-    await alice.page.goto(`${stack.origin}${PREFIX}/`);
-    await submitCreateRoom(alice.page, { name: `e2e w123f-chrome ${Date.now()}` });
-    await alice.page.waitForURL(/\/room\/r-[0-9a-f]{12}$/, { timeout: 30_000 });
-    const roomUrl = alice.page.url();
-
-    await bob.page.goto(roomUrl);
-    await expect(alice.page.getByTestId('constructed')).toBeVisible();
-    await expect(bob.page.getByTestId('constructed'), 'bob is in the room alice made').toBeVisible({ timeout: 30_000 });
-    await choosePool(alice.page, choice.format);
-    await expect(bob.page.getByTestId('format-fixed')).toHaveAttribute('data-format', choice.format);
-    for (const [f, deck] of [
-      [alice, choice.decks[0]],
-      [bob, choice.decks[1]],
-    ] as const) {
-      await expect(f.page.getByTestId('deck-mine')).toBeEnabled();
-      await f.page.getByTestId('deck-mine').locator(`[data-deck-id="${deck}"]`).click();
-      await expect(f.page.getByTestId('ready-toggle'), `${f.name}: their own deck is legal`).toBeEnabled();
-    }
-    await alice.page.getByTestId('ready-toggle').click();
-    await bob.page.getByTestId('ready-toggle').click();
-    await alice.page.waitForURL(MATCH_URL, { timeout: 120_000 });
-    await bob.page.waitForURL(MATCH_URL, { timeout: 120_000 });
-    for (const f of [alice, bob]) await expect(f.page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 60_000 });
+    const { roomUrl } = await enterMatch(alice, bob, stack.origin);
     say('game 1 live');
 
     /* ── game 1 ends; alice stays on the match screen (in-game sideboard), bob leaves to the room ── */

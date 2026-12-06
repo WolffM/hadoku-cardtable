@@ -14,59 +14,16 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { makeTitled, press, serverLog, twoLegalDecks } from './play/board.ts';
+import { enterMatch, makeTitled, press, serverLog } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
-import { submitCreateRoom } from './play/rooms.ts';
-import { choosePool } from './play/pool.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
-const PREFIX = '/cardtable';
 const MATCH_URL = /#\/match\/(m-[0-9a-f]{12})$/;
 
 const result = (f: Friend) => f.page.getByTestId('game-result');
 const rematch = (f: Friend) => f.page.getByTestId('game-result-rematch');
-
-/**
- * Alice makes a room, bob joins, each loads a legal deck, and both ready —
- * the server starts the match.
- */
-async function enterSideboardedMatch(
-  alice: Friend,
-  bob: Friend,
-  origin: string,
-): Promise<{ matchId: string }> {
-  const choice = await twoLegalDecks(alice.context.request, origin);
-  await alice.page.goto(`${origin}${PREFIX}/`);
-  await submitCreateRoom(alice.page, { name: `e2e w72-sideboard ${Date.now()}` });
-  await alice.page.waitForURL(/\/room\/r-[0-9a-f]{12}$/, { timeout: 30_000 });
-  const roomUrl = alice.page.url();
-
-  await bob.page.goto(roomUrl);
-  await expect(alice.page.getByTestId('constructed')).toBeVisible();
-  await expect(bob.page.getByTestId('constructed'), 'bob is in the room alice made').toBeVisible({ timeout: 30_000 });
-  await choosePool(alice.page, choice.format);
-  await expect(bob.page.getByTestId('format-fixed')).toHaveAttribute('data-format', choice.format);
-  for (const [f, deck] of [
-    [alice, choice.decks[0]],
-    [bob, choice.decks[1]],
-  ] as const) {
-    await expect(f.page.getByTestId('deck-mine')).toBeEnabled();
-    await f.page.getByTestId('deck-mine').locator(`[data-deck-id="${deck}"]`).click();
-    await expect(f.page.getByTestId('ready-toggle'), `${f.name}: their own deck is legal`).toBeEnabled();
-  }
-  await alice.page.getByTestId('ready-toggle').click();
-  await bob.page.getByTestId('ready-toggle').click();
-  const matchUrl = MATCH_URL;
-  await alice.page.waitForURL(matchUrl, { timeout: 120_000 });
-  await bob.page.waitForURL(matchUrl, { timeout: 120_000 });
-  const matchId = matchUrl.exec(alice.page.url())?.[1];
-  if (matchId === undefined) throw new Error(`no match id in ${alice.page.url()}`);
-  for (const f of [alice, bob]) await expect(f.page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 60_000 });
-  console.log(`[w72-sideboard] game 1 live: ${matchId}, alice=${choice.decks[0]} bob=${choice.decks[1]}`);
-  return { matchId };
-}
 
 /** `loser` concedes; both screens show the result. Returns who won. */
 async function concede(alice: Friend, bob: Friend, loser: Friend): Promise<void> {
@@ -84,7 +41,8 @@ forgeTest(
     test.setTimeout(8 * 60_000);
     const alice = await openFriend(browser, 'alice'); // the room's leader
     const bob = await openFriend(browser, 'bob');
-    const { matchId: match1 } = await enterSideboardedMatch(alice, bob, stack.origin);
+    const { matchId: match1 } = await enterMatch(alice, bob, stack.origin);
+    console.log(`[w72-sideboard] game 1 live: ${match1}`);
 
     /* ── game 1 ends; bob is the loser ───────────────────────────────── */
     await concede(alice, bob, bob);
