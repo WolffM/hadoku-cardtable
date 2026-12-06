@@ -47,7 +47,7 @@
 import { expect, test } from '@playwright/test';
 
 import { messages } from './play/browser.ts';
-import { cancelCast, clickHandCard, dragHandCard, enabledOk, handCardNamed, handIds, livePrompt, offeredCard, offeredNamed, pressOffered, says, stackCount } from './play/board.ts';
+import { cancelCast, clickHandCard, dragHandCard, enabledOk, handCardNamed, handIds, livePrompt, makeTitled, offeredCard, offeredNamed, pressOffered, says, stackCount } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -55,7 +55,7 @@ import { turnNumber } from './play/turn.ts';
 import type { Friend } from './play/browser.ts';
 
 const forge = forgeAvailability();
-const titled = (t: string): string => (forge.ok ? t : `${t} — SKIPPED: ${forge.reason}`);
+const titled = makeTitled(forge);
 
 /** Every `forge:c2s` (client-acted) frame this friend has sent so far. */
 function actsSent(f: Friend): number {

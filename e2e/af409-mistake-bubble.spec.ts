@@ -9,13 +9,13 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { clickHandCard, handCardNamed } from './play/board.ts';
+import { clickHandCard, handCardNamed, makeTitled } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { closeSettings, openSettings } from './play/w32.ts';
 
 const forge = forgeAvailability();
-const titled = (t: string): string => (forge.ok ? t : `${t} — SKIPPED: ${forge.reason}`);
+const titled = makeTitled(forge);
 
 const MISTAKE_BUBBLE = '[data-testid="mistake-bubble"]';
 const LAND_MISTAKE_LINE = 'I already played a land this turn.';

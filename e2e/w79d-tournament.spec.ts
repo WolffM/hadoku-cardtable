@@ -24,12 +24,12 @@ import { deflateSync } from 'node:zlib';
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { toMyTable } from './play/board.ts';
+import { makeTitled, toMyTable } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 
 const forge = forgeAvailability();
-const titled = (t: string) => (forge.ok ? t : `${t} — SKIPPED: ${forge.reason}`);
+const titled = makeTitled(forge);
 const PREFIX = '/cardtable';
 const UI_TIMEOUT = 30_000;
 

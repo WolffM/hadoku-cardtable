@@ -8,7 +8,7 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { enterMyGame } from './play/board.ts';
+import { enterMyGame, makeTitled } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { openCreateRoom } from './play/rooms.ts';
@@ -16,7 +16,7 @@ import { closeSettings, openSettings } from './play/w32.ts';
 import { ready } from './play/tournament.ts';
 
 const forge = forgeAvailability();
-const titled = (t: string) => (forge.ok ? t : `${t} — SKIPPED: ${forge.reason}`);
+const titled = makeTitled(forge);
 const PREFIX = '/cardtable';
 const UI_TIMEOUT = 30_000;
 

@@ -28,12 +28,12 @@ import { expect, test, type APIRequestContext } from '@playwright/test';
 
 import type { GauntletView } from '../packages/shared/src/gauntlet.ts';
 
-import { resizeWindow } from './play/board.ts';
+import { makeTitled, resizeWindow } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 
 const forge = forgeAvailability();
-const titled = (t: string) => (forge.ok ? t : `${t} — SKIPPED: ${forge.reason}`);
+const titled = makeTitled(forge);
 const PREFIX = '/cardtable';
 
 async function send<T>(request: APIRequestContext, origin: string, method: 'GET' | 'POST', path: string, data?: unknown): Promise<{ status: number; body: T }> {

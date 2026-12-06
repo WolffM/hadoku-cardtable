@@ -21,12 +21,12 @@
 
 import { expect, test } from '@playwright/test';
 
-import { castCard, enabledOk, handCardNamed, says } from './play/board.ts';
+import { castCard, enabledOk, handCardNamed, makeTitled, says } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
-const titled = (t: string) => (forge.ok ? t : `${t} — SKIPPED: ${forge.reason}`);
+const titled = makeTitled(forge);
 
 forgeTest(titled('the T2 banner names the verb and the host card — "Waiting for Alice to choose cards for Thirst for Knowledge…"'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
