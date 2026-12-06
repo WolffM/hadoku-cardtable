@@ -111,6 +111,8 @@ import { shards } from './departures.ts';
 import { centreOf } from '../lift.ts';
 import { battlefieldCard, cardBox, faceBox, overlayOf, zoneOf } from './board-dom.ts';
 import type { Point } from './gestures/types.ts';
+import { handAt, handMoving, handsPoint, legMs, lerp, progress, type Hand } from '@hadoku/game-ui/shared-hands.ts';
+import { clearOfClickable, EDGE_GAP, scatter, settleStack, slideCrosses, squareWidth, within, type StackAsk } from '@hadoku/game-ui/tile-layout.ts';
 import './placed.css';
 
 export type { Point };
@@ -189,8 +191,8 @@ export const CHIP_ART_WAIT_MS = 1000;
  */
 export const DRAG_HOLD_MS = 400;
 
-/** How far a card sits to the right of its source's own box (the ephemeral tile, Settled). */
-const BESIDE_GAP = 6;
+/** How far a card sits to the right of its source's own box (the ephemeral tile), the same gap it keeps inside the overlay. */
+const BESIDE_GAP = EDGE_GAP;
 /** The match's control box (`LiveBoard.tsx`'s End Turn and the buttons with it), which no stack card covers. */
 const CONTROL_BOX = '[data-testid="live-buttons"]';
 
@@ -337,49 +339,20 @@ export function isPlaced(cardId: number): boolean {
 }
 
 /**
- * Two hands on one stack item: it stands between them, and the last to let go places it. The
- * operator, 2026-11-02: *"lets also make it so the opponent can drag and move things on the stack
- * around … make sure we handle the case where both players try to drag and move the same thing. this
- * is a funny interaction i dont want to kill."* A tug of war, chosen over the newest hand taking it.
+ * Two hands on one stack item: it stands between them, and the last to let go places it — a tug of war,
+ * not the newest hand taking it. Each is a `Hand` (`@hadoku/game-ui/shared-hands.ts`). Alone on an item,
+ * this screen's own hand is at its latest: a drag follows the pointer. With two on it, this screen's own
+ * eases over one relay interval (`PRESENCE_SEND_MS`); another seat's arrives a relay apart, eases over
+ * half of one (`RELAY_CATCHUP_MS`) and extrapolates for the other half. A flat ease to two relays behind
+ * disagreed by 25-50px between two different-size screens (`stack-drag-shared.spec.ts`); half an interval
+ * each is the largest that does not turn back on itself under a jittered relay, and cuts the lag from
+ * 53.3px to 13.3px for the 160px/360ms drag `placed.test.ts` measures. Never GLIDE_MS or PRESENCE_SEND_MS
+ * itself. Each leg lasts at least these floors, else the hand's own last gap between points (`legMs`).
  */
-
-/**
- * A hand on a stack item: where it is drawn from (`from`, at `since`), its latest point (`to`), and
- * how long it takes to get there (`ms`). Alone on an item, this screen's own hand is always at its
- * latest: a drag follows the pointer. With two hands on it, this screen's own moves a pointer event
- * at a time and eases over one; another seat's arrives a relay apart (`PRESENCE_SEND_MS`) and eases
- * over half of one (`RELAY_CATCHUP_MS`) — `vx`/`vy` are 0 for `you`, which never needs them — then,
- * for the other half, `handAt` keeps it moving along the velocity its last two relayed points
- * measured (for as long as the catch-up took), instead of sitting still at a point that is already a
- * relay stale. A flat ease to two relays behind measured 25-50px of disagreement on a moving drag,
- * on two different-size screens (stack-drag-shared.spec.ts, claw runs); this is the fix that test's
- * own comment named as still open.
- *
- * Both halves are short, and that is deliberate, not a half-measure: a catch-up or an extrapolation
- * as long as a whole relay interval overshoots whenever one relay arrives later than the last (a
- * jittered network, never a metronome) — the velocity it just measured is already a little wrong by
- * the time the NEXT point lands, so projecting it for a full interval turned back on itself under
- * the claw's own jittered-relay replay (41571386507's 7 turns, reproduced locally at 9 turns with a
- * full-interval catch-up and no cap). Half an interval each is the largest that still measured ZERO
- * turns against that same replay, locally, while still cutting the lag the unit test below measures
- * (53.3px with no extrapolation at all → 13.3px here, for the same 160px/360ms drag). Never GLIDE_MS
- * or PRESENCE_SEND_MS itself (Settled).
- *
- * Those lengths are floors, not the whole of it: each leg lasts as long as the hand's own last gap
- * between points (`legMs`), so on a slow host, where a pointer moves and a relay lands 100-170ms
- * apart, a hand still moves all the way to its next point instead of bursting there and standing
- * still. Two hands pulling opposite ways in bursts take turns, and the item between them zigzags
- * (stack-drag-shared.spec.ts on a loaded claw: 20-24 px/s of back and forth, against under 6 quiet).
- */
-type Hand = { from: Point; to: Point; since: number; ms: number; vx: number; vy: number };
 /** This screen's own hand, when another shares the item: a pointer event at a time, so it eases over one relay interval, same as the other hand's. Alone on the item it is instant (`ms: 0`). */
 const OWN_EASE_MS = PRESENCE_SEND_MS;
-/** A relayed hand's catch-up leg on each new point — see `Hand`'s own doc for why this is half a relay, not a whole one. */
+/** A relayed hand's catch-up leg on each new point — half a relay, not a whole one (above). */
 const RELAY_CATCHUP_MS = Math.round(PRESENCE_SEND_MS / 2);
-/** The longest a hand's leg lasts, however long it was since its last point: a hand that still for this long has stopped, not slowed. Also the ceiling on a stalled or dropped sender's chip running away. */
-const MAX_LEG_MS = 200;
-/** A hand's leg to its new point: `gap`, the time since its last one, held between `floor` and `MAX_LEG_MS` (see `Hand`). */
-const legMs = (gap: number, floor: number): number => Math.min(MAX_LEG_MS, Math.max(floor, gap));
 /** When the hands on an item change (one takes hold or lets go), it moves to its new point over this, never in a step. */
 const HANDS_CHANGE_MS = GLIDE_MS;
 
@@ -390,34 +363,6 @@ const HANDS_CHANGE_MS = GLIDE_MS;
 const hands = new Map<number, Map<string, Hand>>();
 /** Items whose hands just changed: the point it was drawn at then, and when. */
 const handsChanged = new Map<number, { from: Point; since: number }>();
-
-const lerp = (a: Point, b: Point, t: number): Point => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
-const progress = (now: number, since: number, ms: number): number => (ms <= 0 ? 1 : Math.min(1, Math.max(0, (now - since) / ms)));
-
-/**
- * Where a hand is drawn at `now`: easing to its latest point over `ms`; once there, extrapolating
- * along `vx`/`vy` (0 for this screen's own hand, and for one with fewer than two points yet) for as
- * long again as the catch-up took, so a relayed hand's drawn point keeps tracking the
- * dragging seat's path between relays instead of waiting at the last one it heard.
- */
-function handAt(hand: Hand, now: number, ease: boolean): Point {
-  if (!ease) return hand.to;
-  const t = progress(now, hand.since, hand.ms);
-  if (t < 1) return lerp(hand.from, hand.to, t);
-  if (hand.vx === 0 && hand.vy === 0) return hand.to;
-  const aheadMs = Math.min(now - (hand.since + hand.ms), hand.ms);
-  return { x: hand.to.x + hand.vx * aheadMs, y: hand.to.y + hand.vy * aheadMs };
-}
-
-/** Where the hands on an item put it: between them. */
-function handsPoint(held: ReadonlyMap<string, Hand>, now: number, ease: boolean): Point | null {
-  const points = [...held.values()].map((h) => handAt(h, now, ease));
-  if (points.length === 0) return null;
-  return { x: points.reduce((sum, p) => sum + p.x, 0) / points.length, y: points.reduce((sum, p) => sum + p.y, 0) / points.length };
-}
-
-/** Whether `h` is still moving on its own: easing to its latest point, or (a relayed hand) still extrapolating past it. */
-const handMoving = (h: Hand, now: number): boolean => now - h.since < h.ms || ((h.vx !== 0 || h.vy !== 0) && now - (h.since + h.ms) < h.ms);
 
 /**
  * Where stack item `id` is drawn at `now`, and whether it is still on its way there (another frame is
@@ -684,244 +629,6 @@ export function besideSource(
   const roomRight = right + tile.width / 2 <= bounds.right - BESIDE_GAP;
   const roomLeft = left - tile.width / 2 >= bounds.left + BESIDE_GAP;
   return within({ x: roomRight || !roomLeft ? right : left, y }, tile, bounds);
-}
-
-/** A stream of numbers in [0, 1) seeded by `id`: the same id draws the same numbers on both screens and on every repaint. */
-function seeded(id: number): () => number {
-  let h = (Math.abs(id) * 2654435761) >>> 0;
-  return () => {
-    h ^= h << 13;
-    h ^= h >>> 17;
-    h ^= h << 5;
-    h >>>= 0;
-    return h / 0x1_0000_0000;
-  };
-}
-
-/**
- * A chip's own small, stable nudge off its spot (the operator, 2026-10-11: "i prefer a bit of
- * random placement rather than stacking all the valakut triggers in the same spot"): seeded by its
- * id, so both screens and every repaint agree, at most a fifth of the chip's width and a quarter of
- * its height either way.
- */
-export function scatter(id: number, tile: { width: number; height: number }): { dx: number; dy: number } {
-  const next = seeded(id);
-  return { dx: (next() - 0.5) * 0.4 * tile.width, dy: (next() - 0.5) * 0.5 * tile.height };
-}
-
-/** `at`, moved just enough to keep a `tile` centred on it inside `bounds`. */
-function within(at: Point, tile: { width: number; height: number }, bounds: Rect): Point {
-  const clamp = (v: number, lo: number, hi: number): number => Math.min(Math.max(v, lo), Math.max(lo, hi));
-  return {
-    x: clamp(at.x, bounds.left + BESIDE_GAP + tile.width / 2, bounds.right - BESIDE_GAP - tile.width / 2),
-    y: clamp(at.y, bounds.top + BESIDE_GAP + tile.height / 2, bounds.bottom - BESIDE_GAP - tile.height / 2),
-  };
-}
-
-/**
- * The width at which an ability chip is as near square as its text allows (the operator,
- * 2026-10-11: "the goal should be to get as close to square as possible"). The chip is `fixed`
- * high before its text (the art band and the text's own padding) plus the text's lines, whose area
- * stays about the same at any width: `h(w) = fixed + area / (w - padX)`. `w = h(w)` is a quadratic;
- * its larger root, held within `[min, max]` — never narrower than a card, never wider than the cap.
- */
-export function squareWidth(area: number, fixed: number, padX: number, min: number, max: number): number {
-  const s = fixed + padX;
-  const w = (s + Math.sqrt(s * s - 4 * (padX * fixed - area))) / 2;
-  return Math.min(Math.max(w, min), Math.max(min, max));
-}
-
-/**
- * The stack's room. The operator, 2026-10-30, on ten Valakut triggers: *"if there isn't enough space
- * to fit more triggers, i wish for them to stack on top of eachother. it's okay if it's messy. allow
- * them to bump into eachother and make the collision only the inner 50% of the card's area. also when
- * they spread out can we apply a slight randomization to the directional vector?"*
- *
- * Each item asks for a spot (`want`: where it was released, beside its source, the default spot) at
- * its own size. The oldest is settled first and keeps its spot; each newer one bumps off the cards
- * settled before it: only their CORES collide (`STACK_CORE`, the inner half of a card's area), so
- * neighbours overlap at their edges. A bumped card moves the shortest way to a free spot, starting
- * from the push straight away from what it hit, turned by up to `STACK_JITTER` either way by its own
- * `seed` (its stack item), so a spread looks thrown rather than gridded, and a replay of the same
- * items draws the same layout. With no free spot left inside `bounds` it piles on top, where the
- * cards under it are thinnest: no card is ever refused a place or shrunk. A `pinned` item (one being
- * dragged) is settled before all of them, exactly where it is. No card's whole box enters a
- * `keepOut` box (the match's control box). Deterministic: the same asks always settle the same way.
- *
- * The operator, 2026-11-02, on Cephalid Breakfast: *"the ability chips eventually start to cover the
- * two cards, might be better if ability chips also respect "click-able" cards on the battlefield when
- * evaluating collision."* An ask that `yields` (an ability's chip, which nobody put anywhere) keeps
- * its whole box, and the reach of its hover (`HOVER_REACH`), off every `clickable` box: the cards the
- * viewer can click. That outranks the stack's own crowding, so with no clear room left the chips pile
- * on each other, as above, before one covers a card you can click; only a table with no clear room
- * at all lets one, where it covers least. A card nobody can click is no obstacle.
- */
-export interface StackAsk {
-  readonly want: Point;
-  readonly width: number;
-  readonly height: number;
-  readonly seed: number;
-  readonly pinned?: boolean;
-  readonly yields?: boolean;
-}
-
-/** The share of a stack card's width and of its height that collides: the inner half of its area. */
-export const STACK_CORE = Math.SQRT1_2;
-/** How far a bumped card's direction turns off the straight push, either way, in radians (about 20°). */
-export const STACK_JITTER = 0.35;
-/** The directions a bumped card tries, nearest the push first, and how far apart its tries are, as a share of its core. */
-const SPREAD_RAYS = 24;
-const SPREAD_STEP = 0.2;
-/**
- * How far a hovering chip's drawn box reaches past its place (`placed.css`): the bob's 5px and the
- * drift's 3px, the turn's corner swing on a chip three cards wide, and a hair. A yielding chip keeps
- * this much further off a clickable card, so its hover never carries it over one.
- */
-export const HOVER_REACH = 10;
-
-type Core = { x: number; y: number; hw: number; hh: number };
-
-/** How much of the boxes in `boxes` a `width` × `height` box centred on `p` covers, in px². */
-function covering(p: Point, width: number, height: number, boxes: readonly Rect[]): number {
-  let sum = 0;
-  for (const b of boxes) {
-    const w = Math.min(p.x + width / 2, b.right) - Math.max(p.x - width / 2, b.left);
-    const h = Math.min(p.y + height / 2, b.bottom) - Math.max(p.y - height / 2, b.top);
-    if (w > 0.01 && h > 0.01) sum += w * h;
-  }
-  return sum;
-}
-
-/** How much of `a`'s core the cores in `done` cover, in px². */
-function crowding(a: Core, done: readonly Core[]): number {
-  let sum = 0;
-  for (const o of done) {
-    const w = Math.min(a.x + a.hw, o.x + o.hw) - Math.max(a.x - a.hw, o.x - o.hw);
-    const h = Math.min(a.y + a.hh, o.y + o.hh) - Math.max(a.y - a.hh, o.y - o.hh);
-    if (w > 0.01 && h > 0.01) sum += w * h;
-  }
-  return sum;
-}
-
-/** `asks` is in stack order, top first — the order `view.stack` is in. */
-export function settleStack(asks: readonly StackAsk[], bounds: Rect, keepOut: readonly Rect[] = [], clickable: readonly Rect[] = []): Point[] {
-  const order = asks.map((_, i) => i).sort((i, j) => Number(asks[j]!.pinned === true) - Number(asks[i]!.pinned === true) || j - i);
-  const at = new Array<Point>(asks.length);
-  const done: Core[] = [];
-  for (const i of order) {
-    const ask = asks[i]!;
-    const p = ask.pinned === true ? ask.want : spread(ask, bounds, keepOut, done, clickable);
-    at[i] = p;
-    done.push({ x: p.x, y: p.y, hw: (ask.width * STACK_CORE) / 2, hh: (ask.height * STACK_CORE) / 2 });
-  }
-  return at;
-}
-
-/**
- * The nearest spot to an ask's own where it is drawn clear of every `clickable` box, ignoring the rest
- * of the stack: a yielding chip is first shown here, so it never appears over a card you can click and
- * slides from there only to make room for the other chips (`settleStack`). Any other ask keeps its own.
- */
-export function clearOfClickable(ask: StackAsk, bounds: Rect, keepOut: readonly Rect[], clickable: readonly Rect[]): Point {
-  return ask.yields === true && clickable.length > 0 ? spread(ask, bounds, keepOut, [], clickable) : ask.want;
-}
-
-/** How far past its room a sliding card's easing carries it (`placed.css`'s `cubic-bezier(0.2, 0.8, 0.25, 1.1)` peaks at 1.018). */
-const SLIDE_OVERSHOOT = 0.02;
-
-/**
- * Whether a `width` × `height` card sliding in a straight line from `from` to `to`, its easing's overshoot
- * and its hover's reach included, passes over any of `boxes`: both ends may be clear of a card and the way
- * between them not (a corner cut on the way to its room). Each box is grown by half the card and the reach,
- * and the path's centre line is tested against it.
- */
-export function slideCrosses(from: Point, to: Point, width: number, height: number, boxes: readonly Rect[]): boolean {
-  const dx = (to.x - from.x) * (1 + SLIDE_OVERSHOOT);
-  const dy = (to.y - from.y) * (1 + SLIDE_OVERSHOOT);
-  const hw = width / 2 + HOVER_REACH;
-  const hh = height / 2 + HOVER_REACH;
-  return boxes.some((b) => {
-    let enter = 0;
-    let exit = 1;
-    for (const [p, d, lo, hi] of [
-      [from.x, dx, b.left - hw, b.right + hw],
-      [from.y, dy, b.top - hh, b.bottom + hh],
-    ] as const) {
-      if (Math.abs(d) < 1e-9) {
-        if (p <= lo || p >= hi) return false;
-        continue;
-      }
-      const a = (lo - p) / d;
-      const z = (hi - p) / d;
-      enter = Math.max(enter, Math.min(a, z));
-      exit = Math.min(exit, Math.max(a, z));
-      if (enter >= exit) return false;
-    }
-    return true;
-  });
-}
-
-function spread(ask: StackAsk, bounds: Rect, keepOut: readonly Rect[], done: readonly Core[], clickable: readonly Rect[]): Point {
-  const size = { width: ask.width, height: ask.height };
-  const hw = (ask.width * STACK_CORE) / 2;
-  const hh = (ask.height * STACK_CORE) / 2;
-  const start = within(ask.want, size, bounds);
-  const allowed = (p: Point): boolean =>
-    fits(p, size, bounds) &&
-    keepOut.every((k) => p.x + size.width / 2 <= k.left || p.x - size.width / 2 >= k.right || p.y + size.height / 2 <= k.top || p.y - size.height / 2 >= k.bottom);
-  const crowd = (p: Point): number => crowding({ x: p.x, y: p.y, hw, hh }, done);
-  const avoid = ask.yields === true ? clickable : [];
-  const reachW = ask.width + 2 * HOVER_REACH;
-  const reachH = ask.height + 2 * HOVER_REACH;
-  const covers = (p: Point): number => (avoid.length === 0 ? 0 : covering(p, reachW, reachH, avoid));
-  if (allowed(start) && covers(start) === 0 && crowd(start) === 0) return start;
-  // The push: straight away from what is in the way (the cores it hits and the cards it must not cover, else the box it must stay out of), turned by its seed.
-  let ax = 0;
-  let ay = 0;
-  for (const o of done) {
-    const c = crowding({ x: start.x, y: start.y, hw, hh }, [o]);
-    ax += (start.x - o.x) * c;
-    ay += (start.y - o.y) * c;
-  }
-  for (const k of avoid) {
-    const c = covering(start, reachW, reachH, [k]);
-    ax += (start.x - (k.left + k.right) / 2) * c;
-    ay += (start.y - (k.top + k.bottom) / 2) * c;
-  }
-  if (ax === 0 && ay === 0) {
-    for (const k of keepOut) {
-      ax += start.x - (k.left + k.right) / 2;
-      ay += start.y - (k.top + k.bottom) / 2;
-    }
-  }
-  const next = seeded(ask.seed);
-  const turn = (next() * 2 - 1) * STACK_JITTER;
-  const push = (ax === 0 && ay === 0 ? next() * 2 * Math.PI : Math.atan2(ay, ax)) + turn;
-  const step = Math.max(4, Math.min(hw, hh) * SPREAD_STEP);
-  const reach = Math.hypot(bounds.right - bounds.left, bounds.bottom - bounds.top);
-  // Where it piles with no free spot: covering the least of what can be clicked, then where the stack is thinnest.
-  let pile: { p: Point; covers: number; crowd: number } | null = allowed(start) ? { p: start, covers: covers(start), crowd: crowd(start) } : null;
-  for (let r = step; r <= reach; r += step) {
-    for (let k = 0; k < SPREAD_RAYS; k++) {
-      // Nearest the push first: 0, +1, −1, +2, −2 … rays off it.
-      const off = k % 2 === 0 ? k / 2 : -(k + 1) / 2;
-      const a = push + (off * 2 * Math.PI) / SPREAD_RAYS;
-      const p = { x: start.x + r * Math.cos(a), y: start.y + r * Math.sin(a) };
-      if (!allowed(p)) continue;
-      const v = covers(p);
-      if (pile !== null && v > pile.covers + 0.01) continue;
-      const c = crowd(p);
-      if (v === 0 && c === 0) return p;
-      if (pile === null || v < pile.covers - 0.01 || c < pile.crowd - 0.01) pile = { p, covers: v, crowd: c };
-    }
-  }
-  return pile?.p ?? start;
-}
-
-/** Whether a `tile` centred on `p` lies inside `bounds`, as `within` would keep it. */
-function fits(p: Point, tile: { width: number; height: number }, bounds: Rect): boolean {
-  const q = within(p, tile, bounds);
-  return Math.abs(q.x - p.x) < 0.01 && Math.abs(q.y - p.y) < 0.01;
 }
 
 /* ── installPlaced: the DOM ───────────────────────────────────────────── */
