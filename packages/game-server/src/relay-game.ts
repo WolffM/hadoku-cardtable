@@ -25,17 +25,23 @@
  *   page           the game's own static directories, then index.html for every client route
  *   /room          chat, roster and presence (`room/serve.ts`)
  *   relay + feed   the match socket, and the room list pushed to the front page
+ *   runtime        for a game whose rules run on this server (`RelayGameOptions.runtime`): its
+ *                  match socket over the hosted registry in place of the relay, a room's Start
+ *                  opening its match at zero
  *
  * A game adds only what is its own, as more kernel plugins (bomberman's round results), reading
  * the shared parts from `ctx.state`.
  */
 
+import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-import express, { type Request, type Response } from 'express';
+import express, { type Request, type Response, type Router } from 'express';
+import type { Server as SocketIOServer } from 'socket.io';
 import { z } from 'zod';
-import { PresenceTracker } from '@wolffm/rooms-server';
+import { PresenceTracker, type RateLimitConfig } from '@wolffm/rooms-server';
+import type { ParticipantId } from '@wolffm/rooms-protocol';
 import { OffLoopRoomStore } from './room/off-loop-store.js';
 import { jsonLogger } from '@hadoku/service-kernel/log';
 import { createGameServer, type GamePlugin, type GameServer, type GameServerConfig as KernelConfig } from '@hadoku/service-kernel/server';
@@ -53,6 +59,10 @@ import { attachRoomCore, badRequest, noMatch } from './http/room-core.js';
 import { callerOf } from './http/request.js';
 import { attachUsage } from './http/usage.js';
 import { attachPeople, createPeople, type People } from './people.js';
+import type { MatchSpec } from './play/match-host.js';
+import { createHostedRegistry, type HostedRegistry, type HostedRestore } from './play/match-registry.js';
+import { attachMatchSocket, type FoundMatch, type MatchSocketContext, type MatchSocketGame } from './play/match-socket.js';
+import type { HostedMatch } from './play/match/hosted.js';
 import { leaderSeatOf, wireRelayRooms } from './play/relay-rooms.js';
 import { relayMatches } from './play/runtimes/relay-match.js';
 import { configureParticipantIdDomain, identityFromHeaders } from './room/identity.js';
@@ -61,7 +71,7 @@ import { createRoomBodyFor, EmptyBodySchema, JoinRoomBodySchema, ReadyBodySchema
 import { RoomLobby, type PlatformRoomView, type RoomCreateInput } from './room/lobby.js';
 import { MATCH_LIVE, plainRoomType, type PlainGame, type PlainRoomSize, type PlainRoomView, type RoomTypeHooks } from './room/room-type.js';
 import { attachServedRoom } from './room/serve.js';
-import { COUNTDOWN_MS, createStarts, type Starts } from './room/starts.js';
+import { COUNTDOWN_MS, createStarts, type Starts, type StartView } from './room/starts.js';
 import { attachRoomFeed } from './room/watching.js';
 import { statsReporterFor } from './stats/reporter.js';
 import { attachResultRoute, type ReportOutcome, type RoundContext } from './stats/relay-results.js';
@@ -125,7 +135,25 @@ export interface StaticDir {
 	health?: { field: string; problem: string };
 }
 
-export interface RelayGameOptions<D = unknown> {
+type Msg = { t: string };
+
+/**
+ * A game whose rules run on this server: its match (a `HostedMatch`), what its match socket's wire
+ * carries, and the spec a room's Start opens it with. `play/fixtures/toy-game/runtime.ts` is one.
+ */
+export interface ServerRunRuntime<M extends HostedMatch<Msg, Msg>, Spec extends MatchSpec, Input extends { matchId: string }, Ended extends FoundMatch> {
+	game: MatchSocketGame<M, Spec, never, Input, Ended>;
+	/** Builds match `id`, sending through `kit.ctx` and telling the registry `restartTurn` and `ended` (`createHostedRegistry`'s `make`). Nothing starts here. */
+	make(id: string, spec: Spec, kit: { ctx: MatchSocketContext<M>; log(entry: Record<string, unknown>): void; restartTurn(): void; ended(): void }, restore?: HostedRestore): M;
+	/** What is kept of a match once the registry lets go of it. */
+	ended(match: M): Ended;
+	/** The spec a room's Start opens the match with: its seat N is the room's seat N. */
+	specOf(room: RelayRoomView, start: StartView): Spec;
+	/** Per caller: a start the codec admits over `POST /play/matches`, a restart ask, an undo ask. Absent: none. */
+	limits?: Partial<Record<'start' | 'restart' | 'undo', RateLimitConfig>>;
+}
+
+export interface RelayGameOptions<D = unknown, M extends HostedMatch<Msg, Msg> = never, Spec extends MatchSpec = MatchSpec, Input extends { matchId: string } = { matchId: string }, Ended extends FoundMatch = FoundMatch> {
 	/** The game's id: its log services (`<id>-rooms`, …), its restart event, the `/room` app id. */
 	id: string;
 	/** Its name, as the page that stands in for a broken bundle says it. */
@@ -177,6 +205,12 @@ export interface RelayGameOptions<D = unknown> {
 	plugins?: readonly RelayGamePlugin<D>[];
 	/** Kernel config to override (a test's port, signals off). */
 	kernel?: Partial<KernelConfig>;
+	/**
+	 * Where a room's match runs. `'relay'`, the default: in its host's browser, the relay carrying it.
+	 * A {@link ServerRunRuntime}: on this server, behind its match socket in place of the relay, opened
+	 * at a room Start's zero under the start's match id, with the room's seated people its seats' owners.
+	 */
+	runtime?: 'relay' | ServerRunRuntime<M, Spec, Input, Ended>;
 }
 
 /** A non-negative int setting: the env's, else the game's default, else `fallback`. */
@@ -185,7 +219,7 @@ function intSetting(raw: string | undefined, fallback: number): number {
 	return Number.isFinite(n) && n >= 0 ? n : fallback;
 }
 
-export async function startRelayGame<D = unknown>(options: RelayGameOptions<D>): Promise<GameServer<Record<string, never>, RelayGameState<D>>> {
+export async function startRelayGame<D = unknown, M extends HostedMatch<Msg, Msg> = never, Spec extends MatchSpec = MatchSpec, Input extends { matchId: string } = { matchId: string }, Ended extends FoundMatch = FoundMatch>(options: RelayGameOptions<D, M, Spec, Input, Ended>): Promise<GameServer<Record<string, never>, RelayGameState<D>>> {
 	// Before anything derives an id: every room, relay and HTTP surface below mints them.
 	configureParticipantIdDomain(options.participantDomain);
 	const { id, envPrefix } = options;
@@ -208,7 +242,8 @@ export async function startRelayGame<D = unknown>(options: RelayGameOptions<D>):
 	const starts = createStarts({ countdownMs: options.countdownMs ?? COUNTDOWN_MS });
 
 	// A round is live from its Start's countdown until the round is over; a `LIVE` setting waits for the lobby.
-	const live = (roomId: string): boolean => starts.view(roomId) !== null || relayMatches.get(roomId)?.underWay === true;
+	let underWay = (roomId: string): boolean => relayMatches.get(roomId)?.underWay === true;
+	const live = (roomId: string): boolean => starts.view(roomId) !== null || underWay(roomId);
 	const settings = options.settings === undefined ? undefined : { spec: options.settings, locked: (room: { id: string }, lock: string) => (lock === LIVE && live(room.id) ? MATCH_LIVE : null) };
 	const base = plainRoomType<RoomCreateInput>({ ...options.seats, markedSeats: true, keepOneOpen: true, ...(settings === undefined ? {} : { settings }) });
 	const roomType: RoomTypeHooks<PlainGame, RoomCreateInput> = {
@@ -275,6 +310,8 @@ export async function startRelayGame<D = unknown>(options: RelayGameOptions<D>):
 	let feedChanged: (roomId: string) => void = () => {};
 	// The chat's roster by room, once the room socket is up (`socketsPlugin`).
 	let roomHere: (roomId: string) => ReadonlySet<string> = () => new Set();
+	// A server-run game's match opened at a Start's zero, from the `sockets` phase on.
+	let atZero: (roomId: string, start: StartView, req: Request) => void = () => {};
 
 	const roomsPlugin: RelayGamePlugin<D> = {
 		name: 'rooms',
@@ -303,6 +340,7 @@ export async function startRelayGame<D = unknown>(options: RelayGameOptions<D>):
 				if (room === undefined || !lobby.isMember(roomId, caller.id)) return noMatch(res);
 				const result = starts.request(room, caller.id);
 				if (!result.ok) return badRequest(res, result.reason);
+				atZero(roomId, result.start, req);
 				feedChanged(roomId);
 				// Read again: the view is built per read, and this one now carries the start.
 				res.json(roomCore.roomBody(lobby.get(roomId) ?? room, caller.id));
@@ -358,14 +396,17 @@ export async function startRelayGame<D = unknown>(options: RelayGameOptions<D>):
 		},
 	};
 
+	const runtime = options.runtime === 'relay' ? undefined : options.runtime;
 	const socketsPlugin: RelayGamePlugin<D> = {
 		name: 'sockets',
 		phase: 'sockets',
 		async setup(ctx) {
 			const lobby = ctx.state.lobby;
-			// The relay first: it installs the engine-wide provenance sanitizer `/room`'s admit relies on.
-			// A room IS its match: one relay match per room, opened as the room is.
-			const relay = wireRelayRooms(lobby, ctx.io, {
+			// The match socket first, the runtime's or the relay's: it installs the engine-wide provenance
+			// sanitizer `/room`'s admit relies on. A relay room IS its match: one per room, opened as the room is.
+			const play = runtime === undefined ? null : serveRuntime(runtime, lobby, ctx, { minTier: config.minTier, gate: auth.gate, log: jsonLogger(`${id}-play`), noLimits: config.testNoRateLimits });
+			if (play !== null) [underWay, atZero] = [play.underWay, play.atZero];
+			const relay = play !== null ? null : wireRelayRooms(lobby, ctx.io, {
 				minTier: config.minTier,
 				gate: auth.gate,
 				log: relayLog,
@@ -385,7 +426,7 @@ export async function startRelayGame<D = unknown>(options: RelayGameOptions<D>):
 				presence,
 				onRoster: (roomId) => feedChanged(roomId),
 				people: ctx.state.people,
-				isMatch: (matchId) => relayMatches.get(matchId) !== undefined,
+				isMatch: (matchId) => (play === null ? relayMatches.get(matchId) : play.matches.find(matchId)) !== undefined,
 				minTier: config.minTier,
 				stateDir: () => config.roomsDir,
 				appId: id,
@@ -418,7 +459,8 @@ export async function startRelayGame<D = unknown>(options: RelayGameOptions<D>):
 			roomHere = served.here;
 			return {
 				shutdown: () => {
-					relay.close();
+					relay?.close();
+					play?.close();
 					feed.close();
 				},
 			};
@@ -467,6 +509,93 @@ export async function startRelayGame<D = unknown>(options: RelayGameOptions<D>):
 		plugins: [lobbyPlugin, roomsPlugin, ...(options.plugins ?? []), pagePlugin, socketsPlugin],
 	});
 	return server;
+}
+
+/**
+ * A server-run game's matches: the hosted registry and the match socket over it. A room's Start opens
+ * the room's match at zero under the start's id, each seated person bound to the match seat of their
+ * room seat's number (as Magic's tables bind theirs, `table-start.ts`), and a closed room stops its match.
+ */
+function serveRuntime<M extends HostedMatch<Msg, Msg>, Spec extends MatchSpec, Input extends { matchId: string }, Ended extends FoundMatch>(
+	runtime: ServerRunRuntime<M, Spec, Input, Ended>,
+	lobby: RelayLobby,
+	{ io, api }: { io: SocketIOServer; api: Router },
+	deps: { minTier: string; gate: GameAuth['gate']; log(entry: Record<string, unknown>): void; noLimits: boolean },
+) {
+	const { log } = deps;
+	/** The id the match being made takes: its room start's, else a fresh one. */
+	let startId: string | null = null;
+	/** Each room's latest match, and each pending start's zero, by its match id. */
+	const ofRoom = new Map<string, string>();
+	const zeros = new Map<string, NodeJS.Timeout>();
+	const limits = deps.noLimits ? {} : (runtime.limits ?? {});
+	const handle = attachMatchSocket<M, Spec, never, Input, Ended, HostedRegistry<M, Spec, Ended, never>>(io, api, {
+		minTier: deps.minTier,
+		gate: deps.gate,
+		log,
+		game: runtime.game,
+		devIdentity: false,
+		joinWaitMs: 8_000,
+		startTimeoutMs: 60_000,
+		startRateLimit: limits.start ?? null,
+		restartRateLimit: limits.restart ?? null,
+		undoRateLimit: limits.undo ?? null,
+		registry: (ctx) =>
+			createHostedRegistry<M, Spec, Ended, never>({
+				make: (matchId, spec, hooks, restore) => runtime.make(matchId, spec, { ctx, log, ...hooks }, restore),
+				hooks: {},
+				hookNames: [],
+				newId: () => startId ?? `m-${randomBytes(6).toString('hex')}`,
+				ended: (m) => runtime.ended(m),
+				endedKept: 32,
+				overGraceMs: 60_000,
+				log,
+				freed: (m) => ctx.freed(m),
+			}),
+	});
+	const current = (roomId: string): M | undefined => handle.matches.get(ofRoom.get(roomId) ?? '');
+	lobby.onChange((roomId) => {
+		if (lobby.get(roomId) !== undefined) return;
+		current(roomId)?.stop();
+		ofRoom.delete(roomId);
+	});
+	/** Each seated person bound before any socket can join; one who lands in another seat stops the match, as a wrong seat would be dealt. */
+	const seat = (match: M, people: readonly (string | null)[]): void => {
+		for (const [at, who] of people.entries()) {
+			const claim = who === null ? null : match.claim(who as ParticipantId);
+			if (claim === null || (claim.ok && claim.seat === at)) continue;
+			log({ evt: 'seat-refused', matchId: match.id, seat: at, error: claim.ok ? `seated at ${claim.seat}` : claim.error });
+			return match.stop();
+		}
+	};
+	const open = async (roomId: string, start: StartView, req: Request): Promise<void> => {
+		zeros.delete(start.matchId);
+		const room = lobby.get(roomId);
+		if (room === undefined) return log({ evt: 'match-start-refused', roomId, matchId: start.matchId, error: 'the room is closed' });
+		const spec = runtime.specOf(room, start);
+		const people = room.seats.slice(0, spec.seats.length).map((who) => (who !== null && room.members.some((m) => m.id === who) ? who : null));
+		// `start` makes the match before its first await, so the id is read there and nowhere else.
+		startId = start.matchId;
+		const started = handle.start(req, spec, people.filter((who) => who !== null) as ParticipantId[], undefined, (m) => {
+			ofRoom.set(roomId, m.id);
+			seat(m, people);
+		});
+		startId = null;
+		const outcome = await started;
+		if (!outcome.ok) log({ evt: 'match-start-refused', roomId, matchId: start.matchId, status: outcome.status, error: outcome.error });
+	};
+	return {
+		matches: handle.matches,
+		underWay: (roomId: string): boolean => ['starting', 'running'].includes(current(roomId)?.status ?? ''),
+		/** A Start's zero opens its match; a start already pending is the same start. */
+		atZero: (roomId: string, start: StartView, req: Request): void => {
+			if (!zeros.has(start.matchId)) zeros.set(start.matchId, setTimeout(() => void open(roomId, start, req), start.startsInMs).unref());
+		},
+		close: (): void => {
+			for (const zero of zeros.values()) clearTimeout(zero);
+			handle.close();
+		},
+	};
 }
 
 const GAME_TYPE_PATCH = 'gameType must be 1–40 characters';

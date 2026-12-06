@@ -5,11 +5,9 @@
  */
 
 import type { MatchSpec } from '../../match-host.js';
-import type { HostedRestore } from '../../match-registry.js';
-import { WATCHER, type FoundMatch, type MatchSocketContext, type MatchSocketGame, type Read } from '../../match-socket.js';
+import { WATCHER, type FoundMatch, type MatchSocketGame, type Read } from '../../match-socket.js';
 import { inProcessHost } from '../../runtimes/in-process.js';
-import type { RelayRoomView } from '../../../relay-game.js';
-import type { StartView } from '../../../room/starts.js';
+import type { ServerRunRuntime } from '../../../relay-game.js';
 import { toyAdapter } from './adapter.js';
 import { ToyMatch } from './match.js';
 import { toyEngine } from './rules.js';
@@ -60,9 +58,9 @@ export const toyGame: MatchSocketGame<ToyMatch, MatchSpec, never, { matchId: str
 };
 
 /** The toy match a room's Start opens: its two seats are the room's first two, named for who sits there. */
-export const toyRuntime = {
+export const toyRuntime: ServerRunRuntime<ToyMatch, MatchSpec, { matchId: string }, ToyEnded> = {
 	game: toyGame,
-	make: (id: string, spec: MatchSpec, kit: { ctx: MatchSocketContext<ToyMatch>; log(entry: Record<string, unknown>): void; restartTurn(): void; ended(): void }, restore?: HostedRestore): ToyMatch => {
+	make: (id, spec, kit, restore) => {
 		const { ctx, ...hooks } = kit;
 		const match: ToyMatch = new ToyMatch(
 			id,
@@ -79,8 +77,8 @@ export const toyRuntime = {
 		);
 		return match;
 	},
-	ended: (m: ToyMatch): ToyEnded => ({ id: m.id, status: m.status, failure: m.failure, winner: m.winners?.[0] ?? null, seats: m.seats.map((s) => ({ owner: s.owner })) }),
-	specOf: (room: RelayRoomView, _start: StartView): MatchSpec => ({
+	ended: (m) => ({ id: m.id, status: m.status, failure: m.failure, winner: m.winners?.[0] ?? null, seats: m.seats.map((s) => ({ owner: s.owner })) }),
+	specOf: (room) => ({
 		seats: [0, 1].map((seat) => ({ ai: (room.aiSeats[seat] ?? null) !== null, name: room.members.find((m) => m.id === room.seats[seat])?.name ?? `Seat ${seat + 1}` })),
 	}),
 };
