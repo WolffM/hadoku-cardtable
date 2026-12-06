@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { MATCH_MUSIC_ROLES, type ManaColor } from '@hadoku/shared';
 
-import { matchMusicRoles, pickFor } from './match-music.ts';
+import { matchMusicRoles, pickFor, trackName } from './match-music.ts';
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `match-${i}`);
 
@@ -86,5 +86,15 @@ describe('match music', () => {
       expect(p).toBeLessThan(n);
       expect(pickFor('some-match-id', n)).toBe(p);
     }
+  });
+
+  it('pickFor and trackName give the values they always have', () => {
+    // A pick moved by a change to the hash would change every match's music, which the relations above cannot see.
+    expect([2, 3, 15].map((n) => pickFor('m-1', n))).toEqual([0, 0, 6]);
+    expect([2, 3, 15].map((n) => pickFor('m-2', n))).toEqual([1, 1, 7]);
+    expect([2, 3, 15].map((n) => pickFor('m-3', n))).toEqual([0, 2, 8]);
+    expect(trackName('UB · 16-bit infiltration')).toBe('16-bit infiltration');
+    expect(trackName('R · battle in costume')).toBe('Battle in costume');
+    expect(trackName('a place you are in')).toBe('A place you are in');
   });
 });
