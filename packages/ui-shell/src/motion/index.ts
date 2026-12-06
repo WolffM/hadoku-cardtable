@@ -7,4 +7,5 @@ export { flip, type FlipOptions } from './flip.ts';
 export { everyFrame, nextFrame, perFrame, resetFrames, type FrameStep } from './frame.ts';
 export { claimParticles, PARTICLE_BUDGET, particlePool, particleShare, shared, type ParticlePool } from './particles.ts';
 export { animationName, Stage, type StageHold, type StageOptions, type TrackOptions } from './stage.ts';
-export { afterGlide, rel, standIn, type Box, type StandInOptions } from './stand-in.ts';
+export { centre, inside, rel, type Box, type Point, type Rect } from './box.ts';
+export { afterGlide, standIn, type StandInOptions } from './stand-in.ts';

@@ -1,16 +1,9 @@
 /* Stand-ins: a copy of an element in an overlay, moving where the element must not (a transform in a laid-out row counts toward its overflow). */
 
+import { rel, type Box } from './box.ts';
 import { everyFrame } from './frame.ts';
 
-export interface Box {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-}
-
-/** `r` as a box relative to `to`. */
-export const rel = (r: DOMRect, to: DOMRect): Box => ({ left: r.left - to.left, top: r.top - to.top, width: r.width, height: r.height });
+export type { Box } from './box.ts';
 
 export interface StandInOptions {
   cls: string;
