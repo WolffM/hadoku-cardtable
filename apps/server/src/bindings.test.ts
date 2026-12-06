@@ -78,29 +78,13 @@ function fakeFetch(status = 200): { fetch: typeof fetch; posts: Posted[] } {
 }
 
 describe('cardtableSink', () => {
-	it('posts one event per caller per window and carries the suppressed count on the next', async () => {
-		let t = 0;
+	it('posts as cardtable to monitoring-api with its key (the per-caller window is the kernel suite\'s)', () => {
 		const { fetch, posts } = fakeFetch();
-		const sink = cardtableSink({
-			baseUrl: 'https://hadoku.me',
-			serviceKey: 'k',
-			basePrefix: '/cardtable',
-			log: () => {},
-			fetch,
-			now: () => t,
+		cardtableSink({ baseUrl: 'https://hadoku.me', serviceKey: 'k', basePrefix: '/cardtable', log: () => {}, fetch })('rate-limited', {
+			userId: '3f2b8c1e-5d4a-4e7b-9a10-6c2d8e4f1a01',
+			act: 'room-create',
 		});
-		sink('rate-limited', { userId: '3f2b8c1e-5d4a-4e7b-9a10-6c2d8e4f1a01', act: 'room-create' });
-		sink('rate-limited', { userId: '3f2b8c1e-5d4a-4e7b-9a10-6c2d8e4f1a01', act: 'room-create' });
-		sink('rate-limited', { userId: '3f2b8c1e-5d4a-4e7b-9a10-6c2d8e4f1a01', act: 'room-create' });
-		sink('rate-limited', { userId: '8d0e4a7c-2b19-4f63-b8d5-1e9a6c3b7f02', act: 'room-create' });
-		t = 60_000;
-		sink('rate-limited', { userId: '3f2b8c1e-5d4a-4e7b-9a10-6c2d8e4f1a01', act: 'room-create' });
-
-		expect(posts.map((p) => [p.body.context.userId, p.body.context.suppressed])).toEqual([
-			['3f2b8c1e-5d4a-4e7b-9a10-6c2d8e4f1a01', undefined],
-			['8d0e4a7c-2b19-4f63-b8d5-1e9a6c3b7f02', undefined],
-			['3f2b8c1e-5d4a-4e7b-9a10-6c2d8e4f1a01', 2],
-		]);
+		expect(posts).toHaveLength(1);
 		expect(posts[0].url).toBe('https://hadoku.me/health/api/telemetry');
 		expect(posts[0].headers['X-User-Key']).toBe('k');
 		expect(posts[0].body).toMatchObject({
