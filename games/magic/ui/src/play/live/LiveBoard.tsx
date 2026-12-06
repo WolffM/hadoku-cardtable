@@ -247,6 +247,7 @@ import { HostDrawsSettingsProvider, SettingsGear, useHostDrawsSettings } from '@
 import { usePortraitLayout } from '../portrait.ts';
 import { usePublishLiveMatchSettings } from '../../settings/liveMatch.ts';
 import { useDismiss } from '@hadoku/game-ui/popover.ts';
+import { usePopOutWindow } from '@hadoku/game-ui/pop-out-window.ts';
 import { castForbiddenTip, costTip, keywordTip, mulliganSaid } from '../tip/words.ts';
 import './live.css';
 import './series/result.css';
@@ -1218,24 +1219,11 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
    * The log, popped out into a window of its own (Draft Major #1): the same panel, kept as current as the
    * board's, for as long as the window is open and this board is up. Leaving the match closes it.
    */
-  const [logWindow, setLogWindow] = useState<Window | null>(null);
+  const { win: logWindow, open: openLogWindow } = usePopOutWindow(`cardtable-log-${match.matchId}`, 'popup,width=440,height=760');
   const logWindowListRef = useRef<HTMLDivElement>(null);
   const popOutLog = (): void => {
-    const win = logWindow ?? window.open('', `cardtable-log-${match.matchId}`, 'popup,width=440,height=760');
-    if (win === null) return;
-    win.focus();
-    setLogOpen(false);
-    setLogWindow(win);
+    if (openLogWindow() !== null) setLogOpen(false);
   };
-  useEffect(() => {
-    if (logWindow === null) return undefined;
-    const gone = (): void => setLogWindow(null);
-    logWindow.addEventListener('pagehide', gone);
-    return () => {
-      logWindow.removeEventListener('pagehide', gone);
-      logWindow.close();
-    };
-  }, [logWindow]);
   useEffect(() => {
     for (const el of [logOpen ? logListRef.current : null, logWindowListRef.current]) if (el !== null) el.scrollTop = el.scrollHeight;
   }, [logOpen, logWindow, match.says.length]);
