@@ -21,7 +21,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { clickHandCard, dragHandCard, handCardNamed, makeTitled, offeredNamed, pressPaymentAuto, resizeWindow, says, stackCount } from './play/board.ts';
 import { chipOf } from './play/chip.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
-import { answerPrompt, pickTiles, pressIfThere, sheetTiles } from './play/prompts.ts';
+import { answerPrompt, pressIfThere } from './play/prompts.ts';
+import { searchToFirstValakutTarget } from './play/valakut.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -44,32 +45,7 @@ forgeTest(titled('promo-valakut at 1920×1080: all ten triggers drawn, inside th
   await expect.poll(async () => (scapeshift = await offeredNamed(page, 'Scapeshift')), { timeout: 60_000, message: 'alice is offered Scapeshift' }).not.toBeUndefined();
   await clickHandCard(page, scapeshift!);
 
-  // Pay, sacrifice all eleven lands, fetch Valakut and every Mountain, until the first Valakut target question.
-  // Nothing else is answered before the search: an empty answer to the sacrifice sheet sacrifices nothing.
-  let lastSays = '';
-  let searched = false;
-  await expect
-    .poll(
-      async () => {
-        const text = await says(page);
-        if (text !== lastSays) console.log(`[w87b-valakut] alice says "${(lastSays = text).trim().slice(0, 120)}"`);
-        if (/Valakut, the Molten Pinnacle/.test(text) && !/^Priority|^Do you want to deal/.test(text)) return true;
-        const sheet = await sheetTiles(page);
-        if (sheet.some((t) => /Valakut/.test(t.text))) {
-          await pickTiles(page, [...sheet.filter((t) => /Valakut/.test(t.text)), ...sheet.filter((t) => t.text.startsWith('Mountain'))].map((t) => t.id));
-          searched = true;
-        } else if (sheet.length >= 11 && !searched) {
-          await pickTiles(page, sheet.map((t) => t.id));
-        } else if (!(await pressPaymentAuto(page))) {
-          await pressIfThere(page.locator('[data-testid="prompt-confirm-yes"]:enabled'));
-          if (searched) await answerPrompt(page).catch(() => null);
-        }
-        await pressIfThere(bob.page.locator('[data-testid="live-decision-ok"]:enabled'));
-        return false;
-      },
-      { timeout: 120_000, intervals: [300], message: "alice's first Valakut target question is up" },
-    )
-    .toBe(true);
+  await searchToFirstValakutTarget(page, { other: bob.page, label: 'w87b-valakut' });
   // Every glide and bump has run.
   await page.waitForTimeout(2_000);
 

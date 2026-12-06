@@ -34,10 +34,11 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { clickHandCard, makeTitled, offeredNamed, pressPaymentAuto, resizeWindow, says, serverLog } from './play/board.ts';
+import { clickHandCard, makeTitled, offeredNamed, resizeWindow, serverLog } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { jankIn, longFrames, timeOrigin, watchLongFrames } from './play/jank.ts';
-import { answerPrompt, pickTiles, pressIfThere, sheetTiles } from './play/prompts.ts';
+import { pressIfThere } from './play/prompts.ts';
+import { searchToFirstValakutTarget } from './play/valakut.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { setPlayFastModeDefault } from './prefsLocal.ts';
 
@@ -104,29 +105,7 @@ forgeTest(titled('promo-valakut, bob on Auto Yield: the triggers resolve one at 
   await expect(yieldSlot).toHaveAttribute('data-yield', 'on');
   await clickHandCard(page, scapeshift!);
 
-  let lastSays = '';
-  let searched = false;
-  await expect
-    .poll(
-      async () => {
-        const text = await says(page);
-        if (text !== lastSays) console.log(`[wresolve] alice says "${(lastSays = text).trim().slice(0, 120)}"`);
-        if (/Valakut, the Molten Pinnacle/.test(text) && !/^Priority|^Do you want to deal/.test(text)) return true;
-        const sheet = await sheetTiles(page);
-        if (sheet.some((t) => /Valakut/.test(t.text))) {
-          await pickTiles(page, [...sheet.filter((t) => /Valakut/.test(t.text)), ...sheet.filter((t) => t.text.startsWith('Mountain'))].map((t) => t.id));
-          searched = true;
-        } else if (sheet.length >= 11 && !searched) {
-          await pickTiles(page, sheet.map((t) => t.id));
-        } else if (!(await pressPaymentAuto(page))) {
-          await pressIfThere(page.locator('[data-testid="prompt-confirm-yes"]:enabled'));
-          if (searched) await answerPrompt(page).catch(() => null);
-        }
-        return false;
-      },
-      { timeout: 120_000, intervals: [300], message: "alice's first Valakut target question is up" },
-    )
-    .toBe(true);
+  await searchToFirstValakutTarget(page, { label: 'wresolve' });
 
   for (const p of [alice.page, bob.page]) {
     await watchFireballs(p);

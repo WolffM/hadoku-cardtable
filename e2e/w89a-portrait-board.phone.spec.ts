@@ -33,11 +33,11 @@ import { expect, test } from '@playwright/test';
 
 import { SESSION_COOKIE } from './identities.ts';
 import { keepPrefsLocal, setPlayFastModeDefault } from './prefsLocal.ts';
-import { clickHandCard, makeTitled, offeredNamed, pressPaymentAuto, resizeWindow, says } from './play/board.ts';
+import { clickHandCard, makeTitled, offeredNamed, resizeWindow } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { expectBarAnchored, inMore, laneCues, noSideways, pinch, PHONE, raiseHand } from './play/phone.ts';
-import { answerPrompt, pickTiles, pressIfThere, sheetTiles } from './play/prompts.ts';
 import { matchUrl, startScenarioVsAi } from './play/scenario.ts';
+import { searchToFirstValakutTarget } from './play/valakut.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
@@ -262,27 +262,7 @@ forgeTest(titled('promo-valakut in portrait: the stack chip opens the stack list
   await expect.poll(async () => (scapeshift = await offeredNamed(page, 'Scapeshift')), { timeout: 60_000, message: 'alice is offered Scapeshift' }).not.toBeUndefined();
   await clickHandCard(page, scapeshift!);
 
-  let searched = false;
-  await expect
-    .poll(
-      async () => {
-        const text = await says(page);
-        if (/Valakut, the Molten Pinnacle/.test(text) && !/^Priority|^Do you want to deal/.test(text)) return true;
-        const sheet = await sheetTiles(page);
-        if (sheet.some((t) => /Valakut/.test(t.text))) {
-          await pickTiles(page, [...sheet.filter((t) => /Valakut/.test(t.text)), ...sheet.filter((t) => t.text.startsWith('Mountain'))].map((t) => t.id));
-          searched = true;
-        } else if (sheet.length >= 11 && !searched) {
-          await pickTiles(page, sheet.map((t) => t.id));
-        } else if (!(await pressPaymentAuto(page))) {
-          await pressIfThere(page.locator('[data-testid="prompt-confirm-yes"]:enabled'));
-          if (searched) await answerPrompt(page).catch(() => null);
-        }
-        return false;
-      },
-      { timeout: 120_000, intervals: [300], message: "alice's first Valakut target question is up, ten triggers on the stack" },
-    )
-    .toBe(true);
+  await searchToFirstValakutTarget(page);
   await page.waitForTimeout(500); // every glide and bump settled
 
   const stackChip = page.getByTestId('stack-chip');
