@@ -1553,14 +1553,24 @@ describe('the offer through a click’s turnaround', () => {
         .flatMap((p) => (p.frame?.method === 'selectCard' ? [{ card: p.frame.card!.id, input: p.input }] : []));
     const priority = (s: ReplayServer, m: LiveMatch, cards: number[], input: number) =>
       deliver(s, m, [promptFrame('Priority'), buttonsFrame({ enable1: true, enable2: false }), weaklyFrame(cards)], input);
-    /** The first land pressed on input 4 and its question answered with `ability`; the second land pressed then. */
-    async function spentThenPressed(ask: (callId: string, host: number) => ServerFrame, ability: { kind: 'spellAbility'; id: number } | null) {
+    const bars = (s: ReplayServer): { method: string; input: number | undefined }[] =>
+      s.received
+        .filter((r) => r.event === MATCH_EVENTS.clientToServer)
+        .map((r) => r.payload as { frame?: { method?: string }; input?: number })
+        .flatMap((p) => (p.frame?.method === 'selectButtonOk' || p.frame?.method === 'selectButtonCancel' ? [{ method: p.frame.method, input: p.input }] : []));
+    /** The first land pressed on input 4 and its question answered with `ability`. */
+    async function spent(ask: (callId: string, host: number) => ServerFrame, ability: { kind: 'spellAbility'; id: number } | null) {
       const { s, m } = await fullGame();
       const [first, second] = ids(m).mine as [number, number];
       await priority(s, m, [first, second], 4);
       expect(selectCard(m, first)).toBe(true);
       await deliver(s, m, [ask('s0-1', first)], 4);
       expect(answerAsk(m, 's0-1', 'getAbilityToPlay', ability)).toBe(true);
+      return { s, m, first, second };
+    }
+    /** {@link spent}, and the second land pressed then. */
+    async function spentThenPressed(ask: (callId: string, host: number) => ServerFrame, ability: { kind: 'spellAbility'; id: number } | null) {
+      const { s, m, first, second } = await spent(ask, ability);
       const pressed = selectCard(m, second);
       await deliver(s, m, [sentinel()]);
       return { s, m, first, second, pressed };
@@ -1602,6 +1612,26 @@ describe('the offer through a click’s turnaround', () => {
       expect(pressed).toBe(true);
       await until('the press at the server', () => selects(s).length === 2);
       expect(selects(s)[1]).toEqual({ card: second, input: 4 });
+    });
+
+    // A pass is not deferred as a card press is: on the next input it would pass with the spell on the stack.
+    it('the bar is refused on it, and presses on the input Forge opens next', async () => {
+      const { s, m, first, second } = await spent(oneAbility, { kind: 'spellAbility', id: 9001 });
+      const pressed = pressButton(m, 'ok');
+      await deliver(s, m, [sentinel()]);
+      expect(bars(s), 'nothing names the spent input').toEqual([]);
+      expect(pressed, 'the press is refused').toBe(false);
+      await priority(s, m, [first, second], 5);
+      expect(pressButton(m, 'ok')).toBe(true);
+      await until('the press at the server', () => bars(s).length === 1);
+      expect(bars(s), 'on the input Forge opened').toEqual([{ method: 'selectButtonOk', input: 5 }]);
+    });
+
+    it('a question cancelled spends nothing: the bar presses on the same input', async () => {
+      const { s, m } = await spent(twoAbilities, null);
+      expect(pressButton(m, 'ok')).toBe(true);
+      await until('the press at the server', () => bars(s).length === 1);
+      expect(bars(s)).toEqual([{ method: 'selectButtonOk', input: 4 }]);
     });
   });
 
