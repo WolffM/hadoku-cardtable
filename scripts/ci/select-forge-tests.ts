@@ -38,7 +38,8 @@
  * The rules, in order, per changed file:
  *   a package.json whose only edit is "version"         nothing
  *   an edit to comments or whitespace only              nothing
- *   docs, *.md, .claude, scripts/sfx, other workflows   nothing
+ *   docs, *.md, .claude, scripts/sfx, other workflows,
+ *   the lint config                                     nothing (`check` runs eslint)
  *   a unit test                                         nothing (`check` runs it)
  *   the engine pin, a package manifest, dependencies, workspace config, forge.yml, this
  *   script, card data                                   every spec + every jvm suite (a push: the
@@ -223,7 +224,7 @@ const NOTHING: RegExp[] = [
   /^scripts\/sfx\//,
   /^scripts\/spike\//,
   /^\.github\/workflows\/(ci|redeploy|update-wolffm)\.yml$/,
-  /^(LICENSE|\.gitignore|\.gitattributes|\.devvault\.json)$/,
+  /^(LICENSE|\.gitignore|\.gitattributes|\.devvault\.json|eslint\.config\.js)$/,
   /^scripts\/land\.sh$/,
   /^scripts\/(art|stream)\//,
   /^scripts\/ci\/fixtures\//,
