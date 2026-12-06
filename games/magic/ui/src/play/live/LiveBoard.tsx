@@ -163,7 +163,6 @@ import { usePrefs } from '@wolffm/prefs-client/react';
 
 import { routeHash } from '@hadoku/game-ui/screens/route.ts';
 import { ActionButton } from '@hadoku/game-ui/components/ActionButton.tsx';
-import { NO_FACE, type Face } from '@hadoku/game-ui/components/Avatar.tsx';
 import { opponentOf, sameValue, seatOfCard, viewerOf, type BoardView, type PoolColor, type StackEntry } from '../board-view.ts';
 import { Board } from '../Board.tsx';
 import type { BoardLayout } from '../arrangement.ts';
@@ -189,11 +188,8 @@ import { isPacedTransport } from './pace.ts';
 import { watchFrames, type FrameWatch } from '@hadoku/game-ui/perf/frame-watch.ts';
 import { boardFacts, FRAME_SEAMS } from './frame-facts.ts';
 import { NO_PRIORITY_CUE, nextPriorityCue, type PriorityCue } from './priority-cue.ts';
-import { matchEntry, matchStartSounded } from './matchStart.ts';
 import { gameOutcome, GameResultScreen, MatchEndedNotice } from './series/GameResultScreen.tsx';
-import { hoverControl, playRole, takeUiTally } from '@hadoku/game-ui/sound/index.ts';
-import { firstSounding } from '@hadoku/game-ui/sound/once.ts';
-import { isMuted } from '@hadoku/ui-shell/sound';
+import { hoverControl, playRole } from '@hadoku/game-ui/sound/index.ts';
 import { useMatchMusic } from '../../sound/match-music.ts';
 import { boardStage } from '../motion.ts';
 import { motionState, nextFrame, prefersReducedMotion } from '@hadoku/ui-shell/motion';
@@ -251,7 +247,7 @@ import './live.css';
 import './series/result.css';
 import './phase-rail.css';
 import './action-bar.css';
-import { TossCoin, useCoinFlipping } from './CoinToss.tsx';
+import { TossCoin } from './CoinToss.tsx';
 import { CoinFlips } from './coin-flip.tsx';
 import { WatcherLeave, WatcherStatus } from './WatcherStatus.tsx';
 import { TurnCue, useYourTurnCue } from './TurnCue.tsx';
@@ -264,11 +260,12 @@ import { LogWindow } from './log/LogWindow.tsx';
 import { liveStatus, statusText, type LiveStatus } from './status.ts';
 import { isWaitingForOpponent, opponentHoldsAWindow, theirWaitingOn, theyLeft, waitingSentence } from './waiting.ts';
 import { nextStepName, PhaseRail, whoseTurn } from './PhaseRail.tsx';
-import { endTurn, listField, pressWithSound, reportSound, soundThrow, tossSounds, UI_TALLY_EVERY_MS, useBarStuckReport } from './live-report.ts';
+import { endTurn, listField, pressWithSound, reportSound, soundThrow, useBarStuckReport } from './live-report.ts';
 import { ConcedeAsk, LivePrompt, ManaFloatingAsk, PaymentWindow, PromptBoundary, RestartAsk, WaitingPop, type BarAnswerProps } from './LiveSheets.tsx';
 import { useAfterTheBoard, useGameEnded } from './board-sound.ts';
 import { ActionBar } from './ActionBar.tsx';
 import { useMatchSounds } from './useMatchSounds.ts';
+import { useCoinToss } from './useCoinToss.ts';
 import { battlefieldCardIds, decisionsOf } from './decisions.ts';
 
 /* ── The stack sits right above the decision area ─────────────────────── */
@@ -662,63 +659,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   const askOpen = ask !== null;
   // Which decision the seat is looking at (`./decisions.ts`), read above the interaction: the stack has to know a question is in front of it.
   const { paying, playOrDraw, confirmPrompt, selectionKind, selectionPopup, pregameWait, route, mulliganPick, decisionOk, decisionCancel, decision, ownDecisionOpen } = decisionsOf(match, acts, ask, bar);
-  /*
-   * The coin toss on both screens (AE17 — `CoinToss.tsx`): the server's fact,
-   * resolved to the winner's face and name by the roster the same `forge:seats`
-   * message carried. Drawn beside the winner's own Play/Draw question, and on
-   * the loser's screen INSTEAD of "Waiting for {name}…" for this one moment.
-   */
-  const coinToss = ((): { winner: number; name: string; face: Face; loserFace: Face; at: number } | null => {
-    const toss = match.coinToss;
-    if (toss === null) return null;
-    const pid = toss.playerId;
-    const player = pid === null ? undefined : match.view?.players.find((p) => p.id === pid);
-    const name = (pid === null ? undefined : match.nameByPlayerId?.get(pid)) ?? player?.name ?? `Seat ${toss.winner + 1}`;
-    const avatarId = (pid === null ? undefined : match.avatarByPlayerId?.get(pid)) ?? player?.avatarId;
-    const look = (pid === null ? undefined : match.lookByPlayerId?.get(pid)) ?? player?.look;
-    // The coin's other face: the seat that lost, so a flip shows both players.
-    const loser = pid === null ? undefined : match.view?.players.find((p) => p.id !== pid);
-    const loserFace: Face = loser === undefined ? NO_FACE : { id: match.avatarByPlayerId?.get(loser.id) ?? loser.avatarId, look: match.lookByPlayerId?.get(loser.id) ?? loser.look };
-    return { winner: toss.winner, name, face: { id: avatarId, look }, loserFace, at: toss.at };
-  })();
-  /*
-   * The coin toss sounds `g.game-start` on both screens as the coin appears. Only in the pregame,
-   * only while the coin is in the air, and once a page (`firstSounding`), so
-   * coming back to the match screen, a reload or a rejoin does not replay it.
-   */
-  // The room's hand-off sounded `g.match-start` before this screen existed; the log hears of it once the match is reachable,
-  // with what walked the page in (`matchEntry`). An entry with no start sound (Return to game) is its own line.
-  useEffect(() => {
-    if (!acts) return;
-    const entry = matchEntry(match.matchId);
-    if (matchStartSounded(match.matchId)) reportSound(match, 'start', [{ role: 'g.match-start' }], entry);
-    else if (entry !== undefined) reportClient(match, 'info', { what: 'entry', ...entry });
-  }, [match.matchId]);
-  const tossAt = coinToss?.at ?? null;
-  // The winner's Play/Draw question waits for the coin to land.
-  const coinFlipping = useCoinFlipping(tossAt);
-  const tossTurn = match.view?.turn ?? 0;
-  useEffect(() => {
-    if ((!acts && !watcher) || !tossSounds(tossAt, tossTurn, Date.now()) || !firstSounding(`${match.matchId}:toss:${String(tossAt)}`)) return;
-    playRole('g.game-start');
-    reportSound(match, 'toss', [{ role: 'g.game-start' }]);
-    // Once per toss: the turn moving on later must not sound it again.
-  }, [tossAt]);
-  // The interface sounds this screen raised, folded into the log every half minute and when it closes (`takeUiTally`).
-  useEffect(() => {
-    takeUiTally(); // the lobby's clicks are not this match's
-    if (!acts) return;
-    const flush = (): void => {
-      const tally = takeUiTally();
-      if (Object.keys(tally).length === 0) return;
-      reportClient(match, 'sound', { why: 'tally', ...tally, turn: match.view?.turn ?? -1, muted: isMuted() });
-    };
-    const timer = setInterval(flush, UI_TALLY_EVERY_MS);
-    return () => {
-      clearInterval(timer);
-      flush();
-    };
-  }, [match.matchId]);
+  const { coinToss, coinFlipping } = useCoinToss(match, acts, watcher);
   /*
    * What this window tells the match's log: a seat, everything; a watcher on the match's own page, once it has
    * joined, its own window — its settings, what its board drew, its frame rate, so what a watcher saw can be
