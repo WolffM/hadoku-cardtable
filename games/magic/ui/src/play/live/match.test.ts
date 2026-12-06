@@ -42,6 +42,7 @@ import {
   payFromPool,
   genuinelyAsked,
   ingest,
+  inputSpent,
   openInputDefaults,
   isAutoYieldOn,
   MAX_RESYNCS_WITHOUT_PROGRESS,
@@ -1652,6 +1653,28 @@ describe('the offer through a click’s turnaround', () => {
       expect(payWithLife(m)).toBe(true);
       await until('the life payment at the server', () => lives().length === 1);
       expect(lives()).toEqual([5]);
+    });
+
+    // A payment input does not stop on an ability picked for the card it pays for: Forge keeps asking for the mana.
+    it('an ability picked for the card a payment is for spends nothing: a life payment and the bar press on the payment’s input', async () => {
+      const { s, m } = await fullGame();
+      const [spell] = ids(m).mine as [number];
+      const me = m.view!.players.find((p) => p.isViewer)!.id;
+      const lives = (): (number | undefined)[] =>
+        s.received.flatMap((r) => (r.event === MATCH_EVENTS.clientToServer && (r.payload as { frame?: { method?: string } }).frame?.method === 'selectPlayer' ? [(r.payload as { input?: number }).input] : []));
+      await priority(s, m, [spell], 4);
+      expect(selectCard(m, spell)).toBe(true);
+      await deliver(s, m, [buttonsFrame({ label1: 'Auto', enable1: true, focus1: false }), promptFrame('Pay Mana Cost: {U/P}\n(Click on your life total to pay life for phyrexian mana.)', { card: spell }), weaklyFrame([spell])], 5);
+      expect(selectCard(m, spell)).toBe(true);
+      await deliver(s, m, [twoAbilities('s0-2', spell)], 5);
+      expect(answerAsk(m, 's0-2', 'getAbilityToPlay', { kind: 'spellAbility', id: 9002 })).toBe(true);
+      expect(inputSpent(m), 'the payment’s input is still open').toBe(false);
+      expect(lifePayer(m)).toBe(me);
+      expect(payWithLife(m)).toBe(true);
+      expect(pressButton(m, 'ok')).toBe(true);
+      await until('the presses at the server', () => lives().length === 1 && bars(s).length === 1);
+      expect(lives(), 'the life payment names the payment’s input').toEqual([5]);
+      expect(bars(s), 'and so does the bar').toEqual([{ method: 'selectButtonOk', input: 5 }]);
     });
 
     it('a question cancelled spends nothing: the bar presses on the same input', async () => {
