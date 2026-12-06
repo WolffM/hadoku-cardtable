@@ -27,16 +27,16 @@ import { DRAFTBOT_MB, type DraftbotHealth } from '@hadoku/host-wire';
 import type { Cgroups } from './cgroups.ts';
 import { procStartTicks, type Log } from './jvm.ts';
 
-export const DRAFTBOT_LEAF = 'draftbot';
+const DRAFTBOT_LEAF = 'draftbot';
 /** How often a starting service's `/healthcheck` is tried. */
-export const PROBE_MS = 500;
+const PROBE_MS = 500;
 /** The first restart's delay; it doubles with each death in a row, up to `RESTART_MAX_MS`. */
-export const RESTART_MIN_MS = 1000;
-export const RESTART_MAX_MS = 30_000;
+const RESTART_MIN_MS = 1000;
+const RESTART_MAX_MS = 30_000;
 /** Up this long, a death is the first in a row again. */
-export const STABLE_MS = 60_000;
+const STABLE_MS = 60_000;
 /** A proxied call the service has not answered in this long fails. */
-export const FORWARD_TIMEOUT_MS = 10_000;
+const FORWARD_TIMEOUT_MS = 10_000;
 /** The model's vocabulary in the artifact: where a warm-up call takes its cards from. */
 const WARM_ORACLES = 'packages/recommenderService/model/indexToOracleMap.json';
 /** How much of the service's log an exit reason quotes. */

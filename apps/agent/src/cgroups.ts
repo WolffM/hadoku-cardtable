@@ -339,7 +339,7 @@ function disable(dir: string, controller: string): void {
 }
 
 /** "key value" lines, as `memory.events` and `cpu.stat` print them. */
-export function counters(text: string | null): Record<string, number> {
+function counters(text: string | null): Record<string, number> {
 	const out: Record<string, number> = {};
 	for (const line of (text ?? '').split('\n')) {
 		const [k, v] = line.split(' ');

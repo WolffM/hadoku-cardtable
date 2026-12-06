@@ -438,7 +438,7 @@ export class Jvm {
  * `[12.345s] GC(7) Pause Young (Normal) (G1 Evacuation Pause) 412M->96M(2200M) 4.512ms`:
  * the pause time, and the heap after the last pause against its size.
  */
-export function parseGcLog(text: string): { pauseMs: number; heap: { used: number; max: number } | null } {
+function parseGcLog(text: string): { pauseMs: number; heap: { used: number; max: number } | null } {
 	let pauseMs = 0;
 	let heap: { used: number; max: number } | null = null;
 	for (const m of text.matchAll(/GC\(\d+\) Pause .*? (\d+)M->(\d+)M\((\d+)M\) ([\d.]+)ms/g)) {
