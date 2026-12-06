@@ -24,10 +24,13 @@
   box-shadow: var(--hdk-shadow-lg);
 }
 
-/* A line saying what failed, wherever it is drawn: the place that draws it lays it out. */
+/*
+ * A line saying what failed, wherever it is drawn: the place that draws it lays it out. In the
+ * theme's danger, as the room list's error line is; `--ct-error-ink` lets a host give it its own ink.
+ */
 .ct-error {
   margin: 0;
-  color: var(--color-danger);
+  color: var(--ct-error-ink, var(--color-danger));
 }
 
 /* A round icon button in a head: the decks, the stats, the settings gear. */
