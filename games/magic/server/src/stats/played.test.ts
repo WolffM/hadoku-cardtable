@@ -33,6 +33,8 @@ function setup(start: MatchStartInput, at = 5_000) {
 }
 
 const match = { id: 'm-aaaaaaaaaaaa' } as Match;
+/** A stamp is written on a queue after gameOver: the wait for it has the room a loaded runner needs. */
+const STAMPED = { timeout: 10_000 };
 
 describe('the last-played stamp', () => {
 	it("stamps each person's deck in their own document, and not the AI's", async () => {
@@ -47,7 +49,7 @@ describe('the last-played stamp', () => {
 			],
 		});
 		stats.gameOver(match);
-		await vi.waitFor(async () => expect((await users.get(ALICE)).decks).toEqual({ 'draft:pod-1': { lastPlayedAt: 5_000 } }));
+		await vi.waitFor(async () => expect((await users.get(ALICE)).decks).toEqual({ 'draft:pod-1': { lastPlayedAt: 5_000 } }), STAMPED);
 		expect(await users.get(BOB)).toMatchObject({ decks: {} });
 	});
 
@@ -64,7 +66,7 @@ describe('the last-played stamp', () => {
 		});
 		await users.update(ALICE, (d) => void (d.built['built:abc'] = BUILT));
 		stats.gameOver(match);
-		await vi.waitFor(async () => expect((await users.get(BOB)).decks).toEqual({ 'draft:pod-9': { lastPlayedAt: 5_000 } }));
+		await vi.waitFor(async () => expect((await users.get(BOB)).decks).toEqual({ 'draft:pod-9': { lastPlayedAt: 5_000 } }), STAMPED);
 		expect((await users.get(ALICE)).decks).toEqual({ 'built:abc': { lastPlayedAt: 5_000 } });
 	});
 
@@ -102,7 +104,7 @@ describe('the last-played stamp', () => {
 		});
 		await users.update(BOB, (d) => void (d.built[KEPT] = BUILT));
 		stats.gameOver(match);
-		await vi.waitFor(async () => expect((await users.get(BOB)).decks).toEqual({ [KEPT]: { lastPlayedAt: 5_000 } }));
+		await vi.waitFor(async () => expect((await users.get(BOB)).decks).toEqual({ [KEPT]: { lastPlayedAt: 5_000 } }), STAMPED);
 		// A stamp is queued on gameOver; Alice's queue runs in order, so this read follows any stamp of hers.
 		await users.update(ALICE, () => undefined);
 		expect((await users.get(ALICE)).decks).toEqual({});
@@ -119,7 +121,7 @@ describe('the last-played stamp', () => {
 			d.built[NEWER] = { ...BUILT, dck, updatedAt: 2 };
 		});
 		stats.gameOver(match);
-		await vi.waitFor(async () => expect((await users.get(ALICE)).decks).toEqual({ [NEWER]: { lastPlayedAt: 5_000 } }));
+		await vi.waitFor(async () => expect((await users.get(ALICE)).decks).toEqual({ [NEWER]: { lastPlayedAt: 5_000 } }), STAMPED);
 	});
 
 	it("stamps no built deck for a text none of the person's built decks holds", async () => {

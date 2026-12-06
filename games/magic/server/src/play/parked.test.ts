@@ -401,15 +401,20 @@ async function send(s: Stack, user: string, method: 'GET' | 'POST', path: string
 	return { status: res.status, body: (await res.json()) as Record<string, unknown> };
 }
 
-async function joinMatch(s: Stack, user: string, matchId: string): Promise<ClientSocket> {
+/** A player's open page, joined to no match: while it is open, a game of theirs outlasts the rejoin grace until a late join lands. */
+async function pageOf(s: Stack, user: string): Promise<ClientSocket> {
 	const socket = ioClient(s.origin, { transports: ['websocket'], forceNew: true, reconnection: false, extraHeaders: headersOf(user) });
 	cleanups.push(() => void socket.disconnect());
 	await new Promise<void>((done, fail) => {
 		socket.once('connect', () => done());
 		socket.once('connect_error', fail);
 	});
-	await socket.timeout(2000).emitWithAck('forge:join', { matchId });
 	return socket;
+}
+
+async function joinMatch(page: ClientSocket, matchId: string): Promise<ClientSocket> {
+	await page.timeout(2000).emitWithAck('forge:join', { matchId });
+	return page;
 }
 
 /** A room game between alice and bob, both seated and gone, parked at turn 4. */
@@ -418,6 +423,7 @@ async function parkedGame(s: Stack): Promise<string> {
 	const made = s.lobby.create(caller('alice'), { name: 'Friday night', gameType: 'constructed-1v1', clientMode: 'builtin' });
 	if (!made.ok) throw new Error('no room');
 	s.lobby.join(made.room.id, caller('bob'));
+	const pages = [await pageOf(s, 'alice'), await pageOf(s, 'bob')];
 	const started = s.handle.start({ headers: headersOf('alice') } as never, TWO_HUMANS, [idOf('alice')]);
 	await waitUntil(() => s.hosts.length > 0, 'the host', 20_000);
 	(s.hosts.at(-1) as ReplayHost).push(...OPENING);
@@ -425,10 +431,10 @@ async function parkedGame(s: Stack): Promise<string> {
 	if (!outcome.ok) throw new Error(outcome.error);
 	const { match } = outcome;
 	s.lobby.setTableMatch(made.room.id, made.room.tables[0]!.id, match.id);
-	const sockets = [await joinMatch(s, 'alice', match.id), await joinMatch(s, 'bob', match.id)];
+	for (const page of pages) await joinMatch(page, match.id);
 	(s.hosts.at(-1) as ReplayHost).push(SNAPSHOT);
 	match.session.setFullControl(0, true);
-	for (const socket of sockets) socket.disconnect();
+	for (const page of pages) page.disconnect();
 	await waitUntil(() => s.store.get(match.id) !== null && s.handle.matches.get(match.id) === undefined, 'the game to be parked and let go of', 20_000);
 	return match.id;
 }
@@ -461,6 +467,7 @@ describe('the parked games’ routes', () => {
 		const s = await stack();
 		const matchId = await parkedGame(s);
 		const rooms = s.lobby.list().length;
+		const bob = await pageOf(s, 'bob');
 		const resuming = send(s, 'bob', 'POST', `/play/parked/${matchId}/resume`);
 		await waitUntil(() => s.hosts.length === 2, 'the resumed game’s host', 20_000);
 		const host = s.hosts[1] as ReplayHost;
@@ -470,7 +477,7 @@ describe('the parked games’ routes', () => {
 		expect(resumed.status).toBe(201);
 		const { roomId, tableId, matchId: newId } = resumed.body as { roomId: string; tableId: string; matchId: string };
 		// Bob is at the table, so the game is not parked again under the assertions.
-		await joinMatch(s, 'bob', newId);
+		await joinMatch(bob, newId);
 		expect(s.lobby.list()).toHaveLength(rooms + 1);
 		const room = magicView(s.lobby.get(roomId))!;
 		expect(room).toMatchObject({ name: 'Friday night', leader: idOf('bob') });
@@ -513,11 +520,12 @@ describe('the parked games’ routes', () => {
 		expect(s.store.get(matchId)).toBeNull();
 		expect(s.store.get(secondId)).toMatchObject({ turn: 4, seats: [{ owner: idOf('alice') }, { owner: idOf('bob') }] });
 
+		const alice = await pageOf(s, 'alice');
 		const again = send(s, 'alice', 'POST', `/play/parked/${secondId}/resume`);
 		await waitUntil(() => s.hosts.length === 3, 'the third game’s host', 20_000);
 		(s.hosts[2] as ReplayHost).push(...OPENING);
 		const { matchId: thirdId } = (await again).body as { matchId: string };
-		const sockets = [await joinMatch(s, 'alice', thirdId)];
+		const sockets = [await joinMatch(alice, thirdId)];
 		(s.hosts[2] as ReplayHost).push({ t: 'gameover', winner: 'alice' });
 		// The host's line is handled asynchronously: read the list only once the game's end has
 		// reached the parked store, or a loaded runner reads it a moment before.
