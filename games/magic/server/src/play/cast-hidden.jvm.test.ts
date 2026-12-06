@@ -74,34 +74,14 @@ async function castAtOpponent(
 	onTargetPrompt: () => void,
 ): Promise<void> {
 	await finishMulligan(s);
-	await new Promise<void>((resolve, reject) => {
-		const deadline = Date.now() + 90_000;
-		const tick = (): void => {
-			s.answerAsks();
-			if (inOwnMain(s, caster, 1)) return resolve();
-			if (Date.now() > deadline) return reject(new Error('timed out waiting for the caster’s main 1'));
-			setTimeout(tick, 25);
-		};
-		tick();
-	});
-	const card = s.zone(caster, 'Hand').find((c) => c.name === cardName);
-	if (card === undefined) throw new Error(`no ${cardName} in hand`);
-	s.select(caster, card.id);
-	let acted = false;
-	await new Promise<void>((resolve, reject) => {
-		const deadline = Date.now() + 20_000;
-		const tick = (): void => {
-			s.answerAsks();
-			if (!acted && /target/i.test(s.prompt(caster))) {
-				acted = true;
-				onTargetPrompt();
-			}
-			if (acted) return resolve();
-			if (Date.now() > deadline) return reject(new Error('timed out waiting for the target prompt'));
-			setTimeout(tick, 25);
-		};
-		tick();
-	});
+	await waitUntil(() => { s.answerAsks(); return inOwnMain(s, caster, 1); }, 'the caster’s main 1', 90_000, s);
+	s.select(caster, s.card(caster, 'Hand', cardName).id);
+	await waitUntil(() => {
+		s.answerAsks();
+		if (!/target/i.test(s.prompt(caster))) return false;
+		onTargetPrompt();
+		return true;
+	}, 'the target prompt', 20_000, s);
 }
 
 forgeDescribe("a cast stays hidden until it is on the stack (V3), against real Forge", (config) => {
@@ -118,16 +98,7 @@ forgeDescribe("a cast stays hidden until it is on the stack (V3), against real F
 
 				// Let the cast fully resolve (through the stack and beyond), draining
 				// every ask as it comes — real Forge, no shortcuts.
-				await new Promise<void>((resolve, reject) => {
-					const deadline = Date.now() + 20_000;
-					const tick = (): void => {
-						s.answerAsks();
-						if (/Stack: Empty/.test(s.prompt(0)) && s.sent.slice(markAll).some((x) => x.seat === 1)) return resolve();
-						if (Date.now() > deadline) return reject(new Error('timed out waiting for the cast to resolve'));
-						setTimeout(tick, 25);
-					};
-					tick();
-				});
+				await waitUntil(() => { s.answerAsks(); return /Stack: Empty/.test(s.prompt(0)) && s.sent.slice(markAll).some((x) => x.seat === 1); }, 'the cast to resolve', 20_000, s);
 
 				// seat 1's OWN frame sequence, in order — not cross-referenced against
 				// seat 0's. The first frame (if any) that names the card must be the
@@ -156,16 +127,7 @@ forgeDescribe("a cast stays hidden until it is on the stack (V3), against real F
 					s.cancel(0);
 				});
 
-				await new Promise<void>((resolve, reject) => {
-					const deadline = Date.now() + 20_000;
-					const tick = (): void => {
-						s.answerAsks();
-						if (s.zone(0, 'Hand').some((c) => c.name === 'Lightning Bolt')) return resolve();
-						if (Date.now() > deadline) return reject(new Error('the bolt never rolled back to hand'));
-						setTimeout(tick, 25);
-					};
-					tick();
-				});
+				await waitUntil(() => { s.answerAsks(); return s.zone(0, 'Hand').some((c) => c.name === 'Lightning Bolt'); }, 'the bolt to roll back to hand', 20_000, s);
 
 				const seat1Frames = framesOf(s, markAll, 1);
 				const leaked = seat1Frames.filter((f) => f.includes('Lightning Bolt'));
@@ -188,40 +150,19 @@ forgeDescribe("a cast stays hidden until it is on the stack (V3), against real F
 			});
 			try {
 				await finishMulligan(s);
-				await new Promise<void>((resolve, reject) => {
-					const deadline = Date.now() + 90_000;
-					const tick = (): void => {
-						s.answerAsks();
-						if (inOwnMain(s, 0, 1)) return resolve();
-						if (Date.now() > deadline) return reject(new Error('timed out waiting for main 1'));
-						setTimeout(tick, 25);
-					};
-					tick();
-				});
+				await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, 'main 1', 90_000, s);
 
-				const doomBlade = s.zone(0, 'Hand').find((c) => c.name === 'Doom Blade');
-				if (doomBlade === undefined) throw new Error('no Doom Blade in hand');
+				const doomBlade = s.card(0, 'Hand', 'Doom Blade');
 				const markAll = s.sent.length;
 				s.select(0, doomBlade.id);
 
 				// Target: Memnite, the scenario's one legal (nonblack) creature.
-				let targeted = false;
-				await new Promise<void>((resolve, reject) => {
-					const deadline = Date.now() + 20_000;
-					const tick = (): void => {
-						s.answerAsks();
-						if (!targeted && /Select target/.test(s.prompt(0))) {
-							targeted = true;
-							const memnite = s.zone(1, 'Battlefield').find((c) => c.name === 'Memnite');
-							if (memnite === undefined) throw new Error('no Memnite on seat 1’s battlefield');
-							s.select(0, memnite.id);
-						}
-						if (targeted) return resolve();
-						if (Date.now() > deadline) return reject(new Error('timed out waiting for the target prompt'));
-						setTimeout(tick, 25);
-					};
-					tick();
-				});
+				await waitUntil(() => {
+					s.answerAsks();
+					if (!/Select target/.test(s.prompt(0))) return false;
+					s.select(0, s.card(1, 'Battlefield', 'Memnite').id);
+					return true;
+				}, 'the target prompt', 20_000, s);
 
 				// Pay Mana Cost: tap the FIRST Swamp, alone, and capture every frame
 				// seat 1 gets up to and including that tap — before the second tap.
@@ -299,50 +240,20 @@ forgeDescribe("a cast stays hidden until it is on the stack (V3), against real F
 			});
 			try {
 				await finishMulligan(s);
-				await new Promise<void>((resolve, reject) => {
-					const deadline = Date.now() + 90_000;
-					const tick = (): void => {
-						s.answerAsks();
-						if (inOwnMain(s, 0, 1)) return resolve();
-						if (Date.now() > deadline) return reject(new Error('timed out waiting for main 1'));
-						setTimeout(tick, 25);
-					};
-					tick();
-				});
+				await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, 'main 1', 90_000, s);
 
-				const doomBlade = s.zone(0, 'Hand').find((c) => c.name === 'Doom Blade');
-				if (doomBlade === undefined) throw new Error('no Doom Blade in hand');
+				const doomBlade = s.card(0, 'Hand', 'Doom Blade');
 				const markAll = s.sent.length;
 				s.select(0, doomBlade.id);
 
-				let targeted = false;
-				await new Promise<void>((resolve, reject) => {
-					const deadline = Date.now() + 20_000;
-					const tick = (): void => {
-						s.answerAsks();
-						if (!targeted && /Select target/.test(s.prompt(0))) {
-							targeted = true;
-							const memnite = s.zone(1, 'Battlefield').find((c) => c.name === 'Memnite');
-							if (memnite === undefined) throw new Error('no Memnite on seat 1’s battlefield');
-							s.select(0, memnite.id);
-						}
-						if (targeted) return resolve();
-						if (Date.now() > deadline) return reject(new Error('timed out waiting for the target prompt'));
-						setTimeout(tick, 25);
-					};
-					tick();
-				});
+				await waitUntil(() => {
+					s.answerAsks();
+					if (!/Select target/.test(s.prompt(0))) return false;
+					s.select(0, s.card(1, 'Battlefield', 'Memnite').id);
+					return true;
+				}, 'the target prompt', 20_000, s);
 
-				await new Promise<void>((resolve, reject) => {
-					const deadline = Date.now() + 20_000;
-					const tick = (): void => {
-						s.answerAsks();
-						if (/Pay Mana Cost/i.test(s.prompt(0))) return resolve();
-						if (Date.now() > deadline) return reject(new Error('timed out waiting for Pay Mana Cost'));
-						setTimeout(tick, 25);
-					};
-					tick();
-				});
+				await waitUntil(() => { s.answerAsks(); return /Pay Mana Cost/i.test(s.prompt(0)); }, 'Pay Mana Cost', 20_000, s);
 				const swamps = s.zone(0, 'Battlefield').filter((c) => c.name === 'Swamp');
 				if (swamps.length !== 2) throw new Error(`expected 2 Swamps, found ${swamps.length}`);
 				s.select(0, swamps[0]!.id);
@@ -358,16 +269,7 @@ forgeDescribe("a cast stays hidden until it is on the stack (V3), against real F
 
 				// Cancel now — ONE Swamp tapped, the second never touched.
 				s.cancel(0);
-				await new Promise<void>((resolve, reject) => {
-					const deadline = Date.now() + 20_000;
-					const tick = (): void => {
-						s.answerAsks();
-						if (s.zone(0, 'Hand').some((c) => c.name === 'Doom Blade')) return resolve();
-						if (Date.now() > deadline) return reject(new Error('Doom Blade never rolled back to hand'));
-						setTimeout(tick, 25);
-					};
-					tick();
-				});
+				await waitUntil(() => { s.answerAsks(); return s.zone(0, 'Hand').some((c) => c.name === 'Doom Blade'); }, 'Doom Blade to roll back to hand', 20_000, s);
 
 				const seat1Frames = framesOf(s, markAll, 1);
 				const leaked = seat1Frames.filter((f) => f.includes('Doom Blade'));
