@@ -84,7 +84,7 @@ async function clickGlenAndWaitForReveal(config: JvmHostConfig, seed: number): P
 	// `getAbilityToPlay` (one ability, "Play land") must be answered for Forge's
 	// game thread to proceed into the land-play replacement effect at all.
 	// Wait for the PROMPT this specific input shows, not merely `setSelectables`:
-	// the two frames are not atomic (same race `match.ts`'s own `payingMana`
+	// the two frames are not atomic (same race `payment.ts`'s own `payingMana`
 	// documents), and a check against `setSelectables` alone can pass one tick
 	// before `updateButtons` catches up, reading the PREVIOUS input's bar.
 	await waitUntil(

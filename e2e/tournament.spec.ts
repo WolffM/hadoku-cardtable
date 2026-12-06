@@ -47,7 +47,7 @@ const forge = forgeAvailability();
 const titled = makeTitled(forge);
 const UI_TIMEOUT = 30_000;
 /**
- * The longest a bot game may hold its round (`http/routes.ts`'s `BOT_GAME_TIMEOUT_MS`): two Forge AIs
+ * The longest a bot game may hold its round (`http/table-hooks.ts`'s `BOT_GAME_TIMEOUT_MS`): two Forge AIs
  * play it out for real, and past this the room settles it without them.
  */
 const BOT_GAME_MS = 12 * 60_000;

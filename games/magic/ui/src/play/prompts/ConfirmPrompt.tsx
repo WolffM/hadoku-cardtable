@@ -95,7 +95,7 @@
  *
  * `boolean showConfirmDialog(message, title, yesButtonText, noButtonText,
  * defaultYes)` (`IGuiGame.java`; `@hadoku/forge-wire`'s `tier-a.ts`).
- * `LiveBoard.tsx` reads the ask (`../live/match.ts`'s `ConfirmAsk`) and hands
+ * `LiveBoard.tsx` reads the ask (`../live/match-types.ts`'s `ConfirmAsk`) and hands
  * this component `title`/`message`/the two buttons/`callId`; this component
  * still does not know a socket exists — `answerConfirm` is the only sender.
  * `defaultYes` decides which button has focus, so Enter takes the engine's

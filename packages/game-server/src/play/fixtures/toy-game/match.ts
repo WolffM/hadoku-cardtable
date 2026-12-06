@@ -23,7 +23,7 @@ export interface ToyMatchDeps extends HostedMatchDeps<ToyLine, ToyCmd> {
 
 export class ToyMatch extends HostedMatch<ToyLine, ToyCmd> {
 	readonly seats: ShellSeat[];
-	/** Set once the game ends ({@link GameAdapter.classify}'s `'over'`): the seats this game names a winner, a loser, or neither. */
+	/** Set once the game ends (`toyAdapter.classify`'s `'over'`, `adapter.ts`): the seats this game names a winner, a loser, or neither. */
 	winners: number[] | null = null;
 	losers: number[] | null = null;
 	drawn: boolean | null = null;

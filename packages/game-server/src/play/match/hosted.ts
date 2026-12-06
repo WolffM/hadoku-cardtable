@@ -20,7 +20,7 @@ import { MatchShell, type ShellDeps } from './shell.js';
 export interface HostedMatchDeps<Line extends { t: string }, Cmd extends { t: string }> extends ShellDeps {
 	host: MatchHostFactory<Line, Cmd>;
 	/**
-	 * `GameAdapter.restoreSpec`, generically: a match restored from a checkpoint
+	 * The game's own resume step, generically: a match restored from a checkpoint
 	 * (`restore.checkpoint`, below) opens on it rather than fresh. Absent: a restore with a
 	 * checkpoint keeps the spec it was given. Forge's own is `match/registry.ts`'s `restoredSpec`,
 	 * wired in once by `createMatchRegistry` (never caller-settable — `RegistryDeps` omits this

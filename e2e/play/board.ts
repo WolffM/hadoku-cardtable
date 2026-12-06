@@ -1316,7 +1316,7 @@ export async function enterMyGames(pages: readonly Page[], matchUrl: RegExp, tim
 
 /**
  * A paired player on their table's page into its game: a round's FIRST game carries its players in
- * by itself, once (`magic-room-ui.tsx`'s `firstGameToFollow`); any later one (a game the table plays
+ * by itself, once (`tableDoor.ts`'s `firstGameToFollow`); any later one (a game the table plays
  * again) waits on the page's one way on, Enter game, and the player's press.
  */
 export async function enterFromTablePage(page: Page, matchUrl: RegExp, timeout = 30_000): Promise<void> {

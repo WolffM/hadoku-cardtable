@@ -1,6 +1,6 @@
-// Loaded before every unit file (root `vitest.config.ts` `setupFiles`). Two
-// knobs, both about a CI runner running `check` beside three e2e shards and a jvm job,
-// and the shell's app id, which `main.tsx` and `embed/index.tsx` set before anything renders.
+// Loaded before every unit file (root `vitest.config.ts` `setupFiles`): the shell's app id, which
+// `main.tsx` and `embed/index.tsx` set before anything renders, and what every test starts and ends
+// on, each below with why.
 import { setImmediate } from 'node:timers';
 
 import { forgetSoundedForTests } from '@hadoku/game-ui/sound/once.ts';
@@ -21,8 +21,7 @@ const UI_TEST = /\/(apps\/ui|games\/[^/]+\/ui)\/src\//;
 // Every UI test, the site's and Magic's (`games/magic/ui`), sees the game wired as the app wires it (`./composition.tsx`). Imported once the test file
 // has been, so the parts registered are the ones its own `vi.mock`s replaced. A file that replaced a
 // registering module outright (a factory with no `register…`) has opted out of that part, and of the ones after it:
-// `play/live/matchStart.test.ts` (route.ts, sound/index.ts), `packages/game-ui/src/rooms/screen/roomSounds.test.ts` and
-// `screens/gauntlet/sounds.test.ts` (sound/index.ts).
+// `play/live/matchStart.test.ts` (route.ts, sound/index.ts) and `screens/gauntlet/sounds.test.ts` (sound/index.ts).
 beforeAll(async () => {
   if (!UI_TEST.test(expect.getState().testPath ?? '')) return;
   try {

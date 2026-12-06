@@ -1044,7 +1044,7 @@ describe('BoardInteraction', () => {
 
   /**
    * R10 (wave 35), diagnosed: a creature taps to attack and, for one frame,
-   * "Creature" and its rules text flicker over the art. Root cause — `live/match.ts`'s
+   * "Creature" and its rules text flicker over the art. Root cause — `live/combat.ts`'s
    * `declaredAttackers` only re-adds a just-declared attacker to `selectable` once
    * Forge's `buttons` show "Call Back", a signal separate from the view's own
    * `Attacking` flag, so there is a real window where `selectable` goes

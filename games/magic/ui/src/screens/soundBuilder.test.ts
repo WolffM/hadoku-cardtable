@@ -10,7 +10,7 @@
  *     the cell's new list;
  *   - dragging a placed take to another cell → two PUTs, source then target;
  *   - the `×` on a placed pill removes it with one PUT;
- *   - `pickRandom`'s no-repeat rule is covered in `sound/builderClient.test.ts`
+ *   - `pickNotLast`'s no-repeat rule is covered in `sound/builderClient.test.ts`
  *     directly — nothing here re-derives it through a click sequence.
  *
  * `.test.ts` + `createElement`, not `.test.tsx` — see `screens/lobby.test.ts`'s

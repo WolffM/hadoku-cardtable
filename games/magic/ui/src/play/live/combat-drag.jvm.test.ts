@@ -43,7 +43,7 @@
  *     blocked, which is why this reads as "onto that attacker" and lands
  *     correctly with one frame).
  *
- * **Attack is different, since wave 46 §B's X1 fix.** `match.ts`'s
+ * **Attack is different.** `combat.ts`'s
  * `attackDefenders` now offers the opponent's planeswalkers/battles as card
  * targets AND `boardInteraction` offers every opponent PLAYER while attackers
  * are being declared, so a face IS now a legal drop target in combat —
@@ -361,7 +361,7 @@ forgeDescribe('an attack and a block, declared by dragging on a real Forge match
               /*
                * X1/W14 (wave 46 §B): the gesture a person reaches for first —
                * the creature straight onto the player it is attacking — now
-               * DECLARES the attack by itself. `match.ts`'s `attackDefenders`
+               * DECLARES the attack by itself. `combat.ts`'s `attackDefenders`
                * offers the opponent's own planeswalkers/battles and
                * `boardInteraction` offers every opponent player while
                * attackers are being declared, so `commitDrag`'s

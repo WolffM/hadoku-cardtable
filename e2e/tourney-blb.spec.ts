@@ -65,7 +65,7 @@ const UI_TIMEOUT = 30_000;
 const GAME_CAP_MS = 6 * 60_000;
 /**
  * No result, pairing or standing changing for this long is a stalled tournament. Longer than a bot game's
- * clock (`http/routes.ts`'s `BOT_GAME_TIMEOUT_MS`, 12 min): the room's page is sent no game between two
+ * clock (`http/table-hooks.ts`'s `BOT_GAME_TIMEOUT_MS`, 12 min): the room's page is sent no game between two
  * bots, so a round waiting on one shows nothing until it moves on.
  */
 const STALL_MS = 15 * 60_000;

@@ -85,7 +85,7 @@ export function isRefusal(payload: unknown): boolean {
 /**
  * Whether a board's trouble report means the match cannot go on. Two are a board noting how its
  * connect went while it keeps trying, which a real tab recovers from by itself: `slow-connect` (a
- * first connect over three seconds, `match.ts`'s `SLOW_CONNECT_REPORT_MS`) and `connect-error`
+ * first connect over three seconds, `match-reports.ts`'s `SLOW_CONNECT_REPORT_MS`) and `connect-error`
  * (one failed attempt, retried). Ending a match on those threw away healthy games on a loaded claw:
  * all 20 "crashes" in run 43055771453 were `slow-connect`, the socket connected and its snapshot on
  * the way. A connect that never comes good still ends the match, as `no-snapshot` ten seconds in.

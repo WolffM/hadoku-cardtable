@@ -192,12 +192,12 @@ export abstract class MatchShell<Line extends { t: string }, Cmd extends { t: st
 	latestSnapshot: TurnSnapshot | null;
 
 	/**
-	 * The newest `{ t: 'checkpoint' }` line `GameAdapter.classify` read, opaque to the shell —
+	 * The newest `{ t: 'checkpoint' }` line the game's classify step read (`game-adapter.ts`'s `ClassifiedLine`), opaque to the shell —
 	 * The generic twin of {@link latestSnapshot}, which stays Forge's own. Set by the composing
 	 * match whenever its own `onLine` sees one (`fixtures/toy-game/match.ts`'s `ToyMatch` is the
 	 * first caller; a generic `HostedMatch` reading `classify` directly is a later step), and
 	 * written down with the record exactly like {@link latestSnapshot} ({@link remember}). A spec
-	 * restored through `GameAdapter.restoreSpec` is what actually resumes the game from it; this
+	 * restored through `HostedMatchDeps.restoreSpec` (`hosted.ts`) is what actually resumes the game from it; this
 	 * field is only the shell's bookkeeping of what the last one was.
 	 */
 	latestCheckpoint: unknown | null;
@@ -804,7 +804,7 @@ export abstract class MatchShell<Line extends { t: string }, Cmd extends { t: st
 	/**
 	 * Forge did not confirm `watchConcede`'s concede in time: end the game now, as if it just had,
 	 * `seat` the loser. `Match`'s is its own literal `gameover` line, through the ordinary `onLine`
-	 * path; a generic `HostedMatch` applies the {@link GameAdapter.classify}-shaped outcome directly.
+	 * path; a generic `HostedMatch` applies the `'over'` `ClassifiedLine`'s outcome (`game-adapter.ts`) directly.
 	 */
 	protected abstract forceConcede(seat: number): void;
 	abstract fail(reason: string, frames?: string[]): void;

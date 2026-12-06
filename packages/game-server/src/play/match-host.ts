@@ -50,8 +50,8 @@ export type MatchSpec<G = unknown> = {
 	/** Seeds Forge's shuffles and the precon pick, for a repeatable test run. Omitted in play. */
 	seed?: number;
 	/**
-	 * Opaque per-game resume text, opened and written by `G`'s own `GameAdapter.restoreSpec`
-	 * (`game-adapter.ts`) — never read here. `fixtures/toy-game/rules.ts`'s `playToy` reads its own
+	 * Opaque per-game resume text, opened and written by `G`'s own `HostedMatchDeps.restoreSpec`
+	 * (`match/hosted.ts`) — never read here. `fixtures/toy-game/rules.ts`'s `playToy` reads its own
 	 * JSON-encoded checkpoint back from this; Magic's `ForgeMatchSpec.scenario`
 	 * (`games/magic/server/src/play/forge-spec.ts`) is the Forge-shaped equivalent, kept
 	 * apart from this generic field because `MatchContext.java`'s constructor reads `scenario` by
@@ -161,7 +161,7 @@ export interface MatchHost<C extends { t: string }> {
  * What a restart needs to resume a match, independent of the engine: its epoch, so a re-attached
  * client resyncs on the cursor it holds, and which participant owns each seat, so a re-attach
  * cannot seat someone at the wrong hand. `checkpoint` is a per-engine mid-game save, opaque to the
- * host — whatever `GameAdapter.classify`'s `{ t: 'checkpoint' }` line carried last
+ * host — whatever the game's last `{ t: 'checkpoint' }` `ClassifiedLine` (`game-adapter.ts`) carried
  * (`match/shell.ts`'s `latestCheckpoint`), beside Forge's own {@link TurnSnapshot}
  * (`MatchRecord.snapshot`); when the two are the same value, `jvm.json` holds it once (`host.ts`'s
  * `recordEntry`). Absent before a match's first checkpoint. `host.ts`'s `readJvmRecord` and

@@ -297,7 +297,7 @@ export async function startTableMatch(roomId: string, tableId: string): Promise<
  * self-corrects once the other seat finishes (`PodScreen.tsx`'s own table-watching effect carries
  * both to the match once it exists), so it is never shown as an error.
  *
- * The server says which refusals those are in a word (`WAITING_ON_SEAT`, `routes.ts`'s
+ * The server says which refusals those are in a word (`WAITING_ON_SEAT`, `table-start.ts`'s
  * `startFromRoom`), so a fourth of the same kind joins the class by carrying it. The sentence is
  * read only as a fallback, for a tab still on a bundle from before that word: it knew one of the
  * three, which is how the other two put a red error and a dead Try again in front of whoever

@@ -767,7 +767,7 @@ test(LIVE_TITLE, async ({ browser }) => {
     /* ── each loads their OWN deck ────────────────────────────────────── */
 
     // Alice first: the table seats players in the order they load a deck
-    // (`routes.ts` `playersOf`, by `seatedAt`), so this is what puts her deck
+    // (`table-state.ts` `playersOf`, by `seatedAt`), so this is what puts her deck
     // in seat 1 and makes the seat/deck mapping below a claim and not a flip.
     await loadOwnDeck(alice, choice.decks[0].id);
     await expect(alice.page.getByTestId('pod-seat-0')).toHaveAttribute('data-mine', '');
@@ -1014,7 +1014,7 @@ test(LIVE_TITLE, async ({ browser }) => {
     // only one that reads actual game objects. Opening hands come off each
     // player's own library, so a hand holding a card that is in the OTHER deck
     // alone would mean the decks were dealt to the wrong seats — which is
-    // exactly the bug `seatPlayers` exists to prevent (`routes.ts`), and which
+    // exactly the bug `seatPlayers` exists to prevent (`table-start.ts`), and which
     // a first-come-first-served `claim` would have produced silently.
     const handEvidence: Record<string, unknown> = {};
     for (const [f, seat, playerId, mine, theirs, theirsOnly] of [

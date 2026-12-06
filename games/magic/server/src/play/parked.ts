@@ -87,7 +87,7 @@ export interface ParkedSummary {
 }
 
 /**
- * Forge's own `GameAdapter.Checkpoint` (`match/hosted.ts`'s `HostedMatchDeps.restoreSpec`): the
+ * Forge's own checkpoint (`match/hosted.ts`'s `HostedMatchDeps.restoreSpec`): the
  * turn-start snapshot a resume opens on, through `restoredSpec`. Named here so a reader of
  * {@link ParkedRecord.snapshot} sees it is that value, in substance, kept on disk rather than in
  * `MatchShell.latestCheckpoint` — the same shape `MatchRecord.checkpoint`/`Durable.checkpoint`

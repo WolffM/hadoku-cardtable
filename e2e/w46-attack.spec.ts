@@ -9,7 +9,7 @@
  * didn't seem to be selectable as a target."* The cause (`docs/planning/
  * playtest8-plan.md` §X1): during `COMBAT_DECLARE_ATTACKERS` nothing offered
  * the defenders, so the drop fell back to `selectCard(attacker)`, which
- * attacks Forge's current defender (the player). `match.ts`'s
+ * attacks Forge's current defender (the player). `combat.ts`'s
  * `attackDefenders`/`attackAssignment` and `commit.ts`'s defender-first send
  * fix it; `gestures.test.ts`'s "X1/W14" block proves the wire order under
  * jsdom. This is the real-Forge proof, on a scenario modelled on the one W14

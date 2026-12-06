@@ -48,7 +48,7 @@ export interface RelaySink {
 }
 
 /** Whether `msg` is the leader's own end-of-game message. Read directly off
- *  the opaque content — the same way `GameAdapter.classify`'s `'over'` case
+ *  the opaque content — the same way a game's classify step (its `'over'` `ClassifiedLine`, `game-adapter.ts`)
  *  reads Forge's own gameover line, except here the "line" is just one
  *  seat's relayed message. */
 function isOverMessage(msg: RelayMessage): msg is { t: 'over'; winners: readonly number[] } {

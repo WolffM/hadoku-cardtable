@@ -1,7 +1,7 @@
 /**
  * A game small enough to read in one sitting: first to {@link WIN_SCORE} points. Two seats, no AI,
  * no deck, no clock of its own — the chess clock, seats and watchers are `MatchShell`'s, proven
- * generic by running THIS underneath them instead of Forge. `adapter.ts` is the `GameAdapter` that
+ * generic by running THIS underneath them instead of Forge. `adapter.ts`'s `toyAdapter` is what
  * fits these lines and commands to the shell's seam; this file is only the rules, run through
  * `runtimes/in-process.ts`.
  *
