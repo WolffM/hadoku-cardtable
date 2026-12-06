@@ -129,7 +129,7 @@ export function toDraftCard(card: GameplayCard, cardId: string): Record<string, 
  * image. A face Scryfall prints no entry for (a meld result, a card of its own) is left out: a face
  * with no text and a borrowed set line is not one this pool can print.
  */
-export function faceCards(card: GameplayCard, front: Record<string, unknown>): Array<Record<string, unknown>> {
+function faceCards(card: GameplayCard, front: Record<string, unknown>): Array<Record<string, unknown>> {
   const raw = card as unknown as Record<string, unknown>;
   const printed = Array.isArray(raw.card_faces) ? (raw.card_faces as Array<Record<string, unknown>>) : [];
   return otherFaces(card).flatMap(({ name, artId }) => {

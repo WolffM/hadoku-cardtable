@@ -56,8 +56,8 @@
  *
  * ## The projection is shared with `build-pool.ts`
  *
- * `toDraftCard`/`faceCards`/`manaTokens`/`rarityOf`/`cardColors` live in
- * `./draft-card.ts` and both CLIs import them — wave 73 §C follow-up 2
+ * `toDraftCard`/`rarityOf`/`cardColors` live in `./draft-card.ts` and both
+ * CLIs import them — wave 73 §C follow-up 2
  * deleted the two copies this file and `build-pool.ts` used to carry.
  *
  * No image code path (D13): every field this writes is named explicitly, and
