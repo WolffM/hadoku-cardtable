@@ -11,6 +11,7 @@ import { FileRoomStore } from '@wolffm/rooms-server/store';
 import { LIVE, choice, defineRoomSettings, toggle } from '@hadoku/platform-wire/room-settings';
 
 import { RoomLobby, type PlatformRoomView, type RoomCreateInput } from './lobby.ts';
+import { seatedRoom } from './lobby.testing.ts';
 import { MATCH_LIVE, plainRoomType, type PlainRoomView, type RoomTypeHooks } from './room-type.ts';
 
 const PLAIN = 'plain';
@@ -57,10 +58,7 @@ async function freshDir(): Promise<string> {
 
 async function roomIn(dir: string, opts: Parameters<typeof lobbyOver>[1] = {}): Promise<{ lobby: RoomLobby<View, RoomCreateInput>; id: string }> {
 	const lobby = await lobbyOver(dir, opts);
-	const made = lobby.create(ALICE, { name: 'Plain night', gameType: PLAIN });
-	if (!made.ok) throw new Error(made.reason);
-	lobby.join(made.room.id, BOB);
-	return { lobby, id: made.room.id };
+	return { lobby, id: seatedRoom(lobby, ALICE, { name: 'Plain night', gameType: PLAIN }, BOB).id };
 }
 
 describe('a plain room’s settings', () => {

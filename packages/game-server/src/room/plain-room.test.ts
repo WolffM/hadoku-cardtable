@@ -12,6 +12,7 @@ import { AVATAR_POOL } from '@wolffm/rooms-protocol';
 
 import { personaOf, seatPersonas } from './ai-faces.ts';
 import { RoomLobby, type PlatformRoomView, type RoomCreateInput } from './lobby.ts';
+import { createdRoom } from './lobby.testing.ts';
 import { hostedRoomType, plainRoomType, type HostedRoomSpec, type PlainRoomSize, type PlainRoomView, type RoomTypeHooks } from './room-type.ts';
 import { AI_SEAT, CLOSED_SEAT } from './record.ts';
 
@@ -34,9 +35,7 @@ async function roomOn(type: RoomTypeHooks<unknown, RoomCreateInput>): Promise<{ 
 	const dir = await mkdtemp(join(tmpdir(), 'game-server-plain-'));
 	dirs.push(dir);
 	const lobby = await lobbyIn(dir, type);
-	const made = lobby.create(ALICE, { name: 'Plain night', gameType: PLAIN });
-	if (!made.ok) throw new Error(made.reason);
-	return { lobby, id: made.room.id, dir };
+	return { lobby, id: createdRoom(lobby, ALICE, { name: 'Plain night', gameType: PLAIN }).id, dir };
 }
 
 async function lobbyIn(dir: string, type: RoomTypeHooks<unknown, RoomCreateInput>): Promise<RoomLobby<View, RoomCreateInput>> {

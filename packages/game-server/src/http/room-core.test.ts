@@ -19,6 +19,7 @@ import * as edgeMod from '../edge-auth.ts';
 import { edgeHeaders } from '../edge-headers.testing.ts';
 import * as identityMod from '../room/identity.ts';
 import * as lobbyMod from '../room/lobby.ts';
+import { createdRoom, seatedRoom } from '../room/lobby.testing.ts';
 import { NO_BUSY_HOOK } from '../room/room-list.ts';
 import { installTelemetry, type TelemetryContext } from '../telemetry.ts';
 import type { PlatformRoomView, RoomCreateInput } from '../room/lobby.ts';
@@ -195,15 +196,13 @@ describe('the leader’s seat-op routes', () => {
 	async function fourSeatRoom(h: Harness): Promise<{ id: string; alice: string; bob: string }> {
 		const alice = participantIdFor('alice');
 		const bob = participantIdFor('bob');
-		const made = h.lobby.create({ id: alice, name: 'alice', userId: 'u-alice' }, { name: 'room', gameType: TOY });
-		if (!made.ok) throw new Error('not made');
-		h.lobby.join(made.room.id, { id: bob, name: 'bob', userId: 'u-bob' });
+		const { id } = seatedRoom(h.lobby, { id: alice, name: 'alice', userId: 'u-alice' }, { name: 'room', gameType: TOY }, { id: bob, name: 'bob', userId: 'u-bob' });
 		// `sitSeat` only ever grows the room one seat past its current length, so Bob (auto-seated
 		// at 1 on joining) walks forward a seat at a time to reach 3, growing the room with him.
-		expect(h.lobby.sitSeat(made.room.id, bob, 2)).toMatchObject({ ok: true });
-		expect(h.lobby.sitSeat(made.room.id, bob, 3)).toMatchObject({ ok: true });
-		expect(h.lobby.get(made.room.id)?.seats).toEqual([alice, null, null, bob]);
-		return { id: made.room.id, alice, bob };
+		expect(h.lobby.sitSeat(id, bob, 2)).toMatchObject({ ok: true });
+		expect(h.lobby.sitSeat(id, bob, 3)).toMatchObject({ ok: true });
+		expect(h.lobby.get(id)?.seats).toEqual([alice, null, null, bob]);
+		return { id, alice, bob };
 	}
 
 	it('POST /:id/seats/remove: the leader evicts a seated member; a non-leader is refused 403', async () => {
@@ -321,11 +320,8 @@ describe('who is away', () => {
 		const seen: Record<string, number | null | undefined> = { [alice]: undefined, [bob]: Date.UTC(2026, 10, 19, 1), [carol]: null };
 		const h = await boot({ away: (id) => seen[id] });
 		try {
-			const made = h.lobby.create({ id: alice, name: 'alice', userId: 'u-alice' }, { name: 'room', gameType: TOY });
-			if (!made.ok) throw new Error('not made');
-			h.lobby.join(made.room.id, { id: bob, name: 'bob', userId: 'u-bob' });
-			h.lobby.join(made.room.id, { id: carol, name: 'carol', userId: 'u-carol' });
-			const res = await fetch(`http://127.0.0.1:${h.port}/api/rooms/${made.room.id}`, { headers: edgeHeaders('alice') });
+			const { id } = seatedRoom(h.lobby, { id: alice, name: 'alice', userId: 'u-alice' }, { name: 'room', gameType: TOY }, { id: bob, name: 'bob', userId: 'u-bob' }, { id: carol, name: 'carol', userId: 'u-carol' });
+			const res = await fetch(`http://127.0.0.1:${h.port}/api/rooms/${id}`, { headers: edgeHeaders('alice') });
 			expect(((await res.json()) as { away: unknown }).away).toEqual({ [bob]: '2026-11-19T01:00:00.000Z', [carol]: null });
 		} finally {
 			await h.close();
@@ -338,11 +334,8 @@ describe('who is in the room now', () => {
 		const [alice, bob, carol] = [participantIdFor('alice'), participantIdFor('bob'), participantIdFor('carol')];
 		const h = await boot({ here: () => new Set([carol, alice, participantIdFor('passer-by')]) });
 		try {
-			const made = h.lobby.create({ id: alice, name: 'alice', userId: 'u-alice' }, { name: 'room', gameType: TOY });
-			if (!made.ok) throw new Error('not made');
-			h.lobby.join(made.room.id, { id: bob, name: 'bob', userId: 'u-bob' });
-			h.lobby.join(made.room.id, { id: carol, name: 'carol', userId: 'u-carol' });
-			const res = await fetch(`http://127.0.0.1:${h.port}/api/rooms/${made.room.id}`, { headers: edgeHeaders('alice') });
+			const { id } = seatedRoom(h.lobby, { id: alice, name: 'alice', userId: 'u-alice' }, { name: 'room', gameType: TOY }, { id: bob, name: 'bob', userId: 'u-bob' }, { id: carol, name: 'carol', userId: 'u-carol' });
+			const res = await fetch(`http://127.0.0.1:${h.port}/api/rooms/${id}`, { headers: edgeHeaders('alice') });
 			expect(((await res.json()) as { here: unknown }).here).toEqual([alice, carol]);
 		} finally {
 			await h.close();
@@ -367,9 +360,8 @@ describe('the opt-in seat routes (`seatRoutes`)', () => {
 	it('are absent unless a lobby is handed in', async () => {
 		const h = await boot();
 		try {
-			const made = h.lobby.create({ id: participantIdFor('alice'), name: 'alice', userId: 'u-alice' }, { name: 'room', gameType: TOY });
-			if (!made.ok) throw new Error('not made');
-			const res = await fetch(`http://127.0.0.1:${h.port}/api/rooms/${made.room.id}/seats/stand`, { method: 'POST', headers: { ...edgeHeaders('alice'), 'content-type': 'application/json' }, body: '{}' });
+			const { id } = createdRoom(h.lobby, { id: participantIdFor('alice'), name: 'alice', userId: 'u-alice' }, { name: 'room', gameType: TOY });
+			const res = await fetch(`http://127.0.0.1:${h.port}/api/rooms/${id}/seats/stand`, { method: 'POST', headers: { ...edgeHeaders('alice'), 'content-type': 'application/json' }, body: '{}' });
 			expect(res.status).toBe(404);
 		} finally {
 			await h.close();
@@ -381,10 +373,7 @@ describe('the opt-in seat routes (`seatRoutes`)', () => {
 		try {
 			const alice = participantIdFor('alice');
 			const bob = participantIdFor('bob');
-			const made = h.lobby.create({ id: alice, name: 'alice', userId: 'u-alice' }, { name: 'room', gameType: TOY });
-			if (!made.ok) throw new Error('not made');
-			const id = made.room.id;
-			h.lobby.join(id, { id: bob, name: 'bob', userId: 'u-bob' });
+			const { id } = seatedRoom(h.lobby, { id: alice, name: 'alice', userId: 'u-alice' }, { name: 'room', gameType: TOY }, { id: bob, name: 'bob', userId: 'u-bob' });
 			expect(h.lobby.get(id)?.seats).toEqual([alice, bob]);
 
 			const stood = await post(h, `/${id}/seats/stand`, edgeHeaders('bob'), {});
@@ -456,9 +445,7 @@ describe('the leader setting up open seats', () => {
 		try {
 			const alice = participantIdFor('alice');
 			const bob = participantIdFor('bob');
-			const made = h.lobby.create({ id: alice, name: 'alice', userId: 'u-alice' }, { name: 'pod', gameType: TOY_POD });
-			if (!made.ok) throw new Error('not made');
-			const id = made.room.id;
+			const { id } = createdRoom(h.lobby, { id: alice, name: 'alice', userId: 'u-alice' }, { name: 'pod', gameType: TOY_POD });
 			const statuses: number[] = [];
 			const setup = async (path: string, bodyJson: unknown): Promise<void> => {
 				statuses.push((await post(h, `/${id}/seats/${path}`, edgeHeaders('alice'), bodyJson)).status);
@@ -489,10 +476,7 @@ describe('the seat routes’ refusals and the AI on an open seat', () => {
 		try {
 			const alice = participantIdFor('alice');
 			const bob = participantIdFor('bob');
-			const made = h.lobby.create({ id: alice, name: 'alice', userId: 'u-alice' }, { name: 'room', gameType: TOY });
-			if (!made.ok) throw new Error('not made');
-			const id = made.room.id;
-			h.lobby.join(id, { id: bob, name: 'bob', userId: 'u-bob' });
+			const { id } = seatedRoom(h.lobby, { id: alice, name: 'alice', userId: 'u-alice' }, { name: 'room', gameType: TOY }, { id: bob, name: 'bob', userId: 'u-bob' });
 
 			const taken = await post(h, `/${id}/seats/sit`, edgeHeaders('bob'), { seat: 0 });
 			expect(taken.status).toBe(409);
@@ -524,11 +508,9 @@ describe('an operator’s seat ops are audited (`audit`)', () => {
 		const h = await boot({ seatRoutes: true, operator: (req) => req.headers['x-hadoku-tier'] === 'admin', audit: (_req, act, roomId, outcome) => void audits.push({ act, roomId, outcome }) });
 		const alice = participantIdFor('alice');
 		const bob = participantIdFor('bob');
-		const made = h.lobby.create({ id: alice, name: 'alice', userId: 'u-alice' }, { name: 'room', gameType: TOY });
-		if (!made.ok) throw new Error('not made');
-		h.lobby.join(made.room.id, { id: bob, name: 'bob', userId: 'u-bob' });
-		expect(h.lobby.get(made.room.id)?.seats).toEqual([alice, bob]);
-		return { h, id: made.room.id, alice, bob, audits };
+		const { id } = seatedRoom(h.lobby, { id: alice, name: 'alice', userId: 'u-alice' }, { name: 'room', gameType: TOY }, { id: bob, name: 'bob', userId: 'u-bob' });
+		expect(h.lobby.get(id)?.seats).toEqual([alice, bob]);
+		return { h, id, alice, bob, audits };
 	}
 
 	it('an override calls `audit` once with the act, the body and the outcome, done or refused', async () => {

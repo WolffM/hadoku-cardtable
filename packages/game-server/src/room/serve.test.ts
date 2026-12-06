@@ -29,6 +29,7 @@ import { installTelemetry, type TelemetryContext } from '../telemetry.ts';
 import { MAX_TIMER_DELAY_MS } from '../timers.js';
 import * as identityMod from './identity.ts';
 import * as lobbyMod from './lobby.ts';
+import { seatedRoom } from './lobby.testing.ts';
 import { plainRoomType } from './room-type.ts';
 import * as serveMod from './serve.ts';
 
@@ -323,11 +324,9 @@ describe('attachServedRoom', () => {
 		const h = await boot();
 		try {
 			const owner = { id: participantIdFor('owner'), name: 'owner', userId: null };
-			const made = h.lobby.create(owner, { name: 'friends', gameType: 'toy-game', minTier: 'friend' });
-			if (!made.ok) throw new Error('not made');
-			const key = `${APP_ID}-${made.room.id}`;
 			// Mia joined while she was a friend; the edge names her a member now.
-			h.lobby.join(made.room.id, { id: participantIdFor('mia'), name: 'mia', userId: null });
+			const { id } = seatedRoom(h.lobby, owner, { name: 'friends', gameType: 'toy-game', minTier: 'friend' }, { id: participantIdFor('mia'), name: 'mia', userId: null });
+			const key = `${APP_ID}-${id}`;
 			const mia = await joinRoom(h.port, edgeHeaders('mia', 'member'), key);
 			const fran = await joinRoom(h.port, edgeHeaders('fran'), key);
 			await vi.waitFor(() => expect(mia.errors[0]?.code).toBe('auth/forbidden'));

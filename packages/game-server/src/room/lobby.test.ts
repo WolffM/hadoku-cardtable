@@ -12,6 +12,7 @@ import { FileRoomStore } from '@wolffm/rooms-server/store';
 
 import { WIN_SCORE } from '../play/fixtures/toy-game/rules.ts';
 import { RoomLobby, type PlatformRoomView, type RoomCreateInput } from './lobby.ts';
+import { createdRoom, seatedRoom } from './lobby.testing.ts';
 import type { RoomTypeHooks } from './room-type.ts';
 import { NO_BUSY_HOOK } from './room-list.ts';
 
@@ -155,10 +156,8 @@ describe('a room of a game the platform alone hosts', () => {
 
 		// 1. Made with its own blob; two members take the two seats (the creator on create, Bob on
 		// joining), both ready; Carol arrives to a full room and watches, and her Ready is the toy's to refuse.
-		const made = lobby.create(ALICE, { name: 'Toy night', gameType: TOY, target: 5 });
-		if (!made.ok) throw new Error(made.reason);
-		const id = made.room.id;
-		expect(made.room.game).toEqual({ target: 5, played: 0 });
+		const { room, id } = createdRoom(lobby, ALICE, { name: 'Toy night', gameType: TOY, target: 5 });
+		expect(room.game).toEqual({ target: 5, played: 0 });
 		clock += 1_000;
 		expect(lobby.join(id, BOB)).toMatchObject({ ok: true, alreadyMember: false });
 		clock += 1_000;
@@ -206,16 +205,24 @@ describe('a room of a game the platform alone hosts', () => {
 		const dir = await mkdtemp(join(tmpdir(), 'cardtable-toy-lobby-'));
 		dirs.push(dir);
 		const lobby = await openToyLobby(dir, () => 1_800_000_000_000);
-		const good = lobby.create(ALICE, { name: 'Good', gameType: TOY });
-		const bad = lobby.create(BOB, { name: 'Bad', gameType: TOY });
-		if (!good.ok || !bad.ok) throw new Error('not made');
+		const good = createdRoom(lobby, ALICE, { name: 'Good', gameType: TOY }).id;
+		const bad = createdRoom(lobby, BOB, { name: 'Bad', gameType: TOY }).id;
 		const store = new FileRoomStore(dir);
-		const snapshot = (await store.load(bad.room.id))!;
+		const snapshot = (await store.load(bad))!;
 		store.saveSync({ ...snapshot, app: { ...(snapshot.app as object), game: { target: 'five' } } });
 		const log: Record<string, unknown>[] = [];
 		const reopened = await openToyLobby(dir, () => 1_800_000_000_000, (e) => log.push(e));
-		expect(reopened.list().map((r) => r.id)).toEqual([good.room.id]);
-		expect(log.filter((e) => e.event === 'room-quarantined').map((e) => [e.roomId, e.reason])).toEqual([[bad.room.id, `codec: snapshot for room ${bad.room.id} is unreadable (codec): app codec threw: Error: app.game is invalid`]]);
+		expect(reopened.list().map((r) => r.id)).toEqual([good]);
+		expect(log.filter((e) => e.event === 'room-quarantined').map((e) => [e.roomId, e.reason])).toEqual([[bad, `codec: snapshot for room ${bad} is unreadable (codec): app codec threw: Error: app.game is invalid`]]);
+	});
+
+	it('is never handed to a test by the room kit when the lobby refuses it: a refused create or join throws its reason', async () => {
+		const dir = await mkdtemp(join(tmpdir(), 'cardtable-toy-kit-'));
+		dirs.push(dir);
+		const lobby = await openToyLobby(dir, () => 1_800_000_000_000);
+		const passerBy = { id: 'no-participant-id', name: 'passer-by', userId: null };
+		expect(() => createdRoom(lobby, passerBy, { name: 'Nobody’s', gameType: TOY })).toThrow('not-durable');
+		expect(() => seatedRoom(lobby, ALICE, { name: 'Half full', gameType: TOY }, BOB, passerBy)).toThrow('not-durable');
 	});
 
 });
@@ -233,11 +240,7 @@ describe('a passed leadership', () => {
 		dirs.push(dir);
 		const now = () => 1_800_000_000_000;
 		const lobby = await openToyLobby(dir, now);
-		const made = lobby.create(ALICE, { name: 'Pass it on', gameType: TOY });
-		if (!made.ok) throw new Error('not made');
-		const id = made.room.id;
-		lobby.join(id, BOB);
-		lobby.join(id, CAROL);
+		const { id } = seatedRoom(lobby, ALICE, { name: 'Pass it on', gameType: TOY }, BOB, CAROL);
 		expect(lobby.passLeader(id, ALICE.id, CAROL.id)).toMatchObject({ ok: true, room: { leader: CAROL.id } });
 		const log: Record<string, unknown>[] = [];
 		const restored = await openToyLobby(dir, now, (e) => log.push(e));
@@ -259,16 +262,15 @@ describe('the leader is permanent: a leave never hands the lead on', () => {
 		let clock = 1_800_000_000_000;
 		const now = (): number => clock;
 		const lobby = await openToyLobby(dir, now);
-		const made = lobby.create(ALICE, { name: 'Major', gameType: TOY });
-		if (!made.ok) throw new Error(made.reason);
+		const { id } = createdRoom(lobby, ALICE, { name: 'Major', gameType: TOY });
 		const tick = (): void => {
 			clock += 1_000;
 		};
 		tick();
-		lobby.join(made.room.id, BOB);
+		lobby.join(id, BOB);
 		tick();
-		lobby.join(made.room.id, CAROL);
-		return { dir, lobby, id: made.room.id, tick, now };
+		lobby.join(id, CAROL);
+		return { dir, lobby, id, tick, now };
 	}
 
 	it('the leader leaves and comes back still leading; the longest member never got it', async () => {
@@ -313,12 +315,7 @@ describe("the leader's atomic seat ops: nobody is ever seatless and not a member
 		const dir = await mkdtemp(join(tmpdir(), 'cardtable-toy4-lobby-'));
 		dirs.push(dir);
 		const lobby = await openToyLobby(dir, () => 1_800_000_000_000);
-		const made = lobby.create(ALICE, { name: 'Four seats', gameType: TOY4 });
-		if (!made.ok) throw new Error('not made');
-		const id = made.room.id;
-		lobby.join(id, BOB);
-		lobby.join(id, CAROL);
-		lobby.join(id, DAVE);
+		const { id } = seatedRoom(lobby, ALICE, { name: 'Four seats', gameType: TOY4 }, BOB, CAROL, DAVE);
 		lobby.sitSeat(id, BOB.id);
 		lobby.sitSeat(id, CAROL.id);
 		lobby.sitSeat(id, DAVE.id);
@@ -431,10 +428,7 @@ describe("the leader's three atomic ops reach a room type's OWN seat lineup when
 		const dir = await mkdtemp(join(tmpdir(), 'cardtable-toytable-lobby-'));
 		dirs.push(dir);
 		const lobby = await openToyLobby(dir, () => 1_800_000_000_000);
-		const made = lobby.create(ALICE, { name: 'One table', gameType: TOY_TABLE });
-		if (!made.ok) throw new Error('not made');
-		const id = made.room.id;
-		lobby.join(id, BOB);
+		const { id } = seatedRoom(lobby, ALICE, { name: 'One table', gameType: TOY_TABLE }, BOB);
 		expect((lobby.get(id) as unknown as { game: ToyTableGame }).game.table).toEqual([ALICE.id, BOB.id]);
 		expect(lobby.get(id)?.seats, 'this type never populates room.seats at all').toEqual([]);
 		return { lobby, id };
