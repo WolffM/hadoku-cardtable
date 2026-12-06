@@ -15,10 +15,10 @@
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { clickHandCard, dragHandCard, makeTitled, nextPhaseLive, offeredCard, resizeWindow } from './play/board.ts';
+import { clickHandCard, dragHandCard, makeTitled, offeredCard, resizeWindow } from './play/board.ts';
 import { messages } from './play/browser.ts';
-import { railAt } from './play/combat.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
+import { passTo } from './play/pass.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
@@ -30,32 +30,6 @@ const restart = (page: Page): Locator => page.getByTestId('live-restart-turn');
 async function fieldOrder(page: Page, side: 'you' | 'them'): Promise<number[]> {
   const seat = side === 'you' ? '.seat[data-viewer]' : '.seat:not([data-viewer])';
   return page.locator(`${seat} [data-zone="battlefield"] li.board-card[data-card-id]`).evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-card-id'))));
-}
-
-/** Pass both screens on until `turn` is `owner`'s own main phase, pressing by state only. */
-async function passTo(owner: Page, other: Page, turn: number): Promise<void> {
-  const pressed = new Set<string>();
-  const deadline = Date.now() + 90_000;
-  while (Date.now() < deadline) {
-    const at = await railAt(owner);
-    if (at !== null && at.turn === turn && at.whose === 'yours' && at.phase === 'MAIN1') return;
-    for (const page of [owner, other]) {
-      const now = await railAt(page);
-      if (now === null || now.whose !== 'yours' || now.turn >= turn) continue;
-      const key = `${now.turn}:${now.phase}`;
-      if (pressed.has(key)) continue;
-      const end = page.getByTestId('live-button-end-turn');
-      if (now.phase !== 'END_OF_TURN' && (await end.isEnabled())) {
-        pressed.add(key);
-        await end.click({ timeout: 2_000 }).catch(() => pressed.delete(key));
-      } else if (now.live) {
-        pressed.add(key);
-        await nextPhaseLive(page).click({ timeout: 2_000 }).catch(() => pressed.delete(key));
-      }
-    }
-    await owner.waitForTimeout(50);
-  }
-  throw new Error(`turn ${turn} never reached its own main phase: ${JSON.stringify(await railAt(owner))}`);
 }
 
 /** The battlefield card ids an echo of another seat's board names. */
