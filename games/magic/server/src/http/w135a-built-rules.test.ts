@@ -24,6 +24,7 @@ import { moveToMain } from '@hadoku/deck';
 import { DRAFT_CHANNEL, joinDraft, safeParseServerMessage, type DraftCard, type ServerMessage } from '@hadoku/shared';
 import * as edgeMod from '@hadoku/game-server/edge-auth';
 import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
+import { httpCall } from '@hadoku/game-server/http-call.testing';
 import * as writerMod from '@hadoku/game-server/persist/snapshot-writer';
 import { identityFromHeaders } from '@hadoku/game-server/room/identity';
 import { deckFromPool, dckTextOf } from '../../../ui/src/draft/deckFromPool.ts';
@@ -153,14 +154,8 @@ function builtPod(s: Stack): string {
 	return id;
 }
 
-async function call(s: Stack, method: string, path: string, as: string, body?: unknown): Promise<{ status: number; json: () => unknown }> {
-	const res = await fetch(`${s.base}${path}`, {
-		method,
-		headers: { ...headersFor(as), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
-		...(body === undefined ? {} : { body: JSON.stringify(body) }),
-	});
-	const text = await res.text();
-	return { status: res.status, json: () => JSON.parse(text) };
+function call(s: Stack, method: string, path: string, as: string, body?: unknown) {
+	return httpCall<unknown>(s.base, method, path, { as: null, body, headers: headersFor(as) });
 }
 
 /** The draft socket's first answer to `user`'s `join` of `draftId`. */
@@ -185,7 +180,7 @@ describe('Play with a saved build, through every view build it causes', () => {
 
 		const played = await call(s, 'POST', `/api/rooms/${id}/pod/play`, 'alice', {});
 		expect(played.status).toBe(200);
-		expect((played.json() as { game: { pod: { built: string[] } } }).game.pod.built).toContain(ALICE);
+		expect((played.body as { game: { pod: { built: string[] } } }).game.pod.built).toContain(ALICE);
 		expect((await call(s, 'GET', `/api/rooms/${id}`, 'bob')).status).toBe(200);
 		expect(
 			s.logged.filter((line) => line.event === 'room-change-listener-failed'),

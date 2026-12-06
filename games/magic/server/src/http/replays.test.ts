@@ -94,6 +94,7 @@ function writeActionsOnly(dir: string, matchId: string, opts: { roomId?: string 
 	]);
 }
 
+// Not the kit's httpCall: every answer these cases compare carries its cache header.
 async function call(base: string, path: string, tier = 'friend', body?: unknown, user = 'u-1'): Promise<{ status: number; json: Record<string, unknown>; cache: string | null }> {
 	const headers: Record<string, string> = { 'x-edge-auth': TEST_EDGE_SECRET, 'x-hadoku-tier': tier, 'x-user-id': user, 'x-user-name': 'u-1', 'x-user-key': 'k' };
 	const res = await fetch(`${base}${path}`, body === undefined ? { headers } : { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(body) });

@@ -53,6 +53,7 @@ import { draftPoolId } from '../room/format-id.js';
 import { openLobby } from '../room/lobby.js';
 import * as edgeMod from '@hadoku/game-server/edge-auth';
 import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
+import { httpCall } from '@hadoku/game-server/http-call.testing';
 import { NO_MATCH } from '@hadoku/game-server/http/room-core';
 import { snapshotWriter } from '@hadoku/game-server/persist/snapshot-writer';
 import { convertToBo3, newSeries, recordGame, seriesFormatOf, type SeriesRoom } from '../room/series.js';
@@ -615,21 +616,9 @@ async function boot(opts: { lobby?: FakeLobby; host?: MatchHostFactory<BridgeLin
 	return harness;
 }
 
-async function call(
-	h: Harness,
-	method: 'GET' | 'POST' | 'PUT' | 'DELETE',
-	path: string,
-	body?: unknown,
-	headers: Record<string, string> = edgeHeaders('alice'),
-	contentType = 'application/json',
-): Promise<{ status: number; body: Record<string, unknown> }> {
-	const res = await fetch(`http://127.0.0.1:${h.port}${path}`, {
-		method,
-		headers: { ...headers, 'content-type': contentType },
-		body: body === undefined ? undefined : JSON.stringify(body),
-	});
-	const text = await res.text();
-	return { status: res.status, body: text.startsWith('{') ? (JSON.parse(text) as Record<string, unknown>) : { text } };
+/** The kit's call with the case's own headers, sealed or not, and a content type on every request. */
+function call(h: Harness, method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, headers = edgeHeaders('alice'), contentType = 'application/json') {
+	return httpCall(`http://127.0.0.1:${h.port}`, method, path, { as: null, body, headers: { ...headers, 'content-type': contentType } });
 }
 
 /**
@@ -1796,7 +1785,7 @@ describe('a room table', () => {
 		openRoom(h);
 		const missing = await view(h, 'alice', 'r-nope');
 		const outsider = await view(h, 'carol');
-		expect(missing).toEqual({ status: 404, body: NO_MATCH });
+		expect({ status: missing.status, body: missing.body }).toEqual({ status: 404, body: NO_MATCH });
 		expect(outsider).toEqual(missing);
 		expect(await call(h, 'PUT', '/api/tables/rooms/r-nope/deck', deckBody(UG_POLYMORPH), edgeHeaders('alice'))).toEqual(
 			missing,

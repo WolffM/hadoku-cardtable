@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import * as edgeMod from '@hadoku/game-server/edge-auth';
 import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
+import { httpCall } from '@hadoku/game-server/http-call.testing';
 import * as peopleMod from '@hadoku/game-server/people';
 import * as constantsMod from '@hadoku/game-server/room/constants';
 import * as discordMod from '@hadoku/game-server/room/discord-events';
@@ -126,10 +127,7 @@ function headersFor(user: string): Record<string, string> {
 	return { ...edgeHeaders(user), 'x-user-name': `user-${user}`, 'content-type': 'application/json' };
 }
 
-const call = async (base: string, user: string, method: string, path: string, body?: unknown) => {
-	const res = await fetch(`${base}${path}`, { method, headers: headersFor(user), ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-	return { status: res.status, body: (await res.json()) as unknown };
-};
+const call = (base: string, user: string, method: string, path: string, body?: unknown) => httpCall<unknown>(base, method, path, { as: null, body, headers: headersFor(user) });
 
 const tournament = (title: string, startsAt: string, room: Record<string, unknown> = {}) => ({ title, startsAt, room });
 

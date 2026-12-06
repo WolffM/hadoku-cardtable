@@ -97,6 +97,7 @@ const headers = (userId: string | null): Record<string, string> => ({
 	'content-type': 'application/json',
 });
 
+// Not the kit's httpCall: the caller is a bare user id at member tier, and answers are compared whole as { status, json }.
 async function call(base: string, method: string, path: string, as: string | null = ALICE, body?: unknown): Promise<{ status: number; json: Record<string, unknown> }> {
 	const res = await fetch(`${base}${path}`, { method, headers: headers(as), body: body === undefined ? undefined : JSON.stringify(body) });
 	const text = await res.text();

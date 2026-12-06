@@ -32,6 +32,7 @@ import { openLobby } from '../room/lobby.ts';
 import { singlePoolResolver } from '../room/draftRooms.testing.ts';
 import * as edgeMod from '@hadoku/game-server/edge-auth';
 import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
+import { httpCall } from '@hadoku/game-server/http-call.testing';
 import { tempDirs } from '@hadoku/game-server/temp-dirs.testing';
 import { identityFromHeaders } from '@hadoku/game-server/room/identity';
 import * as draftsMod from './drafts.ts';
@@ -87,21 +88,6 @@ async function openApp(draftRooms: DraftRooms): Promise<Harness> {
 	return { base: `http://127.0.0.1:${port}`, draftRooms };
 }
 
-async function call(
-	h: Harness,
-	method: 'GET' | 'PUT' | 'POST',
-	path: string,
-	opts: { as?: string; body?: unknown } = {},
-): Promise<{ status: number; json: Record<string, unknown> }> {
-	const res = await fetch(`${h.base}${path}`, {
-		method,
-		headers: { ...edgeHeaders(opts.as ?? 'alice'), 'content-type': 'application/json' },
-		body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
-	});
-	const text = await res.text();
-	return { status: res.status, json: text === '' ? {} : (JSON.parse(text) as Record<string, unknown>) };
-}
-
 afterEach(() => {
 	vi.restoreAllMocks();
 });
@@ -142,7 +128,7 @@ describe('GET /api/drafts/:podId/mine', () => {
 	it('404s a caller who drafted no seat in that pod', async () => {
 		const draftRooms = createDraftRooms({ presence: testPresence, ...singlePoolResolver(cube), storeDir: null });
 		const h = await openApp(draftRooms);
-		const res = await call(h, 'GET', '/api/drafts/no-such-pod/mine', { as: 'alice' });
+		const res = await httpCall(h.base, 'GET', '/api/drafts/no-such-pod/mine', { as: 'alice' });
 		expect(res.status).toBe(404);
 	});
 
@@ -150,10 +136,10 @@ describe('GET /api/drafts/:podId/mine', () => {
 		const draftRooms = createDraftRooms({ presence: testPresence, ...singlePoolResolver(cube), storeDir: null });
 		finishPodFor(draftRooms, 'pod-a', 'alice', 'sock-a');
 		const h = await openApp(draftRooms);
-		const res = await call(h, 'GET', '/api/drafts/pod-a/mine', { as: 'alice' });
+		const res = await httpCall(h.base, 'GET', '/api/drafts/pod-a/mine', { as: 'alice' });
 		expect(res.status).toBe(200);
-		expect((res.json.pool as unknown[]).length).toBe(45);
-		expect(res.json.deck).toBeNull();
+		expect((res.body.pool as unknown[]).length).toBe(45);
+		expect(res.body.deck).toBeNull();
 	});
 
 	it('mid-draft, an unseated participant is still a spectator — rule 1 only applies once the pod is DONE', async () => {
@@ -165,7 +151,7 @@ describe('GET /api/drafts/:podId/mine', () => {
 		// `state.status` is still 'drafting' — nothing in rule 1 should fire.
 		expect(stateOf(room).status).toBe('drafting');
 		const h = await openApp(draftRooms);
-		const res = await call(h, 'GET', '/api/drafts/pod-b/mine', { as: 'alice' });
+		const res = await httpCall(h.base, 'GET', '/api/drafts/pod-b/mine', { as: 'alice' });
 		expect(res.status).toBe(404);
 	});
 });
@@ -180,37 +166,37 @@ describe('GET /api/drafts/:podId/seats/:seat/deck', () => {
 		expect(joinDraftRoom(room, 'sock-c', carol, 'friend', [{ participantId: alice, displayName: 'Alice', seat }]).seat).toBeNull();
 		const h = await openApp(draftRooms);
 		const dck = legalDeckFor('pod-w', pool);
-		expect((await call(h, 'PUT', '/api/drafts/pod-w/deck', { as: 'alice', body: { dck } })).status).toBe(200);
+		expect((await httpCall(h.base, 'PUT', '/api/drafts/pod-w/deck', { as: 'alice', body: { dck } })).status).toBe(200);
 		return { h, seat, pool, dck };
 	}
 
 	it("answers a watcher the seat's pool and saved build, the shape GET …/mine answers the seat itself", async () => {
 		const { h, seat, pool, dck } = await watchedPod();
-		const res = await call(h, 'GET', `/api/drafts/pod-w/seats/${seat}/deck`, { as: 'carol' });
+		const res = await httpCall(h.base, 'GET', `/api/drafts/pod-w/seats/${seat}/deck`, { as: 'carol' });
 		expect(res.status).toBe(200);
-		expect(res.json).toEqual({ pool, deck: dck });
-		expect(res.json).toEqual((await call(h, 'GET', '/api/drafts/pod-w/mine', { as: 'alice' })).json);
+		expect(res.body).toEqual({ pool, deck: dck });
+		expect(res.body).toEqual((await httpCall(h.base, 'GET', '/api/drafts/pod-w/mine', { as: 'alice' })).body);
 	});
 
 	it('answers a watcher deck null for a seat that saved no build', async () => {
 		const { h, seat } = await watchedPod();
-		const res = await call(h, 'GET', `/api/drafts/pod-w/seats/${(seat + 1) % 8}/deck`, { as: 'carol' });
+		const res = await httpCall(h.base, 'GET', `/api/drafts/pod-w/seats/${(seat + 1) % 8}/deck`, { as: 'carol' });
 		expect(res.status).toBe(200);
-		expect(res.json.deck).toBeNull();
+		expect(res.body.deck).toBeNull();
 	});
 
 	it("403s a seated drafter, even for their own seat, and anyone not watching", async () => {
 		const { h, seat } = await watchedPod();
-		expect((await call(h, 'GET', `/api/drafts/pod-w/seats/${seat}/deck`, { as: 'alice' })).status).toBe(403);
-		expect((await call(h, 'GET', `/api/drafts/pod-w/seats/${(seat + 1) % 8}/deck`, { as: 'alice' })).status).toBe(403);
-		expect((await call(h, 'GET', `/api/drafts/pod-w/seats/${seat}/deck`, { as: 'dave' })).status).toBe(403);
+		expect((await httpCall(h.base, 'GET', `/api/drafts/pod-w/seats/${seat}/deck`, { as: 'alice' })).status).toBe(403);
+		expect((await httpCall(h.base, 'GET', `/api/drafts/pod-w/seats/${(seat + 1) % 8}/deck`, { as: 'alice' })).status).toBe(403);
+		expect((await httpCall(h.base, 'GET', `/api/drafts/pod-w/seats/${seat}/deck`, { as: 'dave' })).status).toBe(403);
 	});
 
 	it('404s no such pod, and no such seat', async () => {
 		const { h } = await watchedPod();
-		expect((await call(h, 'GET', '/api/drafts/no-such-pod/seats/0/deck', { as: 'carol' })).status).toBe(404);
+		expect((await httpCall(h.base, 'GET', '/api/drafts/no-such-pod/seats/0/deck', { as: 'carol' })).status).toBe(404);
 		for (const seat of ['8', '99', '-1', 'x']) {
-			expect((await call(h, 'GET', `/api/drafts/pod-w/seats/${seat}/deck`, { as: 'carol' })).status).toBe(404);
+			expect((await httpCall(h.base, 'GET', `/api/drafts/pod-w/seats/${seat}/deck`, { as: 'carol' })).status).toBe(404);
 		}
 	});
 });
@@ -221,12 +207,12 @@ describe('PUT /api/drafts/:podId/deck', () => {
 		const { pool } = finishPodFor(draftRooms, 'pod-c', 'alice', 'sock-a');
 		const h = await openApp(draftRooms);
 		const dck = legalDeckFor('pod-c', pool);
-		const put = await call(h, 'PUT', '/api/drafts/pod-c/deck', { as: 'alice', body: { dck } });
+		const put = await httpCall(h.base, 'PUT', '/api/drafts/pod-c/deck', { as: 'alice', body: { dck } });
 		expect(put.status).toBe(200);
-		expect(put.json.deck).toBe(dck);
+		expect(put.body.deck).toBe(dck);
 
-		const mine = await call(h, 'GET', '/api/drafts/pod-c/mine', { as: 'alice' });
-		expect(mine.json.deck).toBe(dck);
+		const mine = await httpCall(h.base, 'GET', '/api/drafts/pod-c/mine', { as: 'alice' });
+		expect(mine.body.deck).toBe(dck);
 	});
 
 	it("saves the deck with what the seat's cards noted during the draft as its DraftNotes, whatever notes the body came with", async () => {
@@ -238,12 +224,12 @@ describe('PUT /api/drafts/:podId/deck', () => {
 		const dck = legalDeckFor('pod-n', pool);
 		const forged = dck.replace('[metadata]\n', '[metadata]\nDraftNotes=Lurking Automaton:99\n');
 		expect(forged).not.toBe(dck);
-		const put = await call(h, 'PUT', '/api/drafts/pod-n/deck', { as: 'alice', body: { dck: forged } });
+		const put = await httpCall(h.base, 'PUT', '/api/drafts/pod-n/deck', { as: 'alice', body: { dck: forged } });
 		expect(put.status).toBe(200);
-		const saved = String(put.json.deck);
+		const saved = String(put.body.deck);
 		expect(saved.split('\n').filter((line) => line.startsWith('DraftNotes='))).toEqual(['DraftNotes=Lurking Automaton:3,7 | Aether Searcher:Borborygmos, Enraged']);
 		expect(saved.replace('DraftNotes=Lurking Automaton:3,7 | Aether Searcher:Borborygmos, Enraged\n', '')).toBe(dck);
-		expect((await call(h, 'GET', '/api/drafts/pod-n/mine', { as: 'alice' })).json.deck).toBe(saved);
+		expect((await httpCall(h.base, 'GET', '/api/drafts/pod-n/mine', { as: 'alice' })).body.deck).toBe(saved);
 	});
 
 	it('saves an unfinished build — 24 cards of the pool — and GET …/mine reads it back', async () => {
@@ -257,10 +243,10 @@ describe('PUT /api/drafts/:podId/deck', () => {
 		}
 		expect(deck.main.reduce((n, e) => n + e.count, 0)).toBe(24);
 		const dck = dckTextOf(deck);
-		const put = await call(h, 'PUT', '/api/drafts/pod-h/deck', { as: 'alice', body: { dck } });
+		const put = await httpCall(h.base, 'PUT', '/api/drafts/pod-h/deck', { as: 'alice', body: { dck } });
 		expect(put.status).toBe(200);
-		expect(put.json.deck).toBe(dck);
-		expect((await call(h, 'GET', '/api/drafts/pod-h/mine', { as: 'alice' })).json.deck).toBe(dck);
+		expect(put.body.deck).toBe(dck);
+		expect((await httpCall(h.base, 'GET', '/api/drafts/pod-h/mine', { as: 'alice' })).body.deck).toBe(dck);
 	});
 
 	it('400s with issues — never saves — a build that plays a card outside the pool', async () => {
@@ -268,10 +254,10 @@ describe('PUT /api/drafts/:podId/deck', () => {
 		finishPodFor(draftRooms, 'pod-d', 'alice', 'sock-a');
 		const h = await openApp(draftRooms);
 		const dck = '[metadata]\nName=Not drafted\n[main]\n40 Plains\n4 Black Lotus\n';
-		const put = await call(h, 'PUT', '/api/drafts/pod-d/deck', { as: 'alice', body: { dck } });
+		const put = await httpCall(h.base, 'PUT', '/api/drafts/pod-d/deck', { as: 'alice', body: { dck } });
 		expect(put.status).toBe(400);
-		expect(put.json.issues).toEqual(expect.arrayContaining([expect.stringContaining('Black Lotus')]));
-		expect((await call(h, 'GET', '/api/drafts/pod-d/mine', { as: 'alice' })).json.deck).toBeNull();
+		expect(put.body.issues).toEqual(expect.arrayContaining([expect.stringContaining('Black Lotus')]));
+		expect((await httpCall(h.base, 'GET', '/api/drafts/pod-d/mine', { as: 'alice' })).body.deck).toBeNull();
 	});
 
 	it('refuses exactly the bodies the shared schema refuses — the UI checks a save with it before sending', async () => {
@@ -280,17 +266,17 @@ describe('PUT /api/drafts/:podId/deck', () => {
 		const h = await openApp(draftRooms);
 		const bodies: unknown[] = [[], {}, { dck: 5 }, { dck: '' }, { dck: '   \n' }, { dck: 'x'.repeat(64 * 1024 + 1) }, { dck: '[main]\n', name: 'x' }];
 		for (const body of bodies) {
-			const put = await call(h, 'PUT', '/api/drafts/pod-s/deck', { as: 'alice', body });
+			const put = await httpCall(h.base, 'PUT', '/api/drafts/pod-s/deck', { as: 'alice', body });
 			const shared = SaveDraftDeckBodySchema.safeParse(body);
 			expect({ body, status: put.status, sharedAccepts: shared.success }).toEqual({ body, status: 400, sharedAccepts: false });
-			expect(put.json.issues).toEqual([shared.error?.issues[0]?.message]);
+			expect(put.body.issues).toEqual([shared.error?.issues[0]?.message]);
 		}
 	});
 
 	it('404s a caller with no seat, same as GET', async () => {
 		const draftRooms = createDraftRooms({ presence: testPresence, ...singlePoolResolver(cube), storeDir: null });
 		const h = await openApp(draftRooms);
-		const put = await call(h, 'PUT', '/api/drafts/no-such-pod/deck', { as: 'alice', body: { dck: '[metadata]\n' } });
+		const put = await httpCall(h.base, 'PUT', '/api/drafts/no-such-pod/deck', { as: 'alice', body: { dck: '[metadata]\n' } });
 		expect(put.status).toBe(404);
 	});
 });
@@ -338,23 +324,23 @@ describe('a finished pod survives leave, hold-expiry and a restart', () => {
 
 		const h = await openApp(draftRoomsB);
 
-		const mine = await call(h, 'GET', '/api/drafts/pod-e/mine', { as: 'alice' });
+		const mine = await httpCall(h.base, 'GET', '/api/drafts/pod-e/mine', { as: 'alice' });
 		expect(mine.status).toBe(200);
-		expect((mine.json.pool as unknown[]).length).toBe(pool.length);
+		expect((mine.body.pool as unknown[]).length).toBe(pool.length);
 
 		// The blast-radius proof: `POST /api/tables/check`'s `draftPool` lookup
 		// is `routes.ts`'s own, untouched `draftPoolForMember`. A 400 "no seat"
 		// here is exactly what reverting `finishedSeatOf` reproduces.
-		const check = await call(h, 'POST', '/api/tables/check', {
+		const check = await httpCall(h.base, 'POST', '/api/tables/check', {
 			as: 'alice',
 			body: { deck: { dck: legalDeckFor('pod-e', pool) }, rules: { kind: 'draft', draftId: 'pod-e' } },
 		});
 		expect(check.status).toBe(200);
-		expect(check.json).toMatchObject({ legal: true });
+		expect(check.body).toMatchObject({ legal: true });
 
 		// And the deck store, write-through on the RESTORED room too.
 		const dck = legalDeckFor('pod-e', pool);
-		const put = await call(h, 'PUT', '/api/drafts/pod-e/deck', { as: 'alice', body: { dck } });
+		const put = await httpCall(h.base, 'PUT', '/api/drafts/pod-e/deck', { as: 'alice', body: { dck } });
 		expect(put.status).toBe(200);
 	});
 
@@ -372,20 +358,20 @@ describe('a finished pod survives leave, hold-expiry and a restart', () => {
 		// Alice's last pick sends her to the builder, which leaves the pod
 		// while the others are still picking.
 		expect(releaseSeat(room, alice)).toBe(true);
-		const mine = await call(h, 'GET', '/api/drafts/pod-h/mine', { as: 'alice' });
+		const mine = await httpCall(h.base, 'GET', '/api/drafts/pod-h/mine', { as: 'alice' });
 		expect(mine.status).toBe(200);
-		expect((mine.json.pool as unknown[]).length).toBe(pool.length);
+		expect((mine.body.pool as unknown[]).length).toBe(pool.length);
 
 		// One pick short is not finished: a pack still in front of her, she is a spectator until she comes back.
 		state.queues[seat] = [[pool.at(-1)!]];
-		expect((await call(h, 'GET', '/api/drafts/pod-h/mine', { as: 'alice' })).status).toBe(404);
+		expect((await httpCall(h.base, 'GET', '/api/drafts/pod-h/mine', { as: 'alice' })).status).toBe(404);
 
 		// A finished seat someone else now sits in is theirs, not hers.
 		state.queues[seat] = [];
 		await vi.waitFor(() => expect(reservationFor(room.seats, seat, Date.now())).toBeNull());
 		const bob = identityFromHeaders(edgeHeaders('bob'), 'sock-b');
 		expect(joinDraftRoom(room, 'sock-b', bob, 'friend').seat).toBe(seat);
-		expect((await call(h, 'GET', '/api/drafts/pod-h/mine', { as: 'alice' })).status).toBe(404);
+		expect((await httpCall(h.base, 'GET', '/api/drafts/pod-h/mine', { as: 'alice' })).status).toBe(404);
 	});
 
 	it('a seat nobody drafted stays unowned — bob was never seated in pod-e', async () => {
@@ -396,7 +382,7 @@ describe('a finished pod survives leave, hold-expiry and a restart', () => {
 		await draftRoomsA.flushed();
 		const draftRoomsB = createDraftRooms({ presence: testPresence, ...singlePoolResolver(cube), storeDir: dir });
 		const h = await openApp(draftRoomsB);
-		const res = await call(h, 'GET', '/api/drafts/pod-f/mine', { as: 'bob' });
+		const res = await httpCall(h.base, 'GET', '/api/drafts/pod-f/mine', { as: 'bob' });
 		expect(res.status).toBe(404);
 	});
 });
@@ -453,9 +439,9 @@ describe('the pick that completes a pod is persisted by itself', () => {
 		await draftRoomsA.flushed();
 		const draftRoomsB = createDraftRooms({ presence: testPresence, ...singlePoolResolver(cube), storeDir: dir });
 		const h = await openApp(draftRoomsB);
-		const mine = await call(h, 'GET', '/api/drafts/pod-g/mine', { as: 'alice' });
+		const mine = await httpCall(h.base, 'GET', '/api/drafts/pod-g/mine', { as: 'alice' });
 		expect(mine.status).toBe(200);
-		expect((mine.json.pool as unknown[]).length).toBe(finishedPool.length);
+		expect((mine.body.pool as unknown[]).length).toBe(finishedPool.length);
 	});
 });
 
@@ -472,22 +458,22 @@ describe('a room of several pods: every seam that holds only the room id finds t
 		const podOf = { [bob]: 'room-x', [alice]: 'room-x~1' };
 		draftRooms.setPodLookup((id) => (id.startsWith('room-x') ? { seats: 8, humans: [], bots: [], plan: DEFAULT_PLAN, podOf } : null));
 
-		const mine = await call(h, 'GET', '/api/drafts/room-x/mine', { as: 'alice' });
+		const mine = await httpCall(h.base, 'GET', '/api/drafts/room-x/mine', { as: 'alice' });
 		expect(mine.status).toBe(200);
-		expect((mine.json.pool as unknown[]).length).toBe(pool.length);
+		expect((mine.body.pool as unknown[]).length).toBe(pool.length);
 
 		const dck = legalDeckFor('room-x', pool);
-		const put = await call(h, 'PUT', '/api/drafts/room-x/deck', { as: 'alice', body: { dck } });
+		const put = await httpCall(h.base, 'PUT', '/api/drafts/room-x/deck', { as: 'alice', body: { dck } });
 		expect(put.status).toBe(200);
-		expect((await call(h, 'GET', '/api/drafts/room-x/mine', { as: 'alice' })).json.deck).toBe(dck);
+		expect((await httpCall(h.base, 'GET', '/api/drafts/room-x/mine', { as: 'alice' })).body.deck).toBe(dck);
 
 		// What Ready checks: the browser names the room's id as the drafted deck's draft.
-		const check = await call(h, 'POST', '/api/tables/check', { as: 'alice', body: { deck: { dck }, rules: { kind: 'draft', draftId: 'room-x' } } });
+		const check = await httpCall(h.base, 'POST', '/api/tables/check', { as: 'alice', body: { deck: { dck }, rules: { kind: 'draft', draftId: 'room-x' } } });
 		expect(check.status).toBe(200);
-		expect(check.json).toMatchObject({ legal: true });
+		expect(check.body).toMatchObject({ legal: true });
 
 		// And pod 1's drafter still finds their own, not pod 2's.
-		expect((await call(h, 'GET', '/api/drafts/room-x/mine', { as: 'bob' })).status).toBe(200);
-		expect((await call(h, 'GET', '/api/drafts/room-x/mine', { as: 'bob' })).json.deck).toBeNull();
+		expect((await httpCall(h.base, 'GET', '/api/drafts/room-x/mine', { as: 'bob' })).status).toBe(200);
+		expect((await httpCall(h.base, 'GET', '/api/drafts/room-x/mine', { as: 'bob' })).body.deck).toBeNull();
 	});
 });

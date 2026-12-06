@@ -101,6 +101,7 @@ interface Reply {
 	headers: Headers;
 }
 
+// Not the kit's httpCall: these cases read the answer's own headers (its type, cache and etag).
 async function call(
 	h: Harness,
 	method: string,

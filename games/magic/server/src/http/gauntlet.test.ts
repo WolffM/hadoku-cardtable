@@ -8,6 +8,7 @@ import type { GauntletState } from '../room/gauntlet.ts';
 import { GAUNTLET_AI_BEAT_MS, attachGauntlet, type GauntletHandle, type GauntletRoom } from './gauntlet.ts';
 import { loadTablesLibrary } from './library.ts';
 import { REPO_ROOT } from '../root.ts';
+import { httpCall } from '@hadoku/game-server/http-call.testing';
 
 // @reads decks/
 const library = loadTablesLibrary(REPO_ROOT, undefined, { pools: 'later' });
@@ -126,13 +127,9 @@ async function bootRoom(input: {
 	return open;
 }
 
-async function call(h: Harness, user: string, path: string, body?: unknown): Promise<{ status: number; body: Record<string, unknown> }> {
-	const res = await fetch(`${h.url}${path}`, {
-		method: body === undefined ? 'GET' : 'POST',
-		headers: { 'x-test-user': user, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
-		...(body === undefined ? {} : { body: JSON.stringify(body) }),
-	});
-	return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+/** The kit's call, named by this router's own `x-test-user` rather than the edge: a GET, or a POST with `body`. */
+function call(h: Harness, user: string, path: string, body?: unknown) {
+	return httpCall(h.url, body === undefined ? 'GET' : 'POST', path, { as: null, body, headers: { 'x-test-user': user } });
 }
 
 async function view(h: Harness, user: string, table?: string): Promise<GauntletView> {
