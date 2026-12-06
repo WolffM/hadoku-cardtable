@@ -15,7 +15,7 @@
     "@hadoku/carddata": "workspace:*",
     "@hadoku/forge-wire": "workspace:*",
     "@hadoku/platform-wire": "workspace:*",
-    "@wolffm/rooms-protocol": "npm:@hadoku/rooms-protocol@0.45.159",
+    "@wolffm/rooms-protocol": "npm:@hadoku/rooms-protocol@0.45.160",
     "zod": "^4.6.7"
   }
 }
