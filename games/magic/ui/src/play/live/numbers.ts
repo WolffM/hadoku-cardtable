@@ -146,8 +146,8 @@ import { at, hold, markTempo, moment, particleShare, prefersReducedMotion, resta
 import { battlefieldCard, faceBox, overlayOf, zoneOf } from './board-dom.ts';
 import { DEPARTURE_ATTR, departureCause, departuresOf, exitMotionFor, exitMs, LEAVING_GAP_ATTR, type Departure } from './departures.ts';
 import { ALIGN_MS, bendOf, BLAST_MS, blast, boxIn, contactMs, fanOf, ram, RAM_STAGGER_MS, ramMs, strikeOffset, windUpOf, type Point, type RamEnd, type RamKind } from './ram.ts';
-import { crash, crashParticles, shake } from './crash.ts';
-import { blowContext, fly, impact } from './projectile.ts';
+import { crash, crashParticles, fly, impact, motionContext, shake } from '@hadoku/ui-shell/effects';
+import './bolt-colours.css';
 import { cardColours, colourRow } from './sound-events.ts';
 import { CAST_LANDING_ATTR, landCastGhost, parkedGhost } from './gestures/cast.ts';
 import { entryHeft, entryMotionFor, entryWeight, entryDurationMs, landingWeight, playEntry, playLanding } from './entries.ts';
@@ -939,10 +939,10 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
       const leavingId = target.getAttribute(LEAVING_GAP_ATTR);
       const end = centreIn((leavingId === null ? null : root.querySelector(`[${DEPARTURE_ATTR}="${leavingId}"]`)) ?? target, box);
       const look = colour === 'danger' ? 'bolt' : 'heal';
-      const ball = fly(root, centreIn(from, box), end, key, look, ms, hue, power, tempo);
+      const ball = fly(root, centreIn(from, box), end, key, look, ms, hue ?? 'C', power, tempo);
       schedule(() => {
         ball.remove();
-        impact(root, end, look, key, hue, power, tempo);
+        impact(root, end, look, key, hue ?? 'C', power, tempo);
         // AF420: a spell's own blow shakes the table too (`boltShakePx`).
         if (look === 'bolt') shakes.add(shake(canvas, boltShakePx(amount), key, tempo));
         flash(target.isConnected ? target : (retarget?.() ?? target), colour, tempo);
@@ -1123,7 +1123,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     const nextBolt = (): number => startMs + bolt++ * BOLT_STAGGER_MS;
     /** The view's timeline, each part set off as it is reached, on this instance's clock: its length is theirs. */
     const stage = Stage.of(canvas);
-    const ctx = blowContext(overlay() ?? canvas, tempo);
+    const ctx = motionContext(overlay() ?? canvas, tempo);
     const parts: Running[] = [];
     const play = (clip: Timed): void => void parts.push(clip(ctx));
     const leaving = new Map(diff.departures.map((d) => [d.cardId, d]));

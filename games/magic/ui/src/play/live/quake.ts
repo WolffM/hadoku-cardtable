@@ -16,10 +16,9 @@
 
 import { animate, standIn as kitStandIn, type MotionContext, type Running } from '@hadoku/ui-shell/motion';
 
-import { shake } from './crash.ts';
 import { copyOfCard, LEAVING_GAP_ATTR } from './departures.ts';
 import type { CrackLook, EntryWeight } from './entries.ts';
-import { blowContext, seedOf } from './projectile.ts';
+import { motionContext, seedOf, shake } from '@hadoku/ui-shell/effects';
 import { RAMMING_ATTR } from './ram.ts';
 import './quake.css';
 
@@ -56,7 +55,7 @@ export function quake(
 ): { done: Promise<unknown>; cancel: () => void } {
   const anims: Running[] = [];
   const done: Promise<unknown>[] = [];
-  const ctx = blowContext(overlay, tempo);
+  const ctx = motionContext(overlay, tempo);
   const still = shake(board, weight.shakePx, key, tempo);
   if (weight.cracks !== null) done.push(crackle(board, at, weight.cracks, key, anims, ctx));
   if (weight.shove.rings > 0) done.push(shove(board, at, self, weight, key, anims, ctx));

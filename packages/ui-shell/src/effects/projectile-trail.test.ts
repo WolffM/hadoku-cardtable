@@ -4,7 +4,7 @@
  * before any trail drops its embers — one layout a frame, not one per ball (cut 3's Blasphemous Act).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fakeRect, stubBox } from '@hadoku/game-ui/fake-layout.testing.ts';
+import { fakeRect, stubBox } from '../../../game-ui/src/fake-layout.testing.ts';
 
 import { fly } from './projectile.ts';
 

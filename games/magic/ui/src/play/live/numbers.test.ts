@@ -12,11 +12,13 @@ import { fakeRect, stubBox, stubLayout, type Box } from '@hadoku/game-ui/fake-la
 import { readSheet, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 import type { BoardCard, BoardPlayer, BoardView, StackEntry } from '../board-view.ts';
-import { ATTACK_BEAT_MS, boardStage, BOLT_STAGGER_MS, CUE, HIT_MS, damageSize, damagePower, GLIDE_MS, REVEAL_BEAT_MS, type BoardSound } from '../motion.ts';
+import { ATTACK_BEAT_MS, boardStage, BOLT_STAGGER_MS, CUE, HIT_MS, damagePower, GLIDE_MS, REVEAL_BEAT_MS, type BoardSound } from '../motion.ts';
+import { damageSize } from '@hadoku/ui-shell/effects';
 
 const boardSoundsAt = (seq: number): readonly BoardSound[] => stage.cueAt<readonly BoardSound[]>(CUE.sounds, seq) ?? [];
 const lifeImpactAt = (seq: number): number | null => stage.cueAt(CUE.life, seq);
 import { EXIT_MOTIONS, LEAVING_GAP_ATTR, type Departure } from './departures.ts';
+import { recoil, RECOIL_ART } from './recoil.ts';
 import { tempoOf } from './tempo.ts';
 import { entryWeight } from './entries.ts';
 import { ALIGN_MS, contactMs, RAM_STAGGER_MS, windUpOf } from './ram.ts';
@@ -1280,6 +1282,20 @@ describe('installNumbers: a charge on a player', () => {
     expect(rocks.length, 'the blow landed').toBeGreaterThan(0);
     expect(recoils, 'one recoil').toHaveLength(1);
     expect(recoils[0]!.task, 'in the blow’s own callback').toBe(rocks[0]!.task);
+  });
+
+  it('a recoil is no beat of the board’s stage: nothing waits for it, as it waits for the blow', () => {
+    const made: Animation[] = [];
+    HTMLElement.prototype.animate = vi.fn(() => {
+      const anim = { id: '', finished: new Promise(() => undefined), cancel: () => undefined } as unknown as Animation;
+      made.push(anim);
+      return anim;
+    }) as unknown as typeof HTMLElement.prototype.animate;
+    const face = document.createElement('div');
+    face.append(Object.assign(document.createElement('span'), { className: RECOIL_ART.slice(1) }));
+    recoil(face, { x: 0, y: 0 }, { x: 0, y: 10 }, 5, 'stage-r');
+    delete (HTMLElement.prototype as { animate?: unknown }).animate;
+    expect(made.map((anim) => stage.isBeat(anim)), 'nothing waits for a recoil').toEqual([false]);
   });
 });
 

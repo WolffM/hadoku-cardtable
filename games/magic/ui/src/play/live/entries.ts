@@ -33,7 +33,7 @@
 import { animate, markTempo, rel, type Box, type MotionContext } from '@hadoku/ui-shell/motion';
 
 import { powerEase, powerSize } from '../motion.ts';
-import { blowContext, seedOf } from './projectile.ts';
+import { motionContext, seedOf } from '@hadoku/ui-shell/effects';
 import { anchorOf, quake, shadow, standIn } from './quake.ts';
 import './entries.css';
 
@@ -235,7 +235,7 @@ function trailShadow(a: { x: number; y: number }, b: { x: number; y: number }, k
 /** Play one entry — the climb to the hang point, by motion, then the landing; resolves when everything it drew is gone. */
 export async function playEntry(run: EntryRun): Promise<void> {
   const { board, overlay, card, from, motion, weight, key } = run;
-  const ctx = blowContext(overlay, run.tempo);
+  const ctx = motionContext(overlay, run.tempo);
   const { tempo } = ctx;
   const { lift, scale } = hang(weight);
   const box = (): DOMRect => overlay.getBoundingClientRect();
@@ -353,7 +353,7 @@ function landingEffects(board: HTMLElement, card: HTMLElement, slot: Box, weight
  * effects `playEntry` ends with.
  */
 export async function playLanding(board: HTMLElement, overlay: HTMLElement, card: HTMLElement, weight: EntryWeight, key: string, tempo = 1): Promise<void> {
-  const ctx = blowContext(overlay, tempo);
+  const ctx = motionContext(overlay, tempo);
   await landingDrop(card, weight, ctx);
   // A board taken down while the card came down is drawn into no more.
   if (!overlay.isConnected) return;

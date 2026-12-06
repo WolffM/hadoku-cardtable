@@ -1,0 +1,38 @@
+/*
+ * Magic's colours for the kit's effects (`@hadoku/ui-shell/effects`): a bolt is drawn in the colour of the
+ * card that dealt it. `data-colour` (a mana letter, `C` for colourless) picks the colour-pie hue (`styles.css`'s
+ * `--c-*`), and the kit mixes every shade from it toward the pie's own white and black; a crash's dust and
+ * stone are the pie's grey. A departure in a colour reads `--bolt` too (`departures.css`).
+ */
+[data-colour],
+[data-crash] {
+  --effect-light: var(--c-white);
+  --effect-dark: var(--c-black);
+  --effect-grey: var(--c-generic);
+}
+
+[data-colour='W'] {
+  --bolt: var(--c-white);
+}
+
+[data-colour='U'] {
+  --bolt: var(--c-blue);
+}
+
+/* Black's core stays dark: a white-hot centre washes its colour out. */
+[data-colour='B'] {
+  --bolt: var(--c-black);
+  --bolt-heat: 75%;
+}
+
+[data-colour='R'] {
+  --bolt: var(--c-red);
+}
+
+[data-colour='G'] {
+  --bolt: var(--c-green);
+}
+
+[data-colour='C'] {
+  --bolt: var(--c-generic);
+}

@@ -3,13 +3,23 @@
  * per look (`ProjectileLook`). The ball is placed by its animation's transform from the overlay's top
  * left, so it has no `left`/`top` of its own.
  *
- * A bolt is drawn in the colour of the card that dealt it: `data-colour` (a mana letter, `C` for
- * colourless) picks the colour-pie hue (`styles.css`'s `--c-*`), and every shade below is mixed from
- * it — a hot core toward `--c-white` (`--bolt-heat` of the hue in it), a deep rim toward `--c-black`. A
- * heal mote keeps its own green look (`--success`, not the colour-pie), but overrides `--bolt` itself
- * so its trail and its blast — built on the SAME `--bolt-core`/`--bolt-rim` mix as a bolt's — come out
- * green too: a heal keeps its look and still takes a bolt's trail and blast.
+ * A bolt is drawn in `--bolt`, and every shade below is mixed from it — a hot core toward
+ * `--effect-light` (`--bolt-heat` of the hue in it), a deep rim toward `--effect-dark`, smoke toward
+ * `--effect-grey`. A game sets them by its element's `data-colour` (Magic's `bolt-colours.css`: the
+ * colour of the card that dealt it); with no rule of the game's, the theme's danger flame below. A
+ * heal mote keeps its own green look (the theme's success), but overrides `--bolt` itself so its trail
+ * and its blast — built on the SAME `--bolt-core`/`--bolt-rim` mix as a bolt's — come out green too: a
+ * heal keeps its look and still takes a bolt's trail and blast.
  */
+
+/* The defaults weigh nothing (`:where`), so any rule of the game's for the same element wins. */
+:where(.effect-hit, .effect-trail, .effect-impact) {
+  --bolt: var(--color-danger);
+  --effect-light: var(--color-on-danger);
+  --effect-dark: var(--color-danger-dark);
+  --effect-grey: var(--color-neutral);
+}
+
 .effect-hit {
   position: absolute;
   left: 0;
@@ -20,44 +30,18 @@
   pointer-events: none;
 }
 
-[data-colour='W'] {
-  --bolt: var(--c-white);
-}
-
-[data-colour='U'] {
-  --bolt: var(--c-blue);
-}
-
-/* Black's core stays dark: a white-hot centre washes its colour out. */
-[data-colour='B'] {
-  --bolt: var(--c-black);
-  --bolt-heat: 75%;
-}
-
-[data-colour='R'] {
-  --bolt: var(--c-red);
-}
-
-[data-colour='G'] {
-  --bolt: var(--c-green);
-}
-
-[data-colour='C'] {
-  --bolt: var(--c-generic);
-}
-
 /*
  * Built from `--bolt` on every projectile element, bolt or heal: a bolt's trail and blast read it
- * straight (the colour-pie rules above); a heal's reads the `--success` override below instead,
+ * straight (the game's colour rules); a heal's reads the success override below instead,
  * never computed twice.
  */
 .effect-hit,
 .effect-trail,
 .effect-impact {
-  --bolt-core: color-mix(in oklab, var(--bolt) var(--bolt-heat, 35%), var(--c-white));
-  --bolt-rim: color-mix(in oklab, var(--bolt) 75%, var(--c-black));
+  --bolt-core: color-mix(in oklab, var(--bolt) var(--bolt-heat, 35%), var(--effect-light));
+  --bolt-rim: color-mix(in oklab, var(--bolt) 75%, var(--effect-dark));
   /* The cooled, smoky end every ember and puff fades to. */
-  --smoke: color-mix(in oklab, var(--bolt-rim) 45%, var(--c-generic));
+  --smoke: color-mix(in oklab, var(--bolt-rim) 45%, var(--effect-grey));
 }
 
 /* A bolt: a hot core in its colour's flame, a glow around it. */
@@ -70,18 +54,18 @@
     0 0 36px 14px color-mix(in srgb, var(--bolt) 50%, transparent);
 }
 
-/* Heal: a soft green orb — its own look, never the colour-pie. */
+/* Heal: a soft green orb — its own look, never a game's colour. */
 .effect-hit[data-projectile='heal'] {
   width: 14px;
   height: 14px;
-  background: radial-gradient(in srgb circle at 40% 40%, color-mix(in srgb, var(--success) 25%, var(--c-white)) 0 20%, var(--success) 75%);
-  box-shadow: 0 0 14px 5px color-mix(in srgb, var(--success) 60%, transparent);
+  background: radial-gradient(in srgb circle at 40% 40%, color-mix(in srgb, var(--color-success) 25%, var(--effect-light)) 0 20%, var(--color-success) 75%);
+  box-shadow: 0 0 14px 5px color-mix(in srgb, var(--color-success) 60%, transparent);
 }
 
-/* Every heal-look trail ember and blast particle below is built on `--bolt`: pointing it at `--success` turns the whole generic mix green, with no colour rule of its own to keep in step. */
+/* Every heal-look trail ember and blast particle below is built on `--bolt`: pointing it at the success turns the whole generic mix green, with no colour rule of its own to keep in step. */
 .effect-trail[data-projectile='heal'],
 .effect-blast[data-projectile='heal'] {
-  --bolt: var(--success);
+  --bolt: var(--color-success);
 }
 
 /*
@@ -166,7 +150,7 @@
   width: calc(2 * var(--r));
   height: calc(2 * var(--r));
   border-radius: 50%;
-  background: radial-gradient(in srgb circle, var(--c-white) 0 25%, var(--bolt-core) 45%, transparent 70%);
+  background: radial-gradient(in srgb circle, var(--effect-light) 0 25%, var(--bolt-core) 45%, transparent 70%);
   animation: effect-blast-flash calc(160ms / var(--tempo, 1)) ease-out forwards;
 }
 
@@ -192,7 +176,7 @@
 
 /* The heart of it: white-hot first. */
 .effect-blast__puff[data-core] {
-  background: radial-gradient(in srgb circle, var(--c-white) 0 12%, var(--bolt-core) 28%, color-mix(in srgb, var(--bolt) 70%, transparent) 50%, transparent 70%);
+  background: radial-gradient(in srgb circle, var(--effect-light) 0 12%, var(--bolt-core) 28%, color-mix(in srgb, var(--bolt) 70%, transparent) 50%, transparent 70%);
 }
 
 @keyframes effect-blast-puff {

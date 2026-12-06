@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { boardStage, damagePower, damageSize, loopPhase, MAX_DAMAGE, powerSize, UNLOCK_AT, unlockAfter } from './motion.ts';
+import { boardStage, damagePower, loopPhase, MAX_DAMAGE, powerSize, UNLOCK_AT, unlockAfter } from './motion.ts';
 
 describe('the board’s stage (`boardStage`)', () => {
   it('a beat by name alone is none: a stage waits only for what is registered with it', () => {
@@ -37,13 +37,6 @@ describe('how heavy a hit is', () => {
   it('powerSize (a creature landing’s own curve, `entries.ts`) is four fifths for nothing and 1.9 times at full power — untouched by AF420’s bigger damage scale', () => {
     expect(powerSize(0)).toBeCloseTo(0.8, 5);
     expect(powerSize(1)).toBeCloseTo(1.9, 5);
-  });
-  it('damageSize (a spell’s ball and burst, a combat blow’s crash) is four fifths for a point and two and a half at twenty and beyond', () => {
-    expect(damageSize(damagePower(1))).toBeCloseTo(0.8, 5);
-    expect(damageSize(damagePower(5))).toBeCloseTo(0.8 + 1.7 * Math.sqrt(4 / 19), 5);
-    expect(damageSize(damagePower(10))).toBeCloseTo(0.8 + 1.7 * Math.sqrt(9 / 19), 5);
-    expect(damageSize(damagePower(20))).toBeCloseTo(2.5, 5);
-    expect(damageSize(damagePower(30)), 'damage above the cap is no bigger than the cap itself').toBe(damageSize(damagePower(20)));
   });
 });
 

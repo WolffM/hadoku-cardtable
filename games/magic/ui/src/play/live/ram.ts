@@ -43,11 +43,11 @@
  * Reduced motion: none.
  */
 
-import { animate, Stage } from '@hadoku/ui-shell/motion';
+import { along, seedOf } from '@hadoku/ui-shell/effects';
+import { animate, Stage, type Point } from '@hadoku/ui-shell/motion';
 
 import { homeEase, powerEase } from '../motion.ts';
 import { copyOfCard } from './departures.ts';
-import { along, seedOf, type Point } from './projectile.ts';
 import './ram.css';
 
 export type { Point };

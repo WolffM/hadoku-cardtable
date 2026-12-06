@@ -43,7 +43,7 @@ export const REVEAL_BEAT_MS = 450;
  * creatures do the attack because everything happens so fast").
  */
 export const ATTACK_BEAT_MS = 600;
-/** A hit (damage, life lost or gained) travelling from its source to the player or creature it changes — on its arc, speeding up (`live/projectile.ts`). */
+/** A hit (damage, life lost or gained) travelling from its source to the player or creature it changes — on its arc, speeding up (`@hadoku/ui-shell/effects`' `fly`). */
 export const HIT_MS = 850;
 
 /**
@@ -70,21 +70,14 @@ export function damagePower(amount: number): number {
   return Math.sqrt(Math.min(1, Math.max(0, (amount - 1) / (MAX_DAMAGE - 1))));
 }
 
-/** An effect's size at `power`: four fifths for a point, about one and a half at five, 1.9 times at ten and beyond. */
+/**
+ * An effect's size at `power`: four fifths for a point, about one and a half at five, 1.9 times at ten and beyond.
+ * A DAMAGE effect (a spell's ball and burst, a combat blow's crash) has its own bigger scale, `damageSize`
+ * (`@hadoku/ui-shell/effects`, 0.8 to 2.5, AF420): a creature's own LANDING weight (`live/entries.ts`, AF413)
+ * reuses this one, so raising it would have grown its debris along with every spell.
+ */
 export function powerSize(power: number): number {
   return 0.8 + 1.1 * power;
-}
-
-/**
- * A DAMAGE effect's size at `power`: a spell's ball and burst (`live/projectile.ts`), a combat blow's
- * crash (`live/crash.ts`) — the bigger scale AF420 gave damage once its cap reached 20 (0.8 to 2.5,
- * `powerSize`'s own 0.8 to 1.9). Kept apart from `powerSize` on purpose: a creature's own LANDING
- * weight (`live/entries.ts`, out of scope for AF420) reuses `powerSize` too, at a scale the operator
- * approved the same day (AF413) — raising `powerSize` itself would have grown its debris along with
- * every spell, with nobody having looked at that.
- */
-export function damageSize(power: number): number {
-  return 0.8 + 1.7 * power;
 }
 
 /** A move's pace and its way home at `power` (the operator, 2026-10-16: "weaker creatures can start faster but have less accelleration. stronger creatures start slower with more accelleration. that way the time to complete the animation is still the same"). */

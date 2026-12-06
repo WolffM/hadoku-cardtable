@@ -5,14 +5,12 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { boardStage, damagePower } from '../motion.ts';
+import { claimParticles, PARTICLE_BUDGET, Stage } from '../motion/index.ts';
 import { crash, CRASH_MS, rocks, shake } from './crash.ts';
-import { claimParticles, PARTICLE_BUDGET } from '@hadoku/ui-shell/motion';
 import { fly, impact } from './projectile.ts';
-import { recoil, RECOIL_ART } from './recoil.ts';
 
 /** The board's stage, attached to the page every test draws on: `Stage.of` finds it from anything there. */
-const stage = boardStage();
+const stage = new Stage();
 stage.attach(document.documentElement);
 
 afterEach(() => {
@@ -23,8 +21,8 @@ afterEach(() => {
 
 describe('rocks', () => {
   it('a heavier blow throws more rocks, bigger and further, and they all come down', () => {
-    const light = rocks('k', damagePower(1));
-    const heavy = rocks('k', damagePower(20));
+    const light = rocks('k', 0);
+    const heavy = rocks('k', 1);
     expect(heavy.length).toBeGreaterThan(light.length);
     const furthest = (rs: typeof light): number => Math.max(...rs.map((r) => Math.hypot(r.dx, r.dy)));
     expect(furthest(heavy)).toBeGreaterThan(furthest(light));
@@ -44,10 +42,10 @@ describe('crash', () => {
     vi.useFakeTimers();
     const root = document.createElement('div');
     document.body.append(root);
-    const el = crash(root, { x: 120, y: 80 }, damagePower(3), 'c');
+    const el = crash(root, { x: 120, y: 80 }, 0.3, 'c');
     expect([el.style.left, el.style.top]).toEqual(['120px', '80px']);
     expect(el.querySelectorAll('.effect-crash__ring')).toHaveLength(1);
-    expect(el.querySelectorAll('.effect-crash__rock')).toHaveLength(rocks('c', damagePower(3)).length);
+    expect(el.querySelectorAll('.effect-crash__rock')).toHaveLength(rocks('c', 0.3).length);
     vi.advanceTimersByTime(CRASH_MS + 50);
     expect(root.querySelector('.effect-crash')).toBeNull();
   });
@@ -64,7 +62,7 @@ describe('crash', () => {
 });
 
 describe('a blow on the board’s stage', () => {
-  it('every Web Animation a crash, a shake or a bolt plays is a beat the pacer counts, and none holds it; a recoil is not one', () => {
+  it('every Web Animation a crash, a shake or a bolt plays is a beat the pacer counts, and none holds it', () => {
     const made: { anim: Animation; el: Element }[] = [];
     HTMLElement.prototype.animate = vi.fn(function (this: HTMLElement) {
       const anim = { id: '', finished: new Promise(() => undefined), cancel: () => undefined } as unknown as Animation;
@@ -83,9 +81,5 @@ describe('a blow on the board’s stage', () => {
     expect(blows, 'rocks, a shake and a ball').toBeGreaterThan(3);
     expect(made.every(({ anim }) => stage.isBeat(anim) && anim.playbackRate === 2), 'each a beat, at its tempo').toBe(true);
     expect(stage.drawingCount, 'a blow adds no hold of its own').toBe(drawing);
-    const face = document.createElement('div');
-    face.append(Object.assign(document.createElement('span'), { className: RECOIL_ART.slice(1) }));
-    recoil(face, { x: 0, y: 0 }, { x: 0, y: 10 }, 5, 'stage-r');
-    expect(made.slice(blows).map(({ anim }) => stage.isBeat(anim)), 'nothing waits for a recoil').toEqual([false]);
   });
 });

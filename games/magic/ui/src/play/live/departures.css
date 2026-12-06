@@ -92,7 +92,7 @@
  * Exiled: it dissolves. An edge crosses the card along its diagonal, from its bottom left corner to its top
  * right: the card is kept only ahead of it, with a band of fine grain just behind it for a crumbling border
  * (`mask-composite`: the grain cut to the band, added to what is whole), and its second copy adds a coarser
- * grain over a wider band. The colour of what exiled it (`--bolt`, set by `data-colour` in `projectile.css`;
+ * grain over a wider band. The colour of what exiled it (`--bolt`, set by `data-colour` in `bolt-colours.css`;
  * grey without one) burns along the edge, tints the card and glows around what is left of it; each mote
  * (`.board-departure__speck`) leaves as the edge passes it and drifts up and away.
  *

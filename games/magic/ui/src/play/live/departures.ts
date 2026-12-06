@@ -47,8 +47,9 @@
 import type { ManaColor } from '@hadoku/shared';
 
 import type { BoardCard, BoardView, DeathCause } from '../board-view.ts';
+import { seedOf } from '@hadoku/ui-shell/effects';
+import './bolt-colours.css';
 import './departures.css';
-import { seedOf } from './projectile.ts';
 import { claimParticles, markTempo, particleShare, prefersReducedMotion, shared, Stage, timerSet } from '@hadoku/ui-shell/motion';
 import { overlayOf } from './board-dom.ts';
 

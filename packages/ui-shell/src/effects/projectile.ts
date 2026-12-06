@@ -14,52 +14,32 @@
  * hit is drawn the same way every time it is drawn — seeded PER RESOLUTION (the face-hit key carries
  * the stack item's own id), so two casts at the same player still fly their own arcs. The two control
  * points are clamped inside the overlay: a Bezier never leaves the hull of its own control points, so
- * the flight never carries off the board. The ball runs the curve on an accelerating ease (`motion.ts`'s
- * `powerEase`): slow and winding up off the source, fastest at the end — more so for a heavier hit, in
- * the same time (the ram's own punch: a heavy blow creeps at the back of its swing and whips in).
+ * the flight never carries off the board. The ball runs the curve on an accelerating ease (the kit's
+ * `weightEase`): slow and winding up off the source, fastest at the end — more so for a heavier hit, in
+ * the same time (a heavy blow creeps at the back of its swing and whips in).
  *
  * ## The trail and the slam
  *
  * `trail` sheds embers along the path the ball actually travelled, cooling from its own colour to
  * smoke. `impact` draws the slam as `explode`: a flash, a fireball of puffs, a shockwave ring, spark
  * streaks on their own arcs, and falling embers for a heavy blow — every particle swarm shared out of
- * the board's pool (`@hadoku/ui-shell/motion`'s `particles.ts`), never each effect's full count.
+ * the board's pool (`../motion/particles.ts`), never each effect's full count.
  *
  * ## Looks
  *
  * A look is a name in {@link ProjectileLook}, and its rules are in `projectile.css`
  * (`.effect-hit[data-projectile="<name>"]`, its trail, its blast). `bolt` is damage, drawn in the
- * colour of the card that dealt it (`data-colour`, a mana letter, `C` for colourless — the operator,
+ * colour a game gives it (`data-colour`, whose `--bolt` the game's own sheet sets — the operator,
  * 2026-10-15: "make the fireball color match the spell's color"); `heal` is life gained, which keeps
  * its own look but takes the same trail and sling as a bolt.
  *
  * Every element is in the board's overlay, never a transform on a card in a row (table-fit).
  */
 
-import type { ManaColor } from '@hadoku/shared';
-
-import { animate, everyFrame, markTempo, particlePool, Stage, STILL, type MotionContext } from '@hadoku/ui-shell/motion';
-
-import { damageSize, powerEase } from '../motion.ts';
+import { animate, markTempo, STILL, weightEase, type MotionContext, type Point } from '../motion/index.ts';
+import { damageSize, motionContext, seedOf } from './context.ts';
 
 import './projectile.css';
-
-export interface Point {
-  readonly x: number;
-  readonly y: number;
-}
-
-/**
- * A blow's context, built where the blow is: `overlay`'s particle pool, and the board's stage, of which every
- * blow's Web Animation is a beat (no hold: what a blow is drawn for is held by the view that drew it). Reduced
- * motion is the caller's: it draws none.
- */
-export function blowContext(overlay: HTMLElement, tempo = 1): MotionContext {
-  const stage = Stage.of(overlay) ?? new Stage();
-  // What a blow draws there by stylesheet (`crash.css`, `projectile.css`) is a beat too.
-  stage.trackCss(overlay, 'effect-');
-  return { stage, overlay, tempo, reduced: false, frame: everyFrame, particles: particlePool(overlay) };
-}
 
 /** Every projectile look, by name. Its CSS is `projectile.css`. */
 export type ProjectileLook = 'bolt' | 'heal';
@@ -69,25 +49,7 @@ const IMPACT_MS = 420;
 /** Samples of the sling's own path. */
 const SAMPLES = 16;
 
-/**
- * A small, stable hash of a hit's key: the same key always draws the same arc. FNV-1a alone barely
- * moves when only a key's LAST character differs (measured: `…:pr1`…`:pr8` landed within 0.351–0.398,
- * every seeded visual whose key ends in a counter — a sweeper's balls, AF413's cracks `l${i}`/`w${i}`/
- * `t${i}` — nearly uniform), so the hash is finished with a murmur3 `fmix32`: every bit of the input
- * spreads before the division, deterministic on both screens either way.
- */
-export function seedOf(key: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619);
-  h ^= h >>> 16;
-  h = Math.imul(h, 0x85ebca6b);
-  h ^= h >>> 13;
-  h = Math.imul(h, 0xc2b2ae35);
-  h ^= h >>> 16;
-  return (h >>> 0) / 4294967296;
-}
-
-/** The point at `t` (0–1) on a quadratic curve — `ram.ts`'s own, straighter path for a creature's blow. */
+/** The point at `t` (0–1) on a quadratic curve: the straighter path of a creature's own blow (a ram). */
 export function along(start: Point, control: Point, end: Point, t: number): Point {
   const u = 1 - t;
   return { x: u * u * start.x + 2 * u * t * control.x + t * t * end.x, y: u * u * start.y + 2 * u * t * control.y + t * t * end.y };
@@ -134,9 +96,9 @@ export function slingFrames(start: Point, end: Point, power: number, size: numbe
  * its sling's path (`slingFrames`), trailing fire behind it (`trail`). Returns the ball, marked
  * `data-hit=<key>` while it flies; it and its trail remove themselves when they arrive. Without the Web
  * Animations API (a test's DOM) the ball is placed at the end at once and trails nothing. `ms` is on the hit's own
- * clock, which runs `tempo` times the wall's (`./tempo.ts`).
+ * clock, which runs `tempo` times the wall's (`markTempo`). `colour`, when given, is its `data-colour`.
  */
-export function fly(root: HTMLElement, start: Point, end: Point, key: string, look: ProjectileLook, ms: number, hue: ManaColor | null = null, power: number | null = null, tempo = 1): HTMLElement {
+export function fly(root: HTMLElement, start: Point, end: Point, key: string, look: ProjectileLook, ms: number, colour: string | null = null, power: number | null = null, tempo = 1): HTMLElement {
   const p = power ?? 1;
   const size = power === null ? 1 : damageSize(power);
   const frames = slingFrames(start, end, p, size, key, { w: root.clientWidth, h: root.clientHeight });
@@ -144,12 +106,12 @@ export function fly(root: HTMLElement, start: Point, end: Point, key: string, lo
   ball.className = 'effect-hit';
   ball.setAttribute('aria-hidden', 'true');
   ball.dataset.projectile = look;
-  ball.dataset.colour = hue ?? 'C';
+  if (colour !== null) ball.dataset.colour = colour;
   ball.dataset.hit = key;
   markTempo(ball, tempo);
   root.append(ball);
-  const ctx = blowContext(root, tempo);
-  const flight = animate(ball, frames, { duration: ms, easing: powerEase(p), fill: 'both' }, ctx);
+  const ctx = motionContext(root, tempo);
+  const flight = animate(ball, frames, { duration: ms, easing: weightEase(p), fill: 'both' }, ctx);
   if (flight === STILL) {
     ball.style.transform = frames[frames.length - 1]!.transform as string;
     return ball;
@@ -165,7 +127,7 @@ export function fly(root: HTMLElement, start: Point, end: Point, key: string, lo
  * smoke, and drifts off as it fades: more, bigger and longer-lived the heavier the blow. One ember
  * roughly every `5 - 2·power` px of the ball's own travel, however fast it moves, so the trail is
  * unbroken on a fast screen and on a slow one alike. The whole trail's embers are claimed once from the
- * board's particle pool (`@hadoku/ui-shell/motion`'s `particles.ts`), estimated from the flight's straight-line `distance` (the
+ * board's particle pool (`../motion/particles.ts`), estimated from the flight's straight-line `distance` (the
  * sling's own path runs a little longer), so a busy board throttles the trail rather than ignoring the
  * budget. The claim's window ends when the flight does, not past it: `impact`'s own explosion is the
  * SAME hit's next beat, not a rival one, and must find the trail's reservation already freed. `ms` is the
@@ -201,7 +163,7 @@ function trail(ball: HTMLElement, look: ProjectileLook, key: string, ms: number,
       el.className = 'effect-trail';
       el.setAttribute('aria-hidden', 'true');
       el.dataset.projectile = look;
-      el.dataset.colour = ball.dataset.colour ?? 'C';
+      if (ball.dataset.colour !== undefined) el.dataset.colour = ball.dataset.colour;
       markTempo(el, tempo);
       const size = r.width * (0.55 + 0.35 * s('z'));
       Object.assign(el.style, { left: `${x + (s('x') - 0.5) * r.width * 0.25}px`, top: `${y + (s('y') - 0.5) * r.width * 0.25}px`, width: `${size}px`, height: `${size}px` });
@@ -223,18 +185,18 @@ function trail(ball: HTMLElement, look: ProjectileLook, key: string, ms: number,
   }
 }
 
-/** The slam where a projectile of `look` landed: `explode`'s burst, at `at`. */
-export function impact(root: HTMLElement, at: Point, look: ProjectileLook, key: string, hue: ManaColor | null = null, power: number | null = null, tempo = 1): HTMLElement {
+/** The slam where a projectile of `look` landed: `explode`'s burst, at `at`, in `colour` when given. */
+export function impact(root: HTMLElement, at: Point, look: ProjectileLook, key: string, colour: string | null = null, power: number | null = null, tempo = 1): HTMLElement {
   const burst = document.createElement('div');
   burst.className = 'effect-impact';
   burst.setAttribute('aria-hidden', 'true');
   burst.dataset.projectile = look;
-  burst.dataset.colour = hue ?? 'C';
+  if (colour !== null) burst.dataset.colour = colour;
   burst.dataset.impact = key;
   burst.style.left = `${at.x}px`;
   burst.style.top = `${at.y}px`;
   markTempo(burst, tempo);
-  return explode(burst, key, power ?? 0, blowContext(root, tempo));
+  return explode(burst, key, power ?? 0, motionContext(root, tempo));
 }
 
 /**
@@ -242,7 +204,7 @@ export function impact(root: HTMLElement, at: Point, look: ProjectileLook, key: 
  * first the white-hot heart), billowing out and leaving smoke ghosts; a shockwave ring from 3 damage
  * up; spark streaks each on their own arc (length, speed, distance, gravity); falling embers for a
  * heavy blow. Every particle swarm (puffs, sparks, falling embers) is claimed once from the board's
- * particle pool (`@hadoku/ui-shell/motion`'s `particles.ts`), never each swarm's full count on a busy board. A heavier blow
+ * particle pool (`../motion/particles.ts`), never each swarm's full count on a busy board. A heavier blow
  * throws MORE puffs, not bigger ones (the operator, 2026-10-27: "the large balls that spawn after the
  * explosion animations look a bit distracting. maybe dont have those scale with size"). All in the
  * bolt's own colour (`burst.dataset.colour`, read by `projectile.css`'s `--bolt*`).

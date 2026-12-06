@@ -1,11 +1,17 @@
 /*
  * A ram's crash (`crash.ts`): a ring of dust, puffs of it, and chips of rock thrown out and falling.
- * Drawn in neutral colours from the theme — dust and stone, never the fire of a spell's bolt.
+ * Drawn in neutral colours — dust and stone (`--effect-grey`, the theme's neutral or the game's), never the fire of a spell's bolt.
  * `--power-size` scales the ring and the puffs with the damage.
  */
+
+/* The default weighs nothing (`:where`), so a game's own rule for the same element wins. */
+:where(.effect-crash) {
+  --effect-grey: var(--color-neutral);
+}
+
 .effect-crash {
-  --dust: color-mix(in oklab, var(--c-generic) 55%, var(--ink));
-  --stone: color-mix(in oklab, var(--c-generic) 35%, var(--ink));
+  --dust: color-mix(in oklab, var(--effect-grey) 55%, var(--color-text));
+  --stone: color-mix(in oklab, var(--effect-grey) 35%, var(--color-text));
 
   position: absolute;
   z-index: calc(var(--z-overlay, 20) + 2);

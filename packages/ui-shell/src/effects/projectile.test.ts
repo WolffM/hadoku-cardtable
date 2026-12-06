@@ -5,7 +5,8 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { along, seedOf, slingFrames } from './projectile.ts';
+import { seedOf } from './context.ts';
+import { along, slingFrames } from './projectile.ts';
 
 /** A keyframe's own `translate(Xpx, Ypx)` point, parsed back out of its transform string. */
 function pointOf(frame: Keyframe): { x: number; y: number } {
