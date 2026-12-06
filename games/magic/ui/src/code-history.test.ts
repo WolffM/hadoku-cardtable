@@ -24,6 +24,9 @@
 // @reads packages/game-ui/src/input.ts packages/game-ui/src/tile-layout.ts packages/game-ui/src/shared-hands.ts
 // @reads packages/game-ui/src/pointer-presence.ts packages/game-ui/src/perf/frame-watch.ts
 // @reads packages/game-ui/src/perf/scroll-watch.ts packages/game-ui/src/perf/page-frames.ts
+// @reads games/magic/ui/src/play/live/useMatchSounds.ts games/magic/ui/src/play/live/useCoinToss.ts games/magic/ui/src/play/live/useFrameWatch.ts
+// @reads games/magic/ui/src/play/live/useLivePanels.ts games/magic/ui/src/play/live/useMatchPrefs.ts games/magic/ui/src/play/live/useBoardLayers.ts
+// @reads games/magic/ui/src/play/live/useLiveLayout.ts packages/game-ui/src/pop-out-window.ts
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,6 +46,14 @@ const FILES = [
   'games/magic/ui/src/play/live/match-reports.ts',
   'games/magic/ui/src/play/live/combat.ts',
   'games/magic/ui/src/play/live/payment.ts',
+  // The live board's hooks, each called where its block stands in the board.
+  'games/magic/ui/src/play/live/useMatchSounds.ts',
+  'games/magic/ui/src/play/live/useCoinToss.ts',
+  'games/magic/ui/src/play/live/useFrameWatch.ts',
+  'games/magic/ui/src/play/live/useLivePanels.ts',
+  'games/magic/ui/src/play/live/useMatchPrefs.ts',
+  'games/magic/ui/src/play/live/useBoardLayers.ts',
+  'games/magic/ui/src/play/live/useLiveLayout.ts',
   // The room's table screen and the platform's room pieces it stands on.
   'games/magic/ui/src/screens/magic-room-ui.tsx',
   'games/magic/ui/src/screens/room-table/useRoomDeckOptions.ts',
@@ -68,7 +79,7 @@ const FILES = [
   'games/magic/server/src/play/recording/rebuild.ts',
   'games/magic/server/src/play/recording/recorder.ts',
   'packages/game-server/src/play/recording/writer.ts',
-  // The kits a game's client imports: the effects and the box geometry, the input kit, pointer presence and the frame watch.
+  // The kits a game's client imports: the effects and the box geometry, the input kit, pointer presence, the frame watch and the pop-out window.
   'packages/ui-shell/src/motion/box.ts',
   'packages/ui-shell/src/effects/index.ts',
   'packages/ui-shell/src/effects/context.ts',
@@ -81,6 +92,7 @@ const FILES = [
   'packages/game-ui/src/perf/frame-watch.ts',
   'packages/game-ui/src/perf/scroll-watch.ts',
   'packages/game-ui/src/perf/page-frames.ts',
+  'packages/game-ui/src/pop-out-window.ts',
 ];
 
 const isJsDoc = (kind: ts.SyntaxKind): boolean => kind >= ts.SyntaxKind.FirstJSDocNode && kind <= ts.SyntaxKind.LastJSDocNode;
