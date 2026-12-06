@@ -53,6 +53,8 @@ import {
   type RefObject,
 } from 'react';
 
+import { pastSlop } from '@hadoku/game-ui/input.ts';
+
 import { usePortraitLayout } from '../portrait.ts';
 import { restingBox } from './placed.ts';
 
@@ -672,7 +674,7 @@ export function installDialogMover(root: HTMLElement): () => void {
     const dx = event.clientX - press.from.x;
     const dy = event.clientY - press.from.y;
     if (!press.moved) {
-      if (Math.hypot(dx, dy) < MOVE_SLOP_PX) return;
+      if (!pastSlop(press.from, { x: event.clientX, y: event.clientY }, MOVE_SLOP_PX)) return;
       press.moved = true;
       press.frame.setAttribute('data-moving', '');
       press.frame.removeAttribute(CENTRED_ATTR);

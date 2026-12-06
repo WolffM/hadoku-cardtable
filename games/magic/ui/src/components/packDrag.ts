@@ -28,6 +28,8 @@
 
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 
+import { pastSlop } from '@hadoku/game-ui/input.ts';
+
 import type { Area } from '../deck/dragMove.tsx';
 
 /** How far a press travels before it is a drag: under it, a click. */
@@ -43,7 +45,7 @@ export type DragKind = 'pan' | 'lift';
  * card; a row whose cards do not lift pans whichever way it is dragged.
  */
 export function dragKind(dx: number, dy: number, can: { pan: boolean; lift: boolean }): DragKind | 'none' | null {
-  if (Math.hypot(dx, dy) < DRAG_SLOP) return null;
+  if (!pastSlop({ x: 0, y: 0 }, { x: dx, y: dy }, DRAG_SLOP)) return null;
   if (can.pan && (!can.lift || Math.abs(dx) >= PAN_BIAS * Math.abs(dy))) return 'pan';
   return can.lift ? 'lift' : 'none';
 }

@@ -39,6 +39,8 @@
 
 import { useCallback, useMemo, useRef, useState } from 'react';
 
+import { pastSlop } from '@hadoku/game-ui/input.ts';
+
 /** A tile the deck editor's own gestures (a click, a mouse's native drag) already own. */
 const CARD_SELECTOR = '.deck-editor__card';
 
@@ -269,7 +271,7 @@ export function usePanZoom(): PanZoomHandle {
           }
           if (pan === null || pan.id !== e.pointerId) return;
           if (!pan.moving) {
-            if (Math.hypot(e.clientX - pan.from.x, e.clientY - pan.from.y) < PAN_SLOP) return;
+            if (!pastSlop(pan.from, { x: e.clientX, y: e.clientY }, PAN_SLOP)) return;
             pan.moving = true;
             swallowClick = true;
             try {
