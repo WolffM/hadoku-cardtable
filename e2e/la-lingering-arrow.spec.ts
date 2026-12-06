@@ -15,7 +15,7 @@
 
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
-import { clickPermanent, clickTarget, makeTitled, ownNamed } from './play/board.ts';
+import { boardCard, clickPermanent, clickTarget, makeTitled, ownNamed } from './play/board.ts';
 import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
 import { startScenarioVsAi } from './play/scenario.ts';
 
@@ -83,7 +83,7 @@ test.describe.configure({ mode: 'serial' });
 forgeTest(titled('la — a tap ability that kills its target leaves no arrow behind once the target has gone'), async ({ browser, stack }) => {
   test.setTimeout(2 * 60_000);
   await pingAndLook(browser, stack, 'la-lingering-arrow', 'Memnite', async (page, id) => {
-    await expect(page.locator(`[data-board-card="${id}"]`), 'Memnite dies').toHaveCount(0, { timeout: 15_000 });
+    await expect(boardCard(page, id), 'Memnite dies').toHaveCount(0, { timeout: 15_000 });
   });
 });
 

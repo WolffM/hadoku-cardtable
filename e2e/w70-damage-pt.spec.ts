@@ -17,7 +17,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { battlefieldNamed, castUntilOnStack, grindPriority, makeTitled, offeredCard, stackCount } from './play/board.ts';
+import { battlefieldNamed, boardCard, castUntilOnStack, grindPriority, makeTitled, offeredCard, stackCount } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -109,7 +109,7 @@ forgeTest(titled('a damaged creature reads power / toughness-left in the danger 
 
   const boltAt = async (target: number): Promise<void> => {
     const bolt = await offeredCard(alice.page, 'Lightning Bolt', { zone: 'hand', timeout: 30_000 });
-    const card = alice.page.locator(`[data-board-card="${target}"]`);
+    const card = boardCard(alice.page, target);
     await castUntilOnStack(alice.page, stack, bolt, [card]);
     expect(await stackCount(alice.page), 'the Bolt is on the stack').toBe(1);
     const resolvedBy = Date.now() + 20_000;

@@ -15,7 +15,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { clickHandCard, handCardNamed, makeTitled } from './play/board.ts';
+import { boardCard, clickHandCard, handCardNamed, makeTitled } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -81,7 +81,7 @@ forgeTest(titled('a split card’s faces are offered as its own halves, upright;
   // Aftermath, on the inspector's wheel: the same crop the picker draws.
   const cut = await handCardNamed(page, 'Cut // Ribbons');
   expect(cut, 'Cut // Ribbons is in alice’s hand').not.toBeUndefined();
-  await page.locator(`[data-board-card="${cut}"]`).hover();
+  await boardCard(page, cut!).hover();
   await expect(page.locator('[data-inspect]')).toBeVisible();
   const shown = () =>
     page.locator('[data-inspect] .card').evaluate((e) => ({

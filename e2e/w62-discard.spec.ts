@@ -16,7 +16,7 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { clickHandCard, makeTitled, offered, offeredCard, says } from './play/board.ts';
+import { boardCard, clickHandCard, makeTitled, offered, offeredCard, says } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -57,7 +57,7 @@ forgeTest(titled('the cleanup discard: a pick among my own hand draws no targete
   // Hover across the hand: no arrow on her screen at any moment, none mirrored to bob.
   const arrowsSeen: string[] = [];
   for (const id of handIds.slice(0, 4)) {
-    const box = (await alice.page.locator(`[data-board-card="${id}"]`).boundingBox())!;
+    const box = (await boardCard(alice.page, id).boundingBox())!;
     await alice.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
     await alice.page.waitForTimeout(120);
     const n = await alice.page.getByTestId('targeter').count();
@@ -70,7 +70,7 @@ forgeTest(titled('the cleanup discard: a pick among my own hand draws no targete
 
   // The pick: one click discards it (Forge's own input OKs itself with all its targets).
   const pick = handIds[0]!;
-  await alice.page.locator(`[data-board-card="${pick}"]`).click();
+  await boardCard(alice.page, pick).click();
   await expect(graveyard, 'the picked card is in her graveyard').toHaveCount(1, { timeout: 15_000 });
   await expect(hand, 'seven in hand').toHaveCount(7);
   await expect(alice.page.getByTestId('targeter'), 'still no arrow').toHaveCount(0);

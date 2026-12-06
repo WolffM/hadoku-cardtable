@@ -12,7 +12,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { makeTitled, ownNamed } from './play/board.ts';
+import { boardCard, makeTitled, ownNamed } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -41,7 +41,7 @@ forgeTest(titled('AF631: the summoning-sick mark is legible at a glance, not a 1
   const bobBox = await markBox(bob.page, giant!);
   say(`alice's screen: ${JSON.stringify(aliceBox)}; bob's screen: ${JSON.stringify(bobBox)}`);
   // Before the assertions below, which throw on the base: the screenshot is before/after evidence either way.
-  await alice.page.locator(`[data-board-card="${giant}"]`).screenshot({ path: test.info().outputPath('af631-sick-mark.png') });
+  await boardCard(alice.page, giant).screenshot({ path: test.info().outputPath('af631-sick-mark.png') });
 
   expect(aliceBox, 'the sick mark is drawn on alice’s own screen').not.toBeNull();
   expect(bobBox, "the sick mark is drawn on bob's screen too").not.toBeNull();

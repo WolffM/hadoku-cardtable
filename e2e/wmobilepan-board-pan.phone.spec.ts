@@ -12,7 +12,7 @@
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { enabledOk, makeTitled, ownNamed, serverLog } from './play/board.ts';
+import { boardCard, enabledOk, makeTitled, ownNamed, serverLog } from './play/board.ts';
 import { passToDeclareAttackers } from './play/combat.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { PHONE, pinch, touchDrag } from './play/phone.ts';
@@ -95,7 +95,7 @@ forgeTest(titled('a finger swiping a lane in declare attackers and in declare bl
 
   // One attacker, by the finger's own drag onto bob, so bob has something to block.
   const [bears] = await ownNamed(page, 'Grizzly Bears');
-  const bearsCard = page.locator(`[data-board-card="${bears}"]`);
+  const bearsCard = boardCard(page, bears);
   await bearsCard.scrollIntoViewIfNeeded();
   const from = await centre(bearsCard);
   await touchDrag(page, from, line(from, await centre(page.locator('[data-testid="seat-chip-opp"] [data-player-face]')), 14));

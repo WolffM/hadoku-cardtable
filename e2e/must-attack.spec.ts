@@ -75,11 +75,11 @@ forgeTest(titled('Juggernaut must attack: Done Attacking is refused and a press 
   await refused(alice, 'nothing declared');
 
   await clickCombat(boardCard(alice, bears));
-  await expect(alice.locator(`[data-board-card="${bears}"]`), 'the Bears are declared').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
+  await expect(boardCard(alice, bears), 'the Bears are declared').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
   await refused(alice, 'bears only');
 
   await clickCombat(boardCard(alice, juggernaut));
-  await expect(alice.locator(`[data-board-card="${juggernaut}"]`), 'Juggernaut is declared').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
+  await expect(boardCard(alice, juggernaut), 'Juggernaut is declared').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
   await expect(decisionOk(alice), 'Juggernaut attacking: Done Attacking is on').not.toHaveAttribute('aria-disabled', 'true', { timeout: 5_000 });
   await expect(decisionOk(alice)).toBeEnabled();
   log('juggernaut declared', { refused: await decisionOkRefused(alice) });

@@ -252,7 +252,7 @@ forgeTest(titled('blocking: a click blocks nothing, a drag blocks, a second drag
 
   // A drag of X onto A: the arrow X → A, off the PLANNED map while declaring.
   await assignBlock(alice.page, blockerX, attackerA);
-  await expect(alice.page.locator(`[data-board-card="${blockerX}"]`), 'X is marked blocking').toHaveAttribute('data-blocking', 'true', { timeout: 10_000 });
+  await expect(boardCard(alice.page, blockerX), 'X is marked blocking').toHaveAttribute('data-blocking', 'true', { timeout: 10_000 });
   await expect(alice.page.locator(`[data-card-id="${attackerA}"][data-block-focus]`), 'blocking A made it the focus').toHaveCount(1);
   await expect(alice.page.locator('.board-card__picked'), 'still no check').toHaveCount(0);
   await expect(blockArrow(alice.page, blockerX, attackerA), 'the arrow from X to A is drawn').toHaveCount(1, { timeout: 10_000 });
@@ -281,7 +281,7 @@ forgeTest(titled('blocking: a click blocks nothing, a drag blocks, a second drag
   await expect.poll(() => offered(alice.page), { timeout: 5_000 }).toContain(blockerX);
   const promptBeforeUndo = await says(alice.page);
   await undoBlock(alice.page, blockerX);
-  await expect(alice.page.locator(`[data-board-card="${blockerX}"]`), 'X is no longer marked blocking').not.toHaveAttribute('data-blocking', 'true', { timeout: 10_000 });
+  await expect(boardCard(alice.page, blockerX), 'X is no longer marked blocking').not.toHaveAttribute('data-blocking', 'true', { timeout: 10_000 });
   await expect(blockArrow(alice.page, blockerX, attackerA), 'the arrow is gone — Forge’s own next frame drew its absence').toHaveCount(0, { timeout: 10_000 });
   expect(await says(alice.page), 'Forge’s own prompt is unchanged by the undo').toBe(promptBeforeUndo);
   await logStep(alice.page, 'undone (second click)', blockerX, attackerA);
@@ -321,8 +321,8 @@ forgeTest(titled('blocking: a click blocks nothing, a drag blocks, a second drag
   await expect
     .poll(async () => (await phaseOf(alice.page))?.phase ?? '', { timeout: 15_000, message: 'Forge is held at Combat Damage Step by full control' })
     .toBe('COMBAT_DAMAGE');
-  await expect(alice.page.locator(`[data-board-card="${blockerX}"]`), 'the blocker survived combat damage').toHaveCount(1);
-  await expect(alice.page.locator(`[data-board-card="${attackerA}"]`), 'the attacker survived combat damage too').toHaveCount(1);
+  await expect(boardCard(alice.page, blockerX), 'the blocker survived combat damage').toHaveCount(1);
+  await expect(boardCard(alice.page, attackerA), 'the attacker survived combat damage too').toHaveCount(1);
   await logStep(alice.page, 'confirmed (combat map)', blockerX, attackerA);
   await step('declared (combat damage)', ASSIGNED, 'both screens keep the declared block');
   await log('declared (combat damage)');

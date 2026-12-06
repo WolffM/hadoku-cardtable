@@ -13,7 +13,7 @@
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { dragHandCard, enabledOk, handCardNamed, handIds, makeTitled, offeredCard, resizeWindow, says, stackCount } from './play/board.ts';
+import { boardCard, dragHandCard, enabledOk, handCardNamed, handIds, makeTitled, offeredCard, resizeWindow, says, stackCount } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -66,10 +66,10 @@ forgeTest(titled('bob sees alice’s pointer, a card back while she holds a card
   await expect(back(bob.page), 'nothing held yet').toHaveCount(0);
 
   /* ── she lifts Memnite and carries it over her battlefield: a back under her cursor, not Memnite ── */
-  const cardBox = (await alice.page.locator(`[data-board-card="${memnite}"]`).boundingBox())!;
+  const cardBox = (await boardCard(alice.page, memnite).boundingBox())!;
   await alice.page.mouse.move(cardBox.x + cardBox.width / 2, cardBox.y + cardBox.height / 2);
   await alice.page.mouse.down();
-  await expect(alice.page.locator(`[data-board-card="${memnite}"]`), 'the press lifted it').toHaveAttribute('data-cast-lift', 'lifted');
+  await expect(boardCard(alice.page, memnite), 'the press lifted it').toHaveAttribute('data-cast-lift', 'lifted');
   await alice.page.mouse.move(herField.x + herField.width * 0.5, herField.y + herField.height * 0.5, { steps: 10 });
   await expect(back(bob.page), 'bob sees a card back under her cursor').toHaveCount(1, { timeout: 10_000 });
   const bobHtml = await bob.page.locator('[data-board-overlay]').innerHTML();
@@ -171,10 +171,10 @@ forgeTest(titled('no arrow is ever drawn on the other screen while a no-target c
     }).observe(document.body, { childList: true, subtree: true });
   });
 
-  const cardBox = (await alice.page.locator(`[data-board-card="${memnite}"]`).boundingBox())!;
+  const cardBox = (await boardCard(alice.page, memnite).boundingBox())!;
   await alice.page.mouse.move(cardBox.x + cardBox.width / 2, cardBox.y + cardBox.height / 2);
   await alice.page.mouse.down();
-  await expect(alice.page.locator(`[data-board-card="${memnite}"]`), 'the press lifted it').toHaveAttribute('data-cast-lift', 'lifted');
+  await expect(boardCard(alice.page, memnite), 'the press lifted it').toHaveAttribute('data-cast-lift', 'lifted');
   await alice.page.mouse.move(herField.x + herField.width * 0.5, herField.y + herField.height * 0.5, { steps: 10 });
   await alice.page.mouse.up();
   await expect.poll(() => fieldOrder(alice.page, 'you'), { timeout: 10_000, message: 'Memnite landed — no target was ever asked' }).toContain(memnite);
@@ -190,7 +190,7 @@ forgeTest(titled('letting go of a held card with no further pointer move takes t
   for (const p of [alice.page, bob.page]) await resizeWindow(p, { width: 1280, height: 800 });
   const memnite = await offeredCard(alice.page, 'Memnite', { zone: 'hand', timeout: 30_000, message: 'alice is offered Memnite' });
 
-  const cardBox = (await alice.page.locator(`[data-board-card="${memnite}"]`).boundingBox())!;
+  const cardBox = (await boardCard(alice.page, memnite).boundingBox())!;
   const herField = (await alice.page.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox())!;
   await alice.page.mouse.move(cardBox.x + cardBox.width / 2, cardBox.y + cardBox.height / 2);
   await alice.page.mouse.down();
@@ -276,12 +276,12 @@ forgeTest(titled('a cast spell is a back at the release point on bob’s screen,
   // hook in between.
   const herField = (await alice.page.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox())!;
   const releaseAt = { x: herField.x + herField.width * 0.5, y: herField.y + herField.height * 0.5 };
-  const boltBox = (await alice.page.locator(`[data-board-card="${bolt}"]`).boundingBox())!;
+  const boltBox = (await boardCard(alice.page, bolt).boundingBox())!;
   await alice.page.mouse.move(boltBox.x + boltBox.width / 2, boltBox.y + boltBox.height / 2);
   await alice.page.mouse.down();
-  await expect(alice.page.locator(`[data-board-card="${bolt}"]`), 'the press lifted it').toHaveAttribute('data-cast-lift', 'lifted');
+  await expect(boardCard(alice.page, bolt), 'the press lifted it').toHaveAttribute('data-cast-lift', 'lifted');
   await alice.page.mouse.move(releaseAt.x, releaseAt.y, { steps: 8 });
-  const ghostBeforeRelease = (await alice.page.locator(`[data-board-card="${bolt}"]`).boundingBox())!;
+  const ghostBeforeRelease = (await boardCard(alice.page, bolt).boundingBox())!;
   const ghostCentre = { x: ghostBeforeRelease.x + ghostBeforeRelease.width / 2, y: ghostBeforeRelease.y + ghostBeforeRelease.height / 2 };
   console.log(`[presence over] bolt release: pointer=(${releaseAt.x},${releaseAt.y}) ghostCentre=(${ghostCentre.x},${ghostCentre.y}) dx=${ghostCentre.x - releaseAt.x} dy=${ghostCentre.y - releaseAt.y}`);
   await alice.page.mouse.up();
@@ -527,7 +527,7 @@ forgeTest(titled('a hand reorder is mirrored: bob sees a back in alice’s hand 
     }).observe(overlay, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-gliding'] });
   });
 
-  const targetBox = (await alice.page.locator(`[data-board-card="${target}"]`).boundingBox())!;
+  const targetBox = (await boardCard(alice.page, target).boundingBox())!;
   const armed = await dragHandCard(alice.page, moved, { x: targetBox.x + 2, y: targetBox.y + targetBox.height / 2 });
   expect(armed, 'the press armed the Arena gesture').toBe(true);
   await expect.poll(() => handIds(alice.page), { timeout: 10_000, message: 'alice’s own hand settled in its new order' }).toEqual([moved, ...before.slice(0, -1)]);

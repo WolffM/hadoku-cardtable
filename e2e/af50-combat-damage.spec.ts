@@ -24,7 +24,7 @@
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { clickOnce, enabledOk, makeTitled, ownNamed, resizeWindow, says } from './play/board.ts';
+import { boardCard, clickOnce, enabledOk, makeTitled, ownNamed, resizeWindow, says } from './play/board.ts';
 import { assignBlock, attackingCards, passDeclareAttackers } from './play/combat.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -195,7 +195,7 @@ forgeTest(titled('dividing combat damage: the attacker and every recipient are c
     [lions, kodama],
   ] as const) {
     await assignBlock(alice.page, blocker, attacker);
-    await expect(alice.page.locator(`[data-board-card="${blocker}"]`), `${blocker} blocks`).toHaveAttribute('data-blocking', 'true', { timeout: 10_000 });
+    await expect(boardCard(alice.page, blocker), `${blocker} blocks`).toHaveAttribute('data-blocking', 'true', { timeout: 10_000 });
   }
   await enabledOk(alice.page).click(); // Done blocking.
 

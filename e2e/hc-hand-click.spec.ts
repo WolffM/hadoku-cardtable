@@ -17,7 +17,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { handIds, makeTitled, offered, offeredNamed, resizeWindow, stackCount } from './play/board.ts';
+import { boardCard, handIds, makeTitled, offered, offeredNamed, resizeWindow, stackCount } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -31,7 +31,7 @@ function battlefieldCount(page: Page): Promise<number> {
 }
 
 async function centreOf(page: Page, id: number): Promise<{ x: number; y: number }> {
-  const box = await page.locator(`[data-board-card="${id}"]`).boundingBox();
+  const box = await boardCard(page, id).boundingBox();
   if (box === null) throw new Error(`no box for hand card ${id}`);
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
@@ -80,23 +80,23 @@ for (const situation of [
       await page.mouse.move(from.x, from.y);
       await page.mouse.down();
       await page.mouse.up();
-      await expect(page.locator(`[data-board-card="${a}"]`), 'picked up, following the pointer').toHaveAttribute('data-cast-lift', 'lifted');
+      await expect(boardCard(page, a), 'picked up, following the pointer').toHaveAttribute('data-cast-lift', 'lifted');
 
       // Carry it, no button held, to the gap between the third and fourth cards.
-      const cBox = (await page.locator(`[data-board-card="${c}"]`).boundingBox())!;
-      const dBox = (await page.locator(`[data-board-card="${d}"]`).boundingBox())!;
+      const cBox = (await boardCard(page, c).boundingBox())!;
+      const dBox = (await boardCard(page, d).boundingBox())!;
       const gap = { x: (cBox.x + cBox.width + dBox.x) / 2, y: cBox.y + cBox.height / 2 };
       log.push(`hand ${JSON.stringify(before)}, gap ${JSON.stringify(gap)}`);
       await page.mouse.move(gap.x, gap.y, { steps: 10 });
-      await expect(page.locator(`[data-board-card="${a}"]`), 'still picked up mid-carry').toHaveAttribute('data-cast-lift', 'lifted');
+      await expect(boardCard(page, a), 'still picked up mid-carry').toHaveAttribute('data-cast-lift', 'lifted');
       await expect(page.locator('[data-arrange-indicator][data-arrange-slot="hand"]'), 'the drop slot is previewed').toBeVisible();
-      await expect(page.locator(`[data-board-card="${d}"]`), 'in front of the fourth card').toHaveAttribute('data-arrange-target', 'before');
+      await expect(boardCard(page, d), 'in front of the fourth card').toHaveAttribute('data-arrange-target', 'before');
 
       // Put it down with a second click.
       await page.mouse.down();
       await page.mouse.up();
       await expect.poll(() => handIds(page), { timeout: 5_000, message: 'it lands between the third and fourth cards' }).toEqual([b, c, a, d, e]);
-      await expect(page.locator(`[data-board-card="${a}"]`), 'put down, not mid-cast').not.toHaveAttribute('data-cast-lift', /.*/, { timeout: 2_000 });
+      await expect(boardCard(page, a), 'put down, not mid-cast').not.toHaveAttribute('data-cast-lift', /.*/, { timeout: 2_000 });
       await expect(page.locator('[data-arrange-indicator][data-arrange-slot="hand"]:not([hidden])'), 'the preview is gone').toHaveCount(0);
       expect(await stackCount(page), 'nothing was cast').toBe(stackBefore);
       expect(await battlefieldCount(page), 'nothing was played').toBe(fieldBefore);
@@ -109,11 +109,11 @@ for (const situation of [
       await page.mouse.move(own.x, own.y);
       await page.mouse.down();
       await page.mouse.up();
-      await expect(page.locator(`[data-board-card="${a}"]`), 'picked up again').toHaveAttribute('data-cast-lift', 'lifted');
+      await expect(boardCard(page, a), 'picked up again').toHaveAttribute('data-cast-lift', 'lifted');
       await page.mouse.move(own.x + 3, own.y, { steps: 3 });
       await page.mouse.down();
       await page.mouse.up();
-      await expect(page.locator(`[data-board-card="${a}"]`), 'put down again').not.toHaveAttribute('data-cast-lift', /.*/, { timeout: 2_000 });
+      await expect(boardCard(page, a), 'put down again').not.toHaveAttribute('data-cast-lift', /.*/, { timeout: 2_000 });
       expect(await handIds(page), 'the same order').toEqual([b, c, a, d, e]);
       expect(await stackCount(page), 'still nothing cast').toBe(stackBefore);
       expect(await battlefieldCount(page), 'still nothing played').toBe(fieldBefore);

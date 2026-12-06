@@ -42,7 +42,7 @@ async function hoverOver(page: Page, selector: string): Promise<void> {
 }
 
 const attacking = (page: Page, id: number): Promise<boolean> =>
-  page.locator(`[data-board-card="${id}"]`).first().evaluate((el) => el.getAttribute('data-attacking') === 'true');
+  boardCard(page, id).first().evaluate((el) => el.getAttribute('data-attacking') === 'true');
 
 forgeTest(titled('a click takes an attacker or a blocker up and a second click assigns it: Memnite attacks Jace, the Bears attack bob, the Wall blocks the Bears'), async ({ browser, stack, seat }) => {
   test.setTimeout(3 * 60_000);
@@ -64,7 +64,7 @@ forgeTest(titled('a click takes an attacker or a blocker up and a second click a
   await expect(a.locator(jaceSel), 'Jace is offered as a defender').toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
 
   // 1. A click on Memnite takes it up: nothing sent, and the drag's own arrow follows the pointer onto Jace.
-  expect(await pressOffered(a.locator(`[data-board-card="${memnite}"]`)), 'Memnite pressed').toBe(true);
+  expect(await pressOffered(boardCard(a, memnite)), 'Memnite pressed').toBe(true);
   await expect(a.locator('[data-gesture-canvas][data-aiming]'), 'the board is aiming').toHaveCount(1);
   await hoverOver(a, jaceSel);
   const targeter = a.getByTestId('targeter');
@@ -89,14 +89,14 @@ forgeTest(titled('a click takes an attacker or a blocker up and a second click a
 
   // 4. Bob blocks: a click on the Wall takes it up, the arrow snaps to the Bears, the second click blocks them.
   await expect.poll(() => says(b), { timeout: 30_000, message: 'bob’s block window opens' }).toMatch(/select creatures to block/i);
-  expect(await pressOffered(b.locator(`[data-board-card="${wall}"]`)), 'the Wall pressed').toBe(true);
+  expect(await pressOffered(boardCard(b, wall)), 'the Wall pressed').toBe(true);
   await expect(b.locator('[data-gesture-canvas][data-aiming]'), 'bob’s board is aiming').toHaveCount(1);
   await hoverOver(b, `[data-board-card="${bears}"]`);
   await expect(b.getByTestId('targeter'), 'the arrow snaps to the Bears').toHaveAttribute('data-target', `card:${bears}`);
   await b.waitForTimeout(750);
-  await expect(b.locator(`[data-board-card="${wall}"]`), 'nothing blocked yet').not.toHaveAttribute('data-blocking', 'true');
-  expect(await pressOffered(b.locator(`[data-board-card="${bears}"]`)), 'the Bears pressed').toBe(true);
-  await expect(b.locator(`[data-board-card="${wall}"]`), 'the Wall blocks').toHaveAttribute('data-blocking', 'true', { timeout: 10_000 });
+  await expect(boardCard(b, wall), 'nothing blocked yet').not.toHaveAttribute('data-blocking', 'true');
+  expect(await pressOffered(boardCard(b, bears)), 'the Bears pressed').toBe(true);
+  await expect(boardCard(b, wall), 'the Wall blocks').toHaveAttribute('data-blocking', 'true', { timeout: 10_000 });
   await expect(blockArrow(b, wall, bears), 'its arrow runs to the Bears').toHaveCount(1, { timeout: 10_000 });
   await enabledOk(b).first().click();
 

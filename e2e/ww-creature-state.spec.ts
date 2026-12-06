@@ -19,7 +19,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { battlefieldNamed, castUntilOnStack, clickOnce, makeTitled, offeredNamed, says, stackCount } from './play/board.ts';
+import { battlefieldNamed, boardCard, castUntilOnStack, clickOnce, makeTitled, offeredNamed, says, stackCount } from './play/board.ts';
 import { clickCombat, passToDeclareAttackers, phaseOf } from './play/combat.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -99,7 +99,7 @@ forgeTest(titled('an aura that grants flying tags the creature and floats it, on
 
   let aura: number | undefined;
   await expect.poll(async () => (aura = await offeredNamed(alice.page, 'Arcane Flight')), { timeout: 30_000, message: 'Arcane Flight is offered' }).not.toBeUndefined();
-  const target = alice.page.locator(`[data-board-card="${bears}"]`);
+  const target = boardCard(alice.page, bears);
   await castUntilOnStack(alice.page, stack, aura!, [target]);
   const resolvedBy = Date.now() + 20_000;
   while ((await stackCount(alice.page)) > 0 && Date.now() < resolvedBy) {
@@ -168,8 +168,8 @@ forgeTest(titled('declaring attackers lifts the creatures that can attack, not t
   log('declare attackers open (bob)', onBob);
   expect(onBob.ready, 'the defender sees no attack emphasis').toEqual([]);
 
-  await clickCombat(alice.page.locator(`[data-board-card="${bears}"]`));
-  await expect(alice.page.locator(`[data-board-card="${bears}"]`), 'the Bears are declared').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
+  await clickCombat(boardCard(alice.page, bears));
+  await expect(boardCard(alice.page, bears), 'the Bears are declared').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
   await expect.poll(async () => (await emphasis(alice.page, ids)).ready, { timeout: 10_000, message: 'a declared attacker is no longer emphasised' }).not.toContain(bears);
   log('bears declared', await emphasis(alice.page, ids));
 

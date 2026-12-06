@@ -35,7 +35,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { makeTitled, offeredNamed, resizeWindow, serverLog } from './play/board.ts';
+import { boardCard, makeTitled, offeredNamed, resizeWindow, serverLog } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { setGameSpeed } from './play/prefs.ts';
@@ -199,7 +199,7 @@ for (const fast of [false, true]) {
     await record(bob.page);
     const logFrom = serverLog(stack).length;
 
-    const card = (await alice.page.locator(`[data-board-card="${cardId}"]`).boundingBox())!;
+    const card = (await boardCard(alice.page, cardId!).boundingBox())!;
     const field = (await alice.page.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox())!;
     const release = { x: Math.round(field.x + field.width * 0.4), y: Math.round(field.y + field.height * 0.5) };
     const idle = { alice: await frameIntervals(alice.page), bob: await frameIntervals(bob.page) };

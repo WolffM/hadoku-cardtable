@@ -16,7 +16,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { dragHandCard, makeTitled, ownNamed, resizeWindow } from './play/board.ts';
+import { boardCard, dragHandCard, makeTitled, ownNamed, resizeWindow } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { describeFrames, handIds, reorderByFinger, rowsOf, startHandFrames, stopHandFrames, swipeHand, worstJump, worstShift } from './play/hand-frames.ts';
 import { noSideways, PHONE, raiseHand } from './play/phone.ts';
@@ -104,7 +104,7 @@ forgeTest(titled('the phone hand is one row that a finger scrolls sideways, reor
   await page.waitForTimeout(300);
   const lane = (await hand(page).boundingBox())!;
   const first = (await handIds(page))[0]!;
-  const firstBox = (await page.locator(`[data-board-card="${first}"]`).boundingBox())!;
+  const firstBox = (await boardCard(page, first).boundingBox())!;
   await startHandFrames(page, first);
   await reorderByFinger(page, first, lane.x + lane.width - 8 - (firstBox.x + firstBox.width / 2), { n: 16, holdMs: 1_200 });
   await page.waitForTimeout(600);

@@ -20,7 +20,7 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { makeTitled, offeredCard } from './play/board.ts';
+import { boardCard, makeTitled, offeredCard } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { PHONE, noSideways, pinch, tapCard } from './play/phone.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -44,7 +44,7 @@ forgeTest(titled('the phone context is real touch, a hand card is a real size, a
   // for LANE cards, not hand cards.
   // `promo-valakut.state`: alice's own hand holds Lightning Bolt.
   const bolt = await offeredCard(page, 'Lightning Bolt', { zone: 'hand' });
-  const box = await page.locator(`[data-board-card="${bolt}"]`).boundingBox();
+  const box = await boardCard(page, bolt).boundingBox();
   expect(box?.width ?? 0, "a hand card is at least 76 px wide (the prototype's own hand card, 78 px, minus the frame)").toBeGreaterThanOrEqual(76);
 
   // tapCard: a real touch tap lands on a board card without throwing, whatever the board does with it.

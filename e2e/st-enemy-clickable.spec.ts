@@ -68,11 +68,11 @@ forgeTest(titled('the opponent’s permanents are drawn clickable only while For
 
   await passToDeclareAttackers(page);
   // InputAttack: a click on a planeswalker picks it as the defender (`InputAttack.java:230-235`).
-  await expect(page.locator(`[data-board-card="${jace}"]`), 'Jace is offered while InputAttack runs').toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
+  await expect(boardCard(page, jace), 'Jace is offered while InputAttack runs').toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
   log('input-attack', { theirs: await theirs(page) });
 
   await clickCombat(boardCard(page, memnite));
-  await expect(page.locator(`[data-board-card="${memnite}"]`), 'Memnite is declared attacking').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
+  await expect(boardCard(page, memnite), 'Memnite is declared attacking').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
   await enabledOk(page).first().click();
 
   // The attacker's own priority stop in declare attackers: Forge's bar is OK / End Turn now.

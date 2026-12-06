@@ -11,7 +11,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { clickOnce, enabledOk, makeTitled, says } from './play/board.ts';
+import { boardCard, clickOnce, enabledOk, makeTitled, says } from './play/board.ts';
 import { messages } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -71,7 +71,7 @@ forgeTest(titled('the attack pop-up never comes back after its OK is pressed'), 
   // Memnite attacks: a real click on its face.
   await expect(memnite, 'Memnite is offered to attack').toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
   expect(await clickCombat(memnite), 'Memnite pressed').toBe(true);
-  await expect(alice.page.locator(`[data-board-card="${memniteId}"]`), 'Forge declared Memnite attacking').toHaveAttribute('data-attacking', 'true', {
+  await expect(boardCard(alice.page, memniteId), 'Forge declared Memnite attacking').toHaveAttribute('data-attacking', 'true', {
     timeout: 10_000,
   });
   await expect.poll(() => decisionText(alice.page), { timeout: 5_000 }).toMatch(ATTACK);

@@ -9,7 +9,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { makeTitled, offeredNamed, resizeWindow, says } from './play/board.ts';
+import { boardCard, makeTitled, offeredNamed, resizeWindow, says } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { installSizeOf, type SizeOfWindow } from './play/w32.ts';
@@ -66,7 +66,7 @@ forgeTest(titled('on a squeezed window a released spell is drawn at a hand cardâ
   await recordWidths(alice.page);
   await recordWidths(bob.page);
 
-  const from = (await alice.page.locator(`[data-board-card="${bolt}"]`).boundingBox())!;
+  const from = (await boardCard(alice.page, bolt!).boundingBox())!;
   const field = (await alice.page.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox())!;
   await alice.page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await alice.page.mouse.down();

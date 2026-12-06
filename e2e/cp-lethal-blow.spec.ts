@@ -26,7 +26,7 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { messages, type Friend } from './play/browser.ts';
-import { castUntilOnStack, enabledOk, makeTitled, offeredNamed, serverLog, stackCount } from './play/board.ts';
+import { boardCard, castUntilOnStack, enabledOk, makeTitled, offeredNamed, serverLog, stackCount } from './play/board.ts';
 import { clickCombat, passDeclareAttackers, passToDeclareAttackers } from './play/combat.ts';
 import { forgeAvailability, type ForgeFixtures, forgeTest, type PlayStack } from './play/harness.ts';
 import { turnFastModeOff } from './play/prefs.ts';
@@ -240,7 +240,7 @@ async function lethalCharge(browser: Browser, stack: PlayStack, seat: ForgeFixtu
     const creatures = alice.page.locator('.seat[data-viewer] [data-zone="battlefield"] li.board-card[data-selectable]');
     await expect(creatures, 'every creature is offered to attack').toHaveCount(pack, { timeout: 10_000 });
     for (const id of await creatures.evaluateAll((els) => els.map((el) => Number(el.getAttribute('data-board-card'))))) {
-      const card = alice.page.locator(`[data-board-card="${id}"]`);
+      const card = boardCard(alice.page, id);
       await clickCombat(card);
       await expect(card, `Forge declared ${id} attacking`).toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
     }

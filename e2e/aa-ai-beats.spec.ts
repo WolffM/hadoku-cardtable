@@ -28,7 +28,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { messages, type Friend } from './play/browser.ts';
-import { castUntilOnStack, enabledOk, handCardNamed, makeTitled, ownNamed, passOverStack, pressOffered, serverLog, stackCount } from './play/board.ts';
+import { boardCard, castUntilOnStack, enabledOk, handCardNamed, makeTitled, ownNamed, passOverStack, pressOffered, serverLog, stackCount } from './play/board.ts';
 import { clickCombat, passToDeclareAttackers } from './play/combat.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
@@ -229,7 +229,7 @@ forgeTest(titled('the same turn played by a person draws the same beats (the con
     expect(attackers, "bob's two attackers").toHaveLength(2);
     await passToDeclareAttackers(bob.page);
     for (const id of attackers) {
-      const card = bob.page.locator(`[data-board-card="${id}"]`);
+      const card = boardCard(bob.page, id);
       await clickCombat(card);
       await expect(card, `Forge declared ${id} attacking`).toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
     }

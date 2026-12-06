@@ -30,7 +30,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { clickPermanent, clickRecords, isTapped, makeTitled, ownNamed } from './play/board.ts';
+import { boardCard, clickPermanent, clickRecords, isTapped, makeTitled, ownNamed } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { boxOf, onTopPoint, pointerDrag } from './play/w32.ts';
@@ -143,7 +143,7 @@ forgeTest(titled('every overlay stays on a card as it taps and untaps and rides 
   let elves: number[] = [];
   await expect.poll(async () => (elves = await ownNamed(a, 'Llanowar Elves')).length, { timeout: 45_000, message: 'both Elves are drawn' }).toBe(2);
   const giant = (await ownNamed(a, 'Hill Giant'))[0]!;
-  const collared = await a.locator(`[data-board-card="${elves[0]}"]`).evaluate((e) => e.hasAttribute('data-pile-size'));
+  const collared = await boardCard(a, elves[0]).evaluate((e) => e.hasAttribute('data-pile-size'));
   const [piled, lone] = collared ? [elves[0]!, elves[1]!] : [elves[1]!, elves[0]!];
   const tags = await a.locator(`[data-board-card="${piled}"] > .board-card__tags > [data-keyword]`).evaluateAll((els) => els.map((e) => e.getAttribute('data-keyword')));
   log('board', { piled, lone, giant, tags });
@@ -157,8 +157,8 @@ forgeTest(titled('every overlay stays on a card as it taps and untaps and rides 
   for (const id of forests) if (await isTapped(a, id)) tappedForests.push(id);
   expect(tappedForests.length, 'two Forests start tapped').toBe(2);
   const [forestBase, forestTop] = tappedForests as [number, number];
-  await pointerDrag(a, a.locator(`[data-board-card="${forestTop}"]`), onTopPoint(await boxOf(a.locator(`[data-board-card="${forestBase}"]`))));
-  await expect(a.locator(`[data-board-card="${forestBase}"]`), 'the tapped Forests are one pile').toHaveAttribute('data-pile-size', '2');
+  await pointerDrag(a, boardCard(a, forestTop), onTopPoint(await boxOf(boardCard(a, forestBase))));
+  await expect(boardCard(a, forestBase), 'the tapped Forests are one pile').toHaveAttribute('data-pile-size', '2');
   await expect.poll(() => b.locator(`[data-board-card="${forestBase}"] > .board-card__copies`).textContent(), { timeout: 10_000, message: 'bob sees ×2 on the tapped pile' }).toBe('×2');
   await expect(a.locator(`[data-board-card="${forestBase}"] > .board-card__copies`), 'alice sees ×2 on the tapped pile').toHaveText('×2');
 
@@ -173,11 +173,11 @@ forgeTest(titled('every overlay stays on a card as it taps and untaps and rides 
   const typeLines = await a.locator(`[data-board-card="${flyers.tappedBirds}"] > .board-card__face .card__type`).allTextContents();
   log('flyers', { ...flyers, typeLines });
   for (const [what, id] of Object.entries(flyers)) {
-    await expect(a.locator(`[data-board-card="${id}"]`), `${what} flies`).toHaveAttribute('data-flying', /.*/);
-    await expect(b.locator(`[data-board-card="${id}"]`), `bob sees ${what} fly`).toHaveAttribute('data-flying', /.*/);
+    await expect(boardCard(a, id), `${what} flies`).toHaveAttribute('data-flying', /.*/);
+    await expect(boardCard(b, id), `bob sees ${what} fly`).toHaveAttribute('data-flying', /.*/);
   }
   expect(birdsTapped.toSorted(), 'one Birds starts tapped, the other not').toEqual([false, true]);
-  await expect(a.locator(`[data-board-card="${flyers.tappedBirds}"]`), 'the tapped Birds wears the collar').toHaveAttribute('data-pile-size', '2');
+  await expect(boardCard(a, flyers.tappedBirds), 'the tapped Birds wears the collar').toHaveAttribute('data-pile-size', '2');
   await expect(a.locator(`[data-board-card="${flyers.tappedBirds}"] > .board-card__type-pill`), 'Mycosynth Lattice puts the type pill on the tapped Birds').toHaveCount(1);
   await expect(a.locator(`[data-board-card="${flyers.bears}"] > .board-card__tags > [data-keyword="flying"]`), 'Arcane Flight tags the Bears Flying').toHaveCount(1);
 

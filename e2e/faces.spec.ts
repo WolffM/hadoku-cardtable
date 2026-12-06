@@ -16,7 +16,7 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { clickHandCard, handCardNamed, makeTitled } from './play/board.ts';
+import { boardCard, clickHandCard, handCardNamed, makeTitled } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -33,7 +33,7 @@ forgeTest(titled('the wheel turns an enlarged card to its other face, and a card
   // The wheel, over Fable in her hand.
   const fable = await handCardNamed(page, 'Fable of the Mirror-Breaker');
   expect(fable, 'Fable is in alice’s hand').not.toBeUndefined();
-  await page.locator(`[data-board-card="${fable}"]`).hover();
+  await boardCard(page, fable!).hover();
   await expect(page.locator('[data-inspect]')).toBeVisible();
   const seen = [await shown()];
   await page.mouse.wheel(0, 120);

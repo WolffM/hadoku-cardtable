@@ -69,7 +69,7 @@ forgeTest(titled('"All" declares every legal attacker, stays editable, and Done 
 
   await passToDeclareAttackers(alice.page);
   for (const id of creatures) {
-    await expect(alice.page.locator(`[data-board-card="${id}"]`), `creature ${id} is offered to attack`).toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
+    await expect(boardCard(alice.page, id), `creature ${id} is offered to attack`).toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
   }
 
   // Nothing is attacking yet, and "All" is the one thing on offer besides Done.
@@ -89,7 +89,7 @@ forgeTest(titled('"All" declares every legal attacker, stays editable, and Done 
   await allButton(alice.page).click();
   await expect.poll(() => attackingCards(alice.page).count(), { timeout: 10_000, message: 'all three declared on alice’s own screen' }).toBe(3);
   for (const id of creatures) {
-    await expect(alice.page.locator(`[data-board-card="${id}"]`), `creature ${id} is attacking on alice’s screen`).toHaveAttribute('data-attacking', 'true');
+    await expect(boardCard(alice.page, id), `creature ${id} is attacking on alice’s screen`).toHaveAttribute('data-attacking', 'true');
   }
 
   // 2. Every arrow "All" drew stays editable: a click and a click on one of them un-declare it,

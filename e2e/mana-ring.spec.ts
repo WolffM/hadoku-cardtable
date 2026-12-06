@@ -27,7 +27,7 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { clickHandCard, handCardNamed, isTapped, lifeOf, makeTitled, manaPool as pool, ownNamed } from './play/board.ts';
+import { boardCard, clickHandCard, handCardNamed, isTapped, lifeOf, makeTitled, manaPool as pool, ownNamed } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { centreOf, expectCardViewBesideRing, expectRingOn, lifeNow, pathTo, pressPoint, ring, ringOption, ringOptions, traceRingBoxes } from './mana-ring.ts';
@@ -205,7 +205,7 @@ forgeTest(titled('the pointer over an open mana ring resizes nothing: no disc gr
     await page.mouse.click(on.x, on.y);
     await expectRingOn(page, on, name);
     await expect(ring(page), `${name}: Forge's own ring is open`).toHaveAttribute('data-method', /./);
-    await expect(page.locator(`[data-board-card="${id}"]`), `${name}: the ring holds its own card's lift`).toHaveAttribute('data-ring-held');
+    await expect(boardCard(page, id), `${name}: the ring holds its own card's lift`).toHaveAttribute('data-ring-held');
     const a = await centreOf(ringOption(page, first));
     const b = await centreOf(ringOption(page, second));
     await page.waitForTimeout(250);

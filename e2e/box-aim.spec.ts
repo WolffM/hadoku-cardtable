@@ -25,7 +25,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { boxAround, makeTitled, says } from './play/board.ts';
+import { boardCard, boxAround, makeTitled, says } from './play/board.ts';
 import { attacksAt, passPriorityIn } from './play/combat.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -84,7 +84,7 @@ forgeTest(
 
     await passToDeclareAttackers(page);
     for (const id of creatures) {
-      await expect(page.locator(`[data-board-card="${id}"]`), `creature ${id} is offered to attack`).toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
+      await expect(boardCard(page, id), `creature ${id} is offered to attack`).toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
     }
     await expect(page.locator(jaceSel), 'Jace is offered as a defender').toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
 
@@ -111,7 +111,7 @@ forgeTest(
 
     // 4. Aimed at Jace: all three attack Jace.
     for (const id of creatures) {
-      await expect(page.locator(`[data-board-card="${id}"]`), `creature ${id} is offered again`).toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
+      await expect(boardCard(page, id), `creature ${id} is offered again`).toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
     }
     await boxAround(page, creatures);
     await expect.poll(() => pendingCount(page), { message: 'the three are held again' }).toBe(3);
@@ -128,7 +128,7 @@ forgeTest(titled('with the player the only defender, a box of three attackers de
   const creatures = await ownCreatures(page);
   await passToDeclareAttackers(page);
   for (const id of creatures) {
-    await expect(page.locator(`[data-board-card="${id}"]`), `creature ${id} is offered to attack`).toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
+    await expect(boardCard(page, id), `creature ${id} is offered to attack`).toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
   }
   await boxAround(page, creatures);
   expect(await pendingCount(page), 'nothing is held').toBe(0);

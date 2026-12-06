@@ -22,7 +22,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { battlefieldNamed, makeTitled } from './play/board.ts';
+import { battlefieldNamed, boardCard, makeTitled } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -121,7 +121,7 @@ forgeTest(titled('a flyer loops a sideways 8 and tilts a corner forward as it go
     const angel = await battlefieldNamed(page, owner, 'Serra Angel');
     const bears = await battlefieldNamed(page, owner, 'Grizzly Bears');
     const giant = await battlefieldNamed(page, owner, 'Hill Giant');
-    await expect.poll(() => page.locator(`[data-board-card="${bears}"]`).getAttribute('data-flying'), { message: `${who}: the Bears fly` }).not.toBeNull();
+    await expect.poll(() => boardCard(page, bears).getAttribute('data-flying'), { message: `${who}: the Bears fly` }).not.toBeNull();
 
     // One and a half loops (a loop is 5.6 s): a card caught mid-crossing only counts its first swing once it is a quarter of
     // the way out, so a single loop's window can end just before its second crossing.

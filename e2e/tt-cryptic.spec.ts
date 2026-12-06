@@ -24,7 +24,7 @@
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { clickOnce, dragHandCard, handCardNamed, makeTitled, offered, pressPaymentAuto, resizeWindow, says, serverLog, stackCount, stackTwoSpells } from './play/board.ts';
+import { boardCard, clickOnce, dragHandCard, handCardNamed, makeTitled, offered, pressPaymentAuto, resizeWindow, says, serverLog, stackCount, stackTwoSpells } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -148,7 +148,7 @@ forgeTest(
     const fromCast = serverLog(stack).length;
     await sample(page, id);
     await sample(bob.page, id);
-    const lift = () => page.locator(`[data-board-card="${id}"]`).getAttribute('data-cast-lift').catch(() => null);
+    const lift = () => boardCard(page, id).getAttribute('data-cast-lift').catch(() => null);
     for (let i = 0; i < 4 && (await lift()) !== 'parked'; i++) {
       if (i > 0) await page.waitForTimeout(250);
       await dragHandCard(page, id, releaseAt);

@@ -14,7 +14,7 @@
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { castCard, clickOnce, enabledOk, handCardNamed, makeTitled, says, serverLog } from './play/board.ts';
+import { boardCard, castCard, clickOnce, enabledOk, handCardNamed, makeTitled, says, serverLog } from './play/board.ts';
 import { clickCombat, passPriorityIn, railAt, type RailAt } from './play/combat.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -56,7 +56,7 @@ forgeTest(titled("the Combat stop on the opponent's turn holds priority once att
   while (!(await at(alice.page)).live && Date.now() < deadline) {
     await passPriorityIn(bob.page, 'MAIN1');
     if (!declared && ATTACK.test(await decisionText(bob.page)) && (await clickCombat(giant))) {
-      await expect(bob.page.locator(`[data-board-card="${giantId}"]`), 'Forge declared the Giant attacking').toHaveAttribute('data-attacking', 'true', {
+      await expect(boardCard(bob.page, giantId), 'Forge declared the Giant attacking').toHaveAttribute('data-attacking', 'true', {
         timeout: 10_000,
       });
       declared = true;

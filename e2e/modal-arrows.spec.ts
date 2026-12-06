@@ -14,7 +14,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { clickOnce, handCardNamed, liftAndParkOutsideHand, makeTitled, offered, pressPaymentAuto, resizeWindow, says, stackCount } from './play/board.ts';
+import { boardCard, clickOnce, handCardNamed, liftAndParkOutsideHand, makeTitled, offered, pressPaymentAuto, resizeWindow, says, stackCount } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -132,7 +132,7 @@ test.describe(titled('a modal spell draws its arrows'), () => {
         async () => {
           const text = await says(alice.page);
           if ((await offered(alice.page)).includes(bears!)) {
-            await alice.page.locator(`[data-board-card="${bears}"]`).click().catch(() => undefined);
+            await boardCard(alice.page, bears!).click().catch(() => undefined);
             answered.push('bears');
           } else if (/target/i.test(text) && !/Pay Mana Cost/i.test(text)) {
             await bobFace.click().catch(() => undefined);

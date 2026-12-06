@@ -14,7 +14,7 @@
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { dragHandCard, handCardNamed, makeTitled, offered, pressPaymentAuto, resizeWindow, stackCount, stackTwoSpells } from './play/board.ts';
+import { boardCard, dragHandCard, handCardNamed, makeTitled, offered, pressPaymentAuto, resizeWindow, stackCount, stackTwoSpells } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -46,7 +46,7 @@ forgeTest(titled('double-clicking a choice picks it and confirms: a two-mode pro
   const bf = await page.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox();
   expect(bf, 'alice’s battlefield has a box').not.toBeNull();
   const releaseAt = { x: bf!.x + bf!.width / 2, y: bf!.y + bf!.height / 2 };
-  const lift = () => page.locator(`[data-board-card="${id}"]`).getAttribute('data-cast-lift').catch(() => null);
+  const lift = () => boardCard(page, id).getAttribute('data-cast-lift').catch(() => null);
   for (let i = 0; i < 4 && (await lift()) !== 'parked'; i++) {
     if (i > 0) await page.waitForTimeout(250);
     await dragHandCard(page, id, releaseAt);

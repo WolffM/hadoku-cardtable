@@ -28,7 +28,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { messages, type Friend } from './play/browser.ts';
 import { foldStream, unseenNamed } from './play/isolation.ts';
-import { dragHandCard, grindPriority, handCardNamed, makeTitled, offeredNamed, passOverStack, pressPaymentAuto, resizeWindow, says, stackCount } from './play/board.ts';
+import { boardCard, dragHandCard, grindPriority, handCardNamed, makeTitled, offeredNamed, passOverStack, pressPaymentAuto, resizeWindow, says, stackCount } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -172,7 +172,7 @@ forgeTest(titled("with Courser of Kruphix the top of alice's library is drawn on
   await alice.page.mouse.move(from.x, from.y);
   await alice.page.mouse.down();
   await alice.page.mouse.move(to.x, to.y, { steps: 10 });
-  const lifted = await alice.page.locator(`[data-board-card="${mountain}"]`).getAttribute('data-cast-lift').catch(() => null);
+  const lifted = await boardCard(alice.page, mountain!).getAttribute('data-cast-lift').catch(() => null);
   await alice.page.mouse.up();
   console.log(`[pp-top] drag Mountain #${mountain} from ${Math.round(from.x)},${Math.round(from.y)} to ${Math.round(to.x)},${Math.round(to.y)}: data-cast-lift=${lifted}`);
   expect(lifted, 'a press on the top card picks it up like a hand card').toBe('lifted');
@@ -195,7 +195,7 @@ forgeTest(titled("with Courser of Kruphix the top of alice's library is drawn on
     })
     .toBe('Plains');
   await alice.page.mouse.click(at.x, at.y);
-  const clickLift = await alice.page.locator(`[data-board-card="${plains}"]`).getAttribute('data-cast-lift').catch(() => null);
+  const clickLift = await boardCard(alice.page, plains!).getAttribute('data-cast-lift').catch(() => null);
   await alice.page.mouse.click(to.x, to.y);
   console.log(`[pp-top] click Plains #${plains}, then her battlefield: data-cast-lift after the first click=${clickLift}`);
   const lifeMid = await life(alice.page);
@@ -328,7 +328,7 @@ forgeTest(titled('a card Snapcaster Mage gives flashback is drawn as playable in
   await alice.page.mouse.move(strip.x + strip.width / 2, strip.y + 6);
   await alice.page.mouse.down();
   await alice.page.mouse.move(to.x, to.y, { steps: 10 });
-  const lifted = await alice.page.locator(`[data-board-card="${visions}"]`).getAttribute('data-cast-lift').catch(() => null);
+  const lifted = await boardCard(alice.page, visions).getAttribute('data-cast-lift').catch(() => null);
   await alice.page.mouse.up();
   const exiled = () => alice.page.locator('.seat[data-viewer] [data-zone="exile"] .card__name').allTextContents();
   await grindPriority([alice.page, bob.page], async () => (await exiled()).includes('Serum Visions') && (await stackCount(alice.page)) === 0, {
@@ -463,7 +463,7 @@ forgeTest(titled('a flashback card buried in a sixty-card graveyard: the pile gl
   await alice.page.mouse.move(at.x, at.y, { steps: 4 });
   await alice.page.mouse.down();
   await alice.page.mouse.move(to.x, to.y, { steps: 10 });
-  const lifted = { lift: await alice.page.locator(`[data-board-card="${visions}"]`).getAttribute('data-cast-lift').catch(() => null), view: await view.count() };
+  const lifted = { lift: await boardCard(alice.page, visions).getAttribute('data-cast-lift').catch(() => null), view: await view.count() };
   await alice.page.mouse.up();
   const exiled = () => alice.page.locator('.seat[data-viewer] [data-zone="exile"] .card__name').allTextContents();
   await grindPriority([alice.page, bob.page], async () => (await exiled()).includes('Serum Visions') && (await stackCount(alice.page)) === 0, {

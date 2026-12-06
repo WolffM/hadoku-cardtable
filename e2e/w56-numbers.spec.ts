@@ -25,7 +25,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { castUntilOnStack, enabledOk, grindPriority, makeTitled, offeredCard, says, stackCount } from './play/board.ts';
+import { boardCard, castUntilOnStack, enabledOk, grindPriority, makeTitled, offeredCard, says, stackCount } from './play/board.ts';
 import { assignBlock, attackingCards, ownBattlefieldCards, passDeclareAttackers, phaseOf } from './play/combat.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -149,7 +149,7 @@ forgeTest(
     await passDeclareAttackers(bob.page);
     await expect.poll(() => says(alice.page), { timeout: 90_000, message: 'the block window is open' }).toMatch(/select creatures to block/i);
     await assignBlock(alice.page, blockerX, attackerA);
-    await expect(alice.page.locator(`[data-board-card="${blockerX}"]`), 'X is marked blocking').toHaveAttribute('data-blocking', 'true', { timeout: 10_000 });
+    await expect(boardCard(alice.page, blockerX), 'X is marked blocking').toHaveAttribute('data-blocking', 'true', { timeout: 10_000 });
 
     await alice.page.getByTestId('live-full-control').click();
     await expect(alice.page.getByTestId('live-full-control')).toHaveAttribute('aria-pressed', 'true');
@@ -194,8 +194,8 @@ forgeTest(
     const impact: ImpactInfo | null = captured;
     console.log(`W56-N-EVIDENCE ${JSON.stringify({ step: 'blocked-damage', impact })}`);
     expect(impact!.key, 'the blow on Wall of Stone: A’s ram, or Forge’s own hit in Fast Mode').toMatch(new RegExp(`^(crash:${attackerA}|card:${blockerX}:)`));
-    await expect(alice.page.locator(`[data-board-card="${blockerX}"]`), 'the blocker survived — the damage-stays case, not the dying one').toHaveCount(1);
-    const blockerBox = (await alice.page.locator(`[data-board-card="${blockerX}"]`).boundingBox())!;
+    await expect(boardCard(alice.page, blockerX), 'the blocker survived — the damage-stays case, not the dying one').toHaveCount(1);
+    const blockerBox = (await boardCard(alice.page, blockerX).boundingBox())!;
     const onBlocker = impact!.numbers.filter(
       (n) => n.x >= blockerBox.x && n.x <= blockerBox.x + blockerBox.width && n.y >= blockerBox.y && n.y <= blockerBox.y + blockerBox.height,
     );

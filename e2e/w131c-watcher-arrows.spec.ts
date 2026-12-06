@@ -15,7 +15,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { makeTitled, says } from './play/board.ts';
+import { boardCard, makeTitled, says } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
 import { assignBlock, attackingCards, ownBattlefieldCards, passDeclareAttackers } from './play/combat.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
@@ -62,8 +62,8 @@ forgeTest(titled('a watcher sees the attack and the block it watches, as the sea
 
   // A watcher's pointer still reaches nobody: a press on the wall and a drag onto the Brute send nothing.
   const before = await arrows(alice);
-  const from = carol.page.locator(`[data-board-card="${wall}"]`);
-  const to = carol.page.locator(`[data-board-card="${brute}"]`);
+  const from = boardCard(carol.page, wall);
+  const to = boardCard(carol.page, brute);
   await from.dragTo(to);
   await carol.page.waitForTimeout(1_000);
   expect(await arrows(alice), 'nothing carol did reached the match').toEqual(before);

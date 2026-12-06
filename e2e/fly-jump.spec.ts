@@ -298,7 +298,7 @@ forgeTest(titled('a flyer keeps its loop through its own turn: priority, the poi
     const serraAngel = (await ownNamed(page, 'Serra Angel'))[0];
     expect(serraAngel, 'alice controls Serra Angel').toBeDefined();
     await clickCombat(boardCard(page, serraAngel!));
-    await expect(page.locator(`[data-board-card="${serraAngel}"]`), 'Serra Angel is declared attacking').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
+    await expect(boardCard(page, serraAngel), 'Serra Angel is declared attacking').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
     await page.waitForTimeout(6_000);
     const { outlineSamples } = await judge(page, 'attack window');
     expect(outlineSamples, 'the attacking flyer’s outline was actually sampled').toBeGreaterThan(0);

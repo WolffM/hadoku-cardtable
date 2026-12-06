@@ -38,7 +38,7 @@ import { resolve } from 'node:path';
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { castUntilOnStack, clickHandCard, clickOnce, enabledOk, makeTitled, nextPhaseLive, offeredCard, resizeWindow, says, stackCount } from './play/board.ts';
+import { boardCard, castUntilOnStack, clickHandCard, clickOnce, enabledOk, makeTitled, nextPhaseLive, offeredCard, resizeWindow, says, stackCount } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 import { clickCombat, decisionOk } from './play/combat.ts';
@@ -196,9 +196,9 @@ forgeTest(titled('attackers declared → the pop-up’s OK confirms them; the bo
   await expect(endTurn(page), 'declaring: End Turn greyed, not absent').toBeDisabled();
   await expectBox(page, 'declaring attackers');
 
-  await expect(page.locator(`[data-board-card="${memnite}"]`), 'Memnite is offered to attack').toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
-  expect(await clickCombat(page.locator(`[data-board-card="${memnite}"]`)), 'Memnite pressed').toBe(true);
-  await expect(page.locator(`[data-board-card="${memnite}"]`), 'Memnite is declared').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
+  await expect(boardCard(page, memnite), 'Memnite is offered to attack').toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
+  expect(await clickCombat(boardCard(page, memnite)), 'Memnite pressed').toBe(true);
+  await expect(boardCard(page, memnite), 'Memnite is declared').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
   mkdirSync(SHOTS, { recursive: true });
   await page.screenshot({ path: resolve(SHOTS, 'attackers-declared.png') });
 

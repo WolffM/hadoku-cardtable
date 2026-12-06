@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { PREFIX } from './identities.ts';
-import { castByDrag, enabledOk, handCardNamed, makeTitled, offered, stackCount } from './play/board.ts';
+import { boardCard, castByDrag, enabledOk, handCardNamed, makeTitled, offered, stackCount } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -82,7 +82,7 @@ forgeTest(titled('the wheel turns an enlarged Etali to Etali, Primal Sickness â€
   const page = alice.page;
   const id = await handCardNamed(page, FRONT);
   expect(id, 'Etali is in aliceâ€™s hand').not.toBeUndefined();
-  expect(await wheelOver(page, page.locator(`[data-board-card="${id}"]`), 'hand')).toEqual([FRONT, BACK, FRONT]);
+  expect(await wheelOver(page, boardCard(page, id!), 'hand')).toEqual([FRONT, BACK, FRONT]);
 
   const field = (await page.locator('[data-zone="battlefield"][data-owner="you"]').boundingBox())!;
   await castByDrag(page, stack, id!, { x: Math.round(field.x + field.width * 0.6), y: Math.round(field.y + field.height * 0.5) });

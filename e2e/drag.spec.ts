@@ -47,7 +47,7 @@
 import { expect, test } from '@playwright/test';
 
 import { messages } from './play/browser.ts';
-import { cancelCast, clickHandCard, dragHandCard, enabledOk, handCardNamed, handIds, livePrompt, makeTitled, offeredCard, offeredNamed, pressOffered, says, stackCount } from './play/board.ts';
+import { boardCard, cancelCast, clickHandCard, dragHandCard, enabledOk, handCardNamed, handIds, livePrompt, makeTitled, offeredCard, offeredNamed, pressOffered, says, stackCount } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -257,7 +257,7 @@ forgeTest(titled('a hand card dragged within the hand and released ends up betwe
   const acts = actsSent(alice);
 
   // Released just inside the first sibling's left edge: "before" it.
-  const targetBox = (await alice.page.locator(`[data-board-card="${target}"]`).boundingBox())!;
+  const targetBox = (await boardCard(alice.page, target).boundingBox())!;
   const armed = await dragHandCard(alice.page, moved, { x: targetBox.x + 2, y: targetBox.y + targetBox.height / 2 });
   expect(armed, 'the press armed the Arena gesture now, offered or not — the precondition this wave adds').toBe(true);
 

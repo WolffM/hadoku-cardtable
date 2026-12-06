@@ -18,7 +18,7 @@
 
 import { expect, test } from '@playwright/test';
 
-import { activateCard, BUTTON_ONE, castCard, castUntilOnStack, clickHandCard, makeTitled, offeredCard, stackCount } from './play/board.ts';
+import { activateCard, boardCard, BUTTON_ONE, castCard, castUntilOnStack, clickHandCard, makeTitled, offeredCard, stackCount } from './play/board.ts';
 import { assignBlock, clickCombat, passDeclareAttackers, passPriorityIn, phaseOf } from './play/combat.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { enabledOk, says, startScenarioMatch } from './play/scenario.ts';
@@ -161,7 +161,7 @@ forgeTest(titled('Q12 — a seat with one creature gets the block window, can as
   // renders a boolean prop's `data-*` as the literal string "true", never
   // an empty-value flag (that convention is DOM `setAttribute` code's, like
   // the gesture layer's `data-marquee` below — a different contract).
-  const card = bob.page.locator(`[data-board-card="${myId}"]`);
+  const card = boardCard(bob.page, myId);
   await expect(card, 'the one creature is offered as a blocker').toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
 
   // Blocking is a drag: the creature onto the attacker.
@@ -203,24 +203,24 @@ forgeTest(titled('Q14 — clicking a declared attacker undeclares it; a box over
   await expect(attacker, 'exactly the one scripted creature is on seat 0\'s board').toHaveCount(1);
   await expect(attacker, 'the window opened with nothing declared yet — not the claim under test').not.toHaveAttribute('data-attacking');
   const id = Number(await attacker.first().getAttribute('data-board-card'));
-  await expect(alice.page.locator(`[data-board-card="${id}"]`), 'it is offered, so a click (or a box) can act on it').toHaveAttribute('data-selectable', 'true');
+  await expect(boardCard(alice.page, id), 'it is offered, so a click (or a box) can act on it').toHaveAttribute('data-selectable', 'true');
 
   // Click it: declares it as an attacker.
-  expect(await clickCombat(alice.page.locator(`[data-board-card="${id}"]`)), 'the attacker pressed').toBe(true);
-  await expect(alice.page.locator(`[data-board-card="${id}"]`), 'the click declared it').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
+  expect(await clickCombat(boardCard(alice.page, id)), 'the attacker pressed').toBe(true);
+  await expect(boardCard(alice.page, id), 'the click declared it').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
   await expect.poll(() => says(alice.page), { timeout: 5_000, message: 'declaring an attacker left the live window entirely' }).toMatch(/^Select creatures to attack/i);
 
   // Click the SAME creature again: pulls it back (undeclares it).
-  await clickCombat(alice.page.locator(`[data-board-card="${id}"]`));
-  await expect(alice.page.locator(`[data-board-card="${id}"]`), 'a click on a declared attacker pulls it back').not.toHaveAttribute('data-attacking', { timeout: 10_000 });
+  await clickCombat(boardCard(alice.page, id));
+  await expect(boardCard(alice.page, id), 'a click on a declared attacker pulls it back').not.toHaveAttribute('data-attacking', { timeout: 10_000 });
 
   // 1. A box drawn over the declared attacker pulls it back too (Q14, w32 commit.ts) —
   // re-declare first, by a plain click (it is still offered — able to attack).
-  await expect(alice.page.locator(`[data-board-card="${id}"]`), 'it is offered again, to re-declare').toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
-  expect(await clickCombat(alice.page.locator(`[data-board-card="${id}"]`)), 'the attacker pressed again').toBe(true);
-  await expect(alice.page.locator(`[data-board-card="${id}"]`), 'the click re-declared it').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
+  await expect(boardCard(alice.page, id), 'it is offered again, to re-declare').toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
+  expect(await clickCombat(boardCard(alice.page, id)), 'the attacker pressed again').toBe(true);
+  await expect(boardCard(alice.page, id), 'the click re-declared it').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
   const canvas = alice.page.locator('[data-gesture-canvas]');
-  const box = await alice.page.locator(`[data-board-card="${id}"]`).boundingBox();
+  const box = await boardCard(alice.page, id).boundingBox();
   expect(box, 'the attacker has a box to sweep').not.toBeNull();
   const left = box!.x - 15;
   const top = box!.y - 15;
@@ -235,16 +235,16 @@ forgeTest(titled('Q14 — clicking a declared attacker undeclares it; a box over
   await expect(canvas, 'the marquee is drawing').toHaveAttribute('data-marquee', '', { timeout: 5_000 });
   await alice.page.mouse.move(right, bottom, { steps: 4 });
   await alice.page.mouse.up();
-  await expect(alice.page.locator(`[data-board-card="${id}"]`), 'the box pulled the attacker back').not.toHaveAttribute('data-attacking', { timeout: 10_000 });
+  await expect(boardCard(alice.page, id), 'the box pulled the attacker back').not.toHaveAttribute('data-attacking', { timeout: 10_000 });
 
   // Re-declare it by a plain click (it is still offered — able to attack).
-  await expect(alice.page.locator(`[data-board-card="${id}"]`), 'it is offered again, to re-declare').toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
-  expect(await clickCombat(alice.page.locator(`[data-board-card="${id}"]`)), 'the attacker pressed again').toBe(true);
-  await expect(alice.page.locator(`[data-board-card="${id}"]`), 'the click re-declared it').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
+  await expect(boardCard(alice.page, id), 'it is offered again, to re-declare').toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
+  expect(await clickCombat(boardCard(alice.page, id)), 'the attacker pressed again').toBe(true);
+  await expect(boardCard(alice.page, id), 'the click re-declared it').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
 
   // 2. A plain click on the now-declared attacker undeclares it.
-  await clickCombat(alice.page.locator(`[data-board-card="${id}"]`));
-  await expect(alice.page.locator(`[data-board-card="${id}"]`), 'a click on a declared attacker pulls it back').not.toHaveAttribute('data-attacking', { timeout: 10_000 });
+  await clickCombat(boardCard(alice.page, id));
+  await expect(boardCard(alice.page, id), 'a click on a declared attacker pulls it back').not.toHaveAttribute('data-attacking', { timeout: 10_000 });
 });
 
 /*
@@ -352,7 +352,7 @@ forgeTest(titled('Q18 — a stack ability is never selectable merely because its
   // `live/placed.ts`, replacing the old lone-band pulse outright), so the
   // ability carries its own `[data-placed-spell]`, never the source.
   await expect.poll(() => stackCount(alice.page), { timeout: 10_000, message: 'the activated ability reached the stack — the precondition "glint-hawk" sets up' }).toBeGreaterThan(0);
-  const source = alice.page.locator(`[data-board-card="${dragon}"]`);
+  const source = boardCard(alice.page, dragon);
   await expect(source, 'the pulse is gone with the band — nothing on the source marks itself').not.toHaveAttribute('data-stack-source', 'true');
   const ephemeral = alice.page.locator('[data-placed-spell]');
   await expect(ephemeral, 'the ability is its own ephemeral card now').toHaveCount(1, { timeout: 5_000 });
@@ -364,7 +364,7 @@ forgeTest(titled('Q18 — a stack ability is never selectable merely because its
   // whether or not Q18's fix exists — a spec that cannot fail is not a
   // spec.
   await expect(
-    alice.page.locator(`[data-board-card="${dragon}"]`),
+    boardCard(alice.page, dragon),
     'the source permanent is offered again while its own ability sits on the stack — the precondition this spec needs',
   ).toHaveAttribute('data-selectable', 'true');
 

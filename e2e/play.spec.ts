@@ -125,7 +125,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from '@
 
 import { toBoardView } from '../games/magic/ui/src/play/adapter.ts';
 import type { WireObject } from '../games/magic/ui/src/play/wire.ts';
-import { E2E_ERA, createRoom, enabledCancel, enabledOk, says, serverLog } from './play/board.ts';
+import { boardCard, E2E_ERA, createRoom, enabledCancel, enabledOk, says, serverLog } from './play/board.ts';
 import { messages, openFriend, type Friend } from './play/browser.ts';
 import { answerConfirm, confirmYes } from './play/confirm.ts';
 import { isSnapshot, matchTraffic, type Frame, type PlayMessage, type ServerEnvelope } from './play/frames.ts';
@@ -412,7 +412,7 @@ async function clickForcedCard(f: Friend): Promise<{ id: number; name: string } 
  * rather than teleporting, exactly as a hand would.
  */
 async function dragToBattlefield(f: Friend, cardId: number): Promise<void> {
-  const card = f.page.locator(`[data-board-card="${cardId}"]`);
+  const card = boardCard(f.page, cardId);
   const drop = f.page.locator('[data-zone="battlefield"][data-owner="you"]');
   const from = await card.boundingBox();
   const to = await drop.boundingBox();

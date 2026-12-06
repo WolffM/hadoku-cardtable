@@ -56,7 +56,7 @@ async function bobsCombat({ alice, bob }: ScenarioMatch, attack: boolean, until:
     // so with `attack` it waits for the Giant to be offered, pressed and drawn attacking.
     if (!declared && ATTACK.test(line)) {
       if (attack && (await clickCombat(giant))) {
-        await expect(bob.page.locator(`[data-board-card="${giantId}"]`), 'Forge declared the Giant attacking').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
+        await expect(boardCard(bob.page, giantId), 'Forge declared the Giant attacking').toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
       }
       const ready = attack ? (await giant.getAttribute('data-attacking')) === 'true' : (await enabledOk(bob.page).count()) > 0;
       if (ready) {
@@ -94,6 +94,7 @@ forgeTest(titled("the defender holding Swords to Plowshares gets priority once a
   const swords = await handCardNamed(m.alice.page, 'Swords to Plowshares');
   expect(swords, 'Swords to Plowshares is in alice’s hand').toBeDefined();
   const giantId = await m.alice.page.locator('li.board-card[data-attacking="true"]').first().getAttribute('data-board-card');
+  // The id is read back as an attribute string, and boardCard takes a number.
   const giant = m.alice.page.locator(`[data-board-card="${giantId}"]`);
   await castUntilOnStack(m.alice.page, stack, swords!, [giant]);
   const until = Date.now() + 60_000;

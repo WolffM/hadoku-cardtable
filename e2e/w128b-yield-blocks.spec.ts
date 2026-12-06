@@ -15,7 +15,7 @@
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { clickOnce, enabledOk, lifeOf, makeTitled, pressOffered, says, serverLog } from './play/board.ts';
+import { boardCard, clickOnce, enabledOk, lifeOf, makeTitled, pressOffered, says, serverLog } from './play/board.ts';
 import { passToDeclareAttackers, phaseOf } from './play/combat.ts';
 import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -33,7 +33,7 @@ async function ownId(page: Page, name: string): Promise<number> {
   return Number(await li.getAttribute('data-board-card'));
 }
 
-const flag = (page: Page, id: number, name: string): Promise<string | null> => page.locator(`[data-board-card="${id}"]`).first().getAttribute(name);
+const flag = (page: Page, id: number, name: string): Promise<string | null> => boardCard(page, id).first().getAttribute(name);
 
 /** Bob's Auto Yield pressed: the slot reads Cancel Yield, and the server saw it. */
 async function yieldOn(page: Page, stack: PlayStack): Promise<void> {
@@ -46,7 +46,7 @@ async function yieldOn(page: Page, stack: PlayStack): Promise<void> {
 /** Alice declares the Bears at bob and confirms. */
 async function attack(a: Page, bears: number): Promise<void> {
   await passToDeclareAttackers(a);
-  expect(await pressOffered(a.locator(`[data-board-card="${bears}"]`)), 'the Bears pressed').toBe(true);
+  expect(await pressOffered(boardCard(a, bears)), 'the Bears pressed').toBe(true);
   await expect.poll(() => flag(a, bears, 'data-attacking'), { timeout: 10_000, message: 'Forge declared the Bears' }).toBe('true');
   await enabledOk(a).first().click();
 }
@@ -63,7 +63,7 @@ const blockNotices = (stack: PlayStack): Record<string, unknown>[] =>
 
 /** Bob blocks the Bears with the Wall and presses OK; alice passes her priority to the end of combat, and bob took nothing. */
 async function blockAndFinishCombat(a: Page, b: Page, wall: number, stack: PlayStack): Promise<void> {
-  expect(await pressOffered(b.locator(`[data-board-card="${wall}"]`)), 'the Wall pressed').toBe(true);
+  expect(await pressOffered(boardCard(b, wall)), 'the Wall pressed').toBe(true);
   await expect.poll(() => flag(b, wall, 'data-blocking'), { timeout: 10_000, message: 'Forge assigned the block' }).toBe('true');
   await expect(enabledOk(b), "bob's OK is still live with the block assigned").toBeVisible();
   await enabledOk(b).click();

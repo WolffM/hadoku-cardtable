@@ -19,7 +19,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { enabledOk, makeTitled, pressOffered, says, serverLog } from './play/board.ts';
+import { boardCard, enabledOk, makeTitled, pressOffered, says, serverLog } from './play/board.ts';
 import { passToDeclareAttackers } from './play/combat.ts';
 import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -35,7 +35,7 @@ async function idOf(page: Page, whose: 'mine' | 'theirs', name: string): Promise
   return Number(await li.getAttribute('data-board-card'));
 }
 
-const flag = (page: Page, id: number, name: string): Promise<string | null> => page.locator(`[data-board-card="${id}"]`).first().getAttribute(name);
+const flag = (page: Page, id: number, name: string): Promise<string | null> => boardCard(page, id).first().getAttribute(name);
 
 /** The presses the gestures layer swallowed for an aim, as the client reported them to the match log. */
 const aimSwallows = (stack: PlayStack): Record<string, unknown>[] =>
@@ -50,7 +50,7 @@ forgeTest(titled('against bob alone one click declares the Bears, and facing one
   const wall = await idOf(b, 'mine', 'Wall of Stone');
 
   await passToDeclareAttackers(a);
-  expect(await pressOffered(a.locator(`[data-board-card="${bears}"]`)), 'the Bears pressed, once').toBe(true);
+  expect(await pressOffered(boardCard(a, bears)), 'the Bears pressed, once').toBe(true);
   await expect(a.locator('[data-gesture-canvas][data-aiming]'), 'alice’s board never aims').toHaveCount(0);
   await expect.poll(() => flag(a, bears, 'data-attacking'), { timeout: 10_000, message: 'Forge declared the Bears' }).toBe('true');
   expect(aimSwallows(stack), 'no press was swallowed for an aim').toEqual([]);
@@ -65,7 +65,7 @@ forgeTest(titled('against bob alone one click declares the Bears, and facing one
   for (const [name, page] of [['alice', a], ['bob', b]] as const) {
     await expect(arrow(page), `${name}: the arrow to bob stays while the Bears attack`).toHaveCount(1, { timeout: 10_000 });
   }
-  expect(await pressOffered(b.locator(`[data-board-card="${wall}"]`)), 'the Wall pressed, once').toBe(true);
+  expect(await pressOffered(boardCard(b, wall)), 'the Wall pressed, once').toBe(true);
   await expect(b.locator('[data-gesture-canvas][data-aiming]'), 'bob’s board never aims').toHaveCount(0);
   await expect.poll(() => flag(b, wall, 'data-blocking'), { timeout: 10_000, message: 'Forge assigned the block' }).toBe('true');
   expect(aimSwallows(stack), 'no press was swallowed for an aim').toEqual([]);
@@ -80,8 +80,8 @@ forgeTest(titled('with Jace out a click on an attacker still aims: nothing decla
   const jace = await idOf(a, 'theirs', 'Jace Beleren');
 
   await passToDeclareAttackers(a);
-  await expect(a.locator(`[data-board-card="${jace}"]`), 'Jace is offered as a defender').toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
-  expect(await pressOffered(a.locator(`[data-board-card="${memnite}"]`)), 'Memnite pressed').toBe(true);
+  await expect(boardCard(a, jace), 'Jace is offered as a defender').toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
+  expect(await pressOffered(boardCard(a, memnite)), 'Memnite pressed').toBe(true);
   await expect(a.locator('[data-gesture-canvas][data-aiming]'), 'the board aims').toHaveCount(1);
   await expect.poll(() => aimSwallows(stack).length, { timeout: 10_000, message: 'the swallowed click is logged' }).toBeGreaterThan(0);
   await a.waitForTimeout(750);

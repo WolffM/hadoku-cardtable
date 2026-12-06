@@ -33,7 +33,7 @@
  */
 import { expect, test, type Browser, type Page, type WebSocketRoute } from '@playwright/test';
 
-import { makeTitled, offeredNamed, resizeWindow, serverLog } from './play/board.ts';
+import { boardCard, makeTitled, offeredNamed, resizeWindow, serverLog } from './play/board.ts';
 import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -222,7 +222,7 @@ async function measure(browser: Browser, stack: PlayStack, run: Run): Promise<vo
 
   // The operator's gesture: press on the card, drag to the middle of her battlefield, let go, and
   // move the pointer 300 px away AT ONCE, then keep it drifting slowly for four seconds.
-  const card = (await alice.page.locator(`[data-board-card="${cardId}"]`).boundingBox())!;
+  const card = (await boardCard(alice.page, cardId!).boundingBox())!;
   const field = (await alice.page.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox())!;
   const release = { x: Math.round(field.x + field.width * 0.4), y: Math.round(field.y + field.height * 0.5) };
   await alice.page.mouse.move(card.x + card.width / 2, card.y + card.height / 2);

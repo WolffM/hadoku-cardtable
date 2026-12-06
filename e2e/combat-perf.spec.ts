@@ -28,7 +28,7 @@
  */
 import { expect, test, type Browser, type CDPSession, type Page } from '@playwright/test';
 
-import { enabledOk, makeTitled, ownNamed, resizeWindow, says } from './play/board.ts';
+import { boardCard, enabledOk, makeTitled, ownNamed, resizeWindow, says } from './play/board.ts';
 import { assignBlock, attackingCards, clickCombat, passToDeclareAttackers } from './play/combat.ts';
 import { forgeAvailability, type ForgeFixtures, forgeTest, type PlayStack } from './play/harness.ts';
 import { CATEGORIES, f1, f2, framesOf, pct, selfByName, spansOf, threadsOf, tickEveryFrame, topOf, topSelf, worstFrames, type CpuProfile, type Kind, type Span, type Threads, type TraceEvent } from './play/perf-trace.ts';
@@ -301,7 +301,7 @@ async function attack(browser: Browser, stack: PlayStack, seat: ForgeFixtures['s
 
   await measure(browserCdp, screens, `${variant}/declare`, async () => {
     for (const id of await creatures.evaluateAll((els) => els.map((el) => Number(el.getAttribute('data-board-card'))))) {
-      const card = alice.page.locator(`[data-board-card="${id}"]`);
+      const card = boardCard(alice.page, id);
       await clickCombat(card);
       await expect(card, `Forge declared ${id} attacking`).toHaveAttribute('data-attacking', 'true', { timeout: 10_000 });
     }

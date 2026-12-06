@@ -47,7 +47,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { away, eight, landing, type Box, type Point } from './aim.ts';
 
-import { clickOnce, grindPriority, makeTitled, says } from './play/board.ts';
+import { boardCard, clickOnce, grindPriority, makeTitled, says } from './play/board.ts';
 import { clickCombat, passPriorityIn, phaseOf, railAt } from './play/combat.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { logMarks } from './play/marks.ts';
@@ -140,12 +140,12 @@ forgeTest(
     expect(Number.isInteger(jace), 'Jace is on bob’s battlefield').toBe(true);
 
     await passToDeclareAttackers(alice.page);
-    await expect(alice.page.locator(`[data-board-card="${memnite}"]`), 'Memnite is offered to attack').toHaveAttribute('data-selectable', 'true', {
+    await expect(boardCard(alice.page, memnite), 'Memnite is offered to attack').toHaveAttribute('data-selectable', 'true', {
       timeout: 10_000,
     });
     // W14's own bug: the planeswalker must be offered as a drop target —
     // this is the assertion that fails without `attackDefenders`.
-    await expect(alice.page.locator(`[data-board-card="${jace}"]`), 'Jace is offered as a defender').toHaveAttribute('data-selectable', 'true', {
+    await expect(boardCard(alice.page, jace), 'Jace is offered as a defender').toHaveAttribute('data-selectable', 'true', {
       timeout: 10_000,
     });
 
@@ -157,8 +157,8 @@ forgeTest(
      * over Memnite itself: no arrow at all. Then over Jace: snapped to Jace.
      */
     const selfTargeter = alice.page.locator('[data-testid="targeter"]');
-    const memniteBox = (await alice.page.locator(`[data-board-card="${memnite}"]`).boundingBox())!;
-    const jaceBox = (await alice.page.locator(`[data-board-card="${jace}"]`).boundingBox())!;
+    const memniteBox = (await boardCard(alice.page, memnite).boundingBox())!;
+    const jaceBox = (await boardCard(alice.page, jace).boundingBox())!;
     await alice.page.mouse.move(memniteBox.x + memniteBox.width / 2, memniteBox.y + memniteBox.height * 0.75);
     await alice.page.mouse.down();
     await alice.page.mouse.move(memniteBox.x + memniteBox.width / 2, memniteBox.y + memniteBox.height * 0.2, { steps: 6 });
@@ -173,7 +173,7 @@ forgeTest(
     await alice.page.mouse.up();
 
     // Forge declared it: its own `Attacking`, not this client's intent mark.
-    await expect(alice.page.locator(`[data-board-card="${memnite}"]`), 'Memnite is declared attacking').toHaveAttribute('data-attacking', 'true', {
+    await expect(boardCard(alice.page, memnite), 'Memnite is declared attacking').toHaveAttribute('data-attacking', 'true', {
       timeout: 10_000,
     });
 
@@ -196,7 +196,7 @@ forgeTest(
       });
     expect(outline.style, 'the committed-attacker mark is a real outline').toBe('solid');
     expect(outline.width, 'with real width').not.toBe('0px');
-    await logMarks(alice.page.locator(`[data-board-card="${memnite}"]`), 'non-vigilant-attacker (Memnite)', 'W54-C-EVIDENCE');
+    await logMarks(boardCard(alice.page, memnite), 'non-vigilant-attacker (Memnite)', 'W54-C-EVIDENCE');
 
     /*
      * The lasting arrow: `combat:<memnite>`, drawn to Jace's own box. Read
@@ -269,7 +269,7 @@ forgeTest(
     expect(Number.isInteger(angelId), 'Serra Angel is on alice’s own battlefield').toBe(true);
 
     await passToDeclareAttackers(alice.page);
-    const attacker = alice.page.locator(`[data-board-card="${angelId}"]`);
+    const attacker = boardCard(alice.page, angelId);
     await expect(attacker, 'Serra Angel is offered to attack').toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
     await expect(attacker, 'not yet declared').not.toHaveAttribute('data-attacking');
 
@@ -335,7 +335,7 @@ forgeTest(titled('a selected attacker is drawn attacking, turned and with no chi
   };
 
   await passToDeclareAttackers(alice.page);
-  const attacker = alice.page.locator(`[data-board-card="${memnite}"]`);
+  const attacker = boardCard(alice.page, memnite);
   await expect(attacker, 'Memnite is offered to attack').toHaveAttribute('data-selectable', 'true', { timeout: 10_000 });
   for (const page of pages) await expect(drawnAttacking(page), 'not attacking before it is selected').toHaveCount(0);
 

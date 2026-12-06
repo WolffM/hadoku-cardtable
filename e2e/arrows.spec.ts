@@ -36,7 +36,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { handCardNamed, makeTitled, says, stackCount } from './play/board.ts';
+import { boardCard, handCardNamed, makeTitled, says, stackCount } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { raiseHand } from './play/phone.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -89,7 +89,7 @@ forgeTest(
 
       const wb = await handCardNamed(page, 'World Breaker');
       expect(wb, 'World Breaker is in alice’s hand, as the scenario scripts').toBeDefined();
-      await expect(page.locator(`[data-board-card="${wb}"]`), 'Forge offers World Breaker to cast').toHaveAttribute('data-selectable', /.*/, {
+      await expect(boardCard(page, wb!), 'Forge offers World Breaker to cast').toHaveAttribute('data-selectable', /.*/, {
         timeout: 45_000,
       });
 
@@ -97,7 +97,7 @@ forgeTest(
       // click lifts it and a second press over the viewer's own battlefield
       // plays it — Forge's cast trigger opens its OWN target ask next.
       await page.locator(`[data-board-card="${wb}"] button`).first().click();
-      await expect(page.locator(`[data-board-card="${wb}"]`), 'the click lifted it').toHaveAttribute('data-cast-lift', 'lifted');
+      await expect(boardCard(page, wb!), 'the click lifted it').toHaveAttribute('data-cast-lift', 'lifted');
       const bfBox = await boxOf(page, '.seat[data-viewer] [data-zone="battlefield"]');
       expect(bfBox, "alice's own battlefield has a box").not.toBeNull();
       const bf = centre(bfBox!);
@@ -120,7 +120,7 @@ forgeTest(
       // draws it instead, at the exact same park point — the SAME element
       // the arrow's tail must sit at.
       await expect(page.locator('[data-zone="stack"]'), 'World Breaker’s own spell is on the stack').toHaveAttribute('data-count', '1', { timeout: 5_000 });
-      expect(await page.locator(`[data-board-card="${wb}"]`).count(), 'World Breaker has no board element while its trigger asks for a target').toBe(0);
+      expect(await boardCard(page, wb!).count(), 'World Breaker has no board element while its trigger asks for a target').toBe(0);
       await expect(page.locator('[data-cast-ghost]'), 'the ghost has handed off').toHaveCount(0, { timeout: 5_000 });
       const stackBox = await boxOf(page, '[data-placed-spell]');
       expect(stackBox, 'the played card, standing in for its spell, has a real box').not.toBeNull();
@@ -166,12 +166,12 @@ forgeTest(
 
       const memnite = await handCardNamed(page, 'Memnite');
       expect(memnite, 'Memnite is in alice’s hand, as the scenario scripts').toBeDefined();
-      await expect(page.locator(`[data-board-card="${memnite}"]`), 'Forge offers it to cast').toHaveAttribute('data-selectable', /.*/, { timeout: 30_000 });
+      await expect(boardCard(page, memnite!), 'Forge offers it to cast').toHaveAttribute('data-selectable', /.*/, { timeout: 30_000 });
 
       // The click lifts it (arms — no button held — rather than resolving). A phone raises its hand first.
       await raiseHand(page, memnite);
       await page.locator(`[data-board-card="${memnite}"] button`).first().click();
-      await expect(page.locator(`[data-board-card="${memnite}"]`), 'click-armed, following the pointer').toHaveAttribute('data-cast-lift', 'lifted');
+      await expect(boardCard(page, memnite!), 'click-armed, following the pointer').toHaveAttribute('data-cast-lift', 'lifted');
 
       // Carry it out — "bring something back" — then back over the hand,
       // with no button held throughout.
@@ -189,19 +189,19 @@ forgeTest(
         'data-cancel-hint',
         /.*/,
       );
-      await expect(page.locator(`[data-board-card="${memnite}"]`), 'still lifted over the hand').toHaveAttribute('data-cast-lift', 'lifted');
+      await expect(boardCard(page, memnite!), 'still lifted over the hand').toHaveAttribute('data-cast-lift', 'lifted');
 
       const before = await stackCount(page);
       // The LEFT CLICK that ends the gesture, over the hand.
       await page.mouse.down();
       await page.mouse.up();
-      await expect(page.locator(`[data-board-card="${memnite}"]`), 'settled in the hand, not mid-cast').not.toHaveAttribute('data-cast-lift', /.*/, {
+      await expect(boardCard(page, memnite!), 'settled in the hand, not mid-cast').not.toHaveAttribute('data-cast-lift', /.*/, {
         timeout: 2_000,
       });
       log.push(`stack before ${before}, after ${await stackCount(page)}`);
       expect(await stackCount(page), 'nothing was cast').toBe(before);
       expect(await stackCount(page), 'and in particular not 1').toBe(0);
-      await expect(page.locator(`[data-board-card="${memnite}"]`), 'Memnite is still in the hand, and still offered').toHaveAttribute(
+      await expect(boardCard(page, memnite!), 'Memnite is still in the hand, and still offered').toHaveAttribute(
         'data-selectable',
         /.*/,
       );

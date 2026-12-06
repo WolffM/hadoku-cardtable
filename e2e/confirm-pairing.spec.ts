@@ -13,7 +13,7 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { enabledCancel, makeTitled, ownNamed, passOverStack, pressOffered, says, stackCount } from './play/board.ts';
+import { boardCard, enabledCancel, makeTitled, ownNamed, passOverStack, pressOffered, says, stackCount } from './play/board.ts';
 import { confirmYes } from './play/confirm.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch, type ScenarioMatch } from './play/scenario.ts';
@@ -41,7 +41,7 @@ forgeTest(titled('a yes/no window never shows another input’s line under its Y
 
   const [vial] = await ownNamed(alice.page, 'Aether Vial');
   expect(vial, 'alice controls the Vial').toBeDefined();
-  const card = alice.page.locator(`[data-board-card="${vial!}"]`);
+  const card = boardCard(alice.page, vial!);
   await expect.poll(() => card.evaluate((e) => e.hasAttribute('data-selectable')), { timeout: 45_000, message: 'the Vial is offered' }).toBe(true);
   expect(await pressOffered(card), 'the Vial pressed').toBe(true);
   await expect.poll(() => card.evaluate((e) => e.hasAttribute('data-tapped')), { timeout: 15_000, message: 'tapping the Vial activates it' }).toBe(true);

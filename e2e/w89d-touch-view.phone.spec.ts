@@ -20,7 +20,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { makeTitled, offeredCard } from './play/board.ts';
+import { boardCard, makeTitled, offeredCard } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { longPressCard, noSideways, PHONE, raiseHand, tapCard, touchDrag } from './play/phone.ts';
 import { startScenarioVsAi } from './play/scenario.ts';
@@ -158,7 +158,7 @@ forgeTest(titled('drag up: dragging a hand card past the hand’s edge plays it'
   const island = await offeredCard(page, 'Island', { zone: 'hand' });
   // The hand rests as a peek: a player raises it, then drags from it.
   await raiseHand(page, island);
-  const box = await page.locator(`[data-board-card="${island}"]`).boundingBox();
+  const box = await boardCard(page, island).boundingBox();
   if (box === null) throw new Error('Island has no box to drag from');
   const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   // Up and well clear of the hand row, onto the battlefield — PHONE is 390×844, the hand sits at the bottom.
@@ -206,13 +206,13 @@ forgeTest(
     // Scavenging Ooze's own graveyard-watching trigger popped an unrelated "resolve?" confirm mid-run
     // and is not this spec's to chase.
     const goyf = await battlefieldCardNamed(page, 'Tarmogoyf');
-    await expect(page.locator(`[data-board-card="${goyf}"]`)).toHaveAttribute('data-selectable', /.*/, { timeout: 15_000 });
+    await expect(boardCard(page, goyf)).toHaveAttribute('data-selectable', /.*/, { timeout: 15_000 });
 
     // A long-press on it reads — the view opens with a Target action — and does NOT choose it.
     await longPressCard(page, goyf);
     await expect(cardView(page), 'the long-press opened the view').toBeVisible();
     await expect(cardViewActions(page)).toHaveAttribute('data-verb', 'target');
-    await expect(page.locator(`[data-board-card="${goyf}"]`), 'still untouched — read, not chosen').toHaveAttribute('data-selectable', /.*/);
+    await expect(boardCard(page, goyf), 'still untouched — read, not chosen').toHaveAttribute('data-selectable', /.*/);
 
     // Close the view before choosing a DIFFERENT legal target — by its scrim, never with Escape,
     // which is ALSO `install.ts`'s own cancel key for the parked bolt (`cancelLive`).
@@ -222,7 +222,7 @@ forgeTest(
 
     // The target ask is answered: the bolt resolves, and Dark Confidant (toughness 2) is dead.
     await expect
-      .poll(() => page.locator(`[data-board-card="${confidant}"]`).count(), { timeout: 15_000, message: 'Dark Confidant left the battlefield — the bolt resolved on it' })
+      .poll(() => boardCard(page, confidant).count(), { timeout: 15_000, message: 'Dark Confidant left the battlefield — the bolt resolved on it' })
       .toBe(0);
     await noSideways(page);
   },

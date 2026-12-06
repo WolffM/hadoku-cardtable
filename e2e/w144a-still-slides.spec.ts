@@ -9,7 +9,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { castCard, handIds, makeTitled, offered, offeredCard, promptMethod, resizeWindow } from './play/board.ts';
+import { boardCard, castCard, handIds, makeTitled, offered, offeredCard, promptMethod, resizeWindow } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { dragRowOnto } from './play/order.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -88,15 +88,15 @@ forgeTest(titled('reduced motion: a hand card put down in a new place moves ther
   await expect.poll(async () => (await offered(page)).filter((id) => before.includes(id)).length, { timeout: 30_000, message: 'Forge offers every card in her hand' }).toBe(5);
   const [a, b, c, d, e] = before as [number, number, number, number, number];
 
-  const box = async (id: number) => (await page.locator(`[data-board-card="${id}"]`).boundingBox())!;
+  const box = async (id: number) => (await boardCard(page, id).boundingBox())!;
   const from = await box(a);
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down();
   await page.mouse.up();
-  await expect(page.locator(`[data-board-card="${a}"]`), 'picked up').toHaveAttribute('data-cast-lift', 'lifted');
+  await expect(boardCard(page, a), 'picked up').toHaveAttribute('data-cast-lift', 'lifted');
   const [cBox, dBox] = [await box(c), await box(d)];
   await page.mouse.move((cBox.x + cBox.width + dBox.x) / 2, cBox.y + cBox.height / 2, { steps: 10 });
-  await expect(page.locator(`[data-board-card="${d}"]`), 'in front of the fourth card').toHaveAttribute('data-arrange-target', 'before');
+  await expect(boardCard(page, d), 'in front of the fourth card').toHaveAttribute('data-arrange-target', 'before');
 
   await watchSlides(page, HAND_CARDS, WATCH_MS);
   await page.mouse.down();
