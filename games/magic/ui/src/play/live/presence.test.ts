@@ -48,7 +48,8 @@ const { placedMod, spellMovedBox, ownClickableBox } = vi.hoisted(() => {
 vi.mock('./placed.ts', () => placedMod);
 
 import { stubMatchTransport } from './transport.testing.ts';
-import { forgetPendingPlaced, anchorOf, installPresence, placeAnchor, placeSpot, PRESENCE_STALE_MS, queueHandMove, REPLAY_HELD_EVENT, spotOf, type PresenceHost, CLEARED_GRACE_MS, PARKED_RESTATE_MS } from './presence.ts';
+import { forgetPendingPlaced, installPresence, PRESENCE_STALE_MS, queueHandMove, REPLAY_HELD_EVENT, type PresenceHost, CLEARED_GRACE_MS, PARKED_RESTATE_MS } from './presence.ts';
+import { anchorOf, placeAnchor, placeSpot, spotOf } from './presence-anchor.ts';
 
 /** A board: the overlay covering it, both seats' battlefields and hands, one card of theirs. */
 function board(overrides: Readonly<Record<string, Box>> = {}, overlay: Box = { left: 0, top: 0, width: 1000, height: 800 }): { canvas: HTMLElement; theirCard: HTMLElement } {

@@ -256,7 +256,7 @@ import { carryCastOffStack, claimOwnLanding, endPlacement, notePlayedTo, placeme
 // is also what tells lane W to relay it; `onSpellDrawn` is the ghost's own
 // handoff signal — see `syncParkedGhost`'s own note.
 import { gripStackItem, holdSpell, isPlaced, onSpellDrawn, placeSpell, releaseSpell, stackBoxOf } from '../placed.ts';
-import { spotOf } from '../presence.ts';
+import { spotOf } from '../presence-anchor.ts';
 import { GLIDE_MS, HOUSE_DURATIONS } from '../../motion.ts';
 import { afterGlide, centre, nextFrame, perFrame, prefersReducedMotion, writeDurations } from '@hadoku/ui-shell/motion';
 import { drawnCentreOf, reportHandover, type HandoverFacts } from '../handover-report.ts';

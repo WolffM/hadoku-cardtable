@@ -157,8 +157,8 @@ forgeTest(titled('a card parked on a question stands still on the opponent’s s
  * `.presence__back`'s own state — `held` (a back exists with no `data-waiting`, `draw()`'s
  * `echo.held` branch), `placing` (a back exists WITH `data-waiting`, the `echo.placing !== null`
  * branch), or `none` (no back at all) — the external, DOM-visible proxy for exactly the three
- * states `presence.ts`'s own `handsOf()`/`draw()` distinguish, since nothing in this harness can
- * read that module's closed-over variables directly. Watched from `document.body`, the same scope
+ * states `presence-anchor.ts`'s `handsOf()` and `presence.ts`'s `draw()` distinguish, since nothing in
+ * this harness can read those modules' closed-over variables directly. Watched from `document.body`, the same scope
  * `watchBack` already uses, because `landCastGhost` appends into `.board`, not
  * `[data-board-overlay]`.
  */
