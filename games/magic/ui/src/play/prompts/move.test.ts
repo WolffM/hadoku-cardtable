@@ -190,6 +190,17 @@ describe('a scry: Top | Bottom, one prompt', () => {
     expectWireReply('order', answers[0]);
   });
 
+  it('the click a drag’s release leaves behind is the drag’s: it moves no card', () => {
+    const { source, dest } = scry();
+    const row = rowsOf(source())[0]!;
+    fireEvent.pointerDown(row, { button: 0, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(row, { clientX: 0, clientY: PAST_SLOP });
+    fireEvent.pointerUp(row, { clientX: 0, clientY: PAST_SLOP });
+    const dropped = [keysIn(source()), keysIn(dest())];
+    fireEvent.click(row, { detail: 1, clientX: 0, clientY: PAST_SLOP });
+    expect([keysIn(source()), keysIn(dest())]).toEqual(dropped);
+  });
+
   it('keeps the order within the bottom zone, and the arrow keys move a card along its pile', () => {
     const { source, dest, submit, answers } = scry();
     fireEvent.click(rowsOf(source())[0]!);
