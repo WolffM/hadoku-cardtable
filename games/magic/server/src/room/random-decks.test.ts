@@ -36,7 +36,7 @@ const FIXTURE = {
 };
 
 describe('drawRandomDecks', () => {
-	const library = loadTablesLibrary(REPO_ROOT);
+	const library = loadTablesLibrary(REPO_ROOT, undefined, { pools: 'later' });
 
 	it('draws two different decks from one era of the chosen family, on the real catalog', () => {
 		expect(library.faults).toEqual([]);
@@ -80,7 +80,7 @@ describe('drawRandomDecks', () => {
 
 /** `drawRandomDeck` (singular, tournament lock): one random deck for ONE player, from an era needing only one deck, not two. */
 describe('drawRandomDeck', () => {
-	const library = loadTablesLibrary(REPO_ROOT);
+	const library = loadTablesLibrary(REPO_ROOT, undefined, { pools: 'later' });
 
 	it('draws one deck from an era of the chosen family, on the real catalog', () => {
 		for (const pool of FORMAT_FAMILIES) {

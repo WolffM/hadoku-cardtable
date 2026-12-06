@@ -14,7 +14,7 @@ import { REPO_ROOT } from '../root.ts';
 import { draftIdOfPool, draftPoolId, newestFormat, NO_FORMAT, randomFormat } from './format-id.js';
 
 /** Every catalogued era, in catalog order: what a new room's format is drawn from. */
-const CATALOG = loadTablesLibrary(REPO_ROOT).formats.map(({ id, family }) => ({ id, family }));
+const CATALOG = loadTablesLibrary(REPO_ROOT, undefined, { pools: 'later' }).formats.map(({ id, family }) => ({ id, family }));
 /** The real frozen Standard pools, oldest first (`http/library.ts`), derived and never restated. */
 const POOLS = CATALOG.filter((f) => f.family === 'standard').map((f) => f.id);
 

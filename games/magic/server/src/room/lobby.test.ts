@@ -64,7 +64,7 @@ const testPresence = createSeatPresence({ seatReleaseMs: SEAT_RELEASE_MS, draftG
  * contract is the newest STANDARD era, never just the catalog's last entry.
  */
 /** Every catalogued era, in catalog order — what a new room's format is drawn from. */
-const CATALOG = loadTablesLibrary(REPO_ROOT).formats.map(({ id, family }) => ({ id, family }));
+const CATALOG = loadTablesLibrary(REPO_ROOT, undefined, { pools: 'later' }).formats.map(({ id, family }) => ({ id, family }));
 const POOLS = CATALOG.filter((f) => f.family === 'standard').map((f) => f.id);
 
 const CAROL = { id: 'fk:3333333333333333', name: 'user-carol', userId: 'uid-user-carol' };

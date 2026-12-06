@@ -314,7 +314,7 @@ describe('the report', () => {
 
 describe("a deck's summary", () => {
 	it('folds a real library deck into its size, basics and colours', () => {
-		const library = loadTablesLibrary(REPO_ROOT);
+		const library = loadTablesLibrary(REPO_ROOT, undefined, { pools: 'later' });
 		const deck = library.decks.find((d) => d.deck.name === 'Mono Green Infect') ?? library.decks[0]!;
 		const summary = summarizeDeck(deck.text, {}, deck.id);
 		expect(summary.name).toBe(deck.deck.name);
