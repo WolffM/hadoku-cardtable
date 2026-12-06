@@ -1,6 +1,4 @@
 import express from 'express';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { capacitySampler as kernelCapacitySampler, type CapacityDeps } from '@hadoku/service-kernel/capacity';
@@ -10,12 +8,10 @@ const ART_REDIRECTS = { path: (path: string): boolean => path.startsWith('/api/a
 const capacitySampler = (deps: CapacityDeps) => kernelCapacitySampler({ ...deps, uncountedPath: ART_REDIRECTS.path, uncountedField: ART_REDIRECTS.field });
 import { MAX_BATCHES_PER_MINUTE } from '@hadoku/service-kernel/relays';
 import { attachUsage } from './http/usage.js';
+import { closeListened, listenApp } from './listen.testing.ts';
 import type { TelemetryContext } from './telemetry.js';
 
-const servers: Server[] = [];
-afterEach(() => {
-	for (const s of servers.splice(0)) s.close();
-});
+afterEach(closeListened);
 
 async function usageApp(clock: { t: number }) {
 	const events: [string, TelemetryContext][] = [];
@@ -28,12 +24,9 @@ async function usageApp(clock: { t: number }) {
 	});
 	const app = express();
 	app.use('/api', api);
-	const server = createServer(app).listen(0);
-	servers.push(server);
-	await new Promise((r) => server.once('listening', r));
-	const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/usage`;
+	const { base } = await listenApp(app);
 	const post = (body: unknown, user = '3f2b8c1e-5d4a-4e7b-9a10-6c2d8e4f1a01', tier = 'guest') =>
-		fetch(base, {
+		fetch(`${base}/api/usage`, {
 			method: 'POST',
 			headers: {
 				'content-type': 'application/json',

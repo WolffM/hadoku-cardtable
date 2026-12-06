@@ -1,5 +1,6 @@
 import { generateKeyPairSync } from "node:crypto";
-import { createServer, type Socket } from "node:net";
+import { createServer } from "node:http";
+import type { Duplex } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -8,6 +9,7 @@ import {
   SHARED_SILENT_MS,
 } from "@hadoku/host-wire";
 
+import { listenApp } from "../../listen.testing.ts";
 import { AgentClient, LinkGroup, WATCH_STALL_MS } from "./client.js";
 
 function client() {
@@ -242,21 +244,18 @@ async function relayWith(
   after: string,
   later: string,
 ): Promise<{ logs: Record<string, unknown>[]; done: () => void }> {
-  const sockets: Socket[] = [];
-  const server = createServer((s) => {
+  const sockets: Duplex[] = [];
+  const server = createServer().on("upgrade", (_req, s: Duplex) => {
     sockets.push(s);
-    s.once("data", () => {
-      s.write(
-        `HTTP/1.1 101 Switching Protocols\r\nupgrade: ${RELAY_PROTOCOL}\r\nconnection: Upgrade\r\nx-agent-nonce: n\r\n\r\n${after}`,
-      );
-      setTimeout(() => s.write(later), 50);
-    });
+    s.write(
+      `HTTP/1.1 101 Switching Protocols\r\nupgrade: ${RELAY_PROTOCOL}\r\nconnection: Upgrade\r\nx-agent-nonce: n\r\n\r\n${after}`,
+    );
+    setTimeout(() => s.write(later), 50);
   });
-  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-  const port = (server.address() as { port: number }).port;
+  const { base } = await listenApp(server);
   const logs: Record<string, unknown>[] = [];
   const c = new AgentClient({
-    url: `http://127.0.0.1:${port}`,
+    url: base,
     key: generateKeyPairSync("ed25519").privateKey,
     log: (e) => logs.push(e),
   });

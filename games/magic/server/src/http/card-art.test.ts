@@ -1,8 +1,8 @@
 // @reads e2e/fixtures/sets-catalog.json
-import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
 import express from 'express';
 import { CDN_BASE, SCRYFALL_IMAGE_BASE } from '@hadoku/carddata/art';
+import { listenApp } from '@hadoku/game-server/listen.testing';
 import { describe, expect, it } from 'vitest';
 
 import { loadCardCatalog } from '../pools/catalog.js';
@@ -38,10 +38,9 @@ describe('GET /api/art/<id>: where every card image comes from', () => {
 		const api = express.Router();
 		attachCardArt(api, { art: ART, keys });
 		const app = express().use('/api', api);
-		const server = app.listen(0);
+		const { server, base } = await listenApp(app);
 		try {
-			const { port } = server.address() as AddressInfo;
-			return await fetch(`http://127.0.0.1:${port}${path}`, { redirect: 'manual' });
+			return await fetch(`${base}${path}`, { redirect: 'manual' });
 		} finally {
 			server.close();
 		}
@@ -83,10 +82,9 @@ describe('GET /api/art/<id>/artist: an id no committed table covers (AF632)', ()
 		const api = express.Router();
 		attachCardArt(api, { art: ART, keys, corpusDir: () => CORPUS });
 		const app = express().use('/api', api);
-		const server = app.listen(0);
+		const { server, base } = await listenApp(app);
 		try {
-			const { port } = server.address() as AddressInfo;
-			return await fetch(`http://127.0.0.1:${port}${path}`);
+			return await fetch(`${base}${path}`);
 		} finally {
 			server.close();
 		}

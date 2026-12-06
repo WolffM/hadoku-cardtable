@@ -7,7 +7,8 @@
  */
 import { createHmac } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+
+import { listenApp } from '../listen.testing.ts';
 
 export interface StandInEvent {
 	eventId: string;
@@ -121,7 +122,6 @@ export async function standInArchivebot(secret: string, now: () => number): Prom
 			void answer(path, JSON.parse(raw) as Record<string, unknown>).then(([status, body]) => reply(status, body));
 		});
 	});
-	await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-	self.url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	self.url = (await listenApp(server)).base;
 	return self;
 }

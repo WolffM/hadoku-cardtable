@@ -1,7 +1,7 @@
 import express from "express";
-import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { closeListened, listenApp } from "@hadoku/game-server/listen.testing";
 import type { Person } from "@hadoku/game-server/people";
 import {
   attachPreview,
@@ -232,7 +232,6 @@ describe("GET /preview/room/:id.{html,png}", () => {
   const rooms = new Map<string, PreviewRoom>();
   const fetched: string[] = [];
   let base: string;
-  let close: () => void;
   let deps: PreviewDeps;
   const people: Person = {
     name: "Hadoku",
@@ -326,12 +325,9 @@ describe("GET /preview/room/:id.{html,png}", () => {
     };
     attachPreview(router, deps);
     app.use(router);
-    const server = app.listen(0, "127.0.0.1");
-    await new Promise((r) => server.once("listening", r));
-    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    close = () => server.close();
+    ({ base } = await listenApp(app));
   });
-  afterAll(() => close());
+  afterAll(closeListened);
 
   it("answers the room's name and its line as og tags", async () => {
     const res = await fetch(`${base}/preview/room/r-open.html`);
