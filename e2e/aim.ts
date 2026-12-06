@@ -1,6 +1,6 @@
 /*
  * Where the board's arrows land, for the specs that measure them. An arrow aimed at a box takes the
- * nearest of its eight edge points (the corners and the mid-sides, `gestures/arrow.ts`'s
+ * nearest of its eight edge points (the corners and the mid-sides, ui-shell `effects/arrow.ts`'s
  * `edgeNearest`) and carries it `TIP_INSET` of the way to the box's centre, so the head lands on
  * the target (`aimAt`). The e2e tsconfig cannot import the app's source, so the rule is restated
  * here, once, for every spec.
@@ -17,7 +17,7 @@ export interface Point {
   y: number;
 }
 
-/** `gestures/arrow.ts`'s `TIP_INSET`. A change there must change this. */
+/** ui-shell `effects/arrow.ts`'s `TIP_INSET`. A change there must change this. */
 export const TIP_INSET = 0.25;
 
 export const centre = (b: Box): Point => ({ x: b.left + b.width / 2, y: b.top + b.height / 2 });

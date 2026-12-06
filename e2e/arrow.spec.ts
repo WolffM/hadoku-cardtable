@@ -38,7 +38,7 @@
  *
  * ## What makes it a proof rather than a picture
  *
- * The arrow is drawn in the OVERLAY's coordinates (`gestures/arrow.ts`
+ * The arrow is drawn in the OVERLAY's coordinates (ui-shell `effects/arrow.ts`
  * subtracts the overlay's box), so a correct reading has to add that box back.
  * Four independent ways of being wrong are excluded by construction:
  *
@@ -89,7 +89,7 @@ import { startScenarioMatch } from './play/scenario.ts';
 /** One CSS pixel. See the header for why that cannot pass a wrong arrow. */
 const TOL = 1;
 
-/** `gestures/arrow.ts`'s own head geometry for an arrow still being aimed (`GHOST.head`, `SPREAD`). A change there must change these. */
+/** ui-shell `effects/arrow.ts`'s own head geometry for an arrow still being aimed (`GHOST.head`, `SPREAD`). A change there must change these. */
 const HEAD_PX = 32;
 const HEAD_SPREAD_RAD = 0.4;
 

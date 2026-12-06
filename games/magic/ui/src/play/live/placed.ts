@@ -84,7 +84,7 @@
  *     drawn: when it leaves, its source card on the battlefield shimmers
  *     instead (`data-shimmer` on the board card, `card.css`).
  *   - `.placed__arrow[data-for="<item.id>"]` — one per target the item has
- *     (`aimAt`, `gestures/arrow.ts`, reused exactly as Settled requires — no
+ *     (`aimAt`, `@hadoku/ui-shell/effects`, reused exactly as Settled requires — no
  *     second geometry), redrawn on every `notify` and on every `gripStackItem`
  *     (item 8's other mutation point — see `registerRepaint`/`afterChange`
  *     below, the one place that call happens, so it is the one place a
@@ -106,7 +106,8 @@ import { AbilityChip } from './AbilityChip.tsx';
 import { resolvedTempo } from './tempo.ts';
 import { HiddenCard } from '../HiddenCard.tsx';
 import { battlefieldEntry, viewerOf, type BoardView, type StackEntry } from '../board-view.ts';
-import { aimBetween, breathe, landArrow, newArrow, positionArrow, removeArrow, retireCommitted } from './gestures/arrow.ts';
+import { aimBetween, breathe, newArrow, positionArrow, removeArrow } from '@hadoku/ui-shell/effects';
+import { landArrow, retireCommitted } from './gestures/arrow.ts';
 import { shards } from './departures.ts';
 import { centreOf } from '../lift.ts';
 import { battlefieldCard, cardBox, faceBox, overlayOf, zoneOf } from './board-dom.ts';

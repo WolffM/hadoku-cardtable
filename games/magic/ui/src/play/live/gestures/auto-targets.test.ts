@@ -14,7 +14,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { combatArrows } from './auto-targets.ts';
-import { clearAutoTargetArrows, drawAutoTargetArrows, landArrow, newArrow } from './arrow.ts';
+import { newArrow } from '@hadoku/ui-shell/effects';
+import { clearAutoTargetArrows, drawAutoTargetArrows, landArrow } from './arrow.ts';
 import type { LiveMatch } from '../match.ts';
 import type { BoardView, CombatBand } from '../../board-view.ts';
 

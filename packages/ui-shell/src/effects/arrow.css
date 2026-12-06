@@ -1,0 +1,224 @@
+/*
+ * The one arrow (`./arrow.ts`'s `newArrow`), told apart by a modifier the game adds: a tapered ribbon
+ * and a swept head. It fills the board's overlay, where every coordinate `./arrow.ts` computes is, and
+ * never takes the pointer, or a drop would land on it instead of the target; `overflow: visible` keeps
+ * a head drawn at the overlay's edge whole.
+ *
+ * Every arrow is its own colour (`--arrow-ink`) inside a rim (`--arrow-rim`): the arrow's colour pulled
+ * toward the theme's ink, which is built to stand out from the board, so the rim stands out on every
+ * theme and the core keeps its full colour. Nothing is faded: live and decided differ by weight and
+ * motion instead. The colours below are the fleet theme's and weigh nothing (`:where`), so a game's
+ * own sheet binds them to its tokens: `--arrow-ink`, `--arrow-rim`, `--arrow-ground` (what a brittle
+ * arrow fades toward and hollows its head with) and `--arrow-shadow` (under the rim).
+ */
+:where(.arrow) {
+  --arrow-ink: var(--color-primary);
+  --arrow-rim: color-mix(in srgb, var(--arrow-ink) 45%, var(--color-text));
+  --arrow-ground: var(--color-bg-card);
+  --arrow-shadow: color-mix(in srgb, var(--color-bg-overlay) 60%, transparent);
+}
+
+:where(.arrow-glow) {
+  --arrow-ink: var(--color-primary);
+}
+
+/* Another player's aim: the theme's plain ink, no colour of its own. */
+:where(.arrow--theirs) {
+  --arrow-ink: var(--color-text);
+}
+
+.arrow {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.arrow__spine {
+  fill: none;
+  stroke: none;
+}
+
+.arrow__rim {
+  fill: var(--arrow-rim);
+  stroke: var(--arrow-rim);
+  stroke-width: 4;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1.5px 2px var(--arrow-shadow));
+}
+
+.arrow__core {
+  fill: var(--arrow-ink);
+}
+
+/*
+ * A ghost: an aim still in progress. Its shaft is two dashed strokes along the stem instead of the
+ * ribbon: the rim's dash 2px longer at either end of each chunk, so every chunk keeps its outline,
+ * and both travel toward the tip — one period (`DASH` + `GAP` = 24px) every 0.63s. Butt caps cut
+ * each chunk square across the curve. No shadow while it travels: a filter is re-run on every frame
+ * it covers, and the travel repaints the shaft on every frame.
+ */
+.arrow[data-ghost] .arrow__shaft {
+  display: none;
+}
+
+.arrow[data-ghost] .arrow__rim {
+  filter: none;
+}
+
+.arrow__stem {
+  fill: none;
+  stroke-linecap: butt;
+}
+
+.arrow__rim > .arrow__stem {
+  stroke-width: 10;
+  stroke-dasharray: 17 7;
+  stroke-dashoffset: 2;
+  animation: arrow-travel-rim 0.63s linear infinite;
+}
+
+.arrow__core > .arrow__stem {
+  stroke: var(--arrow-ink);
+  stroke-width: 6;
+  stroke-dasharray: 13 11;
+  animation: arrow-travel-core 0.63s linear infinite;
+}
+
+@keyframes arrow-travel-core {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -24; }
+}
+
+@keyframes arrow-travel-rim {
+  from { stroke-dashoffset: 2; }
+  to { stroke-dashoffset: -22; }
+}
+
+/* Committed: once the gaps have closed, the rim bumps once. */
+.arrow[data-settle] .arrow__rim {
+  animation: arrow-settle 320ms ease-out both;
+}
+
+@keyframes arrow-settle {
+  35% { stroke-width: 7.5; }
+}
+
+/* The corner brackets on the target an aim is snapped to, until it is committed (`markArrow`), in the arrow's colours. They snap in once when drawn. */
+.arrow__mark {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: arrow-mark-arrive 260ms cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+}
+
+.arrow__mark-rim {
+  stroke: var(--arrow-rim);
+  stroke-width: 8;
+}
+
+.arrow__mark-core {
+  stroke: var(--arrow-ink);
+  stroke-width: 4;
+}
+
+@keyframes arrow-mark-arrive {
+  from { transform: scale(1.25); opacity: 0; }
+}
+
+/*
+ * An arrow that breathes (`breathe`): a blurred copy of it, under it, fades up and down. Its own
+ * layer, sized to what it copies, and only its opacity moves: the blur is drawn once and the
+ * compositor runs the pulse.
+ */
+.arrow-glow {
+  position: absolute;
+  z-index: 1;
+  overflow: visible;
+  pointer-events: none;
+  opacity: 0;
+  will-change: opacity;
+  animation: arrow-glow 1.4s ease-in-out infinite alternate;
+}
+
+.arrow-glow__body {
+  fill: var(--arrow-ink);
+  stroke: var(--arrow-ink);
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: blur(4px);
+}
+
+@keyframes arrow-glow {
+  to { opacity: 0.75; }
+}
+
+/*
+ * Brittle (`arrow.ts`'s `crack`): a decided aim that is not enough on its own. Its shaft is the stems
+ * in uneven chunks that stand still, faded toward the ground, the head hollow inside its rim, and
+ * every 3s a 0.3s shake of the whole arrow about its tail (`shakeFromTail`) — a transform on its own
+ * svg, so the compositor runs it. The game's overlay clips it, so the shake never widens the board's
+ * scrollable area.
+ */
+.arrow[data-brittle] {
+  --arrow-faded-ink: color-mix(in srgb, var(--arrow-ink) 40%, var(--arrow-ground));
+  --arrow-faded-rim: color-mix(in srgb, var(--arrow-rim) 45%, var(--arrow-ground));
+}
+
+.arrow[data-brittle] .arrow__shaft {
+  display: none;
+}
+
+.arrow[data-brittle] .arrow__stem {
+  animation: none;
+}
+
+.arrow[data-brittle] .arrow__rim {
+  fill: var(--arrow-faded-rim);
+  stroke: var(--arrow-faded-rim);
+}
+
+.arrow[data-brittle] .arrow__core > .arrow__stem {
+  stroke: var(--arrow-faded-ink);
+}
+
+.arrow[data-brittle] .arrow__core > .arrow__head {
+  fill: var(--arrow-ground);
+}
+
+.arrow[data-brittle]:not([data-closing]) {
+  animation: arrow-jitter 3s ease-in-out infinite;
+}
+
+@keyframes arrow-jitter {
+  0%, 86%, 100% { transform: translate(0, 0) rotate(0deg); }
+  88% { transform: translate(-2px, 1px) rotate(-2.5deg); }
+  90% { transform: translate(2px, -1px) rotate(2.5deg); }
+  92% { transform: translate(-1.5px, 0) rotate(-1.5deg); }
+  94% { transform: translate(1.5px, 1px) rotate(1.5deg); }
+  96% { transform: translate(-0.5px, 0) rotate(-0.5deg); }
+}
+
+/* Another player's aim, under this player's own arrow. */
+.arrow--theirs {
+  z-index: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arrow[data-brittle],
+  .arrow__stem,
+  .arrow__rim,
+  .arrow__mark {
+    animation: none !important;
+  }
+
+  .arrow-glow {
+    display: none;
+  }
+}

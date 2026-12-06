@@ -88,6 +88,8 @@ const SHARED: Record<string, string> = {
   'sound-builder': 'the sound tools (builder, sandbox, music review, queue) are one sheet’s screens',
   'front-card': 'one card across the front page: game-ui’s `front-card.css` paints the card, its patch notes and its gallery; Magic’s `front.css` adds its own kinds (upcoming, wildcard) and their rows',
   skeleton: 'one placeholder: game-ui’s `RoomShell.css` paints its sheen and the room title’s size; Magic’s `screens.css` adds its own sizes (heading, seat, row, sets, tile)',
+  arrow: 'one arrow on the board: ui-shell’s `effects/arrow.css` draws the ribbon, the ghost and the brittle crack; Magic’s `gestures/arrow.css` binds its colours, `placed.css` places the stack’s',
+  'arrow-glow': 'the breathing arrow’s glow: ui-shell’s `effects/arrow.css` draws the pulse; Magic’s `gestures/arrow.css` binds its colour',
   'ct-settings': 'the settings shell (`@game-ui/settings/Settings.tsx`): the game’s own sections, handed in by composition.tsx, draw its rows',
 };
 

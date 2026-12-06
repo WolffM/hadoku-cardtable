@@ -78,7 +78,7 @@ import { OFFERED_EVENT, OfferedEchoSchema,
   type PresenceSpot,
 } from '@hadoku/shared';
 
-import { newArrow, positionArrow } from './gestures/arrow.ts';
+import { newArrow, positionArrow } from '@hadoku/ui-shell/effects';
 import { endPlacement, expectPlacement, holdPlacementOf, pendingPlacementFor, renewPlacement, type PlayEnd } from '../placement.ts';
 import { CAST_LANDING_ATTR, expectedGapBox, landCastGhost } from './gestures/cast.ts';
 import { copyOfCard } from './departures.ts';

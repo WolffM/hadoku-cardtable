@@ -67,7 +67,7 @@ import { connectReplay, deliver, fixtureFrames, startReplayServer, untilMatch, t
 import { needsTarget } from './cast.ts';
 import { GLIDE_MS } from '../../motion.ts';
 import { TAPPED_PENDING_ATTR, UNTAPPED_PENDING_ATTR } from './commit.ts';
-import { TIP_INSET } from './arrow.ts';
+import { TIP_INSET } from '@hadoku/ui-shell/effects';
 import { installGestures } from './index.ts';
 import { MATCH_EVENTS } from '../transport.ts';
 import { PARK_UNANSWERED_MS } from './install.ts';
