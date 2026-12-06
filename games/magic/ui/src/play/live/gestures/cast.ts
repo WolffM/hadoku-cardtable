@@ -24,8 +24,9 @@ import type { BoardView } from '../../board-view.ts';
 import type { LiveMatch } from '../match.ts';
 import { handCardWidth, sizeAsCard } from '../../card-size.ts';
 import { GLIDE_MS } from '../../motion.ts';
-import { prefersReducedMotion } from '@hadoku/ui-shell/motion';
+import { centre, prefersReducedMotion } from '@hadoku/ui-shell/motion';
 import { cardBox, overlayOf } from '../board-dom.ts';
+import { copyOfCard } from '../departures.ts';
 import { entryHeft, landingWeight, playEntry, type EntryWeight } from '../entries.ts';
 import type { Point } from './types.ts';
 
@@ -245,14 +246,8 @@ const CAST_GHOST_ATTR = 'data-cast-ghost';
 export function parkedGhost(root: ParentNode, id: number): HTMLElement | null {
   const el = cardBox(root, id);
   if (!(el instanceof HTMLElement)) return null;
-  const ghost = el.cloneNode(true) as HTMLElement;
   // Nothing that finds a card by id or by test id may find the copy, and it is on offer for nothing.
-  for (const node of [ghost, ...ghost.querySelectorAll('[data-board-card], [data-card-id], [data-testid], [data-selectable]')]) {
-    node.removeAttribute('data-board-card');
-    node.removeAttribute('data-card-id');
-    node.removeAttribute('data-testid');
-    node.removeAttribute('data-selectable');
-  }
+  const ghost = copyOfCard(el);
   // Outside the zone it was drawn in, the zone's own sizing no longer reaches it.
   const { width, height } = el.getBoundingClientRect();
   if (width > 0 && height > 0) {
@@ -323,7 +318,7 @@ export function castLandingWeight(view: BoardView | null, cardId: number | null)
  */
 export function landCastGhost(root: ParentNode, id: number | null, ghost: HTMLElement, from: Point, arrived: HTMLElement, weight: EntryWeight | null = null, tempo = 1): Landing {
   const box = arrived.getBoundingClientRect();
-  const to = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  const to = centre(box);
   const turned = arrived.hasAttribute('data-tapped');
   const size = { width: turned ? box.height : box.width, height: turned ? box.width : box.height };
   ghost.setAttribute(CAST_LIFT_ATTR, 'parked');
@@ -333,7 +328,7 @@ export function landCastGhost(root: ParentNode, id: number | null, ghost: HTMLEl
   const start = ghost.getBoundingClientRect();
   const drawn = start.width > 0 && start.height > 0;
   const landing = {
-    from: drawn ? { x: start.left + start.width / 2, y: start.top + start.height / 2 } : from,
+    from: drawn ? centre(start) : from,
     to,
     shrink: drawn ? start.width - size.width : 0,
   };

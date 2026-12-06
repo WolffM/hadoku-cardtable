@@ -1,10 +1,9 @@
 /*
  * The other seat's presence on this board: their pointer, a card back under
  * it while they hold a card, and their arrow while they aim — and this seat's
- * own, sent to them. Ledger Z5; the schema and the rules of what may cross
- * the wire are `@hadoku/shared`'s `presence.ts`. Approved by the operator from
- * https://claude.ai/artifact/PWTF64Vae8zUUFfoCdipfu, with *"we should see the
- * pointer even when they aren't holding a card."*
+ * own, sent to them, whether or not they hold a card. The schema and the rules
+ * of what may cross the wire are `@hadoku/shared`'s `presence.ts`; when a
+ * message goes and when a pointer comes down is game-ui's `pointerPresence`.
  *
  * ## Sending
  *
@@ -49,12 +48,10 @@
  * sender to fall back to for it. The row reserves the gap the message names;
  * a copy of the card travels from the release point into it, the same trip
  * this seat's own played card makes (`gestures/cast.ts`'s `landCastGhost`),
- * while the real one waits hidden in its slot. The operator, 2026-10-07:
- * *"when cards actually get placed on the board it's not really coming from
- * the card hovering by the cursor."* With motion off (Fast Mode) it simply
- * appears, like everything else.
+ * while the real one waits hidden in its slot, so the card placed comes from
+ * the card they held. With motion off (Fast Mode) it simply appears.
  *
- * A SPELL is different (AD4 rule 2, wave 59): nothing travels. A release
+ * A SPELL is different: nothing travels. A release
  * carrying `placing.at` parks the back AT that exact point and waits — not a
  * battlefield gap, a spell has none — until the id shows up (their spell is
  * now on the stack, `cardsOf`): `./placed.ts`'s `placeSpell`
@@ -84,12 +81,13 @@ import { OFFERED_EVENT, OfferedEchoSchema,
 import { newArrow, positionArrow } from './gestures/arrow.ts';
 import { endPlacement, expectPlacement, holdPlacementOf, pendingPlacementFor, renewPlacement, type PlayEnd } from '../placement.ts';
 import { CAST_LANDING_ATTR, expectedGapBox, landCastGhost } from './gestures/cast.ts';
+import { copyOfCard } from './departures.ts';
 import type { EntryWeight } from './entries.ts';
 import { drawnCentreOf, PRESENCE_CARD_ATTR, reportHandover, type HandoverFacts, type Report } from './handover-report.ts';
 import { gripStackItem, holdSpell, onOwnClickable, onSpellMoved, placeSpell, releaseSpell, setPeerClickable, stackBoxOf, type Grip } from './placed.ts';
 import { handCardWidth, sizeAsCard } from '../card-size.ts';
 import { GLIDE_MS, HOUSE_DURATIONS, PLACEMENT_WAIT_MS } from '../motion.ts';
-import { afterGlide, everyFrame, nextFrame, prefersReducedMotion, writeDurations } from '@hadoku/ui-shell/motion';
+import { afterGlide, centre, everyFrame, nextFrame, prefersReducedMotion, writeDurations, type Point } from '@hadoku/ui-shell/motion';
 import { battlefieldCard, overlayOf, zoneOf } from './board-dom.ts';
 import type { MatchTransport } from './match.ts';
 import { hitAt, scopeOf } from '@hadoku/game-ui/dom.ts';
@@ -117,11 +115,9 @@ export const PARKED_RESTATE_MS = PRESENCE_STALE_MS / 2;
 /** A point wait's remaining life once the sender says its card is no longer parked and Forge has not yet said where it went. Started once, never pushed back by later messages. */
 export const CLEARED_GRACE_MS = 1500;
 /**
- * AE26: how long a spell of theirs that showed up on the stack BEFORE their
- * release point reached this screen (or, at the bottom, a permanent of theirs
- * already in its column) is remembered, so the point wait that
- * arrives next hands the back to it at once instead of standing beside the
- * face until a timer ends it (the Mana Leak screenshot, 2026-10-09).
+ * How long a spell of theirs that showed up on the stack BEFORE their release point reached this
+ * screen (or, at the bottom, a permanent of theirs already in its column) is remembered, so the
+ * point wait that arrives next hands the back to it at once, never a back beside the face.
  */
 const UNHANDED_MS = 5000;
 /** How many frames a placement's stand-in looks for the gap the board reserves for it before giving up. */
@@ -174,7 +170,7 @@ export interface PresenceHost {
    * replay's acting player).
    */
   readonly cardsOf?: (side: Side) => readonly number[];
-  /** AE26: the subset of `cardsOf` that is on the STACK (by card id) — a spell held there, never a permanent still being drawn. */
+  /** The subset of `cardsOf` that is on the STACK (by card id) — a spell held there, never a permanent still being drawn. */
   readonly stackCardsOf?: (side: Side) => readonly number[];
   /** Defaults to the real `prefers-reduced-motion` media query; the handoff travels only without it. */
   readonly reducedMotion?: () => boolean;
@@ -201,7 +197,6 @@ export interface PresenceHandle {
   dispose(): void;
 }
 
-type Point = { x: number; y: number };
 /** A side of the board: `'you'` drawn at the bottom, `'them'` at the top (`./board-dom.ts`'s `zoneOf`). */
 export type Side = 'you' | 'them';
 
@@ -361,9 +356,7 @@ export function placeAnchor(canvas: HTMLElement, anchor: PresenceAnchor, mirrore
  * fraction down mirrored — the sender's own side, at the bottom of their
  * board, is drawn at the TOP of this one (their opponent's place), and their
  * opponent's side, at their top, is drawn at this board's bottom (this seat's
- * own place). No zone's box scales it, on either side. The operator,
- * 2026-10-07: *"i'm hovering the top left card on my board, but looking at
- * the other screen it seems to be hovering the bottom left card."* `mirrored: false`, as
+ * own place). No zone's box scales it, on either side. `mirrored: false`, as
  * {@link placeAnchor}'s: a sender drawn at the bottom.
  */
 export function placeSpot(canvas: HTMLElement, spot: PresenceSpot, mirrored = true): Point | null {
@@ -405,17 +398,15 @@ function arrangingOf(canvas: HTMLElement): PresenceMessage['arranging'] {
   if (g.width === 0 || home.width === 0 || home.height === 0) return null;
   return {
     card: id,
-    x: bounded((g.left + g.width / 2 - (home.left + home.width / 2)) / home.width),
-    y: bounded((g.top + g.height / 2 - (home.top + home.height / 2)) / home.height),
+    x: bounded((centre(g).x - centre(home).x) / home.width),
+    y: bounded((centre(g).y - centre(home).y) / home.height),
   };
 }
 
 /**
  * What this seat's hands are doing, off the gesture layer's own marks — THREE
- * states, and the wire names each one outright (the operator, 2026-10-08, the
- * fourth report of a phantom that would not stand still: "as my cursor moves
- * to answer the question, i can see from the opponents view that the phantom
- * card is still attached. that's nonsense."):
+ * states, and the wire names each one outright, so a parked card never rides
+ * the cursor on the other screen:
  *
  *   `held`   — `data-cast-lift="lifted"`: the card follows the pointer.
  *   `parked` — `"parked"` or `"carried"`: let go, waiting (a question, an X, a
@@ -431,19 +422,11 @@ function arrangingOf(canvas: HTMLElement): PresenceMessage['arranging'] {
  */
 function handsOf(canvas: HTMLElement, aiming: boolean): { held: boolean; parked: Point | null; from: Point | null } {
   /*
-   * AE18 (2026-10-08, the operator, on top of AE12: "it looks like we have two
-   * sets of card play animations going on... a new card phantom pops into
-   * the cursor"): `settleParkedIfResolved` (`gestures/install.ts`) confirms
-   * landing and sets `CAST_LANDING_ATTR` on the real card SYNCHRONOUSLY, the
-   * same frame — but the ghost's own `CAST_LIFT_ATTR` does not flip to
-   * `'returning'` until the NEXT animation frame (`landCastGhost`'s own
-   * one-frame wait, so the flight has a painted start point to transition
-   * from). A presence tick that lands in that one-frame gap still finds the
-   * ghost `'parked'`, and sends `placing.at` once more for a card this very
-   * seat already knows is landing — the sender's own half of the stale
-   * `placing` the receiver's own rule (`draw()`'s `lifted` check) also
-   * guards against. Checked first, cheaply: this is never true outside that
-   * one frame.
+   * `settleParkedIfResolved` (`gestures/install.ts`) sets `CAST_LANDING_ATTR` on the real card
+   * the same frame it confirms a landing, but the ghost's `CAST_LIFT_ATTR` flips to `'returning'`
+   * only on the NEXT frame (`landCastGhost`'s one-frame wait). A tick in that gap would send
+   * `placing.at` once more for a card already landing — a second phantom on the other screen,
+   * whose `lifted` check guards the same. Checked first, cheaply: never true outside that frame.
    */
   if (canvas.querySelector(`[${CAST_LANDING_ATTR}]`) !== null) return { held: false, parked: null, from: null };
   const standing = canvas.querySelector<HTMLElement>(
@@ -452,7 +435,7 @@ function handsOf(canvas: HTMLElement, aiming: boolean): { held: boolean; parked:
   let parked: Point | null = null;
   if (standing !== null) {
     const p = standing.getBoundingClientRect();
-    if (p.width > 0) parked = { x: p.left + p.width / 2, y: p.top + p.height / 2 };
+    if (p.width > 0) parked = centre(p);
   }
   const held = standing === null && canvas.querySelector('[data-cast-lift="lifted"]') !== null;
   if (!aiming) return { held, parked, from: null };
@@ -618,10 +601,7 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
    * did not cause) or has no box yet (a test fixture with no stubbed rect).
    */
   function liftedCentre(fallback: Point): Point {
-    const lift = canvas.querySelector<HTMLElement>('[data-cast-lift]');
-    if (lift === null) return fallback;
-    const r = lift.getBoundingClientRect();
-    return r.width > 0 && r.height > 0 ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : fallback;
+    return drawnCentreOf(canvas.querySelector('[data-cast-lift]')) ?? fallback;
   }
 
   function onPointerMove(event: PointerEvent): void {
@@ -707,7 +687,7 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
   /** Their hand as `handoff` last saw it: a card that arrives somewhere came from here if it was in it. */
   let handBefore = handCardIds();
   /**
-   * AE26: a card of theirs that arrived with no wait to hand it to — see `UNHANDED_MS`. A spell; or,
+   * A card of theirs that arrived with no wait to hand it to — see `UNHANDED_MS`. A spell; or,
    * at the bottom, a permanent from their hand, whose placement only reserves its column.
    */
   let unhanded: { id: number; at: number } | null = null;
@@ -715,11 +695,9 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
    * The card of theirs a placement is waiting for, watched on the DOM until the board draws it in
    * its column: its tile copy flies there from where its stand-in is — the back in the gap, or,
    * for a creature that went to the stack first (the other seat held priority), the placed face
-   * its back turned into — instead of the card popping into the gap (presence.spec's release
-   * case, red on 812689e). On the DOM itself, so the flight starts in the same frame the board
-   * draws the card: waiting for the next match change showed the card in its slot for 13–79 ms
-   * first (the Viridian Shaman recording, 2026-10-09), and the next animation frame for one
-   * painted frame (w67-shaman's bears, a spell resolving before the glide ended).
+   * its back turned into — instead of the card popping into the gap. On the DOM itself, so the
+   * flight starts in the same frame the board draws the card: the next match change, or the next
+   * animation frame, would show the card in its slot first.
    */
   let stackBound: MutationObserver | null = null;
   /** How long `stackBound` watches — `PLACEMENT_WAIT_MS` on, pushed back while their card is still parked (`renewWait`). */
@@ -731,20 +709,13 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
    * into the gap meanwhile, so the point moves — and one sent just before their
    * screen let it go can arrive after this screen already handed the play over
    * (`forge:placement`, the spell's id, or the card home). Matched by POINT it
-   * stood up a second back wherever the point had moved to, for as long as their
-   * pointer kept sending (the Viridian Shaman recording, 2026-10-09; AE18 before
-   * it). True at the start: a joiner may arrive mid-play.
+   * would stand up a second back wherever the point had moved to, for as long as
+   * their pointer kept sending. True at the start: a joiner may arrive mid-play.
    */
   let lifted = true;
 
   function overlay(): HTMLElement | null {
     return overlayOf(canvas);
-  }
-
-  /** Where `el`'s centre is drawn this frame — mid-glide included — or null when it has no box. */
-  function drawnCentre(el: Element): Point | null {
-    const r = el.getBoundingClientRect();
-    return r.width > 0 ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
   }
 
   /** A wait its card never ended — a clock did: said, with how long the back stood, then taken down. */
@@ -794,8 +765,7 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
   }
   /**
    * Their spell is public while its stand-in is still gliding into its gap: the stand-in turns over
-   * on its way, so the card is revealed with the lands that pay for it (the operator, 2026-10-11:
-   * "release card, reveal it, pay for mana … can we squish together 1-3"), and the stack card that
+   * on its way, so the card is revealed with the lands that pay for it, and the stack card that
    * takes over where it comes to rest is the same face. The face is the one `placed.ts` already drew
    * for the held stack card, so it is never shown sooner than that one would be — a back until the
    * art has decoded — and looked for each frame until it is there or the glide is over.
@@ -804,26 +774,16 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
     const look = (): (() => void) | null => {
       if (back !== standIn || waiting === null || standIn.hasAttribute('data-face')) return null;
       const placed = canvas.querySelector(`[data-placed-card="${card}"]`);
-      const face = placed === null || placed.querySelector('.placed__back') !== null ? null : placed.querySelector('.placed__tile .card');
+      const face = placed === null || placed.querySelector('.placed__back') !== null ? null : placed.querySelector<HTMLElement>('.placed__tile .card');
       if (face === null) return NOT_YET;
       return () => {
-        standIn.append(faceCopy(face));
+        standIn.append(copyOfCard(face));
         standIn.setAttribute('data-face', '');
       };
     };
     const first = look();
     if (first === NOT_YET) everyFrame(look);
     else first?.();
-  }
-
-  /** A drawn face, stripped of everything the DOM addresses a card by. */
-  function faceCopy(face: Element): HTMLElement {
-    const copy = face.cloneNode(true) as HTMLElement;
-    for (const el of [copy, ...copy.querySelectorAll('[data-card-id], [data-testid]')]) {
-      el.removeAttribute('data-card-id');
-      el.removeAttribute('data-testid');
-    }
-    return copy;
   }
 
   /** A replay's held card (`REPLAY_HELD_EVENT`); null on a live board, always. */
@@ -834,9 +794,9 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
   /** The held back shows its card's face when a replay named it and a hand on this board draws that card face up. */
   function showHeldFace(): void {
     if (back === null || replayHeld === null || back.hasAttribute('data-face')) return;
-    const face = canvas.querySelector(`[data-zone="hand"] [data-board-card="${replayHeld}"] .card`);
+    const face = canvas.querySelector<HTMLElement>(`[data-zone="hand"] [data-board-card="${replayHeld}"] .card`);
     if (face === null) return;
-    back.append(faceCopy(face));
+    back.append(copyOfCard(face));
     back.setAttribute('data-face', '');
   }
 
@@ -904,17 +864,12 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
     if (liftedCard !== null && (liftedCard.id !== arranging.card || !liftedCard.el.isConnected)) drawArranging(root, box, null, mirrored);
     if (liftedCard === null) {
       const el = battlefieldCard(canvas, arranging.card, mirrored ? 'them' : 'you');
-      const face = el?.querySelector('.card');
+      const face = el?.querySelector<HTMLElement>('.card');
       if (!(el instanceof HTMLElement) || !face) return;
       const tile = document.createElement('div');
       tile.className = 'presence__lift';
       tile.setAttribute('aria-hidden', 'true');
-      const copy = face.cloneNode(true) as HTMLElement;
-      for (const n of [copy, ...copy.querySelectorAll('[data-card-id], [data-testid]')]) {
-        n.removeAttribute('data-card-id');
-        n.removeAttribute('data-testid');
-      }
-      tile.append(copy);
+      tile.append(copyOfCard(face));
       tile.style.width = `${el.getBoundingClientRect().width}px`;
       root.append(tile);
       el.setAttribute('data-arrange-dragging', '');
@@ -930,14 +885,11 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
    * The other half of the hand reorder: a back of THEIR hidden hand glides from `from` to
    * `to` (both indices, `./gestures/hand.ts`'s own doc comment has the
    * reason none of this ever carries an id). A plain `div.presence__back`,
-   * the SAME element their held card already uses — `[data-gliding]` (J3,
-   * wave 64) is its OWN attribute, sharing `[data-waiting]`'s 300ms
-   * house-curve transition in `presence.css` but never its "waiting on a
-   * placement" meaning: before this fold, this glide borrowed
-   * `[data-waiting]` itself, which read as a placement wait to anything
-   * watching for one (`e2e/presence.spec.ts`'s own placement assertions had
-   * to read past it). Every back is identical, so there is nothing to settle
-   * into: the glide alone is the whole signal.
+   * the SAME element their held card already uses — `[data-gliding]` is its
+   * OWN attribute, sharing `[data-waiting]`'s 300ms house-curve transition in
+   * `presence.css` but never its "waiting on a placement" meaning, so nothing
+   * watching for a placement wait reads it as one. Every back is identical, so
+   * there is nothing to settle into: the glide alone is the whole signal.
    */
   function glideHandMove(root: HTMLElement, box: DOMRect, move: PresenceEcho['handMove']): void {
     if (move === null) return;
@@ -1005,13 +957,13 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
       // A play already handed over (no lift since): this echo was true when it was SENT, and is
       // that play's stale tail now — see `lifted`.
       if (waiting === null && placingAt !== null && lifted) {
-        // AD4 rule 2: wait right here — a point, not a battlefield gap — until the spell's id
+        // Wait right here — a point, not a battlefield gap — until the spell's id
         // shows up on the stack (`handoff`, below), or a permanent's own placement supersedes this.
         standBack(root, box, placingAt);
         back!.setAttribute('data-waiting', '');
         play = { releasedAt: Date.now(), glideStartedAt: null, glideEndedAt: null, stackFrameAt: null };
         waiting = { timer: setTimeout(() => expire('timeout'), PLACEMENT_WAIT_MS), forBattlefield: false, card: null, owner: null, hand: theirHandBacks().length, inHand: handCardIds(), cleared: false, since: Date.now(), diag: newDiag() };
-        // AE26: their card beat this message here (Forge's frame won the race against presence):
+        // Their card beat this message here (Forge's frame won the race against presence):
         // a spell already drawn pending at nobody's point, or a permanent already in its column.
         // Hand the point over NOW — the one object, in place — never a back beside a face until
         // a timer ends it.
@@ -1092,8 +1044,7 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
   /**
    * Whether a fresh card of theirs is a SPELL on the stack. The host's own reader when it
    * has one: "not on the battlefield yet" is also true of a land in the frame before React
-   * draws it, and that misread handed a land drop to the stack layer (presence.spec's
-   * release case, 3/3 red on the first AE26 cut).
+   * draws it, and that misread would hand a land drop to the stack layer.
    */
   function onTheirStack(id: number): boolean {
     const stack = host.stackCardsOf?.(side);
@@ -1112,7 +1063,7 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
     const at = backAt;
     play.stackFrameAt ??= Date.now();
     back?.setAttribute(PRESENCE_CARD_ATTR, String(id));
-    reportHandover(host.report, 'handover', canvas, receiverFacts(id, 'stack', back === null ? null : drawnCentre(back), at));
+    reportHandover(host.report, 'handover', canvas, receiverFacts(id, 'stack', drawnCentreOf(back), at));
     if (at !== null) placeSpell(id, at, side);
     stopWaiting('spell');
     return at;
@@ -1133,9 +1084,8 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
    * more back there than at any point of the wait). The stand-in goes home the
    * way the caster's own screen sends it — `landCastGhost`, the one trip a card
    * makes to its place on either screen — from where it stands to the last back
-   * of their hand, which waits hidden until it lands. The operator, 2026-10-09:
-   * *"it should have returned to the hand using the same animation as how cards
-   * return to the hand when viewed from the active players side."*
+   * of their hand, which waits hidden until it lands: the same trip home on
+   * both screens.
    */
   function flyHome(): void {
     const from = back?.getBoundingClientRect() ?? null;
@@ -1150,7 +1100,7 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
     face.className = 'card-back';
     ghost.append(face);
     ghost.style.width = `${from.width}px`;
-    landCastGhost(canvas, null, ghost, { x: from.left + from.width / 2, y: from.top + from.height / 2 }, slot);
+    landCastGhost(canvas, null, ghost, centre(from), slot);
   }
 
   /**
@@ -1180,7 +1130,7 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
     const wait = waiting;
     const land = (): Point | null => {
       if (waiting !== wait || back !== standIn) return null;
-      const at = (standIn === null ? null : drawnCentre(standIn)) ?? backAt;
+      const at = drawnCentreOf(standIn) ?? backAt;
       stopWaiting('drawn');
       return at;
     };
@@ -1205,12 +1155,11 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
       if (waiting !== null) waiting.diag.seen = ids;
     }
     if (waiting === null) {
-      // AE26: a spell arriving with no wait to hand it to is remembered for the point wait that
-      // may be a message behind it (Forge's frame beat presence here). So is a permanent from
-      // their hand at the bottom: its placement only reserves the column, and the point wait is
-      // what lands it (run 42204349837: a replayed Swamp in its column one message ahead of its
-      // release, whose back then stood beside it until the grace). A permanent's arrival at the
-      // top is `onPlacement`'s, never this.
+      // A spell arriving with no wait to hand it to is remembered for the point wait that may
+      // be a message behind it (Forge's frame beat presence here). So is a permanent from their
+      // hand at the bottom: its placement only reserves the column, and the point wait is what
+      // lands it, never a back beside the card until the grace. A permanent's arrival at the top
+      // is `onPlacement`'s, never this.
       const early = fresh.find((id) => onTheirStack(id)) ?? (side === 'you' ? fresh.find((id) => before.has(id) || handBefore.has(id)) : undefined);
       if (early !== undefined) unhanded = { id: early, at: Date.now() };
     }
@@ -1237,7 +1186,7 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
         const standIn = back;
         nextFrame(() => {
           if (waiting === null || back !== standIn || owner === null || pendingPlacementFor(owner) === null) return;
-          // AE26 (the Mana Leak screenshot): a CREATURE dragged to the battlefield carries a
+          // A CREATURE dragged to the battlefield carries a
           // placement (a column is reserved, this wait expects it there) — but while the other
           // seat holds priority it sits on the STACK first. Past React's commit (this frame) a
           // fresh id of theirs that is still nowhere on the battlefield, with the reservation
@@ -1247,10 +1196,10 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
           // reader (tests), "not on the battlefield" stands in for it.
           //
           // Forge answers a cast in about the glide's own time, so the back may still be on its
-          // way into the gap: handing over then drew the face short of it, and the card hopped the
-          // rest of the way when it landed (w67-shaman, 16 px). The glide finishes first, the stack
-          // card held hidden meanwhile (`holdSpell`: its pending window alone ran out first when
-          // the glide started late, and it showed at the default spot). A spell that resolves
+          // way into the gap: handing over then would draw the face short of it, and the card hop
+          // the rest of the way when it landed. The glide finishes first, the stack card held
+          // hidden meanwhile (`holdSpell`: its pending window alone can run out first when the
+          // glide starts late, and it would show at the default spot). A spell that resolves
           // meanwhile is in its column, and `onPlacement`'s watch flies it there.
           const onStack = fresh.find((id) => onTheirStack(id));
           if (onStack === undefined) return;
@@ -1271,7 +1220,7 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
             // It lands from where the stack draws it then, which need not be where it was handed over.
             flyWhenDrawn(onStack, () => {
               const drawn = stackBoxOf(onStack);
-              return drawn === null ? at : { x: drawn.left + drawn.width / 2, y: drawn.top + drawn.height / 2 };
+              return drawn === null ? at : centre(drawn);
             });
           };
           settle();
@@ -1379,13 +1328,12 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
     // it is a stand-still reveal. A spell handed over to the stack re-arms this from there.
     flyWhenDrawn(card, () => {
       if (waiting !== wait || back !== standIn) return null;
-      const at = drawnCentre(standIn) ?? backAt;
+      const at = drawnCentreOf(standIn) ?? backAt;
       stopWaiting('drawn');
       return at;
     });
     // The board draws the reserved gap on its next commit — usually before the next frame, not
-    // always under load (a busy CI runner left the back at the release point, w67-shaman): looked for
-    // again each frame until it is there.
+    // always under load: looked for again each frame until it is there.
     // A spell that reaches the stack meanwhile waits for the glide (`handoff`'s `settle`).
     glide = 'seeking';
     let frames = GAP_FRAMES;
@@ -1402,7 +1350,7 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
       return () => {
         // It stands in the gap from here: a spell it hands over to (a creature held on the stack)
         // is drawn there, not back at the release point (the Viridian Shaman recording).
-        backAt = { x: gap.left + gap.width / 2, y: gap.top + gap.height / 2 };
+        backAt = centre(gap);
         standIn.style.left = `${backAt.x - box2.left}px`;
         standIn.style.top = `${backAt.y - box2.top}px`;
         play.glideStartedAt = Date.now();
@@ -1426,13 +1374,13 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
     if (parsed.data.seat === host.seat) return;
     // A watcher draws ONE pointer — both seats' would share the one cursor and jump between them — and
     // it is the acting player's, on that player's own side: the table stays the way the watcher turned
-    // it when the turn passes (the operator, 2026-11-01), and the idle player's cursor says nothing.
+    // it when the turn passes, and the idle player's cursor says nothing.
     if (host.seat === null && host.playerOfSeat?.(parsed.data.seat) != null && !watchedPointer(parsed.data.seat)) return;
     draw(parsed.data);
   }
 
   /**
-   * AD4 rule 3: another seat's hand took hold of a stack item, moved it or let
+   * Another seat's hand took hold of a stack item, moved it or let
    * go — any item, theirs or this seat's own — so this screen's copy follows,
    * with the server's word on who holds it (`holders`). `gripStackItem`
    * registers the item fresh when this screen has no point for it (a JOINER's
@@ -1475,9 +1423,8 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
    * Throttled to `PRESENCE_SEND_MS` like the pointer, the latest point of each id winning, and its
    * grip kept: a pick-up or a let-go is never lost behind a move, since the server keeps who holds
    * what by them. Every message is a full repaint of the stack layer on the other screen, which
-   * eases between them (`placed.ts`'s `drawnPoint`), and one per pointer event outran
-   * that screen's frames (the operator, 2026-10-10, of an ability chip: "weirdly visually laggy …
-   * only see from the opponents view").
+   * eases between them (`placed.ts`'s `drawnPoint`), and one per pointer event outruns
+   * that screen's frames: the chip lags there.
    */
   const placedDue = new Map<number, { at: PresenceSpot; grip: Grip }>();
   const placedSend = throttle(PRESENCE_SEND_MS, () => {
@@ -1502,7 +1449,7 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
    * (`@hadoku/shared`'s `offered.ts`). At most one goes every `PRESENCE_SEND_MS`, so a burst of
    * prompts never meets the server's cap, and it carries every card drawn clickable since the last
    * one: a target pressed at once is clickable for less than the window, and a latest-wins send
-   * dropped it, so the other screen slid a chip across it (#72). The other screen keeps them clear
+   * dropped it, so the other screen slid a chip across it. The other screen keeps them clear
    * for the turn either way (`placed.ts`'s `clickable`).
    */
   let offeredDue: readonly number[] | null = null;
