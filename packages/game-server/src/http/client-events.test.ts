@@ -4,24 +4,22 @@
  * refused and named, and one user's flood is cut at the play socket's per-second limit without
  * silencing anyone else.
  */
-import { createServer, type Server as HttpServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as edgeMod from '../edge-auth.ts';
 import { TEST_EDGE_SECRET } from '../edge-headers.testing.ts';
 import * as eventsMod from './client-events.ts';
+import { closeListened, listenApp } from '../listen.testing.ts';
 
 vi.hoisted(() => {
 	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
 	delete process.env.CARDTABLE_INSECURE_NO_EDGE_AUTH;
 });
 
-const servers: HttpServer[] = [];
 let logged: Record<string, unknown>[] = [];
 
 afterEach(async () => {
-	await Promise.all(servers.splice(0).map((s) => new Promise((r) => s.close(r))));
+	await closeListened();
 	logged = [];
 });
 
@@ -33,10 +31,7 @@ async function openApp(now: () => number = Date.now): Promise<string> {
 	api.use(express.json({ limit: '1mb' }));
 	eventsMod.attachClientEvents(api, { log: (entry) => logged.push(entry), now });
 	app.use('/api', api);
-	const server = createServer(app);
-	await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-	servers.push(server);
-	return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	return (await listenApp(app)).base;
 }
 
 async function post(base: string, body: unknown, user = 'u-1'): Promise<number> {

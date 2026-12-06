@@ -4,15 +4,14 @@
  * `toReport` stands in for one.
  */
 import express from 'express';
-import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { GameStatsError, type MatchReport, type RecordMatchOptions } from '@wolffm/prefs-client/games';
 
 import { NO_MATCH } from '../http/room-core.ts';
 import { identityFromHeaders } from '../room/identity.ts';
 import { createStatsReporter, statsReporterFor } from './reporter.ts';
 import { attachResultRoute, buildFrozenSeats, relayOutcomeReport, type ReportOutcome, type ResultRoom, type RoundContext } from './relay-results.ts';
+import { closeListened, listenApp } from '../listen.testing.ts';
 
 const REPORT: MatchReport = {
 	matchId: 'm-round-0001',
@@ -33,6 +32,8 @@ function recorder(outcomes: Array<'ok' | Error>) {
 	};
 	return { calls, record };
 }
+
+afterEach(closeListened);
 
 describe('createStatsReporter', () => {
 	it('posts under the game’s id with the service key, without blocking the caller, and logs no key', async () => {
@@ -98,7 +99,7 @@ describe('createStatsReporter', () => {
 describe('statsReporterFor', () => {
 	it('posts to the config’s prefs mount with its service key', async () => {
 		const seen: Array<{ method: string | undefined; url: string | undefined; key: string | string[] | undefined }> = [];
-		const server = createServer((req, res) => {
+		const { port } = await listenApp((req, res) => {
 			seen.push({ method: req.method, url: req.url, key: req.headers['x-user-key'] });
 			req.resume();
 			req.on('end', () => {
@@ -106,18 +107,13 @@ describe('statsReporterFor', () => {
 				res.end(JSON.stringify({ matchId: REPORT.matchId, duplicate: false, ratings: {} }));
 			});
 		});
-		await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-		try {
-			const prefsBaseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/prefs`;
-			const lines: Array<Record<string, unknown>> = [];
-			const reporter = statsReporterFor({ serviceKey: 'k', prefsBaseUrl }, 'TOY_SERVICE_KEY', 'toy', (l) => lines.push(l));
-			reporter.report(REPORT);
-			await reporter.idle();
-			expect(seen).toEqual([{ method: 'POST', url: '/prefs/api/v1/_games/toy/matches', key: 'k' }]);
-			expect(lines).toEqual([{ evt: 'stats-recorded', matchId: REPORT.matchId, duplicate: false, attempt: 1 }]);
-		} finally {
-			await new Promise<void>((r) => server.close(() => r()));
-		}
+		const prefsBaseUrl = `http://127.0.0.1:${port}/prefs`;
+		const lines: Array<Record<string, unknown>> = [];
+		const reporter = statsReporterFor({ serviceKey: 'k', prefsBaseUrl }, 'TOY_SERVICE_KEY', 'toy', (l) => lines.push(l));
+		reporter.report(REPORT);
+		await reporter.idle();
+		expect(seen).toEqual([{ method: 'POST', url: '/prefs/api/v1/_games/toy/matches', key: 'k' }]);
+		expect(lines).toEqual([{ evt: 'stats-recorded', matchId: REPORT.matchId, duplicate: false, attempt: 1 }]);
 	});
 
 	it('names the config’s env var when there is no key', () => {
@@ -229,11 +225,9 @@ describe('attachResultRoute', () => {
 			log: () => {},
 			now: () => 99,
 		});
-		const server = createServer(app);
-		await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-		const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+		const { base } = await listenApp(app);
 		const post = (body: unknown) => fetch(`${base}/rooms/r1/result`, { method: 'POST', headers: HEADERS, body: JSON.stringify(body) });
-		return { post, reports, handed, close: () => new Promise<void>((r) => server.close(() => r())) };
+		return { post, reports, handed };
 	}
 
 	it("answers room-core's NO_MATCH for a missing room and for a caller not in it, and 403s a member neither leading nor seated", async () => {
@@ -241,7 +235,6 @@ describe('attachResultRoute', () => {
 			const s = await serve(room);
 			const res = await s.post({ matchId: 'm-round-0001', result: {} });
 			const body: unknown = await res.json();
-			await s.close();
 			return [res.status, body];
 		};
 		expect(await answer(undefined)).toEqual([404, NO_MATCH]);
@@ -253,32 +246,24 @@ describe('attachResultRoute', () => {
 	it('a seated host reports under the round’s own id; no id is refused, and so is a payload the game refuses', async () => {
 		const room: ResultRoom = { gameType: 'toy', settings: { mode: 'teams' }, leader: 'someone-else', seats: ['someone-else', hostId], members: [{ id: hostId, name: 'Host' }] };
 		const s = await serve(room);
-		try {
-			expect((await s.post({ result: {} })).status).toBe(400);
-			expect((await s.post({ matchId: 'm-round-0002', result: 'bad' })).status).toBe(400);
-			const ok = await s.post({ matchId: 'm-round-0003', result: { any: 'thing' } });
-			expect(ok.status).toBe(200);
-			expect(s.reports.map((r) => r.matchId)).toEqual(['m-round-0003']);
-			expect(s.handed.at(-1)).toMatchObject({ raw: { any: 'thing' }, ctx: { matchId: 'm-round-0003', roomId: 'r1', endedAt: 99, room: { gameType: 'toy', settings: { mode: 'teams' } } } });
-			expect(s.handed.at(-1)?.ctx.seats.map((seat) => seat.clientId)).toEqual(['someone-else', hostId]);
-		} finally {
-			await s.close();
-		}
+		expect((await s.post({ result: {} })).status).toBe(400);
+		expect((await s.post({ matchId: 'm-round-0002', result: 'bad' })).status).toBe(400);
+		const ok = await s.post({ matchId: 'm-round-0003', result: { any: 'thing' } });
+		expect(ok.status).toBe(200);
+		expect(s.reports.map((r) => r.matchId)).toEqual(['m-round-0003']);
+		expect(s.handed.at(-1)).toMatchObject({ raw: { any: 'thing' }, ctx: { matchId: 'm-round-0003', roomId: 'r1', endedAt: 99, room: { gameType: 'toy', settings: { mode: 'teams' } } } });
+		expect(s.handed.at(-1)?.ctx.seats.map((seat) => seat.clientId)).toEqual(['someone-else', hostId]);
 	});
 
 	it('a report that says whether it rates is the game’s call; one that says nothing is rated by the platform’s rule', async () => {
 		const room: ResultRoom = { gameType: 'toy', leader: hostId, seats: [hostId], members: [{ id: hostId, name: 'Host' }] };
 		const s = await serve(room);
-		try {
-			expect((await s.post({ matchId: 'm-round-0004', result: 'rated' })).status).toBe(200);
-			expect((await s.post({ matchId: 'm-round-0005', result: {} })).status).toBe(200);
-			// The game's report names one signed-in person: the default leaves it unrated.
-			expect(s.reports.map((r) => [r.matchId, r.rated])).toEqual([
-				['m-round-0004', true],
-				['m-round-0005', false],
-			]);
-		} finally {
-			await s.close();
-		}
+		expect((await s.post({ matchId: 'm-round-0004', result: 'rated' })).status).toBe(200);
+		expect((await s.post({ matchId: 'm-round-0005', result: {} })).status).toBe(200);
+		// The game's report names one signed-in person: the default leaves it unrated.
+		expect(s.reports.map((r) => [r.matchId, r.rated])).toEqual([
+			['m-round-0004', true],
+			['m-round-0005', false],
+		]);
 	});
 });

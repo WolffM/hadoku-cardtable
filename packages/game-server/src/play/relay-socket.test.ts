@@ -6,10 +6,9 @@
  */
 
 import { createServer, type Server as HttpServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Server as SocketIOServer } from 'socket.io';
-import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
+import type { Socket as ClientSocket } from 'socket.io-client';
 
 import { edgeHeaders, TEST_EDGE_SECRET } from '../edge-headers.testing.ts';
 import { waitUntil } from '../wait-until.testing.ts';
@@ -17,6 +16,7 @@ import { identityFromHeaders } from '../room/identity.ts';
 import * as socketMod from './relay-socket.ts';
 import * as sessionMod from './runtimes/relay.ts';
 import { createRelayMatchRegistry } from './runtimes/relay-match.ts';
+import { closeListened, listenApp, testSocket } from '../listen.testing.ts';
 
 vi.hoisted(() => {
 	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
@@ -37,11 +37,10 @@ interface Harness {
 	close: () => Promise<void>;
 }
 
-const openPeers: ClientSocket[] = [];
 let harness: Harness | null = null;
 
 afterEach(async () => {
-	for (const p of openPeers.splice(0)) p.disconnect();
+	await closeListened();
 	if (harness !== null) await harness.close();
 	harness = null;
 });
@@ -104,10 +103,8 @@ async function bootWith(
 		...(options.messageRateLimit === undefined ? {} : { messageRateLimit: options.messageRateLimit }),
 		...(options.gate === undefined ? {} : { gate: options.gate }),
 	});
-	await new Promise<void>((done) => http.listen(0, '127.0.0.1', done));
-	const port = (http.address() as AddressInfo).port;
 	harness = {
-		port,
+		port: (await listenApp(http)).port,
 		handle,
 		logs,
 		ended,
@@ -131,13 +128,7 @@ interface Peer {
 
 function connect(port: number, headers: Record<string, string>): Promise<Peer> {
 	return new Promise((done, fail) => {
-		const socket = ioClient(`http://127.0.0.1:${port}`, {
-			transports: ['polling'],
-			extraHeaders: headers,
-			forceNew: true,
-			reconnection: false,
-		});
-		openPeers.push(socket);
+		const socket = testSocket(port, { transports: ['polling'], headers });
 		const peer: Peer = {
 			socket,
 			messages: [],

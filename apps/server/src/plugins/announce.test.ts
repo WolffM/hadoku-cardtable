@@ -8,15 +8,14 @@
  */
 import { createHmac } from 'node:crypto';
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
-import type { AddressInfo } from 'node:net';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { allReleases, creditsBody, creditsIn, CREDITS_TITLE, forDiscord, latestRelease, parseNotes, postMessages, releaseMessages, showCredits, splitBody, type Embed } from '@hadoku/service-kernel/lifecycle';
 import { announceRelease, EARLIER_CREDITS_FILE } from './announce.ts';
+import { closeListened, listenApp } from '@hadoku/game-server/listen.testing';
 
 const RELEASES = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../docs/releases');
 const SECRET = 'test-secret';
@@ -27,17 +26,12 @@ interface Received {
 	raw: string;
 }
 
-let server: Server | null = null;
-
-afterEach(async () => {
-	await new Promise<void>((done) => (server === null ? done() : server.close(() => done())));
-	server = null;
-});
+afterEach(closeListened);
 
 /** A stand-in ArchiveBot: verifies the signature, answers like `/api/messages/send`. */
 async function archivebot(reply: () => [number, unknown]): Promise<{ url: string; received: Received[] }> {
 	const received: Received[] = [];
-	server = createServer((req, res) => {
+	const { base } = await listenApp((req, res) => {
 		let raw = '';
 		req.on('data', (chunk: Buffer) => (raw += chunk.toString()));
 		req.on('end', () => {
@@ -48,8 +42,7 @@ async function archivebot(reply: () => [number, unknown]): Promise<{ url: string
 			res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
 		});
 	});
-	await new Promise<void>((done) => server!.listen(0, '127.0.0.1', done));
-	return { url: `http://127.0.0.1:${(server!.address() as AddressInfo).port}`, received };
+	return { url: base, received };
 }
 
 const APP = 'https://hadoku.me/cardtable/';

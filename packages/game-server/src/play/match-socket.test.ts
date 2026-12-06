@@ -6,10 +6,9 @@
 
 import express from 'express';
 import { createServer, type Server as HttpServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Server as SocketIOServer } from 'socket.io';
-import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
+import type { Socket as ClientSocket } from 'socket.io-client';
 
 import { edgeProvenance, requireMinTier } from '../edge-auth.ts';
 import { edgeHeaders } from '../edge-headers.testing.ts';
@@ -20,6 +19,7 @@ import { inProcessHost } from './runtimes/in-process.ts';
 import type { ToyFrame } from './fixtures/toy-game/adapter.ts';
 import { ToyMatch } from './fixtures/toy-game/match.ts';
 import { toyEngine } from './fixtures/toy-game/rules.ts';
+import { closeListened, listenApp, testSocket } from '../listen.testing.ts';
 
 vi.hoisted(() => {
 	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
@@ -114,11 +114,10 @@ interface Peer {
 	join(payload: unknown): Promise<unknown>;
 }
 
-const openPeers: ClientSocket[] = [];
 let harness: Harness | null = null;
 
 afterEach(async () => {
-	for (const p of openPeers.splice(0)) p.disconnect();
+	await closeListened();
 	if (harness !== null) await harness.close();
 	harness = null;
 });
@@ -147,9 +146,8 @@ async function boot(options: { max?: number; orphans?: Promise<readonly MatchRec
 		undoRateLimit: null,
 		...(options.orphans === undefined ? {} : { orphans: () => options.orphans! }),
 	});
-	await new Promise<void>((done) => http.listen(0, '127.0.0.1', done));
 	harness = {
-		port: (http.address() as AddressInfo).port,
+		port: (await listenApp(http)).port,
 		logs,
 		matches: handle.matches,
 		close: async () => {
@@ -163,8 +161,7 @@ async function boot(options: { max?: number; orphans?: Promise<readonly MatchRec
 
 function connect(port: number, user: string): Promise<Peer> {
 	return new Promise((done, fail) => {
-		const socket = ioClient(`http://127.0.0.1:${port}`, { transports: ['polling'], extraHeaders: edgeHeaders(user), forceNew: true, reconnection: false });
-		openPeers.push(socket);
+		const socket = testSocket(port, { transports: ['polling'], headers: edgeHeaders(user) });
 		const peer: Peer = { socket, roles: [], frames: [], join: (payload) => socket.timeout(3000).emitWithAck(EVENTS.join, payload) };
 		socket.on(EVENTS.role, (r: unknown) => peer.roles.push(r));
 		socket.on(EVENTS.serverToClient, (f: unknown) => peer.frames.push(f));

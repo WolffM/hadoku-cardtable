@@ -12,12 +12,11 @@
  */
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { Server as SocketIOServer } from 'socket.io';
-import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
+import type { Socket as ClientSocket } from 'socket.io-client';
 import { FileRoomStore } from '@wolffm/rooms-server/store';
 import { PresenceTracker } from '@wolffm/rooms-server';
 import { participantHandle } from '@wolffm/rooms-protocol';
@@ -32,6 +31,7 @@ import * as lobbyMod from './lobby.ts';
 import { seatedRoom } from './lobby.testing.ts';
 import { plainRoomType } from './room-type.ts';
 import * as serveMod from './serve.ts';
+import { closeListened, listenApp, testSocket } from '../listen.testing.ts';
 
 vi.hoisted(() => {
 	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
@@ -71,7 +71,6 @@ interface Harness {
 const LIVE_MATCH = 'm-0123456789ab';
 
 const dirs: string[] = [];
-const openPeers: ClientSocket[] = [];
 
 async function boot(): Promise<Harness> {
 	const lobbyDir = await mkdtemp(join(tmpdir(), 'w119s-room-test-lobby-'));
@@ -120,9 +119,8 @@ async function boot(): Promise<Harness> {
 		onEvent: (_level, event, fields) => events.push({ event, fields }),
 		onRoster: (roomId) => rosterChanges.push(roomId),
 	});
-	await new Promise<void>((done) => http.listen(0, '127.0.0.1', done));
 	return {
-		port: (http.address() as AddressInfo).port,
+		port: (await listenApp(http)).port,
 		lobby,
 		roomId: made.room.id,
 		lockedRoomId: locked.room.id,
@@ -154,8 +152,7 @@ interface Peer {
 /** Connects to `/room` with `headers` and sends `join` for `roomKey`. */
 function joinRoom(port: number, headers: Record<string, string>, roomKey: string, extra: Record<string, unknown> = {}): Promise<Peer> {
 	return new Promise((resolve, reject) => {
-		const socket = ioClient(`http://127.0.0.1:${port}/room`, { path: '/socket.io/', transports: ['polling'], extraHeaders: headers, forceNew: true, reconnection: false });
-		openPeers.push(socket);
+		const socket = testSocket(port, { namespace: '/room', path: '/socket.io/', transports: ['polling'], headers });
 		const peer: Peer = { socket, snapshots: 0, historyEvents: 0, history: [], presence: [], broadcasts: [], errors: [] };
 		socket.on('snapshot', () => (peer.snapshots += 1));
 		socket.on('chat_history', (p: { messages: Array<Record<string, unknown>> }) => {
@@ -177,8 +174,7 @@ function joinRoom(port: number, headers: Record<string, string>, roomKey: string
  *  or was refused — never sends `join`, so this is `gateRoomHandshake`'s own refusal, not `admit`'s. */
 function connectAttempt(port: number, headers: Record<string, string>): Promise<{ outcome: 'connected' | 'refused'; message?: string }> {
 	return new Promise((resolve) => {
-		const socket = ioClient(`http://127.0.0.1:${port}/room`, { path: '/socket.io/', transports: ['polling'], extraHeaders: headers, forceNew: true, reconnection: false });
-		openPeers.push(socket);
+		const socket = testSocket(port, { namespace: '/room', path: '/socket.io/', transports: ['polling'], headers });
 		socket.on('connect', () => resolve({ outcome: 'connected' }));
 		socket.on('connect_error', (err) => resolve({ outcome: 'refused', message: err.message }));
 	});
@@ -186,9 +182,7 @@ function connectAttempt(port: number, headers: Record<string, string>): Promise<
 
 const lastRoster = (peer: Peer): Array<Record<string, unknown>> => peer.presence.at(-1) ?? [];
 
-afterEach(() => {
-	for (const socket of openPeers.splice(0)) socket.disconnect();
-});
+afterEach(closeListened);
 
 afterAll(async () => {
 	for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true });

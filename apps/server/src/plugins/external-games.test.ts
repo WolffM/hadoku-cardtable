@@ -8,13 +8,13 @@
  */
 
 import express from 'express';
-import { createServer, type Server as HttpServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { createServer } from 'node:http';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { externalGameSpec } from '@hadoku/platform-wire/external-game-spec';
 import type { ExternalGameConfig } from '@hadoku/platform-wire/external-game-spec';
 import { DEFAULT_SEAT_REJOIN_GRACE_MS } from '@hadoku/platform-wire/external-game-manifest';
 import { tempDirs } from '@hadoku/game-server/temp-dirs.testing';
+import { closeListened, listenApp } from '@hadoku/game-server/listen.testing';
 
 const EDGE_SECRET = 'test-edge-auth-secret';
 const SERVICE_KEY = 'test-service-key';
@@ -61,8 +61,7 @@ let externalGamesMod: typeof import('./external-games.ts');
 let hostedGames: Awaited<ReturnType<typeof boot>>;
 
 beforeAll(async () => {
-	await new Promise<void>((resolve) => manifestEdge.listen(0, '127.0.0.1', resolve));
-	manifestOrigin = `http://127.0.0.1:${(manifestEdge.address() as AddressInfo).port}`;
+	manifestOrigin = (await listenApp(manifestEdge)).base;
 	process.env.EDGE_AUTH_SECRET = EDGE_SECRET;
 	process.env.CARDTABLE_EXPERIMENTAL_GAMES = '1';
 	// Production's floor, so a friends-only game's own floor is what refuses a guest or member, not the app's.
@@ -89,7 +88,6 @@ afterAll(() => {
 	delete process.env.CARDTABLE_MIN_TIER;
 });
 
-const servers: HttpServer[] = [];
 let logged: Record<string, unknown>[] = [];
 
 const tempDir = tempDirs('cardtable-external-game-test-');
@@ -112,11 +110,7 @@ async function openApp(dir: string): Promise<Harness> {
 	await hostedGames.routesPlugin.setup({ api } as never);
 	app.use('/api', api);
 
-	const server = createServer(app);
-	await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-	servers.push(server);
-	const { port } = server.address() as AddressInfo;
-	return { base: `http://127.0.0.1:${port}` };
+	return { base: (await listenApp(app)).base };
 }
 
 function headersFor(user: string, tier = 'friend'): Record<string, string> {
@@ -154,7 +148,7 @@ afterEach(() => {
 
 afterAll(async () => {
 	await new Promise<void>((resolve) => manifestEdge.close(() => resolve()));
-	for (const server of servers) await new Promise<void>((resolve) => server.close(() => resolve()));
+	await closeListened();
 });
 
 describe('an external game is a registered game type', () => {
@@ -389,11 +383,7 @@ describe('CARDTABLE_EXPERIMENTAL_GAMES unset: no external game registers at all'
 		api.use(express.json({ limit: '1mb' }));
 		freshRooms.attachRooms(api, { lobby, log, checkPlan: async (plan) => ({ ok: true, cards: plan.rounds.length * 10 }) });
 		app.use('/api', api);
-		const server = createServer(app);
-		await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-		servers.push(server);
-		const { port } = server.address() as AddressInfo;
-		const h: Harness = { base: `http://127.0.0.1:${port}` };
+		const h: Harness = { base: (await listenApp(app)).base };
 
 		const res = await call(h, 'POST', '/api/rooms', { as: 'alice', body: { name: 'Boom room', gameType: EXTERNAL_GAME_TYPE } });
 		expect(res.status).toBe(400);

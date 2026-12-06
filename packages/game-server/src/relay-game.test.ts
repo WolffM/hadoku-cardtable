@@ -7,7 +7,6 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { io as ioClient } from 'socket.io-client';
 
 import { TEST_EDGE_SECRET } from './edge-headers.testing.ts';
 import { PAGE_LOAD_RATE_LIMIT } from './http/page.ts';
@@ -15,6 +14,7 @@ import { relayMatches } from './play/runtimes/relay-match.ts';
 import { startRelayGame, type RelayGameState } from './relay-game.ts';
 import type { GameServer } from '@hadoku/service-kernel/server';
 import type { UserDocShape } from './users/store.ts';
+import { testSocket } from './listen.testing.ts';
 
 // Sealed, so the account-erase hook (the edge's seal only) answers as it does in production.
 vi.hoisted(() => {
@@ -134,7 +134,7 @@ describe('startRelayGame', () => {
 	it('a Start pings the room’s watchers: a pending start is no lobby write, so nothing else would', async () => {
 		const made = await call('POST', '/api/rooms', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', { name: 'Feed', gameType: 'toy' });
 		const id = made.json.id as string;
-		const socket = ioClient(base, { transports: ['websocket'], reconnection: false, forceNew: true, extraHeaders: asMember('cccccccc-cccc-4ccc-8ccc-cccccccccccc') });
+		const socket = testSocket(base, { transports: ['websocket'], headers: asMember('cccccccc-cccc-4ccc-8ccc-cccccccccccc') });
 		try {
 			const heard: unknown[] = [];
 			socket.on('room-feed:changed', (m: unknown) => heard.push(m));
@@ -164,7 +164,7 @@ describe('startRelayGame', () => {
 		const made = await call('POST', '/api/rooms', member, { name: 'Keys', gameType: 'toy' });
 		const id = made.json.id as string;
 		const connect = async (user: string, key: string) => {
-			const socket = ioClient(`${base}/room`, { transports: ['websocket'], reconnection: false, forceNew: true, extraHeaders: { ...asMember(user), 'x-user-key': key } });
+			const socket = testSocket(base, { namespace: '/room', transports: ['websocket'], headers: { ...asMember(user), 'x-user-key': key } });
 			await new Promise<void>((resolve, reject) => {
 				socket.on('connect', () => resolve());
 				socket.on('connect_error', reject);

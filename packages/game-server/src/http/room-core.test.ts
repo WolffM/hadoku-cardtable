@@ -8,8 +8,6 @@
  */
 import express from 'express';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { createServer, type Server as HttpServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
@@ -26,6 +24,7 @@ import type { PlatformRoomView, RoomCreateInput } from '../room/lobby.ts';
 import type { RoomTypeHooks } from '../room/room-type.ts';
 import * as roomCoreMod from './room-core.ts';
 import type { RoomCoreDeps, RoomCoreWire } from './room-core.ts';
+import { closeListened, listenApp } from '../listen.testing.ts';
 
 vi.hoisted(() => {
 	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
@@ -122,7 +121,6 @@ interface Harness {
 }
 
 const dirs: string[] = [];
-let http: HttpServer | undefined;
 
 async function boot(
 	opts: { seatRoutes?: boolean; away?: (memberId: string) => number | null | undefined; here?: (roomId: string) => ReadonlySet<string> } & Pick<RoomCoreDeps<ToyView, RoomCreateInput, never>, 'operator' | 'audit'> = {},
@@ -164,13 +162,8 @@ async function boot(
 		},
 	});
 	app.use('/api', api);
-	http = createServer(app);
-	await new Promise<void>((done) => http!.listen(0, '127.0.0.1', done));
-	return {
-		port: (http.address() as AddressInfo).port,
-		lobby,
-		close: () => new Promise<void>((done) => http!.close(() => done())),
-	};
+	const { server, port } = await listenApp(app);
+	return { port, lobby, close: () => new Promise<void>((done) => server.close(() => done())) };
 }
 
 async function get(h: Harness, path: string, headers: Record<string, string>): Promise<{ status: number; json: Record<string, unknown> }> {
@@ -183,10 +176,7 @@ async function post(h: Harness, path: string, headers: Record<string, string>, b
 	return { status: res.status, json: (await res.json()) as Record<string, unknown> };
 }
 
-afterEach(async () => {
-	await http?.close();
-	http = undefined;
-});
+afterEach(closeListened);
 afterAll(async () => {
 	for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true });
 });
@@ -626,9 +616,8 @@ describe('`refuse`', () => {
 		app.get('/bad', (_req, res) => {
 			roomCoreMod.badRequest(res, 'count must be an integer');
 		});
-		const server = createServer(app);
-		await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-		return { port: (server.address() as AddressInfo).port, close: () => new Promise<void>((done) => server.close(() => done())) };
+		const { server, port } = await listenApp(app);
+		return { port, close: () => new Promise<void>((done) => server.close(() => done())) };
 	}
 
 	it('answers the status it is given with a JSON body of exactly `{ error }`, and the handler that returns it stops there', async () => {
@@ -664,9 +653,7 @@ describe('`refusalsOf`', () => {
 		const refuse = roomCoreMod.refusalsOf(table, opts);
 		const app = express();
 		app.get('/x', (req, res) => refuse(res, String(req.query.reason)));
-		const server = createServer(app);
-		await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-		const port = (server.address() as AddressInfo).port;
+		const { server, port } = await listenApp(app);
 		return {
 			answer: async (reason) => {
 				const res = await fetch(`http://127.0.0.1:${port}/x?reason=${encodeURIComponent(reason)}`);

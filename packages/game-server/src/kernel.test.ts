@@ -6,12 +6,11 @@
  * app's own dependencies or env names made specific.
  */
 import { Agent, createServer, request } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { Server } from 'socket.io';
-import { io as ioClient } from 'socket.io-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closeConnections, sendThenFlush } from '@hadoku/service-kernel/lifecycle';
+import { listenApp, testSocket } from './listen.testing.ts';
 
 /**
  * Real socket.io/socket.io-client integration (the regression this guards — `io.close()`
@@ -23,10 +22,9 @@ import { closeConnections, sendThenFlush } from '@hadoku/service-kernel/lifecycl
 async function closeBehindABigSend(flushFirst: boolean): Promise<string[]> {
 	const http = createServer();
 	const io = new Server(http);
-	await new Promise<void>((up) => http.listen(0, '127.0.0.1', up));
-	const { port } = http.address() as { port: number };
+	const { port } = await listenApp(http);
 	const seen: string[] = [];
-	const client = ioClient(`http://127.0.0.1:${port}`, { transports: ['websocket'], reconnection: false });
+	const client = testSocket(port, { transports: ['websocket'] });
 	client.on('big', () => seen.push('big'));
 	client.on('restarting', () => seen.push('restarting'));
 	await new Promise<void>((up) => client.once('connect', () => up()));
@@ -52,9 +50,8 @@ describe('sendThenFlush (real socket.io)', () => {
 	it('waits for no connection that wrote the emit at once: a poll just answered is not held to the bound', async () => {
 		const http = createServer();
 		const io = new Server(http);
-		await new Promise<void>((up) => http.listen(0, '127.0.0.1', up));
-		const { port } = http.address() as { port: number };
-		const client = ioClient(`http://127.0.0.1:${port}`, { transports: ['polling'], reconnection: false });
+		const { port } = await listenApp(http);
+		const client = testSocket(port, { transports: ['polling'] });
 		const heard = new Promise<void>((done) => client.once('restarting', () => done()));
 		await new Promise<void>((up) => client.once('connect', () => up()));
 		const conns = [...io.sockets.sockets.values()].map((s) => s.conn);
@@ -82,9 +79,7 @@ describe('sendThenFlush (real socket.io)', () => {
 // connection; a response that never ends (a stream, a held request) holds it forever.
 describe('closeConnections (real http.Server)', () => {
 	it('a connection whose response never ends does not hold the close: the server closes after the grace', async () => {
-		const server = createServer((_req, res) => res.write('streaming'));
-		await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-		const { port } = server.address() as AddressInfo;
+		const { server, port } = await listenApp((_req, res) => res.write('streaming'));
 		const agent = new Agent({ keepAlive: true });
 		await new Promise<void>((r) => {
 			const req = request({ host: '127.0.0.1', port, agent }, (res) => {

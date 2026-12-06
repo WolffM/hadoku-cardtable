@@ -37,9 +37,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { LIBRARY, formatIdOf } from '@hadoku/deck/library';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ORIGIN_HEADER } from '@hadoku/service-kernel/http';
-import { io as ioClient, type Socket } from 'socket.io-client';
+import type { Socket } from 'socket.io-client';
 import { SERVER_RESTARTING_EVENT } from '@hadoku/shared';
 import { testPort } from '@hadoku/game-server/testPort';
+import { testSocket } from '@hadoku/game-server/listen.testing';
 
 const PKG_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 // The server runs under node itself with tsx as a loader, as pm2 runs it under node: tsx's CLI relays
@@ -430,7 +431,7 @@ describe('a server started from a path', () => {
 		const seen: string[] = [];
 		let client: Socket | undefined;
 		await boot(join(root, 'restart', 'apps', 'ui', 'dist'), {}, BOOT_MS, undefined, async (base) => {
-			client = ioClient(base, { transports: ['websocket'], reconnection: false });
+			client = testSocket(base, { transports: ['websocket'] });
 			client.on(SERVER_RESTARTING_EVENT, () => seen.push('restarting'));
 			client.on('disconnect', (reason) => seen.push(`disconnect:${reason}`));
 			await new Promise<void>((up) => client!.once('connect', () => up()));

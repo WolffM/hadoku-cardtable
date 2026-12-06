@@ -8,16 +8,16 @@
  */
 
 import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Server as SocketIOServer, type Socket as ServerSocket } from 'socket.io';
-import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
+import type { Socket as ClientSocket } from 'socket.io-client';
 import { SESSION_EVENTS, type SessionClaimAnswer } from '@wolffm/rooms-protocol';
 
 import { deriveParticipantId } from './identity.ts';
 import { attachSessions, playsIn, type SessionHandle } from './session.ts';
 import { installTelemetry, type TelemetryContext } from '../telemetry.ts';
 import { waitUntil } from '../wait-until.testing.ts';
+import { closeListened, listenApp, testSocket } from '../listen.testing.ts';
 
 const idOf = (name: string): string => deriveParticipantId({ accountId: `user-${name}`, socketId: 'unused' });
 const ROOM = 'r-0123456789ab';
@@ -37,6 +37,7 @@ interface Harness {
 
 const cleanups: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
+	await closeListened();
 	for (const c of cleanups.splice(0).reverse()) await c();
 	installTelemetry(() => {});
 });
@@ -56,12 +57,12 @@ async function boot(beatMs = 60_000): Promise<Harness> {
 		idleMs: IDLE,
 		now: () => clock.now,
 	});
-	await new Promise<void>((done) => http.listen(0, '127.0.0.1', done));
+	const { port } = await listenApp(http);
 	cleanups.push(async () => {
 		handle.close();
 		await io.close();
 	});
-	return { port: (http.address() as AddressInfo).port, io, handle, players, lines, clock, reports };
+	return { port, io, handle, players, lines, clock, reports };
 }
 
 interface Tab {
@@ -74,15 +75,7 @@ interface Tab {
 }
 
 async function open(h: Harness, name: string, tabId: string, answerBeats = true): Promise<Tab> {
-	const socket = ioClient(`http://127.0.0.1:${h.port}`, {
-		transports: ['websocket'],
-		extraHeaders: { 'x-user-id': `user-${name}` },
-		forceNew: true,
-		reconnection: false,
-	});
-	cleanups.push(() => {
-		socket.disconnect();
-	});
+	const socket = testSocket(h.port, { transports: ['websocket'], headers: { 'x-user-id': `user-${name}` } });
 	const tab: Tab = {
 		socket,
 		taken: [],

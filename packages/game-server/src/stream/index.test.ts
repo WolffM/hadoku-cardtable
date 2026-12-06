@@ -18,6 +18,7 @@ import express from 'express';
 import { gateUpgrade } from '../gate.js';
 import { createRoomStreams, type RoomStreams } from './alloc.ts';
 import { attachStream, attachStreamRoutes, roomStreamPathOf, streamIndexOf, streamLayout } from './index.ts';
+import { closeListened, listenApp } from '../listen.testing.ts';
 
 const deps = { minTier: 'friend', gateUpgrade, streamBasePort: 6080, streamCount: 2 };
 /** Where `STREAMS` is read from; the reads themselves are injected, so nothing touches it. */
@@ -32,9 +33,10 @@ const open: Array<Server | { close(): void }> = [];
 function close(...servers: Array<Server | { close(): void }>): void {
 	for (const s of servers) s.close();
 }
-afterEach(() => {
+afterEach(async () => {
 	close(...open);
 	open.length = 0;
+	await closeListened();
 });
 
 describe('the route does not exist unless containers are named', () => {
@@ -110,8 +112,7 @@ describe('the websocket half applies the floor itself', () => {
 		const server = createServer();
 		open.push(server);
 		open.push(attachStream(server, { ...deps, streamCount: 1 }) ?? { close() {} });
-		await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-		const port = (server.address() as { port: number }).port;
+		const { port } = await listenApp(server);
 
 		const answer = await rawUpgrade(port, '/stream/0/websockify');
 		expect(answer).toMatch(/^HTTP\/1\.1 404 /);
@@ -123,8 +124,7 @@ describe('the websocket half applies the floor itself', () => {
 		const server = createServer();
 		open.push(server);
 		open.push(attachStream(server, { ...deps, streamCount: 1 }) ?? { close() {} });
-		await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-		const port = (server.address() as { port: number }).port;
+		const { port } = await listenApp(server);
 
 		// node only routes a request to `upgrade` when it declares one, so the
 		// plain GET never reaches this handler at all. The reachable case is
@@ -178,10 +178,8 @@ describe('the route must be reachable, which is a question about ORDER', () => {
 		attachStreamRoutes(app, { ...deps, streamCount: 1 });
 		app.use((_req, res) => res.status(200).type('html').send('<html>THE SPA FALLBACK</html>'));
 
-		const server = app.listen(0);
-		open.push(server);
-		const port = (server.address() as { port: number }).port;
-		const res = await fetch(`http://127.0.0.1:${String(port)}/stream/0/vnc.html`);
+		const { base } = await listenApp(app);
+		const res = await fetch(`${base}/stream/0/vnc.html`);
 		const body = await res.text();
 
 		// It may 502 — there is no container in a unit test — but it must NOT
@@ -195,10 +193,8 @@ describe('the route must be reachable, which is a question about ORDER', () => {
 		app.use((_req, res) => res.status(200).type('html').send('<html>THE SPA FALLBACK</html>'));
 		attachStreamRoutes(app, { ...deps, streamCount: 1 });
 
-		const server = app.listen(0);
-		open.push(server);
-		const port = (server.address() as { port: number }).port;
-		const body = await (await fetch(`http://127.0.0.1:${String(port)}/stream/0/vnc.html`)).text();
+		const { base } = await listenApp(app);
+		const body = await (await fetch(`${base}/stream/0/vnc.html`)).text();
 
 		expect(body).toContain('THE SPA FALLBACK');
 	});
@@ -273,8 +269,7 @@ describe("a room's websocket half applies the SAME floor", () => {
 		open.push(server);
 		const rooms = fakeRooms({ 'kitchen-table': [6100, 6101] });
 		open.push(attachStream(server, { ...deps, streamCount: 0, rooms }) ?? { close() {} });
-		await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-		const port = (server.address() as { port: number }).port;
+		const { port } = await listenApp(server);
 
 		const answer = await rawUpgrade(port, '/stream/kitchen-table/0/websockify');
 		expect(answer).toMatch(/^HTTP\/1\.1 404 /);
@@ -290,8 +285,7 @@ describe("a room's websocket half applies the SAME floor", () => {
 		const server = createServer();
 		open.push(server);
 		open.push(attachStream(server, { ...deps, streamCount: 0, rooms: fakeRooms({}) }) ?? { close() {} });
-		await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-		const port = (server.address() as { port: number }).port;
+		const { port } = await listenApp(server);
 
 		expect(await rawUpgrade(port, '/stream/no-such-room/0/websockify')).toMatch(/^HTTP\/1\.1 404 /);
 	});
@@ -300,8 +294,7 @@ describe("a room's websocket half applies the SAME floor", () => {
 		const server = createServer();
 		open.push(server);
 		open.push(attachStream(server, { ...deps, streamCount: 0, rooms: fakeRooms({ abc: [6100] }) }) ?? { close() {} });
-		await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-		const port = (server.address() as { port: number }).port;
+		const { port } = await listenApp(server);
 
 		expect(await rawUpgrade(port, '/stream/abc/0/websockify', '8')).toMatch(/^HTTP\/1\.1 400 /);
 	});
@@ -325,8 +318,7 @@ describe("a room's websocket half applies the SAME floor", () => {
 			socket.destroy();
 		});
 		open.push(attachStream(server, { ...deps, streamCount: 1, rooms: fakeRooms({ abc: [6100] }) }) ?? { close() {} });
-		await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-		const port = (server.address() as { port: number }).port;
+		const { port } = await listenApp(server);
 
 		await rawUpgrade(port, '/socket.io/?EIO=4');
 		expect(sawOther).toBe('/socket.io/?EIO=4');
@@ -335,10 +327,8 @@ describe("a room's websocket half applies the SAME floor", () => {
 
 describe("a room's HTTP half is honest about containers that are not there", () => {
 	async function get(app: express.Express, path: string): Promise<{ status: number; body: string }> {
-		const server = app.listen(0);
-		open.push(server);
-		const port = (server.address() as { port: number }).port;
-		const res = await fetch(`http://127.0.0.1:${String(port)}${path}`);
+		const { base } = await listenApp(app);
+		const res = await fetch(`${base}${path}`);
 		return { status: res.status, body: await res.text() };
 	}
 

@@ -1,5 +1,4 @@
 import { mkdtempSync, readFileSync } from 'node:fs';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import express, { type Request, type Response } from 'express';
@@ -10,6 +9,7 @@ import { identityFromHeaders } from '../room/identity.ts';
 import { firstSeen } from '@hadoku/service-kernel/telemetry';
 import { createAccountErase } from '@hadoku/service-kernel/erase';
 import { ERASE_PATH, fkOf, MERGE_PATH, mergedAccountsOf, personOf, type AccountErase } from './index.ts';
+import { closeListened, listenApp } from '../listen.testing.ts';
 
 const SECRET = 'edge-secret-for-the-erase-test';
 const USER = 'c41f9e2a-7b3d-4a8e-9c56-2f0d1b8e6a03';
@@ -24,7 +24,6 @@ interface Served {
 	seenFile: string;
 	/** A store with something to move: old id → the userId it names. */
 	remap: Map<string, string>;
-	close(): Promise<void>;
 }
 
 /** The route as index.ts mounts it: provenance, then the hook, then the floor's `firstSeen` below it. */
@@ -55,9 +54,7 @@ async function serve(): Promise<Served> {
 	app.get('/api/whoami', (_req, res) => void res.json({}));
 	erase.register({ what: 'callersSeen', erase: (p) => seen.forget(p.userId), merge: () => 0 });
 	erase.register({ what: 'remap', erase: ({ userId }) => rewrite(userId, undefined), merge: ({ from, into }) => rewrite(from.userId, into.userId) });
-	const server = app.listen(0, '127.0.0.1');
-	await new Promise((r) => server.once('listening', r));
-	const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	const { base } = await listenApp(app);
 	// Two accounts seen through the edge, as a real visit records them.
 	for (const id of [USER, OTHER]) await fetch(`${base}/api/whoami`, { headers: { 'x-edge-auth': SECRET, 'x-hadoku-tier': 'member', 'x-user-id': id } });
 	return {
@@ -68,7 +65,6 @@ async function serve(): Promise<Served> {
 			const res = await fetch(`${base}${path}`, { method: 'POST', headers });
 			return { status: res.status, body: await res.json() };
 		},
-		close: () => new Promise((r) => server.close(() => r())),
 	};
 }
 
@@ -83,7 +79,7 @@ describe('POST /api/_account/erase', () => {
 		s = await serve();
 	});
 	afterEach(async () => {
-		await s.close();
+		await closeListened();
 		config.edgeAuthSecret = saved.secret;
 		config.allowUnverifiedEdge = saved.hatch;
 	});
@@ -144,7 +140,7 @@ describe('POST /api/_account/merge', () => {
 		s = await serve();
 	});
 	afterEach(async () => {
-		await s.close();
+		await closeListened();
 		config.edgeAuthSecret = saved.secret;
 		config.allowUnverifiedEdge = saved.hatch;
 	});

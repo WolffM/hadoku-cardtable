@@ -3,8 +3,6 @@
  * caller with the service key, as the edge does for a gated bundle route.
  */
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -12,6 +10,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { resetInstallHeaders } from '@hadoku/service-kernel/install-id';
 
 import { manifestReader } from './external-game-manifests.ts';
+import { closeListened, listenApp } from './listen.testing.ts';
 
 const KEY = 'test-service-key';
 /** What the stand-in edge answers per path; a missing path is a 404. */
@@ -19,13 +18,12 @@ const files = new Map<string, string>();
 const seen: Array<{ path: string; key: string | undefined; agent: string | undefined }> = [];
 /** The `X-Hadoku-Install` each request carried, in order. */
 const installs: Array<string | undefined> = [];
-let server: Server;
 let origin: string;
 let dirs: string[] = [];
 let logged: Record<string, unknown>[] = [];
 
 beforeAll(async () => {
-	server = createServer((req, res) => {
+	({ base: origin } = await listenApp((req, res) => {
 		const key = req.headers['x-user-key'] as string | undefined;
 		seen.push({ path: req.url ?? '', key, agent: req.headers['user-agent'] });
 		installs.push(req.headers['x-hadoku-install'] as string | undefined);
@@ -33,14 +31,10 @@ beforeAll(async () => {
 		const body = files.get(req.url ?? '');
 		if (body === undefined) return void res.writeHead(404).end('no such file');
 		res.writeHead(200, { 'content-type': 'application/json' }).end(body);
-	});
-	await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-	origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	}));
 });
 
-afterAll(async () => {
-	await new Promise<void>((resolve) => server.close(() => resolve()));
-});
+afterAll(closeListened);
 
 afterEach(async () => {
 	files.clear();

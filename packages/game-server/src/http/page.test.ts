@@ -9,21 +9,19 @@
 
 import express from 'express';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { BasePathVerdict } from '@hadoku/service-kernel/http';
 import { attachPage, PAGE_LOAD_RATE_LIMIT } from './page.js';
+import { closeListened, listenApp } from '../listen.testing.ts';
 
 const SERVABLE: BasePathVerdict = { ok: true, reason: 'ok', offenders: [], detail: '' };
 const INDEX = '<!doctype html><html><body><div id="root"></div></body></html>';
 
 let dir: string;
 let indexHtml: string;
-const servers: Server[] = [];
 
 beforeAll(() => {
 	dir = mkdtempSync(join(tmpdir(), 'cardtable-page-'));
@@ -32,17 +30,14 @@ beforeAll(() => {
 });
 
 afterAll(async () => {
-	await Promise.all(servers.map((s) => new Promise((done) => s.close(done))));
+	await closeListened();
 	rmSync(dir, { recursive: true, force: true });
 });
 
 async function openPage(opts: Partial<Parameters<typeof attachPage>[1]>): Promise<string> {
 	const app = express();
 	attachPage(app, { indexHtml, basePath: SERVABLE, basePrefix: '/cardtable', name: 'Cardtable', ...opts });
-	const server = createServer(app);
-	servers.push(server);
-	await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening));
-	return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	return (await listenApp(app)).base;
 }
 
 const load = (base: string, user: string, path = '/') => fetch(`${base}${path}`, { headers: { 'x-user-id': user } });
