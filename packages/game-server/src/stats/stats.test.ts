@@ -9,6 +9,7 @@ import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
 import { GameStatsError, type MatchReport, type RecordMatchOptions } from '@wolffm/prefs-client/games';
 
+import { NO_MATCH } from '../http/room-core.ts';
 import { identityFromHeaders } from '../room/identity.ts';
 import { createStatsReporter, statsReporterFor } from './reporter.ts';
 import { attachResultRoute, buildFrozenSeats, relayOutcomeReport, type ReportOutcome, type ResultRoom, type RoundContext } from './relay-results.ts';
@@ -235,17 +236,22 @@ describe('attachResultRoute', () => {
 		return { post, reports, handed, close: () => new Promise<void>((r) => server.close(() => r())) };
 	}
 
-	it('404s a missing room and 403s a caller neither leading nor seated', async () => {
-		const missing = await serve(undefined);
-		expect((await missing.post({ matchId: 'm-round-0001', result: {} })).status).toBe(404);
-		await missing.close();
-		const stranger = await serve({ leader: 'someone-else', seats: ['someone-else'], members: [] });
-		expect((await stranger.post({ matchId: 'm-round-0001', result: {} })).status).toBe(403);
-		await stranger.close();
+	it("answers room-core's NO_MATCH for a missing room and for a caller not in it, and 403s a member neither leading nor seated", async () => {
+		const answer = async (room: ResultRoom | undefined) => {
+			const s = await serve(room);
+			const res = await s.post({ matchId: 'm-round-0001', result: {} });
+			const body: unknown = await res.json();
+			await s.close();
+			return [res.status, body];
+		};
+		expect(await answer(undefined)).toEqual([404, NO_MATCH]);
+		expect(await answer({ gameType: 'toy', leader: 'someone-else', seats: ['someone-else'], members: [] })).toEqual([404, NO_MATCH]);
+		const watching = await answer({ gameType: 'toy', leader: 'someone-else', seats: ['someone-else'], members: [{ id: hostId, name: 'Host' }] });
+		expect(watching[0]).toBe(403);
 	});
 
 	it('a seated host reports under the round’s own id; no id is refused, and so is a payload the game refuses', async () => {
-		const room: ResultRoom = { leader: 'someone-else', seats: ['someone-else', hostId], members: [{ id: hostId, name: 'Host' }] };
+		const room: ResultRoom = { gameType: 'toy', settings: { mode: 'teams' }, leader: 'someone-else', seats: ['someone-else', hostId], members: [{ id: hostId, name: 'Host' }] };
 		const s = await serve(room);
 		try {
 			expect((await s.post({ result: {} })).status).toBe(400);
@@ -253,7 +259,7 @@ describe('attachResultRoute', () => {
 			const ok = await s.post({ matchId: 'm-round-0003', result: { any: 'thing' } });
 			expect(ok.status).toBe(200);
 			expect(s.reports.map((r) => r.matchId)).toEqual(['m-round-0003']);
-			expect(s.handed.at(-1)).toMatchObject({ raw: { any: 'thing' }, ctx: { matchId: 'm-round-0003', roomId: 'r1', endedAt: 99 } });
+			expect(s.handed.at(-1)).toMatchObject({ raw: { any: 'thing' }, ctx: { matchId: 'm-round-0003', roomId: 'r1', endedAt: 99, room: { gameType: 'toy', settings: { mode: 'teams' } } } });
 			expect(s.handed.at(-1)?.ctx.seats.map((seat) => seat.clientId)).toEqual(['someone-else', hostId]);
 		} finally {
 			await s.close();
@@ -261,7 +267,7 @@ describe('attachResultRoute', () => {
 	});
 
 	it('a report that says whether it rates is the game’s call; one that says nothing is rated by the platform’s rule', async () => {
-		const room: ResultRoom = { leader: hostId, seats: [hostId], members: [{ id: hostId, name: 'Host' }] };
+		const room: ResultRoom = { gameType: 'toy', leader: hostId, seats: [hostId], members: [{ id: hostId, name: 'Host' }] };
 		const s = await serve(room);
 		try {
 			expect((await s.post({ matchId: 'm-round-0004', result: 'rated' })).status).toBe(200);

@@ -2,23 +2,38 @@
  * `startRelayGame`, booted for real: a toy relay game on a free port with its own temp dirs,
  * driven over HTTP the way a page drives it. What a game gets from the kit and no code of its own.
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { io as ioClient } from 'socket.io-client';
 
+import { TEST_EDGE_SECRET } from './edge-headers.testing.ts';
 import { PAGE_LOAD_RATE_LIMIT } from './http/page.ts';
 import { relayMatches } from './play/runtimes/relay-match.ts';
 import { startRelayGame, type RelayGameState } from './relay-game.ts';
 import type { GameServer } from '@hadoku/service-kernel/server';
+import type { UserDocShape } from './users/store.ts';
+
+// Sealed, so the account-erase hook (the edge's seal only) answers as it does in production.
+vi.hoisted(() => {
+	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
+});
+
+/** The toy game's per-account document: one remembered word. */
+type ToyDoc = { word: string | null };
+const TOY_DOC: UserDocShape<ToyDoc> = {
+	empty: () => ({ word: null }),
+	parse: (raw) => ({ word: typeof (raw as ToyDoc).word === 'string' ? (raw as ToyDoc).word : null }),
+	merge: (from, into) => ({ word: into.word ?? from.word }),
+};
 
 let root: string;
-let server: GameServer<Record<string, never>, RelayGameState>;
+let server: GameServer<Record<string, never>, RelayGameState<ToyDoc>>;
 let base: string;
 
-const asMember = (user: string) => ({ 'x-hadoku-tier': 'friend', 'x-user-id': user, 'content-type': 'application/json' });
+const asMember = (user: string) => ({ 'x-edge-auth': TEST_EDGE_SECRET, 'x-hadoku-tier': 'friend', 'x-user-id': user, 'content-type': 'application/json' });
 
 async function call(method: string, path: string, user = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', body?: unknown): Promise<{ status: number; json: Record<string, unknown>; text: string }> {
 	const res = await fetch(`${base}${path}`, { method, headers: asMember(user), ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -46,7 +61,7 @@ beforeAll(async () => {
 		envPrefix: 'TOYRELAY',
 		root,
 		repoRoot: root,
-		defaults: { BASE_PREFIX: '/toy', WEB_DIR: 'web', ROOMS_DIR: 'rooms', LOG_DIR: 'logs', INSECURE_NO_EDGE_AUTH: '1', MIN_TIER: 'friend' },
+		defaults: { BASE_PREFIX: '/toy', WEB_DIR: 'web', ROOMS_DIR: 'rooms', LOG_DIR: 'logs', MIN_TIER: 'friend' },
 		participantDomain: 'hadoku.toy-relay.participant.test',
 		gameType: 'toy',
 		roomIdRe: /^r-[0-9a-f]{12}$/,
@@ -61,6 +76,7 @@ beforeAll(async () => {
 					? { ok: false, reason: 'bad-result' }
 					: { ok: true, report: { matchId: ctx.matchId, roomId: ctx.roomId, endedAt: ctx.endedAt, attrs: {}, counters: {}, seats: [] } },
 		},
+		users: TOY_DOC,
 		kernel: { port: 0, signals: false, handover: null, exit: () => {} },
 	});
 	base = `http://127.0.0.1:${(server.httpServer.address() as AddressInfo).port}`;
@@ -181,6 +197,26 @@ describe('startRelayGame', () => {
 		expect(relayMatches.get(id)).toBeDefined();
 		expect((await call('POST', `/api/rooms/${id}/close`, 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', {})).status).toBe(200);
 		expect(relayMatches.get(id)).toBeUndefined();
+	});
+
+	it('keeps each account’s document under the data dir, and erases it with the account', async () => {
+		const userId = 'abababab-abab-4bab-8bab-abababababab';
+		await server.state.users?.update(userId, (doc) => ({ ...doc, word: 'kept' }));
+		expect(await server.state.users?.get(userId)).toEqual({ word: 'kept' });
+		const file = join(root, 'data', 'users', `${userId}.json`);
+		expect(existsSync(file)).toBe(true);
+		const erased = await fetch(`${base}/api/_account/erase`, { method: 'POST', headers: { 'x-edge-auth': TEST_EDGE_SECRET, 'x-user-id': userId } });
+		expect(await erased.json()).toMatchObject({ erased: { users: 1 } });
+		expect(existsSync(file)).toBe(false);
+	});
+
+	it('counts a page’s usage batches', async () => {
+		expect((await call('POST', '/api/usage', undefined, { entries: [{ kind: 'view', screen: 'lobby' }] })).status).toBe(204);
+	});
+
+	it('takes a page’s client events, and refuses one from a page the platform has not named', async () => {
+		expect((await call('POST', '/api/client-events', undefined, { page: 'front', kind: 'perf', data: { fps: 60 } })).status).toBe(204);
+		expect((await call('POST', '/api/client-events', undefined, { page: 'toy', kind: 'perf', data: { fps: 60 } })).status).toBe(400);
 	});
 
 	it('refuses a caller below the floor', async () => {
