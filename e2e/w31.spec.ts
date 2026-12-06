@@ -25,7 +25,7 @@
  * prebuilt `apps/ui/dist`: rebuild before running.
  */
 
-import { expect, test, type ElementHandle, type Locator, type Page } from '@playwright/test';
+import { expect, test, type ElementHandle, type Page } from '@playwright/test';
 
 import { openFriend, type Friend } from './play/browser.ts';
 import { answerConfirm, confirmYes } from './play/confirm.ts';
@@ -33,6 +33,7 @@ import { connectHands } from './play/hands.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { enterMatch, enabledOk, makeTitled, offered, resizeWindow, says, serverLog } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
+import { logMarks } from './play/marks.ts';
 import { connectSio } from './play/sio.ts';
 import { TURN_TEXT } from './play/turn.ts';
 
@@ -45,35 +46,6 @@ const titled = makeTitled(forge);
 /* ── what a page shows ───────────────────────────────────────────────── */
 
 const handCards = (page: Page) => page.locator('[data-zone="hand"][data-owner="you"] [data-board-card]');
-
-/**
- * Wave 54 §C evidence: the computed marks on one card's `<li>`, as ONE
- * structured line in the job log. `forge.yml` only uploads the evidence
- * artifact on a FAILURE, so a line the list reporter prints on stdout is
- * what survives a green run — read as REAL computed styles, never the
- * stylesheet text.
- */
-async function logMarks(card: Locator, label: string): Promise<void> {
-  const data = await card.evaluate((li: Element) => {
-    const face = li.querySelector('.board-card__face');
-    const art = li.querySelector('.card');
-    const badge = li.querySelector('.board-card__picked');
-    const faceCs = face === null ? null : getComputedStyle(face);
-    const artCs = art === null ? null : getComputedStyle(art);
-    const badgeCs = badge === null ? null : getComputedStyle(badge);
-    return {
-      outlineStyle: faceCs?.outlineStyle ?? null,
-      outlineWidth: faceCs?.outlineWidth ?? null,
-      outlineColor: faceCs?.outlineColor ?? null,
-      outlineOffset: faceCs?.outlineOffset ?? null,
-      boxShadow: faceCs?.boxShadow ?? null,
-      transform: artCs?.transform ?? null,
-      badgePresent: badge !== null,
-      badgeBackground: badgeCs?.backgroundColor ?? null,
-    };
-  });
-  console.log(`W54-C-EVIDENCE ${JSON.stringify({ case: label, ...data })}`);
-}
 
 async function boardUp(page: Page): Promise<void> {
   await expect(page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 30_000 });
@@ -164,14 +136,14 @@ forgeTest(titled('reload with a selection open: the London bottom pick survives 
   // background for all cards is green." Forge's own `setHighlighted` marks
   // this id, and the board draws it distinctly from a merely offered card.
   await expect(pickedCard, 'the chosen card is drawn PICKED, not merely offered').toHaveAttribute('data-picked', 'true');
-  await logMarks(pickedCard, 'picked-card');
+  await logMarks(pickedCard, 'picked-card', 'W54-C-EVIDENCE');
   if (before.ids.length > 1) {
     // A second hand card, still offered (she could still change her pick)
     // but never clicked: the control case the operator's own complaint is about.
     const offeredOnly = alice.page.locator(`[data-zone="hand"][data-owner="you"] [data-board-card="${before.ids[1]}"]`);
     await expect(offeredOnly, 'still offered, not picked').toHaveAttribute('data-selectable', 'true');
     await expect(offeredOnly, 'and not drawn picked').not.toHaveAttribute('data-picked', 'true');
-    await logMarks(offeredOnly, 'offered-not-picked-card');
+    await logMarks(offeredOnly, 'offered-not-picked-card', 'W54-C-EVIDENCE');
   }
   // Forge's own count-down sentence has since moved on past the FIRST one ("Return N" is
   // now the count still to pick, counting down as each card is set aside), but the pop-up keeps

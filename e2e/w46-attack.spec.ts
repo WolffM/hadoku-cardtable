@@ -50,39 +50,11 @@ import { away, eight, landing, type Box, type Point } from './aim.ts';
 import { clickOnce, grindPriority, makeTitled, says } from './play/board.ts';
 import { clickCombat, passPriorityIn, phaseOf, railAt } from './play/combat.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
+import { logMarks } from './play/marks.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
-
-/**
- * Wave 54 §C evidence: the computed marks on one card's `<li>`, as ONE
- * structured line in the job log. `forge.yml` only uploads the evidence
- * artifact on a FAILURE, so a line the list reporter prints on stdout is
- * what survives a green run — read as REAL computed styles, never the
- * stylesheet text.
- */
-async function logMarks(card: Locator, label: string): Promise<void> {
-  const data = await card.evaluate((li: Element) => {
-    const face = li.querySelector('.board-card__face');
-    const art = li.querySelector('.card');
-    const badge = li.querySelector('.board-card__picked');
-    const faceCs = face === null ? null : getComputedStyle(face);
-    const artCs = art === null ? null : getComputedStyle(art);
-    const badgeCs = badge === null ? null : getComputedStyle(badge);
-    return {
-      outlineStyle: faceCs?.outlineStyle ?? null,
-      outlineWidth: faceCs?.outlineWidth ?? null,
-      outlineColor: faceCs?.outlineColor ?? null,
-      outlineOffset: faceCs?.outlineOffset ?? null,
-      boxShadow: faceCs?.boxShadow ?? null,
-      transform: artCs?.transform ?? null,
-      badgePresent: badge !== null,
-      badgeBackground: badgeCs?.backgroundColor ?? null,
-    };
-  });
-  console.log(`W54-C-EVIDENCE ${JSON.stringify({ case: label, ...data })}`);
-}
 
 
 /**
@@ -224,7 +196,7 @@ forgeTest(
       });
     expect(outline.style, 'the committed-attacker mark is a real outline').toBe('solid');
     expect(outline.width, 'with real width').not.toBe('0px');
-    await logMarks(alice.page.locator(`[data-board-card="${memnite}"]`), 'non-vigilant-attacker (Memnite)');
+    await logMarks(alice.page.locator(`[data-board-card="${memnite}"]`), 'non-vigilant-attacker (Memnite)', 'W54-C-EVIDENCE');
 
     /*
      * The lasting arrow: `combat:<memnite>`, drawn to Jace's own box. Read
@@ -322,7 +294,7 @@ forgeTest(
     expect(read.outline.style, 'the committed-attacker mark is a real line, floating with the flyer').toBe('solid');
     expect(read.outline.width, 'with real width').not.toBe('0px');
     expect(read.transform, 'a vigilant attacker is NOT turned — Forge never taps it for attacking').toBe('none');
-    await logMarks(attacker, 'vigilant-attacker (Serra Angel)');
+    await logMarks(attacker, 'vigilant-attacker (Serra Angel)', 'W54-C-EVIDENCE');
   },
 );
 
