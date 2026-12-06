@@ -112,7 +112,7 @@ function styledClasses(sheets: string[]): Set<string> {
 const HOST: Record<string, string> = {
   shell: 'the host’s own screen shell (`LobbyShell.css` adds to it under `lobby-shell`)',
   'shell--fit': 'the host’s own screen shell, fitted to the window',
-  shell__head: 'the host’s screen shell’s head row; the chrome lays out what sits beside it',
+  shell__head: 'the host’s screen shell’s head row',
   shell__title: 'the host’s screen shell’s title',
   shell__tools: 'the host’s screen shell’s tool row',
   button: 'the host’s plain button: a front card’s one action (`front-card__more`) adds the card’s accent to it',
@@ -276,7 +276,7 @@ describe('game-ui paints what it draws', () => {
     mount(createElement(PatchNotesCard));
     screen.getByTestId('front-patch-notes-read-all').click();
     await waitFor(() => expect(screen.getByTestId('front-patch-notes-modal')).toBeTruthy());
-    expect(document.querySelector('.patch-notes__credit'), 'the newest notes credit someone').not.toBeNull();
+    expect(document.querySelector('.patch-notes__credit'), 'a bundled release credits someone').not.toBeNull();
     expect(unpainted([gameUi('front/PatchNotesCard.tsx')])).toEqual([]);
   });
 
