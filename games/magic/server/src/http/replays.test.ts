@@ -479,6 +479,24 @@ describe('every reader keeps reading a recording written before the stream was s
 		expect(erased.json.presence).toEqual(json.presence);
 	});
 
+	it('lists and serves a v:2 header that names its art exactly as it was written', async () => {
+		const dir = await recordingsDir();
+		const header = { t: 'header', v: 2, matchId: 'm-v2witharts', roomId: 'r-1', players: ['Ari', 'Bo'], ai: [false, true], decks: [['W'], ['U', 'B']], art: ['a1', 'a2'], startedAt: '2026-11-01T00:00:00.000Z' };
+		const env = { t: 'env', at: 0, env: { matchId: 'm-v2witharts', cursor: { epoch: 'e', seq: 1 }, frame: { kind: 'notify' } } };
+		writeGz(join(dir, 'm-v2witharts.public.jsonl.gz'), [header, env, { t: 'end', endedAt: '2026-11-01T00:10:00.000Z', winner: 1, seats: [{ seat: 0, claimed: true, playerId: 0 }, { seat: 1, claimed: false, playerId: null }] }]);
+		const base = await openApp(dir);
+		expect((await call(base, '/api/replays')).json).toEqual({
+			replays: [{ matchId: 'm-v2witharts', roomId: 'r-1', players: ['Ari', 'Bo'], decks: [['W'], ['U', 'B']], startedAt: '2026-11-01T00:00:00.000Z', endedAt: '2026-11-01T00:10:00.000Z', winner: 1, source: 'stream', pace: { envs: 1, durationMs: 0, waitMs: 0 } }],
+		});
+		expect((await call(base, '/api/replays/m-v2witharts')).json).toEqual({
+			header,
+			envs: [{ at: 0, env: env.env }],
+			presence: [],
+			relays: [],
+			end: { t: 'end', endedAt: '2026-11-01T00:10:00.000Z', winner: 1, seats: [{ seat: 0, claimed: true, playerId: 0 }, { seat: 1, claimed: false, playerId: null }] },
+		});
+	});
+
 	it('serves a presence line recorded without its matchId exactly as the live seat sent it', async () => {
 		const dir = await recordingsDir();
 		const writer = createMatchRecordingWriter({
