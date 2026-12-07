@@ -6,7 +6,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { animate, at, hold, markTempo, moment, quicken, restartMark, runningOf, STILL, TEMPO_PROPERTY, together, type MotionContext, type Running } from './animate.ts';
+import { animate, at, hold, lasting, markTempo, moment, quicken, restartMark, runningOf, STILL, TEMPO_PROPERTY, together, type MotionContext, type Running } from './animate.ts';
 import { Stage, type TrackOptions } from './stage.ts';
 import { afterGlide } from './stand-in.ts';
 
@@ -518,6 +518,30 @@ describe('a timeline: at, moment, hold, together', () => {
     expect(over).toBe(true);
     await vi.advanceTimersByTimeAsync(1000);
     expect(ran).not.toHaveBeenCalled();
+  });
+});
+
+describe('lasting', () => {
+  it('is over after its length, and says so', async () => {
+    fakeTimers();
+    const r = lasting(300);
+    expect(r.endsInMs).toBe(300);
+    let over = false;
+    void r.finished.then(() => (over = true));
+    await vi.advanceTimersByTimeAsync(299);
+    expect(over).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(over).toBe(true);
+  });
+
+  it('cancelled, it is over at once', async () => {
+    fakeTimers();
+    const r = lasting(300);
+    let over = false;
+    void r.finished.then(() => (over = true));
+    r.cancel();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(over).toBe(true);
   });
 });
 
