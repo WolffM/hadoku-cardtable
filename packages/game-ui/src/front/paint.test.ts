@@ -8,7 +8,7 @@
  */
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { withoutComments } from '../css-source.testing.ts';
@@ -165,18 +165,40 @@ const mount = (el: ReactElement): void => {
   render(el);
 };
 
-/** Every stylesheet under game-ui's and ui-shell's `src`, comments blanked. */
-function packageSheets(): { rel: string; css: string }[] {
-  const out: { rel: string; css: string }[] = [];
-  const walk = (dir: string, root: string): void => {
+/** Every file under game-ui's and ui-shell's `src` whose name `keep` accepts. */
+function packageFiles(keep: (name: string) => boolean): string[] {
+  const out: string[] = [];
+  const walk = (dir: string): void => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       const p = join(dir, e.name);
-      if (e.isDirectory()) walk(p, root);
-      else if (e.name.endsWith('.css')) out.push({ rel: p.slice(root.length + 1), css: withoutComments(readFileSync(p, 'utf8')) });
+      if (e.isDirectory()) walk(p);
+      else if (keep(e.name)) out.push(p);
     }
   };
-  for (const r of ROOTS) walk(r, resolve(r, '../..'));
+  for (const r of ROOTS) walk(r);
   return out;
+}
+
+interface Sheet {
+  path: string;
+  rel: string;
+  css: string;
+}
+
+/** Every stylesheet under game-ui's and ui-shell's `src`, comments blanked. */
+const packageSheets = (): Sheet[] => packageFiles((n) => n.endsWith('.css')).map((p) => ({ path: p, rel: relative(resolve(GAME_UI, '../..'), p), css: withoutComments(readFileSync(p, 'utf8')) }));
+
+/** Each sheet's own components: the source of every module of the two packages that imports it. */
+function sheetOwners(): Map<string, string[]> {
+  const owners = new Map<string, string[]>();
+  for (const file of packageFiles((n) => /\.tsx?$/.test(n) && !n.includes('.test.'))) {
+    const src = readFileSync(file, 'utf8');
+    for (const m of src.matchAll(IMPORT)) {
+      const to = resolveImport(m[2] ?? m[3] ?? '', file);
+      if (to?.endsWith('.css') === true) owners.set(to, [...(owners.get(to) ?? []), src]);
+    }
+  }
+  return owners;
 }
 
 /**
@@ -185,23 +207,44 @@ function packageSheets(): { rel: string; css: string }[] {
  */
 const HOOKS = ['--room-front-', '--lobby-shell-', '--seat-', '--conn-', '--bundle-slot-', '--edge-cue-', '--ct-error-', '--z-'];
 
+/**
+ * What `sheets` read that is none of: the theme's tokens, a property a platform sheet declares, a hook with a
+ * default, or one the sheet's own component writes inline (its name, quoted, in that component's source).
+ */
+function foreignReads(sheets: Sheet[], declared: Set<string>, owners: Map<string, string[]>): string[] {
+  const foreign: string[] = [];
+  for (const { path, rel, css } of sheets) {
+    for (const m of css.matchAll(/var\(\s*(--[\w-]+)\s*(,)?/g)) {
+      const name = m[1]!;
+      if (/^--(color|hdk)-/.test(name) || declared.has(name)) continue;
+      if (m[2] === ',' && HOOKS.some((h) => name.startsWith(h))) continue;
+      if ((owners.get(path) ?? []).some((src) => new RegExp(`['"]${name}['"]`).test(src))) continue;
+      foreign.push(`${rel}: ${name}${m[2] === ',' ? '' : ' (no default)'}`);
+    }
+  }
+  return foreign;
+}
+
 describe('every platform stylesheet', () => {
+  const sheets = packageSheets();
+  const declared = new Set(sheets.flatMap(({ css }) => [...css.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]!)));
+  const owners = sheetOwners();
+  const revealSheet = uiShell('components/reveal.css');
+
   // Any game draws these, and a game has the theme's tokens (`@wolffm/themes`) and nothing else:
   // cardtable's own `--ink`/`--danger`/`--radius` aliases resolve to nothing on bomberman's page.
   it('reads the theme’s own tokens, its own properties, or a hook with a default, never a host app’s aliases', () => {
-    const sheets = packageSheets();
-    const declared = new Set(sheets.flatMap(({ css }) => [...css.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]!)));
-    const foreign: string[] = [];
-    for (const { rel, css } of sheets) {
-      for (const m of css.matchAll(/var\(\s*(--[\w-]+)\s*(,)?/g)) {
-        const name = m[1]!;
-        if (/^--(color|hdk)-/.test(name) || declared.has(name)) continue;
-        if (m[2] === ',' && HOOKS.some((h) => name.startsWith(h))) continue;
-        foreign.push(`${rel}: ${name}${m[2] === ',' ? '' : ' (no default)'}`);
-      }
-    }
     expect(sheets.length).toBeGreaterThan(10);
-    expect(foreign).toEqual([]);
+    expect(foreignReads(sheets, declared, owners)).toEqual([]);
+  });
+
+  it('a property no sheet declares is the sheet’s own when its component writes it inline: Reveal’s length', () => {
+    expect(declared.has('--reveal-ms'), 'reveal.css declares none').toBe(false);
+    expect(foreignReads([{ path: revealSheet, rel: 'reveal.css', css: '.reveal { animation: reveal-in var(--reveal-ms) both; }' }], declared, owners)).toEqual([]);
+  });
+
+  it('a property the sheet’s component never writes is refused', () => {
+    expect(foreignReads([{ path: revealSheet, rel: 'test.css', css: '.reveal { animation: reveal-in var(--never-written-ms) both; }' }], declared, owners)).toEqual(['test.css: --never-written-ms (no default)']);
   });
 });
 

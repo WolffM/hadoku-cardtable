@@ -6,8 +6,6 @@
  */
 
 .reveal {
-  --reveal-ms: 280ms;
-
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }

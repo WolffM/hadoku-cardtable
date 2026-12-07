@@ -13,11 +13,11 @@
  * wait until the box is shown waits on this, never on a timer of its own the same length as the fade.
  */
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 import './reveal.css';
 
-/** How long the crossfade runs: `reveal.css`'s own `--reveal-ms`. */
+/** How long the crossfade runs, written on the box as `reveal.css`'s `--reveal-ms`. */
 export const REVEAL_MS = 280;
 
 type Phase = 'waiting' | 'fading' | 'shown';
@@ -57,7 +57,7 @@ export function Reveal({ shown, skeleton, children, name, className, layerClassN
 
   const layer = layerClassName === undefined ? 'reveal__layer' : `reveal__layer ${layerClassName}`;
   return (
-    <div className={className === undefined ? 'reveal' : `reveal ${className}`} data-reveal={name} data-phase={phase}>
+    <div className={className === undefined ? 'reveal' : `reveal ${className}`} data-reveal={name} data-phase={phase} style={{ '--reveal-ms': `${REVEAL_MS}ms` } as CSSProperties}>
       {phase !== 'shown' && (
         <div className={`${layer} reveal__skeleton`} aria-hidden="true">
           {skeleton}
