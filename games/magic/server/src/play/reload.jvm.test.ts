@@ -126,6 +126,8 @@ forgeDescribe('a reload with a selection open, against real Forge', (config) => 
 			const resent = lastFrame(after.frames.filter((f) => f.method === 'setHighlighted'), 'setHighlighted') as Frame;
 			expect(resent.on).toBe(true);
 			expect(resent.entities).toContainEqual({ kind: 'card', id: card });
+			// The marks are re-sent after the join; the hand they sit in is the join's own snapshot.
+			expect(handOf(after), 'the rejoined seat folds its hand, the marked card in it, from the snapshot').toContain(card);
 			// And what the page needs around it came too: Forge's prompt and bar.
 			expect(lastFrame(after.frames, 'showPromptMessage')).toBeDefined();
 			expect(lastFrame(after.frames, 'updateButtons')).toBeDefined();

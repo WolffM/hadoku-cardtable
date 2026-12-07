@@ -103,7 +103,7 @@ export interface Frame {
 	[k: string]: unknown;
 }
 
-/** A seat joined to a match: the frames its join's ack carried (a rejoin's re-sent marks among them), then every one sent after. */
+/** A seat joined to a match: the snapshot its join's ack carried, then every frame sent after it. */
 export interface JoinedSeat {
 	socket: ClientSocket;
 	readonly frames: Frame[];
