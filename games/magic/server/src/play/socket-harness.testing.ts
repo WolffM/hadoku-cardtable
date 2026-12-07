@@ -10,23 +10,31 @@ import { Server as SocketIOServer } from 'socket.io';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { edgeProvenance, requireMinTier } from '@hadoku/game-server/edge-auth';
 import { closeListened, listenApp, testSocket } from '@hadoku/game-server/listen.testing';
-import { jvmHostFactory } from '@hadoku/game-server/play/host';
+import type { JvmPoolOptions } from '@hadoku/game-server/play/host';
 import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
-import { plainAnswer } from './scenario.ts';
+import { forgeJvmHostFactory, plainAnswer } from './scenario.ts';
 import { attachPlay, type PlayDeps, type PlayHandle } from './socket.ts';
 
 export interface Harness {
 	port: number;
 	handle: PlayHandle;
+	/** The JVM pool the play server starts its matches in. */
+	factory: ReturnType<typeof forgeJvmHostFactory>;
 	/** Every line the play socket logged, unless the suite passed its own `log`. */
 	logs: Record<string, unknown>[];
 	/** Disconnects every peer this file connected (a suite holds one harness at a time), then closes the server. */
 	close: () => Promise<void>;
 }
 
-/** A play server at the friend floor on a loopback port, its matches on a fresh JVM each (`warm: false`). */
-export async function boot(config: JvmHostConfig, deps: Omit<PlayDeps, 'minTier' | 'host'> = {}): Promise<Harness> {
+/** How {@link boot} builds its JVM pool: `perJvm` overrides the config's, and the pool logs to `log`. */
+export type BootHost = Pick<JvmPoolOptions, 'warm' | 'log'> & { perJvm?: number };
+
+/**
+ * A play server at the friend floor on a loopback port. Its matches run on a fresh JVM each unless
+ * `host` asks for a warm pool, as production keeps.
+ */
+export async function boot(config: JvmHostConfig, deps: Omit<PlayDeps, 'minTier' | 'host'> = {}, { warm = false, perJvm, log }: BootHost = {}): Promise<Harness> {
 	const app = express();
 	app.use(edgeProvenance);
 	app.use(requireMinTier);
@@ -35,12 +43,14 @@ export async function boot(config: JvmHostConfig, deps: Omit<PlayDeps, 'minTier'
 	const http = createServer(app);
 	const io = new SocketIOServer(http, { serveClient: false });
 	const logs: Record<string, unknown>[] = [];
-	const handle = attachPlay(io, api, { minTier: 'friend', host: jvmHostFactory(config, { warm: false }), log: (e) => logs.push(e), ...deps });
+	const factory = forgeJvmHostFactory(perJvm === undefined ? config : { ...config, perJvm }, { warm, log });
+	const handle = attachPlay(io, api, { minTier: 'friend', host: factory, log: (e) => logs.push(e), ...deps });
 	// The server is handed in, so it stays this harness's to close: `closeListened` only disconnects the peers.
 	const { port } = await listenApp(http);
 	return {
 		port,
 		handle,
+		factory,
 		logs,
 		close: async () => {
 			await closeListened();

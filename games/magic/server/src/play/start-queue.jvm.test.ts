@@ -19,18 +19,12 @@
  *     --pool=forks --poolOptions.forks.singleFork=true
  */
 
-import express from 'express';
-import { createServer, type Server as HttpServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { afterEach, expect, it, vi } from 'vitest';
-import { Server as SocketIOServer } from 'socket.io';
 
-import * as edgeMod from '@hadoku/game-server/edge-auth';
 import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
-import { jvmHostFactory } from '@hadoku/game-server/play/host';
 import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm';
 import { forgeDescribe, waitUntil } from './scenario.js';
-import * as socketMod from './socket.ts';
+import { boot } from './socket-harness.testing.ts';
 import { BRIDGE_SOURCE } from '../root.js';
 
 vi.hoisted(() => {
@@ -96,30 +90,12 @@ forgeDescribe('a burst of starts, against real Forge [nightly]', (config) => {
 			const log = (e: Record<string, unknown>): void => {
 				logs.push({ ...e, at: Date.now() });
 			};
-			const app = express();
-			app.use(edgeMod.edgeProvenance);
-			app.use(edgeMod.requireMinTier);
-			const api = express.Router();
-			app.use('/api', api);
-			const http: HttpServer = createServer(app);
-			const io = new SocketIOServer(http, { serveClient: false });
-			const factory = jvmHostFactory({ ...config, perJvm: PER_JVM }, { warm: true, log });
-			const handle = socketMod.attachPlay(io, api, {
-				minTier: 'friend',
-				host: factory,
-				log,
-				// Production's own timeout: the point is that a queued start does not spend it waiting.
-				startTimeoutMs: 60_000,
-				coldStarts: COLD_STARTS,
-			});
-			await new Promise<void>((done) => http.listen(0, '127.0.0.1', done));
+			// Production's own start timeout: the point is that a queued start does not spend it waiting.
+			const { port, handle, factory, close } = await boot(config, { log, startTimeoutMs: 60_000, coldStarts: COLD_STARTS }, { warm: true, perJvm: PER_JVM, log });
 			closeServer = async () => {
-				handle.close();
-				io.close();
-				await new Promise<void>((done) => http.close(() => done()));
+				await close();
 				await waitUntil(() => liveJvmCount() === 0, 'every JVM to exit', 60_000);
 			};
-			const port = (http.address() as AddressInfo).port;
 			const url = (path: string): string => `http://127.0.0.1:${port}/api/play/${path}`;
 
 			// As in production: a JVM is warm before anyone asks.
