@@ -325,7 +325,7 @@ export function planRams(
     if ('card' in h) group(sourceId).cards.push(h.card);
     else group(sourceId).faces.push(h.face!);
   }
-  const rams: RamPlan[] = [];
+  const plans: RamPlan[] = [];
   const hitAt = new Map<number, number>();
   const planned = new Set<number>();
   let slot = 0;
@@ -335,7 +335,7 @@ export function planRams(
     const g = groups.get(sourceId)!;
     const first = g.cards[0];
     const amount = most(sourceId);
-    rams.push({ sourceId, kind, target: first !== undefined ? { cardId: first.cardId } : { playerId: g.faces[0]!.playerId }, delayMs, amount, power });
+    plans.push({ sourceId, kind, target: first !== undefined ? { cardId: first.cardId } : { playerId: g.faces[0]!.playerId }, delayMs, amount, power });
     for (const h of [...g.cards, ...g.faces]) hitAt.set(h.seq, delayMs + contactMs(kind));
     planned.add(sourceId);
   };
@@ -360,7 +360,7 @@ export function planRams(
       strikes(target, 'meet', delayMs, power);
     } else strikes(sourceId, target === undefined || !isCreature(target) ? 'charge' : 'strike', delayMs);
   }
-  return { rams, hitAt };
+  return { rams: plans, hitAt };
 }
 
 function battlefieldDamage(view: BoardView): Map<number, { damage: number; ownerId: number }> {
@@ -616,8 +616,6 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
 
   const reduced = (): boolean => host.reducedMotion?.() ?? prefersReducedMotion();
   const fast = (): boolean => host.fastMode?.() ?? false;
-  /** Each ram drawn, to put back at once on dispose. */
-  const rams = new Set<() => void>();
   /**
    * When the last hit drawn at each card is due to land (epoch ms), across views, until it has. Forge sends a wipe as more than one
    * view (measured, Blasphemous Act: the resolution with every hit and five deaths, then the other six deaths
@@ -656,12 +654,6 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
   }
 
   const schedule = timers.after;
-
-  /**
-   * `fn` now when its beat is now — so a beat with nothing before it starts in the frame that caused it — else at its
-   * beat: `delayMs` on its instance's clock, which runs `tempo` times the wall's (`./tempo.ts`).
-   */
-  const atBeat = (fn: () => void, delayMs: number, tempo: number): void => (delayMs <= 0 ? fn() : schedule(fn, delayMs / tempo));
 
   function bumpActive(key: string, by: 1 | -1): number {
     const next = (activeAt.get(key) ?? 0) + by;
@@ -892,8 +884,8 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
   }
 
   /**
-   * One hit: a mark from `from` to `to`, then `land` — at once under reduced motion, where only the flash is drawn.
-   * `delayMs` and the flight are on the instance's clock (`ctx.tempo`).
+   * One hit's clip: a mark from `from` to `to` set off at `delayMs`, then `land` — at once under reduced motion, where
+   * only the flash is drawn. The view waits on it `heldMs` from `delayMs`. Every length is on the instance's clock (`ctx.tempo`).
    * `retarget` finds where it lands again when `to` is no longer drawn by its beat: a card that left its row in a
    * view after this one is its kept gap, and its stand-in, by then.
    */
@@ -907,24 +899,15 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     hue: ManaColor | null,
     amount: number,
     ctx: MotionContext,
+    heldMs: number,
     retarget?: () => Element | null,
-  ): void {
+  ): Timed {
     const { tempo } = ctx;
     const power = damagePower(amount);
     const ms = HIT_MS;
     const root = overlay();
-    if (root === null || reduced()) {
-      atBeat(
-        () => {
-          flash(to, colour, tempo);
-          land();
-        },
-        delayMs,
-        tempo,
-      );
-      return;
-    }
-    atBeat(() => {
+    if (root === null || reduced()) return at(delayMs, moment(() => (flash(to, colour, tempo), land()), heldMs));
+    return at(delayMs, moment(() => {
       const target = to.isConnected ? to : (retarget?.() ?? null);
       if (target === null) return land();
       const box = root.getBoundingClientRect();
@@ -941,7 +924,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
         flash(target.isConnected ? target : (retarget?.() ?? target), colour, tempo);
         land();
       }, ms / tempo);
-    }, delayMs, tempo);
+    }, heldMs));
   }
 
   /**
@@ -994,7 +977,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
    * from. Every other origin plays its own motion as one stand-in (`entries.ts`): raised out of a
    * graveyard, blinked back from exile, released as a token, and off the stack (`from`, where the
    * stack drew it) or out of a hand (its owner's hand) as a cast card lands — Fast Mode: the landing
-   * alone, no climb to the hang point.
+   * alone, no climb to the hang point. Returns its clip, set off at `delayMs`.
    */
   function arrive(
     cardId: number,
@@ -1005,17 +988,17 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     heft: number,
     pileOwner: 'you' | 'them' | null,
     ctx: MotionContext,
-  ): void {
+  ): Timed {
     const { tempo } = ctx;
     const el = battlefieldCard(canvas, cardId);
-    if (el === null) return;
+    if (el === null) return hold(0);
     const root = overlay();
     if (origin !== 'other' && root !== null && !reduced()) {
       const weight = entryWeight(heft);
       el.setAttribute(ARRIVING_ATTR, source === null ? '' : String(source));
       markTempo(el, tempo);
       mark(el);
-      atBeat(() => {
+      return at(delayMs, moment(() => {
         // React may have drawn the row again meanwhile: the card as it is drawn now.
         const now = el.isConnected ? el : battlefieldCard(canvas, cardId);
         if (now === null) {
@@ -1030,8 +1013,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
           ? playLanding(canvas, now, weight, key, ctx)
           : playEntry({ board: canvas, card: now, from: entryFrom(origin, from, pileOwner, now), motion: entryMotionFor(origin), weight, key }, ctx);
         void run.finished.then(() => now.removeAttribute(ARRIVING_ATTR));
-      }, delayMs, tempo);
-      return;
+      }));
     }
     el.setAttribute(ARRIVING_ATTR, source === null ? '' : String(source));
     markTempo(el, tempo);
@@ -1043,18 +1025,10 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     if (from === null || reduced()) {
       // Fades in where it is (`numbers.css`), from the moment its beat comes.
       el.setAttribute(CAST_LANDING_ATTR, '');
-      atBeat(
-        () => {
-          el.removeAttribute(CAST_LANDING_ATTR);
-          schedule(settle, ARRIVE_FADE_MS / tempo);
-        },
-        delayMs,
-        tempo,
-      );
-      return;
+      return at(delayMs, moment(() => (el.removeAttribute(CAST_LANDING_ATTR), schedule(settle, ARRIVE_FADE_MS / tempo))));
     }
     el.setAttribute(CAST_LANDING_ATTR, '');
-    atBeat(() => {
+    return at(delayMs, moment(() => {
       // React may have drawn the row again meanwhile: the card as it is drawn now.
       const now = el.isConnected ? el : battlefieldCard(canvas, cardId);
       if (now === null) return settle();
@@ -1067,7 +1041,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
       ghost.removeAttribute(ARRIVING_ATTR);
       landCastGhost(canvas, null, ghost, centre(boxOf(from)), now, landingWeight(heft), tempo);
       schedule(() => now.removeAttribute(ARRIVING_ATTR), GLIDE_MS / tempo);
-    }, delayMs, tempo);
+    }));
   }
 
   /** Where a card's hit lands: its row card, else the gap its row keeps while it leaves. */
@@ -1223,12 +1197,12 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
       if (gainSources.length > 0) {
         const landAt = Math.max(...gainSources.map((s) => s.at));
         if (firstLifeLand === null || landAt < firstLifeLand) firstLifeLand = landAt;
-        play(hold(landAt));
         let left = gainSources.length;
         const landed = landChunk(0, { at: 0, delta });
         for (const source of gainSources) {
           const from = hitTarget(source.cardId) ?? face;
-          hit(
+          // The view waits for the last blow that gains, not for its mote to fly in.
+          play(hit(
             from,
             face,
             `lifelink:${source.cardId}:${change.playerId}`,
@@ -1243,7 +1217,8 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
             null,
             source.amount,
             ctx,
-          );
+            landAt - source.at,
+          ));
         }
         continue;
       }
@@ -1271,12 +1246,11 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
           return;
         }
         const delay = nextBolt();
-        play(hold(delay + HIT_MS));
         if (firstLifeLand === null) firstLifeLand = delay + HIT_MS;
         // Seeded by the resolution too (the stack item's own id), so every cast flies its own
         // arc — the same key on both screens; a later instance of the same resolution adds its index.
         const key = i === 0 ? `player:${change.playerId}:${hitItem.id}` : `player:${change.playerId}:${hitItem.id}:${i}`;
-        hit(hitOrigin, face, key, lifeColour(chunk.delta), delay, land, item === undefined ? (carried?.hue ?? null) : spellHue, Math.abs(chunk.delta), ctx);
+        play(hit(hitOrigin, face, key, lifeColour(chunk.delta), delay, land, item === undefined ? (carried?.hue ?? null) : spellHue, Math.abs(chunk.delta), ctx, HIT_MS));
         if (chunk.delta < 0) boltSound(delay + HIT_MS, -chunk.delta);
       });
     }
@@ -1313,8 +1287,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
           land();
         })));
       } else {
-        play(hold(landsAt));
-        hit(origin, target, key, 'danger', delay, land, spellHue, h.amount, ctx, () => hitTarget(h.cardId));
+        play(hit(origin, target, key, 'danger', delay, land, spellHue, h.amount, ctx, HIT_MS, () => hitTarget(h.cardId)));
         boltSound(landsAt, h.amount);
       }
     }
@@ -1346,12 +1319,13 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
       if (maker !== null) fromMaker += 1;
       const delay = nextDelay();
       const weight = entryWeight(arrival.heft);
+      // An arrival's budget whichever way it is drawn: Fast Mode's landing, reduced motion's fade and a played card's trip end sooner.
       play(hold(delay + entryDurationMs(entryMotionFor(arrival.origin === 'other' ? 'stack' : arrival.origin), weight)));
       const pileOwner: 'you' | 'them' | null =
         arrival.fromPlayerId === undefined ? null : before?.players.find((p) => p.id === arrival.fromPlayerId)?.isViewer === true ? 'you' : 'them';
       // Off the stack: from where the stack drew its spell, read now — `placed.ts` takes that card away in this same commit.
       const from = arrival.stackItemId !== undefined ? stackBox(arrival.stackItemId) : (maker ?? sourceOf(item));
-      arrive(arrival.cardId, arrival.source, from, delay, arrival.origin, arrival.heft, pileOwner, ctx);
+      play(arrive(arrival.cardId, arrival.source, from, delay, arrival.origin, arrival.heft, pileOwner, ctx));
     }
     /*
      * Cards milled fly from their library to their graveyard as the effects start. The spell waits for them on the
@@ -1379,6 +1353,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
       const exitTempo = fatalLand.has(departure.cardId) ? tempo : (due?.tempo ?? tempo);
       const delay = fast() ? 0 : (hitAt ?? startMs);
       if (firstExit === null || delay < firstExit) firstExit = delay;
+      // The departure `host.leave` draws, at the tempo of what killed it.
       play(hold(delay + (exitMs(departure) * tempo) / exitTempo));
       // Killed by a hit drawn here: it goes as that hit lands (`strike`); its due time, a little late, only should it never.
       exits.push({ departure, delayMs: delay / tempo + (hitAt === undefined || fast() ? 0 : STRIKE_SLACK_MS), tempo: exitTempo });
@@ -1417,10 +1392,8 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
         });
       }
     }
-    const keep = (cancel: () => void, untilMs: number): void => {
-      rams.add(cancel);
-      play(at(untilMs, moment(() => rams.delete(cancel))));
-    };
+    /** A ram's or a blast's part of the view, held to its plan's length: a crumple's own part ends at the blow, and a blast with no stand-in draws nothing. */
+    const keep = (run: Running, untilMs: number): void => void (parts.push(run), play(hold(untilMs)));
     /** The rams drawn, and the least time a rammer's attack had been on screen when its ram set off (-1 for none). */
     let ramsDrawn = 0;
     let attackLeadMs = -1;
@@ -1479,13 +1452,13 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
       // Blasted as hard as what struck it hit: its partner's power when they met.
       const struckBy = (combat?.rams ?? []).find((r) => 'cardId' in r.target && r.target.cardId === plan.sourceId)?.power ?? plan.power;
       keep(
-        ram(source, from, to, plan.kind, end, `ram:${plan.sourceId}`, plan.delayMs, plan.power, struckBy, { start: plan.kind === 'charge' ? chargeStart : plan.delayMs, at: fanned.get(plan.sourceId) ?? null, weight, side: bent.get(plan.sourceId) }, ctx).cancel,
+        ram(source, from, to, plan.kind, end, `ram:${plan.sourceId}`, plan.delayMs, plan.power, struckBy, { start: plan.kind === 'charge' ? chargeStart : plan.delayMs, at: fanned.get(plan.sourceId) ?? null, weight, side: bent.get(plan.sourceId) }, ctx),
         plan.delayMs + ramMs(plan.kind, end, weight),
       );
       // A creature killed by a blow it did not ram back into is blasted away from the one that struck it.
       if (struck !== null && !rammers.has(struck) && leaving.has(struck)) {
         const contact = plan.delayMs + contactMs(plan.kind);
-        keep(blast(target, from, to, `blast:${struck}`, contact, plan.power, ctx).cancel, contact + BLAST_MS);
+        keep(blast(target, from, to, `blast:${struck}`, contact, plan.power, ctx), contact + BLAST_MS);
       }
     }
     for (const later of afterBlows) later();
@@ -1498,6 +1471,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     if (item !== undefined) noteResolvedTempo(item.id, tempo);
     // The other seat's attack is seen before anything after it is drawn (`live/pace.ts` waits on this beat).
     if (diff.attacks.length > 0 && !fast()) {
+      // Nothing draws the attack's beat: the view holds the board for it.
       play(hold(ATTACK_BEAT_MS));
       host.report?.({ what: 'attack', attackers: diff.attacks.length, beatMs: Math.round(ATTACK_BEAT_MS / tempo) });
     }
@@ -1574,8 +1548,6 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
       timers.clear();
       mill.dispose();
       for (const view of [...views]) view.cancel();
-      for (const cancel of rams) cancel();
-      rams.clear();
       for (const cancel of shakes) cancel();
       shakes.clear();
       overlay()
