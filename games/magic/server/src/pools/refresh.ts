@@ -58,12 +58,12 @@
  * changed.
  */
 
-import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { mkdir, rename, rm, stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { Worker } from 'node:worker_threads';
 
+import { hashFile } from '@hadoku/host-wire';
 import { sync, type RunBuildCatalogOptions, type RunBuildCatalogResult, type SyncOptions, type SyncResult } from '@hadoku/carddata';
 import { jsonLogger } from '@hadoku/service-kernel/log';
 import type { CardCatalog } from './catalog.ts';
@@ -101,22 +101,11 @@ export function buildInWorker(options: RunBuildCatalogOptions, url: URL = buildW
 	});
 }
 
-/** A file's sha-256, read in chunks so a 30 MB catalog never blocks the thread. */
-function fileHash(path: string): Promise<string> {
-	return new Promise((resolve, reject) => {
-		const hash = createHash('sha256');
-		createReadStream(path)
-			.on('data', (chunk) => hash.update(chunk))
-			.on('end', () => resolve(hash.digest('hex')))
-			.on('error', reject);
-	});
-}
-
 /** Whether two files hold the same bytes. A missing file is never the same as anything. */
 async function sameBytes(a: string, b: string): Promise<boolean> {
 	const sizes = await Promise.all([stat(a), stat(b)].map((p) => p.then((s) => s.size).catch(() => null)));
 	if (sizes[0] === null || sizes[1] === null || sizes[0] !== sizes[1]) return false;
-	const [ha, hb] = await Promise.all([fileHash(a), fileHash(b)]);
+	const [ha, hb] = await Promise.all([hashFile(a), hashFile(b)]);
 	return ha === hb;
 }
 
