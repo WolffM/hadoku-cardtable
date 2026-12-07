@@ -1,10 +1,9 @@
 /*
  * The presence wire schema: a spot is board-relative with a zone hint only.
- * A match spans a deploy, so both schemas also have to accept the shape a
- * tab still on the OLD bundle sends — a spot's old `owner` field, a
- * message's old `handRows` — without ever reading what they accepted (presence.ts's
- * header has the full argument). The properties load-bearing enough to need
- * a valid, an invalid, and an old-shape case each.
+ * A match spans a deploy, so a message missing a field added since still
+ * parses, defaulted (presence.ts's header has the full argument); a key the
+ * schema does not name is malformed. The properties load-bearing enough to
+ * need a valid and an invalid case each.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -25,11 +24,8 @@ describe('PresenceSpotSchema', () => {
     expect(PresenceSpotSchema.safeParse({ ...spot(), cardId: 7 }).success).toBe(false);
   });
 
-  it('a pre-deploy sender’s `owner` field is accepted and dropped, never carried into the parsed spot', () => {
-    const parsed = PresenceSpotSchema.safeParse({ ...spot('hand'), owner: 'you' });
-    expect(parsed.success).toBe(true);
-    expect(parsed.success && parsed.data).toEqual(spot('hand'));
-    expect(parsed.success && Object.keys(parsed.data)).not.toContain('owner');
+  it('refuses an `owner` field, as any other extra key', () => {
+    expect(PresenceSpotSchema.safeParse({ ...spot('hand'), owner: 'you' }).success).toBe(false);
   });
 });
 
@@ -60,11 +56,8 @@ describe('PresenceAnchorSchema', () => {
 describe('PresenceSchema', () => {
   const base = { matchId: 'm-1', type: 'presence' as const, pointer: spot('hand'), anchor: null, held: false, from: null };
 
-  it('a pre-deploy sender (no `anchor`; the old card-anchored `over`) still parses, the anchor defaulted to null', () => {
-    const { anchor: _omit, ...oldShape } = base;
-    const parsed = PresenceSchema.safeParse({ ...oldShape, over: { card: '42', x: 0.3, y: 0.6 } });
-    expect(parsed.success).toBe(true);
-    expect(parsed.success && parsed.data.anchor).toBeNull();
+  it('refuses a card-anchored `over`', () => {
+    expect(PresenceSchema.safeParse({ ...base, over: { card: '42', x: 0.3, y: 0.6 } }).success).toBe(false);
   });
 
   it('a message with no `anchor`, `fromAnchor`, `arranging`, `placing` or `handMove` parses, each defaulted to null', () => {
@@ -78,10 +71,9 @@ describe('PresenceSchema', () => {
     expect(PresenceSchema.safeParse({ ...base, cardId: 7 }).success).toBe(false);
   });
 
-  it('a pre-deploy sender’s message (its own `handRows`, `owner` on its spots) still parses, with no owner', () => {
-    const parsed = PresenceSchema.safeParse({ ...base, handRows: 2, pointer: { ...spot('hand'), owner: 'you' } });
-    expect(parsed.success).toBe(true);
-    expect(parsed.success && parsed.data.pointer).toEqual(spot('hand'));
+  it('refuses a `handRows`, and an `owner` on a message’s spot', () => {
+    expect(PresenceSchema.safeParse({ ...base, handRows: 2 }).success).toBe(false);
+    expect(PresenceSchema.safeParse({ ...base, pointer: { ...spot('hand'), owner: 'you' } }).success).toBe(false);
   });
 
   it('a held card may carry an arrow tail; letting go carries the release spot in the same field', () => {
@@ -98,10 +90,8 @@ describe('PresenceSchema', () => {
     expect(PresenceSchema.safeParse({ ...base, arranging: { card: 7, x: 0, y: 0, at: spot('battlefield') } }).success).toBe(false);
   });
 
-  it('a pre-deploy sender’s whole-board rearrange (`at`) still parses, as null — it cannot be placed against this board’s card', () => {
-    const parsed = PresenceSchema.safeParse({ ...base, arranging: { card: 7, at: spot('battlefield') } });
-    expect(parsed.success).toBe(true);
-    expect(parsed.success && parsed.data.arranging).toBeNull();
+  it('refuses a whole-board rearrange (`arranging` with `at`): it cannot be placed against this board’s card', () => {
+    expect(PresenceSchema.safeParse({ ...base, arranging: { card: 7, at: spot('battlefield') } }).success).toBe(false);
   });
 
   it('a pre-deploy sender (no `placing` at all) still parses, defaulted to null', () => {

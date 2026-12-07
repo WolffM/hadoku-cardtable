@@ -943,34 +943,18 @@ describe('two seats over the socket', () => {
 		await vi.waitFor(() => expect(h.logs.filter((l) => l.evt === 'presence-malformed')).toHaveLength(5), { timeout: 5_000 });
 		expect(bob.presences).toHaveLength(4);
 
-		// A match spans a deploy: a tab still on the OLD bundle sends a spot's old `owner` field, its
-		// own `handRows` and no `anchor` at all. That shape still relays — never dropped, never logged
-		// as malformed — with `anchor` and `fromAnchor` defaulted to null, and `owner` and `handRows` gone, not merely
-		// ignored by the receiver.
+		// The shape no tab sends any more (a spot's `owner`, a message's `handRows`) is malformed like any
+		// other extra key: logged, and never relayed.
 		alice.socket.emit('forge:presence', { matchId, type: 'presence', pointer: { zone: 'battlefield', owner: 'you', x: 0.25, y: 0.5 }, held: false, from: null, handRows: 2 });
-		await vi.waitFor(() => expect(bob.presences).toHaveLength(5), { timeout: 5_000 });
-		expect(bob.presences[4]).toEqual({
-			matchId,
-			type: 'presence',
-			pointer: { zone: 'battlefield', x: 0.25, y: 0.5 },
-			anchor: null,
-			held: false,
-			from: null,
-			fromAnchor: null,
-			arranging: null,
-			handMove: null,
-			placing: null,
-			seat: 0,
-		});
-		expect(Object.keys(bob.presences[4] as object), 'the old row count never crosses').not.toContain('handRows');
-		expect(h.logs.filter((l) => l.evt === 'presence-malformed'), 'still 5: the old shape was never malformed').toHaveLength(5);
+		await vi.waitFor(() => expect(h.logs.filter((l) => l.evt === 'presence-malformed')).toHaveLength(6), { timeout: 5_000 });
+		expect(bob.presences, 'the old shape never reaches the other seat').toHaveLength(4);
 
 		// A watcher (both seats held) sends, and nobody hears it.
 		const watcher = await connect(h.port, edgeHeaders('carol'));
 		await watcher.request('forge:join', { matchId });
 		watcher.socket.emit('forge:presence', message);
 		await new Promise((r) => setTimeout(r, 80));
-		expect(bob.presences, 'a watcher’s pointer belongs to nobody').toHaveLength(5);
+		expect(bob.presences, 'a watcher’s pointer belongs to nobody').toHaveLength(4);
 	});
 
 	it('keeps the last 512 placed spells for whoever joins next, and lets the oldest go', async () => {

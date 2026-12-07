@@ -55,21 +55,12 @@
  *
  * ## A deploy is not a reload
  *
- * A match in progress spans a deploy: a tab still on the OLD bundle keeps
- * sending the old shape (a spot carries `owner`; a message carries
- * `handRows`) until its own seat reloads it. That shape still parses: an
- * `owner` key and a `handRows` are accepted and dropped, never read by any
- * receiver. Only a shape that is actually wrong (a bad fraction, any other
- * extra key) is malformed.
- *
- * The same holds for `arranging` (absent before it existed) and for
- * `placing` (wave 59): a message missing either still parses, defaulted to
- * `null` — nothing rearranged, nothing just released as a spell. An
- * `arranging` in the old whole-board `at` shape parses as `null` too: a
- * board fraction cannot be placed against the receiver's own drawing of
- * the card, so a pre-deploy sender's rearrange is not drawn until it
- * reloads. An anchor with no `card` is a pre-deploy sender's slot index,
- * and is placed as one.
+ * A match in progress spans a deploy, and a tab still on the old bundle sends
+ * what it knew. So a message missing `anchor`, `fromAnchor`, `arranging`,
+ * `placing` or `handMove` still parses, each defaulted to `null`: nothing
+ * anchored, nothing rearranged, nothing just released as a spell, no hand
+ * reorder. An anchor with no `card` is a slot index, and is placed as one.
+ * Any key the schema does not name, like a bad fraction, is malformed.
  */
 
 import { BoardFractionSchema as fraction, presenceEchoSchema } from '@hadoku/platform-wire/presence';
@@ -93,11 +84,8 @@ export const PresenceSpotSchema = z
     x: fraction,
     /** Fraction down the WHOLE board, 0 at its top edge, 1 at its bottom. */
     y: fraction,
-    /** A pre-deploy sender's own zone-relative frame. Accepted so an old tab still parses; never read. */
-    owner: z.unknown().optional(),
   })
-  .strict()
-  .transform(({ owner: _owner, ...spot }) => spot);
+  .strict();
 
 export type PresenceSpot = z.output<typeof PresenceSpotSchema>;
 
@@ -135,8 +123,6 @@ export const PresenceSchema = z
     pointer: PresenceSpotSchema.nullable(),
     /** Where `pointer` is, anchored to what both boards draw — null outside every zone, or from a pre-deploy sender. */
     anchor: PresenceAnchorSchema.default(null),
-    /** A pre-deploy sender's card-anchored `over`. Accepted so an old tab still parses; never read. */
-    over: z.unknown().optional(),
     /**
      * A card is LIFTED and following the pointer — drawn for the other seat as
      * a card BACK at the pointer. Never which card. A card let go and waiting
@@ -157,8 +143,6 @@ export const PresenceSchema = z
      * zone, or from a pre-deploy sender.
      */
     fromAnchor: PresenceAnchorSchema.default(null),
-    /** A pre-deploy sender's own hand row count: accepted so an old tab still parses, and dropped — each screen lays every hand out by its own room. */
-    handRows: z.unknown().transform(() => undefined).optional(),
     /**
      * A battlefield card of the sender's being rearranged: which (its id is
      * public — it is on the battlefield) and where its lifted copy's centre
@@ -167,16 +151,9 @@ export const PresenceSchema = z
      * of a card off ITS drawing of that card, whatever width either window
      * lays the row out at (the operator, 2026-10-08: "all i want is for the
      * views to be completely mirrored"). Null when nothing is being
-     * rearranged; defaults so a pre-deploy sender still parses, and its
-     * whole-board `at` parses as null (see "A deploy is not a reload").
+     * rearranged; defaults so a pre-deploy sender still parses.
      */
-    arranging: z
-      .union([
-        z.object({ card: cardId, x: offset, y: offset }).strict(),
-        z.object({ card: cardId, at: PresenceSpotSchema }).strict().transform(() => null),
-      ])
-      .nullable()
-      .default(null),
+    arranging: z.object({ card: cardId, x: offset, y: offset }).strict().nullable().default(null),
     /**
      * A PARKED card's point (AD4 rule 2): where the sender's card stands,
      * let go and waiting — on the release message and on EVERY message after
