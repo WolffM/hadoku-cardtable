@@ -187,8 +187,15 @@ export const GUARDS: Guard[] = [
   },
   {
     name: 'placement and gestures',
-    paths: /^games\/magic\/ui\/src\/play\/live\/((presence|presence-anchor|placed|stack-registry|presses)\.ts|gestures\/.*)$/,
+    paths: /^games\/magic\/ui\/src\/play\/live\/((presence|presence-anchor|placed|stack-registry|stack-relays|presses)\.ts|gestures\/.*)$/,
     specs: ['presence.spec.ts', 'played-card.spec.ts', 'w62-parked.spec.ts', 'w67-shaman.spec.ts', 'w70-tapped-drag.spec.ts', 'w71-tap-reveal.spec.ts'],
+    jvm: [],
+  },
+  {
+    // Magic's wrapper and the platform's route it calls: what a replay lists, serves and rebuilds.
+    name: 'the replays route',
+    paths: /^(games\/magic\/server\/src\/http\/replays|packages\/game-server\/src\/play\/recording\/replays)\.ts$/,
+    specs: ['w81-replay.spec.ts', 'replay-cursor.spec.ts', 'replay-art.spec.ts', 'fp-replay.spec.ts'],
     jvm: [],
   },
   {

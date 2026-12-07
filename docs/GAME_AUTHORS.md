@@ -170,6 +170,11 @@ cardtable's own platform packages are on npm, MIT, and know no game. Bundle what
     `play/fixtures/toy-game/runtime.ts` is the example. The room body names the match under way
     (`matchId`, null before the zero and once it is over), and the room feed says when it changes, so a
     page reloaded mid-match joins it from the room. A page built before the field ignores it.
+  - your replays (`@hadoku/game-server/play/recording/replays`'s `attachReplays`): a game that records
+    its matches lists and serves them at `/api/replays` from its recordings directory. It gives three
+    hooks (`ReplayHooks`): the `header` a replay's body carries (`served`), the fields its list row
+    carries (`row`) and the version of what it serves (`bodyVersion`). Paging, the people lookup, the
+    caching and the series hold are the platform's.
 
 ## Describing your game: `manifest.json`
 

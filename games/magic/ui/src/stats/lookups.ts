@@ -12,7 +12,7 @@ import { DraftedDecksResponseSchema, ReplayStoredResponseSchema, type DraftedDec
 
 import { apiUrl, bodyOf, getJson, pageFetch, serverMessage, type Fetch } from '@hadoku/game-ui/http.ts';
 
-/** The most ids one ask names (`http/decks.ts`' `DRAFTS_MAX`, `http/replays.ts`' `MAX_STORED_IDS`). */
+/** The most ids one ask names (`http/decks.ts`' `DRAFTS_MAX`, game-server `play/recording/replays.ts`' `MAX_STORED_IDS`). */
 const ASK_MAX = 50;
 
 export type DraftName = DraftedDecksResponse['drafts'][string];

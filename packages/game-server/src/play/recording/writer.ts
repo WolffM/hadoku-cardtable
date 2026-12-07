@@ -208,7 +208,7 @@ export interface RecordedSeat {
 	/**
 	 * The holder's registry userId, so the replay draws them as they are when it is watched:
 	 * kept on disk, and replaced by their face and name before a replay leaves the server
-	 * (`http/replays.ts`). Absent for the AI, and in a recording from before it was kept.
+	 * (`play/recording/replays.ts`). Absent for the AI, and in a recording from before it was kept.
 	 */
 	userId?: string;
 }

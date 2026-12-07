@@ -271,7 +271,7 @@ export async function fetchReplays(limit: number, fetchImpl: Fetch = defaultFetc
   return replays.map(parseListing).filter((r): r is ReplayListing => r !== null);
 }
 
-/** The most the server lists (`MAX_LIST_LIMIT` in the server's `http/replays.ts`). */
+/** The most the server lists (`MAX_LIST_LIMIT` in game-server's `play/recording/replays.ts`). */
 const RANDOM_POOL = 100;
 
 /** Fewer frames, or a shorter span, than this is a game abandoned at the start, not one to watch. */
