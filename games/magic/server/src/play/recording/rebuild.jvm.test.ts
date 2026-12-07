@@ -289,7 +289,7 @@ async function playAndRebuild(config: JvmHostConfig, spec: ForgeMatchSpec, maxTu
 	const written = await readActionLog(recordingsDir, matchId);
 	const header = written[0];
 	if (header === undefined || header.t !== 'header') throw new Error('no header in what was just written');
-	expect(header.v).toBe(2);
+	expect(JSON.parse((await readLines(actionsPath))[0]!), 'written as v:3, the jar and bridge as its game').toMatchObject({ v: 3, game: forge });
 	expect(canRebuild(header)).toEqual({ ok: true });
 	const end = written.find((l): l is Extract<(typeof written)[number], { t: 'end' }> => l.t === 'end');
 	expect(end?.boards, 'the recording ends on the boards the live run ended on').toEqual(liveBoard);

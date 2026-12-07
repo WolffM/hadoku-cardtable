@@ -44,37 +44,37 @@ describe('canRebuild', () => {
 	const running = { pin: 'pin-1', bridge: 'bridge-1' };
 
 	it('refuses an AI seat: the AI never decides in a replay', () => {
-		const r = canRebuild({ pin: 'pin-1', bridge: 'bridge-1', spec: specWith(1, true) }, running);
+		const r = canRebuild({ game: { pin: 'pin-1', bridge: 'bridge-1' }, spec: specWith(1, true) }, running);
 		expect(r).toEqual({ ok: false, reason: expect.stringContaining('AI') as unknown as string });
 	});
 
 	it('refuses when this server cannot resolve its own Forge', () => {
-		const r = canRebuild({ pin: 'pin-1', bridge: 'bridge-1', spec: specWith(1, false) }, null);
+		const r = canRebuild({ game: { pin: 'pin-1', bridge: 'bridge-1' }, spec: specWith(1, false) }, null);
 		expect(r).toEqual({ ok: false, reason: expect.stringContaining('not available') as unknown as string });
 	});
 
 	it('refuses an unpinned jar on either side', () => {
-		expect(canRebuild({ pin: null, bridge: 'bridge-1', spec: specWith(1, false) }, running).ok).toBe(false);
-		expect(canRebuild({ pin: 'pin-1', bridge: 'bridge-1', spec: specWith(1, false) }, { pin: null, bridge: 'bridge-1' }).ok).toBe(false);
+		expect(canRebuild({ game: { pin: null, bridge: 'bridge-1' }, spec: specWith(1, false) }, running).ok).toBe(false);
+		expect(canRebuild({ game: { pin: 'pin-1', bridge: 'bridge-1' }, spec: specWith(1, false) }, { pin: null, bridge: 'bridge-1' }).ok).toBe(false);
 	});
 
 	it('refuses a different jar (pin)', () => {
-		const r = canRebuild({ pin: 'other-pin', bridge: 'bridge-1', spec: specWith(1, false) }, running);
+		const r = canRebuild({ game: { pin: 'other-pin', bridge: 'bridge-1' }, spec: specWith(1, false) }, running);
 		expect(r.ok).toBe(false);
 	});
 
 	it('refuses a different bridge', () => {
-		const r = canRebuild({ pin: 'pin-1', bridge: 'other-bridge', spec: specWith(1, false) }, running);
+		const r = canRebuild({ game: { pin: 'pin-1', bridge: 'other-bridge' }, spec: specWith(1, false) }, running);
 		expect(r.ok).toBe(false);
 	});
 
 	it('refuses a spec with no seed', () => {
-		const r = canRebuild({ pin: 'pin-1', bridge: 'bridge-1', spec: specWith(undefined, false) }, running);
+		const r = canRebuild({ game: { pin: 'pin-1', bridge: 'bridge-1' }, spec: specWith(undefined, false) }, running);
 		expect(r.ok).toBe(false);
 	});
 
 	it('allows two humans, this server\'s own pin and bridge, and a seed', () => {
-		const r = canRebuild({ pin: 'pin-1', bridge: 'bridge-1', spec: specWith(1, false) }, running);
+		const r = canRebuild({ game: { pin: 'pin-1', bridge: 'bridge-1' }, spec: specWith(1, false) }, running);
 		expect(r).toEqual({ ok: true });
 	});
 });
@@ -104,7 +104,7 @@ describe('rebuild: one at a time per server', () => {
 			createMatchRecordingWriter({
 				dir,
 				matchId,
-				actionsHeader: { matchId, roomId: 'r', pin: 'p', bridge: 'b', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] } },
+				actionsHeader: { matchId, roomId: 'r', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] }, game: { pin: 'p', bridge: 'b' } },
 				publicHeader: { matchId, roomId: 'r', seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: { decks: [null, null], art: [] }, startedAt: new Date().toISOString() },
 				log: () => {},
 			});
@@ -153,7 +153,7 @@ describe('rebuild: a rewind in the log', () => {
 		const writer = createMatchRecordingWriter({
 			dir,
 			matchId,
-			actionsHeader: { matchId, roomId: 'r', pin: 'p', bridge: 'b', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] } },
+			actionsHeader: { matchId, roomId: 'r', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] }, game: { pin: 'p', bridge: 'b' } },
 			publicHeader: { matchId, roomId: 'r', seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: { decks: [null, null], art: [] }, startedAt: new Date().toISOString() },
 			log: () => {},
 		});
@@ -202,7 +202,7 @@ describe('rebuild: where it settles', () => {
 		const writer = createMatchRecordingWriter({
 			dir,
 			matchId,
-			actionsHeader: { matchId, roomId: 'r', pin: 'p', bridge: 'b', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] } },
+			actionsHeader: { matchId, roomId: 'r', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] }, game: { pin: 'p', bridge: 'b' } },
 			publicHeader: { matchId, roomId: 'r', seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: { decks: [null, null], art: [] }, startedAt: new Date().toISOString() },
 			log: () => {},
 		});
@@ -234,7 +234,7 @@ describe('rebuild: where it settles', () => {
 		const writer = createMatchRecordingWriter({
 			dir,
 			matchId,
-			actionsHeader: { matchId, roomId: 'r', pin: 'p', bridge: 'b', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] } },
+			actionsHeader: { matchId, roomId: 'r', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] }, game: { pin: 'p', bridge: 'b' } },
 			publicHeader: { matchId, roomId: 'r', seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: { decks: [null, null], art: [] }, startedAt: new Date().toISOString() },
 			log: () => {},
 		});
@@ -285,7 +285,7 @@ describe('rebuild: where it settles', () => {
 		const writer = createMatchRecordingWriter({
 			dir,
 			matchId,
-			actionsHeader: { matchId, roomId: 'r', pin: 'p', bridge: 'b', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] } },
+			actionsHeader: { matchId, roomId: 'r', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] }, game: { pin: 'p', bridge: 'b' } },
 			publicHeader: { matchId, roomId: 'r', seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: { decks: [null, null], art: [] }, startedAt: new Date().toISOString() },
 			log: () => {},
 		});
@@ -341,7 +341,7 @@ describe('rebuild: where it settles', () => {
 		const writer = createMatchRecordingWriter({
 			dir,
 			matchId,
-			actionsHeader: { matchId, roomId: 'r', pin: 'p', bridge: 'b', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] } },
+			actionsHeader: { matchId, roomId: 'r', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] }, game: { pin: 'p', bridge: 'b' } },
 			publicHeader: { matchId, roomId: 'r', seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: { decks: [null, null], art: [] }, startedAt: new Date().toISOString() },
 			log: () => {},
 		});
@@ -397,7 +397,7 @@ describe('rebuild: where it settles', () => {
 		const writer = createMatchRecordingWriter({
 			dir,
 			matchId,
-			actionsHeader: { matchId, roomId: 'r', pin: 'p', bridge: 'b', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] } },
+			actionsHeader: { matchId, roomId: 'r', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] }, game: { pin: 'p', bridge: 'b' } },
 			publicHeader: { matchId, roomId: 'r', seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: { decks: [null, null], art: [] }, startedAt: new Date().toISOString() },
 			log: () => {},
 		});

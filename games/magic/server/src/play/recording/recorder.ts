@@ -310,7 +310,7 @@ export function createRecorder(deps: RecorderDeps): Recorder {
 		const writer = createMatchRecordingWriter({
 			dir: deps.dir,
 			matchId,
-			actionsHeader: { matchId, roomId, pin: deps.identity.pin, bridge: deps.identity.bridge, server: deps.identity.server, startedAt, spec: recordedSpec },
+			actionsHeader: { matchId, roomId, server: deps.identity.server, startedAt, spec: recordedSpec, game: { pin: deps.identity.pin, bridge: deps.identity.bridge } },
 			publicHeader: {
 				matchId,
 				roomId,

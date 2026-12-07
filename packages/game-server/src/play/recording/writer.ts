@@ -35,25 +35,42 @@ import { ACTIONS_SUFFIX, PUBLIC_SUFFIX } from './retention.js';
 
 const gzip = promisify(gzipCb);
 
+/** The action log's version. Since `3` its header carries the game's own identity opaquely, in `game`. */
+export const ACTIONS_VERSION = 3;
+
 /**
- * Line 1 of the action log, `v:2`. `spec` always carries a seed (the recorder assigns one if play
- * did not). A `v:1` log's `cmd` lines carried a board and a prompt to poll for; `ActionsCmdLine` says
- * what replaces them.
+ * Line 1 of the action log. `spec` always carries a seed (the recorder assigns one if play did not).
+ * `game` is the game's own part, opaque here: what a rebuild checks it can replay on (Magic's: the jar's
+ * pin and the bridge's digest). A `v:2` header kept Magic's two at the top, and {@link readActionsHeader}
+ * still reads it; a `v:1` log's header was the same, its `cmd` lines carried a board and a prompt to poll
+ * for, and `ActionsCmdLine` says what replaces them.
  */
 export interface ActionsHeader {
 	t: 'header';
-	v: 2;
+	v: typeof ACTIONS_VERSION;
 	matchId: string;
 	roomId: string | null;
-	pin: string | null;
-	bridge: string;
 	server: string;
 	startedAt: string;
 	spec: unknown;
+	game: unknown;
+}
+
+/** A `v:1` or `v:2` action header as it is on disk: what {@link readActionsHeader} lifts into `game`. */
+type ActionsHeaderV2 = Omit<ActionsHeader, 'v' | 'game'> & { v: 1 | 2; pin: unknown; bridge: unknown };
+
+/** An action log's first line, decoded: a `v:3` header as written, a `v:2` or `v:1` one with its `{ pin, bridge }` as the game. Null for anything else. */
+export function readActionsHeader(raw: unknown): ActionsHeader | null {
+	const line = raw as { t?: unknown; v?: unknown } | null;
+	if (line?.t !== 'header') return null;
+	if (line.v === ACTIONS_VERSION) return line as ActionsHeader;
+	if (line.v !== 1 && line.v !== 2) return null;
+	const { v: _v, pin, bridge, ...header } = line as ActionsHeaderV2;
+	return { ...header, v: ACTIONS_VERSION, game: { pin, bridge } };
 }
 
 /**
- * One `cmd` line of the action log, `v:2`. `cmd` is the raw `BridgeCommand`: a `reply`/`abort`, or
+ * One `cmd` line of the action log, since `v:2`. `cmd` is the raw `BridgeCommand`: a `reply`/`abort`, or
  * an `act` built from the bridge's own `applied` echo (`SeatController.java`'s `applied`, wired in
  * `recorder.ts`'s `line` hook) rather than the browser's act at send time: Forge can drop a sent act
  * (no input was open) or apply two in a different order than they were sent, so a log of what was
@@ -411,7 +428,7 @@ export function createMatchRecordingWriter(deps: MatchRecordingWriterDeps): Matc
 	} catch (err) {
 		log({ evt: 'recording-dir-failed', dir: deps.dir, error: (err as Error).message });
 	}
-	const actionsHeader = { t: 'header', v: 2, ...deps.actionsHeader };
+	const actionsHeader = { t: 'header', v: ACTIONS_VERSION, ...deps.actionsHeader };
 	const publicHeader = { t: 'header', v: PUBLIC_VERSION, ...deps.publicHeader };
 	const [actionsPath, publicPath] = epochPaths(deps.dir, deps.matchId);
 	const actions = openJsonlGz(actionsPath!);

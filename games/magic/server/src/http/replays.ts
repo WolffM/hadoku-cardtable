@@ -40,12 +40,9 @@ import { refuse } from '@hadoku/game-server/http/room-core';
 import type { JsonLog } from '@hadoku/service-kernel/log';
 import { onRecordingChanged } from '@hadoku/game-server/play/recording/changes';
 import { ACTIONS_SUFFIX, PUBLIC_SUFFIX, recordingOf } from '@hadoku/game-server/play/recording/retention';
-import { eachLine, readLines, readPublicHeader, type ActionsEndLine, type ActionsHeader, type PublicEndLine, type PublicEnvLine, type PublicPresenceLine, type PublicRelayLine, type RecordedHeader } from '@hadoku/game-server/play/recording/writer';
+import { eachLine, readActionsHeader, readLines, readPublicHeader, type ActionsEndLine, type ActionsHeader, type PublicEndLine, type PublicEnvLine, type PublicPresenceLine, type PublicRelayLine, type RecordedHeader } from '@hadoku/game-server/play/recording/writer';
 import { REPLAY_BODY_VERSION, type PersonFace, type ReplaySummary } from '@hadoku/shared';
 import { faceOfPerson, SCREEN_WAIT_MS, type People, type Person } from '@hadoku/game-server/people';
-
-/** The action log's header, of any version: a `v:1` log is still on disk. */
-type ActionsHeaderLine = Omit<ActionsHeader, 'v'>;
 
 /** A rebuilt replay: its `header` is the stream's own first line, read through `readPublicHeader` as a file's is. */
 export type RebuildResult = { header: unknown; envs: { at: number; env: unknown }[]; end: PublicEndLine } | null;
@@ -70,7 +67,7 @@ export interface ReplaysDeps {
 	/** See `Lobby.stillPlaying`. Absent: no game is withheld from its players. */
 	stillPlaying?(matchId: string, caller: string): boolean;
 	/** Lane D's own check, injected. Absent: a match with no public stream always answers `source: 'none'`/404. */
-	canRebuild?(header: ActionsHeaderLine): boolean;
+	canRebuild?(header: ActionsHeader): boolean;
 	/** Lane D's own rebuild, injected. */
 	rebuild?(matchId: string): Promise<RebuildResult>;
 	/** Who played, looked up when a replay is watched (`GET /:matchId/people`). Absent: nobody is. */
@@ -176,7 +173,7 @@ type Summary = { header: ListedHeader; seatsKnown: boolean; endedAt: string | nu
 const listed = (h: ListedHeader): ListedHeader => ({ matchId: h.matchId, roomId: h.roomId, players: h.players, ai: h.ai, decks: h.decks, startedAt: h.startedAt });
 
 /** A recording's list row, read from its files; null when neither is one (an older stream and no action log, or no header). */
-async function readRow(dir: string, row: Row, canRebuild: (header: ActionsHeaderLine) => boolean): Promise<Summary | null> {
+async function readRow(dir: string, row: Row, canRebuild: (header: ActionsHeader) => boolean): Promise<Summary | null> {
 	if (row.hasPublic) {
 		const read = await firstAndLastLine(join(dir, `${row.matchId}${PUBLIC_SUFFIX}`));
 		const header = read === null ? null : readPublicHeader(parseJson<unknown>(read.first));
@@ -188,7 +185,7 @@ async function readRow(dir: string, row: Row, canRebuild: (header: ActionsHeader
 	}
 	if (!row.hasActions) return null;
 	const read = await firstAndLastLine(join(dir, `${row.matchId}${ACTIONS_SUFFIX}`));
-	const actionsHeader = read === null ? null : parseJson<ActionsHeaderLine>(read.first);
+	const actionsHeader = read === null ? null : readActionsHeader(parseJson<unknown>(read.first));
 	if (actionsHeader === null) return null;
 	// A rebuildable row's players/ai are not otherwise known without rebuilding it; the
 	// list still names it from what the action log's own spec carries, decks withheld
@@ -226,7 +223,7 @@ const present = (path: string): Promise<boolean> => stat(path).then(() => true, 
  * restart rebuilds it. One that is no replay, or cannot be read (logged), is not held: every route
  * answers it as missing. `ready` settles once the boot read is done, whatever it found.
  */
-function openReplayIndex(dir: string, canRebuild: (header: ActionsHeaderLine) => boolean, log: JsonLog): { ready: Promise<void>; entries(): IterableIterator<[string, Indexed]>; get(id: string): Indexed | undefined } {
+function openReplayIndex(dir: string, canRebuild: (header: ActionsHeader) => boolean, log: JsonLog): { ready: Promise<void>; entries(): IterableIterator<[string, Indexed]>; get(id: string): Indexed | undefined } {
 	const entries = new Map<string, Indexed>();
 	const reading = new Map<string, Promise<void>>();
 	const read = async (id: string): Promise<void> => {
@@ -391,7 +388,7 @@ export function attachReplays(api: Router, deps: ReplaysDeps): void {
 			}
 			if (!row.hasActions) return refuse(res, 404, 'no such replay');
 			const actionsLines = await readLines(join(deps.dir, `${matchId}${ACTIONS_SUFFIX}`));
-			const actionsHeader = parseJson<ActionsHeaderLine>(actionsLines[0] ?? '');
+			const actionsHeader = readActionsHeader(parseJson<unknown>(actionsLines[0] ?? ''));
 			if (actionsHeader === null || hiddenFrom(req, actionsHeader)) return refuse(res, 404, 'no such replay');
 			if (deps.rebuild === undefined || !(deps.canRebuild?.(actionsHeader) ?? false)) return refuse(res, 404, 'this replay can no longer be rebuilt');
 			const result = await deps.rebuild(matchId);

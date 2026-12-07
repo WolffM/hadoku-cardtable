@@ -288,7 +288,7 @@ describe('createRecorder', () => {
 		expect(existsSync(join(dir, 'm-1.public.jsonl.gz'))).toBe(true);
 
 		const actions = linesOf(join(dir, 'm-1.actions.jsonl.gz'));
-		expect(actions[0]).toMatchObject({ t: 'header', v: 2, matchId: 'm-1', roomId: 'r-1', pin: 'pin-1', bridge: 'bridge-1', server: 'server-1' });
+		expect(actions[0]).toMatchObject({ t: 'header', v: 3, matchId: 'm-1', roomId: 'r-1', server: 'server-1', game: { pin: 'pin-1', bridge: 'bridge-1' } });
 		expect(actions[1]).toEqual({ t: 'cmd', seat: 0, cmd: { t: 'act', seat: 0, frame: { kind: 'act', method: 'selectButtonOk' } } });
 		expect(actions[2]).toEqual({ t: 'cmd', seat: 1, ask: 0, cmd: { t: 'reply', seat: 1, callId: 'c1', result: true } });
 		expect(actions[3]).toMatchObject({ t: 'end', reason: 'game-over' });

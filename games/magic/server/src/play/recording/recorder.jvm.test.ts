@@ -140,7 +140,7 @@ forgeDescribe('records a real match through the wrapped host factory', (config) 
 				expect(applied, 'Forge applied at least one act').toBeGreaterThan(0);
 
 				const actionsLines = linesOf(actionsPath);
-				expect(actionsLines[0]).toMatchObject({ t: 'header', v: 2, matchId: match.id, roomId: 'r-jvm-test' });
+				expect(actionsLines[0]).toMatchObject({ t: 'header', v: 3, matchId: match.id, roomId: 'r-jvm-test' });
 				expect(actionsLines.at(-1)).toMatchObject({ t: 'end' });
 				const cmdLines = actionsLines.filter((l) => l.t === 'cmd');
 				expect(cmdLines.length).toBe(applied + answers);

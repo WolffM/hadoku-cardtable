@@ -27,7 +27,7 @@ describe('createMatchRecordingWriter', () => {
 		const writer = createMatchRecordingWriter({
 			dir,
 			matchId: 'm-1',
-			actionsHeader: { matchId: 'm-1', roomId: 'r-1', pin: 'abc', bridge: 'def', server: '0.0.0', startedAt: '2026-01-01T00:00:00.000Z', spec: { seed: 1 } },
+			actionsHeader: { matchId: 'm-1', roomId: 'r-1', server: '0.0.0', startedAt: '2026-01-01T00:00:00.000Z', spec: { seed: 1 }, game: { pin: 'abc', bridge: 'def' } },
 			publicHeader: { matchId: 'm-1', roomId: 'r-1', seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: { decks: [null, null] }, startedAt: '2026-01-01T00:00:00.000Z' },
 		});
 		writer.actionCmd({ seat: 0, cmd: { t: 'act', seat: 0, frame: { method: 'selectButtonOk' } } });
@@ -37,7 +37,7 @@ describe('createMatchRecordingWriter', () => {
 
 		const actions = linesOf(join(dir, 'm-1.actions.jsonl.gz'));
 		expect(actions).toEqual([
-			{ t: 'header', v: 2, matchId: 'm-1', roomId: 'r-1', pin: 'abc', bridge: 'def', server: '0.0.0', startedAt: '2026-01-01T00:00:00.000Z', spec: { seed: 1 } },
+			{ t: 'header', v: 3, matchId: 'm-1', roomId: 'r-1', server: '0.0.0', startedAt: '2026-01-01T00:00:00.000Z', spec: { seed: 1 }, game: { pin: 'abc', bridge: 'def' } },
 			{ t: 'cmd', seat: 0, cmd: { t: 'act', seat: 0, frame: { method: 'selectButtonOk' } } },
 			{ t: 'cmd', seat: 1, ask: 0, cmd: { t: 'reply', seat: 1, callId: 'c1', result: true } },
 			{ t: 'end', endedAt: '2026-01-01T00:10:00.000Z', reason: 'clean' },
@@ -57,7 +57,7 @@ describe('createMatchRecordingWriter', () => {
 		const writer = createMatchRecordingWriter({
 			dir,
 			matchId: 'm-v3',
-			actionsHeader: { matchId: 'm-v3', roomId: null, pin: null, bridge: 'def', server: '0.0.0', startedAt: '2026-01-01T00:00:00.000Z', spec: {} },
+			actionsHeader: { matchId: 'm-v3', roomId: null, server: '0.0.0', startedAt: '2026-01-01T00:00:00.000Z', spec: {}, game: { pin: null, bridge: 'def' } },
 			publicHeader: { matchId: 'm-v3', roomId: null, seats, game: { board: 'hex' }, startedAt: '2026-01-01T00:00:00.000Z' },
 		});
 		await writer.finish({ endedAt: '2026-01-01T00:01:00.000Z', reason: 'game-over' }, { endedAt: '2026-01-01T00:01:00.000Z', winner: 2 });
@@ -72,7 +72,7 @@ describe('createMatchRecordingWriter', () => {
 		const writer = createMatchRecordingWriter({
 			dir,
 			matchId: 'm-asks',
-			actionsHeader: { matchId: 'm-asks', roomId: null, pin: null, bridge: 'def', server: '0.0.0', startedAt: '2026-01-01T00:00:00.000Z', spec: {} },
+			actionsHeader: { matchId: 'm-asks', roomId: null, server: '0.0.0', startedAt: '2026-01-01T00:00:00.000Z', spec: {}, game: { pin: null, bridge: 'def' } },
 			publicHeader: { matchId: 'm-asks', roomId: null, seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: {}, startedAt: '2026-01-01T00:00:00.000Z' },
 		});
 		await writer.finish({ endedAt: '2026-01-01T00:01:00.000Z', reason: 'stopped', asks: [3, 1] }, { endedAt: '2026-01-01T00:01:00.000Z', winner: null });
@@ -85,7 +85,7 @@ describe('createMatchRecordingWriter', () => {
 		const writer = createMatchRecordingWriter({
 			dir,
 			matchId: 'm-2',
-			actionsHeader: { matchId: 'm-2', roomId: null, pin: null, bridge: 'def', server: '0.0.0', startedAt: '2026-01-01T00:00:00.000Z', spec: {} },
+			actionsHeader: { matchId: 'm-2', roomId: null, server: '0.0.0', startedAt: '2026-01-01T00:00:00.000Z', spec: {}, game: { pin: null, bridge: 'def' } },
 			publicHeader: { matchId: 'm-2', roomId: null, seats: [{ name: 'A', ai: false }, { name: 'B', ai: true }], game: {}, startedAt: '2026-01-01T00:00:00.000Z' },
 		});
 		await writer.finish({ endedAt: '2026-01-01T00:01:00.000Z', reason: 'stopped' }, { endedAt: '2026-01-01T00:01:00.000Z', winner: null });
@@ -101,7 +101,7 @@ describe('createMatchRecordingWriter', () => {
 		const writer = createMatchRecordingWriter({
 			dir: blocked,
 			matchId: 'm-3',
-			actionsHeader: { matchId: 'm-3', roomId: null, pin: null, bridge: 'def', server: '0.0.0', startedAt: '2026-01-01T00:00:00.000Z', spec: {} },
+			actionsHeader: { matchId: 'm-3', roomId: null, server: '0.0.0', startedAt: '2026-01-01T00:00:00.000Z', spec: {}, game: { pin: null, bridge: 'def' } },
 			publicHeader: { matchId: 'm-3', roomId: null, seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: {}, startedAt: '2026-01-01T00:00:00.000Z' },
 			log: (e) => errors.push(e),
 		});
@@ -117,7 +117,7 @@ describe('createMatchRecordingWriter', () => {
 			const writer = createMatchRecordingWriter({
 				dir,
 				matchId: 'm-4',
-				actionsHeader: { matchId: 'm-4', roomId: 'r-1', pin: null, bridge: 'def', server: '0.0.0', startedAt, spec: {} },
+				actionsHeader: { matchId: 'm-4', roomId: 'r-1', server: '0.0.0', startedAt, spec: {}, game: { pin: null, bridge: 'def' } },
 				publicHeader: { matchId: 'm-4', roomId: 'r-1', seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: {}, startedAt },
 			});
 			writer.publicEnv({ at, env: {} });
@@ -142,7 +142,7 @@ describe('createMatchRecordingWriter', () => {
 			createMatchRecordingWriter({
 				dir,
 				matchId: 'm-6',
-				actionsHeader: { matchId: 'm-6', roomId: null, pin: null, bridge: 'def', server: '0.0.0', startedAt: '2026-01-01T00:00:00.000Z', spec: {} },
+				actionsHeader: { matchId: 'm-6', roomId: null, server: '0.0.0', startedAt: '2026-01-01T00:00:00.000Z', spec: {}, game: { pin: null, bridge: 'def' } },
 				publicHeader: { matchId: 'm-6', roomId: null, seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: {}, startedAt: '2026-01-01T00:00:00.000Z' },
 			}).finish({ endedAt: '2026-01-01T00:01:00.000Z', reason: 'stopped' }, { endedAt: '2026-01-01T00:01:00.000Z', winner: null }, { aside });
 		expect(earlierEpochs(dir, 'm-6')).toEqual([]);
@@ -171,7 +171,7 @@ describe('the gzip JSONL pair', () => {
 		const match = createMatchRecordingWriter({
 			dir,
 			matchId: 'streamed',
-			actionsHeader: { matchId: 'streamed', roomId: null, pin: null, bridge: 'def', server: '0.0.0', startedAt: 's', spec: {} },
+			actionsHeader: { matchId: 'streamed', roomId: null, server: '0.0.0', startedAt: 's', spec: {}, game: { pin: null, bridge: 'def' } },
 			publicHeader: { matchId: 'streamed', roomId: null, seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: {}, startedAt: 's' },
 		});
 		match.publicEnv({ at: 1, env: {} });

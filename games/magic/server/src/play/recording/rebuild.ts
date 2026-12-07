@@ -49,18 +49,18 @@ import { bridgeDigest, forgePin } from './recorder.js';
 import { recordingChanged } from '@hadoku/game-server/play/recording/changes';
 import { ACTIONS_SUFFIX, PUBLIC_SUFFIX } from '@hadoku/game-server/play/recording/retention';
 import { boardDigest, createSeatPosition, normalisedBoard } from './position.js';
-import { PUBLIC_VERSION, readLines, writeLines, type ActionsCmdLine, type ActionsEndLine, type ActionsHeader, type PublicEndLine, type PublicEnvLine, type PublicHeader } from '@hadoku/game-server/play/recording/writer';
+import { PUBLIC_VERSION, readActionsHeader, readLines, writeLines, type ActionsCmdLine, type ActionsEndLine, type ActionsHeader, type PublicEndLine, type PublicEnvLine, type PublicHeader } from '@hadoku/game-server/play/recording/writer';
 import { BRIDGE_SOURCE } from '../../root.js';
 
 /* ── Contract 1: the two files on disk, narrowed to this file's own needs ──────────────────────
  *
- * `writer.ts` types `ActionsHeader.spec`/`ActionsCmdLine.cmd` as `unknown` (it does not depend on
- * `host.ts`'s types); this file needs them as the real `MatchSpec`/`BridgeCommand` they always are
- * once parsed back — `readActionLog` below is where that trust is taken, same as `http/replays.ts`
- * already takes it reading the very same files.
+ * `writer.ts` types `ActionsHeader.spec`/`game` and `ActionsCmdLine.cmd` as `unknown` (it does not
+ * depend on `host.ts`'s types); this file needs them as the real `MatchSpec`/`RunningForge`/`BridgeCommand`
+ * they always are once parsed back — `readActionLog` below is where that trust is taken, same as
+ * `http/replays.ts` already takes it reading the very same files.
  */
 
-export type ActionHeaderLine = Omit<ActionsHeader, 'spec'> & { spec: ForgeMatchSpec };
+export type ActionHeaderLine = Omit<ActionsHeader, 'spec' | 'game'> & { spec: ForgeMatchSpec; game: RunningForge };
 export type ActionCmdLine = Omit<ActionsCmdLine, 'cmd'> & { cmd: BridgeCommand };
 export type ActionEndLine = ActionsEndLine;
 export type ActionLogLine = ActionHeaderLine | ActionCmdLine | ActionEndLine;
@@ -74,8 +74,11 @@ export function publicStreamPath(dir: string, matchId: string): string {
 	return join(dir, `${matchId}${PUBLIC_SUFFIX}`);
 }
 
+/** An action log's lines, its header decoded (`readActionsHeader`); a first line that is no header it reads is left out. */
 export async function readActionLog(dir: string, matchId: string): Promise<ActionLogLine[]> {
-	return (await readLines(actionLogPath(dir, matchId))).map((l) => JSON.parse(l) as ActionLogLine);
+	const [first, ...rest] = (await readLines(actionLogPath(dir, matchId))).map((l) => JSON.parse(l) as unknown);
+	const header = readActionsHeader(first) as ActionHeaderLine | null;
+	return [...(header === null ? [] : [header]), ...(rest as ActionLogLine[])];
 }
 
 /**
@@ -109,18 +112,19 @@ export type CanRebuildResult = { ok: true } | { ok: false; reason: string };
 
 /**
  * True only when: every seat is human (the AI never decides in a replay, and an AI seat's
- * decisions are not commands, so they are not in the log); the header's `pin` and `bridge` match
+ * decisions are not commands, so they are not in the log); the header's game's `pin` and `bridge` match
  * this server's own (never when either is unknown — an unpinned jar proves nothing); and the spec
  * carries a seed. Otherwise false, with the reason.
  */
-export function canRebuild(header: Pick<ActionHeaderLine, 'pin' | 'bridge' | 'spec'>, running: RunningForge | null = currentForge()): CanRebuildResult {
+export function canRebuild(header: Pick<ActionHeaderLine, 'game' | 'spec'>, running: RunningForge | null = currentForge()): CanRebuildResult {
 	if (header.spec.seats.some((s) => s.ai)) {
 		return { ok: false, reason: 'a seat is AI: the AI never decides in a replay, and an AI seat has no commands in the log to rebuild from' };
 	}
 	if (running === null) return { ok: false, reason: 'Forge is not available on this server (CARDTABLE_FORGE_JAR/CARDTABLE_FORGE_RES)' };
-	if (header.pin === null || running.pin === null) return { ok: false, reason: 'the jar is not pinned (an unpinned jar proves nothing about identity)' };
-	if (header.pin !== running.pin) return { ok: false, reason: `played on a different Forge jar (log ${header.pin}, running ${running.pin})` };
-	if (header.bridge !== running.bridge) return { ok: false, reason: `played on a different bridge (log ${header.bridge}, running ${running.bridge})` };
+	const { pin, bridge } = header.game;
+	if (pin === null || running.pin === null) return { ok: false, reason: 'the jar is not pinned (an unpinned jar proves nothing about identity)' };
+	if (pin !== running.pin) return { ok: false, reason: `played on a different Forge jar (log ${pin}, running ${running.pin})` };
+	if (bridge !== running.bridge) return { ok: false, reason: `played on a different bridge (log ${bridge}, running ${running.bridge})` };
 	if (header.spec.seed === undefined) return { ok: false, reason: 'the spec has no seed' };
 	return { ok: true };
 }
@@ -509,9 +513,9 @@ async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOut
  * them through, with every cast and shape change kept here rather than there.
  */
 
-/** `ReplaysDeps.canRebuild`'s exact shape. `header.spec` is `unknown` there (it depends on nothing above the wire); this file's own `readActionLog` already takes the same trust that it is really a `ForgeMatchSpec`. */
-export function canRebuildBoolean(header: { pin: string | null; bridge: string; spec: unknown }, running: RunningForge | null = currentForge()): boolean {
-	return canRebuild({ pin: header.pin, bridge: header.bridge, spec: header.spec as ForgeMatchSpec }, running).ok;
+/** `ReplaysDeps.canRebuild`'s exact shape. Its decoded header's `game` and `spec` are `unknown` there (it depends on nothing above the wire); this file's own `readActionLog` already takes the same trust that they are really a `RunningForge` and a `ForgeMatchSpec`. */
+export function canRebuildBoolean(header: Pick<ActionsHeader, 'game' | 'spec'>, running: RunningForge | null = currentForge()): boolean {
+	return canRebuild({ game: header.game as RunningForge, spec: header.spec as ForgeMatchSpec }, running).ok;
 }
 
 /** `ReplaysDeps.rebuild`'s exact shape. */
