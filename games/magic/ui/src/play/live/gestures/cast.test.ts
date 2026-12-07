@@ -5,6 +5,8 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeRect } from '@hadoku/game-ui/fake-layout.testing.ts';
+import { TEMPO_PROPERTY } from '@hadoku/ui-shell/motion';
+import { motionContext } from '@hadoku/ui-shell/effects';
 
 import { CAST_LANDING_ATTR, CAST_LIFT_ATTR, castLandingWeight, landCastGhost } from './cast.ts';
 import { GLIDE_MS } from '../../motion.ts';
@@ -158,6 +160,16 @@ describe('landCastGhost', () => {
     const arrived = arrivedAt(400, 300);
     landCastGhost(document, 7, ghostAt(400, 300), { x: 400, y: 300 }, arrived, entryWeight(5));
     expect(entries()).toHaveLength(1);
+  });
+
+  it('the landing plays at the context it is handed, and at the gesture’s own tempo when handed none', () => {
+    const arrived = arrivedAt(400, 60);
+    const overlay = document.querySelector<HTMLElement>('[data-board-overlay]')!;
+    landCastGhost(document, null, ghostAt(500, 400), { x: 500, y: 400 }, arrived, entryWeight(5), motionContext(overlay, { tempo: 2 }));
+    expect(entries()[0]!.style.getPropertyValue(TEMPO_PROPERTY), 'the view’s tempo').toBe('2');
+    document.body.innerHTML = '';
+    landCastGhost(document, 7, ghostAt(500, 400), { x: 500, y: 400 }, arrivedAt(400, 60), entryWeight(5));
+    expect(entries()[0]!.style.getPropertyValue(TEMPO_PROPERTY), 'the gesture’s own').toBe('1');
   });
 
   it('the stand-in never carries the landing mark that hides its row card', () => {

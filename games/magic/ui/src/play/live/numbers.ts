@@ -1036,7 +1036,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
       const ghost = parkedGhost(canvas, cardId);
       if (ghost === null) return settle();
       ghost.removeAttribute(ARRIVING_ATTR);
-      landCastGhost(canvas, null, ghost, centre(boxOf(from)), now, landingWeight(heft), tempo);
+      landCastGhost(canvas, null, ghost, centre(boxOf(from)), now, landingWeight(heft), ctx);
       schedule(() => now.removeAttribute(ARRIVING_ATTR), GLIDE_MS / tempo);
     }));
   }

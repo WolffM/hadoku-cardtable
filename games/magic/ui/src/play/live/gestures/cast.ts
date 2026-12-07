@@ -24,7 +24,7 @@ import type { BoardView } from '../../board-view.ts';
 import type { LiveMatch } from '../match.ts';
 import { handCardWidth, sizeAsCard } from '../../card-size.ts';
 import { GLIDE_MS } from '../../motion.ts';
-import { centre, prefersReducedMotion } from '@hadoku/ui-shell/motion';
+import { centre, prefersReducedMotion, type MotionContext } from '@hadoku/ui-shell/motion';
 import { motionContext } from '@hadoku/ui-shell/effects';
 import { cardBox, overlayOf } from '../board-dom.ts';
 import { copyOfCard } from '../departures.ts';
@@ -314,10 +314,10 @@ export function castLandingWeight(view: BoardView | null, cardId: number | null)
  * is hidden until it touches down. Weightless and already standing in place: a swap, no trip.
  *
  * Anywhere else — a back going home to the other seat's hand when their cast is cancelled — it floats
- * there, shrinking to its slot's size. `tempo`: how fast the trip plays (`../tempo.ts`), for a card
- * travelling from its maker. Its gesture callers hand no context, so the landing's is built here from it.
+ * there, shrinking to its slot's size. `ctx`: the view's context, for a card travelling from its maker
+ * (its tempo, `../tempo.ts`); the gestures hand none, so their own acts land at tempo 1.
  */
-export function landCastGhost(root: ParentNode, id: number | null, ghost: HTMLElement, from: Point, arrived: HTMLElement, weight: EntryWeight | null = null, tempo = 1): Landing {
+export function landCastGhost(root: ParentNode, id: number | null, ghost: HTMLElement, from: Point, arrived: HTMLElement, weight: EntryWeight | null = null, ctx?: MotionContext): Landing {
   const box = arrived.getBoundingClientRect();
   const to = centre(box);
   const turned = arrived.hasAttribute('data-tapped');
@@ -347,7 +347,7 @@ export function landCastGhost(root: ParentNode, id: number | null, ghost: HTMLEl
     arrived.removeAttribute(CAST_LANDING_ATTR);
     const board = (root.querySelector('.board') ?? root) as HTMLElement;
     const key = `cast:${id ?? arrived.getAttribute('data-board-card') ?? `${to.x}:${to.y}`}`;
-    void playEntry({ board, card: arrived, from: ghost, motion: 'cast', weight, key, onLanded: (card) => card.removeAttribute(CAST_LANDING_ATTR) }, motionContext(overlay, { tempo }));
+    void playEntry({ board, card: arrived, from: ghost, motion: 'cast', weight, key, onLanded: (card) => card.removeAttribute(CAST_LANDING_ATTR) }, ctx ?? motionContext(overlay));
     arrived.setAttribute(CAST_LANDING_ATTR, '');
     ghost.remove();
     return { how, ...landing };
