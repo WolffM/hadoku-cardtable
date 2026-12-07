@@ -26,7 +26,7 @@ import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
 import type { SeatIdentity } from '@hadoku/shared';
 import { createMatchRegistry, type Match } from './match.js';
 import type { RegistryDeps, Restored } from './match/registry.js';
-import { PHASE_BY_UI_NAME, type StopPolicy } from './auto.js';
+import { PHASE_BY_UI_NAME, priorityStatus, type StopPolicy } from './auto.js';
 import type { ServerEnvelope } from '@hadoku/shared';
 import { foldFrames, type StateFrame, type WireObj } from './visibility.js';
 import { BRIDGE_SOURCE } from '../root.js';
@@ -871,6 +871,11 @@ export async function finishMulligan(s: Scenario): Promise<void> {
 
 const MAIN1 = /^Phase: Main phase, precombat$/m;
 
+/** Whether the prompt's `Stack:` line reads `Stack: Empty`, through the priority block's own reader. */
+export function stackEmpty(prompt: string): boolean {
+	return priorityStatus(prompt).stack === 0;
+}
+
 /** The seat's own first-main priority window for turn `n`, with the button live. */
 export function inOwnMain(s: Scenario, seat: number, n: number): boolean {
 	const turn = s.turn(seat);
@@ -880,7 +885,7 @@ export function inOwnMain(s: Scenario, seat: number, n: number): boolean {
 		turn.owner === s.names[seat] &&
 		s.prompt(seat).startsWith(`Priority: ${s.names[seat]}`) &&
 		MAIN1.test(s.prompt(seat)) &&
-		/^Stack: Empty$/m.test(s.prompt(seat)) &&
+		stackEmpty(s.prompt(seat)) &&
 		s.buttons(seat)?.enable1 === true
 	);
 }
@@ -935,7 +940,7 @@ export async function toDeclareAttackers(s: Scenario, seat: number): Promise<voi
  * was kept for one.
  */
 export function isStop(msg: string, seat: number, s: Scenario): boolean {
-	if (!isPriorityPrompt(msg) || !/^Stack: Empty$/m.test(msg)) return false;
+	if (!isPriorityPrompt(msg) || !stackEmpty(msg)) return false;
 	const owner = /Turn: \d+ \(([^)]*)\)/.exec(msg)?.[1];
 	const phase = PHASE_BY_UI_NAME[/^Phase: (.+)$/m.exec(msg)?.[1] ?? ''];
 	if (phase === undefined) return false;
@@ -1070,7 +1075,7 @@ export function timeline(s: Scenario, seat: number, from = 0, sentFrom = 0): str
 export function castResolved(s: Scenario, seat: number, cardId: number, from: number): boolean {
 	if (s.zone(seat, 'Hand').some((c) => c.id === cardId)) return false;
 	const at = s.sent.findLastIndex((x) => x.seat === seat && x.envelope.frame.method === 'showPromptMessage');
-	return at >= from && /^Stack: Empty$/m.test(s.prompt(seat)) && s.buttons(seat)?.enable1 === true;
+	return at >= from && stackEmpty(s.prompt(seat)) && s.buttons(seat)?.enable1 === true;
 }
 
 /**
