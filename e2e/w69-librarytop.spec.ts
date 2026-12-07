@@ -433,6 +433,7 @@ forgeTest(titled('a flashback card buried in a sixty-card graveyard: the pile gl
   const opened = await restartFrames(alice.page);
   const first = await view.locator('[data-board-card]').first().getAttribute('data-board-card');
   const mark = await markOf(alice.page, '[data-testid="pile-view"]', visions);
+  // eslint-disable-next-line e2e-kit/one-copy -- scoped to the pile view, not the page
   const box = await view.locator(`[data-board-card="${visions}"]`).boundingBox();
   const viewBox = (await view.boundingBox())!;
   console.log(
@@ -459,6 +460,7 @@ forgeTest(titled('a flashback card buried in a sixty-card graveyard: the pile gl
   console.log(`[pp-deep] wheeled over the open view to its end and back: ${JSON.stringify(scrolled)}; boxes in it that scroll: ${scrollers}`);
   expect(scrollers, 'nothing in the view scrolls under a wheel').toBe(0);
 
+  // eslint-disable-next-line e2e-kit/one-copy -- scoped to the pile view, not the page
   const at = centre((await view.locator(`[data-board-card="${visions}"]`).boundingBox())!);
   await alice.page.mouse.move(at.x, at.y, { steps: 4 });
   await alice.page.mouse.down();

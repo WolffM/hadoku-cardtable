@@ -244,10 +244,14 @@ export default [
     rules: {
       'e2e-kit/one-copy': [
         'warn',
-        ...Object.entries({ decisionOk: 'play/combat.ts', isOffered: 'play/board.ts', isTapped: 'play/board.ts', sendJson: 'play/api.ts as pageJson', pressIfThere: 'play/prompts.ts', sheetTiles: 'play/prompts.ts', pickTiles: 'play/prompts.ts', logMarks: 'play/marks.ts' }).flatMap(([name, home]) =>
+        ...Object.entries({ decisionOk: 'play/combat.ts', isOffered: 'play/board.ts', isTapped: 'play/board.ts', sendJson: 'play/api.ts as pageJson', pressIfThere: 'play/prompts.ts', sheetTiles: 'play/prompts.ts', pickTiles: 'play/prompts.ts', logMarks: 'play/marks.ts', concedeMatch: 'play/concede.ts as concedeBo3Match', boardUp: 'play/scenario.ts', readRoom: 'play/api.ts', roomAsSeenBy: 'play/api.ts as readRoom' }).flatMap(([name, home]) =>
           ['Program > VariableDeclaration > VariableDeclarator', 'Program > FunctionDeclaration'].map((at) => ({ selector: `${at}[id.name='${name}']`, message: `${name} has one copy, in e2e/${home}: import it.` })),
         ),
         { selector: "Program > VariableDeclaration > VariableDeclarator[id.name='titled'][init.type='ArrowFunctionExpression']", message: 'A skip title has one maker, makeTitled(forge) in e2e/play/board.ts: import it.' },
+        {
+          selector: "CallExpression[callee.property.name='locator'][arguments.length=1][arguments.0.type='TemplateLiteral'][arguments.0.quasis.length=2][arguments.0.quasis.0.value.raw='[data-board-card=\"'][arguments.0.quasis.1.value.raw='\"]']",
+          message: 'A permanent is boardCard(page, id) in e2e/play/board.ts: import it.',
+        },
       ],
     },
   },

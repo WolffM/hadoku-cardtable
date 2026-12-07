@@ -94,7 +94,7 @@ forgeTest(titled("the defender holding Swords to Plowshares gets priority once a
   const swords = await handCardNamed(m.alice.page, 'Swords to Plowshares');
   expect(swords, 'Swords to Plowshares is in alice’s hand').toBeDefined();
   const giantId = await m.alice.page.locator('li.board-card[data-attacking="true"]').first().getAttribute('data-board-card');
-  // The id is read back as an attribute string, and boardCard takes a number.
+  // eslint-disable-next-line e2e-kit/one-copy -- the id is read back as an attribute string, and boardCard takes a number
   const giant = m.alice.page.locator(`[data-board-card="${giantId}"]`);
   await castUntilOnStack(m.alice.page, stack, swords!, [giant]);
   const until = Date.now() + 60_000;

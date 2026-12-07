@@ -151,7 +151,7 @@ forgeTest(titled('W18 — Relentless Dead’s graveyard target reaches the seat 
   const chosenId = await tiles.first().getAttribute('data-card-id');
   await tiles.first().click({ force: true });
 
-  // The id is read back as an attribute string, and boardCard takes a number.
+  // eslint-disable-next-line e2e-kit/one-copy -- the id is read back as an attribute string, and boardCard takes a number
   await expect.poll(() => alice.page.locator(`[data-board-card="${chosenId}"]`).count(), { timeout: 20_000 }).toBeGreaterThan(0);
 });
 
