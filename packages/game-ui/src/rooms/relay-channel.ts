@@ -57,6 +57,8 @@ export interface RelayChannel extends MatchChannel {
   onRole(handler: (role: 'elsewhere') => void): () => void;
   /** Takes the seat back after `elsewhere`: connects again and joins, and the other tab is told `elsewhere` in turn. */
   playHere(): void;
+  /** The room's word on this viewer's seat: a join answered as a watcher is sent again once the room seats it. */
+  seated(seat: number | null): void;
 }
 
 function winnersOf(raw: unknown): readonly number[] | null {
@@ -91,6 +93,9 @@ export function openRelayChannel(matchId: string, options: RelayChannelOptions =
   let rejoining = false;
   /** A result is shown: the next message sent or heard clears it. */
   let showing = false;
+  /** The room's seat for this viewer (`seated`), and the seat the last join was answered with: undefined while it is on its way. */
+  let roomSeat: number | null = null;
+  let answeredSeat: number | null | undefined;
 
   const tellResult = (winners: readonly number[] | null): void => {
     showing = winners !== null;
@@ -102,9 +107,14 @@ export function openRelayChannel(matchId: string, options: RelayChannelOptions =
 
   const join = (): void => {
     if (closed || elsewhere || tabId === null) return;
+    const asked = roomSeat;
+    answeredSeat = undefined;
     // A match that ended before this join answers with its result (`relay-socket.ts`'s ack).
-    socket.emit(RELAY_EVENTS.join, { matchId, tabId }, (ack: { ok?: unknown; ended?: { winners?: unknown } } | undefined) => {
+    socket.emit(RELAY_EVENTS.join, { matchId, tabId }, (ack: { ok?: unknown; seat?: unknown; ended?: { winners?: unknown } } | undefined) => {
       if (closed || ack?.ok !== true) return;
+      answeredSeat = typeof ack.seat === 'number' ? ack.seat : null;
+      // Seated by the room while this join was on its way: the server read the room before that.
+      if (answeredSeat === null && roomSeat !== null && roomSeat !== asked) join();
       const answered = rejoining;
       rejoining = false;
       if (answered) tellConnection();
@@ -183,6 +193,11 @@ export function openRelayChannel(matchId: string, options: RelayChannelOptions =
       if (closed || !elsewhere) return;
       elsewhere = false;
       socket.connect(); // joins again through `trackConnection`'s `onRejoin`
+    },
+    seated(seat) {
+      if (seat === roomSeat) return;
+      roomSeat = seat;
+      if (seat !== null && answeredSeat === null) join();
     },
     send(msg) {
       // While another tab plays, a send would wait in socket.io's buffer and reach the match after Play here.

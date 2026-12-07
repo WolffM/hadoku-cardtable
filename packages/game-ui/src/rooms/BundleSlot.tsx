@@ -34,7 +34,8 @@
  * game with no server of its own — never both a channel AND the game's own server (bomberman is
  * one). The channel is opened once per room (`view.id`), not rebuilt on every `ctx` change, and
  * disposed the moment this slot stops needing it — a different room, `relay` turned off, or an
- * unmount. While its connection drops, restarts or rejoins, the slot draws the same connection
+ * unmount. It is told the viewer's seat, so a join answered before the room seated them is sent
+ * again. While its connection drops, restarts or rejoins, the slot draws the same connection
  * banner a draft does over the game; a game with its own server says its own.
  *
  * When a newer tab of this player takes the seat (`elsewhere`), the slot covers the game with the
@@ -198,6 +199,13 @@ export function BundleSlot({ src, view, me, relay = false, onClose, onLive }: Bu
       setElsewhere(false);
     };
   }, [isRelay, view?.id]);
+
+  // A player who opens the room from its link can reach it before the room seats them: the channel
+  // joins again, as that seat, once the room does.
+  const mySeat = view === null ? null : matchOf(view, me.userId).seat;
+  useEffect(() => {
+    channel?.seated(mySeat);
+  }, [channel, mySeat]);
 
   // The latest callbacks, read when the bundle calls: a caller's fresh closure every render is
   // never a context change for the bundle. `alive` is false once this slot has unmounted, so a

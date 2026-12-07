@@ -93,10 +93,12 @@ forgeTest(titled('a full relay room: four seats and a watcher talk over ctx.chan
 
   for (const f of everyone) await expect(panel(f)).toHaveAttribute('data-has-channel', 'true');
   // A channel exists before its join is answered, and a message sent before a screen joined is
-  // not kept for it (at most once): wait for the server to have joined all five.
+  // not kept for it (at most once): wait for the server to have joined all five, each seat as its
+  // own (a screen that joined before the room seated it joins again) and dana as the watcher.
   const relayLog = () => serverLog(stack).filter((r) => r.matchId === roomId && typeof r.evt === 'string' && r.evt.startsWith('relay-'));
   const joins = () => relayLog().filter((r) => r.evt === 'relay-joined').length;
-  await expect.poll(joins, { timeout: 15_000 }).toBe(5);
+  const joinedAs = () => new Set(relayLog().filter((r) => r.evt === 'relay-joined').map((r) => r.seat)).size;
+  await expect.poll(joinedAs, { timeout: 15_000 }).toBe(5);
 
   // Alice's message reaches every other screen, the watcher's too, never back to herself.
   await alice.page.getByTestId('relay-fixture-send').click();

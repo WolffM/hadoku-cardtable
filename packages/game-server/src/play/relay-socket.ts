@@ -33,6 +33,7 @@
  * rejoins by sending `relay:join` again on the socket it already has (`relay-channel.ts` does on
  * every `relay:ended`): no new event and no reconnect. Until it does, that socket speaks for
  * nothing — its sends and its disconnect belong to the match it joined, which is over.
+ * The same `relay:join` seats a socket that joined as a watcher before the room seated its player.
  *
  * ## One tab drives a seat
  *
@@ -282,6 +283,8 @@ export function attachRelay(io: SocketIOServer, deps: RelayDeps): RelayHandle {
 				return;
 			}
 			const match = matchOf(matchId, roster);
+			// A watcher the room has seated since its last join joins again as that seat, and watches no more.
+			match.watcherSockets.delete(socket);
 			if (role === null) {
 				match.watcherSockets.add(socket);
 			} else {

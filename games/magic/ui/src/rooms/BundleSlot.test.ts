@@ -27,10 +27,10 @@ vi.mock('@hadoku/game-ui/room/whoami.ts', () => ({ useWhoami: () => who }));
 type WinnersHandler = (winners: readonly number[] | null) => void;
 type FactsHandler = (facts: unknown) => void;
 type RoleHandler = (role: 'elsewhere') => void;
-const relayChannelCalls: { matchId: string; closed: boolean; ended: Set<WinnersHandler>; result: Set<WinnersHandler>; connection: Set<FactsHandler>; role: Set<RoleHandler>; playedHere: number }[] = [];
+const relayChannelCalls: { matchId: string; closed: boolean; ended: Set<WinnersHandler>; result: Set<WinnersHandler>; connection: Set<FactsHandler>; role: Set<RoleHandler>; playedHere: number; seated: (number | null)[] }[] = [];
 vi.mock('@hadoku/game-ui/rooms/relay-channel.ts', () => ({
   openRelayChannel: (matchId: string) => {
-    const entry = { matchId, closed: false, ended: new Set<WinnersHandler>(), result: new Set<WinnersHandler>(), connection: new Set<FactsHandler>(), role: new Set<RoleHandler>(), playedHere: 0 };
+    const entry = { matchId, closed: false, ended: new Set<WinnersHandler>(), result: new Set<WinnersHandler>(), connection: new Set<FactsHandler>(), role: new Set<RoleHandler>(), playedHere: 0, seated: [] as (number | null)[] };
     relayChannelCalls.push(entry);
     return {
       send: vi.fn(),
@@ -54,6 +54,7 @@ vi.mock('@hadoku/game-ui/rooms/relay-channel.ts', () => ({
       playHere: () => {
         entry.playedHere += 1;
       },
+      seated: (seat: number | null) => entry.seated.push(seat),
       close: () => {
         entry.closed = true;
       },
@@ -366,6 +367,24 @@ describe("BundleSlot's ctx.channel (a runtime: 'relay' room)", () => {
     expect(relayChannelCalls).toHaveLength(1);
     expect(relayChannelCalls[0]!.closed).toBe(false);
     expect(screen.getByTestId('room-bundle-result').textContent).toBe('Ann won');
+  });
+
+  it("tells the channel the viewer's seat, and again once the room seats a viewer it had not", async () => {
+    who = { userId: 'u2', tier: 'friend', edgeTier: 'friend', name: 'Bob' };
+    const me = { userId: 'u2', isLeader: false };
+    const members = [{ id: 'u1', name: 'Ann' }, { id: 'u2', name: 'Bob' }];
+    const before = aView(members, { id: 'room-relay', gameType: 'relay-room-test', seats: ['u1'], you: { id: 'u2', leader: false } });
+    const { rerender } = renderSlot({ view: before, me, relay: true });
+    await waitFor(() => expect(relayChannelCalls[0]?.seated).toEqual([null]));
+
+    rerender(
+      createElement(HadokuThemeProvider, {
+        value: themeValue('dark'),
+        children: createElement(BundleSlot, { src: BUNDLE_SRC, view: { ...before, seats: ['u1', 'u2'] }, me, relay: true }),
+      }),
+    );
+    await waitFor(() => expect(relayChannelCalls[0]?.seated).toEqual([null, 1]));
+    expect(relayChannelCalls).toHaveLength(1);
   });
 
   it('closes the channel on unmount', async () => {
