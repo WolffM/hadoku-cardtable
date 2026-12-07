@@ -32,7 +32,7 @@
  *     on empty board is the browser's pan, in every state.
  *     **Or while Forge takes a click on this seat's lands** (`landsOffered`:
  *     at priority or under a payment, no question open) → the same box, and
- *     the lands it touches are tapped or untapped — see "A box taps lands".
+ *     the lands it touches are tapped or untapped (`./tap-sweep.ts`).
  *  3. **elsewhere on the table while a selection is open** → the source-less
  *     pointing gesture: the spell doing the targeting is not itself one of
  *     Forge's choices, so there is often no offered card to drag FROM.
@@ -44,38 +44,6 @@
  * where a drag would have let go (`commitAim`). What a claimed press DOES refuse,
  * from the press itself, is the browser's default: a drag on the table may
  * not highlight the words it crosses (`claim`).
- *
- * ## A box taps lands
- *
- * A box drawn over lands taps them: the box is the one attackers use. What differs is the send: `InputAttack` takes
- * every attacker's click at once, but a land's tap is a whole action in
- * Forge's priority loop (it re-offers the board after each one, and a click on
- * a land before that offer is not a click on an offer — `selectCard` refuses
- * it). So the lands a box touched are QUEUED and sent one at a time: the next
- * goes out when the board shows the one before it tapped and Forge offers the
- * next (`pumpTaps`, on every notify). The sweep ends early, with nothing more
- * sent, if Forge opens a selection or asks anything that is not about the land
- * in flight, and in any case after `TAP_SWEEP_MS` without progress.
- *
- * The SEND stays one at a time — Forge's own loop above is
- * unchanged — but the DRAWN state no longer waits on it. Every boxed land
- * gets `./commit.ts`'s `data-tapped-pending` at the release, all of them at
- * once (`card.css`'s tapped selector draws it the same as a real
- * `data-tapped`); `pumpTaps` drops the mark off a land the moment its real
- * `Tapped` arrives, and `endTapSweep` drops it off whatever the sweep never
- * reached.
- *
- * ### and untaps them
- *
- * A box over tapped lands untaps them, so a box still works once every land
- * is tapped. A click on a land tapped for mana that still floats untaps
- * it — Forge offers that land, and undoes its one activation on the click
- * (`InputPassPriority.onCardSelected` → `PlayerControllerHuman.tryUndo`). The
- * box sends that same click: the sweep above runs either way, `tapTo` saying
- * which state each land is waiting for, and the mark is
- * `data-untapped-pending`. Which way a box goes is `./commit.ts`'s
- * `boxToggle`: any land still to tap in it → it taps those; only tapped ones
- * → it untaps them.
  *
  * ## Nothing here decides legality
  *
@@ -275,7 +243,7 @@ import { CAST_LANDING_ATTR, expectedGapBox,
   type CastZone,
 } from './cast.ts';
 import { closePileView } from '../../PileView.tsx';
-import { aimedTarget, clearTapPending, commitAim, commitDrag, commitMarquee, landsInBox, markTapPending, rectOf } from './commit.ts';
+import { aimedTarget, commitAim, commitDrag, commitMarquee, landsInBox, rectOf } from './commit.ts';
 import {
   clearHandIndicator,
   commitHandReorder,
@@ -296,6 +264,7 @@ import { centreOf } from '../../lift.ts';
 import { battlefieldEntry, viewerOf } from '../../board-view.ts';
 import { battlefieldCard, cardBox, faceBox, overlayOf } from '../board-dom.ts';
 import { boxOf, cardIdUnder, targetUnder } from './targets.ts';
+import { createTapSweep } from './tap-sweep.ts';
 import { CARD_LONG_PRESS, openCardView, refreshCardView, type CardViewAction } from '../../inspect/index.ts';
 import type { DragState, DropTarget, GestureHandle, GestureOptions, MarqueeState, Point } from './types.ts';
 import { eventTarget, scopeOf } from '@hadoku/game-ui/dom.ts';
@@ -313,9 +282,6 @@ const CANVAS_ATTR = 'data-gesture-canvas';
  * a card pinned over the board for good is worse than one returned.
  */
 export const PARK_UNANSWERED_MS = 4000;
-
-/** How long a box's tap sweep may sit with no land tapping before the rest of it is dropped. */
-const TAP_SWEEP_MS = 5000;
 
 /**
  * A card sent at release and pinned at the point it was released: a targeted
@@ -353,12 +319,6 @@ interface Parked {
   drawnMidGlide: number | null;
 }
 
-/**
- * How a park ended, for its `park` client event: it `landed` in its row; the lift came off because
- * Forge `settled` it (resolved, or back home after leaving), put it somewhere `elsewhere` than a
- * battlefield, or `offered` it as an answer to a new decision; it `floated-unanswered` home after
- * the clock ran out on silence; a `cancel`; a `next-play` taking over; the layer `disposed`.
- */
 /** Which input cancelled a live gesture — reported with a parked cast's `cancel`. */
 type CancelInput = 'right-click' | 'stray-click' | 'pointercancel' | 'escape';
 
@@ -374,6 +334,12 @@ function describeNode(node: EventTarget | null): string {
   return `${node.tagName.toLowerCase()}.${node.getAttribute('class') ?? ''}`;
 }
 
+/**
+ * How a park ended, for its `park` client event: it `landed` in its row; the lift came off because
+ * Forge `settled` it (resolved, or back home after leaving), put it somewhere `elsewhere` than a
+ * battlefield, or `offered` it as an answer to a new decision; it `floated-unanswered` home after
+ * the clock ran out on silence; a `cancel`; a `next-play` taking over; the layer `disposed`.
+ */
 type ParkEnd = Extract<PlayEnd, 'landed' | 'settled' | 'elsewhere' | 'offered' | 'floated-unanswered' | 'cancel' | 'next-play' | 'disposed'>;
 
 /**
@@ -610,21 +576,8 @@ export function installGestures(options: GestureOptions): GestureHandle {
     clearDropCues(canvas);
     previewAt(null);
   }
-  /** The lands a box touched that are still to be clicked, in order — see "A box taps lands". */
-  let tapQueue: number[] = [];
-  /** The land whose click is out and not yet shown on the board. */
-  let tapSent: number | null = null;
-  /**
-   * The Forge input the last tap was sent on. A land shows tapped before Forge opens its next
-   * input, and the board still offers the next land then (the held offer), so a click sent at that
-   * moment names the input Forge has already moved past and is refused as stale. The next land
-   * goes out once Forge shows a new input. Only when tapping: an untap is Forge undoing the land's
-   * mana ability inside the same input (`tryUndo`), which opens none.
-   */
-  let tapInput: number | null = null;
-  /** The state the sweep's clicks put each land in: tapped (true) or untapped. */
-  let tapTo = true;
-  let tapTimer: ReturnType<typeof setTimeout> | null = null;
+  /** A box's queued land taps — see `./tap-sweep.ts`. */
+  const sweep = createTapSweep({ canvas, match });
   /** Armed the moment a press is claimed — see the module header's own section — and reset at the top of every FRESH `pointerdown`. */
   const clicks = clickLatch();
   /**
@@ -649,7 +602,6 @@ export function installGestures(options: GestureOptions): GestureHandle {
    * it for.
    */
   let handPressIndex: number | null = null;
-
 
   /** On the table: a press there may start a board gesture. A dialog over it (`../movable.tsx`) is the dialog's to move. */
   const inside = (node: EventTarget | null): boolean =>
@@ -695,7 +647,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
    * own.** World Breaker's cast trigger ("when you cast this spell") needs
    * its target while World Breaker itself is still ON THE STACK — not yet on
    * any battlefield, not in any hand — so `cardBox` finds nothing for it
-   * (`StackItem` in `../../Board.tsx` carries `data-stack-id`, never
+   * (`../placed.ts`'s placed element carries `data-stack-id`, never
    * `data-card-id`/`data-board-card`; its `CardTile` carries a DRAFT-namespaced
    * id `targets.ts`'s `boardId` already refuses). `stackItemBox` is the one
    * element that is always there for a stack-resident source, so it is the
@@ -964,6 +916,20 @@ export function installGestures(options: GestureOptions): GestureHandle {
   }
 
   /**
+   * The latch's capture-phase click listener. A click it swallows on a card Forge offers is told to the
+   * match log (`click-swallowed`): a press a player made on an offered card that never reached Forge
+   * otherwise left no trace (stack-drag-shared, run 41622796452: the Illusionist pressed, nothing sent).
+   */
+  function swallowClick(event: MouseEvent): void {
+    const by = clicks.swallow(event);
+    // A mana source's press answered its own click (`onPointerUp`): nothing was lost to report.
+    if (by === null || by === 'mana-press' || !(event.target instanceof Element)) return;
+    const offered = event.target.closest('[data-board-card][data-selectable]');
+    const id = offered === null ? null : Number(offered.getAttribute('data-board-card'));
+    if (id !== null && Number.isFinite(id)) reportSwallowedClick(match, id, by);
+  }
+
+  /**
    * This layer has the press, so the browser's own idea of what a press means
    * must not run beside it — and the one that matters is TEXT SELECTION.
    * `./gestures.css` does write `user-select: none` on the canvas, but only
@@ -981,22 +947,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
    * a press that never passes the slop is still the plain click it always
    * was — the property `e2e/play.spec.ts` leans on for every card it plays by
    * clicking.
-   */
-  /**
-   * The latch's capture-phase click listener. A click it swallows on a card Forge offers is told to the
-   * match log (`click-swallowed`): a press a player made on an offered card that never reached Forge
-   * otherwise left no trace (stack-drag-shared, run 41622796452: the Illusionist pressed, nothing sent).
-   */
-  function swallowClick(event: MouseEvent): void {
-    const by = clicks.swallow(event);
-    // A mana source's press answered its own click (`onPointerUp`): nothing was lost to report.
-    if (by === null || by === 'mana-press' || !(event.target instanceof Element)) return;
-    const offered = event.target.closest('[data-board-card][data-selectable]');
-    const id = offered === null ? null : Number(offered.getAttribute('data-board-card'));
-    if (id !== null && Number.isFinite(id)) reportSwallowedClick(match, id, by);
-  }
-
-  /**
+   *
    * Claiming a press for any OTHER gesture drops a mana-source candidate this same press was being
    * tracked as: the candidate never claims the press itself, so whichever gesture DOES claim
    * it — the arrange-drag it must not shadow, a stack drag, a lift — wins outright, and no ring opens.
@@ -1476,71 +1427,6 @@ export function installGestures(options: GestureOptions): GestureHandle {
     if (where === 'limbo' || (where === 'home' && !parked.leftZone)) return;
     const p = endPark('settled')!;
     releaseParked(p, false);
-  }
-
-  /**
-   * The sweep is over, however it ended: every land still in it — queued, or
-   * the one just sent — had its optimistic pending mark cleared.
-   * A land the sweep never reaches is cleared here too.
-   */
-  function endTapSweep(): void {
-    for (const id of tapQueue) clearTapPending(canvas, id);
-    if (tapSent !== null) clearTapPending(canvas, tapSent);
-    tapQueue = [];
-    tapSent = null;
-    tapInput = null;
-    if (tapTimer !== null) clearTimeout(tapTimer);
-    tapTimer = null;
-  }
-
-  /** Send the next queued land when Forge is ready for it. Called at the release and on every notify. */
-  function pumpTaps(): void {
-    if (tapSent === null && tapQueue.length === 0) return;
-    // Forge opened a selection or combat: the sweep is over, and nothing in it answers a question.
-    if (match.selectables !== null || declaringCombat(match)) {
-      endTapSweep();
-      return;
-    }
-    /*
-     * An ask while a tap is out is that tap's own: Forge asks which ability of
-     * the land to play (`getAbilityToPlay`) for EVERY land, and `../prompts/`
-     * answers a one-ability ask itself. A land with two is the player's to
-     * answer, and the sweep waits for it. An ask with no tap out is not ours.
-     */
-    if (match.asks.length > 0) {
-      if (tapSent === null) endTapSweep();
-      return;
-    }
-    const mine = viewerOf(match.view)?.battlefield ?? [];
-    if (tapSent !== null) {
-      const sent = mine.find((c) => c.id === tapSent);
-      // Not turned on the board yet: Forge has not answered that click.
-      if (sent !== undefined && sent.tapped !== tapTo) return;
-      // Forge's own `data-tapped` now carries it: the optimistic mark has done its job.
-      clearTapPending(canvas, tapSent);
-      tapSent = null;
-    }
-    while (tapQueue.length > 0) {
-      const next = tapQueue[0]!;
-      const land = mine.find((c) => c.id === next);
-      if (land === undefined || land.tapped === tapTo) {
-        clearTapPending(canvas, next);
-        tapQueue.shift();
-        continue;
-      }
-      // Not offered yet (Forge re-offers the board after each click): the next notify tries again.
-      if (!landsOffered(match).some((c) => c.id === next)) return;
-      // Forge has not shown the input after the last tap's: a click now would name the old one.
-      if (tapTo && tapInput !== null && match.inputId === tapInput) return;
-      tapQueue.shift();
-      tapSent = next;
-      tapInput = match.inputId;
-      if (tapTimer !== null) clearTimeout(tapTimer);
-      tapTimer = setTimeout(endTapSweep, TAP_SWEEP_MS);
-      if (!selectCard(match, next)) tapSent = null;
-      return;
-    }
-    endTapSweep();
   }
 
   function onPointerDown(event: PointerEvent): void {
@@ -2080,15 +1966,8 @@ export function installGestures(options: GestureOptions): GestureHandle {
           paint();
         }
       } else {
-        endTapSweep();
-        const sweep = landsInBox(match, box, canvas);
-        tapQueue = sweep.ids;
-        tapTo = sweep.tap;
-        // Every boxed land is drawn turned AT ONCE — Forge still gets them
-        // one `selectCard` at a time, below, exactly as before.
-        markTapPending(canvas, tapQueue, tapTo);
-        tapTimer = setTimeout(endTapSweep, TAP_SWEEP_MS);
-        pumpTaps();
+        const boxed = landsInBox(match, box, canvas);
+        sweep.start(boxed.ids, boxed.tap);
       }
     }
   }
@@ -2204,7 +2083,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
    */
   const unsubscribe = subscribe(match, () => {
     if (!live) return;
-    pumpTaps();
+    sweep.pump();
     dropStaleAim();
     settleParkedIfResolved();
     syncStackStandIn();
@@ -2292,7 +2171,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
       cancelLanding();
       painting.cancel();
       endPark('disposed');
-      endTapSweep();
+      sweep.end();
       canvas.removeAttribute(CANVAS_ATTR);
       canvas.removeAttribute('data-dragging');
       canvas.removeAttribute('data-marquee');
