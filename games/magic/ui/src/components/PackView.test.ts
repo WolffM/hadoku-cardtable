@@ -5,25 +5,13 @@ import { createElement } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 import type { DraftCard } from '../draft/types.ts';
+import { draftCard } from '@hadoku/shared/draft-card.testing';
 import { setRolePlayer } from '@hadoku/game-ui/sound/index.ts';
 import { resetFrames } from '@hadoku/ui-shell/motion';
 import type { SoundEvent } from '@hadoku/ui-shell/sound';
 import { PackView } from './PackView.tsx';
 
-function card(i: number): DraftCard {
-  return {
-    cardId: `c${i}`,
-    name: `Card ${i}`,
-    manaCost: ['1'],
-    manaValue: 1,
-    colors: [],
-    typeLine: 'Artifact',
-    oracleText: '',
-    setCode: 'TST',
-    collectorNumber: String(i),
-    rarity: 'common',
-  };
-}
+const card = (i: number): DraftCard => draftCard({ cardId: `c${i}`, name: `Card ${i}`, typeLine: 'Artifact', collectorNumber: String(i) });
 const PACK = Array.from({ length: 15 }, (_, i) => card(i));
 
 // The fan draws only once it has measured its box; jsdom has no layout, so the

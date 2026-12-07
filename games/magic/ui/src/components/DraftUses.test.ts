@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { DraftSeen, DraftUse } from '@hadoku/shared';
+import { draftCard } from '@hadoku/shared/draft-card.testing';
 
 import { loadFixtures } from '../draft/fixtures.ts';
 import { initialState } from '../draft/table.ts';
@@ -98,7 +99,7 @@ describe('what a card showed the seat alone', () => {
     n,
     source: 'Seer',
     detail: 'drafted by bob',
-    cards: names.map((name, i) => ({ cardId: `s${n}-${i}`, name, manaCost: [], manaValue: 0, colors: [], typeLine: 'Artifact', oracleText: '', setCode: 'TST', collectorNumber: '1', rarity: 'common' })),
+    cards: names.map((name, i) => draftCard({ cardId: `s${n}-${i}`, name })),
   });
 
   it('is a line an entry, each card its own name', () => {

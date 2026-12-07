@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import type { DraftCard } from '../draft/types.ts';
+import { draftCard } from '@hadoku/shared/draft-card.testing';
 import type { ColorSymbolId } from '../components/ColorSymbol.tsx';
 import { arrangePiles, cardTypeOf, DEFAULT_LAYOUT, groupCards, layoutFrom, passesColors, PICK_PILE, placeCard, sortCards, typeCounts, type Layout } from './cardOrder.ts';
 
-const card = (name: string, manaValue: number, colors: DraftCard['colors'], typeLine = 'Creature'): DraftCard =>
-  ({ cardId: name, name, manaValue, colors, typeLine }) as DraftCard;
+const card = (name: string, manaValue: number, colors: DraftCard['colors'], typeLine = 'Creature'): DraftCard => draftCard({ name, manaValue, colors, typeLine });
 
 const CARDS = [
   card('Bolt', 1, ['R'], 'Instant'),

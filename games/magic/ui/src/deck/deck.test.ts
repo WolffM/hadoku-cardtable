@@ -17,6 +17,7 @@ import { serveNamedArt } from '../play/art.testing.ts';
 import { createElement, Profiler, useEffect, useRef, type ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { DraftCard } from '@hadoku/shared';
+import { draftCard } from '@hadoku/shared/draft-card.testing';
 import { parseDck } from '@hadoku/carddata/dck';
 import { basicLand, type Deck, deckFromDeckFile, moveToMain, moveToSideboard, setBasicLand, cardRequestOf, cardKey } from '@hadoku/deck';
 
@@ -143,20 +144,7 @@ function drag(tile: HTMLElement, onto: string): void {
 /* ── the pure half ── */
 
 /** A card with only what `suggestBasics` reads: a cost and a type line. */
-function costed(i: number, manaCost: string[], typeLine = 'Creature — Test'): DraftCard {
-  return {
-    cardId: `t${i}`,
-    name: `Test ${i}`,
-    manaCost,
-    manaValue: manaCost.length,
-    colors: [],
-    typeLine,
-    oracleText: '',
-    setCode: 'TST',
-    collectorNumber: String(i),
-    rarity: 'common',
-  };
-}
+const costed = (i: number, manaCost: string[], typeLine = 'Creature — Test'): DraftCard => draftCard({ name: `Test ${i}`, manaCost, manaValue: manaCost.length, typeLine });
 
 function playing(cards: readonly DraftCard[]): { deck: Deck; index: ReturnType<typeof cardIndex> } {
   let deck = deckFromPool(DRAFT_ID, cards);

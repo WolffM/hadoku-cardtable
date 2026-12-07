@@ -10,14 +10,13 @@ import { createElement } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 import type { DraftCard, RallyCardsView, RallyPackView } from '@hadoku/shared';
+import { draftCard } from '@hadoku/shared/draft-card.testing';
 
 import { CARD_RATIO, fitGrid } from '../components/cardFit.ts';
 import { MAX_CARD_H, fanGeometry } from '../components/PackView.tsx';
 import { RallyEmbed, colourColumns, packBox } from './RallyEmbed.tsx';
 
-function card(name: string, colors: DraftCard['colors'] = [], manaValue = 1): DraftCard {
-  return { cardId: name, name, manaCost: [], manaValue, colors, typeLine: 'Creature', oracleText: '', setCode: 'TST', collectorNumber: '1', rarity: 'common' };
-}
+const card = (name: string, colors: DraftCard['colors'] = [], manaValue = 1): DraftCard => draftCard({ name, manaCost: [], manaValue, colors, typeLine: 'Creature' });
 const pack = (tag: string): DraftCard[] => Array.from({ length: 15 }, (_, i) => card(`${tag} ${i}`));
 
 let answers: unknown[] = [];

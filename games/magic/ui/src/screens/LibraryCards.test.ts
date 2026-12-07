@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { DraftCard } from '@hadoku/shared';
+import { draftCard } from '@hadoku/shared/draft-card.testing';
 
 import type { ArtClient, ArtRules, CardPrinting } from '../deck/artRules.ts';
 import { OldestArtToggle } from '../settings/GameSettings.tsx';
@@ -31,7 +32,7 @@ const printing = (scryfallId: string, set: string, releasedAt: string | null): C
 /** As the server sends them: oldest first. */
 const BOLT = [printing('lea', 'LEA', '1993-08-05'), printing('m10', 'M10', '2009-07-17'), printing('a25', 'A25', '2018-03-16'), printing('sld', 'SLD', null)];
 
-const card = (name: string): DraftCard => ({ cardId: name, name, manaCost: ['R'], manaValue: 1, colors: ['R'], typeLine: 'Instant', oracleText: '', setCode: 'M10', collectorNumber: '1', rarity: 'common' }) as DraftCard;
+const card = (name: string): DraftCard => draftCard({ name, manaCost: ['R'], colors: ['R'], typeLine: 'Instant', setCode: 'M10' });
 
 describe('printingStrip', () => {
   it('keeps the server’s order and marks the first oldest, the default and the pick', () => {

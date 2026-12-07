@@ -5,22 +5,11 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import type { DraftCard } from '@hadoku/shared';
+import { draftCard } from '@hadoku/shared/draft-card.testing';
 import type { Fetch } from '@hadoku/game-ui/http.ts';
 import { poolsClient } from './api.ts';
 
-const CARD: DraftCard = {
-  cardId: 'c-1',
-  name: 'Island',
-  manaCost: [],
-  manaValue: 0,
-  colors: [],
-  typeLine: 'Basic Land — Island',
-  oracleText: '',
-  setCode: 'LEA',
-  collectorNumber: '1',
-  rarity: 'common',
-};
+const CARD = draftCard({ cardId: 'c-1', name: 'Island' });
 const SUMMARY = { id: 'cc-vintage', name: 'Vintage', size: 1, origin: 'cubecobra', cubeCobraId: 'vintage', importedBy: 'p-alice', importedAt: '', refreshedAt: null, verdict: null, artId: null, importerName: 'Alice', mine: true };
 
 /** A server with one cube; `cardsFail` answers its card list 503 once. */

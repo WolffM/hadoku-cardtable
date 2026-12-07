@@ -9,6 +9,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { DraftCard } from '@hadoku/shared';
+import { draftCard } from '@hadoku/shared/draft-card.testing';
 
 import { BUILT_PREFIX, builtDecksClient, builtDecksOf, cardLookup, facesForNames, isBuiltDeckId, type BuiltDeck, type BuiltDecksClient } from './builtDecks.ts';
 
@@ -151,7 +152,7 @@ describe('builtDecks over /api/me', () => {
 });
 
 describe('cardLookup over POST /api/cards/named', () => {
-  const face = (name: string): DraftCard => ({ cardId: name, name, manaCost: [], manaValue: 1, colors: [], typeLine: 'Instant', oracleText: '', setCode: 'M10', collectorNumber: '1', rarity: 'common' }) as DraftCard;
+  const face = (name: string): DraftCard => draftCard({ name });
   /** `attachCards`'s `named` route: each name its card, `Nope` none; past 250 names a 400. */
   const asks: Array<{ names: string[]; sets?: string[] }> = [];
   const standInNamed = async (input: string, init?: RequestInit): Promise<Response> => {
