@@ -73,7 +73,7 @@ export const TESTING_STAND_IN_ID = 'dev:testing-stand-in';
 
 /** A member as the lobby keeps one: the platform's record plus what a view shows of them. */
 export interface LobbyMember extends PlatformMember {
-	/** In memory only, from the member's own requests (`rename`): a saved room keeps no names (R12). Restored `UNNAMED`. */
+	/** In memory only, from the member's own requests (`rename`): a saved room keeps no names. Restored `UNNAMED`. */
 	name: string;
 	/** In memory only: their account's character, absent until it has been read. */
 	avatarId?: string;
@@ -158,9 +158,8 @@ export type StandSeatResult<V> = { ok: true; room: V } | { ok: false; reason: 'n
 /**
  * The three atomic seat ops every member-is-a-player-or-a-spectator room needs and `sitSeat`/
  * `aiSeat`/`closeSeat` do not give it, because each of those refuses an occupied seat
- * (`docs/planning/wave119-2026-11-16.md` §S; the survey's §7 names the same gap in
- * `@wolffm/rooms-protocol` and bomberman, unbuilt everywhere alike). Each evicts its occupant to
- * the spectator row FIRST, in the same call, so there is never a tick with a stale seat and a
+ * (the same gap is in `@wolffm/rooms-protocol` and bomberman, unbuilt everywhere alike). Each
+ * evicts its occupant to the spectator row FIRST, in the same call, so there is never a tick with a stale seat and a
  * fresh one both claiming the member. Leader-only; each is the leader's own kick/shrink/replace,
  * never a member acting on themselves. Built against cardtable's own `GameSeats`, not
  * `@wolffm/rooms-protocol`'s `SeatTable` — see `removeFromSeat`'s own doc for why.
@@ -358,7 +357,7 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 		const now = this.now();
 		room.updatedAt = now;
 		const members: SerializedMember[] = room.members.map((m) => {
-			// No name and no avatar id (R12): a member is saved as who they are, not as what they
+			// No name and no avatar id: a member is saved as who they are, not as what they
 			// were called. Both come back from their next request (`rename`, the avatar assert).
 			const ready = isMemberReady(room, m.id);
 			return {
@@ -477,7 +476,7 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 	}
 
 	/**
-	 * Everyone in a room is a player or a spectator, never neither (the operator, 2026-11-02):
+	 * Everyone in a room is a player or a spectator, never neither:
 	 * `'player'` iff `memberId` holds a game seat, `'spectator'` iff they are a member who holds
 	 * none. Derived from the seats every time, never stored, so there is no third value to desync
 	 * into. Undefined for a non-member or no such room — the question does not apply to them.
@@ -509,8 +508,8 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 	}
 
 	/**
-	 * Everyone in a room is a player or a spectator, whatever the room plays (the operator,
-	 * 2026-11-02). A newcomer takes the first open seat, only on entering, never on a member's return
+	 * Everyone in a room is a player or a spectator, whatever the room plays. A newcomer takes the
+	 * first open seat, only on entering, never on a member's return
 	 * (someone who chose to watch stays watching), and never ahead of a member already in the room
 	 * without a seat: at a party the watcher who waited takes the loser's seat, not the loser coming
 	 * back in (`e2e/turnover.spec.ts`). Nothing moves while the room's seats are shut for its event.
@@ -714,8 +713,8 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 
 	/**
 	 * Call `caller.id` by `caller.name` in every room they are a member of. The name was copied once, at
-	 * join, so a key renamed in the registry kept its first name in every room it had joined
-	 * (2026-10-26). Tells only the rooms whose copy moved, and writes none: a name is never stored (R12),
+	 * join, so without this a key renamed in the registry keeps its first name in every room it joined.
+	 * Tells only the rooms whose copy moved, and writes none: a name is never stored,
 	 * so a rename is not a change to the room and leaves its age alone.
 	 */
 	rename(caller: Pick<Caller, 'id' | 'name'>): void {
@@ -744,7 +743,7 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 	 * The member's OWN avatar, and nobody else's: `memberId` is always a derived participant id, so a
 	 * browser cannot name a row that is not its own. Three states in, two stored: a non-blank string
 	 * sets it; `null`, `''`, whitespace, an over-long value and a non-string clear it (`avatarIdOf`).
-	 * `false` only when there is no such room or member. Never written (R12): told to the room when it changed.
+	 * `false` only when there is no such room or member. Never written: told to the room when it changed.
 	 */
 	setAvatar(roomId: string, memberId: string, avatarId: string | null): boolean {
 		const room = this.#rooms.get(roomId);
@@ -806,7 +805,7 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 		};
 	}
 
-	/** The room by id, refused `no-room`, then `not-member` unless `override` (an operator's reach). */
+	/** The room by id, refused `no-room`, then `not-member` unless `override` (an admin's reach). */
 	#memberRoom(roomId: string, memberId: string, override = false): { room: LobbyRoom } | { refused: 'no-room' | 'not-member' } {
 		const room = this.#rooms.get(roomId);
 		if (room === undefined) return { refused: 'no-room' };
@@ -814,7 +813,7 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 		return { room };
 	}
 
-	/** `found`, or `not-leader` when `memberId` does not lead its room; `override` (an operator's reach) skips the check. */
+	/** `found`, or `not-leader` when `memberId` does not lead its room; `override` (an admin's reach) skips the check. */
 	#led<T extends { room: LobbyRoom }, R extends string>(found: T | { refused: R }, memberId: string, override: boolean): T | { refused: R | 'not-leader' } {
 		return 'refused' in found || override || found.room.leader === memberId ? found : { refused: 'not-leader' };
 	}
@@ -849,7 +848,7 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 	}
 
 	/**
-	 * `removeFromSeat`/`lowerSeatCapacity`/`botReplacesHuman`'s own resolver (wave 120 §S2) — the
+	 * `removeFromSeat`/`lowerSeatCapacity`/`botReplacesHuman`'s own resolver — the
 	 * same checks as `#seatRoom`, but a room that does NOT `usesSeats` gets one more chance:
 	 * `hooks.extraSeatTarget`, a type's OWN seat lineup for just these three ops (a 1v1 room's one
 	 * table). `generic` tells the caller whether `target` IS `room.seats` (so `trimSeats` applies)
@@ -963,7 +962,7 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 		const found = this.#leaderRoom(roomId, memberId, override);
 		if ('refused' in found) return { ok: false, reason: found.refused };
 		const { room } = found;
-		// Already theirs: nothing to move. An operator naming themselves takes a lead that was someone else's.
+		// Already theirs: nothing to move. An admin naming themselves takes a lead that was someone else's.
 		if (targetId === room.leader) return { ok: true, room: this.view(room) };
 		if (!passRoomLeader(room, targetId)) return { ok: false, reason: 'target-not-member' };
 		return this.#kept(room, { event: 'leader-passed', roomId, memberId, targetId });
@@ -972,15 +971,15 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 	/**
 	 * The leader removes `targetId` from whatever game seat they hold, to the spectator row.
 	 * Idempotent: a target who holds none is still answered `ok`. Never touches membership — they
-	 * stay in the room, watching (this file's own "a player or a spectator, never neither",
-	 * 2026-11-02). `targetId` need not be `memberId`; this is the leader acting on someone else,
+	 * stay in the room, watching (this file's own "a player or a spectator, never neither").
+	 * `targetId` need not be `memberId`; this is the leader acting on someone else,
 	 * which is exactly what `standSeat` (self-service) cannot do. Resolved through `#seatOpRoom`
-	 * (wave 120 §S2), not `#seatRoom`: a room that does not `usesSeats` gets one more chance at
+	 * not `#seatRoom`: a room that does not `usesSeats` gets one more chance at
 	 * `hooks.extraSeatTarget` before the plain `not-draft` — a 1v1 room's one table, for instance.
 	 * The library's own `removeFromSeat(table, participantId)` is `unseatParticipant(table,
 	 * participantId, { hold: false })`, the same shape a plain null-out already was, so the target
 	 * array is mutated directly here rather than through `seat-table-adapter.ts`.
-	 * `override`: the caller acts with an operator's reach (a wife or admin tier, checked by the route),
+	 * `override`: the caller acts with an admin's reach (a wife or admin tier, checked by the route),
 	 * needing to be neither the leader nor a member.
 	 */
 	removeFromSeat(roomId: string, memberId: string, targetId: string, override = false): RemoveFromSeatResult<V> {
@@ -1005,7 +1004,7 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 	 * default `memberSeats` view reads them as open same as any other non-member string — a room
 	 * type that wants its view to tell "AI"/"closed" from "open" gives itself its own `seatsView`
 	 * (same as Magic's pod view carries AI through `podAi`, a field of its own, not this one's).
-	 * Resolved through `#seatOpRoom` (wave 120 §S2): see `removeFromSeat`'s header.
+	 * Resolved through `#seatOpRoom`: see `removeFromSeat`'s header.
 	 */
 	lowerSeatCapacity(roomId: string, memberId: string, count: number, override = false): LowerSeatCapacityResult<V> {
 		const found = this.#seatOpRoom(this.#leaderRoom(roomId, memberId, override));
@@ -1024,12 +1023,12 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 	/**
 	 * The leader puts the AI in `seat`, evicting whoever holds it first — a human to the spectator
 	 * row — instead of `aiSeat`'s refusal on an occupied seat. Already the AI's: a no-op. Resolved
-	 * through `#seatOpRoom` (wave 120 §S2): see `removeFromSeat`'s header. A room whose target
+	 * through `#seatOpRoom`: see `removeFromSeat`'s header. A room whose target
 	 * does not `supportsBot` (a 1v1 room's one table — no AI-occupies-a-seat idea of its own) is
 	 * refused `'no-bot-seat'`, a truthful, specific reason — never the plain `not-draft`, which
 	 * would wrongly say this room does not seat through game seats at all (it does, for the other
 	 * two ops), and never an invented AI seat the table has nowhere to show.
-	 * `override`: the caller acts with an operator's reach (a wife or admin tier, checked by the route),
+	 * `override`: the caller acts with an admin's reach (a wife or admin tier, checked by the route),
 	 * needing to be neither the leader nor a member.
 	 */
 	botReplacesHuman(roomId: string, memberId: string, seat: number, override = false): BotReplacesHumanResult<V> {
@@ -1080,7 +1079,7 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 	/**
 	 * Account erase: every room that still names one of `ids` names `to` instead, and is saved. Answers
 	 * how many rooms changed. The person leaves first (`leave`), which keeps their lead, so a room they
-	 * led is led by `to` afterwards: nobody, until an operator takes it (`passLeader`'s `override`).
+	 * led is led by `to` afterwards: nobody, until an admin takes it (`passLeader`'s `override`).
 	 */
 	anonymise(ids: ReadonlySet<string>, to: string): number {
 		let changed = 0;
@@ -1200,7 +1199,7 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 				// Rebuilt, not persisted; `leaderId` is set explicitly below, from disk.
 				const ledger = createMembershipLedger();
 				for (const m of decoded.members) {
-					// Nothing names or dresses a member on disk (R12): they are `UNNAMED` and wear no
+					// Nothing names or dresses a member on disk: they are `UNNAMED` and wear no
 					// character until their account is read again. Ready is kept across the restart.
 					addMember(ledger, m.participantId, m.joinedAt);
 					if (!dropHolds && unboxReady(m.app)) ledgerSetReady(ledger, m.participantId, true);

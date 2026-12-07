@@ -35,8 +35,7 @@
  *
  * ## The ceiling: at most `MAX_CONCURRENT_MATCHES` matches being played
  *
- * **50** since 2026-10-28 (the operator: "if we hit just 50 concurrent matches that'd be fine"):
- * two claws at `MATCHES_PER_JVM` each. It was 10 while every match was its own ~0.7–1 GB JVM.
+ * **50**: two claws at `MATCHES_PER_JVM` each.
  * Counted over the matches still `starting` or `running` (a finished match keeps its slot in its
  * JVM for `overGraceMs`, not a place in the ceiling). `socket.ts` refuses one more with a 503
  * before any JVM is spent. Each person may play at most 5 at once
@@ -48,7 +47,7 @@
  * get lines back, stop — and a `MatchHostFactory` makes one (`match-host.ts`, the contract every
  * runtime speaks).
  *
- * ## A match outlives its server (Wave 22, §E)
+ * ## A match outlives its server
  *
  * A deploy must not end live games. The JVM survives the server (`local-jvm.ts`, "A JVM
  * outlives its server"), and the next server has to be able to rebuild each match on it: a
@@ -79,10 +78,10 @@
  * not re-attached; a match nobody claims within `ORPHAN_CLAIM_MS` of boot is stopped; and a
  * re-attached match whose seats never come back is stopped by `Match.armRejoinGrace`.
  *
- * ## Going down: what must die before we do (Wave 22, lane U)
+ * ## Going down: what must die before we do
  *
  * A JVM with a match that was handed over outlives us on purpose; every other must not. Measured
- * against a real match JVM (lane U): `{"t":"stop"}` → gone 9355 ms, SIGTERM 4322 ms, SIGKILL
+ * against a real match JVM: `{"t":"stop"}` → gone 9355 ms, SIGTERM 4322 ms, SIGKILL
  * 0 ms; an idle JVM's host stop 314 ms. pm2 SIGKILLs us after 1.6 s, so there is no budget for a
  * polite end, and `reapOnExit()` is the last word, **synchronous and immediate**: every JVM with
  * no handed-over match is asked to go and killed now (confirmed gone, so its run directory is
@@ -151,7 +150,7 @@ const LIVENESS_CHECK_MS = 1000;
 /**
  * A match asked to stop is let go after this long without its `stopped`. The bridge concedes,
  * answers parked asks as aborted until the game is over (up to 10 s), then tears the match down:
- * a real match took ~9.3 s (lane U).
+ * a real match took ~9.3 s.
  */
 export const MATCH_STOP_MS = 30_000;
 /** A JVM with no matches for this long is retired, unless it is the warm one. */
@@ -626,8 +625,8 @@ export function jvmHostFactory<L extends { t: string }, C extends { t: string }>
 			return;
 		}
 		// A JVM given up on (abandoned with its claw, or killed as silent) is gone for its matches: they
-		// have moved, and its claw's records may already be moved aside (2026-11-09: a late line wrote
-		// into a renamed run directory and logged its moved match as degraded).
+		// have moved, and its claw's records may already be moved aside: a late line would write into a
+		// renamed run directory and log its moved match as degraded.
 		if (jvm.unresponsive !== null) return;
 		if (line.t === 'fatal') h.fatal = String(line.message);
 		persist(h, text);
@@ -915,7 +914,7 @@ export function jvmHostFactory<L extends { t: string }, C extends { t: string }>
 
 	/**
 	 * The JVM where `matchId`'s old copy is being stopped, when the restore can take its place there
-	 * once it goes: a claw runs one JVM, so without this a Restart turn found no room (2026-11-29).
+	 * once it goes: a claw runs one JVM, so without this a Restart turn finds no room.
 	 */
 	function behindOldCopy(matchId: string): Jvm<L, C> | null {
 		return (

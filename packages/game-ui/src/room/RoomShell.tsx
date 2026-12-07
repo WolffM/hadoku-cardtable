@@ -1,13 +1,10 @@
 /*
  * Watchparty's room around our table.
  *
- * The operator asked for this three times — *"we gotta connect this to my room
- * and network system"* — and it was blocked, not ignored: until
- * `@wolffm/watchparty-ui@0.39.0` the package exported only a whole-app
- * `mount()` that brought its own React root, its own router, 6.76 MB of bundle
- * and 34 inlined PNGs, and had no slot to put a table in (D17). `RoomChrome`
- * is the export we asked them for, and it lands at **152 KB with zero inlined
- * images**, importing nothing from their chunk graph.
+ * `RoomChrome` is `@wolffm/watchparty-ui`'s room with a slot for our table, at
+ * **152 KB with zero inlined images**, importing nothing from their chunk graph.
+ * The package's whole-app `mount()` brings its own React root, its own router,
+ * 6.76 MB of bundle and 34 inlined PNGs, and has no slot to put a table in.
  *
  * ## One chrome per page
  *
@@ -27,13 +24,10 @@
  *
  * ## Identity comes from the fleet, not from us
  *
- * This used to call cardtable's own `/api/whoami`, which returns `{ userId,
- * tier }` and no display name — so the app rendered `anon`, which is literally
- * `ANON_USER_ID` from `@wolffm/prefs-client`, beside a chat column that knew
- * the operator's real name. That is the same gap that left this app with no
- * theme picker: it was hydrated from `tunnel-loopback-ui`, which scaffolds no
- * UI, and the hydrator's chrome warning only fires for proxy apps
- * (`docs/requests/HADOKU_SITE_GAME_TEMPLATE.md`).
+ * cardtable's own `/api/whoami` returns `{ userId, tier }` and no display name,
+ * so the app would render `anon`, which is literally `ANON_USER_ID` from
+ * `@wolffm/prefs-client`, beside a chat column that knows the person's real
+ * name.
  *
  * `whoami()` from `@wolffm/prefs-client` is the fleet's own, returns `name`,
  * and shares one in-flight promise per page (`globalThis.__hadokuWhoami`) so
@@ -113,24 +107,23 @@ function useRoomChrome(): RoomChromeType | null {
 /**
  * The page's resolved theme, handed to the chrome as-is.
  *
- * ## Why the two disagreed, diagnosed rather than assumed (w20 §E)
+ * ## Why the page's theme is handed over
  *
- * `RoomChrome` takes an optional `theme` prop. Left unset — which is what this
- * file did until w20 — it resolves its OWN default from ITS OWN internal
- * store, entirely independent of `HadokuThemeRoot` (quoted in full below).
- * Measured live (a stub-`whoami` build served
- * locally, `#/match/…`, no saved theme in either storage): the page resolved
+ * `RoomChrome` takes an optional `theme` prop. Left unset, it resolves its OWN
+ * default from ITS OWN internal store, entirely independent of `HadokuThemeRoot`
+ * (quoted in full below). Measured live (a stub-`whoami` build served locally,
+ * `#/match/…`, no saved theme in either storage): the page resolved
  * `data-theme="light"` on `.cardtable-chrome` while `.wp-room-chrome` sat at
  * `data-theme="dark"` — two independent defaults, not a shared one that drifted.
  * Passing our theme through removes the second default entirely; they cannot
  * disagree once there is only one source.
  *
- * ## Why this casts instead of validating (w22 §G, found by hadoku_site)
+ * ## Why this casts instead of validating
  *
- * This used to filter through `THEMES` and answer `undefined` for a name it did
- * not recognise. `undefined` is not a neutral value here — it is precisely what
- * sends the chrome back to that second default, so the filter reintroduced the
- * split-theme bug in the one case it was written to protect against.
+ * A filter through `THEMES` would answer `undefined` for a name it does not
+ * recognise. `undefined` is not a neutral value here — it is precisely what
+ * sends the chrome back to that second default, so the filter would bring the
+ * split-theme bug back in the one case it was written to protect against.
  *
  * That case is unreachable today: one `@wolffm/themes` install (5.8.6), and
  * `room-chrome.d.ts:3` imports `Theme` from it, so there is a single union. But
@@ -151,9 +144,8 @@ function useRoomChrome(): RoomChromeType | null {
  * an actively wrong `dark`. `undefined` is the only value that cannot be
  * ignored.
  *
- * Corrected against the installed bundle rather than taken on trust: the §G brief said
- * `room-chrome.css` "styles only its own light/dark internals". It does not —
- * it ships all 18 `[data-theme=…]` blocks under `@scope (.wp-room-chrome)`,
+ * Read from the installed bundle: `room-chrome.css` does not style only its own
+ * light/dark internals — it ships all 18 `[data-theme=…]` blocks under `@scope (.wp-room-chrome)`,
  * with `:scope,:scope[data-theme=light]` as the fallback rule, the same 18 the
  * host's `@wolffm/themes/src/style.css` carries unscoped. That changes the
  * reason, not the fix: what makes the pass-through work is `if (e) return e`,
@@ -212,7 +204,7 @@ export function appOrigin(): string {
  * The children mount ONCE, whatever the chrome does around them. Remounted, they
  * lose everything they hold and open their sockets again: a match opened from a
  * link joined on two sockets and hung up the first, and when the hang-up beat the
- * second join the server saw the seat leave (`e2e/w69-name-card.spec.ts`, "nobody
+ * second join the server saw the seat leave (the e2e name-card spec, "nobody
  * disconnected"); a joiner's room screen, drawn before its join and wrapped once
  * the join let the chat in (`App.tsx`'s `useJoined`), dropped an open Room
  * settings and connected its draft socket twice (`e2e/w83b-draft-rope.spec.ts`).

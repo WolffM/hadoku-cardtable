@@ -35,6 +35,8 @@
 // @reads games/magic/ui/src/play/live/gestures/install.ts games/magic/ui/src/play/live/gestures/commit.ts games/magic/ui/src/play/live/gestures/index.ts
 // @reads games/magic/ui/src/play/live/gestures/intent.ts games/magic/ui/src/play/live/gestures/marquee.ts games/magic/ui/src/play/live/gestures/stack.ts
 // @reads games/magic/ui/src/play/live/gestures/targets.ts games/magic/ui/src/play/live/gestures/types.ts games/magic/ui/src/play/live/gestures/auto-targets.ts
+// @reads packages/game-server/src/room/lobby.ts packages/game-server/src/play/placement/coordinator.ts packages/game-server/src/play/host.ts
+// @reads packages/game-ui/src/room/RoomShell.tsx games/magic/server/src/play/match/forge-session.ts
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -131,6 +133,12 @@ const FILES = [
   'packages/game-ui/src/perf/scroll-watch.ts',
   'packages/game-ui/src/perf/page-frames.ts',
   'packages/game-ui/src/pop-out-window.ts',
+  // The platform's room lobby, its match hosting and placement, the room chrome, and Magic's Forge session.
+  'packages/game-server/src/room/lobby.ts',
+  'packages/game-server/src/play/placement/coordinator.ts',
+  'packages/game-server/src/play/host.ts',
+  'packages/game-ui/src/room/RoomShell.tsx',
+  'games/magic/server/src/play/match/forge-session.ts',
 ];
 
 const isJsDoc = (kind: ts.SyntaxKind): boolean => kind >= ts.SyntaxKind.FirstJSDocNode && kind <= ts.SyntaxKind.LastJSDocNode;

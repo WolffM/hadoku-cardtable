@@ -97,8 +97,8 @@ export const ACT_SILENCE_MS = 10_000;
 const ABORT_SAFE: ReadonlySet<string> = new Set(['showConfirmDialog', 'showOptionDialog', 'confirm']);
 
 /**
- * The "seat" the watcher channel is emitted on (2026-10-12, the party request
- * in `docs/requests/WATCHPARTY_SEATS_AND_SPECTATORS.md`). Not a seat: nobody
+ * The "seat" the watcher channel is emitted on (the party request in
+ * `docs/requests/WATCHPARTY_SEATS_AND_SPECTATORS.md`). Not a seat: nobody
  * holds it, nothing is read from it, and `fromClient` and every other
  * seat-taking method refuse it as `no-such-seat`. It exists so the one
  * `emit(seat, envelope)` dependency can carry the shared watcher projection to
@@ -625,7 +625,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand>, Ros
 	}
 
 	/**
-	 * An operator's unstick (`Match.unstick`): Forge re-sends every ask it waits on for this seat
+	 * An admin's unstick (`Match.unstick`): Forge re-sends every ask it waits on for this seat
 	 * (`resend-pending`, `SeatGui.resendPending`), an ask this server never forwarded reaching the seat
 	 * through `onFrame` as any; then the seat is sent again everything this server holds for it
 	 * (`resendAfterSnapshot`), for a screen that lost what it was shown. Resolves with what Forge waits
@@ -1539,7 +1539,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand>, Ros
 					}
 				}
 				// `startMs` is this match's own start; the bridge's `bootMs` is the JVM's age, which on a warm
-				// spare is however long it sat idle (2026-11-09 logged 3498274 ms for a match ready in 0.4 s).
+				// spare is however long it sat idle: about an hour, for a match ready in 0.4 s.
 				this.deps.log({ evt: 'forge-ready', matchId: this.id, ...(line.startMs === undefined ? {} : { startMs: line.startMs }), jvmAgeMs: line.bootMs });
 				return;
 			case 'frame':

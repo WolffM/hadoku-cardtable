@@ -21,7 +21,7 @@
  * - **Slices.** Every poll that read fleet status asks fleet-manager for `demandStep`'s count of
  *   slices, with the order to end them in (`fleet.ts` `demand`); its converger declares and ends
  *   them while our registered `hosting.json` says `placement.auto`, and only plans otherwise.
- * - **Failover** (forge-hosting-plan §5; the ruling: always, with no second chance). A JVM lost
+ * - **Failover** (always, with no second chance). A JVM lost
  *   on a claw, its agent's heartbeat lost for the fencing window, or a match-level `fatal` fails the
  *   CLAW: it is quarantined, every match it held is restored elsewhere (`Restorer`, called BEFORE
  *   the old match is told it ended), and whatever still runs there is killed. A match that never
@@ -106,8 +106,7 @@ export const NOTICE_SLACK_MS = FLEET_POLL_MS + STATUS_MAX_AGE_S * 1000;
 export const CANARY_RETRY_MS = 5 * 60_000;
 /**
  * A claw that lost its heartbeat with no match on it pages only if it is still quarantined this
- * long after. A CI job on the claw starving its agent for ~10 s (claw-9, 2026-12-03 00:49Z and
- * 01:33Z) costs no player anything and is back within minutes; one that stays out is worth a look.
+ * long after. A CI job on the claw starving its agent for ~10 s costs no player anything and is back within minutes; one that stays out is worth a look.
  */
 export const HB_PAGE_AFTER_MS = 10 * 60_000;
 export const CANARY_TIMEOUT_MS = 120_000;
@@ -166,7 +165,7 @@ export interface PlacementOptions<L extends { t: string }, C extends { t: string
 	canary?: Canary<L, C>;
 	/** The hosting contract. Default `hosting.json`'s (`contract.ts`). */
 	contract?: HostingContract;
-	/** The operator's backstop force file (`rules.ts` `readForce`). */
+	/** The backstop's force file, set by hand (`rules.ts` `readForce`). */
 	forceFile?: string;
 	restartGraceMs?: number;
 	pollMs?: number;
@@ -527,7 +526,7 @@ export function placement<L extends { t: string }, C extends { t: string }>(opts
 	}
 
 	/**
-	 * Forge cut an AI decision short on `host` (forge-hosting-plan §4.2, "Live quality is watched"):
+	 * Forge cut an AI decision short on `host` (live quality is watched):
 	 * it fails the `ai` bar at once, and opens `ai:<host>` with one alert. `tick` resolves it once
 	 * `AI_CUTOFF_WINDOW_MS` passes without another. Live matches stay where they are.
 	 */
@@ -586,8 +585,8 @@ export function placement<L extends { t: string }, C extends { t: string }>(opts
 	async function askSlices(): Promise<FleetDemand | null> {
 		// A slice the converger is already ending is on its way out at our own asking: it is neither
 		// serving nor broken, so it never counts as usable nor gets a replacement. Counting its end
-		// notice as "unusable" asked for a replacement 10 min after asking to release it (2026-10-28
-		// 23:33 → 23:47), and the converger ended claw-9 and declared claw-5 instead.
+		// notice as "unusable" would ask for a replacement minutes after asking to release it, and the
+		// converger would end one claw and declare another instead.
 		const ending = new Set(converger?.ending ?? []);
 		const declared = claws().filter((h) => h.fleet?.hosting != null && !ending.has(h.name));
 		for (const h of declared) {
@@ -644,7 +643,7 @@ export function placement<L extends { t: string }, C extends { t: string }>(opts
 	}
 
 	/**
-	 * §5: a slice end, or a reboot of a node holding one of ours, announced less than our notice
+	 * Failover's notice: a slice end, or a reboot of a node holding one of ours, announced less than our notice
 	 * ahead. Judged from when a notice first reached our reads, less what our reads can lag
 	 * (`NOTICE_SLACK_MS`); a notice already there at the first read is never judged.
 	 */
@@ -745,8 +744,8 @@ export function placement<L extends { t: string }, C extends { t: string }>(opts
 	 * A match's host said it failed. On a claw that is the claw's failure, unless its agent fenced the
 	 * JVM because this server was silent: then the claw stays in service and may take the match back,
 	 * as hokon stays in service when a match fails on it. A JVM taken back from the earlier server sat
-	 * through the same silence on its own agent's clock, so none takes a new match (2026-10-28: a
-	 * restore placed into claw-8's taken-back JVM 28 ms before claw-8 fenced it too). The matches a
+	 * through the same silence on its own agent's clock, so none takes a new match: a restore placed
+	 * into a taken-back JVM can land just before that claw fences it too. The matches a
 	 * host lost in one tick (a JVM's exit) are one incident.
 	 */
 	function matchFailed(p: Placed<L, C>, cause: string): void {
@@ -1024,8 +1023,7 @@ export function placement<L extends { t: string }, C extends { t: string }>(opts
 			return;
 		}
 		// A slice the converger was ending at our asking, past its end: the lost link is its removal.
-		// Paging it as a fault (claw-9 23:51, claw-5 00:39 on 2026-10-28) cried wolf twice in a night,
-		// and again at claw-5 07:45Z on 2026-11-01, when the removal had already reached our reads.
+		// Paging it as a fault would cry wolf: the removal has already reached our reads.
 		if (host.releaseAt !== null && host.releaseAt <= now() + RELEASE_SLACK_MS) {
 			const endedAt = new Date(host.releaseAt).toISOString();
 			host.releaseAt = null;
@@ -1039,7 +1037,7 @@ export function placement<L extends { t: string }, C extends { t: string }>(opts
 		quarantine(host, reason);
 		detach(host, reason);
 		// fleet-manager's announced reboot, under way: the lost link is the reboot. It still earns its
-		// way back by a canary, but paging it as a fault (claw-8 21:49Z on 2026-11-03) cried wolf.
+		// way back by a canary, but paging it as a fault would cry wolf.
 		if (forReboot) log({ evt: 'claw-rebooting', host: host.name, reason, windowEnds: reboot?.until == null ? null : new Date(reboot.until).toISOString() });
 		else if (hadPool && fresh && host.quarantine !== null) {
 			// No match was on it: only a claw still out after `HB_PAGE_AFTER_MS` is paged (`pageLongQuarantines`).
