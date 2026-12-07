@@ -10,24 +10,12 @@
 import express from 'express';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import type { DraftCard, PoolVerdict } from '@hadoku/shared';
+import { draftCard } from '@hadoku/shared/draft-card.testing';
 import { attachSetRoutes, createSetsStore, warmSetsStore, type CatalogLookup, type SetsForge, type SetsStore } from './sets.ts';
 import type { BoosterCard, SetSummary as ForgeSetSummary } from './forge.ts';
 import { closeListened, listenApp } from '@hadoku/game-server/listen.testing';
 
-function card(name: string, code: string): DraftCard {
-	return {
-		cardId: `${code}-${name}`,
-		name,
-		manaCost: [],
-		manaValue: 0,
-		colors: [],
-		typeLine: 'Creature — Test',
-		oracleText: '',
-		setCode: code,
-		collectorNumber: '1',
-		rarity: 'common',
-	};
-}
+const card = (name: string, code: string): DraftCard => draftCard({ cardId: `${code}-${name}`, name, setCode: code });
 
 const EMPTY_CATALOG: CatalogLookup = { byName: () => null, byNameInSet: () => null, byPrinting: () => null, isAlchemy: () => false };
 

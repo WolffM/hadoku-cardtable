@@ -1,26 +1,13 @@
 import type { IncomingMessage } from 'node:http';
 import { describe, expect, it, vi } from 'vitest';
 import type { DraftCard } from '@hadoku/shared';
+import { draftCard } from '@hadoku/shared/draft-card.testing';
 import { createDraft } from '@hadoku/draft';
 
 import { askDraftbot, chooseByRatings, draftbotTally, httpDraftbot, modelSeatsOf, type Draftbot } from './draftbot.ts';
 import { listenApp } from '@hadoku/game-server/listen.testing';
 
-function card(name: string, oracleId?: string): DraftCard {
-	return {
-		cardId: name,
-		name,
-		manaCost: [],
-		manaValue: 1,
-		colors: [],
-		typeLine: 'Creature — Test',
-		oracleText: '',
-		setCode: 'TST',
-		collectorNumber: '1',
-		rarity: 'common',
-		...(oracleId === undefined ? {} : { oracleId }),
-	};
-}
+const card = (name: string, oracleId?: string): DraftCard => draftCard({ name, ...(oracleId === undefined ? {} : { oracleId }) });
 
 /** Three bot seats, three cards a pack; seat 2's cards have no oracle id. */
 function draft() {

@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { DraftCard } from './draft.ts';
+import { draftCard } from './draft-card.testing.ts';
 import { CubeSummarySchema, planDisplayName, sampleArt, type DraftPlan } from './pool.ts';
 
 const base = {
@@ -58,7 +59,7 @@ describe('planDisplayName', () => {
 });
 
 describe('sampleArt', () => {
-  const card = (id: string | undefined, n: number): DraftCard => ({ cardId: `k${String(n)}`, name: `Card ${String(n)}`, ...(id === undefined ? {} : { scryfallId: id }) }) as DraftCard;
+  const card = (id: string | undefined, n: number): DraftCard => draftCard({ cardId: `k${String(n)}`, name: `Card ${String(n)}`, ...(id === undefined ? {} : { scryfallId: id }) });
 
   it('draws distinct art ids, skipping cards with none, never more than asked', () => {
     const cards = [card('a', 1), card('a', 2), card(undefined, 3), card('b', 4), card('c', 5), card('d', 6)];

@@ -17,6 +17,7 @@ import { describe, expect, it } from 'vitest';
 import { classifySeq, needsResync } from '@wolffm/rooms-protocol';
 
 import { CardFaceSchema, DraftCardSchema, type DraftCard, type DraftView } from './draft.ts';
+import { draftCard } from './draft-card.testing.ts';
 import {
   ClientMessageSchema,
   DRAFT_CHANNEL,
@@ -39,20 +40,7 @@ import {
   updateMessage,
 } from './wire.ts';
 
-function card(id: string, name: string): DraftCard {
-  return {
-    cardId: id,
-    name,
-    manaCost: ['1', 'U'],
-    manaValue: 2,
-    colors: ['U'],
-    typeLine: 'Instant',
-    oracleText: 'Draw a card.',
-    setCode: 'tst',
-    collectorNumber: '1',
-    rarity: 'common',
-  };
-}
+const card = (cardId: string, name: string): DraftCard => draftCard({ cardId, name });
 
 /** A minimal, legal seat payload: 2 seats, one human at 0, one bot at 1. */
 function view(overrides: Partial<DraftView> = {}): DraftView {

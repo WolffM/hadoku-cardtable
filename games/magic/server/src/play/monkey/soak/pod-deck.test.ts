@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { parseDck } from '@hadoku/carddata/dck';
 import type { DraftCard, ManaColor } from '@hadoku/shared';
+import { draftCard } from '@hadoku/shared/draft-card.testing';
 
 import { checkSeat, type GateContext } from '../../../http/gate.ts';
 import { buildDeck } from './pod-deck.ts';
@@ -9,7 +10,7 @@ import { buildDeck } from './pod-deck.ts';
 let collector = 0;
 const card = (name: string, colors: ManaColor[], manaValue: number, typeLine = 'Creature — Mouse'): DraftCard => {
   collector += 1;
-  return { cardId: `${name}#${String(collector)}`, name, manaCost: [], manaValue, colors, typeLine, oracleText: '', setCode: 'BLB', collectorNumber: String(collector), rarity: 'common' };
+  return draftCard({ cardId: `${name}#${String(collector)}`, name, manaValue, colors, typeLine, setCode: 'BLB', collectorNumber: String(collector) });
 };
 
 function counts(dck: string): Map<string, number> {

@@ -22,6 +22,7 @@ import express from 'express';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { CubeListing, CubeSummary, DraftCard, PoolVerdict } from '@hadoku/shared';
+import { draftCard } from '@hadoku/shared/draft-card.testing';
 import type { RateLimitConfig } from '@wolffm/rooms-server';
 import { HttpRefusal } from '@hadoku/game-server/http/request';
 import { attachCubeRoutes, createCubeStore, type CubeStore } from './cubes.ts';
@@ -36,20 +37,7 @@ const FIXTURE_PATH = join(HERE, 'fixtures', 'lsvcube-sample.json');
 // just needs to keep typechecking — none of these tests exercise either method.
 const EMPTY_CATALOG: CardCatalog = { byName: () => null, byPrinting: () => null, byNameInSet: () => null, isAlchemy: () => false, swap: () => false };
 
-function shortlistCard(name: string): DraftCard {
-	return {
-		cardId: `sl-${name}`,
-		name,
-		manaCost: [],
-		manaValue: 0,
-		colors: [],
-		typeLine: 'Land',
-		oracleText: '',
-		setCode: 'LEA',
-		collectorNumber: '1',
-		rarity: 'common',
-	};
-}
+const shortlistCard = (name: string): DraftCard => draftCard({ cardId: `sl-${name}`, name, typeLine: 'Land', setCode: 'LEA' });
 
 const OK_CHECK = async (cards: readonly DraftCard[]): Promise<PoolVerdict> => ({ ok: true, cards: cards.length });
 

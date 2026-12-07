@@ -13,6 +13,7 @@ import express from 'express';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 
 import type { CubeListing, DraftCard, PoolVerdict, Ruleset } from '@hadoku/shared';
+import { draftCard } from '@hadoku/shared/draft-card.testing';
 import { attachCubeRoutes, createCubeStore, type CubeStore } from './cubes.ts';
 import type { CardCatalog } from './catalog.ts';
 import { httpCall } from '@hadoku/game-server/http-call.testing';
@@ -22,7 +23,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURE = join(HERE, 'fixtures', 'cubecobra-formats.json');
 
 function card(name: string, setCode: string, collectorNumber: string, scryfallId: string): DraftCard {
-	return { cardId: `x-${name}`, scryfallId, name, manaCost: [], manaValue: 0, colors: [], typeLine: 'Instant', oracleText: '', setCode, collectorNumber, rarity: 'common' };
+	return draftCard({ cardId: `x-${name}`, scryfallId, name, typeLine: 'Instant', setCode, collectorNumber });
 }
 
 /** Every card's oldest printing by name, and the fixture's own printings by set and number: the catalog's two answers. */

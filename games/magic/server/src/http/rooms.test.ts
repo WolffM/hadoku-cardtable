@@ -32,6 +32,7 @@ import { snapshotWriter } from '@hadoku/game-server/persist/snapshot-writer';
 import * as constantsMod from '@hadoku/game-server/room/constants';
 import * as watchpartyLinkMod from '@hadoku/game-server/room/watchparty-link';
 import { DEFAULT_ROOM_SETTINGS, isPodAi, magicGame, planDisplayName, RoomBodySchema, type DraftCard, type DraftPlan, type PoolSource, type PoolVerdict } from '@hadoku/shared';
+import { draftCard } from '@hadoku/shared/draft-card.testing';
 
 import { loadTablesLibrary } from './library.ts';
 import { createDraftRooms, DEFAULT_PLAN, joinDraftRoom, stateOf, type DraftRooms, type PoolSourceResolver } from '../room/draftRooms.ts';
@@ -1049,21 +1050,7 @@ describe('PUT /api/rooms/:id/pod/plan', () => {
  * the verdict naming the card.
  */
 describe('PUT /api/rooms/:id/pod/plan — a set source, through the REAL verdict (Acceptance 2c)', () => {
-	function card(name: string, overrides: Partial<DraftCard> = {}): DraftCard {
-		return {
-			cardId: name,
-			name,
-			manaCost: [],
-			manaValue: 0,
-			colors: [],
-			typeLine: 'Creature — Test',
-			oracleText: '',
-			setCode: 'TST',
-			collectorNumber: '1',
-			rarity: 'common',
-			...overrides,
-		};
-	}
+	const card = (name: string, overrides: Partial<DraftCard> = {}): DraftCard => draftCard({ name, manaCost: [], manaValue: 0, ...overrides });
 
 	const EMPTY_CUBES: CubeLookup = { list: () => [], cards: () => null, setVerdict: () => undefined };
 
@@ -1823,18 +1810,7 @@ describe('POST /api/rooms/:id/start', () => {
 		 */
 		it("a foil booster card carries foil:true onto its DraftCard (catalog hit and fallback alike); the catalog's own card object is never mutated", async () => {
 			const cached: { draftId: string; round: number; packs: unknown }[] = [];
-			const catalogCard: DraftCard = {
-				cardId: 'ISD-1-Diregraf Ghoul',
-				name: 'Diregraf Ghoul',
-				manaCost: ['1', 'B'],
-				manaValue: 2,
-				colors: ['B'],
-				typeLine: 'Creature — Zombie',
-				oracleText: '',
-				setCode: 'ISD',
-				collectorNumber: '1',
-				rarity: 'common',
-			};
+			const catalogCard = draftCard({ cardId: 'ISD-1-Diregraf Ghoul', name: 'Diregraf Ghoul', manaCost: ['1', 'B'], manaValue: 2, colors: ['B'], typeLine: 'Creature — Zombie', setCode: 'ISD' });
 			const h = await openApp(await tempDir(), {
 				realistic: {
 					forge: {
@@ -1922,20 +1898,7 @@ describe('POST /api/rooms/:id/start', () => {
 	 * then on a second instance pointed at the same `storeDir` (restore).
 	 */
 	describe('a mixed plan (Acceptance 2b)', () => {
-		function card(name: string, setCode: string): DraftCard {
-			return {
-				cardId: `${setCode}-${name}`,
-				name,
-				manaCost: [],
-				manaValue: 0,
-				colors: [],
-				typeLine: 'Creature — Test',
-				oracleText: '',
-				setCode,
-				collectorNumber: '1',
-				rarity: 'common',
-			};
-		}
+		const card = (name: string, setCode: string): DraftCard => draftCard({ cardId: `${setCode}-${name}`, name, manaCost: [], manaValue: 0, setCode });
 
 		function makeCards(setCode: string, count: number): DraftCard[] {
 			return Array.from({ length: count }, (_, i) => card(`${setCode} card ${i}`, setCode));
@@ -2922,18 +2885,8 @@ describe('testing rooms (admin only, seeded)', () => {
  */
 describe('the walk room: a pod drafted down to its last pick, against an AI that gives each game up', () => {
 	const admin = (as: string) => ({ as, headers: { 'x-hadoku-tier': 'admin' } });
-	const walkCard = (i: number): DraftCard => ({
-		cardId: `walk-${i}`,
-		name: `Walk card ${i}`,
-		manaCost: [],
-		manaValue: 0,
-		colors: [],
-		typeLine: 'Creature — Test',
-		oracleText: '',
-		setCode: 'WLK',
-		collectorNumber: String(i),
-		rarity: 'common',
-	});
+	const walkCard = (i: number): DraftCard =>
+		draftCard({ cardId: `walk-${i}`, name: `Walk card ${i}`, manaCost: [], manaValue: 0, setCode: 'WLK', collectorNumber: String(i) });
 	const WALK_POOL = Array.from({ length: 400 }, (_, i) => walkCard(i));
 
 	async function seeded() {

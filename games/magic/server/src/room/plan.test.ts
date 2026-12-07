@@ -17,25 +17,13 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CubeSummary, DraftCard, DraftPlan, PoolSource, PoolVerdict } from '@hadoku/shared';
+import { draftCard } from '@hadoku/shared/draft-card.testing';
 import { checkCards, checkPlan, checkSource, type CubeLookup, type ForgeChecker, type SetLookup } from './plan.ts';
 import { createCubeStore } from '../pools/cubes.ts';
 import { loadCardCatalog } from '../pools/catalog.ts';
 import { DEFAULT_PLAN } from './draftRooms.ts';
 
-function card(name: string): DraftCard {
-  return {
-    cardId: name,
-    name,
-    manaCost: [],
-    manaValue: 0,
-    colors: [],
-    typeLine: 'Creature — Test',
-    oracleText: '',
-    setCode: 'TST',
-    collectorNumber: '1',
-    rarity: 'common',
-  };
-}
+const card = (name: string): DraftCard => draftCard({ name });
 
 function summary(id: string, overrides: Partial<CubeSummary> = {}): CubeSummary {
   return {

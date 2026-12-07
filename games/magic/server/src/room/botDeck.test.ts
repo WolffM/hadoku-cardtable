@@ -2,24 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { parseDck } from '@hadoku/carddata/dck';
 import { deckFromDeckFile, deckIssues, mainDeckSize } from '@hadoku/deck';
 import type { DraftCard, ManaColor } from '@hadoku/shared';
+import { draftCard } from '@hadoku/shared/draft-card.testing';
 
 import { BOT_DECK_SIZE, BOT_DECK_SPELLS, botBasics, botDeckText, botSpells } from './botDeck.ts';
 
 let next = 0;
 function card(colour: ManaColor | null, rarity: DraftCard['rarity'] = 'common', typeLine = 'Creature — Bear'): DraftCard {
 	next += 1;
-	return {
-		cardId: `c${String(next).padStart(3, '0')}`,
-		name: `Card ${next}`,
-		manaCost: colour === null ? ['2'] : ['1', colour],
-		manaValue: 2,
-		colors: colour === null ? [] : [colour],
-		typeLine,
-		oracleText: '',
-		setCode: 'TST',
-		collectorNumber: String(next),
-		rarity,
-	};
+	const colors = colour === null ? [] : [colour];
+	return draftCard({ cardId: `c${String(next).padStart(3, '0')}`, name: `Card ${next}`, manaCost: colour === null ? ['2'] : ['1', colour], manaValue: 2, colors, typeLine, collectorNumber: String(next), rarity });
 }
 
 /** A bot's 45: mostly red and green, a splash of blue, two colourless, three lands. */
