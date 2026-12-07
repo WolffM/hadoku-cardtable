@@ -52,8 +52,7 @@ forgeDescribe('a bounceland played as the only land: the shortcut returns it and
 			await waitUntil(() => inOwnMain(s, 0, 1), 'alice to hold priority in her first main', 30_000, s);
 			const sentFrom = s.sent.length;
 			const linesFrom = s.lines.length;
-			const land = s.zone(0, 'Hand').find((c) => c.name === 'Selesnya Sanctuary');
-			if (land === undefined) throw new Error('no Sanctuary in hand');
+			const land = s.card(0, 'Hand', 'Selesnya Sanctuary');
 			s.select(0, land.id);
 			// First the land LEAVES her hand (the play; any lone-ability sheet on the way is answered as a
 			// browser would), then the trigger resolves and the Sanctuary is back: both read off the

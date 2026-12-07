@@ -78,14 +78,10 @@ async function castThoughtseize(config: JvmHostConfig, seed: number): Promise<{ 
 	const s = await startScenario(config, { seed, decks: DECKS, scenario: scenarioText('thoughtseize') });
 	await finishMulligan(s);
 	await waitUntil(() => s.zone(0, 'Hand').some((c) => c.name === 'Thoughtseize'), "seat 0's hand to reflect Thoughtseize", 20_000, s);
-	const seize = s.zone(0, 'Hand').find((c) => c.name === 'Thoughtseize');
-	const mystic = s.zone(1, 'Hand').find((c) => c.name === 'Elvish Mystic');
-	const guide = s.zone(1, 'Hand').find((c) => c.name === 'Goblin Guide');
-	const mtn = s.zone(1, 'Hand').find((c) => c.name === 'Mountain');
-	if (seize === undefined) throw new Error('no Thoughtseize in hand');
-	if (mystic === undefined) throw new Error("no Elvish Mystic in seat 1's hand");
-	if (guide === undefined) throw new Error("no Goblin Guide in seat 1's hand");
-	if (mtn === undefined) throw new Error("no Mountain in seat 1's hand");
+	const seize = s.card(0, 'Hand', 'Thoughtseize');
+	const mystic = s.card(1, 'Hand', 'Elvish Mystic');
+	const guide = s.card(1, 'Hand', 'Goblin Guide');
+	const mtn = s.card(1, 'Hand', 'Mountain');
 	const oppId = s.match.seats[1]?.playerId as number;
 	/*
 	 * `finishMulligan` returning is not the same fact as seat 0 actually

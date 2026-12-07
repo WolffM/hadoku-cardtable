@@ -71,8 +71,7 @@ forgeDescribe('what the caster is shown after casting, against real Forge', (con
 					20_000,
 					s,
 				);
-				const bolt = s.zone(x, 'Hand').find((c) => c.name === 'Lightning Bolt');
-				if (bolt === undefined) throw new Error('no Lightning Bolt in hand');
+				const bolt = s.card(x, 'Hand', 'Lightning Bolt');
 				const spare = s.zone(x, 'Hand').filter((c) => c.name === 'Lightning Bolt').length;
 				const lands = s.zone(x, 'Battlefield').filter((c) => c.land).length;
 				const mark = s.sent.length;

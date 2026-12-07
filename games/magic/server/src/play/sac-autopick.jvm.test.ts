@@ -35,8 +35,7 @@ const wired = (s: Scenario, from: number, seat = 0): Frame[] =>
 
 /** Cast `spell` from seat 0's hand; pay any mana Forge leaves open by `landPayer`; `pick` answers a selection shown. */
 async function cast(s: Scenario, spell: string, done: () => boolean, pick: (said: string) => void = () => {}): Promise<void> {
-	const card = s.zone(0, 'Hand').find((c) => c.name === spell);
-	if (card === undefined) throw new Error(`no ${spell} in hand`);
+	const card = s.card(0, 'Hand', spell);
 	s.select(0, card.id);
 	const pay = landPayer(s, 0);
 	await waitUntil(

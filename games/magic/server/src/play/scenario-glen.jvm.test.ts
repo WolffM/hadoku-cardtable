@@ -74,10 +74,8 @@ async function clickGlenAndWaitForReveal(config: JvmHostConfig, seed: number): P
 	const s = await startScenario(config, { seed, decks: DECKS, scenario: scenarioText('secluded-glen') });
 	await finishMulligan(s);
 	await waitUntil(() => s.zone(0, 'Hand').some((c) => c.name === 'Secluded Glen'), "seat 0's hand to reflect the scripted Secluded Glen", 20_000);
-	const glen = s.zone(0, 'Hand').find((c) => c.name === 'Secluded Glen');
-	const faerie = s.zone(0, 'Hand').find((c) => c.name === 'Faerie Seer');
-	if (glen === undefined) throw new Error('no Secluded Glen in hand');
-	if (faerie === undefined) throw new Error('no Faerie Seer in hand');
+	const glen = s.card(0, 'Hand', 'Secluded Glen');
+	const faerie = s.card(0, 'Hand', 'Faerie Seer');
 	const mark = s.sent.length;
 	const t0 = performance.now();
 	s.select(0, glen.id);

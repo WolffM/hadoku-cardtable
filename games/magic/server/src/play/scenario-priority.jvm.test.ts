@@ -45,8 +45,7 @@ forgeDescribe('priority on the stack, set up by a scenario, against real Forge',
 					},
 					"seat 0's hand to reflect the scripted Memnite",
 					20_000,
-				).then(() => s.zone(0, 'Hand').find((c) => c.name === 'Memnite'));
-				if (memnite === undefined) throw new Error('no Memnite in hand');
+				).then(() => s.card(0, 'Hand', 'Memnite'));
 				// The precondition §S's bridge fix (`BridgeGui.java`'s
 				// `refreshActionable`) exists for: the scripted hand card is actually
 				// offered as actionable BEFORE anything selects it — not merely legal
@@ -132,8 +131,7 @@ forgeDescribe('priority on the stack, set up by a scenario, against real Forge',
 					},
 					"seat 1's hand to reflect the scripted Memnite",
 					20_000,
-				).then(() => s.zone(1, 'Hand').find((c) => c.name === 'Memnite'));
-				if (memnite === undefined) throw new Error('no Memnite in hand');
+				).then(() => s.card(1, 'Hand', 'Memnite'));
 				s.select(1, memnite.id);
 				await waitUntil(
 					() => {
@@ -143,8 +141,7 @@ forgeDescribe('priority on the stack, set up by a scenario, against real Forge',
 					'seat 0 to be given priority with the spell on the stack',
 					20_000,
 				);
-				const leak = s.zone(0, 'Hand').find((c) => c.name === 'Mana Leak');
-				if (leak === undefined) throw new Error('no Mana Leak in hand');
+				const leak = s.card(0, 'Hand', 'Mana Leak');
 				const askedBefore = s.asks.length;
 				s.select(0, leak.id);
 				await waitUntil(

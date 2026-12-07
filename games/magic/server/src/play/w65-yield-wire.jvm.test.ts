@@ -43,8 +43,7 @@ async function boltAliceLikeTheBoard(s: Scenario, label: string): Promise<void> 
 		20_000,
 		s,
 	);
-	const bolt = s.zone(BOB, 'Hand').find((c) => c.name === 'Lightning Bolt');
-	if (bolt === undefined) throw new Error('no Lightning Bolt in bob’s hand');
+	const bolt = s.card(BOB, 'Hand', 'Lightning Bolt');
 	const aliceId = s.match.seats[ALICE]?.playerId as number;
 	const sentMark = s.sent.length;
 	const lifeBefore = s.life(ALICE)!;

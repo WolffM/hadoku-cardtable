@@ -61,8 +61,7 @@ forgeDescribe('wave 35 §S follow-up: a 2-mana cast with lands left over, throug
 					},
 					"seat 0's hand to reflect the scripted Goblin Piker",
 					20_000,
-				).then(() => s.zone(0, 'Hand').find((c) => c.name === 'Goblin Piker'));
-				if (piker === undefined) throw new Error('no Goblin Piker in hand');
+				).then(() => s.card(0, 'Hand', 'Goblin Piker'));
 
 				s.select(0, piker.id);
 

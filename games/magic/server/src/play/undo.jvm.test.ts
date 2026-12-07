@@ -84,8 +84,7 @@ async function priority(s: Scenario, seat: number, label: string, stack: 'empty'
 
 /** Click the card in seat 0's hand, and wait for seat 0's next priority prompt. */
 async function play(s: Scenario, name: string, stack: 'empty' | 'items'): Promise<void> {
-	const card = s.zone(0, 'Hand').find((c) => c.name === name);
-	if (card === undefined) throw new Error(`no ${name} in hand`);
+	const card = s.card(0, 'Hand', name);
 	s.select(0, card.id);
 	await waitUntil(() => { s.answerAsks(); return !s.zone(0, 'Hand').some((c) => c.id === card.id); }, `${name} left the hand`, 30_000, s);
 	await priority(s, 0, `priority back after ${name}`, stack);

@@ -32,8 +32,7 @@ export async function castWorldBreakerToTarget(
     20_000,
     s,
   );
-  const card = s.zone(0, 'Hand').find((c) => c.name === 'World Breaker');
-  if (card === undefined) throw new Error('no World Breaker in hand');
+  const card = s.card(0, 'Hand', 'World Breaker');
   s.select(0, card.id);
 
   let selection: OpenSelection | null = null;

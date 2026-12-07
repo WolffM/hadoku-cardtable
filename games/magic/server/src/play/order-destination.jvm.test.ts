@@ -64,8 +64,7 @@ forgeDescribe('where an order’s cards go, read off real Forge', (config) => {
 					s.answerAsks();
 					return /Stack: Empty/m.test(s.prompt(0)) && s.buttons(0)?.enable1 === true;
 				}, "seat 0's own main phase", 20_000, s);
-				const tezzeret = s.zone(0, 'Battlefield').find((c) => c.name === 'Tezzeret, Agent of Bolas');
-				if (tezzeret === undefined) throw new Error('no Tezzeret on the battlefield');
+				const tezzeret = s.card(0, 'Battlefield', 'Tezzeret, Agent of Bolas');
 				s.select(0, tezzeret.id);
 				const ask = await untilOrder(s, 'Tezzeret’s order');
 				expect(ask.top, 'Forge’s own caption, which says nothing about the bottom').toBe('Closest to top');
@@ -87,8 +86,7 @@ forgeDescribe('where an order’s cards go, read off real Forge', (config) => {
 					s.answerAsks();
 					return /Stack: Empty/m.test(s.prompt(0)) && s.buttons(0)?.enable1 === true;
 				}, "seat 0's own main phase", 20_000, s);
-				const ponder = s.zone(0, 'Hand').find((c) => c.name === 'Ponder');
-				if (ponder === undefined) throw new Error('no Ponder in hand');
+				const ponder = s.card(0, 'Hand', 'Ponder');
 				s.select(0, ponder.id);
 				const ask = await untilOrder(s, 'Ponder’s order');
 				expect(ask.destination).toEqual({ zone: 'library', end: 'top', first: 'top' });
@@ -109,8 +107,7 @@ forgeDescribe('where an order’s cards go, read off real Forge', (config) => {
 					s.answerAsks();
 					return /Stack: Empty/m.test(s.prompt(0)) && s.buttons(0)?.enable1 === true;
 				}, "seat 0's own main phase", 20_000, s);
-				const foresee = s.zone(0, 'Hand').find((c) => c.name === 'Foresee');
-				if (foresee === undefined) throw new Error('no Foresee in hand');
+				const foresee = s.card(0, 'Hand', 'Foresee');
 				s.select(0, foresee.id);
 				const ask = await untilOrder(s, 'Foresee’s scry');
 				expect(ask.destination).toEqual({ zone: 'library', end: 'bottom', first: 'top' });

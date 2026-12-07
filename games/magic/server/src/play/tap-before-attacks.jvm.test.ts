@@ -44,11 +44,7 @@ function stopsIn(s: Scenario, phase: string): number {
 const passedIn = (s: Scenario, phase: string): boolean => s.logs.some((l) => l.evt === 'auto-passed' && l.seat === 0 && l.phase === phase);
 
 /** A card in `of`'s `zone` (the battlefield unless named), as seat 0's wire shows it. */
-const card = (s: Scenario, of: number, name: string, zone: 'Battlefield' | 'Hand' = 'Battlefield'): number => {
-	const id = s.zone(0, zone, of).find((c) => c.name === name)?.id;
-	if (id === undefined) throw new Error(`no ${name} in seat ${of}’s ${zone}`);
-	return id;
-};
+const card = (s: Scenario, of: number, name: string, zone: 'Battlefield' | 'Hand' = 'Battlefield'): number => s.card(0, zone, name, of).id;
 
 /** What seat 0 taps the Wurm with: Master Decoy on its battlefield, or Ice from Fire // Ice in its hand. */
 type Tapper = { name: string; zone: 'Battlefield' | 'Hand' };

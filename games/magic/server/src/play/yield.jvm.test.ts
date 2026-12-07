@@ -39,8 +39,7 @@ async function boltAlice(s: Scenario): Promise<void> {
 		20_000,
 		s,
 	);
-	const bolt = s.zone(BOB, 'Hand').find((c) => c.name === 'Lightning Bolt');
-	if (bolt === undefined) throw new Error('no Lightning Bolt in bob’s hand');
+	const bolt = s.card(BOB, 'Hand', 'Lightning Bolt');
 	// Resolved means in bob's graveyard. A Bolt gone from his hand with "Stack: Empty" in his prompt
 	// is not enough: until Forge sends the next prompt, the one before the cast still says so.
 	const boltsResolved = (): number => s.zone(BOB, 'Graveyard').filter((c) => c.name === 'Lightning Bolt').length;
@@ -283,17 +282,14 @@ forgeDescribe('S6: selfAnswer answers the one case onlyAnswer must leave, agains
 						s.answerAsks();
 						return s.zone(0, 'Hand').some((c) => c.name === 'Memnite');
 					}, 'alice to hold Memnite', 20_000, s);
-					const card = s.zone(0, 'Hand').find((c) => c.name === 'Memnite');
-					if (card === undefined) throw new Error('no Memnite in alice’s hand');
-					return card;
+					return s.card(0, 'Hand', 'Memnite');
 				})();
 				s.select(0, memnite.id);
 				await waitUntil(() => {
 					s.answerAsks();
 					return /Stack: 1 to Resolve/.test(s.prompt(1)) && s.buttons(1)?.enable1 === true;
 				}, 'bob to hold priority with Memnite on the stack', 20_000, s);
-				const counterspell = s.zone(1, 'Hand').find((c) => c.name === 'Counterspell');
-				if (counterspell === undefined) throw new Error('no Counterspell in bob’s hand');
+				const counterspell = s.card(1, 'Hand', 'Counterspell');
 				const askedBefore = s.asks.length;
 				s.select(1, counterspell.id);
 				await waitUntil(() => {

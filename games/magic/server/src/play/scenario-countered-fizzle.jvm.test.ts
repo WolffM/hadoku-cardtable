@@ -46,8 +46,7 @@ forgeDescribe('a fizzled spell (its own target gone when it resolves) is journal
 				const memnite = await waitUntil(() => {
 					s.answerAsks();
 					return s.zone(1, 'Battlefield').some((c) => c.name === 'Memnite');
-				}, "seat 1's battlefield to reflect the scripted Memnite", 20_000).then(() => s.zone(1, 'Battlefield').find((c) => c.name === 'Memnite'));
-				if (memnite === undefined) throw new Error('no Memnite on seat 1’s battlefield');
+				}, "seat 1's battlefield to reflect the scripted Memnite", 20_000).then(() => s.card(1, 'Battlefield', 'Memnite'));
 
 				// Full control BEFORE casting Doom Blade: the default policy auto-passes a seat's own
 				// priority once nothing is left to respond to, which would resolve Doom Blade outright
@@ -55,8 +54,7 @@ forgeDescribe('a fizzled spell (its own target gone when it resolves) is journal
 				const outcome = s.match.session.setFullControl(0, true);
 				expect(outcome.ok).toBe(true);
 
-				const doomBlade = s.zone(0, 'Hand').find((c) => c.name === 'Doom Blade');
-				if (doomBlade === undefined) throw new Error('no Doom Blade in seat 0’s hand');
+				const doomBlade = s.card(0, 'Hand', 'Doom Blade');
 				s.select(0, doomBlade.id);
 				let targeted = false;
 				const payDoomBlade = landPayer(s, 0);
@@ -75,8 +73,7 @@ forgeDescribe('a fizzled spell (its own target gone when it resolves) is journal
 					s,
 				);
 
-				const unsummon = s.zone(0, 'Hand').find((c) => c.name === 'Unsummon');
-				if (unsummon === undefined) throw new Error('no Unsummon in seat 0’s hand');
+				const unsummon = s.card(0, 'Hand', 'Unsummon');
 				s.select(0, unsummon.id);
 				let targetedUnsummon = false;
 				const payUnsummon = landPayer(s, 0);

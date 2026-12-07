@@ -31,8 +31,7 @@ const prompts = (s: Scenario, from: number): { message: string; parts: Parts | n
 
 /** Cast `spell` (at `target`, if it targets) and pay its additional cost with `cost`; every mana cost by `landPayer`, one land per prompt. */
 async function cast(s: Scenario, spell: string, cost: number, target: number | null): Promise<void> {
-	const card = s.zone(0, 'Hand').find((c) => c.name === spell);
-	if (card === undefined) throw new Error(`no ${spell} in hand`);
+	const card = s.card(0, 'Hand', spell);
 	const graveyard = () => s.zone(0, 'Graveyard').filter((c) => c.name === spell).length;
 	const before = graveyard();
 	s.select(0, card.id);

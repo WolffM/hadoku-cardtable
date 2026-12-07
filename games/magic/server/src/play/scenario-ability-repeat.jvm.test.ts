@@ -93,8 +93,7 @@ forgeDescribe('the repeated getAbilityToPlay ask, under Full Control, against re
 				const memnite = await waitUntil(() => {
 					s.answerAsks();
 					return s.zone(1, 'Hand').some((c) => c.name === 'Memnite');
-				}, "seat 1's hand to reflect Memnite", 20_000, s).then(() => s.zone(1, 'Hand').find((c) => c.name === 'Memnite'));
-				if (memnite === undefined) throw new Error('no Memnite in hand');
+				}, "seat 1's hand to reflect Memnite", 20_000, s).then(() => s.card(1, 'Hand', 'Memnite'));
 				s.select(1, memnite.id);
 				await waitUntil(() => {
 					s.answerAsks();
@@ -104,8 +103,7 @@ forgeDescribe('the repeated getAbilityToPlay ask, under Full Control, against re
 				const outcome = s.match.session.setFullControl(0, true);
 				expect(outcome.ok).toBe(true);
 
-				const leak = s.zone(0, 'Hand').find((c) => c.name === 'Mana Leak');
-				if (leak === undefined) throw new Error('no Mana Leak in hand');
+				const leak = s.card(0, 'Hand', 'Mana Leak');
 
 				s.select(0, leak.id);
 
@@ -147,8 +145,7 @@ forgeDescribe('the repeated getAbilityToPlay ask, under Full Control, against re
 				const outcome = s.match.session.setFullControl(0, true);
 				expect(outcome.ok).toBe(true);
 
-				const ponder = s.zone(0, 'Hand').find((c) => c.name === 'Ponder');
-				if (ponder === undefined) throw new Error('no Ponder in hand');
+				const ponder = s.card(0, 'Hand', 'Ponder');
 
 				s.select(0, ponder.id);
 

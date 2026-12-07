@@ -65,8 +65,7 @@ forgeDescribe('targets on the wire, set up by a scenario, against real Forge', (
 					},
 					"seat 0's hand to reflect the scripted Doom Blade",
 					20_000,
-				).then(() => s.zone(0, 'Hand').find((c) => c.name === 'Doom Blade'));
-				if (doomBlade === undefined) throw new Error('no Doom Blade in hand');
+				).then(() => s.card(0, 'Hand', 'Doom Blade'));
 				const memnite = s.zone(1, 'Battlefield').find((c) => c.name === 'Memnite');
 				if (memnite === undefined) throw new Error("no Memnite on seat 1's battlefield — the scenario's one legal target");
 				s.select(0, doomBlade.id);
@@ -122,8 +121,7 @@ forgeDescribe('targets on the wire, set up by a scenario, against real Forge', (
 					},
 					"seat 0's board to reflect the scripted Shivan Dragon",
 					20_000,
-				).then(() => s.zone(0, 'Battlefield').find((c) => c.name === 'Shivan Dragon'));
-				if (dragon === undefined) throw new Error('no Shivan Dragon on seat 0’s battlefield');
+				).then(() => s.card(0, 'Battlefield', 'Shivan Dragon'));
 				expect(dragon.tapped, 'the ability needs no tap at all, and the source starts untapped').toBe(false);
 				s.select(0, dragon.id);
 				// Shivan Dragon's `{R}: +1/+0` needs no target at all — unlike

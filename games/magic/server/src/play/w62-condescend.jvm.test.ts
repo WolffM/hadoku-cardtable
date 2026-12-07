@@ -122,8 +122,7 @@ forgeDescribe('Condescend over Grizzly Bears: whether bob’s pay-or-decline and
           "seat 1's hand to reflect Grizzly Bears",
           20_000,
           s,
-        ).then(() => s.zone(1, 'Hand').find((c) => c.name === 'Grizzly Bears'));
-        if (bears === undefined) throw new Error('no Grizzly Bears in hand');
+        ).then(() => s.card(1, 'Hand', 'Grizzly Bears'));
         s.select(1, bears.id);
 
         const payBears = landPayer(s, 1);
@@ -150,8 +149,7 @@ forgeDescribe('Condescend over Grizzly Bears: whether bob’s pay-or-decline and
         );
 
         // Alice responds with Condescend, X=1.
-        const condescend = s.zone(0, 'Hand').find((c) => c.name === 'Condescend');
-        if (condescend === undefined) throw new Error('no Condescend in hand');
+        const condescend = s.card(0, 'Hand', 'Condescend');
         s.select(0, condescend.id);
 
         const payCondescend = landPayer(s, 0);

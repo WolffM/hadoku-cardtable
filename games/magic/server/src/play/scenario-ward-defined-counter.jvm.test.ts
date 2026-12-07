@@ -67,16 +67,12 @@ forgeDescribe('Ward {1} counters by a Defined reference, never a target — the 
 				const armadillo = await waitUntil(() => {
 					s.answerAsks();
 					return s.zone(1, 'Battlefield').some((c) => c.name === 'Armored Armadillo');
-				}, "seat 1's battlefield to reflect the scripted Armored Armadillo", 20_000).then(() =>
-					s.zone(1, 'Battlefield').find((c) => c.name === 'Armored Armadillo'),
-				);
-				if (armadillo === undefined) throw new Error('no Armored Armadillo on seat 1’s battlefield');
+				}, "seat 1's battlefield to reflect the scripted Armored Armadillo", 20_000).then(() => s.card(1, 'Battlefield', 'Armored Armadillo'));
 
 				const doomBlade = await waitUntil(() => {
 					s.answerAsks();
 					return s.zone(0, 'Hand').some((c) => c.name === 'Doom Blade');
-				}, "seat 0's hand to reflect the scripted Doom Blade", 20_000).then(() => s.zone(0, 'Hand').find((c) => c.name === 'Doom Blade'));
-				if (doomBlade === undefined) throw new Error('no Doom Blade in seat 0’s hand');
+				}, "seat 0's hand to reflect the scripted Doom Blade", 20_000).then(() => s.card(0, 'Hand', 'Doom Blade'));
 
 				s.select(0, doomBlade.id);
 				// Targeting a CARD is a click (`scenario-targets.jvm.test.ts`), not a

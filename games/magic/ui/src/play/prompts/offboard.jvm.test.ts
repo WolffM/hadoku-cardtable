@@ -81,8 +81,7 @@ async function castKozileksReturn(config: JvmHostConfig, seed: number): Promise<
     20_000,
     s,
   );
-  const card = s.zone(0, 'Hand').find((c) => c.name === "Kozilek's Return");
-  if (card === undefined) throw new Error("no Kozilek's Return in hand");
+  const card = s.card(0, 'Hand', "Kozilek's Return");
   s.select(0, card.id);
   return s;
 }
