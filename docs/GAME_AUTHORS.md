@@ -167,7 +167,9 @@ cardtable's own platform packages are on npm, MIT, and know no game. Bundle what
     codec (`game`, with its event names), what is kept of an ended match (`ended`) and the spec a
     room's Start opens it with (`specOf`). The Start opens the match at zero under the start's match
     id, each seated person already in their own seat; the toy game's
-    `play/fixtures/toy-game/runtime.ts` is the example.
+    `play/fixtures/toy-game/runtime.ts` is the example. The room body names the match under way
+    (`matchId`, null before the zero and once it is over), and the room feed says when it changes, so a
+    page reloaded mid-match joins it from the room. A page built before the field ignores it.
 
 ## Describing your game: `manifest.json`
 
