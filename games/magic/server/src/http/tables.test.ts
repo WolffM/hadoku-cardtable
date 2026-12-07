@@ -615,9 +615,14 @@ async function boot(opts: { lobby?: FakeLobby; host?: MatchHostFactory<BridgeLin
 	return harness;
 }
 
-/** The kit's call with the case's own headers, sealed or not, and a content type on every request. */
-function call(h: Harness, method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, headers = edgeHeaders('alice'), contentType = 'application/json') {
-	return httpCall(`http://127.0.0.1:${h.port}`, method, path, { as: null, body, headers: { ...headers, 'content-type': contentType } });
+/**
+ * The kit's call with the case's own headers, sealed or not, and a content type on every request. It answers the
+ * status and body only: no case here reads a reply's headers, and they carry a `Date`, so two replies compared
+ * whole would differ whenever the calls straddle a second.
+ */
+async function call(h: Harness, method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, headers = edgeHeaders('alice'), contentType = 'application/json') {
+	const { status, body: answer } = await httpCall(`http://127.0.0.1:${h.port}`, method, path, { as: null, body, headers: { ...headers, 'content-type': contentType } });
+	return { status, body: answer };
 }
 
 /**
@@ -1784,7 +1789,7 @@ describe('a room table', () => {
 		openRoom(h);
 		const missing = await view(h, 'alice', 'r-nope');
 		const outsider = await view(h, 'carol');
-		expect({ status: missing.status, body: missing.body }).toEqual({ status: 404, body: NO_MATCH });
+		expect(missing).toEqual({ status: 404, body: NO_MATCH });
 		expect(outsider).toEqual(missing);
 		expect(await call(h, 'PUT', '/api/tables/rooms/r-nope/deck', deckBody(UG_POLYMORPH), edgeHeaders('alice'))).toEqual(
 			missing,
