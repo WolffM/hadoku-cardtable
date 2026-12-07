@@ -217,10 +217,15 @@ is the record where the two differ:
 
 **Still open after w144:**
 
-- **MO-3, one tempo and effects that return `Running`** (step 2's other half): five handle shapes, 13 positional
-  `tempo = 1` parameters, hand `/ tempo` divisions in 15 files, `schedule`/`atBeat` beside the clips and the
-  view's length as hand-summed `hold()`s. Its own wave, with M3's whole proof: a full run, the timing suites
-  under a CPU quota, and a film.
+- **MO-3, one tempo and effects that return `Running`** (step 2's other half): landed in w171 A. Every effect
+  recipe (`fly`, `impact`, `crash`, `shake`, `ram`, `blast`, `recoil`, `quake`, `playEntry`, `playLanding`,
+  `impactBadge`, `glintCard`) takes the view's `MotionContext` last and returns a `Running`; `numbers.ts` builds
+  one context per view (`reduced` from the view, `motionContext` defaulting it to the player's switch), plays
+  every beat through `at()`, and has no `atBeat` or `rams` set. A bolt's hold is its hit's own clip; the gain,
+  arrival, departure and attack holds stay, each saying what it waits for. Pinned by `numbers.test.ts`'s
+  "a view lasts as long as it did" and the recipes' Card-motion-off cases. Left: `landCastGhost`'s trailing
+  `tempo` (its gesture callers pass none; with MO-10), MO-10's seams, and MO-6's padded timers (`shownFor` is
+  the one helper so far). The full Forge run after the wave is its last proof.
 - **MO-5:** the house curve in 17 places (one `--ease-house` token and the TS constant would do).
 - **MO-6:** a timer dressed as a `Running` by hand three times, and effect elements removed on padded timers.
 - **MO-7:** "join a shared clock part-way" done four ways (a negative delay, delay vars, a `currentTime` seek,
