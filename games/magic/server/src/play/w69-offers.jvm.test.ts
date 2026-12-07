@@ -158,4 +158,30 @@ forgeDescribe('w69 offers: the highlight and the ability choice leave out what F
 			120_000,
 		);
 	}
+
+	it(
+		"the offer is gone once seat 0's input closes: its last word is a clear, not a set",
+		async () => {
+			const state = [
+				'turn=1', 'activeplayer=human', 'activephase=MAIN1', 'humanlife=20', 'ailife=20', 'humanhand=Mountain', 'humanbattlefield=Mountain',
+				'humanlibrary=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain', 'humangraveyard=', 'aihand=', 'aibattlefield=Plains', 'ailibrary=Plains;Plains;Plains;Plains;Plains;Plains', 'aigraveyard=',
+			].join('\n');
+			const s = await startScenario(config, { seed: 69, decks: DECKS, scenario: state });
+			try {
+				await landed(s, 'Mountain');
+				const before = offeredTo(s, 0);
+				s.cancel(0);
+				const seat1Acts = (): boolean => s.turn(1)?.owner === s.names[1] && s.prompt(1).startsWith(`Priority: ${s.names[1]}`) && s.buttons(1)?.enable1 === true;
+				await waitUntil(() => { s.answerAsks(); return seat1Acts() && /^Waiting for /.test(s.prompt(0)); }, 'seat 1 to act in its own turn while seat 0 waits', 60_000, s);
+				// Seat 0's own windows in seat 1's upkeep and draw each set an offer and clear it; its wait brings the last clear.
+				const marks = forgeFrames(s, 0).filter((f) => f.method === 'setWeaklySelectable' || f.method === 'clearWeaklySelectable');
+				console.log(`[w69-offers.jvm] input closed: seat 0's offer frames ${marks.map((f) => `${f.method}[${(f.cards ?? []).map((c) => c.id).join(',')}]`).join(' ')}`);
+				expect(before, "Forge's offer at seat 0's own main").not.toEqual([]);
+				expect(offeredTo(s, 0), "seat 0's offer once its input closed").toEqual([]);
+			} finally {
+				await s.stop();
+			}
+		},
+		120_000,
+	);
 });
