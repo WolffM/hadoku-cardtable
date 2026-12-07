@@ -775,6 +775,14 @@
   border-color: var(--danger);
 }
 
+/* Colour/hover are `.ct-action` (imported by `DeckScreen.tsx`); this is the size only. */
+.deck-built__import {
+  font: inherit;
+  height: 32px;
+  border-radius: 8px;
+  padding: 0 10px;
+}
+
 .deck-built__search {
   position: relative;
   display: inline-flex;

@@ -1,25 +1,23 @@
 /*
- * The Library's New deck: an empty deck, as it always opened, or a pasted list
+ * A new deck's Import (`DeckScreen.tsx`'s `BuiltDeckScreen`, on `#/decks/new`): a pasted list
  * (the operator, 2026-11-30: "make it easy to paste decklists").
  *
- * One `Modal`: a text area for the list, Empty deck and Import along its foot.
- * Import reads the list and finds every card in one lookup (`pasteDeck.ts`). A
- * list whose every line was found opens the builder at once; otherwise the
- * lines nothing answered are drawn under the list as fields, each fixed where it
- * is (Enter, or leaving it, asks again), with the count of cards found beside
- * them, and Open goes on with the cards found. Either way the builder opens on
- * `#/decks/new` with the deck's name, main deck and sideboard filled, not yet
- * saved (`newDeck.ts`'s `openNewDeck`).
+ * One `Modal`: a text area for the list, Import along its foot. Import reads the list and finds
+ * every card in one lookup (`pasteDeck.ts`). A list whose every line was found opens at once;
+ * otherwise the lines nothing answered are drawn under the list as fields, each fixed where it is
+ * (Enter, or leaving it, asks again), with the count of cards found beside them, and Open goes on
+ * with the cards found. Either way `onOpen` gets the deck's name, its `.dck` (main deck and
+ * sideboard) and the faces its cards were found with, and the builder takes them, not yet saved.
  */
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Icon } from '@wolffm/themes';
+import type { DraftCard } from '@hadoku/shared';
 
 import { Modal } from '@hadoku/game-ui/components/Modal.tsx';
-import { navigate } from '@hadoku/game-ui/screens/route.ts';
 import { uiLength } from '@hadoku/ui-shell/settings';
 
-import { cardLookup, type CardLookup } from './builtDecks.ts';
-import { NEW_DECK, NEW_DECK_NAME, openNewDeck } from './newDeck.ts';
+import type { CardLookup } from './builtDecks.ts';
+import { NEW_DECK_NAME } from './newDeck.ts';
 import { findPasted, foundCount, missed, pastedDeck, refind, type Pasted, type PastedLine } from './pasteDeck.ts';
 import './PasteDeck.css';
 
@@ -28,8 +26,14 @@ const SAMPLE = ['4 Lightning Bolt', '4 Goblin Guide (ZEN) 126', '20 Mountain', '
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
-export function PasteDeck({ onClose, lookup: givenLookup }: { onClose: () => void; lookup?: CardLookup }) {
-  const lookup = useMemo(() => givenLookup ?? cardLookup(), [givenLookup]);
+/** A pasted list, read: its name (New deck's when the paste carried none), its `.dck`, and its cards' faces. */
+export interface PastedOpen {
+  name: string;
+  dck: string;
+  faces: readonly DraftCard[];
+}
+
+export function PasteDeck({ onClose, onOpen, lookup }: { onClose: () => void; onOpen: (deck: PastedOpen) => void; lookup: CardLookup }) {
   const [text, setText] = useState('');
   const [pasted, setPasted] = useState<Pasted | null>(null);
   /** A missed line's text as it is being fixed, by its line number. */
@@ -41,7 +45,8 @@ export function PasteDeck({ onClose, lookup: givenLookup }: { onClose: () => voi
   const found = pasted === null ? 0 : foundCount(pasted);
 
   const open = (deck: Pasted): void => {
-    openNewDeck({ name: deck.name, ...pastedDeck(deck, deck.name ?? NEW_DECK_NAME) });
+    const name = deck.name ?? NEW_DECK_NAME;
+    onOpen({ name, ...pastedDeck(deck, name) });
   };
 
   const importList = (): void => {
@@ -80,20 +85,15 @@ export function PasteDeck({ onClose, lookup: givenLookup }: { onClose: () => voi
       wide
       onClose={onClose}
       actions={
-        <>
-          <button type="button" className="button" data-testid="new-deck-empty" onClick={() => navigate({ kind: 'decks', draftId: NEW_DECK })}>
-            Empty deck
-          </button>
-          <button
-            type="button"
-            className="button ct-modal__primary"
-            data-testid="new-deck-import"
-            disabled={busy || text.trim() === '' || (pasted !== null && found === 0)}
-            onClick={() => (pasted === null ? importList() : open(pasted))}
-          >
-            {pasted === null ? 'Import' : 'Open'}
-          </button>
-        </>
+        <button
+          type="button"
+          className="button ct-modal__primary"
+          data-testid="new-deck-import"
+          disabled={busy || text.trim() === '' || (pasted !== null && found === 0)}
+          onClick={() => (pasted === null ? importList() : open(pasted))}
+        >
+          {pasted === null ? 'Import' : 'Open'}
+        </button>
       }
     >
       <textarea

@@ -11,7 +11,7 @@
  * is picked. A drafted deck whose tournament still runs is not yours yet: it wears the "In
  * tournament" chip and offers no delete. Every tile has a star (`favourites.ts`). The filter row
  * is the room's colours and one text box (a deck's name, a card in it, or its cube or set), with the sort beside it.
- * New deck opens on an empty deck or on a pasted list (`deck/PasteDeck.tsx`).
+ * New deck opens the builder on an empty deck (`#/decks/new`), whose Import takes a pasted list.
  * "Last played" is the server's own stamp (`games/magic/server/src/stats/index.ts`), read from the
  * person's document with their favourites and built decks (`GET /api/me/library`): nothing on this
  * page reads Cloudflare for it. The W–L on each tile is the stats store's, as it always was.
@@ -76,7 +76,7 @@ import {
 } from './deckFilter.ts';
 import { HomeHead } from './HomeHead.tsx';
 import { LibraryCards } from './LibraryCards.tsx';
-import { PasteDeck } from '../deck/PasteDeck.tsx';
+import { NEW_DECK } from '../deck/newDeck.ts';
 import { libraryPeekList, useNamedArt } from './libraryPeek.ts';
 import './LibraryScreen.css';
 import '@hadoku/game-ui/components/Button.css';
@@ -314,7 +314,6 @@ function DecksTab({
     if (cube !== undefined) setFilter((held) => ({ ...held, text: cube }));
   }, [cube]);
   const [sort, setSort] = useState<LibrarySort>('played');
-  const [newDeck, setNewDeck] = useState(false);
   const sections = useMemo(
     () =>
       ready
@@ -380,11 +379,10 @@ function DecksTab({
             ))}
           </select>
         </label>
-        <button type="button" className="ct-action library__new" data-testid="library-new-deck" aria-haspopup="dialog" onClick={() => setNewDeck(true)}>
+        <button type="button" className="ct-action library__new" data-testid="library-new-deck" onClick={() => navigate({ kind: 'decks', draftId: NEW_DECK })}>
           <Icon name="plus" size={uiLength('0.9rem')} />
           <span className="ct-action__label">New deck</span>
         </button>
-        {newDeck && <PasteDeck onClose={() => setNewDeck(false)} />}
       </div>
       <span className="lobby__field lobby__field--hidden" id="deck-mine-label">
         Your decks

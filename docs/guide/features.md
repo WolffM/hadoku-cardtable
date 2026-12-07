@@ -208,15 +208,15 @@ came from it and opens the Decks tab with that cube's name in the box. The Cubes
 tab, and a draft room's Cube and Set tabs, have one search box and one sort:
 newest (the default), most drafted, most played or name. A star on a cube or
 set keeps it first in every sort, in the Library and in every room.
-**New deck** asks how to start. **Empty deck** opens the deck builder on
+**New deck** opens the deck builder on
 nothing: pick a format (any era a room offers, or Any card), search for cards
 and press them in, up to four of each, with basics from the land counters.
-Or paste a list and press **Import**: an export from Arena, MTGO, Moxfield,
+Or press **Import** at its top and paste a list: an export from Arena, MTGO, Moxfield,
 Archidekt, MTGGoldfish or TappedOut, or a Forge or XMage `.dck`, with its
 `Sideboard` heading, `SB:` lines or the blank line before the sideboard. Every
 card is looked up at once; a line nothing matched stays on screen to be fixed
-where it is, and **Open** goes on with the cards found. The builder opens with
-the list's main deck, sideboard and name filled in, ready to save. With the
+where it is, and **Open** goes on with the cards found. The builder fills with
+the list's main deck, sideboard and name, ready to save. With the
 search box empty, the builder's top row is the sideboard: press a card to move
 it into the deck, or drag a deck card onto it. A named deck saves itself as it
 is built, and once it reaches 60 cards it is offered under a room's **My decks**.

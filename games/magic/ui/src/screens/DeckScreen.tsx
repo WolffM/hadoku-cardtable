@@ -58,9 +58,10 @@
  * screen that remounts there opens on the very state the first one left
  * (`handoff`), not on a reload.
  *
- * A pasted list (the Library's New deck, `deck/PasteDeck.tsx`) opens
- * `#/decks/new` the same way, through `deck/newDeck.ts`'s `openNewDeck`: its name, its main deck
- * and sideboard, and the faces its cards were found with, ready to save.
+ * The Library's New deck opens `#/decks/new` at once. Import at its top takes a pasted list
+ * (`deck/PasteDeck.tsx`) into the same screen, in place of what was there: its name, its main deck
+ * and sideboard, and the faces its cards were found with, ready to save. A saved deck has no
+ * Import: its every move saves itself, and nobody asked to paste over one.
  *
  * `store`, `client` and `podSource` exist for tests. `App.tsx` passes none of
  * them, so production gets the real API.
@@ -72,6 +73,7 @@ import { CONSTRUCTED_LIMITS, type Deck } from '@hadoku/deck';
 import { FREE_PICK } from '@hadoku/shared';
 
 import { DeckEditor } from '../deck/DeckEditor.tsx';
+import { PasteDeck, type PastedOpen } from '../deck/PasteDeck.tsx';
 import { handoff, NEW_DECK, NEW_DECK_NAME } from '../deck/newDeck.ts';
 import { builtSeat } from '../deck/build.ts';
 import {
@@ -98,6 +100,7 @@ import { PodBuilding } from './pod/PodBuilding.tsx';
 import { tablesClient, type TablesClient } from './tables.ts';
 import { useChromeShell } from '@hadoku/ui-shell/chrome/shell';
 import { messageOf, useLoad } from '@hadoku/game-ui/load.ts';
+import '@hadoku/game-ui/components/Button.css';
 
 export interface DeckScreenProps {
   draftId: string;
@@ -432,6 +435,19 @@ function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, sear
     });
   };
 
+  /* ── a pasted list, on a deck not saved yet: the editor remounts on it, as `#/decks/new` would open it ── */
+  const [pasting, setPasting] = useState(false);
+  const [opened, setOpened] = useState(0);
+  const takePasted = (deck: PastedOpen): void => {
+    setPasting(false);
+    deckRef.current = null;
+    setName(deck.name);
+    setFormat(FREE_PICK);
+    setQuery('');
+    setLoad({ kind: 'ready', stored: null, dck: deck.dck, faces: deck.faces });
+    setOpened((n) => n + 1);
+  };
+
   const changed = stored !== null && (trimmed !== stored.name || format !== stored.format);
   const seatOf = useCallback((deck: Deck) => builtSeat(format, deck), [format]);
   const onChange = useCallback(
@@ -477,7 +493,13 @@ function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, sear
             {arming ? 'Delete?' : 'Delete'}
           </button>
         )}
+        {stored === null && load.kind === 'ready' && (
+          <button type="button" className="ct-action deck-built__import" data-testid="built-import" aria-haspopup="dialog" onClick={() => setPasting(true)}>
+            <span className="ct-action__label">Import</span>
+          </button>
+        )}
       </nav>
+      {pasting && <PasteDeck lookup={lookup} onClose={() => setPasting(false)} onOpen={takePasted} />}
       {fault !== null && (
         <p className="ct-error deck-screen__error" role="alert" data-testid="built-error">
           {fault}
@@ -485,6 +507,7 @@ function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, sear
       )}
       {load.kind === 'ready' ? (
         <DeckEditor
+          key={opened}
           mode="build"
           draftId={stored?.id ?? NEW_DECK}
           pool={results}

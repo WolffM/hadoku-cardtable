@@ -1,4 +1,4 @@
-/* `PasteDeck.tsx`: New deck's list and the lines nothing answered, inside `Modal`. Theme tokens only; the fields are the ruleset editor's (`../rooms/RulesetFields.css`). */
+/* `PasteDeck.tsx`: a new deck's pasted list and the lines nothing answered, inside `Modal`. Theme tokens only; the fields are the ruleset editor's (`../rooms/RulesetFields.css`). */
 .paste-deck__list,
 .paste-deck__misses input {
   box-sizing: border-box;
