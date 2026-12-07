@@ -12,6 +12,7 @@ import { fakeRect, stubBox, stubLayout, type Box } from '@hadoku/game-ui/fake-la
 import { readSheet, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 import type { BoardCard, BoardPlayer, BoardView, StackEntry } from '../board-view.ts';
+import { boardCard, boardPlayer, boardView } from '../board-view.testing.ts';
 import { ATTACK_BEAT_MS, boardStage, BOLT_STAGGER_MS, CUE, HIT_MS, damagePower, GLIDE_MS, REVEAL_BEAT_MS, type BoardSound } from '../motion.ts';
 import { damageSize, motionContext } from '@hadoku/ui-shell/effects';
 import { setMotionChoices } from '@hadoku/ui-shell/motion';
@@ -47,66 +48,11 @@ stage.attach(document.documentElement);
 
 /* ── fixtures: the smallest BoardView/BoardPlayer/BoardCard that typechecks ── */
 
-function card(id: number, damage: number): BoardCard {
-  return {
-    id,
-    card: {
-      cardId: `c${id}`,
-      name: `Card ${id}`,
-      manaCost: [],
-      manaValue: 0,
-      colors: [],
-      typeLine: 'Creature',
-      oracleText: '',
-      setCode: 'TST',
-      collectorNumber: String(id),
-      rarity: 'common',
-    },
-    tapped: false,
-    summoningSick: false,
-    damage,
-    counters: [],
-    attacking: false,
-    blocking: false,
-    token: false,
-  };
-}
+const card = (id: number, damage: number): BoardCard => boardCard(id, { damage });
 
-function player(
-  id: number,
-  life: number,
-  opts: { battlefield?: BoardCard[]; graveyard?: BoardCard[]; isViewer?: boolean } = {},
-): BoardPlayer {
-  return {
-    id,
-    name: `P${id}`,
-    life,
-    isViewer: opts.isViewer ?? false,
-    isActive: false,
-    hasPriority: false,
-    hasLost: false,
-    hand: null,
-    handCount: 0,
-    libraryCount: 0,
-    battlefield: opts.battlefield ?? [],
-    graveyard: opts.graveyard ?? [],
-    exile: [],
-  };
-}
+const player = (id: number, life: number, opts: Partial<BoardPlayer> = {}): BoardPlayer => boardPlayer(id, { life, ...opts });
 
-function view(players: BoardPlayer[]): BoardView {
-  return {
-    seq: 1,
-    title: 't',
-    turn: 1,
-    phase: null,
-    activePlayerId: null,
-    players,
-    stack: [],
-    gameOver: false,
-    missingCardIds: [],
-  };
-}
+const view = (players: BoardPlayer[]): BoardView => boardView(players);
 
 /* ── pure: stacking, ticking, colour and text ─────────────────────────── */
 

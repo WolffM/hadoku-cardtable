@@ -2602,12 +2602,12 @@ describe('the auto-yield toggle (opponent’s-turn only, one turn)', () => {
  * parses them with, so the two halves cannot drift apart silently.
  */
 /*
- * Concede (wave 24, §C.4's wire half).
+ * Concede: the wire half.
  *
  * `IGameController.concede` has been on the wire since the beginning
- * (`forge-wire/src/tier-a.ts:52,199-202`) and has never had a sender. Lane C
- * owns the button and the confirmation; this is the send, and the cases below
- * are about what reaches the server and how often.
+ * (`forge-wire/src/tier-a.ts`'s `concede` act). The button and its confirmation
+ * are the board's; this is the send, and the cases below are about what
+ * reaches the server and how often.
  */
 describe('concede: the wire has always carried it, and now something sends it', () => {
   const concedeAct = { ok: true, value: { kind: 'act', method: 'concede' } };
@@ -2656,8 +2656,8 @@ describe('concede: the wire has always carried it, and now something sends it', 
 /*
  * `payingMana` — which INPUT Forge is parked on, and the stale bar it must survive.
  *
- * `e2e/play.spec.ts:970-972` pays for a cast spell by dragging a land already on
- * the battlefield; `e2e/table-fit.spec.ts` drags an equally-offered land between
+ * `e2e/play.spec.ts`'s "two friends play one Forge match" test pays for a cast
+ * spell by dragging a land already on the battlefield; `e2e/table-fit.spec.ts` drags an equally-offered land between
  * rows to arrange it. `selectable` cannot tell those apart. What can is the input,
  * and the trap is that Forge emits `updateButtons` BEFORE `showPromptMessage`
  * (`InputConfirm.java:107-121`) so the BAR lags and can go stale — which is why

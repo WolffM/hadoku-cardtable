@@ -9,60 +9,18 @@ import { setMotionChoices } from '@hadoku/ui-shell/motion';
 import { motionContext } from '@hadoku/ui-shell/effects';
 
 import type { BoardCard, BoardPlayer, BoardView, StackEntry } from '../board-view.ts';
+import { boardCard, boardPlayer, boardView } from '../board-view.testing.ts';
 import { BEAT_STAGGER_MS } from '../motion.ts';
 import { installNumbers } from './numbers.ts';
 import { diffViews } from './view-diff.ts';
 import { glintCard, impactBadge, PT_IMPACT_MS, ptChanges, ptDirection, type PT, type PTChange } from './pt-impact.ts';
 
-function creature(id: number, power: number | undefined, toughness: number | undefined, extra: Partial<BoardCard> = {}): BoardCard {
-  return {
-    id,
-    card: {
-      cardId: `c${id}`,
-      name: `Card ${id}`,
-      manaCost: [],
-      manaValue: 0,
-      colors: [],
-      typeLine: power === undefined ? 'Enchantment' : 'Creature',
-      oracleText: '',
-      setCode: 'TST',
-      collectorNumber: String(id),
-      rarity: 'common',
-      ...(power === undefined ? {} : { power: String(power) }),
-      ...(toughness === undefined ? {} : { toughness: String(toughness) }),
-    },
-    tapped: false,
-    summoningSick: false,
-    damage: 0,
-    counters: [],
-    attacking: false,
-    blocking: false,
-    token: false,
-    ...extra,
-  };
-}
+const creature = (id: number, power: number | undefined, toughness: number | undefined, extra: Omit<Partial<BoardCard>, 'card'> = {}): BoardCard =>
+  boardCard(id, { ...extra, card: power === undefined ? { typeLine: 'Enchantment' } : { power: String(power), ...(toughness === undefined ? {} : { toughness: String(toughness) }) } });
 
-function player(id: number, battlefield: BoardCard[], isViewer = false): BoardPlayer {
-  return {
-    id,
-    name: `P${id}`,
-    life: 20,
-    isViewer,
-    isActive: false,
-    hasPriority: false,
-    hasLost: false,
-    hand: null,
-    handCount: 0,
-    libraryCount: 0,
-    battlefield,
-    graveyard: [],
-    exile: [],
-  };
-}
+const player = (id: number, battlefield: BoardCard[], isViewer = false): BoardPlayer => boardPlayer(id, { battlefield, isViewer });
 
-function view(players: BoardPlayer[], stack: StackEntry[] = []): BoardView {
-  return { seq: 1, title: 't', turn: 1, phase: null, activePlayerId: null, players, stack, gameOver: false, missingCardIds: [] };
-}
+const view = (players: BoardPlayer[], stack: StackEntry[] = []): BoardView => boardView(players, { stack });
 
 const item = (id: number, sourceCardId: number | null): StackEntry => ({ id, description: '', sourceCardId, sourceName: null, sourceCard: null, controllerName: null, isAbility: true });
 
@@ -115,7 +73,7 @@ describe('ptDirection', () => {
 
 /* ── the DOM: the badge, and installNumbers drawing it ─────────────────── */
 
-/** A board with a source (8) and two creatures (7, 9), each with the badge `Board.tsx`'s `CreaturePT` draws. */
+/** A board with a source (8) and two creatures (7, 9), each with the badge `CardBadges.tsx`'s `CreaturePT` draws. */
 function board(): { canvas: HTMLElement; overlay: HTMLElement; badge: (id: number) => HTMLElement } {
   const canvas = document.createElement('div');
   const pill = (id: number) =>

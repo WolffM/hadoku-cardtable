@@ -9,6 +9,7 @@ import { stubBox } from '@hadoku/game-ui/fake-layout.testing.ts';
 import { readSheet, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 import type { BoardCard, BoardPlayer, BoardView, StackEntry } from '../board-view.ts';
+import { boardCard, boardPlayer, boardView } from '../board-view.testing.ts';
 import { BOLT_STAGGER_MS, HIT_MS } from '../motion.ts';
 import type { Departure } from './departures.ts';
 import { installNumbers } from './numbers.ts';
@@ -30,42 +31,11 @@ import {
   tempoOf,
 } from './tempo.ts';
 
-function card(id: number, name: string, opts: Partial<BoardCard> = {}): BoardCard {
-  return {
-    id,
-    card: { cardId: `c${id}`, name, manaCost: [], manaValue: 0, colors: [], typeLine: 'Creature', oracleText: '', setCode: 'TST', collectorNumber: String(id), rarity: 'common' },
-    tapped: false,
-    summoningSick: false,
-    damage: 0,
-    counters: [],
-    attacking: false,
-    blocking: false,
-    token: false,
-    ...opts,
-  };
-}
+const card = (id: number, name: string, opts: Omit<Partial<BoardCard>, 'card'> = {}): BoardCard => boardCard(id, { ...opts, card: { name } });
 
-function player(id: number, life: number, opts: { battlefield?: BoardCard[]; graveyard?: BoardCard[]; isViewer?: boolean } = {}): BoardPlayer {
-  return {
-    id,
-    name: `P${id}`,
-    life,
-    isViewer: opts.isViewer ?? false,
-    isActive: false,
-    hasPriority: false,
-    hasLost: false,
-    hand: null,
-    handCount: 0,
-    libraryCount: 0,
-    battlefield: opts.battlefield ?? [],
-    graveyard: opts.graveyard ?? [],
-    exile: [],
-  };
-}
+const player = (id: number, life: number, opts: Partial<BoardPlayer> = {}): BoardPlayer => boardPlayer(id, { life, ...opts });
 
-function view(players: BoardPlayer[], stack: StackEntry[] = [], turn = 1): BoardView {
-  return { seq: 1, title: 't', turn, phase: null, activePlayerId: null, players, stack, gameOver: false, missingCardIds: [] };
-}
+const view = (players: BoardPlayer[], stack: StackEntry[] = [], turn = 1): BoardView => boardView(players, { stack, turn });
 
 function ability(id: number, sourceCardId: number, sourceName: string, abilityText: string): StackEntry {
   return { id, description: `${sourceName}: ${abilityText} (targeting ${id})`, sourceCardId, sourceName, sourceCard: null, controllerName: 'P0', isAbility: true, abilityText };
