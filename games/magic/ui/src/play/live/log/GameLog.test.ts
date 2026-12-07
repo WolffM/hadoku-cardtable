@@ -141,7 +141,7 @@ describe('a replay names its people as they are now, in Forge\'s own words too',
         { seat: 1, claimed: true, playerId: 1, avatarId: 'dreamer' },
       ],
     },
-    people: { 1: { name: 'coffeetraveler' } },
+    people: { 1: { name: 'carol' } },
   };
 
   it('the log, its turn headers and the stack say the name a seat has now, never the one Forge was dealt', () => {
@@ -151,12 +151,12 @@ describe('a replay names its people as they are now, in Forge\'s own words too',
     vi.advanceTimersByTime(1000);
     const { container } = render(createElement(GameLog, { says: match.says, view: match.view }));
     const text = container.textContent ?? '';
-    expect(text).toContain('coffeetraveler');
-    expect(text).toContain('Ice - Tap Fyndhorn Elves. coffeetraveler draws a card.');
+    expect(text).toContain('carol');
+    expect(text).toContain('Ice - Tap Fyndhorn Elves. carol draws a card.');
     expect(text, 'a seat nobody renamed keeps its name, and a name inside another is never touched').toContain('Player 8 played Island');
     expect(text).not.toContain('80583');
     const stack = match.view?.stack[0];
-    expect([stack?.description, stack?.controllerName]).toEqual(['Ice - Tap Fyndhorn Elves. coffeetraveler draws a card.', 'coffeetraveler']);
+    expect([stack?.description, stack?.controllerName]).toEqual(['Ice - Tap Fyndhorn Elves. carol draws a card.', 'carol']);
     closeMatch(match);
     clock.dispose();
     vi.useRealTimers();

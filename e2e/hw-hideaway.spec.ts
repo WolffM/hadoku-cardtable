@@ -1,5 +1,5 @@
 /**
- * CoffeeTraveler, 2026-11-27 (a prod match): "Mosswort Bridge doesn't know when it has no card
+ * A player, 2026-11-27 (a prod match): "Mosswort Bridge doesn't know when it has no card
  * under it and the secondary ability is still usable after casting the card under it." The operator, the
  * same day: Hideaway's face-down card is drawn under the land that exiled it (gone once played); and "for
  * karn, and all planeswalkers … show all abilities every time but only make the ones that are payable

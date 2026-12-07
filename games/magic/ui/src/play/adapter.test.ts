@@ -728,7 +728,7 @@ describe('card states, generically', () => {
 
 describe('a face-down card exiled with a permanent is drawn under it', () => {
   /*
-   * The operator, 2026-11-27 (CoffeeTraveler's Mosswort Bridge): Hideaway's card sits face down under
+   * The operator, 2026-11-27 (a player's Mosswort Bridge): Hideaway's card sits face down under
    * the permanent that exiled it, and is gone from there once it is played. Card 2 (Ral's Staticaster,
    * seat 0's graveyard) put in exile face down, exiled with Fire Urchin (21) on the battlefield.
    */

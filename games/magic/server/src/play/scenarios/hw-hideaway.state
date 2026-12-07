@@ -1,4 +1,4 @@
-# e2e/hw-hideaway.spec.ts — CoffeeTraveler, 2026-11-27: "Mosswort Bridge doesn't know when it has no card
+# e2e/hw-hideaway.spec.ts — a player, 2026-11-27: "Mosswort Bridge doesn't know when it has no card
 # under it". Alice (seat 0) has a Mosswort Bridge with a face-down Grizzly Bears exiled with it, and Karn
 # Liberated at 1 loyalty, in her main phase. The Bears is drawn under its bridge on both screens, and a
 # click on Karn opens the picker with +4 and his −3 and −14 greyed.

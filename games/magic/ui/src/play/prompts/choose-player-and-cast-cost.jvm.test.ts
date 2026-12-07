@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /*
- * Two reports from CoffeeTraveler, 2026-11-27, against a REAL Forge match with this
+ * Two reports from a player, 2026-11-27, against a REAL Forge match with this
  * client's own `LiveBoard` mounted for seat 0.
  *
  * - "Portal to Phyrexia may soft lock when targeting opponents true-name nemesis".
