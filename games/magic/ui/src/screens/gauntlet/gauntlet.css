@@ -25,7 +25,7 @@
 }
 
 .gauntlet[data-revealing] .gauntlet__title {
-  animation: title-land var(--title-ms) var(--ease-house) var(--title-delay, 0ms) both;
+  animation: title-land var(--title-ms) var(--ease-house) both;
 }
 
 .gauntlet__game {
@@ -304,7 +304,7 @@
 
 /* A deck dealt into its slot: from above the pool, turning as it falls. */
 .gauntlet-tile[data-dealing] {
-  animation: gauntlet-deal var(--deal-ms, 600ms) var(--ease-house) var(--deal-delay, 0ms) both;
+  animation: gauntlet-deal var(--deal-ms, 600ms) var(--ease-house) both;
 }
 
 @keyframes gauntlet-deal {

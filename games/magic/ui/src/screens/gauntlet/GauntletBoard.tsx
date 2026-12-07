@@ -20,7 +20,7 @@ import type { GauntletDeck, GauntletSeatIndex, GauntletView } from '@hadoku/shar
 import { TossCoin } from '../../play/live/CoinToss.tsx';
 import { HOUSE_CURVE } from '../../play/lift.ts';
 import { GLIDE_MS } from '../../play/motion.ts';
-import { flip, prefersReducedMotion, type Box } from '@hadoku/ui-shell/motion';
+import { flip, fromClock, prefersReducedMotion, type Box } from '@hadoku/ui-shell/motion';
 import type { DeckOption } from '../deckChooser.tsx';
 import { DeckTile } from '../DeckTile.tsx';
 import { useTilePeek } from './peek.tsx';
@@ -70,13 +70,20 @@ export function GauntletBoard({
     was.current = now;
   });
 
+  // The title and each deck still falling join the server's reveal where it stands, on a screen opened part-way through it.
+  const title = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    if (view.revealAt === null) return;
+    if (title.current !== null) fromClock(title.current, view.revealAt, 'title-land');
+    for (const [i, d] of view.decks.entries()) if (tiles.get(d.id)?.hasAttribute('data-dealing') === true) fromClock(tiles.get(d.id)!, view.revealAt + dealtAt(i), 'gauntlet-deal');
+  }, [view.revealAt, reveal.dealt]);
+
   const tile = (deck: GauntletDeck) => {
     const option = options.get(deck.id);
     if (option === undefined) return null;
     const press = acting && deck.status === 'open' ? () => (step.act === 'ban' ? onBan : onPick)(deck.id) : undefined;
-    // Dealt during the reveal: it falls into its slot, joined part-way if it was already falling when this screen opened.
-    const since = reveal.joinedAt - dealtAt(view.decks.indexOf(deck));
-    const fresh = !reveal.done && since < DEAL_MS;
+    // Dealt during the reveal: it falls into its slot, unless it had landed before this screen opened.
+    const fresh = !reveal.done && reveal.joinedAt - dealtAt(view.decks.indexOf(deck)) < DEAL_MS;
     return (
       <DeckTile
         key={deck.id}
@@ -86,7 +93,7 @@ export function GauntletBoard({
         data-status={deck.status}
         data-played={deck.played || undefined}
         data-dealing={fresh || undefined}
-        style={fresh ? ({ '--deal-ms': `${DEAL_MS}ms`, '--deal-delay': `${-Math.max(0, since)}ms` } as CSSProperties) : undefined}
+        style={fresh ? ({ '--deal-ms': `${DEAL_MS}ms` } as CSSProperties) : undefined}
         disabled={press === undefined}
         onClick={press}
         {...bind(deck.id)}
@@ -124,7 +131,7 @@ export function GauntletBoard({
       aria-hidden={leaving || undefined}
     >
       <div className="gauntlet__head">
-        <h2 className="gauntlet__title" data-testid={tid('gauntlet-title')} style={{ '--title-ms': `${TITLE_MS}ms`, '--title-delay': `${-reveal.joinedAt}ms` } as CSSProperties}>
+        <h2 ref={title} className="gauntlet__title" data-testid={tid('gauntlet-title')} style={{ '--title-ms': `${TITLE_MS}ms` } as CSSProperties}>
           <span className="gauntlet__era">{view.era?.title}</span>
         </h2>
         <p

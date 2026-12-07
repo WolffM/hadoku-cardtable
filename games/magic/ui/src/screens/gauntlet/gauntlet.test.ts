@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createElement } from 'react';
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { serveNamedArt } from '../../play/art.testing.ts';
 
 import { GAUNTLET_REVEAL_MS, type GauntletDeck, type GauntletView } from '@hadoku/shared';
@@ -169,6 +169,26 @@ describe('the reveal on screen', () => {
     act(() => vi.advanceTimersByTime(GAUNTLET_REVEAL_MS));
     expect(queryByTestId('coin-toss')).toBeNull();
     expect(tiles(container)).toHaveLength(10);
+  });
+
+  it('a screen that opens mid-deal starts the title and the falling deck where the server’s clock stands, not over', () => {
+    // jsdom runs no animation: each element's, as the browser would list them.
+    const running = new Map<Element, { animationName: string; startTime: number | null }>();
+    Object.defineProperty(Element.prototype, 'getAnimations', {
+      configurable: true,
+      value(this: Element) {
+        const name = this.matches('[data-testid="gauntlet-title"]') ? 'title-land' : this.matches('[data-dealing]') ? 'gauntlet-deal' : null;
+        if (name !== null && !running.has(this)) running.set(this, { animationName: name, startTime: null });
+        return name === null ? [] : [running.get(this)!];
+      },
+    });
+    onTestFinished(() => void Reflect.deleteProperty(Element.prototype, 'getAnimations'));
+    const revealAt = Date.now() - DEAL_FROM_MS - 100;
+    const { getByTestId, container } = draw(view({ revealAt }));
+    const started = (el: Element): number => performance.timeOrigin + running.get(el)!.startTime!;
+    expect(started(getByTestId('gauntlet-title')), 'the title at the reveal’s start').toBeCloseTo(revealAt, 1);
+    expect(tiles(container)).toHaveLength(1);
+    expect(started(tiles(container)[0]!), 'the first deck at its own deal').toBeCloseTo(revealAt + DEAL_FROM_MS, 1);
   });
 
   it('a screen that opens once revealAt + the reveal has passed draws the end state, even before the phase moves on', () => {

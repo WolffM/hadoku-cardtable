@@ -57,7 +57,7 @@ function nextChange(elapsed: number): number | null {
 }
 
 export interface RevealClock extends RevealStage {
-  /** Where the reveal was when this screen first drew it — a tile dealt before then joins its flight part-way. */
+  /** Where the reveal was when this screen first drew it: a tile that had landed by then is drawn landed. */
   joinedAt: number;
 }
 
