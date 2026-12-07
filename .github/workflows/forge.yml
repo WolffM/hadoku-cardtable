@@ -336,10 +336,10 @@ jobs:
     # file count, and the files differ ~20×, so nine count shards held 37–58
     # claw-4 minutes each and the heavy ones were cut off with nothing red
     # whenever a claw was loaded: five rounds of "add a shard" since 2026-10-22
-    # never fixed that. A full run is ten shards of ~37 min today: the run's own
+    # never fixed that. A full run is eleven shards of ~35 min today: the run's own
     # deadline below (`--global-timeout`) leaves the tests ~63 of the 75, and the
-    # slowest shard measured ran at 1.46× claw-4 (claw-9 beside three other
-    # forge jobs), 55 min. A short selection is one shard, a targeted dispatch
+    # slowest shard measured ran at 1.5× claw-4 (claw-9, 47136824110), so a full
+    # 36.7-min shard is 55 min there. A short selection is one shard, a targeted dispatch
     # (`specs` given) always one. When shards run long again, refresh the table
     # (`e2e-seconds.ts`); `changes` adds a shard as the specs grow.
     strategy:

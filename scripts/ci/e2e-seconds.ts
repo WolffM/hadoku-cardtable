@@ -8,6 +8,13 @@
  * test passed, and not the file a shard was cut off inside. A file that has grown a test since an
  * older run reads that run scaled to its newest count.
  *
+ * A test's seconds are the log's clock between its result and the one before (the first: from
+ * `Running N tests`), not the `(N.Ns)` Playwright prints. A shard runs one worker, so that gap is
+ * everything the test cost the shard, its fixtures included. The printed time leaves fixtures out,
+ * and since `forgeTest` (cce609de3, f806ba118) starts and stops every test's play stack in one, it
+ * missed 12–15 s a test, half a shard: 978 of 1902 s in 47818720862's shard 5, where 46859686540's
+ * (before) printed 2951 of 2958. The first result with no `Running` line before it reads its printed time.
+ *
  * The unit is claw-4 seconds. A file runs on the same shard every run, so a shard's slowdown cannot
  * be read against other shards' files: the claws are fitted first (each file ran on more than one
  * of them across the runs, so file and claw separate), then each shard is divided by its median
@@ -33,8 +40,15 @@ export interface Observation {
   truncated: boolean;
 }
 
-const RESULT = /^\S+ +([✓✘-]) +\d+ \[([a-z-]+)\] › ([^:]+):\d+:\d+ › .*\((\d+(?:\.\d+)?)(ms|s|m)\)\s*$/;
+const RESULT = /^(\S+) +([✓✘-]) +\d+ \[([a-z-]+)\] › ([^:]+):\d+:\d+ › .*\((\d+(?:\.\d+)?)(ms|s|m)\)\s*$/;
+const RUNNING = /^(\S+) +Running \d+ tests? using/;
 const UNIT_SECONDS: Record<string, number> = { ms: 0.001, s: 1, m: 60 };
+
+/** A job log line's timestamp in seconds, or null for a line without one. */
+function stamp(token: string): number | null {
+  const ms = Date.parse(token);
+  return Number.isNaN(ms) ? null : ms / 1000;
+}
 
 /** One forge-e2e job's log: each file and project's first-pass seconds. */
 export function parseLog(job: string, host: string, log: string): Observation[] {
@@ -42,15 +56,21 @@ export function parseLog(job: string, host: string, log: string): Observation[] 
   const text = rerun < 0 ? log : log.slice(0, rerun);
   const per = new Map<string, Observation>();
   let last: string | null = null;
+  /** The log's clock at the previous result, or at `Running N tests`; null before either. */
+  let since: number | null = null;
   for (const line of text.split('\n')) {
+    const start = RUNNING.exec(line);
+    if (start) since = stamp(start[1]);
     const m = RESULT.exec(line);
     if (!m) continue;
-    const [, mark, project, file, value, unit] = m;
+    const [, at, mark, project, file, value, unit] = m;
+    const now = stamp(at);
     const key = `${file}|${project}`;
     const o = per.get(key) ?? { job, host, key, seconds: 0, tests: 0, passed: 0, truncated: false };
     o.tests++;
     if (mark === '✓') o.passed++;
-    o.seconds += Number(value) * UNIT_SECONDS[unit];
+    o.seconds += now !== null && since !== null ? Math.max(0, now - since) : Number(value) * UNIT_SECONDS[unit];
+    since = now;
     per.set(key, o);
     last = key;
   }

@@ -2,27 +2,39 @@ import { describe, expect, it } from 'vitest';
 
 import { type Observation, fit, parseLog } from './e2e-seconds.ts';
 
-const line = (mark: string, project: string, file: string, time: string) =>
-  `2026-12-02T11:58:36.4078922Z   ${mark}   1 [${project}] › ${file}:107:1 › a title (with parens) (${time})`;
+/** A result line whose log clock reads `at` seconds past 11:58:00. */
+const line = (at: number, mark: string, project: string, file: string, time: string) =>
+  `2026-12-02T11:58:${String(at).padStart(2, '0')}.0000000Z   ${mark}   1 [${project}] › ${file}:107:1 › a title (with parens) (${time})`;
+const running = (at: number) => `2026-12-02T11:58:${String(at).padStart(2, '0')}.0000000Z Running 4 tests using 1 worker`;
 
 describe('e2e-seconds', () => {
-  it("reads a job's first pass per file and project, and marks the file a cut-off shard stopped in", () => {
+  it("reads a job's first pass per file and project by the log's clock, and marks the file a cut-off shard stopped in", () => {
     const log = [
-      line('✓', 'chromium', 'a.spec.ts', '17.3s'),
-      line('✓', 'phone-core', 'a.spec.ts', '1.5m'),
-      line('✘', 'chromium', 'b.spec.ts', '500ms'),
-      line('✓', 'chromium', 'c.spec.ts', '2.0s'),
+      running(0),
+      line(20, '✓', 'chromium', 'a.spec.ts', '7.3s'),
+      line(30, '✓', 'phone-core', 'a.spec.ts', '1.5s'),
+      line(31, '✘', 'chromium', 'b.spec.ts', '500ms'),
+      line(45, '✓', 'chromium', 'c.spec.ts', '2.0s'),
       're-running 1 failed test(s) and 0 serial file(s) whole, once, chromium:',
-      line('✓', 'chromium', 'b.spec.ts', '9.0s'),
+      line(59, '✓', 'chromium', 'b.spec.ts', '9.0s'),
     ].join('\n');
     const obs = parseLog('j', 'claw-4', log);
+    // The gap, not the printed time: a test's fixtures (its play stack's start and stop) are in it.
     expect(obs.map((o) => [o.key, o.tests, o.passed, o.seconds, o.truncated])).toEqual([
-      ['a.spec.ts|chromium', 1, 1, 17.3, false],
-      ['a.spec.ts|phone-core', 1, 1, 90, false],
-      ['b.spec.ts|chromium', 1, 0, 0.5, false],
-      ['c.spec.ts|chromium', 1, 1, 2, true],
+      ['a.spec.ts|chromium', 1, 1, 20, false],
+      ['a.spec.ts|phone-core', 1, 1, 10, false],
+      ['b.spec.ts|chromium', 1, 0, 1, false],
+      ['c.spec.ts|chromium', 1, 1, 14, true],
     ]);
-    expect(parseLog('j', 'claw-4', `${line('✓', 'chromium', 'c.spec.ts', '2.0s')}\n  1 passed (1.0m)`)[0].truncated).toBe(false);
+    expect(parseLog('j', 'claw-4', `${running(0)}\n${line(2, '✓', 'chromium', 'c.spec.ts', '2.0s')}\n  1 passed (1.0m)`)[0].truncated).toBe(false);
+  });
+
+  it("reads the first result's printed time when no `Running` line starts the clock", () => {
+    const log = [line(20, '✓', 'chromium', 'a.spec.ts', '17.3s'), line(50, '✓', 'phone-core', 'a.spec.ts', '1.5s')].join('\n');
+    expect(parseLog('j', 'claw-4', log).map((o) => [o.key, o.seconds])).toEqual([
+      ['a.spec.ts|chromium', 17.3],
+      ['a.spec.ts|phone-core', 30],
+    ]);
   });
 
   it("separates a claw's speed from its files' weight, in claw-4 seconds, and sums a file's projects", () => {

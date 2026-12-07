@@ -18,10 +18,11 @@
  * shards held 37–58 min of claw-4 time each, so shard 8 ran 51–64 min on a healthy claw and any
  * load pushed a heavy shard past the run's deadline with nothing red.
  *
- * `e2e-seconds.json` is each file's seconds on claw-4, summed over its projects, from those runs'
- * per-test `(N.Ns)` times (`e2e-seconds.ts` rebuilds it). Each file ran on the same shard every
- * run, so a shard's slowdown cannot be read against the other shards' files: claw-8 at 0.73×
- * claw-4 and claw-9 at 1.07× are fitted first, then each shard is divided by its median slowdown
+ * `e2e-seconds.json` is each file's seconds on claw-4, summed over its projects, each test read off
+ * the job log's clock, its fixtures included (`e2e-seconds.ts` rebuilds it; last from the full runs
+ * 47136824110 and 47683469369–47857128558, 12-05 to 12-07). Each file ran on the same shard every
+ * run, so a shard's slowdown cannot be read against the other shards' files: claw-8 at 0.54×
+ * claw-4 and claw-9 at 1.04× are fitted first, then each shard is divided by its median slowdown
  * against that, as `jvm-shards.ts` does. A file missing from it weighs the table's median, and
  * every file still lands in exactly one shard either way. Refresh it when the split drifts.
  */
@@ -36,21 +37,23 @@ const ROOT = join(import.meta.dirname, '..', '..');
 
 /**
  * A shard of a full run, in claw-4 seconds. The run's own deadline (`--global-timeout`) leaves the
- * tests 63–64 of the job's 75 min. The slowest measured shard ran at 1.46× claw-4 (claw-9 beside
- * three other forge jobs, run 46859686540 shard 1; its shard 4 was cut off at 1.43×). 2250 s is
- * 37.5 min, so 37.5 × 1.46 = 55 min: 8 min inside the deadline at the worst rate measured.
+ * tests 63–64 of the job's 75 min. The slowest shard measured ran at 1.5× claw-4: 47136824110's
+ * shard 3 on claw-9, 40 claw-4 min of files in 58.5 min, cut off with 5 tests left, as was its
+ * shard 9 (39 min in 59.9). Those two were packed at 37.5 min by a table that had drifted, and
+ * could not be refreshed while it read only the printed test times. 2200 s is 36.7 min, so
+ * 36.7 × 1.5 = 55 min: 8 min inside the deadline at the worst rate measured.
  */
-export const SHARD_SECONDS = 2250;
+export const SHARD_SECONDS = 2200;
 
 /**
  * A run of one shard (a dispatch's short selection) gets 45 min, so 34 of tests: 1200 s is 20 min,
- * 29 at 1.46×. A heavier selection takes two shards of the full run's budget instead.
+ * 30 at 1.5×. A heavier selection takes two shards of the full run's budget instead.
  */
 export const ONE_SHARD_SECONDS = 1200;
 
 /**
- * The 386 files measure 22 212 s: ten shards of ~2221 s. Twelve leaves room for the suite to grow
- * by two shards before this cap, not the budget, decides; past it the table's test fails.
+ * The 393 files measure 23 139 s: eleven shards of ~2104 s. Twelve leaves room for the suite to grow
+ * by a shard before this cap, not the budget, decides; past it the table's test fails.
  */
 export const MAX_SHARDS = 12;
 
