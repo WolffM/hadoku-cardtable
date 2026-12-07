@@ -9,7 +9,7 @@
  */
 import { test, type Page } from '@playwright/test';
 
-import { clickPermanent, isOffered, ownNamed, pressPaymentAuto, says, stackCount } from '../play/board.ts';
+import { boardCard, clickPermanent, isOffered, ownNamed, pressPaymentAuto, says, stackCount } from '../play/board.ts';
 import { passToDeclareAttackers } from '../play/combat.ts';
 import { answerPrompt } from '../play/prompts.ts';
 import { autoYield, deliberateClick, humanMove, humanRest, okEnabled, pickTiles, pressIfThere, restCursor, selectionTiles, shootScenario, until, untilWon, wrap, type Shoot } from './drive.ts';
@@ -59,7 +59,7 @@ async function castFromYard(page: Page, id: number): Promise<void> {
 }
 
 async function glide(page: Page, id: number, rest: number): Promise<void> {
-  const box = await page.locator(`[data-board-card="${id}"]`).first().boundingBox();
+  const box = await boardCard(page, id).first().boundingBox();
   if (box !== null) await humanMove(page, { x: box.x + box.width / 2, y: box.y + box.height * 0.7 }, 0.6);
   await humanRest(page, rest);
 }

@@ -7,7 +7,7 @@ import { test, type Page } from '@playwright/test';
 
 import { PREFIX } from '../identities.ts';
 import { clickHandCard, enabledOk, enterMyGames, handCardNamed, litCard, offeredNamed, pressPaymentAuto, says, stackCount, twoLegalDecks } from '../play/board.ts';
-import { answerPrompt } from '../play/prompts.ts';
+import { answerPrompt, pressIfThere } from '../play/prompts.ts';
 import { keepBothHands, matchUrl, readScenario } from '../play/scenario.ts';
 import { signIn, type Friend } from '../play/browser.ts';
 import { forgeAvailability, startPlayStack, type PlayStack } from '../play/harness.ts';
@@ -379,9 +379,6 @@ async function phoneScenario(browser: import('@playwright/test').Browser, stack:
 }
 
 const okOn = (page: Page) => page.locator('[data-testid="live-decision-ok"]:enabled');
-async function pressIfThere(l: import('@playwright/test').Locator): Promise<void> {
-  if ((await l.count()) > 0) await l.first().click({ timeout: 1_000 }).catch(() => undefined);
-}
 async function until(what: string, step: () => Promise<boolean>, timeout = 90_000): Promise<void> {
   const deadline = Date.now() + timeout;
   while (!(await step())) {

@@ -6,7 +6,7 @@
  */
 import { test, type Locator, type Page } from '@playwright/test';
 
-import { clickPermanent, ownNamed, pressPaymentAuto, stackCount } from '../play/board.ts';
+import { boardCard, clickPermanent, ownNamed, pressPaymentAuto, stackCount } from '../play/board.ts';
 import { answerPrompt } from '../play/prompts.ts';
 import { SLOW } from './mouse.ts';
 import { PROMO_DIR } from './rig.ts';
@@ -142,7 +142,7 @@ test('processor: Blight Herder takes the Oblivion Ring’d card', async ({ brows
     film.mark('b:ooze');
     const [ooze] = await ownNamed(page, 'Scavenging Ooze');
     if (ooze === undefined) throw new Error('promo: no Ooze');
-    await inspect(page, page.locator(`[data-board-card="${ooze}"]`), 1_600);
+    await inspect(page, boardCard(page, ooze), 1_600);
     if (!(await clickPermanent(page, ooze))) throw new Error('promo: the Ooze is not offered');
     await until('the Ooze takes the Angel', async () => {
       const tiles = (await selectionTiles(page)).filter((t) => /Serra Angel/.test(t.text));

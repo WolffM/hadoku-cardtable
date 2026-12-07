@@ -6,7 +6,7 @@
  */
 import { test, type Page } from '@playwright/test';
 
-import { clickPermanent, ownNamed, pressPaymentAuto, stackCount } from '../play/board.ts';
+import { boardCard, clickPermanent, ownNamed, pressPaymentAuto, stackCount } from '../play/board.ts';
 import { answerPrompt } from '../play/prompts.ts';
 import { autoYield, humanMove, humanRest, lifeOf, okEnabled, pickTiles, pressIfThere, restCursor, selectionTiles, shootScenario, until, wrap, type Shoot } from './drive.ts';
 
@@ -20,7 +20,7 @@ async function loop(page: Page, n: number): Promise<void> {
   const before = await life(page);
   const [foundry] = await ownNamed(page, 'Thopter Foundry');
   if (foundry === undefined) throw new Error('promo: no Thopter Foundry');
-  const box = await page.locator(`[data-board-card="${foundry}"]`).boundingBox();
+  const box = await boardCard(page, foundry).boundingBox();
   if (box !== null) await humanMove(page, { x: box.x + box.width / 2, y: box.y + box.height / 2 }, n === 0 ? 1 : 0.6);
   await humanRest(page, n === 0 ? 700 : 120);
   if (!(await clickPermanent(page, foundry))) throw new Error('promo: Thopter Foundry is not offered');

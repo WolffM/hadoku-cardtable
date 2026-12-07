@@ -7,6 +7,7 @@
 import { test, type Page } from '@playwright/test';
 
 import { says } from '../play/board.ts';
+import { concede } from '../play/concede.ts';
 import { confirmYes } from '../play/confirm.ts';
 import { forgeAvailability, startPlayStack, type PlayStack } from '../play/harness.ts';
 import { choosePool } from '../play/pool.ts';
@@ -69,8 +70,7 @@ test('sideboard: between games, two cards in, two out', async ({ browser }) => {
     await film.beat(2_000);
 
     // Game 1 ends: Nightjar concedes.
-    await rival.page.getByTestId('live-concede').click();
-    await rival.page.getByTestId('live-concede-yes').click();
+    await concede(rival.page);
     await hero.page.getByTestId('game-result').waitFor({ timeout: 45_000 });
     film.mark('result');
     await film.beat(1_500);

@@ -5,7 +5,7 @@
  */
 import { test, type Page } from '@playwright/test';
 
-import { clickPermanent, ownNamed, stackCount } from '../play/board.ts';
+import { boardCard, clickPermanent, ownNamed, stackCount } from '../play/board.ts';
 import type { Film } from './rig.ts';
 import { autoYield, deliberateClick, humanMove, humanRest, okEnabled, pickTiles, pressIfThere, resolveStack, restCursor, selectionTiles, shootScenario, theirCard, until, wrap, type Shoot } from './drive.ts';
 
@@ -13,7 +13,7 @@ import { autoYield, deliberateClick, humanMove, humanRest, okEnabled, pickTiles,
 async function activate(page: Page, film: Film, walker: string, ability: RegExp, label: string): Promise<void> {
   const [id] = await ownNamed(page, walker);
   if (id === undefined) throw new Error(`promo: no ${walker}`);
-  const box = await page.locator(`[data-board-card="${id}"]`).boundingBox();
+  const box = await boardCard(page, id).boundingBox();
   if (box !== null) await humanMove(page, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
   await humanRest(page, 700);
   if (!(await clickPermanent(page, id))) throw new Error(`promo: ${walker} is not offered`);
