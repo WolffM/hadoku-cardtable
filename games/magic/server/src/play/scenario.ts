@@ -1080,8 +1080,7 @@ export function castResolved(s: Scenario, seat: number, cardId: number, from: nu
 export async function thoughtseizeTakes(s: Scenario, take: string): Promise<{ alice: number; bob: number }> {
 	await finishMulligan(s);
 	await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, 'seat 0 to hold priority at its own turn-1 main phase', 20_000, s);
-	const seize = s.zone(0, 'Hand').find((c) => c.name === 'Thoughtseize');
-	if (seize === undefined) throw new Error('no Thoughtseize in hand');
+	const seize = s.card(0, 'Hand', 'Thoughtseize');
 	const alice = s.match.seats[0]?.playerId as number;
 	const bob = s.match.seats[1]?.playerId as number;
 	const mark = s.sent.length;
@@ -1102,8 +1101,7 @@ export async function thoughtseizeTakes(s: Scenario, take: string): Promise<{ al
 				.find((f) => f.kind === 'ask' && f.method === 'chooseSingleEntityForEffect') as Extract<ServerFrame, { kind: 'ask'; method: 'chooseSingleEntityForEffect' }> | undefined;
 			if (!answered && ask !== undefined) {
 				answered = true;
-				const card = s.zone(1, 'Hand').find((c) => c.name === take);
-				if (card === undefined) throw new Error(`no ${take} in seat 1's hand`);
+				const card = s.card(1, 'Hand', take);
 				s.match.session.fromClient(0, { kind: 'reply', callId: ask.callId, method: 'chooseSingleEntityForEffect', result: { kind: 'card', id: card.id } } as never);
 			}
 			return answered && s.zone(1, 'Graveyard').length === 1;
@@ -1126,8 +1124,7 @@ export async function counterMemnite(s: Scenario): Promise<{ memnite: Card; coun
 		s.answerAsks();
 		return s.zone(1, 'Hand').some((c) => c.name === 'Memnite');
 	}, "seat 1's hand to reflect Memnite", 20_000, s);
-	const memnite = s.zone(1, 'Hand').find((c) => c.name === 'Memnite');
-	if (memnite === undefined) throw new Error('no Memnite in hand');
+	const memnite = s.card(1, 'Hand', 'Memnite');
 	s.select(1, memnite.id);
 	await waitUntil(() => {
 		s.answerAsks();
@@ -1137,8 +1134,7 @@ export async function counterMemnite(s: Scenario): Promise<{ memnite: Card; coun
 	const outcome = s.match.session.setFullControl(0, true);
 	if (!outcome.ok) throw new Error(`full control refused: ${JSON.stringify(outcome)}`);
 
-	const counterspell = s.zone(0, 'Hand').find((c) => c.name === 'Counterspell');
-	if (counterspell === undefined) throw new Error('no Counterspell in hand');
+	const counterspell = s.card(0, 'Hand', 'Counterspell');
 	s.select(0, counterspell.id);
 
 	// One land per observed prompt change (`landPayer`).
@@ -1157,8 +1153,7 @@ export async function castNamed(s: Scenario, seat: number, name: string): Promis
 		s.answerAsks();
 		return s.zone(seat, 'Hand').some((c) => c.name === name);
 	}, `seat ${seat} to hold a ${name}`, 20_000, s);
-	const card = s.zone(seat, 'Hand').find((c) => c.name === name);
-	if (card === undefined) throw new Error(`no ${name}`);
+	const card = s.card(seat, 'Hand', name);
 	const from = s.sent.length;
 	s.select(seat, card.id);
 	await waitUntil(() => {
