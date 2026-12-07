@@ -19,7 +19,7 @@ const boardSoundsAt = (seq: number): readonly BoardSound[] => stage.cueAt<readon
 const lifeImpactAt = (seq: number): number | null => stage.cueAt(CUE.life, seq);
 import { EXIT_MOTIONS, LEAVING_GAP_ATTR, type Departure } from './departures.ts';
 import { recoil, RECOIL_ART } from './recoil.ts';
-import { tempoOf } from './tempo.ts';
+import { setGameTempo, tempoOf } from './tempo.ts';
 import { entryWeight } from './entries.ts';
 import { ALIGN_MS, contactMs, RAM_STAGGER_MS, windUpOf } from './ram.ts';
 import {
@@ -1644,5 +1644,193 @@ describe('installNumbers: a creature’s damage waits for its hit', () => {
     vi.advanceTimersByTime(HIT_MS * 2);
     expect(holds).toEqual([]);
     handle.dispose();
+  });
+});
+
+/*
+ * What a player feels of a view is how long the board is busy with it and when each thing in it lands. Six views,
+ * each drawn at tempo 1 and at 2 (the Game speed's fast), are held here to the millisecond on the fake clock: the
+ * view's length (`beats`' `totalMs`) and the moment each mark is put on or taken off. A change to how a recipe is
+ * timed or handed its tempo moves one of them.
+ */
+describe('a view lasts as long as it did', () => {
+  /** The marks a player sees land: a life total's punch, a card arriving, a P/T badge's impact. */
+  const WATCHED = new Set(['data-life-landed', 'data-arriving-from', 'data-pt-impact']);
+  /** What an effect draws in the overlay, seen as it goes: a ball, its slam, a crash, a glint. */
+  const DRAWN = ['effect-hit', 'effect-impact', 'effect-crash', 'pt-glint'];
+  interface Scene {
+    canvas: HTMLElement;
+    before: BoardView;
+    after: BoardView;
+    /** Run between the two views: what React draws for the second before `notify` sees it. */
+    between?: () => void;
+  }
+  interface Drawn {
+    totalMs: unknown;
+    marks: string[];
+  }
+
+  /** A board with my card 8, the source every resolution here comes from. */
+  function withSource(): HTMLElement {
+    const { canvas } = board();
+    canvas.querySelector('[data-zone="battlefield"][data-owner="you"]')!.insertAdjacentHTML('beforeend', '<li class="board-card" data-board-card="8" data-card-id="8"></li>');
+    stubBox(canvas.querySelector<HTMLElement>('[data-board-card="8"]')!, { left: 600, top: 500, width: 60, height: 84 });
+    return canvas;
+  }
+  const mine = (life: number, battlefield: BoardCard[] = [card(8, 0)], graveyard: BoardCard[] = []): BoardPlayer => player(0, life, { isViewer: true, battlefield, graveyard });
+  const sized = (id: number, power: number, toughness: number): BoardCard => ({ ...card(id, 0), card: { ...card(id, 0).card, power: String(power), toughness: String(toughness) } });
+  const attacking = (id: number): BoardCard => ({ ...card(id, 0), attacking: true });
+
+  const scenes: Record<string, () => Scene> = {
+    bolt: () => {
+      const canvas = withSource();
+      return {
+        canvas,
+        before: withStack(view([mine(20), player(1, 20)]), [item(40, 8)]),
+        after: view([mine(20), player(1, 18)]),
+        between: () => void (canvas.querySelector('[data-player-face][data-player-id="1"] [data-testid="life"]')!.textContent = '18'),
+      };
+    },
+    heal: () => {
+      const canvas = withSource();
+      return { canvas, before: withStack(view([mine(20), player(1, 20)]), [item(40, 8)]), after: view([mine(23), player(1, 20)]) };
+    },
+    'combat with a charge and a blast': () => {
+      const { canvas } = board();
+      canvas.querySelector('[data-card-id="7"]')!.setAttribute('data-board-card', '7');
+      stubBox(canvas.querySelector<HTMLElement>('[data-board-card="7"]')!, { left: 300, top: 500, width: 60, height: 84 });
+      const theirs = canvas.querySelector('[data-zone="battlefield"][data-owner="them"]')!;
+      for (const [id, left] of [
+        [50, 400],
+        [51, 480],
+      ] as const) {
+        theirs.insertAdjacentHTML('beforeend', `<li class="board-card" data-board-card="${id}" data-card-id="${id}"></li>`);
+        stubBox(theirs.querySelector<HTMLElement>(`[data-board-card="${id}"]`)!, { left, top: 200, width: 60, height: 84 });
+      }
+      const attackers = [attacking(50), attacking(51)];
+      return {
+        canvas,
+        before: view([player(0, 20, { isViewer: true, battlefield: [card(7, 0)] }), player(1, 20, { battlefield: attackers })]),
+        after: {
+          ...view([player(0, 17, { isViewer: true, graveyard: [card(7, 0)] }), player(1, 20, { battlefield: attackers })]),
+          hits: [{ seq: 1, cardId: 7, sourceId: 51, amount: 3 }],
+          faceHits: [{ seq: 2, playerId: 0, sourceId: 50, amount: 3, combat: true }],
+        },
+      };
+    },
+    landing: () => {
+      const canvas = withSource();
+      const overlay = canvas.querySelector<HTMLElement>('[data-board-overlay]')!;
+      overlay.insertAdjacentHTML('beforeend', '<div data-placed-spell="41"></div>');
+      stubBox(overlay.querySelector<HTMLElement>('[data-placed-spell="41"]')!, { left: 900, top: 300, width: 60, height: 84 });
+      return {
+        canvas,
+        before: withStack(view([mine(20), player(1, 20)]), [{ ...item(41, 9), isAbility: false }]),
+        after: view([mine(20, [card(8, 0), sized(9, 4, 4)]), player(1, 20)]),
+        between: () => {
+          canvas.querySelector('[data-zone="battlefield"][data-owner="you"]')!.insertAdjacentHTML('beforeend', '<li class="board-card" data-board-card="9" data-card-id="9"></li>');
+          stubBox(canvas.querySelector<HTMLElement>('[data-board-card="9"]')!, { left: 700, top: 500, width: 60, height: 84 });
+        },
+      };
+    },
+    departure: () => {
+      const canvas = withSource();
+      return { canvas, before: withStack(view([mine(20, [card(8, 0), card(7, 0)]), player(1, 20)]), [item(40, 8)]), after: view([mine(20, [card(8, 0)], [card(7, 0)]), player(1, 20)]) };
+    },
+    'P/T change': () => {
+      const canvas = withSource();
+      const seven = canvas.querySelector('[data-card-id="7"]')!;
+      seven.setAttribute('data-board-card', '7');
+      seven.querySelector('.board-card__pt')!.setAttribute('data-pt', '');
+      return { canvas, before: withStack(view([mine(20, [card(8, 0), sized(7, 2, 2)]), player(1, 20)]), [item(40, 8)]), after: view([mine(20, [card(8, 0), sized(7, 3, 3)]), player(1, 20)]) };
+    },
+  };
+
+  /**
+   * `scene`'s second view drawn at `tempo`: its length, and each watched mark as `<+|-><attr> <ms from the notify>`, each
+   * effect's element as `x<class> <ms>` when it goes, and a departure as `leave <id> <its delay>`.
+   */
+  async function drawn(scene: () => Scene, tempo: number): Promise<Drawn> {
+    vi.useFakeTimers();
+    setGameTempo(tempo);
+    const marks: string[] = [];
+    let t0 = Date.now();
+    const at = (): number => Date.now() - t0;
+    const set = Element.prototype.setAttribute;
+    const unset = Element.prototype.removeAttribute;
+    const take = Element.prototype.remove;
+    const spies = [
+      vi.spyOn(Element.prototype, 'remove').mockImplementation(function (this: Element) {
+        const drawn = DRAWN.find((cls) => this.classList.contains(cls));
+        if (drawn !== undefined && this.isConnected) marks.push(`x${drawn} ${at()}`);
+        take.call(this);
+      }),
+      vi.spyOn(Element.prototype, 'setAttribute').mockImplementation(function (this: Element, name: string, value: string) {
+        if (WATCHED.has(name)) marks.push(`+${name} ${at()}`);
+        set.call(this, name, value);
+      }),
+      vi.spyOn(Element.prototype, 'removeAttribute').mockImplementation(function (this: Element, name: string) {
+        if (WATCHED.has(name) && this.hasAttribute(name)) marks.push(`-${name} ${at()}`);
+        unset.call(this, name);
+      }),
+    ];
+    try {
+      const { canvas, before, after, between } = scene();
+      const reports: Record<string, unknown>[] = [];
+      const handle = installNumbers(canvas, {
+        reducedMotion: () => false,
+        fastMode: () => false,
+        report: (data) => reports.push(data),
+        leave: (batch) => batch.forEach((b) => marks.push(`leave ${b.departure.cardId} ${Math.round(b.delayMs)}`)),
+      });
+      handle.notify(before);
+      between?.();
+      marks.length = 0;
+      t0 = Date.now();
+      handle.notify(after);
+      await vi.advanceTimersByTimeAsync(10_000);
+      const out = { totalMs: reports.find((r) => r.what === 'beats')?.totalMs, marks: [...marks] };
+      handle.dispose();
+      return out;
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+      setGameTempo(1);
+    }
+  }
+
+  it.each<[string, Drawn, Drawn]>([
+    ['bolt', { totalMs: 850, marks: ['xeffect-hit 850', '+data-life-landed 850', '-data-life-landed 2350', 'xeffect-impact 2689'] }, { totalMs: 425, marks: ['xeffect-hit 425', '+data-life-landed 425', '-data-life-landed 1175', 'xeffect-impact 1344'] }],
+    ['heal', { totalMs: 850, marks: ['xeffect-hit 850', '+data-life-landed 850', '-data-life-landed 2350', 'xeffect-impact 2739'] }, { totalMs: 425, marks: ['xeffect-hit 425', '+data-life-landed 425', '-data-life-landed 1175', 'xeffect-impact 1369'] }],
+    ['combat with a charge and a blast', { totalMs: 2028, marks: ['leave 7 2320', 'xeffect-crash 1070', '+data-life-landed 1220', 'xeffect-crash 1970', '-data-life-landed 2720'] }, { totalMs: 1014, marks: ['leave 7 2160', 'xeffect-crash 535', '+data-life-landed 610', 'xeffect-crash 985', '-data-life-landed 1360'] }],
+    ['landing', { totalMs: 916, marks: ['+data-arriving-from 0', '+data-arriving-from 0', '-data-arriving-from 0', 'xeffect-crash 115', '-data-arriving-from 115'] }, { totalMs: 458, marks: ['+data-arriving-from 0', '+data-arriving-from 0', '-data-arriving-from 0', 'xeffect-crash 57', '-data-arriving-from 57'] }],
+    ['departure', { totalMs: 620, marks: ['leave 7 0'] }, { totalMs: 310, marks: ['leave 7 0'] }],
+    ['P/T change', { totalMs: 950, marks: ['+data-pt-impact 0', 'xpt-glint 950', '-data-pt-impact 950'] }, { totalMs: 475, marks: ['+data-pt-impact 0', 'xpt-glint 475', '-data-pt-impact 475'] }],
+  ])('%s: as long at tempo 1, and at 2, with every mark landing when it did', async (name, one, two) => {
+    expect({ 'at tempo 1': await drawn(scenes[name]!, 1), 'at tempo 2': await drawn(scenes[name]!, 2) }).toEqual({ 'at tempo 1': one, 'at tempo 2': two });
+  });
+
+  it('a board taken down mid-ram takes the ram off at once: its copy is put back, not left to finish', () => {
+    vi.useFakeTimers();
+    const cancelled: Element[] = [];
+    Element.prototype.animate = function (this: Element) {
+      return { finished: new Promise(() => undefined), cancel: () => void cancelled.push(this), effect: null } as unknown as Animation;
+    };
+    try {
+      const { canvas } = board();
+      canvas.querySelector('[data-zone="battlefield"][data-owner="them"]')!.innerHTML = '<li class="board-card" data-board-card="50"></li>';
+      stubBox(canvas.querySelector<HTMLElement>('[data-board-card="50"]')!, { left: 300, top: 100, width: 60, height: 84 });
+      const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+      const attacker = attacking(50);
+      handle.notify(view([player(0, 20, { isViewer: true }), player(1, 20, { battlefield: [attacker] })]));
+      handle.notify({ ...view([player(0, 17, { isViewer: true }), player(1, 20, { battlefield: [attacker] })]), faceHits: [{ seq: 1, playerId: 0, sourceId: 50, amount: 3, combat: true }] });
+      vi.advanceTimersByTime(100);
+      const copy = canvas.querySelector('.board-ram');
+      expect(copy, 'the ram’s copy is out').not.toBeNull();
+      expect(cancelled.filter((el) => el === copy), 'nothing put back yet').toHaveLength(0);
+      handle.dispose();
+      expect(cancelled.filter((el) => el === copy).length, 'every leg of the ram is taken off').toBeGreaterThan(0);
+    } finally {
+      delete (Element.prototype as Partial<Element>).animate;
+    }
   });
 });

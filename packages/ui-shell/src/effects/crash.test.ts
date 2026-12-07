@@ -5,7 +5,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { claimParticles, PARTICLE_BUDGET, Stage } from '../motion/index.ts';
+import { claimParticles, PARTICLE_BUDGET, setMotionChoices, Stage, type Point } from '../motion/index.ts';
 import { crash, CRASH_MS, rocks, shake } from './crash.ts';
 import { fly, impact } from './projectile.ts';
 
@@ -90,5 +90,27 @@ describe('a blow on the board’s stage', () => {
     expect(blows, 'rocks, a shake and a ball').toBeGreaterThan(3);
     expect(made.every(({ anim }) => stage.isBeat(anim) && anim.playbackRate === 2), 'each a beat, at its tempo').toBe(true);
     expect(stage.drawingCount, 'a blow adds no hold of its own').toBe(drawing);
+  });
+});
+
+/* With Card motion off the board never calls a recipe; one that is called anyway draws what it always drew. */
+describe('a crash with Card motion off', () => {
+  afterEach(() => setMotionChoices({}));
+  /** How these cases call the recipe. */
+  const drawCrash = (root: HTMLElement, at: Point, power: number, key: string): void => void crash(root, at, power, key);
+
+  it('draws its ring and its rocks where it lands, and is gone once they have flown', () => {
+    vi.useFakeTimers();
+    setMotionChoices({ cardMotion: false });
+    const root = document.createElement('div');
+    document.body.append(root);
+    drawCrash(root, { x: 40, y: 60 }, 0.5, 'off');
+    const el = root.querySelector<HTMLElement>('.effect-crash');
+    expect(el?.dataset.crash).toBe('off');
+    expect([el!.style.left, el!.style.top]).toEqual(['40px', '60px']);
+    expect(el!.querySelectorAll('.effect-crash__ring')).toHaveLength(1);
+    expect(el!.querySelectorAll('.effect-crash__rock')).toHaveLength(rocks('off', 0.5).length);
+    vi.advanceTimersByTime(CRASH_MS + 50);
+    expect(root.querySelector('.effect-crash')).toBeNull();
   });
 });

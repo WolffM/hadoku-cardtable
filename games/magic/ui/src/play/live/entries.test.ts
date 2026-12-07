@@ -7,8 +7,9 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { stubBox } from '@hadoku/game-ui/fake-layout.testing.ts';
+import { setMotionChoices } from '@hadoku/ui-shell/motion';
 
-import { ENTRY_MAX, ENTRY_MOTIONS, entryHeft, entryMotionFor, entryPower, entryWeight, landingWeight, playEntry, playLanding } from './entries.ts';
+import { ENTRY_MAX, ENTRY_MOTIONS, entryHeft, entryMotionFor, entryPower, entryWeight, landingWeight, playEntry, playLanding, type EntryRun, type EntryWeight } from './entries.ts';
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -229,5 +230,35 @@ describe('playLanding / playEntry: stand-in alignment and the shove', () => {
     const card = cards[0]!;
     await playLanding(board, overlay, card, entryWeight(8), 'k3');
     expect(card.style.visibility).toBe('');
+  });
+});
+
+/* With Card motion off the board never calls an entry; one that is called anyway lands its card and leaves nothing behind. */
+describe('an entry with Card motion off', () => {
+  afterEach(() => setMotionChoices({}));
+  /** How these cases call the recipes: what each drew is over once it settles. */
+  const enter = (run: EntryRun): Promise<unknown> => playEntry(run);
+  const land = (board: HTMLElement, overlay: HTMLElement, card: HTMLElement, weight: EntryWeight, key: string): Promise<unknown> => playLanding(board, overlay, card, weight, key);
+
+  it('an entry shows its row card again where it is, with no stand-in, debris or crack left', async () => {
+    stubAnimate();
+    setMotionChoices({ cardMotion: false });
+    const { board, overlay, cards } = boardWith(9, 4);
+    const landed: HTMLElement[] = [];
+    await enter({ board, overlay, card: cards[4]!, from: null, motion: 'cast', weight: entryWeight(12), key: 'off', onLanded: (c) => landed.push(c) });
+    expect(landed, 'told once it is down').toEqual([cards[4]]);
+    for (const c of cards) expect([c.style.visibility, c.style.transform]).toEqual(['', '']);
+    expect(overlay.querySelector('.board-entry, .board-entry__debris, .board-entry__thump')).toBeNull();
+    expect(board.querySelector('.board-entry__crackle')).toBeNull();
+  });
+
+  it('a landing alone does the same', async () => {
+    stubAnimate();
+    setMotionChoices({ cardMotion: false });
+    const { board, overlay, cards } = boardWith(9, 4);
+    await land(board, overlay, cards[4]!, entryWeight(12), 'off-land');
+    for (const c of cards) expect([c.style.visibility, c.style.transform]).toEqual(['', '']);
+    expect(overlay.querySelector('.board-entry, .board-entry__debris, .board-entry__thump')).toBeNull();
+    expect(board.querySelector('.board-entry__crackle')).toBeNull();
   });
 });

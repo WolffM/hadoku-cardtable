@@ -7,9 +7,11 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { stubBox } from '@hadoku/game-ui/fake-layout.testing.ts';
+import { setMotionChoices } from '@hadoku/ui-shell/motion';
 
 import { entryWeight, playLanding } from './entries.ts';
-import { QUAKE_ATTR, quake } from './quake.ts';
+import { QUAKE_ATTR, quake, type Anchor } from './quake.ts';
+import type { EntryWeight } from './entries.ts';
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -119,5 +121,25 @@ describe('quake', () => {
     await vi.waitFor(() => expect(document.querySelector(`.board-entry__crackle[${QUAKE_ATTR}="land"]`)).not.toBeNull());
     anims.finish();
     await landing;
+  });
+});
+
+/* With Card motion off the board never calls a quake; one that is called anyway draws what it always drew, and ends. */
+describe('a quake with Card motion off', () => {
+  afterEach(() => setMotionChoices({}));
+  /** How these cases call the recipe: what it drew is over once this settles. */
+  const shakeTable = (board: HTMLElement, overlay: HTMLElement, at: Anchor, weight: EntryWeight, key: string): Promise<unknown> => quake(board, overlay, at, weight, key).done;
+
+  it('cracks the table and knocks the cards around it, then takes every piece off and shows every card again', async () => {
+    const anims = stubAnimate();
+    setMotionChoices({ cardMotion: false });
+    const { board, overlay, zone, face, cards } = table();
+    const over = shakeTable(board, overlay, atFace(face), entryWeight(8), 'off');
+    expect(zone.querySelector('.board-entry__crackle')?.getAttribute(QUAKE_ATTR)).toBe('off');
+    expect(overlay.querySelectorAll(`.board-entry--shoved[${QUAKE_ATTR}="off"]`).length).toBeGreaterThan(0);
+    anims.finish();
+    await over;
+    expect(document.querySelectorAll(`[${QUAKE_ATTR}]`)).toHaveLength(0);
+    for (const c of cards) expect(c.style.visibility).toBe('');
   });
 });

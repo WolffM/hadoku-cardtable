@@ -5,11 +5,12 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { stubLayout } from '@hadoku/game-ui/fake-layout.testing.ts';
+import { prefersReducedMotion, setMotionChoices } from '@hadoku/ui-shell/motion';
 
 import type { BoardCard, BoardPlayer, BoardView, StackEntry } from '../board-view.ts';
 import { BEAT_STAGGER_MS } from '../motion.ts';
 import { diffViews, installNumbers } from './numbers.ts';
-import { impactBadge, PT_IMPACT_MS, ptChanges, ptDirection, type PT, type PTChange } from './pt-impact.ts';
+import { glintCard, impactBadge, PT_IMPACT_MS, ptChanges, ptDirection, type PT, type PTChange } from './pt-impact.ts';
 
 function creature(id: number, power: number | undefined, toughness: number | undefined, extra: Partial<BoardCard> = {}): BoardCard {
   return {
@@ -252,5 +253,34 @@ describe('installNumbers: power and toughness', () => {
     handle.notify(view([player(0, [creature(8, 3, 4), creature(7, 3, 3)], true)]));
     expect(reports.find((r) => r.what === 'pt')).toEqual({ what: 'pt', resolved: 44, changes: 1, staggered: 1, motion: true });
     handle.dispose();
+  });
+});
+
+/* With Card motion off: the badge's impact and the glint draw their reduced look, from the player's switch. */
+describe('a P/T change with Card motion off', () => {
+  afterEach(() => setMotionChoices({}));
+  /** How these cases call the recipes. */
+  const badgeImpact = (overlay: HTMLElement, badge: HTMLElement, change: PTChange, after: (fn: () => void, ms: number) => void): void => {
+    void overlay;
+    impactBadge(badge, change, prefersReducedMotion(), after);
+  };
+  const glint = (overlay: HTMLElement, face: Element, change: PTChange, after: (fn: () => void, ms: number) => void): void => glintCard(overlay, face, change, prefersReducedMotion(), after);
+
+  it('the badge fades its impact in place and the glint is the fade-only one, each gone after its run', () => {
+    vi.useFakeTimers();
+    setMotionChoices({ cardMotion: false });
+    const { canvas, overlay, badge } = board();
+    const after = (fn: () => void, ms: number): void => void setTimeout(fn, ms);
+    const change: PTChange = { cardId: 7, from: { power: 2, toughness: 2 }, to: { power: 3, toughness: 3 } };
+    badgeImpact(overlay, badge(7), change, after);
+    glint(overlay, canvas.querySelector('[data-board-card="7"] > .board-card__face')!, change, after);
+    expect(badge(7).dataset.ptImpact).toBe('up');
+    expect(badge(7).hasAttribute('data-pt-impact-reduced'), 'the badge’s reduced impact').toBe(true);
+    const drawn = overlay.querySelector<HTMLElement>('.pt-glint');
+    expect(drawn?.dataset.ptGlint).toBe('up');
+    expect(drawn!.hasAttribute('data-pt-glint-reduced'), 'the glint’s reduced look').toBe(true);
+    vi.advanceTimersByTime(PT_IMPACT_MS);
+    expect(badge(7).hasAttribute('data-pt-impact')).toBe(false);
+    expect(overlay.querySelector('.pt-glint')).toBeNull();
   });
 });
