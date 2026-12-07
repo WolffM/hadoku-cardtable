@@ -21,7 +21,7 @@
 
 import { expect, it } from 'vitest';
 
-import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, stackEmpty, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
 
 function story(s: Scenario, from: number): string {
 	const t0 = s.seats[0]?.t ?? 0;
@@ -69,7 +69,7 @@ forgeDescribe('a bounceland played as the only land: the shortcut returns it and
 			await waitUntil(
 				() => {
 					s.answerAsks();
-					return s.zone(0, 'Hand').some((c) => c.name === 'Selesnya Sanctuary') && s.zone(0, 'Battlefield').length === 0 && /^Stack: Empty$/m.test(s.prompt(0));
+					return s.zone(0, 'Hand').some((c) => c.name === 'Selesnya Sanctuary') && s.zone(0, 'Battlefield').length === 0 && stackEmpty(s.prompt(0));
 				},
 				'the Sanctuary to bounce itself back to hand',
 				30_000,

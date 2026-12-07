@@ -125,7 +125,7 @@ import { liveJvmCount, startLiveMatch, waitUntil, type LiveHarness, type SeatCli
 import { LiveBoard } from './LiveBoard.tsx';
 import { currentAsk, type LiveSelectables } from './match.ts';
 import { answerOpenPrompt } from './prompt-driver.ts';
-import { forgeDescribe } from '../../../../server/src/play/scenario.ts';
+import { forgeDescribe, stackEmpty } from '../../../../server/src/play/scenario.ts';
 
 /**
  * How many clicks the product may decline before this is a defect rather than
@@ -600,7 +600,7 @@ forgeDescribe('playing by clicking the board, against a real Forge match', () =>
           const priority = /^Priority: (.+)$/m.exec(text)?.[1] ?? null;
           const turn = /^Turn: (\d+) \((.+)\)$/m.exec(text);
           const ownMainByPrompt =
-            priority !== null && turn !== null && priority === turn[2] && /^Phase: Main phase, precombat$/m.test(text) && /^Stack: Empty$/m.test(text);
+            priority !== null && turn !== null && priority === turn[2] && /^Phase: Main phase, precombat$/m.test(text) && stackEmpty(text);
           if (
             s === actor &&
             ownMainByPrompt &&

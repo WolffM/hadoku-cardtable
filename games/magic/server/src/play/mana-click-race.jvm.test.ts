@@ -1,5 +1,5 @@
 /**
- * 2026-11-21: Player 80583 cast Ice, tapped Creeping Tar Pit for {U} (the browser
+ * 2026-11-21: a player cast Ice, tapped Creeping Tar Pit for {U} (the browser
  * answered its "which mana ability" ask in 3 ms) and clicked an Island 15 ms later. Forge died in that
  * Island's `selectCard` with a ConcurrentModificationException, and the match went back to the start
  * of the turn on another claw.
@@ -17,7 +17,7 @@
 import { expect, it } from 'vitest';
 
 import { DEFAULT_STOP_POLICY } from './auto.js';
-import { deck, forgeDescribe, scenarioText, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
+import { deck, forgeDescribe, scenarioText, stackEmpty, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
 import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 const DECKS: [string, string] = [deck('Islands', ['40 Island']), deck('Plains', ['40 Plains'])];
@@ -85,7 +85,7 @@ async function race(config: JvmHostConfig, seed: number): Promise<{ s: Scenario;
 				return false;
 			}
 			if (!msg.startsWith('Priority:') || s.buttons(0)?.enable1 !== true) return false;
-			if (!/^Stack: Empty$/m.test(msg)) return false;
+			if (!stackEmpty(msg)) return false;
 			if (cast >= CASTS) return true;
 			const ice = s.zone(0, 'Hand').find((c) => c.name.startsWith('Fire'));
 			if (ice === undefined) return true;

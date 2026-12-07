@@ -1,6 +1,6 @@
 /**
  * A look at the top of a library whose resolution goes on to move those cards opens a window, against
- * real Forge. thyeggman, playtest 2026-11-28 (`m-02d09683e926`): *"Lim-Dûl's Vault: doesn't open a
+ * real Forge. A player, playtest 2026-11-28: *"Lim-Dûl's Vault: doesn't open a
  * window to look at the top 5 (cards are shown over the graveyard); after paying life once it breaks
  * completely."*
  *
@@ -23,7 +23,7 @@
 
 import { expect, it } from 'vitest';
 
-import { deck, finishMulligan, forgeDescribe, inOwnMain, landPayer, startScenario, waitUntil, type Scenario, type Stamped } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, inOwnMain, landPayer, stackEmpty, startScenario, waitUntil, type Scenario, type Stamped } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Islands', ['40 Island']), deck('Islands', ['40 Island'])];
 
@@ -90,7 +90,7 @@ forgeDescribe('a look the same resolution moves opens a window, against real For
 				() => {
 					s.answerAsks();
 					pay();
-					if (s.buttons(1)?.enable1 === true && /Priority/.test(s.prompt(1)) && !/Stack: Empty/.test(s.prompt(1))) s.ok(1);
+					if (s.buttons(1)?.enable1 === true && /Priority/.test(s.prompt(1)) && !stackEmpty(s.prompt(1))) s.ok(1);
 					const at = s.sent.findLastIndex((x) => x.seat === 0 && x.envelope.frame.method === 'showPromptMessage');
 					if (/pay 1 life/i.test(s.prompt(0)) && s.buttons(0)?.enable1 === true && at !== pressedAt) {
 						pressedAt = at;
@@ -99,7 +99,7 @@ forgeDescribe('a look the same resolution moves opens a window, against real For
 							s.ok(0);
 						} else s.cancel(0);
 					}
-					return s.zone(0, 'Graveyard').some((c) => c.id === vault.id) && inOwnMain(s, 0, 1) && /Stack: Empty/.test(s.prompt(0));
+					return s.zone(0, 'Graveyard').some((c) => c.id === vault.id) && inOwnMain(s, 0, 1) && stackEmpty(s.prompt(0));
 				},
 				'the Vault to resolve: paid twice, then declined',
 				90_000,
@@ -145,8 +145,8 @@ forgeDescribe('a look the same resolution moves opens a window, against real For
 					if (/target/i.test(s.prompt(0)) && me !== null && me !== undefined) {
 						s.match.session.fromClient(0, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: me }, triggerEvent: null } as never);
 					}
-					if (s.buttons(1)?.enable1 === true && /Priority/.test(s.prompt(1)) && !/Stack: Empty/.test(s.prompt(1))) s.ok(1);
-					return wire(s, sentFrom).some(isReveal) && inOwnMain(s, 0, 1) && /Stack: Empty/.test(s.prompt(0));
+					if (s.buttons(1)?.enable1 === true && /Priority/.test(s.prompt(1)) && !stackEmpty(s.prompt(1))) s.ok(1);
+					return wire(s, sentFrom).some(isReveal) && inOwnMain(s, 0, 1) && stackEmpty(s.prompt(0));
 				},
 				"the Bauble's look",
 				60_000,

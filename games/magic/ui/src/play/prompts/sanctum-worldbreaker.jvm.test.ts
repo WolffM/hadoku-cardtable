@@ -50,7 +50,7 @@
 
 import { expect, it } from 'vitest';
 
-import { deck, forgeDescribe, waitUntil, type Scenario } from '../../../../server/src/play/scenario.ts';
+import { deck, forgeDescribe, stackEmpty, waitUntil, type Scenario } from '../../../../server/src/play/scenario.ts';
 import { classifySelection } from './SelectionPrompt.tsx';
 import { castWorldBreakerToTarget, type OpenSelection } from './worldbreaker.testing.ts';
 import { isConfirmPrompt } from './ConfirmPrompt.tsx';
@@ -159,7 +159,7 @@ forgeDescribe('W18+W16 are one event: World Breakerâ€™s own target then Sanctumâ
       await waitUntil(
         () => {
           s.answerAsks();
-          return /Stack: Empty/.test(s.prompt(0));
+          return stackEmpty(s.prompt(0));
         },
         'the stack to resolve empty after declining',
         20_000,

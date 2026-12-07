@@ -16,7 +16,7 @@ import type { ServerFrame } from '@hadoku/forge-wire';
 import { DEFAULT_STOP_POLICY, type StopPolicy } from './auto.js';
 import type { BridgeLine } from './bridge-protocol.js';
 import { RESTART_ASK_MS } from '@hadoku/game-server/play/match/shell';
-import { deck, forgeDescribe, inOwnMain, startScenario, waitUntil, type Scenario } from './scenario.js';
+import { deck, forgeDescribe, inOwnMain, stackEmpty, startScenario, waitUntil, type Scenario } from './scenario.js';
 import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 const title = 'undo, against real Forge';
@@ -74,7 +74,7 @@ async function priority(s: Scenario, seat: number, label: string, stack: 'empty'
 		() => {
 			s.answerAsks();
 			const p = s.prompt(seat);
-			return p.startsWith(`Priority: ${s.names[seat]}`) && (stack === 'empty' ? /^Stack: Empty$/m : /^Stack: \d+ to Resolve/m).test(p) && s.buttons(seat)?.enable1 === true;
+			return p.startsWith(`Priority: ${s.names[seat]}`) && (stack === 'empty' ? stackEmpty(p) : /^Stack: \d+ to Resolve/m.test(p)) && s.buttons(seat)?.enable1 === true;
 		},
 		label,
 		30_000,

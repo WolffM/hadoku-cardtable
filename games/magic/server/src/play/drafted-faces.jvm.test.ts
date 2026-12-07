@@ -24,7 +24,7 @@ import { expect, it } from 'vitest';
 import { idsOf } from '@hadoku/forge-wire';
 
 import { loadPool } from '../room/pool.js';
-import { deck, finishMulligan, forgeDescribe, inOwnMain, landPayer, passUntil, startScenario, waitUntil, type Scenario } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, inOwnMain, landPayer, passUntil, stackEmpty, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const cube = loadPool(resolve(dirname(fileURLToPath(import.meta.url)), '../../../../../games/magic/ui/src/draft/pool.json'));
 if (!cube.ok) throw new Error(`cube pool did not load: ${cube.detail}`);
@@ -89,7 +89,7 @@ forgeDescribe('a drafted two-faced card is in the deck Forge plays, and is cast,
 						() => {
 							s.answerAsks();
 							pay();
-							return onField() && /^Stack: Empty$/m.test(s.prompt(0));
+							return onField() && stackEmpty(s.prompt(0));
 						},
 						'the Fable to resolve onto the battlefield',
 						60_000,

@@ -21,7 +21,7 @@
 
 import { expect, it } from 'vitest';
 
-import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, stackEmpty, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
 import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 const DECKS: [string, string] = [deck('Mountains', ['40 Mountain']), deck('Forests', ['40 Forest'])];
@@ -42,7 +42,7 @@ function stopsIn(s: Scenario, phase: string): number {
 	return s.sent.filter((x) => {
 		if (x.seat !== 0 || x.envelope.frame.method !== 'showPromptMessage') return false;
 		const msg = (x.envelope.frame as unknown as { message: string }).message;
-		return msg.startsWith('Priority:') && msg.includes(`\nPhase: ${phase}\n`) && /^Stack: Empty$/m.test(msg);
+		return msg.startsWith('Priority:') && msg.includes(`\nPhase: ${phase}\n`) && stackEmpty(msg);
 	}).length;
 }
 

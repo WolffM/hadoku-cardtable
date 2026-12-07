@@ -21,7 +21,7 @@ import { expect, it } from 'vitest';
 
 import { cardStateKey, DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
 
-import { deck, finishMulligan, forgeDescribe, inOwnMain, landPayer, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, inOwnMain, landPayer, scenarioText, stackEmpty, startScenario, waitUntil, type Scenario } from './scenario.js';
 import { type WireObj } from './visibility.js';
 
 const DECKS: [string, string] = [deck('Forests', ['40 Forest']), deck('Forests B', ['40 Forest'])];
@@ -93,7 +93,7 @@ forgeDescribe('rooms: which of a Room’s doors are unlocked reaches both seats,
 					return (
 						doors(s, 0, locked).current === `${LEFT}:Walk-In Closet` &&
 						doors(s, 1, locked).current === `${LEFT}:Walk-In Closet` &&
-						/^Stack: Empty$/m.test(s.prompt(0)) &&
+						stackEmpty(s.prompt(0)) &&
 						s.buttons(0)?.enable1 === true
 					);
 				}, 'the never-cast Room’s Walk-In Closet to unlock on both seats', 40_000, s);
@@ -110,7 +110,7 @@ forgeDescribe('rooms: which of a Room’s doors are unlocked reaches both seats,
 					return (
 						s.zone(0, 'Battlefield').some((c) => c.id === id) &&
 						doors(s, 1, id).current === `${LEFT}:Walk-In Closet` &&
-						/^Stack: Empty$/m.test(s.prompt(0)) &&
+						stackEmpty(s.prompt(0)) &&
 						s.buttons(0)?.enable1 === true
 					);
 				}, 'Walk-In Closet to resolve, on both seats', 40_000, s);
@@ -130,7 +130,7 @@ forgeDescribe('rooms: which of a Room’s doors are unlocked reaches both seats,
 					return (
 						doors(s, 0, id).current === `${ORIGINAL}:Walk-In Closet // Forgotten Cellar` &&
 						doors(s, 1, id).current === `${ORIGINAL}:Walk-In Closet // Forgotten Cellar` &&
-						/^Stack: Empty$/m.test(s.prompt(0)) &&
+						stackEmpty(s.prompt(0)) &&
 						s.buttons(0)?.enable1 === true
 					);
 				}, 'Forgotten Cellar to unlock on both seats', 40_000, s);

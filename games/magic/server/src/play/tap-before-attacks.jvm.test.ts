@@ -7,7 +7,7 @@
  * and `judgeStop` keeps that step for them (`StopPolicy.stopToTap`). The controls: the same Decoy
  * with no mana to pay for it, and the same Decoy with nothing able to attack — the step is passed.
  *
- * AF658 (Player 80583): a spell in hand that taps counts too. Fire // Ice with the
+ * AF658 (a player): a spell in hand that taps counts too. Fire // Ice with the
  * mana for Ice stops the step and taps the Wurm; with the mana for neither half it is passed.
  *
  *   CARDTABLE_FORGE_JAR=… CARDTABLE_FORGE_RES=… CARDTABLE_PLAY_WORK_DIR=$HOME/.cache/cardtable-play-work/tapstop \
@@ -16,7 +16,7 @@
 
 import { expect, it } from 'vitest';
 
-import { deck, forgeDescribe, scenarioText, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
+import { deck, forgeDescribe, scenarioText, stackEmpty, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
 import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 const DECKS: [string, string] = [deck('Plains', ['40 Plains']), deck('Forests', ['40 Forest'])];
@@ -37,7 +37,7 @@ function stopsIn(s: Scenario, phase: string): number {
 	return s.sent.filter((x) => {
 		if (x.seat !== 0 || x.envelope.frame.method !== 'showPromptMessage') return false;
 		const msg = (x.envelope.frame as unknown as { message: string }).message;
-		return msg.startsWith('Priority:') && msg.includes(`\nPhase: ${phase}\n`) && /^Stack: Empty$/m.test(msg);
+		return msg.startsWith('Priority:') && msg.includes(`\nPhase: ${phase}\n`) && stackEmpty(msg);
 	}).length;
 }
 

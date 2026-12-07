@@ -21,7 +21,7 @@ import { expect, it } from 'vitest';
 
 import { currentFace, intOf, type ServerFrame } from '@hadoku/forge-wire';
 
-import { deck, forgeDescribe, landPayer, startScenario, timeline, waitUntil, type Card, type Scenario } from './scenario.js';
+import { deck, forgeDescribe, landPayer, stackEmpty, startScenario, timeline, waitUntil, type Card, type Scenario } from './scenario.js';
 import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 type Side = 'me' | 'ai';
@@ -52,7 +52,7 @@ function counters(s: Scenario, id: number, kind: RegExp): number {
 }
 
 /** Seat 0 holds priority in a main phase with nothing on the stack and its OK live: everything it did has resolved. */
-const settled = (s: Scenario): boolean => /^Priority: /.test(s.prompt(0)) && /^Stack: Empty$/m.test(s.prompt(0)) && s.buttons(0)?.enable1 === true;
+const settled = (s: Scenario): boolean => /^Priority: /.test(s.prompt(0)) && stackEmpty(s.prompt(0)) && s.buttons(0)?.enable1 === true;
 
 /** A board pick: while the seat's prompt matches `when`, click `ids` one per prompt, then OK if `ok`. */
 interface Pick {
@@ -122,7 +122,7 @@ async function drive(s: Scenario, label: string, done: () => boolean, d: Drive =
 				else s.cancel(0);
 				return false;
 			}
-			if (d.pass === true && bar?.enable1 === true && (/^Select creatures to attack/.test(msg) || (/^Priority: /.test(msg) && /^Stack: Empty$/m.test(msg)))) {
+			if (d.pass === true && bar?.enable1 === true && (/^Select creatures to attack/.test(msg) || (/^Priority: /.test(msg) && stackEmpty(msg)))) {
 				acted = at;
 				s.ok(0);
 			}

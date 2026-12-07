@@ -80,7 +80,7 @@ import { LiveBoard } from './LiveBoard.tsx';
 import { boardInteraction, currentAsk, pressButton, selectCard, setFullControl, type LiveMatch } from './match.ts';
 import { liveJvmCount, startLiveMatch, waitUntil, type LiveHarness, type SeatClient } from './jvm-harness.ts';
 import { answerOpenPrompt } from './prompt-driver.ts';
-import { forgeDescribe } from '../../../../server/src/play/scenario.ts';
+import { forgeDescribe, stackEmpty } from '../../../../server/src/play/scenario.ts';
 
 function deck(name: string, lines: readonly string[]): string {
   return `[metadata]\nName=${name}\n[main]\n${lines.join('\n')}\n`;
@@ -211,7 +211,7 @@ function atOwnMain(s: SeatClient): boolean {
   if (view === null) return false;
   const me = view.players.find((p) => p.isViewer);
   if (me === undefined || view.activePlayerId !== me.id) return false;
-  if (!/^Priority: /.test(message) || !/^Stack: Empty$/m.test(message)) return false;
+  if (!/^Priority: /.test(message) || !stackEmpty(message)) return false;
   return /^Phase: Main phase/m.test(message);
 }
 

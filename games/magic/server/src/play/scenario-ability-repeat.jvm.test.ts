@@ -62,7 +62,7 @@
 
 import { expect, it } from 'vitest';
 
-import { deck, finishMulligan, forgeDescribe, landPayer, scenarioText, startScenario, waitUntil } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, landPayer, scenarioText, stackEmpty, startScenario, waitUntil } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Any A', ['40 Mountain']), deck('Any B', ['40 Mountain'])];
 
@@ -139,7 +139,7 @@ forgeDescribe('the repeated getAbilityToPlay ask, under Full Control, against re
 				await finishMulligan(s);
 				await waitUntil(() => {
 					s.answerAsks();
-					return /Stack: Empty/m.test(s.prompt(0)) && s.buttons(0)?.enable1 === true;
+					return stackEmpty(s.prompt(0)) && s.buttons(0)?.enable1 === true;
 				}, "seat 0's own uncontested main phase", 20_000, s);
 
 				const outcome = s.match.session.setFullControl(0, true);

@@ -25,7 +25,7 @@ import { expect, it } from 'vitest';
 
 import type { ServerFrame } from '@hadoku/forge-wire';
 
-import { deck, finishMulligan, forgeDescribe, landPayer, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, landPayer, scenarioText, stackEmpty, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Any A', ['40 Mountain']), deck('Any B', ['40 Mountain'])];
 
@@ -62,7 +62,7 @@ forgeDescribe('where an order’s cards go, read off real Forge', (config) => {
 				await finishMulligan(s);
 				await waitUntil(() => {
 					s.answerAsks();
-					return /Stack: Empty/m.test(s.prompt(0)) && s.buttons(0)?.enable1 === true;
+					return stackEmpty(s.prompt(0)) && s.buttons(0)?.enable1 === true;
 				}, "seat 0's own main phase", 20_000, s);
 				const tezzeret = s.card(0, 'Battlefield', 'Tezzeret, Agent of Bolas');
 				s.select(0, tezzeret.id);
@@ -84,7 +84,7 @@ forgeDescribe('where an order’s cards go, read off real Forge', (config) => {
 				await finishMulligan(s);
 				await waitUntil(() => {
 					s.answerAsks();
-					return /Stack: Empty/m.test(s.prompt(0)) && s.buttons(0)?.enable1 === true;
+					return stackEmpty(s.prompt(0)) && s.buttons(0)?.enable1 === true;
 				}, "seat 0's own main phase", 20_000, s);
 				const ponder = s.card(0, 'Hand', 'Ponder');
 				s.select(0, ponder.id);
@@ -105,7 +105,7 @@ forgeDescribe('where an order’s cards go, read off real Forge', (config) => {
 				await finishMulligan(s);
 				await waitUntil(() => {
 					s.answerAsks();
-					return /Stack: Empty/m.test(s.prompt(0)) && s.buttons(0)?.enable1 === true;
+					return stackEmpty(s.prompt(0)) && s.buttons(0)?.enable1 === true;
 				}, "seat 0's own main phase", 20_000, s);
 				const foresee = s.card(0, 'Hand', 'Foresee');
 				s.select(0, foresee.id);

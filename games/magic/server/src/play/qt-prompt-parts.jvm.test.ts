@@ -15,7 +15,7 @@
 
 import { expect, it } from 'vitest';
 
-import { deck, finishMulligan, forgeDescribe, forgeFrames, inOwnMain, landPayer, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, forgeFrames, inOwnMain, landPayer, scenarioText, stackEmpty, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 interface Parts {
 	question: string;
@@ -51,7 +51,7 @@ async function cast(s: Scenario, spell: string, cost: number, target: number | n
 				paid = true;
 				s.select(0, cost);
 			} else pay();
-			return graveyard() === before + 1 && /^Stack: Empty$/m.test(s.prompt(0));
+			return graveyard() === before + 1 && stackEmpty(s.prompt(0));
 		},
 		`${spell} to resolve`,
 		45_000,

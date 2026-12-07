@@ -22,7 +22,7 @@ import { expect, it } from 'vitest';
 
 import { currentFace, deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
 
-import { deck, finishMulligan, forgeDescribe, inOwnMain, startScenario, waitUntil, type Scenario } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, inOwnMain, stackEmpty, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Islands', ['40 Island']), deck('Plains', ['40 Plains'])];
 
@@ -80,7 +80,7 @@ function wireCard(s: Scenario, seat: number, id: number): { token: boolean; type
 async function castAt(s: Scenario, spell: string, target: () => number, done: () => boolean): Promise<void> {
 	await waitUntil(() => {
 		s.answerAsks();
-		return inOwnMain(s, 0, 1) && /^Stack: Empty$/m.test(s.prompt(0)) && s.zone(0, 'Hand').some((c) => c.name === spell);
+		return inOwnMain(s, 0, 1) && stackEmpty(s.prompt(0)) && s.zone(0, 'Hand').some((c) => c.name === spell);
 	}, `seat 0 to hold priority with ${spell} in hand and an empty stack`, 30_000, s);
 	s.select(0, s.card(0, 'Hand', spell).id);
 	const pressed = new Set<string>();
@@ -95,7 +95,7 @@ async function castAt(s: Scenario, spell: string, target: () => number, done: ()
 				pressed.add(key);
 				console.log(`[vt-token-copy.jvm] seat 0 aims ${spell} at #${target()}`);
 				s.select(0, target());
-			} else if (s.buttons(seat)?.enable1 === true && (/Pay Mana Cost/.test(msg) || !/^Stack: Empty$/m.test(msg))) {
+			} else if (s.buttons(seat)?.enable1 === true && (/Pay Mana Cost/.test(msg) || !stackEmpty(msg))) {
 				pressed.add(key);
 				console.log(`[vt-token-copy.jvm] seat ${seat} presses OK on ${JSON.stringify(msg.split('\n')[0])}`);
 				s.ok(seat);
@@ -120,8 +120,8 @@ forgeDescribe('token-copy: a token copy of a card is named a token printed as th
 				const tyrantCopy = (): number | undefined => s.zone(0, 'Battlefield').find((c) => c.name === 'Vaultborn Tyrant' && c.id !== tyrant.id)?.id;
 				const bearsCopy = (): number | undefined => s.zone(0, 'Battlefield').find((c) => c.name === 'Grizzly Bears' && c.id !== bears.id)?.id;
 
-				await castAt(s, 'Murder', () => tyrant.id, () => tyrantCopy() !== undefined && /^Stack: Empty$/m.test(s.prompt(0)));
-				await castAt(s, 'Cackling Counterpart', () => bears.id, () => bearsCopy() !== undefined && /^Stack: Empty$/m.test(s.prompt(0)));
+				await castAt(s, 'Murder', () => tyrant.id, () => tyrantCopy() !== undefined && stackEmpty(s.prompt(0)));
+				await castAt(s, 'Cackling Counterpart', () => bears.id, () => bearsCopy() !== undefined && stackEmpty(s.prompt(0)));
 				const copies = { tyrant: tyrantCopy()!, bears: bearsCopy()! };
 
 				await waitUntil(() => {

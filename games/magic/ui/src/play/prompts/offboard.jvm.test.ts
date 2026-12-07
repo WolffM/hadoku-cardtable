@@ -51,7 +51,7 @@
 import { expect, it } from 'vitest';
 
 import { paymentCost } from '../../../../server/src/play/auto.ts';
-import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from '../../../../server/src/play/scenario.ts';
+import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, stackEmpty, startScenario, waitUntil, type Scenario } from '../../../../server/src/play/scenario.ts';
 import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 const DECKS: [string, string] = [deck('RD A', ['40 Mountain']), deck('RD B', ['40 Mountain'])];
@@ -138,7 +138,7 @@ forgeDescribe("the W18 soft-lock: Relentless Dead's graveyard target, against a 
               declined = cost;
               s.cancel(0);
             } else if (bar?.label1 === 'Auto' && bar.enable1) s.ok(0);
-            return declined !== null && /Stack: Empty/.test(s.prompt(0));
+            return declined !== null && stackEmpty(s.prompt(0));
           },
           'the stack to resolve empty after declining the {X} payment',
           20_000,

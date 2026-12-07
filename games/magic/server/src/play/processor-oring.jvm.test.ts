@@ -8,10 +8,10 @@
 
 import { expect, it } from 'vitest';
 
-import { deck, finishMulligan, forgeDescribe, inOwnMain, landPayer, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, inOwnMain, landPayer, scenarioText, stackEmpty, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const names = (s: Scenario, zone: 'Battlefield' | 'Graveyard' | 'Exile', of: number) => s.zone(0, zone, of).map((c) => c.name).sort();
-const stackEmpty = (s: Scenario) => /^Stack: Empty$/m.test(s.prompt(0)) && s.buttons(0)?.enable1 === true;
+const settled = (s: Scenario) => stackEmpty(s.prompt(0)) && s.buttons(0)?.enable1 === true;
 
 forgeDescribe('Blight Herder processes an Oblivion Ring’d card; the Ring then returns nothing', (config) => {
 	it('the Angel goes to Bob’s graveyard, three Scions arrive, and no Ring leaving brings it back', async () => {
@@ -40,13 +40,13 @@ forgeDescribe('Blight Herder processes an Oblivion Ring’d card; the Ring then 
 			// 1. Oblivion Ring takes the Angel.
 			s.select(0, hand('Oblivion Ring').id);
 			const aimAngel = target('Serra Angel', 1);
-			await step('Oblivion Ring exiles Serra Angel', () => (aimAngel(), names(s, 'Exile', 1).includes('Serra Angel') && stackEmpty(s)));
+			await step('Oblivion Ring exiles Serra Angel', () => (aimAngel(), names(s, 'Exile', 1).includes('Serra Angel') && settled(s)));
 			expect(names(s, 'Exile', 1), 'Bob’s exile: the Angel and the Bolt').toEqual(['Lightning Bolt', 'Serra Angel']);
 
 			// 2. Blight Herder's cast trigger processes both: its "you may" says yes and its pick of Bob's exiled
 			// cards (an `order` ask, "Not chosen" / "To graveyard") takes both, as `answerAsks` answers plainly.
 			s.select(0, hand('Blight Herder').id);
-			await step('Blight Herder resolves', () => s.zone(0, 'Battlefield').some((c) => c.name === 'Blight Herder') && stackEmpty(s));
+			await step('Blight Herder resolves', () => s.zone(0, 'Battlefield').some((c) => c.name === 'Blight Herder') && settled(s));
 			expect(names(s, 'Graveyard', 1), 'both processed cards in Bob’s graveyard').toEqual(['Lightning Bolt', 'Serra Angel']);
 			expect(names(s, 'Exile', 1), 'Bob’s exile empty').toEqual([]);
 			expect(s.zone(0, 'Battlefield').filter((c) => /Scion/.test(c.name)), 'three Eldrazi Scions').toHaveLength(3);
@@ -60,13 +60,13 @@ forgeDescribe('Blight Herder processes an Oblivion Ring’d card; the Ring then 
 				const c = s.zone(0, 'Graveyard', 1).find((x) => x.name === 'Serra Angel');
 				if (c !== undefined) s.select(0, c.id);
 			};
-			await step('Ooze exiles the Angel again', () => (aimGy(), names(s, 'Exile', 1).includes('Serra Angel') && stackEmpty(s)));
+			await step('Ooze exiles the Angel again', () => (aimGy(), names(s, 'Exile', 1).includes('Serra Angel') && settled(s)));
 			expect(names(s, 'Graveyard', 1), 'the Bolt alone in Bob’s graveyard').toEqual(['Lightning Bolt']);
 
 			// 4. Disenchant the Ring: its leave trigger returns nothing.
 			s.select(0, hand('Disenchant').id);
 			const aimRing = target('Oblivion Ring', 0);
-			await step('Disenchant destroys the Ring', () => (aimRing(), names(s, 'Graveyard', 0).includes('Oblivion Ring') && stackEmpty(s)));
+			await step('Disenchant destroys the Ring', () => (aimRing(), names(s, 'Graveyard', 0).includes('Oblivion Ring') && settled(s)));
 			await new Promise((r) => setTimeout(r, 3_000));
 			s.answerAsks();
 			expect(names(s, 'Battlefield', 1), 'no Angel back on Bob’s battlefield').toEqual(['Mountain']);

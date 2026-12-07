@@ -21,7 +21,7 @@ import { expect, it } from 'vitest';
 
 import { selfAnswer } from '@hadoku/shared';
 
-import { deck, finishMulligan, forgeDescribe, forgeFrames, inOwnMain, passUntil, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, forgeFrames, inOwnMain, passUntil, scenarioText, stackEmpty, startScenario, waitUntil, type Scenario } from './scenario.js';
 import { onlyAnswer } from './auto.js';
 
 const DECKS: [string, string] = [deck('Y A', ['40 Mountain']), deck('Y B', ['40 Mountain'])];
@@ -64,7 +64,7 @@ async function boltAlice(s: Scenario): Promise<void> {
 				alicePressed = aliceMsg;
 				s.ok(ALICE);
 			}
-			return boltsResolved() > resolvedBefore && /^Stack: Empty$/m.test(s.prompt(BOB)) && s.buttons(BOB)?.enable1 === true;
+			return boltsResolved() > resolvedBefore && stackEmpty(s.prompt(BOB)) && s.buttons(BOB)?.enable1 === true;
 		},
 		"bob's Lightning Bolt at alice to resolve",
 		30_000,

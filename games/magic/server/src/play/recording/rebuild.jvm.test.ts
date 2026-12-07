@@ -37,7 +37,7 @@ import type { ForgeMatchSpec } from '../forge-spec.js';
 import { createMatchRegistry } from '../match.js';
 import { WATCHER_SEAT } from '../match/forge-session.js';
 import { boardDiff, boardDigest, normalisedBoard } from './position.js';
-import { deck, finishMulligan, forgeDescribe, forgeJvmHostFactory, inOwnMain, plainAnswer, precon, scenarioText, startScenario, waitUntil } from '../scenario.js';
+import { deck, finishMulligan, forgeDescribe, forgeJvmHostFactory, inOwnMain, plainAnswer, precon, scenarioText, stackEmpty, startScenario, waitUntil } from '../scenario.js';
 import { COLD_STARTS, queueColdStarts } from '@hadoku/game-server/play/start-queue';
 import { foldFrames, type StateFrame, type WireObj } from '../visibility.js';
 import { createRecorder, forgePin } from './recorder.js';
@@ -238,7 +238,7 @@ async function playAndRebuild(config: JvmHostConfig, spec: ForgeMatchSpec, maxTu
 			if (n.prompt !== samePrompt.text) samePrompt = { text: n.prompt, since: Date.now() };
 			const offered = n.actionable ?? [];
 			const myPriority = n.prompt.startsWith(`Priority: ${me}`);
-			const myMain = myPriority && /Stack: Empty/.test(n.prompt) && /Phase: Main/.test(n.prompt) && t?.[2] === me;
+			const myMain = myPriority && stackEmpty(n.prompt) && /Phase: Main/.test(n.prompt) && t?.[2] === me;
 			if (myMain) {
 				const card = handOf(seat).find((id) => offered.includes(id) && !tried.has(`${key}:${id}`));
 				if (card !== undefined) {

@@ -20,7 +20,7 @@ import { expect, it } from 'vitest';
 import type { GameLogMeta } from '@hadoku/forge-wire';
 
 import type { BridgeLine } from './bridge-protocol.js';
-import { castNamed, deck, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
+import { castNamed, deck, forgeDescribe, inOwnMain, scenarioText, stackEmpty, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Log A', ['40 Island']), deck('Log B', ['40 Forest'])];
 const ALICE = 0;
@@ -60,7 +60,7 @@ function inMain2(s: Scenario, seat: number): boolean {
 	return (
 		s.prompt(seat).startsWith(`Priority: ${s.names[seat]}`) &&
 		/^Phase: Main phase, postcombat$/m.test(s.prompt(seat)) &&
-		/^Stack: Empty$/m.test(s.prompt(seat)) &&
+		stackEmpty(s.prompt(seat)) &&
 		s.buttons(seat)?.enable1 === true
 	);
 }

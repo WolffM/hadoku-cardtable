@@ -12,7 +12,7 @@ import { expect, it } from 'vitest';
 import { DELTA_TYPE, deltaKey, idsOf } from '@hadoku/forge-wire';
 
 import { identifyingStrings } from './fixtures/transcript.js';
-import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, stackEmpty, startScenario, waitUntil } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Top A', ['40 Island']), deck('Top B', ['40 Mountain'])];
 
@@ -32,7 +32,7 @@ forgeDescribe('a library search is not kept as a reveal, against real Forge', (c
 					() => {
 						searched ||= s.answerAsks().some((f) => f.method === 'chooseSingleEntityForEffect');
 						for (const seat of [0, 1]) if (/^Stack: [1-9]/m.test(s.prompt(seat)) && s.buttons(seat)?.enable1 === true) s.ok(seat);
-						return searched && !s.zone(0, 'Battlefield').some((c) => c.id === misty.id) && /^Stack: Empty$/m.test(s.prompt(0));
+						return searched && !s.zone(0, 'Battlefield').some((c) => c.id === misty.id) && stackEmpty(s.prompt(0));
 					},
 					'the fetch to resolve',
 					30_000,

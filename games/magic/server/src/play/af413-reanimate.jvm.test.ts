@@ -12,7 +12,7 @@
 
 import { expect, it } from 'vitest';
 
-import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, stackEmpty, startScenario, waitUntil } from './scenario.js';
 
 forgeDescribe('Reanimate puts Griselbrand on the battlefield: a real graveyard -> battlefield arrival', (config) => {
 	it('Griselbrand leaves the graveyard and lands on the battlefield once Reanimate resolves', async () => {
@@ -50,7 +50,7 @@ forgeDescribe('Reanimate puts Griselbrand on the battlefield: a real graveyard -
 
 			await waitUntil(() => {
 				s.answerAsks();
-				return s.zone(0, 'Graveyard').every((c) => c.name !== 'Griselbrand') && /^Stack: Empty$/m.test(s.prompt(0)) && s.buttons(0)?.enable1 === true;
+				return s.zone(0, 'Graveyard').every((c) => c.name !== 'Griselbrand') && stackEmpty(s.prompt(0)) && s.buttons(0)?.enable1 === true;
 			}, "Reanimate to resolve", 30_000, s);
 
 			const after = {

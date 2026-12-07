@@ -17,7 +17,7 @@
 import { expect, it } from 'vitest';
 
 import { DEFAULT_STOP_POLICY } from '../../../../server/src/play/auto.ts';
-import { deck, everySeat, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from '../../../../server/src/play/scenario.ts';
+import { deck, everySeat, finishMulligan, forgeDescribe, inOwnMain, scenarioText, stackEmpty, startScenario, waitUntil, type Scenario } from '../../../../server/src/play/scenario.ts';
 import { toBoardView } from '../adapter.ts';
 import { cardName, currentFace, DELTA_TYPE, deltaKey, idsOf } from '@hadoku/forge-wire';
 
@@ -41,8 +41,8 @@ async function castAndResolve(s: Scenario, name: string): Promise<void> {
     () => {
       s.answerAsks();
       if (s.zone(0, 'Hand').some((c) => c.name === name)) return false;
-      if (inOwnMain(s, 0, 3) && /Stack: Empty/.test(s.prompt(0))) return true;
-      if (s.prompt(0).startsWith('Priority:') && !/Stack: Empty/.test(s.prompt(0))) s.ok(0);
+      if (inOwnMain(s, 0, 3) && stackEmpty(s.prompt(0))) return true;
+      if (s.prompt(0).startsWith('Priority:') && !stackEmpty(s.prompt(0))) s.ok(0);
       return false;
     },
     `${name} cast and the stack resolved`,

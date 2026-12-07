@@ -22,7 +22,7 @@ import { expect, it } from 'vitest';
 import type { ServerFrame } from '@hadoku/forge-wire';
 import { oneAbility } from '@hadoku/shared';
 
-import { deck, forgeDescribe, inOwnMain, landPayer, startScenario, waitUntil, type Scenario } from './scenario.js';
+import { deck, forgeDescribe, inOwnMain, landPayer, stackEmpty, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 type Ask = ServerFrame & Record<string, unknown>;
 type AbilityAsk = Extract<ServerFrame, { method: 'getAbilityToPlay' }>;
@@ -157,7 +157,7 @@ forgeDescribe('lands show every choice and a Season its pawprints, against real 
 							sacrificed = true;
 							s.select(0, creatures(0)[0]!.id);
 						}
-						return !s.zone(0, 'Hand').some((c) => c.id === season) && creatures(0).length === 1 && creatures(1).length === 1 && /^Stack: Empty$/m.test(msg) && s.buttons(0)?.enable1 === true;
+						return !s.zone(0, 'Hand').some((c) => c.id === season) && creatures(0).length === 1 && creatures(1).length === 1 && stackEmpty(msg) && s.buttons(0)?.enable1 === true;
 					},
 					'the Season to resolve with one sacrifice each',
 					60_000,

@@ -12,7 +12,7 @@
 
 import { expect, it } from 'vitest';
 
-import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, stackEmpty, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
 import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 const title = 'improvise and convoke offer what they can tap, against real Forge';
@@ -99,7 +99,7 @@ for (const { scenario, spell, tapper, land, keyword } of [
 				s.ok(0);
 
 				await waitUntil(
-					() => { s.answerAsks(); return s.zone(0, 'Battlefield').some((c) => c.id === card.id) && /^Stack: Empty$/m.test(s.prompt(0)); },
+					() => { s.answerAsks(); return s.zone(0, 'Battlefield').some((c) => c.id === card.id) && stackEmpty(s.prompt(0)); },
 					`${spell} resolved — ${timeline(s, 0, lineFrom, from)}`,
 					30_000,
 					s,

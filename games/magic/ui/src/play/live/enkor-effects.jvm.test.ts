@@ -14,7 +14,7 @@
 import { expect, it } from 'vitest';
 
 import { DEFAULT_STOP_POLICY } from '../../../../server/src/play/auto.ts';
-import { deck, finishMulligan, forgeDescribe, inOwnMain, passUntil, scenarioText, startScenario, waitUntil, type Scenario } from '../../../../server/src/play/scenario.ts';
+import { deck, finishMulligan, forgeDescribe, inOwnMain, passUntil, scenarioText, stackEmpty, startScenario, waitUntil, type Scenario } from '../../../../server/src/play/scenario.ts';
 import { toBoardView } from '../adapter.ts';
 
 const DECKS: [string, string] = [deck('Any A', ['40 Plains']), deck('Any B', ['40 Island'])];
@@ -38,7 +38,7 @@ async function activate(s: Scenario): Promise<void> {
         return false;
       }
       if (redirections(s, 0).length > before && inOwnMain(s, 0, 3)) return true;
-      if (said.startsWith('Priority:') && !/^Stack: Empty$/m.test(said) && s.buttons(0)?.enable1 === true) s.ok(0);
+      if (said.startsWith('Priority:') && !stackEmpty(said) && s.buttons(0)?.enable1 === true) s.ok(0);
       return false;
     },
     'the redirection resolved',

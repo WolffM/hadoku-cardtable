@@ -14,7 +14,7 @@
 
 import { expect, it } from 'vitest';
 
-import { deck, finishMulligan, forgeDescribe, startScenario, waitUntil, type Scenario } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, stackEmpty, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [
 	deck('Bears', ['20 Forest', '20 Grizzly Bears']),
@@ -40,7 +40,7 @@ function drive(s: Scenario, acted: Set<number>): void {
 			if (card !== undefined) s.select(seat, card.id);
 			continue;
 		}
-		const ownMain = msg.startsWith(`Priority: ${s.names[seat]}`) && /^Phase: Main phase/m.test(msg) && /^Stack: Empty$/m.test(msg);
+		const ownMain = msg.startsWith(`Priority: ${s.names[seat]}`) && /^Phase: Main phase/m.test(msg) && stackEmpty(msg);
 		if (ownMain) {
 			const offer = s.sent.findLast((x) => x.seat === seat && x.envelope.frame.method === 'setWeaklySelectable')?.envelope.frame as
 				| { cards: { id: number }[] }

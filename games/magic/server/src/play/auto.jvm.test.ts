@@ -83,7 +83,7 @@ import { decideStop, isOwnMainPhaseEntry } from './auto.testing.js';
 import { liveJvmCount } from '@hadoku/game-server/play/local-jvm';
 import type { BridgeLine } from './bridge-protocol.js';
 import { createMatchRegistry, type Match } from './match.js';
-import { finishMulligan, forgeDescribe, forgeJvmHostFactory, plainAnswer, scenarioText, startScenario, waitUntil } from './scenario.js';
+import { finishMulligan, forgeDescribe, forgeJvmHostFactory, plainAnswer, scenarioText, stackEmpty, startScenario, waitUntil } from './scenario.js';
 import { foldFrames, type StateFrame, type WireObj } from './visibility.js';
 import type { ServerEnvelope } from '@hadoku/shared';
 
@@ -237,7 +237,7 @@ forgeDescribe('wave 19 lane C against a real Forge match', (config) => {
 									stops.push({
 										seat: l.seat,
 										phase: /^Phase: (.+)$/m.exec(message)?.[1] ?? '?',
-										stackEmpty: /^Stack: Empty$/m.test(message),
+										stackEmpty: stackEmpty(message),
 										idle: notes[l.seat]!.actionable !== null && notes[l.seat]!.actionable!.length === 0,
 										// `actionable` reads `null` between a `clearWeaklySelectable` and the NEXT
 										// `setWeaklySelectable` — routine, not an error (every dump in this
@@ -368,7 +368,7 @@ forgeDescribe('wave 19 lane C against a real Forge match', (config) => {
 					const turn = /Turn: (\d+) \(([^)]*)\)/.exec(n.prompt);
 					if (actedAlready(n)) continue;
 					const myMain =
-						n.prompt.startsWith(`Priority: ${me}`) && /Stack: Empty/.test(n.prompt) && /Phase: Main/.test(n.prompt) && turn?.[2] === me;
+						n.prompt.startsWith(`Priority: ${me}`) && stackEmpty(n.prompt) && /Phase: Main/.test(n.prompt) && turn?.[2] === me;
 					if (myMain) {
 						const key = `${seat}:${turn?.[1]}:${n.prompt.includes('precombat') ? 'pre' : 'post'}`;
 						// Only a card Forge offered, as the board's own `selectCard` does: a
@@ -685,7 +685,7 @@ forgeDescribe('wave 19 lane C against a real Forge match', (config) => {
 					}
 					if (actedAlready(n)) continue;
 					const myMain =
-						n.prompt.startsWith(`Priority: ${me}`) && /Stack: Empty/.test(n.prompt) && /Phase: Main/.test(n.prompt) && turn?.[2] === me;
+						n.prompt.startsWith(`Priority: ${me}`) && stackEmpty(n.prompt) && /Phase: Main/.test(n.prompt) && turn?.[2] === me;
 					if (myMain && seat === 0) {
 						const key = `${turn?.[1]}:${n.prompt.includes('precombat') ? 'pre' : 'post'}`;
 						// Only a card Forge offered, as the board's own `selectCard` does: a
@@ -1031,7 +1031,7 @@ forgeDescribe('wave 19 lane C against a real Forge match', (config) => {
 						continue;
 					}
 					const myMain =
-						n.prompt.startsWith(`Priority: ${me}`) && /Stack: Empty/.test(n.prompt) && /Phase: Main/.test(n.prompt) && turn?.[2] === me;
+						n.prompt.startsWith(`Priority: ${me}`) && stackEmpty(n.prompt) && /Phase: Main/.test(n.prompt) && turn?.[2] === me;
 					if (myMain && seat === 0) {
 						const key = `${turn?.[1]}:${n.prompt.includes('precombat') ? 'pre' : 'post'}`;
 						// Only a card Forge offered, as the board's own `selectCard` does: a

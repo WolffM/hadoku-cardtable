@@ -12,7 +12,7 @@ import { expect, it } from 'vitest';
 import type { ServerFrame } from '@hadoku/forge-wire';
 
 import { onlyAnswer } from './auto.js';
-import { castResolved, cleanupDiscard, deck, forgeDescribe, forgeFrames, inOwnMain, passUntil, startScenario, waitUntil, type Scenario } from './scenario.js';
+import { castResolved, cleanupDiscard, deck, forgeDescribe, forgeFrames, inOwnMain, passUntil, stackEmpty, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 function dump(s: Scenario, from: number, seats: number[], t0: number): string[] {
 	const out: string[] = [];
@@ -133,7 +133,7 @@ forgeDescribe('what the caster is shown after casting, against real Forge', (con
 				// The claim: it was passed anyway, and the spell resolved without a click.
 				const passedAtStack = s.logs.slice(logsBefore).filter((l) => l.evt === 'auto-passed' && l.seat === x);
 				expect(passedAtStack.length, 'the caster held priority on its own spell').toBeGreaterThan(0);
-				expect(/^Stack: Empty$/m.test(s.prompt(x)), 'the spell did not resolve on its own').toBe(true);
+				expect(stackEmpty(s.prompt(x)), 'the spell did not resolve on its own').toBe(true);
 				expect(spare).toBeGreaterThan(1);
 			} catch (err) {
 				for (const seat of [0, 1]) console.log(`[q17-stuck] s${seat} ${JSON.stringify(s.prompt(seat))} ${JSON.stringify(s.buttons(seat))}`);

@@ -16,7 +16,7 @@
 import { expect, it } from 'vitest';
 
 import { DEFAULT_STOP_POLICY } from '../../../../server/src/play/auto.ts';
-import { deck, everySeat, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from '../../../../server/src/play/scenario.ts';
+import { deck, everySeat, finishMulligan, forgeDescribe, inOwnMain, scenarioText, stackEmpty, startScenario, waitUntil, type Scenario } from '../../../../server/src/play/scenario.ts';
 import { toBoardView } from '../adapter.ts';
 
 const DUNGEON = 'Tomb of Annihilation';
@@ -42,7 +42,7 @@ forgeDescribe('a ventured dungeon is drawn in its player’s Command zone, again
             s.answerAsks();
             const prompt = s.prompt(0);
             if (!prompt.startsWith('Priority:')) return false;
-            if (!/Stack: Empty/.test(prompt)) {
+            if (!stackEmpty(prompt)) {
               s.ok(0);
               return false;
             }

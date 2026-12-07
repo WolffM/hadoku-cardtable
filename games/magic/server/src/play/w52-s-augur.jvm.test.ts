@@ -22,7 +22,7 @@
 
 import { expect, it } from 'vitest';
 
-import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, timeline, waitUntil } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, stackEmpty, startScenario, timeline, waitUntil } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Swamps A', ['40 Swamp']), deck('Swamps B', ['40 Swamp'])];
 
@@ -80,7 +80,7 @@ forgeDescribe('wave 52 §S: the upkeep-only ability stops the upkeep, and its ch
 							// Reaching here at all means the cost confirm was put to the seat.
 							pressed.add(at);
 							s.ok(0);
-						} else if (msg.startsWith('Priority:') && UPKEEP.test(msg) && /^Stack: Empty$/m.test(msg)) {
+						} else if (msg.startsWith('Priority:') && UPKEEP.test(msg) && stackEmpty(msg)) {
 							upkeepStopped = true;
 							if (stopAt < 0) stopAt = at;
 							const augur = s.zone(0, 'Battlefield').find((c) => c.name === 'Augur of Skulls');
@@ -111,7 +111,7 @@ forgeDescribe('wave 52 §S: the upkeep-only ability stops the upkeep, and its ch
 					.filter(({ x }) => x.seat === 0 && x.envelope.frame.method === 'showPromptMessage')
 					.filter(({ x }) => {
 						const m = (x.envelope.frame as unknown as { message: string }).message;
-						return m.startsWith('Priority:') && UPKEEP.test(m) && /^Stack: Empty$/m.test(m);
+						return m.startsWith('Priority:') && UPKEEP.test(m) && stackEmpty(m);
 					})
 					.map(({ i }) => i);
 				expect(emptyUpkeeps[0]).toBe(stopAt);

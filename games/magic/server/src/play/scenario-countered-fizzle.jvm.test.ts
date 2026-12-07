@@ -30,7 +30,7 @@ import { expect, it } from 'vitest';
 
 import { DELTA_TYPE } from '@hadoku/forge-wire';
 
-import { deck, finishMulligan, forgeDescribe, landPayer, scenarioText, startScenario, waitUntil } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, landPayer, scenarioText, stackEmpty, startScenario, waitUntil } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Any A', ['40 Mountain']), deck('Any B', ['40 Mountain'])];
 
@@ -99,7 +99,7 @@ forgeDescribe('a fizzled spell (its own target gone when it resolves) is journal
 					() => {
 						s.answerAsks();
 						if (s.buttons(0)?.enable1 === true) s.ok(0);
-						return /Stack: Empty/.test(s.prompt(0));
+						return stackEmpty(s.prompt(0));
 					},
 					'the stack to empty once Doom Blade has fizzled behind the resolved Unsummon',
 					30_000,

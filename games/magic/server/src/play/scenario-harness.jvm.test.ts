@@ -13,7 +13,7 @@
 
 import { expect, it } from 'vitest';
 
-import { deck, forgeDescribe, scenarioText, startScenario, waitUntil } from './scenario.js';
+import { deck, forgeDescribe, scenarioText, stackEmpty, startScenario, waitUntil } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Any A', ['40 Mountain']), deck('Any B', ['40 Mountain'])];
 
@@ -29,7 +29,7 @@ forgeDescribe('the scenario harness, against real Forge', (config) => {
 					() => {
 						s.keepHands();
 						s.answerAsks();
-						return /^Stack: Empty$/m.test(s.prompt(0)) && s.buttons(0)?.enable1 === true;
+						return stackEmpty(s.prompt(0)) && s.buttons(0)?.enable1 === true;
 					},
 					'seat 0 to reach a real priority window',
 					60_000,

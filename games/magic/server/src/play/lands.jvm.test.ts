@@ -15,7 +15,7 @@
 
 import { expect, it } from 'vitest';
 
-import { deck, forgeDescribe, inOwnMain, startScenario, waitUntil } from './scenario.js';
+import { deck, forgeDescribe, inOwnMain, stackEmpty, startScenario, waitUntil } from './scenario.js';
 
 forgeDescribe('an untapped land is offered at priority, and clicking it taps for mana and nothing else, against real Forge', (config) => {
 	it(
@@ -58,7 +58,7 @@ forgeDescribe('an untapped land is offered at priority, and clicking it taps for
 						s.answerAsks();
 						return (
 							s.zone(x, 'Battlefield').find((c) => c.id === land.id)?.tapped === true &&
-							/^Stack: Empty$/m.test(s.prompt(x)) &&
+							stackEmpty(s.prompt(x)) &&
 							inOwnMain(s, x, 1)
 						);
 					},
@@ -76,7 +76,7 @@ forgeDescribe('an untapped land is offered at priority, and clicking it taps for
 					expect(f.method, 'tapping a land for mana asked something other than which ability to use').toBe('getAbilityToPlay');
 					expect(f.abilities, 'tapping a land for mana offered more than its one ability').toHaveLength(1);
 				}
-				expect(/^Stack: Empty$/m.test(s.prompt(x))).toBe(true);
+				expect(stackEmpty(s.prompt(x))).toBe(true);
 				expect(inOwnMain(s, x, 1)).toBe(true);
 				expect(s.zone(x, 'Hand').map((c) => c.id).sort()).toEqual(handBefore);
 				expect(s.zone(1 - x, 'Hand').length).toBe(oppHandBefore);

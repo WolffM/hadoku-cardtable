@@ -17,7 +17,7 @@ import type { ServerFrame } from '@hadoku/forge-wire';
 import { currentFace } from '@hadoku/forge-wire';
 import { expect, it } from 'vitest';
 
-import { castNamed, deck, finishMulligan, forgeDescribe, inOwnMain, passUntil, startScenario, toDeclareAttackers, waitUntil, type Scenario } from './scenario.js';
+import { castNamed, deck, finishMulligan, forgeDescribe, inOwnMain, passUntil, stackEmpty, startScenario, toDeclareAttackers, waitUntil, type Scenario } from './scenario.js';
 import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
 const MOUNTAINS = Array.from({ length: 10 }, () => 'Mountain').join(';');
@@ -114,7 +114,7 @@ async function playAt(s: Scenario, source: number, target: string, done: () => b
 			if (aimed === undefined) throw new Error(`no ${target} to aim at`);
 			s.select(0, aimed.id);
 		}
-		return done() && /^Stack: Empty$/m.test(s.prompt(0)) && s.buttons(0)?.enable1 === true;
+		return done() && stackEmpty(s.prompt(0)) && s.buttons(0)?.enable1 === true;
 	}, `seat 0's play at ${target} to resolve`, 60_000, s);
 	return offered ?? [];
 }
@@ -149,7 +149,7 @@ async function castGoingAlong(s: Scenario, name: string, done: () => boolean): P
 			pressed = at;
 			s.ok(0);
 		}
-		return done() && priority && /^Stack: Empty$/m.test(s.prompt(0)) && bar?.enable1 === true;
+		return done() && priority && stackEmpty(s.prompt(0)) && bar?.enable1 === true;
 	}, `seat 0's ${name} and its trigger to resolve`, 60_000, s);
 	return offered;
 }

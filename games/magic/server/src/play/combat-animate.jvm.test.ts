@@ -13,7 +13,7 @@
 
 import { expect, it } from 'vitest';
 
-import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, startScenario, timeline, waitUntil } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, inOwnMain, scenarioText, stackEmpty, startScenario, timeline, waitUntil } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Mountains', ['40 Mountain']), deck('Islands', ['40 Island'])];
 
@@ -49,7 +49,7 @@ forgeDescribe('a man-land stops its controller’s Beginning of Combat, against 
 					() => {
 						s.answerAsks();
 						const msg = s.prompt(0);
-						return msg.startsWith('Priority:') && COMBAT_BEGIN.test(msg) && /^Stack: Empty$/m.test(msg) && s.buttons(0)?.enable1 === true;
+						return msg.startsWith('Priority:') && COMBAT_BEGIN.test(msg) && stackEmpty(msg) && s.buttons(0)?.enable1 === true;
 					},
 					"seat 0's Beginning of Combat, put to the seat",
 					60_000,

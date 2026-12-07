@@ -30,7 +30,7 @@ import { liveJvmCount } from '@hadoku/game-server/play/local-jvm';
 import { createMatchRegistry } from './match.js';
 import { foldFrames, type StateFrame, type WireObj } from './visibility.js';
 import type { ServerEnvelope } from '@hadoku/shared';
-import { forgeDescribe, waitUntil } from './scenario.js';
+import { forgeDescribe, stackEmpty, waitUntil } from './scenario.js';
 
 function deck(name: string, lines: readonly string[]): string {
 	return `[metadata]\nName=${name}\n[main]\n${lines.join('\n')}\n`;
@@ -112,7 +112,7 @@ forgeDescribe('a Phyrexian spell with no untapped land, against real Forge', (co
 
 			// Drive to seat 0's first main phase and stop there: keep, play first.
 			const isMyMain = (prompt: string): boolean =>
-				prompt.startsWith('Priority: A') && /^Turn: \d+ \(A\)/m.test(prompt) && /Stack: Empty/.test(prompt) && /Phase: Main/.test(prompt);
+				prompt.startsWith('Priority: A') && /^Turn: \d+ \(A\)/m.test(prompt) && stackEmpty(prompt) && /Phase: Main/.test(prompt);
 			const toMain = Date.now() + 60_000;
 			while (!isMyMain(notes[0]!.prompt) && Date.now() < toMain) {
 				answerAsks();

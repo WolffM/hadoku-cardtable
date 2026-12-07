@@ -41,7 +41,7 @@ import { dirname, join } from 'node:path';
 import { expect, it } from 'vitest';
 
 import { DEFAULT_STOP_POLICY } from './auto.js';
-import { deck, finishMulligan, forgeDescribe, forgeFrames, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, forgeFrames, inOwnMain, scenarioText, stackEmpty, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 /** Evidence files land under the harness's own run directory, never a literal `/tmp`. */
 function evidencePath(name: string): string {
@@ -98,7 +98,7 @@ forgeDescribe("a cast stays hidden until it is on the stack (V3), against real F
 
 				// Let the cast fully resolve (through the stack and beyond), draining
 				// every ask as it comes — real Forge, no shortcuts.
-				await waitUntil(() => { s.answerAsks(); return /Stack: Empty/.test(s.prompt(0)) && s.sent.slice(markAll).some((x) => x.seat === 1); }, 'the cast to resolve', 20_000, s);
+				await waitUntil(() => { s.answerAsks(); return stackEmpty(s.prompt(0)) && s.sent.slice(markAll).some((x) => x.seat === 1); }, 'the cast to resolve', 20_000, s);
 
 				// seat 1's OWN frame sequence, in order — not cross-referenced against
 				// seat 0's. The first frame (if any) that names the card must be the

@@ -15,7 +15,7 @@ import { expect, it } from 'vitest';
 import { DELTA_TYPE, deltaKey, idsOf } from '@hadoku/forge-wire';
 
 import { identifyingStrings } from './fixtures/transcript.js';
-import { deck, finishMulligan, forgeDescribe, inOwnMain, passUntil, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, inOwnMain, passUntil, scenarioText, stackEmpty, startScenario, waitUntil, type Scenario } from './scenario.js';
 import { foldFrames, type StateFrame, type WireObj } from './visibility.js';
 
 const DECKS: [string, string] = [deck('Top A', ['40 Island']), deck('Top B', ['40 Mountain'])];
@@ -81,7 +81,7 @@ forgeDescribe('a looked-at library top stays known to the seat that looked, agai
 							s.match.session.fromClient(0, { kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: bob }, triggerEvent: null } as never);
 						}
 						for (const seat of [0, 1]) if (/^Stack: [1-9]/m.test(s.prompt(seat)) && s.buttons(seat)?.enable1 === true) s.ok(seat);
-						return looked >= 0 && inOwnMain(s, 0, 1) && /^Stack: Empty$/m.test(s.prompt(0));
+						return looked >= 0 && inOwnMain(s, 0, 1) && stackEmpty(s.prompt(0));
 					},
 					"Jace's +2 to resolve with the Bolt kept on top",
 					30_000,
@@ -137,7 +137,7 @@ forgeDescribe('a looked-at library top stays known to the seat that looked, agai
 						ordered ||= s.answerAsks().some((f) => f.method === 'order');
 						if (s.buttons(0)?.label1 === 'Auto' && s.buttons(0)?.enable1 === true) s.ok(0);
 						for (const seat of [0, 1]) if (/^Stack: [1-9]/m.test(s.prompt(seat)) && s.buttons(seat)?.enable1 === true) s.ok(seat);
-						return ordered && /^Stack: Empty$/m.test(s.prompt(0)) && s.zone(0, 'Hand').length === 1;
+						return ordered && stackEmpty(s.prompt(0)) && s.zone(0, 'Hand').length === 1;
 					},
 					'Serum Visions to resolve',
 					30_000,

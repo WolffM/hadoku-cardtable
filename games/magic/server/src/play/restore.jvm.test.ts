@@ -19,7 +19,7 @@ import { currentFace } from '@hadoku/forge-wire';
 import { expect, it } from 'vitest';
 
 import type { BridgeLine } from './bridge-protocol.js';
-import { deck, forgeDescribe, inOwnMain, landPayer, passUntil, pidNow, promptBar, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
+import { deck, forgeDescribe, inOwnMain, landPayer, passUntil, pidNow, promptBar, scenarioText, stackEmpty, startScenario, waitUntil, type Scenario } from './scenario.js';
 import { normalizedSnapshot as normalized } from './snapshot-text.js';
 
 const title = 'restore from a turn-start snapshot, against real Forge';
@@ -1220,7 +1220,7 @@ forgeDescribe(`${title}: restart turn`, (config) => {
 						s.answerAsks();
 						if (s.zone(0, 'Exile').some((c) => c.name === 'Raise the Alarm')) return true;
 						const at = s.sent.findLastIndex((x) => x.seat === 0 && x.envelope.frame.method === 'showPromptMessage');
-						if (at >= 0 && !s.pressed.has(at) && !/^Stack: Empty$/m.test(s.prompt(0)) && s.buttons(0)?.enable1 === true) s.ok(0);
+						if (at >= 0 && !s.pressed.has(at) && !stackEmpty(s.prompt(0)) && s.buttons(0)?.enable1 === true) s.ok(0);
 						return false;
 					},
 					'Raise the Alarm, cast by the Well, in exile',
