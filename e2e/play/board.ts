@@ -952,19 +952,8 @@ export async function castUntilOnStack(
     if (!(await pressTarget())) await pressPaymentAuto(page);
     await page.waitForTimeout(40);
   }
-  const asks = serverLog(stack)
-    .filter((r) => r.evt === 'prompt-forwarded' || r.evt === 'ask-answered' || r.evt === 'ask-auto-answered' || r.evt === 'prompt-withheld')
-    .slice(-8)
-    .map((r) => `${String(r.evt)} s${String(r.seat)} ${String(r.method ?? r.kind ?? r.ask ?? '')}`);
-  const open = await page
-    .getByTestId('live-prompt')
-    .evaluateAll((els) => els.map((e) => `${e.getAttribute('data-method') ?? ''}#${e.getAttribute('data-call-id') ?? ''}`));
-  await expect
-    .poll(watch.cast, {
-      timeout: 10_000,
-      message: `card ${cardId} was cast — says: "${await says(page)}"; open prompts: [${open.join(', ')}]; server's last asks: [${asks.join(' | ')}]`,
-    })
-    .toBe(true);
+  const board = await boardSays([page], stack);
+  await expect.poll(watch.cast, { timeout: 10_000, message: `card ${cardId} was cast — ${board}` }).toBe(true);
 }
 
 /**
@@ -988,7 +977,8 @@ export async function passOverStack(page: Page): Promise<void> {
  * click to whatever the spell asks as it resolves. No OK is pressed while the cast is in flight: an OK
  * sent while a target or payment window is open cancels the cast (w69-name-card, run 40632366167: a
  * blanket OK went out in the same millisecond as the target press, and the spell was never cast).
- * Returns once `until()` holds; the caller asserts it.
+ * Returns once `until()` holds; the caller asserts it. Throws on the deadline, with what each page says
+ * and is asked and the server's last asks.
  */
 export async function castAndPassUntil(
   pages: readonly Page[],
@@ -999,7 +989,8 @@ export async function castAndPassUntil(
   opts: { timeoutMs?: number } = {},
 ): Promise<void> {
   await castUntilOnStack(pages[0]!, stack, cardId, targets);
-  const deadline = Date.now() + (opts.timeoutMs ?? 90_000);
+  const ms = opts.timeoutMs ?? 90_000;
+  const deadline = Date.now() + ms;
   while (Date.now() < deadline) {
     for (const page of pages) {
       const seen = await askingNow(page);
@@ -1008,6 +999,20 @@ export async function castAndPassUntil(
     }
     await pages[0]!.waitForTimeout(60);
   }
+  if (await until()) return;
+  throw new Error(`castAndPassUntil: card ${cardId}: until() still false after ${ms} ms — ${await boardSays(pages, stack)}`);
+}
+
+/** What each page says and has open (`data-method#data-call-id`), then the server's last 8 asks: a stuck drive's own words. */
+async function boardSays(pages: readonly Page[], stack: { serverLogFile: string }): Promise<string> {
+  const open = (page: Page): Promise<string[]> =>
+    page.getByTestId('live-prompt').evaluateAll((els) => els.map((e) => `${e.getAttribute('data-method') ?? ''}#${e.getAttribute('data-call-id') ?? ''}`));
+  const each = await Promise.all(pages.map(async (page, i) => `${pages.length > 1 ? `page ${i} ` : ''}says: "${await says(page)}"; open prompts: [${(await open(page)).join(', ')}]`));
+  const asks = serverLog(stack)
+    .filter((r) => r.evt === 'prompt-forwarded' || r.evt === 'ask-answered' || r.evt === 'ask-auto-answered' || r.evt === 'prompt-withheld')
+    .slice(-8)
+    .map((r) => `${String(r.evt)} s${String(r.seat)} ${String(r.method ?? r.kind ?? r.ask ?? '')}`);
+  return `${each.join('; ')}; server's last asks: [${asks.join(' | ')}]`;
 }
 
 /**
