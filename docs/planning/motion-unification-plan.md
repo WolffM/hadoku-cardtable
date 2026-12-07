@@ -215,27 +215,39 @@ is the record where the two differ:
   breathes costs nothing, but a style pass every frame stays while the swell's `transform` runs, so the loop
   stayed well above its paused floor and the change did not land: what is left is a look decision about the swell.
 
-**Still open after w144:**
+**Landed in w171 and w173** (`docs/planning/wave171-2026-12-07.md`, `docs/planning/wave173-2026-12-07.md`;
+each wave's closing note records what each lane landed):
 
-- **MO-3, one tempo and effects that return `Running`** (step 2's other half): landed in w171 A. Every effect
-  recipe (`fly`, `impact`, `crash`, `shake`, `ram`, `blast`, `recoil`, `quake`, `playEntry`, `playLanding`,
+- **MO-3, one tempo and effects that return `Running`** (step 2's other half), w171 A. Every effect recipe
+  (`fly`, `impact`, `crash`, `shake`, `ram`, `blast`, `recoil`, `quake`, `playEntry`, `playLanding`,
   `impactBadge`, `glintCard`) takes the view's `MotionContext` last and returns a `Running`; `numbers.ts` builds
-  one context per view (`reduced` from the view, `motionContext` defaulting it to the player's switch), plays
-  every beat through `at()`, and has no `atBeat` or `rams` set. A bolt's hold is its hit's own clip; the gain,
-  arrival, departure and attack holds stay, each saying what it waits for. Pinned by `numbers.test.ts`'s
-  "a view lasts as long as it did" and the recipes' Card-motion-off cases. Left: `landCastGhost`'s trailing
-  `tempo` (its gesture callers pass none; with MO-10), MO-10's seams, and MO-6's padded timers (`shownFor` is
-  the one helper so far). The full Forge run after the wave is its last proof.
-- **MO-5:** the house curve in 17 places (one `--ease-house` token and the TS constant would do).
-- **MO-6:** a timer dressed as a `Running` by hand three times, and effect elements removed on padded timers.
-- **MO-7:** "join a shared clock part-way" done four ways (a negative delay, delay vars, a `currentTime` seek,
-  a pinned `startTime`).
-- **MO-8's other half:** the two alternating-name keyframe pairs (`card-refused-odd/even`,
-  `deck-editor-land-a/b`). Replaying through `getAnimations()` instead is a perf hypothesis: measure first.
-- **MO-10:** seven `reducedMotion?` host seams that no production caller passes.
-- **End Turn's nudge** (P32): still on `composited-loops.test.ts`'s not-yet list.
-- **The clock and podium pair:** `match-clock-grace` (`clock.css`) has the same body as `podium-glow`
-  (`PodPodium.css`); the guard allowlists it until one file owns both.
+  one context per view, plays every beat through `at()`, and has no `atBeat` or `rams` set. Pinned by
+  `numbers.test.ts`'s "a view lasts as long as it did" and the recipes' Card-motion-off cases.
+- **The kit's clock pair**, w173 B: `lasting(ms)`, the `Running` of a while nothing draws (cancellable, with an
+  optional end run on its own tick), and `fromClock(target, startedAt, prefix?)`, animations joined to a clock
+  part-way (a `Running`'s seeked by `currentTime`, an element's stylesheet animations placed by `startTime` on
+  the document's timeline). Both in `@hadoku/ui-shell/motion`, for a second game's countdown or a late viewer.
+- **MO-6, the effects' half**, w173 B: `shownFor` is `lasting` plus its element's removal. The impact's
+  +1300 ms stays: its falling embers are drawn inside the burst. The crash's +50 ms stays for now:
+  `numbers.test.ts`'s "a view lasts as long as it did" pins its removal at the padded length. **The board's half** (`placed.ts`'s hand-built `Running`, `coin-flip.tsx`'s, the
+  dice's no-op cancel, two `GLIDE_MS` timers): in flight in w173 (A, C).
+- **MO-7, the kit's half**, w173 B: the draft rope's burn and the flyers' `fly-*` loops join their clocks
+  through `fromClock`. **The coin's and the gauntlet's delay vars**: in flight in w173 (C).
+- **MO-4's rest**, w173 B: `Reveal` writes `--reveal-ms` from `REVEAL_MS`, and `reveal.css` declares none;
+  game-ui's paint rule accepts a property a platform sheet reads when the sheet's own component writes it
+  inline.
+- **MO-5** (one `--ease-house` token), **MO-8's other half** (the alternating-name keyframe pairs on
+  `restartMark`), **the clock and podium pair** (one pulse): in flight in w173 (C).
+- **MO-10** (the six `reducedMotion?` host seams; `landCastGhost`'s `tempo`): in flight in w173 (A).
+
+**Still open:**
+
+- Whatever w173 cut, named in its closing note, to the next wave that owns the file.
+- **MO-11, the `cardMotion` rename:** the operator's (a stored preference's migration).
+- **End Turn's swell** (P32): a look decision, still on `composited-loops.test.ts`'s not-yet list.
+- **The `data-shimmer` timing spec:** its clear timed against `getAnimations()`, a scratch claw spec; the
+  tracker's watch.
+- **`entries.ts`'s `toEnd`:** a no-op cancel around `playEntry`/`playLanding`, queued to the board split wave.
 
 ## Not in this programme
 
