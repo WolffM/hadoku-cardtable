@@ -10,26 +10,10 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import type { DraftCard, DraftPlan, DraftStep, PoolSource } from '@hadoku/shared';
+import { draftPool } from '@hadoku/shared/draft-card.testing';
 import { createDraft, packOf, pick, waitingOn, type DraftState } from './engine.ts';
 import { deal } from './deal.ts';
 import { runBots } from './bot.ts';
-
-function makePool(size: number): DraftCard[] {
-  const colours = ['W', 'U', 'B', 'R', 'G'] as const;
-  const rarities = ['common', 'uncommon', 'rare', 'mythic'] as const;
-  return Array.from({ length: size }, (_, i) => ({
-    cardId: `c${i}`,
-    name: `Card ${i}`,
-    manaCost: [String(i % 6), colours[i % 5] as string],
-    manaValue: (i % 6) + 1,
-    colors: [colours[i % 5]],
-    typeLine: i % 3 === 0 ? 'Creature — Test' : 'Instant',
-    oracleText: `Test card ${i}.`,
-    setCode: 'TST',
-    collectorNumber: String(i + 1),
-    rarity: rarities[i % 4],
-  })) as DraftCard[];
-}
 
 const SRC: PoolSource = { kind: 'cube', cubeId: 'steps' };
 const PLAN: DraftPlan = { rounds: [SRC, SRC, SRC] };
@@ -47,7 +31,7 @@ const BOLT_STEPS: DraftStep[] = [
 
 function draftOf(seed: string, seatCount: number, rounds: { size: number; steps: DraftStep[] | null }[], packSize = 15): DraftState {
   const toDeal = rounds.map((r) => ({ source: SRC, ...r }));
-  const packs = deal(PLAN, () => makePool(540), seed, seatCount, toDeal);
+  const packs = deal(PLAN, () => draftPool(540), seed, seatCount, toDeal);
   return createDraft({ draftId: `draft:${seed}`, seed, packs, seatCount, packCount: rounds.length, packSize, rounds, humans: [] });
 }
 

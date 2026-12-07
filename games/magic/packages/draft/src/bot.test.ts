@@ -8,24 +8,11 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import type { DraftCard } from '@hadoku/shared';
+import { draftCard } from '@hadoku/shared/draft-card.testing';
 import { createDraft } from './engine.ts';
 import { botTurn, cardQuality, chooseBurn, choosePick, runBots, scoreCard } from './bot.ts';
 
-function card(name: string, over: Partial<DraftCard> = {}): DraftCard {
-  return {
-    cardId: name,
-    name,
-    manaCost: [],
-    manaValue: 1,
-    colors: [],
-    typeLine: 'Creature — Test',
-    oracleText: '',
-    setCode: 'TST',
-    collectorNumber: '1',
-    rarity: 'common',
-    ...over,
-  };
-}
+const card = (name: string, over: Partial<DraftCard> = {}): DraftCard => draftCard({ name, ...over });
 
 describe('runBots — the loud stall log', () => {
   it('logs nothing on an ordinary pass that completes normally', () => {

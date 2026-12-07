@@ -5,23 +5,11 @@
 
 import { describe, expect, it } from 'vitest';
 import type { DraftCard } from '@hadoku/shared';
+import { draftCard } from '@hadoku/shared/draft-card.testing';
 import { createDraft, packOf } from './engine.ts';
 import { pickSeconds, pickTimeMs, timeoutPick } from './pick-timer.ts';
 
-function card(i: number): DraftCard {
-  return {
-    cardId: `c${i}`,
-    name: `Card ${i}`,
-    manaCost: [],
-    manaValue: i % 6,
-    colors: [],
-    typeLine: 'Creature — Test',
-    oracleText: '',
-    setCode: 'TST',
-    collectorNumber: String(i),
-    rarity: 'common',
-  };
-}
+const card = (i: number): DraftCard => draftCard({ cardId: `c${i}`, name: `Card ${i}`, manaValue: i % 6 });
 
 describe('pickSeconds — MTR Appendix B', () => {
   it('pins every row of the table', () => {

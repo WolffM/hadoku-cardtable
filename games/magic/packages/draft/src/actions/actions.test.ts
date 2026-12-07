@@ -7,6 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { DraftViewSchema, semanticIssues, type DraftCard } from '@hadoku/shared';
+import { draftCard } from '@hadoku/shared/draft-card.testing';
 import { actionsOf, draftActionCards } from './index.ts';
 import { answer, asksOf, createDraft, packOf, pick, receiverOf, usesOf, waitingOn, type DraftState, type PickOptions } from '../engine.ts';
 import { runBots } from '../bot.ts';
@@ -17,7 +18,7 @@ const SEATS = 4;
 const PACK = 5;
 
 export function card(cardId: string, name = `Card ${cardId}`, typeLine = 'Artifact Creature — Construct'): DraftCard {
-  return { cardId, name, manaCost: ['4'], manaValue: 4, colors: [], typeLine, oracleText: '', setCode: 'TST', collectorNumber: '1', rarity: 'uncommon' };
+  return draftCard({ cardId, name, manaCost: ['4'], manaValue: 4, typeLine, rarity: 'uncommon' });
 }
 
 /**

@@ -7,6 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { DraftCard, DraftPlan, PoolSource } from '@hadoku/shared';
+import { draftCard } from '@hadoku/shared/draft-card.testing';
 import { deal, dealSpares, poolShortfall, type DealRound, type RealisticPacks } from './deal.ts';
 import { createDraft, packOf, pick, waitingOn } from './engine.ts';
 import { runBots } from './bot.ts';
@@ -18,34 +19,12 @@ function withoutId(packs: readonly (readonly DraftCard[])[]): unknown {
 
 /** A synthetic cube, named so a test can tell which cube a card came from. */
 function makeCube(name: string, size: number): DraftCard[] {
-  return Array.from({ length: size }, (_, i) => ({
-    cardId: `${name}-${i}`,
-    name: `${name} ${i}`,
-    manaCost: [],
-    manaValue: 0,
-    colors: [],
-    typeLine: 'Creature — Test',
-    oracleText: '',
-    setCode: 'TST',
-    collectorNumber: String(i + 1),
-    rarity: 'common' as const,
-  }));
+  return Array.from({ length: size }, (_, i) => draftCard({ cardId: `${name}-${i}`, name: `${name} ${i}`, manaCost: [], manaValue: 0, collectorNumber: String(i + 1) }));
 }
 
 /** A synthetic set's non-basic singletons, named so a test can tell which set a card came from. */
 function makeSet(code: string, size: number): DraftCard[] {
-  return Array.from({ length: size }, (_, i) => ({
-    cardId: `${code}-${i}`,
-    name: `${code} card ${i}`,
-    manaCost: [],
-    manaValue: 0,
-    colors: [],
-    typeLine: 'Creature — Test',
-    oracleText: '',
-    setCode: code,
-    collectorNumber: String(i + 1),
-    rarity: 'common' as const,
-  }));
+  return Array.from({ length: size }, (_, i) => draftCard({ cardId: `${code}-${i}`, name: `${code} card ${i}`, manaCost: [], manaValue: 0, setCode: code, collectorNumber: String(i + 1) }));
 }
 
 const VINTAGE = makeCube('vintage', 540);
@@ -414,18 +393,8 @@ describe('a full draft, every source kind: completes, and no cardId is ever deal
       const name = `${setCode} common ${i}`;
       const existing = cache.get(name);
       if (existing !== undefined) return existing;
-      const card: DraftCard = {
-        cardId: name.toLowerCase(), // the catalog's canonical name key — SAME for every occurrence
-        name,
-        manaCost: [],
-        manaValue: 1 + (i % 4),
-        colors: [],
-        typeLine: 'Creature — Test',
-        oracleText: '',
-        setCode,
-        collectorNumber: String(i + 1),
-        rarity: 'common',
-      };
+      // cardId is the catalog's canonical name key — SAME for every occurrence
+      const card = draftCard({ cardId: name.toLowerCase(), name, manaValue: 1 + (i % 4), setCode, collectorNumber: String(i + 1) });
       cache.set(name, card);
       return card;
     };

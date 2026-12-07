@@ -9,6 +9,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { DraftViewSchema, type DraftCard, type DraftPlan, type DraftStep, type PoolSource } from '@hadoku/shared';
+import { draftPool } from '@hadoku/shared/draft-card.testing';
 import {
   createDraft,
   directionFor,
@@ -33,30 +34,6 @@ import { deal, poolShortfall } from './deal.ts';
 import { runBots } from './bot.ts';
 import { spectatorView, viewFor, viewsForAllSeats } from './view.ts';
 
-/**
- * A synthetic cube.
- *
- * Deliberately not the real 540-card lists: this file tests the engine, and a
- * generated pool makes the assertions exact (every card is distinguishable, and
- * a count is a count). `cubes.test.ts` runs against Forge's real lists.
- */
-function makePool(size: number): DraftCard[] {
-  const colours = ['W', 'U', 'B', 'R', 'G'] as const;
-  const rarities = ['common', 'uncommon', 'rare', 'mythic'] as const;
-  return Array.from({ length: size }, (_, i) => ({
-    cardId: `c${i}`,
-    name: `Card ${i}`,
-    manaCost: [String(i % 6), colours[i % 5] as string],
-    manaValue: (i % 6) + 1,
-    colors: [colours[i % 5]],
-    typeLine: i % 3 === 0 ? 'Creature — Test' : 'Instant',
-    oracleText: `Test card ${i}.`,
-    setCode: 'TST',
-    collectorNumber: String(i + 1),
-    rarity: rarities[i % 4],
-  })) as DraftCard[];
-}
-
 const HUMANS = [
   { participantId: 'fk:alice', displayName: 'alice' },
   { participantId: 'fk:bob', displayName: 'bob' },
@@ -75,7 +52,7 @@ function newDraft(
   const { pool, ...configOverrides } = overrides;
   const seatCount = configOverrides.seatCount ?? 8;
   const packSize = configOverrides.packSize ?? 15;
-  const packs = deal(planOf('test-pool'), () => pool ?? makePool(540), seed, seatCount, packSize);
+  const packs = deal(planOf('test-pool'), () => pool ?? draftPool(540), seed, seatCount, packSize);
   return createDraft({
     draftId: 'draft:test',
     seed,
@@ -379,12 +356,12 @@ describe('seating', () => {
 describe('pool sizing', () => {
   it('reports a shortfall rather than silently dealing short packs', () => {
     const plan = planOf('test-pool');
-    expect(poolShortfall(plan, () => makePool(360), 8, 15)).toBe(0);
-    expect(poolShortfall(plan, () => makePool(100), 8, 15)).toBe(260);
+    expect(poolShortfall(plan, () => draftPool(360), 8, 15)).toBe(0);
+    expect(poolShortfall(plan, () => draftPool(100), 8, 15)).toBe(260);
   });
 
   it('a short pool still deals full packs', () => {
-    const state = newDraft('short', { pool: makePool(100) });
+    const state = newDraft('short', { pool: draftPool(100) });
     for (const queue of state.queues) expect(queue.map((p) => p.length)).toEqual([15]);
   });
 });
@@ -407,7 +384,7 @@ describe('events', () => {
 
 /** Four seats, every one a bot by occupant but driven here by hand, so a test decides who is fast and who is slow. */
 function table(seed = 'async', seatCount = 4, packSize = 6): DraftState {
-  const packs = deal(planOf('test-pool'), () => makePool(seatCount * packSize * 3), seed, seatCount, packSize);
+  const packs = deal(planOf('test-pool'), () => draftPool(seatCount * packSize * 3), seed, seatCount, packSize);
   return createDraft({ draftId: 'draft:async', seed, packs, seatCount, packCount: 3, packSize, humans: [] });
 }
 
@@ -552,7 +529,7 @@ describe('rounds of their own size (a format’s packs)', () => {
       { source: src, size: 5, steps: null },
       { source: src, size: 3, steps: null },
     ];
-    const packs = deal(planOf('test-pool'), () => makePool(200), seed, 4, rounds);
+    const packs = deal(planOf('test-pool'), () => draftPool(200), seed, 4, rounds);
     return createDraft({ draftId: 'draft:sized', seed, packs, seatCount: 4, packCount: 3, packSize: 15, rounds, humans: [] });
   }
 
@@ -624,7 +601,7 @@ describe('steps: the pack carries them, and a press must match them', () => {
   function stepped(seed = 'stepped', steps: DraftStep[] = STEPS, size = 8, rounds = 2): DraftState {
     const src: PoolSource = { kind: 'cube', cubeId: 'test-pool' };
     const plan = Array.from({ length: rounds }, () => ({ source: src, size, steps }));
-    const packs = deal(planOf('test-pool'), () => makePool(200), seed, 2, plan);
+    const packs = deal(planOf('test-pool'), () => draftPool(200), seed, 2, plan);
     return createDraft({ draftId: 'draft:stepped', seed, packs, seatCount: 2, packCount: rounds, packSize: 15, rounds: plan, humans: [] });
   }
   const ok = (result: ReturnType<typeof pick>): DraftState => {

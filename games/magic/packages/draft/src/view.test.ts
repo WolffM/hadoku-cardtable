@@ -31,6 +31,7 @@ import {
   type SeatTable,
 } from '@wolffm/rooms-protocol';
 import { DraftViewSchema, safeParseDraftView, type DraftCard, type DraftStep, type PoolSource } from '@hadoku/shared';
+import { draftPool } from '@hadoku/shared/draft-card.testing';
 import { createDraft, packOf, pick, seatDone, waitingOn, type DraftState } from './engine.ts';
 import { deal } from './deal.ts';
 import { spectatorView, viewFor, watcherView } from './view.ts';
@@ -46,23 +47,6 @@ function idOccupant(rows: readonly { id: SeatId; occupant: unknown }[]) {
   return rows.map(({ id, occupant }) => ({ id, occupant }));
 }
 
-function makePool(size: number): DraftCard[] {
-  const colours = ['W', 'U', 'B', 'R', 'G'] as const;
-  const rarities = ['common', 'uncommon', 'rare', 'mythic'] as const;
-  return Array.from({ length: size }, (_, i) => ({
-    cardId: `c${i}`,
-    name: `Card ${i}`,
-    manaCost: [String(i % 6), colours[i % 5] as string],
-    manaValue: (i % 6) + 1,
-    colors: [colours[i % 5]],
-    typeLine: i % 3 === 0 ? 'Creature — Test' : 'Instant',
-    oracleText: `Test card ${i}.`,
-    setCode: 'TST',
-    collectorNumber: String(i + 1),
-    rarity: rarities[i % 4],
-  })) as DraftCard[];
-}
-
 /**
  * A draft dealt for four seats. Two humans, two bots, four pools.
  *
@@ -70,7 +54,7 @@ function makePool(size: number): DraftCard[] {
  */
 function dealtForFour(): DraftState {
   const src: PoolSource = { kind: 'cube', cubeId: 'seat-rows' };
-  const pool = makePool(240);
+  const pool = draftPool(240);
   return createDraft({
     draftId: 'draft:seat-rows',
     seed: 'seat-rows',
@@ -267,7 +251,7 @@ describe('a format’s steps and burns on the wire', () => {
   function bolt(steps: DraftStep[] | null = STEPS): DraftState {
     const src: PoolSource = { kind: 'cube', cubeId: 'v' };
     const rounds = Array.from({ length: 2 }, () => ({ source: src, size: 8, steps }));
-    const pool = makePool(64);
+    const pool = draftPool(64);
     const packs = deal({ rounds: [src, src, src] }, () => pool, 'bolt-view', 2, rounds);
     return createDraft({ draftId: 'draft:bolt-view', seed: 'bolt-view', packs, seatCount: 2, packCount: 2, packSize: 15, rounds, humans: [] });
   }
