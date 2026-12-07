@@ -6,7 +6,7 @@
  * {@link Autopilot.openAsk} before the seat is shown it.
  */
 
-import { cardName, type ChoiceOption, type ClientFrame, type ServerFrame, type TriggerDecision } from '@hadoku/forge-wire';
+import { cardName, DELTA_TYPE, deltaKey, type ChoiceOption, type ClientFrame, type ServerFrame, strOf, type TriggerDecision } from '@hadoku/forge-wire';
 import { stopAt, stopCovers, type StopPhase } from '@hadoku/shared';
 import type { ClientOutcome, MatchShell } from '@hadoku/game-server/play/match/shell';
 
@@ -54,6 +54,8 @@ export interface AutopilotSession {
 	now(): number;
 	command(command: BridgeCommand): void;
 	send(s: SeatState, frame: ServerFrame): void;
+	/** One line in this seat's game log, as Forge's own lines reach it ({@link GameLog.say}). */
+	say(s: SeatState, message: string): void;
 	disabledBar(bar: ButtonsFrame): ButtonsFrame;
 	tellWatchers(s: SeatState, frame: ServerFrame): void;
 	checkWaitingOn(): void;
@@ -717,6 +719,13 @@ export class Autopilot {
 	 * Forge re-sends the prompt between the taps it makes, with the cost not yet
 	 * paid and Auto dead, and that window is Forge paying, not Forge stuck.
 	 * Returns whether it pressed, so the caller withholds the window.
+	 *
+	 * A cost another player's spell or a trigger put on the seat is answered the
+	 * same way and then said once, to every seat ({@link sayUnpaid}). The seat is
+	 * never shown the question, and the lines around its answer — the trigger, then
+	 * "Send countered spell to Graveyard" — say neither that the seat was asked to
+	 * pay nor that it could not, which is the one fact that explains them. No
+	 * refusal is shown either way: the seat tried nothing.
 	 */
 	maybeCancelUnpayable(s: SeatState, read: WindowRead): boolean {
 		const gate = this.autoGateFacts(s, read);
@@ -744,7 +753,24 @@ export class Autopilot {
 		// (Mana Tithe's {1}) was never something it tried, and its answer is what happens next (the
 		// operator, 2026-11-19: *"it shouldn't show that error text unless i was trying to do something"*).
 		if (own) this.session.send(s, { kind: 'notify', method: 'flashIncorrectAction', cause: 'unpayable' });
+		else if (facts.cost !== null) this.sayUnpaid(s, facts.cost);
 		return true;
+	}
+
+	/**
+	 * `<player> cannot pay <cost>.`, with the card the payment was for when the prompt named
+	 * one, to every human seat in the words of the game's own log (the player's name as Forge
+	 * has it, which each client renames as it renames every line's). The payer's own seat is
+	 * told in the same words: "you cannot pay" would read as the board scolding, and this is
+	 * the game's account of what happened, like the lines around it.
+	 */
+	private sayUnpaid(s: SeatState, cost: string): void {
+		const board = s.history.board;
+		const payer = s.playerId === null ? null : strOf(board.get(deltaKey(DELTA_TYPE.player, s.playerId)), 'Name');
+		const card = s.payment?.card ?? null;
+		const name = card === null ? null : cardName(board, card);
+		const text = `${payer ?? 'A player'} cannot pay ${cost}${name === null ? '' : ` for ${name}`}.`;
+		for (const seat of this.session.seats) if (!seat.ai && seat.playerId !== null) this.session.say(seat, text);
 	}
 
 	/** A question {@link answerability} cannot classify: forwarded as today, never dropped, and said once. */
