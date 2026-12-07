@@ -1859,7 +1859,7 @@ describe('wave 32 §B — Q4b: the drag that is ours', () => {
     const li = container.querySelector<HTMLElement>('.seat[data-viewer] [data-card-id="8"]')!;
     expect(li.hasAttribute('data-arrange-card'), 'the seam the gestures layer stands down on').toBe(true);
     expect(li.hasAttribute('draggable'), 'the browser is never asked to drag it').toBe(false);
-    for (const file of ['Board.tsx', 'CardOnBoard.tsx', 'useArrangeDrag.ts', 'interaction.ts', 'arrangement.ts', 'arrangement-store.ts', 'snap.ts', 'placement.ts']) {
+    for (const file of ['Board.tsx', 'zones.tsx', 'stack-view.tsx', 'CardOnBoard.tsx', 'CardBadges.tsx', 'useArrangeDrag.ts', 'interaction.ts', 'arrangement.ts', 'arrangement-store.ts', 'snap.ts', 'placement.ts']) {
       const source = withoutComments(readSheet(import.meta.dirname ?? 'games/magic/ui/src/play', file)).replace(/^\s*\/\/.*$/gm, '');
       expect(source, file).not.toMatch(/draggable=|dataTransfer|onDrag|onDrop\b|dropEffect|effectAllowed|DragEvent/);
     }
