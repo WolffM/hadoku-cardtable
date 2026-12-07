@@ -400,6 +400,7 @@ export function installDice(canvas: HTMLElement, host: DiceHost = {}): DiceHandl
     const still = prefersReducedMotion();
     const ctx: AnimateContext = { reduced: still, stage: Stage.of(root) };
     const downs: Promise<void>[] = [];
+    const settles: (() => void)[] = [];
     const thrown = diceOf(roll).map(
       (die, i) =>
         new Promise<void>((resolve) => {
@@ -411,6 +412,7 @@ export function installDice(canvas: HTMLElement, host: DiceHost = {}): DiceHandl
             resolve();
           };
           landing.add(settle);
+          settles.push(settle);
           const go = (): void => void throwDie(root, roll, die, own, diePath(card, box, own, i), ctx, down).then(settle, settle);
           // Reduced motion: every die is simply there, at once.
           if (i === 0 || still) go();
@@ -419,7 +421,7 @@ export function installDice(canvas: HTMLElement, host: DiceHost = {}): DiceHandl
     );
     // The pacer lets go once the roll is `UNLOCK_AT` through and every die is down, the last pop still playing: a
     // tumble the page started a slow frame late is still in its last tenth when the roll's own 90% comes.
-    if (!still) ctx.stage?.track({ finished: Promise.all(thrown).then(() => undefined), cancel: () => undefined, endsInMs: rollMs(thrown.length) }, { root, after: Promise.all(downs) });
+    if (!still) ctx.stage?.track({ finished: Promise.all(thrown).then(() => undefined), cancel: () => settles.forEach((settle) => settle()), endsInMs: rollMs(thrown.length) }, { root, after: Promise.all(downs) });
   }
 
   return {

@@ -24,7 +24,7 @@ import type { BoardView } from '../../board-view.ts';
 import type { LiveMatch } from '../match.ts';
 import { handCardWidth, sizeAsCard } from '../../card-size.ts';
 import { GLIDE_MS } from '../../motion.ts';
-import { centre, prefersReducedMotion, type MotionContext } from '@hadoku/ui-shell/motion';
+import { afterGlide, centre, prefersReducedMotion, type MotionContext } from '@hadoku/ui-shell/motion';
 import { motionContext } from '@hadoku/ui-shell/effects';
 import { cardBox, overlayOf } from '../board-dom.ts';
 import { copyOfCard } from '../departures.ts';
@@ -115,17 +115,17 @@ export function clearDropCues(canvas: ParentNode): void {
 export const CAST_LIFT_ATTR = 'data-cast-lift';
 
 /**
- * A pending `floatCastLiftHome` per card id, so a new lift/park on the same id cannot be clobbered by
- * a stale one. A float superseded that way still ends what it drew: its `onDone` takes away the
+ * A pending `floatCastLiftHome` per card id, held by its wait's `stop`, so a new lift/park on the same
+ * id cannot be clobbered by a stale one. A float superseded that way still ends what it drew: its `onDone` takes away the
  * stand-in it was floating (a cancelled cast's ghost), which nothing else would — the card's own
  * element is the new lift's, so only that part of the clean-up is skipped.
  */
-const returnTimers = new Map<number, { readonly timer: ReturnType<typeof setTimeout>; readonly onDone: () => void }>();
+const returnTimers = new Map<number, { readonly stop: () => void; readonly onDone: () => void }>();
 
 function cancelReturnTimer(id: number): void {
   const pending = returnTimers.get(id);
   if (pending === undefined) return;
-  clearTimeout(pending.timer);
+  pending.stop();
   returnTimers.delete(id);
   pending.onDone();
 }
@@ -183,13 +183,12 @@ export function clearCastLift(root: ParentNode, id: number): void {
  * Float a card back to `home` — the card's own box centre at the moment it
  * was first lifted — with a short CSS transition, then let it go.
  * `./gestures.css`'s `[data-cast-lift='returning']` rule is what actually
- * animates the `left`/`top` change this function makes; this function only
- * needs to know WHEN the animation is done, to call `clearCastLift`.
+ * animates the `left`/`top` change this function makes; this function waits
+ * for that transition's own end (`afterGlide`), to call `clearCastLift`.
  *
  * `prefers-reduced-motion` is read here too, not only in CSS: skipping the
- * timer outright, rather than letting a now-instant transition still hold
- * the attribute for `GLIDE_MS`, keeps the clean-up synchronous for a
- * caller that needs it to be.
+ * wait outright, rather than letting a now-instant transition still hold
+ * the attribute, keeps the clean-up synchronous for a caller that needs it to be.
  *
  * `id` null: a stand-in for a card this screen cannot name — the other seat's
  * card going back into their hidden hand (`../presence.ts`) — so there is no
@@ -217,8 +216,8 @@ export function floatCastLiftHome(
     onDone();
   };
   if (prefersReducedMotion()) return done();
-  const timer = setTimeout(done, GLIDE_MS);
-  if (id !== null) returnTimers.set(id, { timer, onDone });
+  const stop = afterGlide(el, done, GLIDE_MS);
+  if (id !== null) returnTimers.set(id, { stop, onDone });
 }
 
 /**
@@ -377,7 +376,7 @@ export function landCastGhost(root: ParentNode, id: number | null, ghost: HTMLEl
 
 /** Every lift away, whoever it belonged to — on dispose, so a board left behind carries none, and every pending float-back timer with it. */
 export function clearAllCastLifts(root: ParentNode): void {
-  for (const { timer } of returnTimers.values()) clearTimeout(timer);
+  for (const { stop } of returnTimers.values()) stop();
   returnTimers.clear();
   for (const el of root.querySelectorAll<HTMLElement>(`[${CAST_LIFT_ATTR}]`)) {
     el.removeAttribute(CAST_LIFT_ATTR);

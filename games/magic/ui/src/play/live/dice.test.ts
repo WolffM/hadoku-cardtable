@@ -266,6 +266,29 @@ describe('what the roll decides waits for the die', () => {
       vi.useRealTimers();
     }
   });
+
+  it('the roll’s cancel settles its throws: what waits on the roll goes at once, the dice still in the air', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+    const { restore } = animateOnTheClock(0);
+    const track = vi.spyOn(stage, 'track');
+    const dice = installDice(board());
+    try {
+      dice.notify([roll({ results: [11, 18] })], view);
+      const run = track.mock.calls.map(([r]) => r).find((r) => r.endsInMs === rollMs(2))!;
+      let over = false;
+      void run.finished.then(() => (over = true));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(over, 'in the air').toBe(false);
+      run.cancel();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(over, 'settled the moment it is cancelled').toBe(true);
+    } finally {
+      track.mockRestore();
+      dice.dispose();
+      restore();
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('Card motion off reaches the layer', () => {

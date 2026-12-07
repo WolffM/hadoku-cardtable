@@ -653,8 +653,8 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
     nextFrame(() => {
       ghost.style.left = `${to.left + to.width / 2 - box.left}px`;
       ghost.style.top = `${to.top + to.height / 2 - box.top}px`;
+      afterGlide(ghost, () => ghost.remove(), GLIDE_MS);
     });
-    setTimeout(() => ghost.remove(), GLIDE_MS);
   }
 
   function draw(echo: PresenceEcho): void {

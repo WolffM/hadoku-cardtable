@@ -95,7 +95,7 @@ import { artistsReady } from '../../draft/artists.ts';
 import { artReady, cardImageUrl } from '../../draft/cardImage.ts';
 import { battlefieldCardWidth, handCardWidth, onCardWidthsChanged, sizeAsCard } from '../card-size.ts';
 import { CUE, GLIDE_MS, HOUSE_DURATIONS, loopPhase, PLACEMENT_WAIT_MS } from '../motion.ts';
-import { nextFrame, prefersReducedMotion, restartMark, Stage, timerSet, writeDurations, type Rect } from '@hadoku/ui-shell/motion';
+import { lasting, nextFrame, prefersReducedMotion, restartMark, Stage, timerSet, writeDurations, type Rect } from '@hadoku/ui-shell/motion';
 import { AbilityChip } from './AbilityChip.tsx';
 import { resolvedTempo } from './tempo.ts';
 import { HiddenCard } from '../HiddenCard.tsx';
@@ -995,7 +995,7 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
   function countering(ms: number, ...els: Element[]): void {
     const stage = Stage.of(canvas);
     for (const el of els) stage?.trackCss(el, 'placed-');
-    stage?.track({ finished: new Promise((over) => setTimeout(over, ms)), cancel: () => undefined, endsInMs: ms }, { root: canvas });
+    stage?.track(lasting(ms), { root: canvas });
   }
 
   /**
