@@ -204,7 +204,6 @@ export function boxAt(el: Element, left: number, top: number, width = 40, height
   stubBox(el, { left, top, width, height });
 }
 
-export const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
 export const mineOf = (m: LiveMatch) => m.view!.players.find((p) => p.isViewer)!;
 export const theirsOf = (m: LiveMatch) => m.view!.players.find((p) => !p.isViewer)!;
 

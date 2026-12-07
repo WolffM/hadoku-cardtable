@@ -44,7 +44,6 @@ import {
   declaringAttackersBoard,
   drag,
   faceEl,
-  frame,
   GAME_KEY,
   gestureBoard,
   gestures,
@@ -60,6 +59,8 @@ import {
 
 useGestureBoard();
 
+/** The next frame. Each file keeps its own: the motion ratchet counts a direct `requestAnimationFrame(` outside a test file, and a wait is not motion. */
+const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
 /** This file's own delta numbers for the frames it builds; the kit's builders count theirs. */
 let seq = 27;
 
