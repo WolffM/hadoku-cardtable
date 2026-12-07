@@ -6,6 +6,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { claimParticles, PARTICLE_BUDGET, setMotionChoices, Stage, type Point } from '../motion/index.ts';
+import { motionContext } from './context.ts';
 import { crash, CRASH_MS, rocks, shake } from './crash.ts';
 import { fly, impact } from './projectile.ts';
 
@@ -51,7 +52,8 @@ describe('crash', () => {
     vi.useFakeTimers();
     const root = document.createElement('div');
     document.body.append(root);
-    const el = crash(root, { x: 120, y: 80 }, 0.3, 'c');
+    crash({ x: 120, y: 80 }, 0.3, 'c', 1, motionContext(root));
+    const el = root.querySelector<HTMLElement>('.effect-crash')!;
     expect([el.style.left, el.style.top]).toEqual(['120px', '80px']);
     expect(el.querySelectorAll('.effect-crash__ring')).toHaveLength(1);
     expect(el.querySelectorAll('.effect-crash__rock')).toHaveLength(rocks('c', 0.3).length);
@@ -64,9 +66,11 @@ describe('crash', () => {
     const root = document.createElement('div');
     document.body.append(root);
     claimParticles(root, PARTICLE_BUDGET, 6, Date.now(), Date.now() + 5000);
-    const el = crash(root, { x: 0, y: 0 }, 1, 'c');
+    crash({ x: 0, y: 0 }, 1, 'c', 1, motionContext(root));
+    const el = root.querySelector<HTMLElement>('.effect-crash')!;
     expect([el.querySelectorAll('.effect-crash__rock').length, el.querySelectorAll('.effect-crash__dust').length]).toEqual([4, 2]);
-    expect(impact(root, { x: 0, y: 0 }, 'bolt', 'i', 'R', 1).querySelectorAll('.effect-blast__spark')).toHaveLength(3);
+    impact({ x: 0, y: 0 }, 'bolt', 'i', 'R', 1, motionContext(root));
+    expect(root.querySelector('.effect-impact')!.querySelectorAll('.effect-blast__spark')).toHaveLength(3);
   });
 });
 
@@ -83,9 +87,10 @@ describe('a blow on the board’s stage', () => {
     board.append(root);
     document.body.append(board);
     const drawing = stage.drawingCount;
-    crash(root, { x: 0, y: 0 }, 1, 'stage-c', 1, 2);
-    shake(root, 6, 'stage-s', 2);
-    fly(root, { x: 0, y: 0 }, { x: 100, y: 100 }, 'stage-f', 'bolt', 400, 'R', 1, 2);
+    const ctx = motionContext(root, { tempo: 2 });
+    crash({ x: 0, y: 0 }, 1, 'stage-c', 1, ctx);
+    shake(root, 6, 'stage-s', ctx);
+    fly({ x: 0, y: 0 }, { x: 100, y: 100 }, 'stage-f', 'bolt', 400, 'R', 1, ctx);
     const blows = made.length;
     expect(blows, 'rocks, a shake and a ball').toBeGreaterThan(3);
     expect(made.every(({ anim }) => stage.isBeat(anim) && anim.playbackRate === 2), 'each a beat, at its tempo').toBe(true);
@@ -97,7 +102,7 @@ describe('a blow on the board’s stage', () => {
 describe('a crash with Card motion off', () => {
   afterEach(() => setMotionChoices({}));
   /** How these cases call the recipe. */
-  const drawCrash = (root: HTMLElement, at: Point, power: number, key: string): void => void crash(root, at, power, key);
+  const drawCrash = (root: HTMLElement, at: Point, power: number, key: string): void => void crash(at, power, key, 1, motionContext(root));
 
   it('draws its ring and its rocks where it lands, and is gone once they have flown', () => {
     vi.useFakeTimers();

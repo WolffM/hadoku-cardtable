@@ -138,7 +138,7 @@ import {
   REVEAL_BEAT_MS,
   type BoardSound,
 } from '../motion.ts';
-import { at, centre, hold, markTempo, moment, particleShare, prefersReducedMotion, restartMark, Stage, timerSet, together, writeDurations, type Running, type Timed } from '@hadoku/ui-shell/motion';
+import { at, centre, hold, markTempo, moment, particleShare, prefersReducedMotion, restartMark, Stage, timerSet, together, writeDurations, type MotionContext, type Running, type Timed } from '@hadoku/ui-shell/motion';
 import { battlefieldCard, faceBox, overlayOf, zoneOf } from './board-dom.ts';
 import { DEPARTURE_ATTR, departureCause, departuresOf, exitMotionFor, exitMs, LEAVING_GAP_ATTR, type Departure } from './departures.ts';
 import { ALIGN_MS, bendOf, BLAST_MS, blast, boxIn, contactMs, fanOf, ram, RAM_STAGGER_MS, ramMs, strikeOffset, windUpOf, type Point, type RamEnd, type RamKind } from './ram.ts';
@@ -893,7 +893,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
 
   /**
    * One hit: a mark from `from` to `to`, then `land` — at once under reduced motion, where only the flash is drawn.
-   * `delayMs` and the flight are on the instance's clock (`tempo`).
+   * `delayMs` and the flight are on the instance's clock (`ctx.tempo`).
    * `retarget` finds where it lands again when `to` is no longer drawn by its beat: a card that left its row in a
    * view after this one is its kept gap, and its stand-in, by then.
    */
@@ -906,9 +906,10 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     land: () => void,
     hue: ManaColor | null,
     amount: number,
-    tempo: number,
+    ctx: MotionContext,
     retarget?: () => Element | null,
   ): void {
+    const { tempo } = ctx;
     const power = damagePower(amount);
     const ms = HIT_MS;
     const root = overlay();
@@ -931,12 +932,12 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
       const leavingId = target.getAttribute(LEAVING_GAP_ATTR);
       const end = centreIn((leavingId === null ? null : root.querySelector(`[${DEPARTURE_ATTR}="${leavingId}"]`)) ?? target, box);
       const look = colour === 'danger' ? 'bolt' : 'heal';
-      const ball = fly(root, centreIn(from, box), end, key, look, ms, hue ?? 'C', power, tempo);
+      const ball = fly(centreIn(from, box), end, key, look, ms, hue ?? 'C', power, ctx);
       schedule(() => {
-        ball.remove();
-        impact(root, end, look, key, hue ?? 'C', power, tempo);
+        ball.cancel();
+        impact(end, look, key, hue ?? 'C', power, ctx);
         // A spell's own blow shakes the table too (`boltShakePx`).
-        if (look === 'bolt') shakes.add(shake(canvas, boltShakePx(amount), key, tempo));
+        if (look === 'bolt') shakes.add(shake(canvas, boltShakePx(amount), key, ctx).cancel);
         flash(target.isConnected ? target : (retarget?.() ?? target), colour, tempo);
         land();
       }, ms / tempo);
@@ -953,18 +954,18 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
    * struck player's portrait looks wrong); two creatures' blow only shakes it, the
    * rammers being out on the table.
    */
-  function bang(to: Element, key: string, amount: number, tempo: number, at: Point | null = null, share = 1, charger: { w: number; h: number } | null = null): void {
+  function bang(to: Element, key: string, amount: number, ctx: MotionContext, at: Point | null = null, share = 1, charger: { w: number; h: number } | null = null): void {
     const root = overlay();
     if (root === null || reduced()) return;
     const point = at ?? centreIn(to, root.getBoundingClientRect());
-    crash(root, point, damagePower(amount), key, share, tempo);
+    crash(point, damagePower(amount), key, share, ctx);
     const weight = entryWeight(amount);
     if (charger === null) {
-      shakes.add(shake(canvas, weight.shakePx, key, tempo));
+      shakes.add(shake(canvas, weight.shakePx, key, ctx).cancel);
       return;
     }
     const box = root.getBoundingClientRect();
-    shakes.add(quake(canvas, root, { x: box.left + point.x, y: box.top + point.y, ...charger }, { ...weight, cracks: null }, key, null, tempo).cancel);
+    shakes.add(quake(canvas, root, { x: box.left + point.x, y: box.top + point.y, ...charger }, { ...weight, cracks: null }, key, null, ctx.tempo).cancel);
   }
 
   /**
@@ -1113,7 +1114,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     const nextBolt = (): number => startMs + bolt++ * BOLT_STAGGER_MS;
     /** The view's timeline, each part set off as it is reached, on this instance's clock: its length is theirs. */
     const stage = Stage.of(canvas);
-    const ctx = motionContext(overlay() ?? canvas, tempo);
+    const ctx = motionContext(overlay() ?? canvas, { tempo, reduced: reduced() });
     const parts: Running[] = [];
     const play = (clip: Timed): void => void parts.push(clip(ctx));
     const leaving = new Map(diff.departures.map((d) => [d.cardId, d]));
@@ -1249,7 +1250,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
             },
             null,
             source.amount,
-            tempo,
+            ctx,
           );
         }
         continue;
@@ -1283,7 +1284,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
         // Seeded by the resolution too (the stack item's own id), so every cast flies its own
         // arc — the same key on both screens; a later instance of the same resolution adds its index.
         const key = i === 0 ? `player:${change.playerId}:${hitItem.id}` : `player:${change.playerId}:${hitItem.id}:${i}`;
-        hit(hitOrigin, face, key, lifeColour(chunk.delta), delay, land, item === undefined ? (carried?.hue ?? null) : spellHue, Math.abs(chunk.delta), tempo);
+        hit(hitOrigin, face, key, lifeColour(chunk.delta), delay, land, item === undefined ? (carried?.hue ?? null) : spellHue, Math.abs(chunk.delta), ctx);
         if (chunk.delta < 0) boltSound(delay + HIT_MS, -chunk.delta);
       });
     }
@@ -1316,12 +1317,12 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
       if (origin === null) {
         play(at(delay, moment(() => {
           // A rammed hit's crash is its ram's (below): one per blow, where the two cards meet.
-          if (!combat?.hitAt.has(h.seq)) bang(target, key, h.amount, tempo);
+          if (!combat?.hitAt.has(h.seq)) bang(target, key, h.amount, ctx);
           land();
         })));
       } else {
         play(hold(landsAt));
-        hit(origin, target, key, 'danger', delay, land, spellHue, h.amount, tempo, () => hitTarget(h.cardId));
+        hit(origin, target, key, 'danger', delay, land, spellHue, h.amount, ctx, () => hitTarget(h.cardId));
         boltSound(landsAt, h.amount);
       }
     }
@@ -1466,7 +1467,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
           at(
             plan.delayMs + contactMs(plan.kind),
             moment(() => {
-              bang(target, `crash:${plan.sourceId}`, plan.amount, tempo, point, crashShare, plan.kind === 'charge' ? { w: from.w, h: from.h } : null);
+              bang(target, `crash:${plan.sourceId}`, plan.amount, ctx, point, crashShare, plan.kind === 'charge' ? { w: from.w, h: from.h } : null);
               if (launch !== null) shakes.add(recoil(target, launch, to, plan.amount, `crash:${plan.sourceId}`, tempo));
             }),
           ),

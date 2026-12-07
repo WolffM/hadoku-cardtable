@@ -55,14 +55,14 @@ export function quake(
 ): { done: Promise<unknown>; cancel: () => void } {
   const anims: Running[] = [];
   const done: Promise<unknown>[] = [];
-  const ctx = motionContext(overlay, tempo);
-  const still = shake(board, weight.shakePx, key, tempo);
+  const ctx = motionContext(overlay, { tempo });
+  const still = shake(board, weight.shakePx, key, ctx);
   if (weight.cracks !== null) done.push(crackle(board, at, weight.cracks, key, anims, ctx));
   if (weight.shove.rings > 0) done.push(shove(board, at, self, weight, key, anims, ctx));
   return {
     done: Promise.all(done),
     cancel: () => {
-      still();
+      still.cancel();
       for (const a of anims) a.cancel();
     },
   };

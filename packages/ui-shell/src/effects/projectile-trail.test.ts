@@ -6,6 +6,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeRect, stubBox } from '../../../game-ui/src/fake-layout.testing.ts';
 
+import { motionContext } from './context.ts';
 import { fly } from './projectile.ts';
 
 afterEach(() => {
@@ -31,7 +32,8 @@ describe('trail', () => {
     });
     let frame = 0;
     for (const n of [1, 2, 3]) {
-      const ball = fly(root, { x: 100 * n, y: 600 }, { x: 500, y: 100 }, `hit:${n}`, 'bolt', 1000, null, 1);
+      fly({ x: 100 * n, y: 600 }, { x: 500, y: 100 }, `hit:${n}`, 'bolt', 1000, null, 1, motionContext(root));
+      const ball = root.querySelector<HTMLElement>(`[data-hit="hit:${n}"]`)!;
       ball.getBoundingClientRect = () => {
         log.push('read');
         return fakeRect({ left: 100 * n + frame * 40, top: 600 - frame * 40, width: 20, height: 20 });

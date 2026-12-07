@@ -8,8 +8,8 @@
  * give the page a scrollbar (table-fit). Reduced motion: none of it.
  */
 
-import { animate, markTempo, screenShakeAllowed, shared, Stage, type Point } from '../motion/index.ts';
-import { damageSize, motionContext, seedOf } from './context.ts';
+import { animate, markTempo, screenShakeAllowed, shared, Stage, STILL, type MotionContext, type Point, type Running } from '../motion/index.ts';
+import { damageSize, seedOf, shownFor } from './context.ts';
 import './crash.css';
 
 /** How long a crash's dust and rocks are drawn. */
@@ -54,9 +54,9 @@ export function rocks(key: string, power: number, share = 1, most = Infinity): R
   });
 }
 
-/** Draw a crash at `at` (overlay coordinates) inside `root`, at `share` of its particles and out of the board's pool; it removes itself. */
-export function crash(root: HTMLElement, at: Point, power: number, key: string, share = 1, tempo = 1): HTMLElement {
-  const ctx = motionContext(root, tempo);
+/** Draw a crash at `at` (overlay coordinates) in `ctx`'s overlay, at `share` of its particles and out of the board's pool; it removes itself. */
+export function crash(at: Point, power: number, key: string, share: number, ctx: MotionContext): Running {
+  const { overlay: root, tempo } = ctx;
   const now = Date.now();
   const puffs = ctx.particles(shared(puffCount(power), share, 2), 2, now, now + CRASH_MS / tempo);
   const thrown = ctx.particles(shared(rockCount(power), share, 4), 4, now, now + CRASH_MS / tempo);
@@ -97,8 +97,7 @@ export function crash(root: HTMLElement, at: Point, power: number, key: string, 
     );
   }
   root.append(el);
-  setTimeout(() => el.remove(), (CRASH_MS + 50) / tempo);
-  return el;
+  return shownFor(el, (CRASH_MS + 50) / tempo);
 }
 
 /** How long a shake of `px` runs: longer the further it goes. */
@@ -108,11 +107,11 @@ export function shakeMsOf(px: number): number {
 
 /**
  * Shake `board` by `px`: a few quick, dying jolts, as far and as long as `px` says — a blow's, a
- * landing's or a spell's own, as the caller weighs it. Its container clips while it does. Returns a cancel.
+ * landing's or a spell's own, as the caller weighs it. Its container clips while it does.
  */
-export function shake(board: HTMLElement, px: number, key: string, tempo = 1): () => void {
+export function shake(board: HTMLElement, px: number, key: string, ctx: MotionContext): Running {
   // The player's Screen shake switch (`../motion/switches.ts`): off, the blow lands with the table still.
-  if (px <= 0 || !screenShakeAllowed()) return () => undefined;
+  if (px <= 0 || !screenShakeAllowed()) return STILL;
   const frames: Keyframe[] = [{ translate: '0px 0px' }];
   const jolts = 6;
   for (let i = 1; i < jolts; i++) {
@@ -123,7 +122,7 @@ export function shake(board: HTMLElement, px: number, key: string, tempo = 1): (
   frames.push({ translate: '0px 0px' });
   const holder = board.parentElement;
   holder?.setAttribute(SHAKING_ATTR, '');
-  const jolt = animate(board, frames, { duration: shakeMsOf(px), easing: 'linear', composite: 'add' }, { tempo, stage: Stage.of(board) });
+  const jolt = animate(board, frames, { duration: shakeMsOf(px), easing: 'linear', composite: 'add' }, { tempo: ctx.tempo, reduced: ctx.reduced, stage: Stage.of(board) });
   void jolt.finished.then(() => holder?.removeAttribute(SHAKING_ATTR));
-  return jolt.cancel;
+  return jolt;
 }

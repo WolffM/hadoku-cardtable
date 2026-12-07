@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 /*
  * What every effect is drawn with (`context.ts`): `seedOf` draws the same on both screens, now and as it did
- * before it moved here; a blow's context is the overlay's stage and pool, never reduced; `damageSize` is the
+ * before it moved here; a view's context is the overlay's stage and pool, reduced as the player's switch says; `damageSize` is the
  * one scale a damage effect grows by.
  */
 import { describe, expect, it } from 'vitest';
 
-import { Stage } from '../motion/index.ts';
+import { setMotionChoices, Stage } from '../motion/index.ts';
 import { damageSize, motionContext, seedOf } from './context.ts';
 
 describe('seedOf', () => {
@@ -23,11 +23,23 @@ describe('motionContext', () => {
     document.body.append(overlay);
     const stage = new Stage();
     const detach = stage.attach(overlay);
-    const ctx = motionContext(overlay, 2);
+    const ctx = motionContext(overlay, { tempo: 2 });
     expect([ctx.stage, ctx.overlay, ctx.tempo, ctx.reduced]).toEqual([stage, overlay, 2, false]);
     expect(motionContext(overlay).tempo).toBe(1);
     detach();
     overlay.remove();
+  });
+
+  it('reads reduced motion from the player’s Card motion switch, unless the caller says', () => {
+    const overlay = document.createElement('div');
+    setMotionChoices({ cardMotion: false });
+    try {
+      expect(motionContext(overlay).reduced, 'Card motion off').toBe(true);
+    } finally {
+      setMotionChoices({});
+    }
+    expect(motionContext(overlay).reduced, 'Card motion on').toBe(false);
+    expect(motionContext(overlay, { reduced: true }).reduced, 'the caller’s word').toBe(true);
   });
 });
 

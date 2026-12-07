@@ -34,8 +34,8 @@
  * Every element is in the board's overlay, never a transform on a card in a row (table-fit).
  */
 
-import { animate, centre, markTempo, rel, STILL, weightEase, type MotionContext, type Point } from '../motion/index.ts';
-import { damageSize, motionContext, seedOf } from './context.ts';
+import { animate, centre, markTempo, rel, STILL, weightEase, type MotionContext, type Point, type Running } from '../motion/index.ts';
+import { damageSize, seedOf, shownFor } from './context.ts';
 
 import './projectile.css';
 
@@ -90,13 +90,15 @@ export function slingFrames(start: Point, end: Point, power: number, size: numbe
 }
 
 /**
- * Fly a projectile of `look` from `start` to `end` (overlay coordinates) over `ms`, inside `root`, on
- * its sling's path (`slingFrames`), trailing fire behind it (`trail`). Returns the ball, marked
- * `data-hit=<key>` while it flies; it and its trail remove themselves when they arrive. Without the Web
- * Animations API (a test's DOM) the ball is placed at the end at once and trails nothing. `ms` is on the hit's own
- * clock, which runs `tempo` times the wall's (`markTempo`). `colour`, when given, is its `data-colour`.
+ * Fly a projectile of `look` from `start` to `end` (overlay coordinates) over `ms`, in `ctx`'s overlay, on
+ * its sling's path (`slingFrames`), trailing fire behind it (`trail`). The ball is marked `data-hit=<key>` while it
+ * flies; it and its trail remove themselves when they arrive, and cancelling takes the ball off at once. Without the
+ * Web Animations API (a test's DOM) the ball is placed at the end at once, trails nothing and stays until cancelled.
+ * `ms` is on the hit's own clock, which runs `ctx.tempo` times the wall's (`markTempo`). `colour`, when given, is its
+ * `data-colour`.
  */
-export function fly(root: HTMLElement, start: Point, end: Point, key: string, look: ProjectileLook, ms: number, colour: string | null = null, power: number | null = null, tempo = 1): HTMLElement {
+export function fly(start: Point, end: Point, key: string, look: ProjectileLook, ms: number, colour: string | null, power: number | null, ctx: MotionContext): Running {
+  const { overlay: root, tempo } = ctx;
   const p = power ?? 1;
   const size = power === null ? 1 : damageSize(power);
   const frames = slingFrames(start, end, p, size, key, { w: root.clientWidth, h: root.clientHeight });
@@ -108,15 +110,15 @@ export function fly(root: HTMLElement, start: Point, end: Point, key: string, lo
   ball.dataset.hit = key;
   markTempo(ball, tempo);
   root.append(ball);
-  const ctx = motionContext(root, tempo);
   const flight = animate(ball, frames, { duration: ms, easing: weightEase(p), fill: 'both' }, ctx);
+  const running: Running = { finished: flight.finished, cancel: () => (flight.cancel(), ball.remove()), endsInMs: ms / tempo };
   if (flight === STILL) {
     ball.style.transform = frames[frames.length - 1]!.transform as string;
-    return ball;
+    return running;
   }
   void flight.finished.then(() => ball.remove());
   trail(ball, look, key, ms / tempo, power ?? 0, Math.hypot(end.x - start.x, end.y - start.y), ctx);
-  return ball;
+  return running;
 }
 
 /**
@@ -183,8 +185,8 @@ function trail(ball: HTMLElement, look: ProjectileLook, key: string, ms: number,
   }
 }
 
-/** The slam where a projectile of `look` landed: `explode`'s burst, at `at`, in `colour` when given. */
-export function impact(root: HTMLElement, at: Point, look: ProjectileLook, key: string, colour: string | null = null, power: number | null = null, tempo = 1): HTMLElement {
+/** The slam where a projectile of `look` landed: `explode`'s burst, at `at` in `ctx`'s overlay, in `colour` when given. */
+export function impact(at: Point, look: ProjectileLook, key: string, colour: string | null, power: number | null, ctx: MotionContext): Running {
   const burst = document.createElement('div');
   burst.className = 'effect-impact';
   burst.setAttribute('aria-hidden', 'true');
@@ -193,8 +195,8 @@ export function impact(root: HTMLElement, at: Point, look: ProjectileLook, key: 
   burst.dataset.impact = key;
   burst.style.left = `${at.x}px`;
   burst.style.top = `${at.y}px`;
-  markTempo(burst, tempo);
-  return explode(burst, key, power ?? 0, motionContext(root, tempo));
+  markTempo(burst, ctx.tempo);
+  return explode(burst, key, power ?? 0, ctx);
 }
 
 /**
@@ -206,7 +208,7 @@ export function impact(root: HTMLElement, at: Point, look: ProjectileLook, key: 
  * throws MORE puffs, not bigger ones: big puffs left after the blast draw the eye away from it. All in the
  * bolt's own colour (`burst.dataset.colour`, read by `projectile.css`'s `--bolt*`).
  */
-function explode(burst: HTMLElement, key: string, power: number, ctx: MotionContext): HTMLElement {
+function explode(burst: HTMLElement, key: string, power: number, ctx: MotionContext): Running {
   const { overlay: root, tempo } = ctx;
   // The varying part is never last: `seedOf` barely moves when only a key's final character does.
   const r = (q: string): number => seedOf(`${key}:x:${q}:mix`);
@@ -288,6 +290,5 @@ function explode(burst: HTMLElement, key: string, power: number, ctx: MotionCont
     );
   }
   root.append(burst);
-  setTimeout(() => burst.remove(), (life + 1300) / tempo);
-  return burst;
+  return shownFor(burst, (life + 1300) / tempo);
 }

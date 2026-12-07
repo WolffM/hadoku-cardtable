@@ -1,17 +1,25 @@
 /* What every effect is drawn with: its context on the board's stage, its seeded randomness and its size by weight. */
 
-import { everyFrame, particlePool, Stage, type MotionContext } from '../motion/index.ts';
+import { everyFrame, particlePool, prefersReducedMotion, Stage, type MotionContext, type Running } from '../motion/index.ts';
 
 /**
- * A blow's context, built where the blow is: `overlay`'s particle pool, and the board's stage, of which every
- * blow's Web Animation is a beat (no hold: what a blow is drawn for is held by the view that drew it). Reduced
- * motion is the caller's: it draws none.
+ * A view's context, built once where the view is drawn and handed to every recipe it plays: `overlay`'s particle
+ * pool, and the board's stage, of which every blow's Web Animation is a beat (no hold: what a blow is drawn for is
+ * held by the view that drew it). `reduced` is the player's Card motion switch unless the caller says.
  */
-export function motionContext(overlay: HTMLElement, tempo = 1): MotionContext {
+export function motionContext(overlay: HTMLElement, at: { tempo?: number; reduced?: boolean } = {}): MotionContext {
   const stage = Stage.of(overlay) ?? new Stage();
   // What a blow draws there by stylesheet (`crash.css`, `projectile.css`) is a beat too.
   stage.trackCss(overlay, 'effect-');
-  return { stage, overlay, tempo, reduced: false, frame: everyFrame, particles: particlePool(overlay) };
+  return { stage, overlay, tempo: at.tempo ?? 1, reduced: at.reduced ?? prefersReducedMotion(), frame: everyFrame, particles: particlePool(overlay) };
+}
+
+/** `el`, drawn, as a motion `ms` long on the wall's clock: it takes itself off then, or at once when cancelled. */
+export function shownFor(el: Element, ms: number): Running {
+  let over = (): void => undefined;
+  const finished = new Promise<void>((done) => (over = done));
+  const timer = setTimeout(() => (el.remove(), over()), ms);
+  return { finished, cancel: () => (clearTimeout(timer), el.remove(), over()), endsInMs: ms };
 }
 
 /**
