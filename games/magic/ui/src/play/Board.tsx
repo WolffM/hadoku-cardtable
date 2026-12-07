@@ -284,7 +284,8 @@ import {
   type ReactNode,
 } from 'react';
 
-import { CardOnBoard, HoldsContext, type BoardHolds } from './CardOnBoard.tsx';
+import { CardOnBoard } from './CardOnBoard.tsx';
+import { HoldsContext, type BoardHolds } from './CardBadges.tsx';
 import { usePortraitHandPeek, usePortraitLanes, usePortraitLayout, usePortraitZoom } from './portrait.ts';
 import { PlayerName } from '@hadoku/game-ui/room/look.tsx';
 import { battlefieldEntry, onOwnBattlefield, POISON, poisonOf, type BoardCard, type BoardPlayer, type BoardView, type StackEntry, viewerOf } from './board-view.ts';
