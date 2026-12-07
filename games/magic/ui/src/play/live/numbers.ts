@@ -793,6 +793,58 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
    * the wall's: a beat's timer, a note of when something lands, and what each effect is handed are wall time.
    */
   function apply(view: BoardView, diff: ViewDiff, before: BoardView | null, revealed: Revealed | undefined, mills: readonly Mill[], tempo: number): void {
+    const c = applyContext(view, diff, before, revealed, mills, tempo);
+    const { item, reveal, origin, effects, startMs, stage, ctx, parts, play, count, sounds, combat } = c;
+    applyLife(c);
+    applyPT(c);
+    applyArrivals(c);
+    applyDeaths(c);
+    applyRams(c);
+    for (const later of c.afterBlows) later();
+    if (mills.length > 0) stage?.cue(CUE.mill, view.seq, Date.now() + startMs / tempo);
+    /** When something on this instance's clock happens, on the wall's. */
+    const wall = (ms: number): number => Date.now() + ms / tempo;
+    if (c.firstCardImpact !== null) stage?.cue(CUE.card, view.seq, wall(c.firstCardImpact));
+    stage?.cue<readonly BoardSound[]>(CUE.sounds, view.seq, sounds.map((s) => ({ role: s.role, at: wall(s.ms), intensity: s.intensity, mine: s.mine, colourCell: s.colourCell ?? null })));
+    if (c.firstExit !== null) stage?.cue(CUE.exit, view.seq, wall(c.firstExit));
+    if (item !== undefined && effects) stage?.cue(CUE.effects, item.id, Math.max(Date.now() + together(parts).endsInMs, wall(Math.max(startMs, c.millEnd))));
+    if (item !== undefined) noteResolvedTempo(item.id, tempo);
+    // The other seat's attack is seen before anything after it is drawn (`live/pace.ts` waits on this beat).
+    if (diff.attacks.length > 0 && !fast()) {
+      // Nothing draws the attack's beat: the view holds the board for it.
+      play(hold(ATTACK_BEAT_MS));
+      host.report?.({ what: 'attack', attackers: diff.attacks.length, beatMs: Math.round(ATTACK_BEAT_MS / tempo) });
+    }
+    // What waits on these beats goes at their 90% (`../motion.ts`'s `UNLOCK_AT`); the result screen waits for them all.
+    const drawn = drawing(parts, stage);
+    if (drawn.endsInMs > 0) stage?.track(drawn, { root: canvas });
+    if (c.firstLifeLand !== null) stage?.cue(CUE.life, view.seq, wall(c.firstLifeLand));
+    if (diff.pt.length > 0) host.report?.({ what: 'pt', resolved: item?.id ?? -1, changes: diff.pt.length, staggered: c.ptStaggered, motion: !ctx.reduced });
+    if (count.beat > 0 || count.bolt > 0 || reveal !== null || diff.departures.length > 0 || (combat?.rams.length ?? 0) > 0) {
+      host.report?.({
+        what: 'beats',
+        resolved: item?.id ?? -1,
+        source: item?.sourceCardId ?? -1,
+        // How fast this instance was drawn (`./tempo.ts`); `from` says whether a reveal went first.
+        tempo,
+        revealWaitMs: Math.round(startMs),
+        from: reveal !== null ? 'reveal' : origin === null ? 'none' : 'source',
+        hits: count.bolt,
+        forgeHits: diff.hits.length,
+        rams: combat?.rams.length ?? 0,
+        ramsDrawn: c.ramsDrawn,
+        attackLeadMs: Math.round(c.attackLeadMs),
+        arrivals: diff.arrivals.length,
+        fromMaker: c.fromMaker,
+        departures: diff.departures.length,
+        totalMs: Math.round(drawn.endsInMs),
+        motion: !ctx.reduced,
+      });
+    }
+  }
+
+  /** What a view's steps share (`applyLife` … `applyRams`), built as `apply` starts: every length is on the view's own clock. */
+  function applyContext(view: BoardView, diff: ViewDiff, before: BoardView | null, revealed: Revealed | undefined, mills: readonly Mill[], tempo: number) {
     const item = diff.resolved[0];
     const reveal = revealOf(item, revealed, tempo);
     // The card the hits leave glows for a beat from the moment the resolution is drawn, so they always leave it
@@ -812,11 +864,10 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     const sourceOnBoard = item?.sourceCardId == null ? undefined : battlefieldEntry(before, item.sourceCardId)?.card;
     const spellHue = item?.sourceCard == null ? null : ((cardColours(item.sourceCard, sourceOnBoard?.choices)[0] as ManaColor | undefined) ?? null);
     if (item !== undefined) lastResolution = { item, origin, hue: spellHue, at: Date.now() };
-    let beat = 0;
-    const nextDelay = (): number => startMs + beat++ * BEAT_STAGGER_MS;
-    /** Bolts go one after another, far enough apart that each one's slam (and the death it causes) reads on its own, never every card going at once. */
-    let bolt = 0;
-    const nextBolt = (): number => startMs + bolt++ * BOLT_STAGGER_MS;
+    /** The beats and bolts drawn: bolts go one after another, far enough apart that each one's slam (and the death it causes) reads on its own, never every card going at once. */
+    const count = { beat: 0, bolt: 0 };
+    const nextDelay = (): number => startMs + count.beat++ * BEAT_STAGGER_MS;
+    const nextBolt = (): number => startMs + count.bolt++ * BOLT_STAGGER_MS;
     /** The view's timeline, each part set off as it is reached, on this instance's clock: its length is theirs. */
     const stage = Stage.of(canvas);
     const ctx = motionContext(overlay() ?? canvas, { tempo });
@@ -825,11 +876,6 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     const leaving = new Map(diff.departures.map((d) => [d.cardId, d]));
     /** When the hit on each card that is leaving lands: it dies when it is struck. */
     const fatalLand = new Map<number, number>();
-    /** When the first hit on a player lands, this view: its life total's sound waits for it. */
-    let firstLifeLand: number | null = null;
-    /** When the first hit on a card lands, and when the first permanent starts leaving: the damage and death sounds wait for them. */
-    let firstCardImpact: number | null = null;
-    let firstExit: number | null = null;
     /** The sounds only this drawing knows the moment of (a charge, a blow, a crack), in ms from now. */
     const sounds: { role: string; ms: number; intensity: number; mine: boolean; colourCell?: string | null }[] = [];
     /**
@@ -856,6 +902,21 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
       origin === null && !fast() && !ctx.reduced && overlay() !== null
         ? planRams(diff.hits, diff.faceHits, (id) => leaving.has(id) || battlefieldCard(canvas, id) !== null, (id) => creatures.has(id))
         : null;
+    return {
+      view, diff, before, mills, tempo, item, reveal, origin, effects, startMs, spellHue, stage, ctx, parts, play, count, nextDelay, nextBolt, leaving, fatalLand, sounds, boltSound, viewers, combat,
+      /** What the view drew, for its report: the P/T changes staggered, the arrivals from a maker, when the mill lands, the rams drawn, and the least time a rammer's attack had been on screen when its ram set off (-1 for none). */
+      ptStaggered: 0, fromMaker: 0, millEnd: 0, ramsDrawn: 0, attackLeadMs: -1,
+      /** A combat blow's life landings, scheduled after the rams' blows so a timer due at the same moment fires second. */
+      afterBlows: [] as (() => void)[],
+      /** When the first hit on a player lands (its life total's sound waits for it), the first hit on a card, and the first permanent starts leaving (the damage and death sounds wait for them). */
+      firstLifeLand: null as number | null, firstCardImpact: null as number | null, firstExit: null as number | null,
+    };
+  }
+  type ApplyContext = ReturnType<typeof applyContext>;
+
+  /** A view's hits as they land: each player's life, then Forge's own hits on cards. */
+  function applyLife(c: ApplyContext): void {
+    const { diff, before, view, tempo, item, origin, spellHue, ctx, play, nextBolt, leaving, fatalLand, combat, boltSound, afterBlows } = c;
     /** The players a ram strikes, this view. */
     const charged = new Set(diff.faceHits.filter((h) => combat?.hitAt.has(h.seq) === true).map((h) => h.playerId));
 
@@ -884,8 +945,6 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
       return lifelinkers.length > 0 ? lifelinkers : all;
     };
 
-    /** A combat blow's life landings, scheduled after the rams' blows so a timer due at the same moment fires second. */
-    const afterBlows: (() => void)[] = [];
     for (const change of diff.life) {
       const face = faceBox(canvas, change.playerId);
       if (face === null) continue;
@@ -914,7 +973,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
         });
         const chunks = lifeChunks(delta, blows, RAM_STAGGER_MS);
         const firstAt = chunks[0]!.at;
-        if (firstLifeLand === null || firstAt < firstLifeLand) firstLifeLand = firstAt;
+        if (c.firstLifeLand === null || firstAt < c.firstLifeLand) c.firstLifeLand = firstAt;
         let update: (delta: number) => void = () => undefined;
         let running = 0;
         chunks.forEach((chunk, i) => {
@@ -934,7 +993,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
       const gainSources = delta > 0 ? gainSourcesAt(change.playerId) : [];
       if (gainSources.length > 0) {
         const landAt = Math.max(...gainSources.map((s) => s.at));
-        if (firstLifeLand === null || landAt < firstLifeLand) firstLifeLand = landAt;
+        if (c.firstLifeLand === null || landAt < c.firstLifeLand) c.firstLifeLand = landAt;
         let left = gainSources.length;
         const landed = landChunk(0, { at: 0, delta });
         for (const source of gainSources) {
@@ -984,7 +1043,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
           return;
         }
         const delay = nextBolt();
-        if (firstLifeLand === null) firstLifeLand = delay + HIT_MS;
+        if (c.firstLifeLand === null) c.firstLifeLand = delay + HIT_MS;
         // Seeded by the resolution too (the stack item's own id), so every cast flies its own
         // arc — the same key on both screens; a later instance of the same resolution adds its index.
         const key = i === 0 ? `player:${change.playerId}:${hitItem.id}` : `player:${change.playerId}:${hitItem.id}:${i}`;
@@ -1017,7 +1076,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
       const landsAt = origin === null ? delay : delay + HIT_MS;
       if (departure !== undefined) fatalLand.set(h.cardId, Math.max(fatalLand.get(h.cardId) ?? 0, landsAt));
       hitsDue.set(h.cardId, { at: Math.max(hitsDue.get(h.cardId)?.at ?? 0, Date.now() + landsAt / tempo), tempo });
-      if (firstCardImpact === null || landsAt < firstCardImpact) firstCardImpact = landsAt;
+      if (c.firstCardImpact === null || landsAt < c.firstCardImpact) c.firstCardImpact = landsAt;
       if (origin === null) {
         play(at(delay, moment(() => {
           // A rammed hit's crash is its ram's (below): one per blow, where the two cards meet.
@@ -1029,13 +1088,17 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
         boltSound(landsAt, h.amount);
       }
     }
+  }
+
+  /** What power and toughness moved, each held to its glint. */
+  function applyPT(c: ApplyContext): void {
+    const { diff, item, startMs, ctx, play, nextDelay } = c;
     /*
      * Power and toughness (`./pt-impact.ts`): the creature's card glints along its edge, up from the bottom for a
      * gain and down from the top for a loss, and its badge rolls to the new numbers at that moment, holding the old
      * ones until then. What a resolution changed glints one card after another, a beat apart (battle cry down the
      * line of attackers); a change nothing resolved (a lord's static, the cleanup) glints on every card at once.
      */
-    let ptStaggered = 0;
     for (const change of diff.pt) {
       if (ptBadge(canvas, change.cardId) === null) continue;
       host.holdPT?.(change.cardId, change.from);
@@ -1048,13 +1111,17 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
         if (badge !== null) impactBadge(badge, change, schedule, ctx);
       };
       const delay = item === undefined ? startMs : nextDelay();
-      if (item !== undefined) ptStaggered += 1;
+      if (item !== undefined) c.ptStaggered += 1;
       play(at(delay, moment(land, PT_IMPACT_MS)));
     }
-    let fromMaker = 0;
+  }
+
+  /** What arrived on a battlefield, each from where it came. */
+  function applyArrivals(c: ApplyContext): void {
+    const { diff, before, item, ctx, play, nextDelay } = c;
     for (const arrival of diff.arrivals) {
       const maker = arrival.source === null ? null : battlefieldCard(canvas, arrival.source);
-      if (maker !== null) fromMaker += 1;
+      if (maker !== null) c.fromMaker += 1;
       const delay = nextDelay();
       const weight = entryWeight(arrival.heft);
       // An arrival's budget whichever way it is drawn: Fast Mode's landing, reduced motion's fade and a played card's trip end sooner.
@@ -1065,14 +1132,18 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
       const from = arrival.stackItemId !== undefined ? stackBox(arrival.stackItemId) : (maker ?? sourceOf(item));
       play(arrive(arrival.cardId, arrival.source, from, delay, arrival.origin, arrival.heft, pileOwner, ctx));
     }
+  }
+
+  /** What was milled and what left the battlefield, each at its beat. */
+  function applyDeaths(c: ApplyContext): void {
+    const { diff, view, mills, tempo, startMs, spellHue, play, fatalLand, sounds, viewers } = c;
     /*
      * Cards milled fly from their library to their graveyard as the effects start. The spell waits for them on the
      * stack, but nothing else does: they are in the graveyard already, and Forge sends one mill in more than one
      * frame (measured, Glimpse the Unthinkable: nine cards, then the tenth with the resolution), whose second frame
      * a hold would keep from the other seat's screen until the first run had landed.
      */
-    const millEnd = mills.length === 0 ? 0 : mill.fly(mills, startMs, tempo);
-    if (mills.length > 0) stage?.cue(CUE.mill, view.seq, Date.now() + startMs / tempo);
+    c.millEnd = mills.length === 0 ? 0 : mill.fly(mills, startMs, tempo);
     /*
      * What left the battlefield goes at its beat: what a hit killed the moment that hit lands, everything
      * else (destroyed, sacrificed, exiled) as the effects start.
@@ -1090,7 +1161,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
       // It leaves at the tempo of what killed it: a wipe's later deaths are its instance's, not a view of their own.
       const exitTempo = fatalLand.has(departure.cardId) ? tempo : (due?.tempo ?? tempo);
       const delay = fast() ? 0 : (hitAt ?? startMs);
-      if (firstExit === null || delay < firstExit) firstExit = delay;
+      if (c.firstExit === null || delay < c.firstExit) c.firstExit = delay;
       // The departure `host.leave` draws, at the tempo of what killed it.
       play(hold(delay + (exitMs(departure) * tempo) / exitTempo));
       // Killed by a hit drawn here: it goes as that hit lands (`strike`); its due time, a little late, only should it never.
@@ -1101,6 +1172,11 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
       }
     }
     if (exits.length > 0) host.leave?.(exits);
+  }
+
+  /** Combat's rams: every box measured first, then each ram drawn. */
+  function applyRams(c: ApplyContext): void {
+    const { tempo, ctx, parts, play, leaving, sounds, viewers, combat } = c;
     // After the departures: a creature that died in the fight rams as its departure's stand-in.
     const root = overlay();
     const rammers = new Set((combat?.rams ?? []).map((r) => r.sourceId));
@@ -1132,9 +1208,6 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     }
     /** A ram's or a blast's part of the view, held to its plan's length: a crumple's own part ends at the blow, and a blast with no stand-in draws nothing. */
     const keep = (run: Running, untilMs: number): void => void (parts.push(run), play(hold(untilMs)));
-    /** The rams drawn, and the least time a rammer's attack had been on screen when its ram set off (-1 for none). */
-    let ramsDrawn = 0;
-    let attackLeadMs = -1;
     // Every ram's boxes first, then the rams: each one draws a copy, and a box read after a copy is
     // drawn lays the page out again — once per creature, the attack's longest frames.
     const measured = (combat?.rams ?? []).flatMap((plan) => {
@@ -1152,9 +1225,9 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     for (const { plan, source, target, from, to } of measured) {
       const struck = 'cardId' in plan.target ? plan.target.cardId : null;
       if (root === null) continue;
-      ramsDrawn += 1;
+      c.ramsDrawn += 1;
       const lead = Date.now() + plan.delayMs / tempo - (attackingSince.get(plan.sourceId) ?? Date.now());
-      attackLeadMs = attackLeadMs === -1 ? lead : Math.min(attackLeadMs, lead);
+      c.attackLeadMs = c.attackLeadMs === -1 ? lead : Math.min(c.attackLeadMs, lead);
       const end = ramEnd(plan.kind, leaving.has(plan.sourceId), struck !== null && leaving.has(struck));
       // The blow: one crash per ram (a pair that meets is one blow), where the cards meet, or on the avatar.
       const partnerFirst = partnerFirstOf(plan);
@@ -1198,46 +1271,6 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
         const contact = plan.delayMs + contactMs(plan.kind);
         keep(blast(target, from, to, `blast:${struck}`, contact, plan.power, ctx), contact + BLAST_MS);
       }
-    }
-    for (const later of afterBlows) later();
-    /** When something on this instance's clock happens, on the wall's. */
-    const wall = (ms: number): number => Date.now() + ms / tempo;
-    if (firstCardImpact !== null) stage?.cue(CUE.card, view.seq, wall(firstCardImpact));
-    stage?.cue<readonly BoardSound[]>(CUE.sounds, view.seq, sounds.map((s) => ({ role: s.role, at: wall(s.ms), intensity: s.intensity, mine: s.mine, colourCell: s.colourCell ?? null })));
-    if (firstExit !== null) stage?.cue(CUE.exit, view.seq, wall(firstExit));
-    if (item !== undefined && effects) stage?.cue(CUE.effects, item.id, Math.max(Date.now() + together(parts).endsInMs, wall(Math.max(startMs, millEnd))));
-    if (item !== undefined) noteResolvedTempo(item.id, tempo);
-    // The other seat's attack is seen before anything after it is drawn (`live/pace.ts` waits on this beat).
-    if (diff.attacks.length > 0 && !fast()) {
-      // Nothing draws the attack's beat: the view holds the board for it.
-      play(hold(ATTACK_BEAT_MS));
-      host.report?.({ what: 'attack', attackers: diff.attacks.length, beatMs: Math.round(ATTACK_BEAT_MS / tempo) });
-    }
-    // What waits on these beats goes at their 90% (`../motion.ts`'s `UNLOCK_AT`); the result screen waits for them all.
-    const drawn = drawing(parts, stage);
-    if (drawn.endsInMs > 0) stage?.track(drawn, { root: canvas });
-    if (firstLifeLand !== null) stage?.cue(CUE.life, view.seq, wall(firstLifeLand));
-    if (diff.pt.length > 0) host.report?.({ what: 'pt', resolved: item?.id ?? -1, changes: diff.pt.length, staggered: ptStaggered, motion: !ctx.reduced });
-    if (beat > 0 || bolt > 0 || reveal !== null || diff.departures.length > 0 || (combat?.rams.length ?? 0) > 0) {
-      host.report?.({
-        what: 'beats',
-        resolved: item?.id ?? -1,
-        source: item?.sourceCardId ?? -1,
-        // How fast this instance was drawn (`./tempo.ts`); `from` says whether a reveal went first.
-        tempo,
-        revealWaitMs: Math.round(startMs),
-        from: reveal !== null ? 'reveal' : origin === null ? 'none' : 'source',
-        hits: bolt,
-        forgeHits: diff.hits.length,
-        rams: combat?.rams.length ?? 0,
-        ramsDrawn,
-        attackLeadMs: Math.round(attackLeadMs),
-        arrivals: diff.arrivals.length,
-        fromMaker,
-        departures: diff.departures.length,
-        totalMs: Math.round(drawn.endsInMs),
-        motion: !ctx.reduced,
-      });
     }
   }
 
