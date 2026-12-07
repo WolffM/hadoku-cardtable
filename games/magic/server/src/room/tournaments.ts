@@ -23,7 +23,7 @@ import { rankedStandings } from '@hadoku/draft';
 import { isPodAi, TournamentSchema, type Tournament, type TournamentFormat } from '@hadoku/shared';
 import type { DraftSource } from '../history/drafts.js';
 import { moveIds, replaceIds, type IdMove } from '@hadoku/game-server/erase/anonymise';
-import { atomicWriteJson } from '@hadoku/service-kernel/state';
+import { atomicWriteJson, serialQueue } from '@hadoku/service-kernel/state';
 
 export interface Tournaments {
 	/** Keeps the first record for an id: a pod archived when it finished is not overwritten by its room's close. */
@@ -156,12 +156,7 @@ export async function openTournaments(file: string, log: (entry: Record<string, 
 	await fresh();
 
 	// One step at a time, reads included, so a re-read never lands between a change and its save.
-	let queue: Promise<unknown> = Promise.resolve();
-	const inTurn = <T>(step: () => Promise<T>): Promise<T> => {
-		const run = queue.then(step);
-		queue = run.catch(() => {});
-		return run;
-	};
+	const inTurn = serialQueue();
 	// Resolves false, logged, when the write failed.
 	const save = async (): Promise<boolean> => {
 		try {

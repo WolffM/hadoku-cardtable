@@ -12,7 +12,7 @@ import { readFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 
 import { z } from 'zod';
-import { atomicWriteFile } from '@hadoku/service-kernel/state';
+import { atomicWriteFile, serialQueue } from '@hadoku/service-kernel/state';
 
 import { moveIds, replaceIds, type IdMove } from '../erase/anonymise.js';
 
@@ -106,12 +106,12 @@ export async function openEvents(file: string, log: (entry: Record<string, unkno
 	}
 
 	// One write at a time, each of the whole store as it then is. Resolves false, logged, when it failed.
-	let writing: Promise<boolean> = Promise.resolve(true);
+	const inTurn = serialQueue();
 	const save = (): Promise<boolean> => {
 		const cutoff = now() - EVENT_KEPT_AFTER_START_MS;
 		events = events.filter((e) => e.startsAt > cutoff);
 		const body = JSON.stringify({ events, forms });
-		writing = writing.then(async () => {
+		return inTurn(async () => {
 			try {
 				await atomicWriteFile(file, body);
 				return true;
@@ -120,7 +120,6 @@ export async function openEvents(file: string, log: (entry: Record<string, unkno
 				return false;
 			}
 		});
-		return writing;
 	};
 
 	const owned = (id: string, callerId: string): EventChange => {
@@ -232,7 +231,7 @@ export async function openEvents(file: string, log: (entry: Record<string, unkno
 			return { events: movedEvents, forms: movedForms };
 		},
 		async settled() {
-			await writing;
+			await inTurn(async () => undefined);
 		},
 	};
 }

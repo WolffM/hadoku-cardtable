@@ -23,7 +23,7 @@
 
 import { readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { atomicWriteJson } from '@hadoku/service-kernel/state';
+import { atomicWriteJson, keyedQueue } from '@hadoku/service-kernel/state';
 
 /** A registry userId: what the edge sends as `X-User-Id`. Anything else never becomes a file name. */
 const USER_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
@@ -63,25 +63,13 @@ export function createUserStore<D>(opts: UserStoreOptions<D>): UserStore<D> {
 	const { dir, shape } = opts;
 	const log = opts.log ?? (() => undefined);
 	const now = opts.now ?? Date.now;
-	/** The tail of each person's queue of reads-then-writes. */
-	const queues = new Map<string, Promise<unknown>>();
+	/** Each person's reads-then-writes, in turn: a job runs after every earlier job for each of its people. */
+	const serial = keyedQueue();
 
 	const pathOf = (userId: string): string => {
 		if (!isStorableUserId(userId)) throw new Error(`not a userId: ${JSON.stringify(userId)}`);
 		return join(dir, `${userId}.json`);
 	};
-
-	/** Run `job` after every earlier job for these people. */
-	function serial<T>(userIds: readonly string[], job: () => Promise<T>): Promise<T> {
-		const before = Promise.all(userIds.map((id) => queues.get(id)));
-		const run = before.then(job, job);
-		const tail = run.catch(() => undefined);
-		for (const id of userIds) queues.set(id, tail);
-		void tail.then(() => {
-			for (const id of userIds) if (queues.get(id) === tail) queues.delete(id);
-		});
-		return run;
-	}
 
 	async function read(userId: string): Promise<D | null> {
 		const path = pathOf(userId);

@@ -27,6 +27,7 @@
 import { createHash } from 'node:crypto';
 
 import { archivebotPost, type ArchivebotTarget } from '@hadoku/service-kernel/lifecycle';
+import { keyedQueue } from '@hadoku/service-kernel/state';
 
 import type { EventRecord, Events } from './events.js';
 
@@ -73,19 +74,13 @@ const short = (text: string): string => createHash('sha256').update(text).digest
 export function discordEvents(deps: DiscordEventsDeps): DiscordEvents {
 	const now = deps.now ?? Date.now;
 	const enabled = deps.secret !== '';
-	const queues = new Map<string, Promise<void>>();
+	const inTurn = keyedQueue();
 
 	/** Run `task` after every earlier one for the same event; never rejects. */
-	const queued = (id: string, task: () => Promise<void>): Promise<void> => {
-		const run = (queues.get(id) ?? Promise.resolve()).then(task).catch((err: unknown) => {
+	const queued = (id: string, task: () => Promise<void>): Promise<void> =>
+		inTurn([id], task).catch((err: unknown) => {
 			deps.log({ event: 'discord-event', outcome: 'failed', id, error: err instanceof Error ? err.message : String(err) });
 		});
-		queues.set(id, run);
-		void run.then(() => {
-			if (queues.get(id) === run) queues.delete(id);
-		});
-		return run;
-	};
 
 	const post = (path: string, payload: Record<string, unknown>) => archivebotPost(deps, path, JSON.stringify({ ...payload, timestamp: now(), source: deps.service }));
 

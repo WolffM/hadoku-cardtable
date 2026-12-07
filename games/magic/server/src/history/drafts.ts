@@ -24,7 +24,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { atomicWriteFile } from '@hadoku/service-kernel/state';
+import { atomicWriteFile, serialQueue } from '@hadoku/service-kernel/state';
 
 import type { DraftState } from '@hadoku/draft';
 import type { PoolSource } from '@hadoku/shared';
@@ -223,13 +223,7 @@ export function createDraftRecordStore(dir: string, log: Log): DraftRecordStore 
 		unreadable = read.unreadable;
 	};
 	load();
-	let queue: Promise<unknown> = Promise.resolve();
-
-	const serial = <T>(work: () => Promise<T>): Promise<T> => {
-		const next = queue.then(work);
-		queue = next.catch(() => undefined);
-		return next;
-	};
+	const serial = serialQueue();
 
 	const tally = (): Map<string, SourceCount> => {
 		const out = new Map<string, SourceCount>();
