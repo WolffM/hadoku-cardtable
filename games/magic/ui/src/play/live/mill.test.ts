@@ -2,7 +2,8 @@
 /* Cards milled (`mill.ts`): which cards a frame milled, how a run is timed, and the copies flown to the pile. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { BoardCard, BoardPlayer, BoardView } from '../board-view.ts';
+import type { BoardPlayer } from '../board-view.ts';
+import { boardCard, boardPlayer, boardView } from '../board-view.testing.ts';
 import { LANDING_ATTR } from './departures.ts';
 import { boardStage } from '../motion.ts';
 import { installNumbers } from './numbers.ts';
@@ -12,63 +13,18 @@ import { installMill, MILL_ATTR, MILL_FLIGHT_MS, MILL_MAX_FLYERS, MILL_MAX_MS, M
 const stage = boardStage();
 stage.attach(document.documentElement);
 
-function card(id: number): BoardCard {
-  return {
-    id,
-    card: {
-      cardId: `c${id}`,
-      name: `Card ${id}`,
-      manaCost: [],
-      manaValue: 0,
-      colors: [],
-      typeLine: 'Instant',
-      oracleText: '',
-      setCode: 'TST',
-      collectorNumber: String(id),
-      rarity: 'common',
-    },
-    tapped: false,
-    summoningSick: false,
-    damage: 0,
-    counters: [],
-    attacking: false,
-    blocking: false,
-    token: false,
-  };
-}
-
-function player(id: number, libraryIds: number[], graveyard: number[], opts: { battlefield?: number[] } = {}): BoardPlayer {
-  return {
-    id,
-    name: `P${id}`,
-    life: 20,
-    isViewer: id === 0,
-    isActive: false,
-    hasPriority: false,
-    hasLost: false,
-    hand: null,
-    handCount: 0,
-    libraryCount: libraryIds.length,
-    libraryIds,
-    battlefield: (opts.battlefield ?? []).map(card),
-    graveyard: graveyard.map(card),
-    exile: [],
-  };
-}
-
-function view(players: BoardPlayer[]): BoardView {
-  return { seq: 1, title: 't', turn: 1, phase: null, activePlayerId: null, players, stack: [], gameOver: false, missingCardIds: [] };
-}
+const player = (id: number, libraryIds: number[], graveyard: number[], { battlefield = [] }: { battlefield?: number[] } = {}): BoardPlayer =>
+  boardPlayer(id, { isViewer: id === 0, libraryCount: libraryIds.length, libraryIds, battlefield: battlefield.map((c) => boardCard(c)), graveyard: graveyard.map((c) => boardCard(c)) });
 
 describe('millsOf', () => {
   it('finds nothing without a view before', () => {
-    expect(millsOf(null, view([player(0, [1, 2], [])]))).toEqual([]);
+    expect(millsOf(null, boardView([player(0, [1, 2], [])]))).toEqual([]);
   });
 
   it('a card that left a library and is in a graveyard in the same frame is milled, top of the library first', () => {
-    const before = view([player(0, [10, 11, 12, 13], [5]), player(1, [20, 21], [])]);
+    const before = boardView([player(0, [10, 11, 12, 13], [5]), player(1, [20, 21], [])]);
     // Forge's graveyard order is its own; the run is the library's order.
-    const after = view([player(0, [13], [5, 12, 10, 11]), player(1, [20, 21], [])]);
+    const after = boardView([player(0, [13], [5, 12, 10, 11]), player(1, [20, 21], [])]);
     expect(millsOf(before, after)).toEqual([
       { cardId: 10, fromPlayerId: 0, toPlayerId: 0, index: 0 },
       { cardId: 11, fromPlayerId: 0, toPlayerId: 0, index: 1 },
@@ -77,8 +33,8 @@ describe('millsOf', () => {
   });
 
   it("the other seat's library is milled the same way", () => {
-    const before = view([player(0, [10], []), player(1, [20, 21, 22], [])]);
-    const after = view([player(0, [10], []), player(1, [22], [20, 21])]);
+    const before = boardView([player(0, [10], []), player(1, [20, 21, 22], [])]);
+    const after = boardView([player(0, [10], []), player(1, [22], [20, 21])]);
     expect(millsOf(before, after).map((m) => [m.cardId, m.fromPlayerId, m.toPlayerId])).toEqual([
       [20, 1, 1],
       [21, 1, 1],
@@ -86,22 +42,22 @@ describe('millsOf', () => {
   });
 
   it('a card already in a graveyard, a draw, a discard or a permanent dying is no mill', () => {
-    const before = view([player(0, [10, 11], [5], { battlefield: [7] }), player(1, [], [])]);
+    const before = boardView([player(0, [10, 11], [5], { battlefield: [7] }), player(1, [], [])]);
     // 10 drawn (to a hand, gone from both), 7 died, 5 was there already.
-    const after = view([player(0, [11], [5, 7]), player(1, [], [])]);
+    const after = boardView([player(0, [11], [5, 7]), player(1, [], [])]);
     expect(millsOf(before, after)).toEqual([]);
   });
 
   it('carries the card art id, for the art to decode before it flies', () => {
-    const milled = { ...card(10), card: { ...card(10).card, scryfallId: 'abc' } };
-    const before = view([player(0, [10], [])]);
-    const after = view([{ ...player(0, [], []), graveyard: [milled] }]);
+    const milled = boardCard(10, { card: { scryfallId: 'abc' } });
+    const before = boardView([player(0, [10], [])]);
+    const after = boardView([{ ...player(0, [], []), graveyard: [milled] }]);
     expect(millsOf(before, after)[0]?.scryfallId).toBe('abc');
   });
 
   it('a view with no library ids (no library known) finds nothing', () => {
-    const before = view([{ ...player(0, [], []), libraryIds: undefined }]);
-    expect(millsOf(before, view([player(0, [], [10])]))).toEqual([]);
+    const before = boardView([{ ...player(0, [], []), libraryIds: undefined }]);
+    expect(millsOf(before, boardView([player(0, [], [10])]))).toEqual([]);
   });
 });
 
@@ -110,9 +66,9 @@ describe('a card set aside out of every zone before its graveyard', () => {
 
   it("the other screen's surveil: a looked-at card in no zone for a frame, then in the graveyard, is milled", () => {
     // Measured: Notion Rain on the screen that does not know the cards, one of the two in no zone list for a frame.
-    const before = view([player(0, [10, 11, 12], []), player(1, [], [])]);
-    const looking = view([player(0, [11, 12], []), player(1, [], [])]);
-    const after = view([player(0, [12], [10, 11]), player(1, [], [])]);
+    const before = boardView([player(0, [10, 11, 12], []), player(1, [], [])]);
+    const looking = boardView([player(0, [11, 12], []), player(1, [], [])]);
+    const after = boardView([player(0, [12], [10, 11]), player(1, [], [])]);
     expect(millsOf(looking, after).map((m) => m.cardId)).toEqual([11]);
     const aside = setAsideAfter(before, looking);
     expect([...aside.keys()]).toEqual([10]);
@@ -125,30 +81,30 @@ describe('a card set aside out of every zone before its graveyard', () => {
   });
 
   it('a card drawn into a hand nobody sees is never set aside, so its discard later is no mill', () => {
-    const before = view([hand(player(0, [10, 11], []), 3)]);
-    const drawn = view([hand(player(0, [11], []), 4)]);
+    const before = boardView([hand(player(0, [10, 11], []), 3)]);
+    const drawn = boardView([hand(player(0, [11], []), 4)]);
     const aside = setAsideAfter(before, drawn);
     expect(aside.size).toBe(0);
-    const discarded = view([hand(player(0, [11], [10]), 3)]);
+    const discarded = boardView([hand(player(0, [11], [10]), 3)]);
     expect(millsOf(drawn, discarded, aside)).toEqual([]);
   });
 
   it("a hand that grows forgets its owner's cards set aside: one looked at and taken (Impulse) is no mill when discarded", () => {
-    const before = view([hand(player(0, [10, 11, 12], []), 3)]);
-    const looking = view([hand(player(0, [12], []), 3)]);
+    const before = boardView([hand(player(0, [10, 11, 12], []), 3)]);
+    const looking = boardView([hand(player(0, [12], []), 3)]);
     const aside = setAsideAfter(before, looking);
     expect([...aside.keys()].sort()).toEqual([10, 11]);
-    const taken = view([hand(player(0, [12, 11], []), 4)]);
+    const taken = boardView([hand(player(0, [12, 11], []), 4)]);
     const after = setAsideAfter(looking, taken, aside);
     expect(after.size).toBe(0);
-    expect(millsOf(taken, view([hand(player(0, [12, 11], [10]), 3)]), after)).toEqual([]);
+    expect(millsOf(taken, boardView([hand(player(0, [12, 11], [10]), 3)]), after)).toEqual([]);
   });
 
   it('a card put back in a library is no longer set aside, and one in no zone for long is forgotten', () => {
-    const before = view([player(0, [10, 11], [])]);
-    const looking = view([player(0, [11], [])]);
+    const before = boardView([player(0, [10, 11], [])]);
+    const looking = boardView([player(0, [11], [])]);
     const aside = setAsideAfter(before, looking);
-    expect(setAsideAfter(looking, view([player(0, [11, 10], [])]), aside).size).toBe(0);
+    expect(setAsideAfter(looking, boardView([player(0, [11, 10], [])]), aside).size).toBe(0);
     let carried = aside;
     for (let i = 0; i < SET_ASIDE_VIEWS; i++) carried = setAsideAfter(looking, looking, carried);
     expect(carried.size).toBe(0);
@@ -287,9 +243,9 @@ describe('the board draws a mill from the frame that made it (`numbers.ts`)', ()
     document.body.append(canvas);
     draw([]);
     const numbers = installNumbers(canvas);
-    numbers.notify(view([player(0, [1], []), player(1, [20, 21, 22], [])]));
+    numbers.notify(boardView([player(0, [1], []), player(1, [20, 21, 22], [])]));
     draw([20, 21]);
-    numbers.notify(view([player(0, [1], []), player(1, [22], [20, 21])]));
+    numbers.notify(boardView([player(0, [1], []), player(1, [22], [20, 21])]));
     const hidden = (): string[] => [...canvas.querySelectorAll(`[${LANDING_ATTR}]`)].map((el) => el.getAttribute('data-board-card')!);
     expect(hidden()).toEqual(['20', '21']);
     expect(canvas.querySelectorAll(`[${MILL_ATTR}]`).length).toBe(1);
