@@ -21,6 +21,8 @@
  * the SAME pass as everything else, before the first frame it is drawn in.
  */
 
+import { fromClock } from '@hadoku/ui-shell/motion';
+
 import './flight.css';
 
 const FLYING = '[data-flying]';
@@ -34,15 +36,8 @@ const FLYING = '[data-flying]';
  */
 const FLYING_PART = ':is([data-flying], [data-flying] > .board-card__face) > *';
 
-/** Start every `fly-*` animation of `el` and everything in it at the document's origin. */
-function pin(el: Element): void {
-  if (typeof el.getAnimations !== 'function') return;
-  // `subtree` includes the element's own pseudo-elements: the shadow is the face's `::after`.
-  for (const animation of el.getAnimations({ subtree: true })) {
-    const name = (animation as Animation & { animationName?: string }).animationName;
-    if (name?.startsWith('fly-') === true && animation.startTime !== 0) animation.startTime = 0;
-  }
-}
+/** Start every `fly-*` animation of `el` and everything in it (the shadow is the face's `::after`) at the document's origin. */
+const pin = (el: Element): void => fromClock(el, performance.timeOrigin, 'fly-');
 
 /** Keep every flyer in `root` on the document's clock from the frame it is first drawn. Returns the uninstall. */
 export function pinFlight(root: HTMLElement): () => void {

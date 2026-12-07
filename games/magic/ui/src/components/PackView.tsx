@@ -67,8 +67,8 @@ import { createPortal } from 'react-dom';
 import type { DraftCard } from '../draft/types.ts';
 import { playRole } from '@hadoku/game-ui/sound/index.ts';
 import { relatedCards } from '../draft/related.ts';
-import { burnElapsedAt, burnMs, fuseFadeKeyframes, fuseKeyframes, ROPE_URGENT_MS, ropeClock, ropeState, type RopeState } from '../draft/rope.ts';
-import { animate, animationsOf, everyFrame, nextFrame, prefersReducedMotion } from '@hadoku/ui-shell/motion';
+import { burnMs, fuseFadeKeyframes, fuseKeyframes, ROPE_URGENT_MS, ropeClock, ropeState, type RopeState } from '../draft/rope.ts';
+import { animate, everyFrame, fromClock, nextFrame, prefersReducedMotion } from '@hadoku/ui-shell/motion';
 import { useArtLoaded } from '../draft/useArtLoaded.ts';
 import { uiPx } from '@hadoku/ui-shell/settings';
 import { CARD_RATIO, cssPx, fitGrid, useBox, type GridFit } from './cardFit.ts';
@@ -776,7 +776,8 @@ export function PickRope({ timer, pickKey }: { timer: { totalMs: number; msLeft:
     const el = fuse.current;
     if (el === null) return;
     const burn = animate(el, prefersReducedMotion() ? fuseFadeKeyframes() : fuseKeyframes(), { duration: burnMs(clock), fill: 'both', easing: 'linear' });
-    for (const a of animationsOf(burn)) a.currentTime = burnElapsedAt(clock, performance.now());
+    // The burn's start, `burnMs` before the deadline, as wall-clock ms.
+    fromClock(burn, performance.timeOrigin + clock.endsAt - burnMs(clock));
     return burn.cancel;
   }, [clock, pickKey]);
   return (
