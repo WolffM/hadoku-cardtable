@@ -67,6 +67,12 @@ describe('PresenceSchema', () => {
     expect(parsed.success && parsed.data.anchor).toBeNull();
   });
 
+  it('a message with no `anchor`, `fromAnchor`, `arranging`, `placing` or `handMove` parses, each defaulted to null', () => {
+    const { anchor: _omit, ...bare } = base;
+    const parsed = PresenceSchema.safeParse(bare);
+    expect(parsed.success && parsed.data).toEqual({ ...base, fromAnchor: null, arranging: null, placing: null, handMove: null });
+  });
+
   it('rejects a card id smuggled in anywhere', () => {
     expect(PresenceSchema.safeParse(base).success).toBe(true);
     expect(PresenceSchema.safeParse({ ...base, cardId: 7 }).success).toBe(false);
