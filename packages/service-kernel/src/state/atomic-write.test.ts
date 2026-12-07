@@ -1,8 +1,8 @@
-import { existsSync, linkSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { atomicWriteFile, atomicWriteJson, atomicWriteJsonSync } from './atomic-write.ts';
+import { atomicWriteFile, atomicWriteFileSync, atomicWriteJson, atomicWriteJsonSync } from './atomic-write.ts';
 
 let root: string;
 beforeEach(() => {
@@ -75,5 +75,28 @@ describe('atomicWriteJsonSync', () => {
 		atomicWriteJsonSync(target, { v: 'new' });
 		expect(JSON.parse(readFileSync(join(root, 'old.json'), 'utf8'))).toEqual({ v: 'old' });
 		expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ v: 'new' });
+	});
+});
+
+describe('atomicWriteFileSync', () => {
+	it('writes the text before it returns, synced or not', () => {
+		const target = join(root, 'snapshot.json');
+		atomicWriteFileSync(target, 'synced');
+		expect(readFileSync(target, 'utf8')).toBe('synced');
+		atomicWriteFileSync(target, 'left in the page cache', { durable: false });
+		expect(readFileSync(target, 'utf8')).toBe('left in the page cache');
+		expect(readdirSync(root)).toEqual(['snapshot.json']);
+	});
+});
+
+describe('a write that fails', () => {
+	it('throws, and leaves no temp file beside the target', async () => {
+		// A directory where the file should land: the write succeeds and the rename over it fails.
+		const target = join(root, 'taken');
+		mkdirSync(target);
+		await expect(atomicWriteFile(target, 'text')).rejects.toThrow(/EISDIR/);
+		expect(readdirSync(root)).toEqual(['taken']);
+		expect(() => atomicWriteJsonSync(target, { a: 1 })).toThrow(/EISDIR/);
+		expect(readdirSync(root)).toEqual(['taken']);
 	});
 });

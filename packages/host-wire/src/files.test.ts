@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -7,8 +7,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { STDERR_TAIL, hashFile, run, sha256Hex, writeFileAtomicSync } from './wire.js';
 
-// Counted, not replaced: every write below still goes to disk.
+// Counted, not replaced: every write below still goes to disk. Each temporary file opened is named in
+// `temps.opened`, and while `temps.full` is set it is a full disk: a link to /dev/full, where every write fails with ENOSPC.
 const fsyncs = vi.hoisted(() => ({ count: 0 }));
+const temps = vi.hoisted(() => ({ opened: [] as string[], full: false }));
 vi.mock('node:fs', async (importOriginal) => {
 	const fs = await importOriginal<typeof import('node:fs')>();
 	return {
@@ -16,6 +18,11 @@ vi.mock('node:fs', async (importOriginal) => {
 		fsyncSync: (fd: number) => {
 			fsyncs.count += 1;
 			fs.fsyncSync(fd);
+		},
+		openSync: (path: string, flags: string) => {
+			temps.opened.push(path);
+			if (temps.full) fs.symlinkSync('/dev/full', path);
+			return fs.openSync(path, flags);
 		},
 	};
 });
@@ -28,6 +35,8 @@ const scratch = (): string => {
 };
 afterEach(() => {
 	for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+	temps.opened = [];
+	temps.full = false;
 });
 
 describe('hashFile', () => {
@@ -85,10 +94,18 @@ describe('writeFileAtomicSync', () => {
 		const dir = scratch();
 		const file = join(dir, 'jvm.json');
 		writeFileSync(file, 'old');
-		// Its temporary file is a full disk: every write to /dev/full fails with ENOSPC.
-		symlinkSync('/dev/full', `${file}.tmp-${process.pid}`);
+		temps.full = true;
 		expect(() => writeFileAtomicSync(file, 'new')).toThrow(/ENOSPC/);
 		expect(readFileSync(file, 'utf8')).toBe('old');
 		expect(readdirSync(dir)).toEqual(['jvm.json']);
+	});
+
+	it('names its temporary file per write, so two writes in one process never share one', () => {
+		const file = join(scratch(), 'jvm.json');
+		writeFileAtomicSync(file, 'one');
+		writeFileAtomicSync(file, 'two');
+		expect(temps.opened).toHaveLength(2);
+		expect(new Set(temps.opened).size).toBe(2);
+		for (const tmp of temps.opened) expect(tmp.startsWith(`${file}.tmp-${process.pid}-`)).toBe(true);
 	});
 });

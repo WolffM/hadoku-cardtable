@@ -340,7 +340,7 @@ describe('PUT /api/sounds/assignments/:cell', () => {
 		});
 	});
 
-	it('a rename failure mid-write leaves assignments.json untouched and the temp file behind', async () => {
+	it('a rename failure mid-write leaves assignments.json untouched and no temp file behind', async () => {
 		const dir = await tempDir();
 		await writeCatalogue(dir, [TAKE]);
 		const h = await openApp(dir);
@@ -360,7 +360,7 @@ describe('PUT /api/sounds/assignments/:cell', () => {
 
 		const names = await readdir(dir);
 		const tmp = names.filter((n) => n.startsWith('assignments.json.') && n.endsWith('.tmp'));
-		expect(tmp.length).toBeGreaterThan(0);
+		expect(tmp).toEqual([]);
 	});
 });
 

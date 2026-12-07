@@ -29,8 +29,11 @@ export function run(cmd: string, args: string[], opts: { cwd?: string; env?: Nod
 	});
 }
 
+/** Numbers each write's temporary file, so no two writes from this module share one. */
+let tempWrites = 0;
+
 /**
- * Write `file` whole or not at all: into a temporary file beside it named for this process,
+ * Write `file` whole or not at all: into a temporary file beside it named for this write,
  * flushed to disk, then renamed over it. `writeFileSync` in place truncates first, so a full disk
  * left a match's `jvm.json` empty and the match un-re-attachable; here a failed write leaves the
  * old file as it was, removes the temporary one, and throws.
@@ -42,7 +45,7 @@ export function run(cmd: string, args: string[], opts: { cwd?: string; env?: Nod
  * stalled disk it holds everything else that loop does, for nothing such a reader could use.
  */
 export function writeFileAtomicSync(file: string, text: string, opts: { durable?: boolean } = {}): void {
-	const tmp = `${file}.tmp-${process.pid}`;
+	const tmp = `${file}.tmp-${process.pid}-${(tempWrites += 1)}`;
 	try {
 		const fd = openSync(tmp, 'w');
 		try {

@@ -88,7 +88,7 @@ describe('SnapshotWriter', () => {
 		const dir = await tempDir();
 		const log: Record<string, unknown>[] = [];
 		let clock = 0;
-		const writer = new SnapshotWriter({ log: (e) => log.push(e), now: () => (clock += 600) });
+		const writer = new SnapshotWriter({ log: (e) => log.push(e), now: () => (clock += 1200) });
 		writer.write(join(dir, 'slow.json'), 'slow');
 		await writer.idle();
 		expect(log.map((e) => e.evt)).toEqual(['snapshot-write-slow']);

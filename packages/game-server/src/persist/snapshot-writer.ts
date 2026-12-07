@@ -13,8 +13,8 @@
  *
  * ## What a write is
  *
- * The same atomic recipe `FileRoomStore` uses: a temp file, `fsync`ed, renamed over the target, so a
- * reader never sees half a snapshot and a crash leaves the previous one.
+ * The kernel's atomic writer: a temp file, `fsync`ed, renamed over the target, so a reader never sees
+ * half a snapshot and a crash leaves the previous one; a write that fails leaves no temp file behind.
  *
  * ## Order and memory
  *
@@ -33,11 +33,11 @@
  * file whose write was already in flight then lands as whichever rename the kernel takes last.
  */
 
-import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { mkdir, open, rename, rm } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { rmSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 
 import { jsonLogger, type JsonLog } from '@hadoku/service-kernel/log';
+import { atomicWriteFile, atomicWriteFileSync } from '@hadoku/service-kernel/state';
 
 /** A write slower than this is logged (`snapshot-write-slow`): the disk stalled, and nothing else did. */
 export const SLOW_WRITE_MS = 1000;
@@ -58,7 +58,6 @@ export class SnapshotWriter {
 	#idleWaiters: (() => void)[] = [];
 	readonly #log: JsonLog;
 	readonly #now: () => number;
-	#seq = 0;
 
 	constructor(opts: { log?: JsonLog; now?: () => number } = {}) {
 		this.#log = opts.log ?? jsonLogger('cardtable-snapshots');
@@ -97,26 +96,14 @@ export class SnapshotWriter {
 		for (const [file, job] of this.#queued) {
 			this.#queued.delete(file);
 			try {
-				if (job.kind === 'write') {
-					const text = textOf(job.text);
-					mkdirSync(dirname(file), { recursive: true });
-					const tmp = this.#tmpOf(file);
-					writeFileSync(tmp, text);
-					renameSync(tmp, file);
-				} else {
-					rmSync(file, { force: true });
-				}
+				if (job.kind === 'write') atomicWriteFileSync(file, textOf(job.text), { durable: false });
+				else rmSync(file, { force: true });
 				for (const w of job.waiters) w.resolve();
 			} catch (err) {
 				this.#log({ evt: 'snapshot-write-failed', level: 'error', file, at: 'exit', error: (err as Error).message });
 				for (const w of job.waiters) w.reject(err as Error);
 			}
 		}
-	}
-
-	#tmpOf(file: string): string {
-		this.#seq += 1;
-		return `${file}.${process.pid}.${this.#now()}.${this.#seq}.tmp`;
 	}
 
 	#pump(): void {
@@ -150,17 +137,7 @@ export class SnapshotWriter {
 	}
 
 	async #writeAsync(file: string, snapshot: SnapshotText): Promise<void> {
-		const text = textOf(snapshot);
-		await mkdir(dirname(file), { recursive: true });
-		const tmp = this.#tmpOf(file);
-		const handle = await open(tmp, 'w');
-		try {
-			await handle.writeFile(text);
-			await handle.sync();
-		} finally {
-			await handle.close();
-		}
-		await rename(tmp, file);
+		await atomicWriteFile(file, textOf(snapshot));
 	}
 }
 

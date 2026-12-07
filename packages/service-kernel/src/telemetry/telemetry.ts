@@ -11,13 +11,14 @@
  * scanner hammering the seal costs monitoring one row a minute, not one per request.
  */
 
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import type { NextFunction, Request, Response } from 'express';
 
 import { headerValue } from '../auth/index.ts';
 import { arrivedVia } from '../lifecycle/busy.ts';
 import { installHeaders } from '../install-id/index.ts';
 import type { JsonLog } from '../log/log.ts';
+import { atomicWriteJsonSync } from '../state/atomic-write.ts';
 
 export type TelemetryValue = string | number | boolean | null | TelemetryValue[] | { [key: string]: TelemetryValue };
 export type TelemetryContext = Record<string, TelemetryValue>;
@@ -267,8 +268,7 @@ function readSeen(file: string, log: JsonLog): string[] {
 
 function writeSeen(file: string, seen: Set<string>, log: JsonLog): void {
 	try {
-		writeFileSync(`${file}.tmp`, JSON.stringify([...seen]));
-		renameSync(`${file}.tmp`, file);
+		atomicWriteJsonSync(file, [...seen], { compact: true });
 	} catch (err) {
 		log({
 			evt: 'first-seen-write-failed',
