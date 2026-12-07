@@ -54,7 +54,7 @@ forgeDescribe('auto-pay that keeps the hand castable, against real Forge', (conf
 			expect(tapped(s, 'Mudflat Village'), `the Village paid: ${board}\n${timeline(s, 0, lineFrom, sentFrom)}`).toEqual([true]);
 			expect(tapped(s, 'Swamp'), `both Swamps are left: ${board}`).toEqual([false, false]);
 			expect(tapped(s, 'Plains').filter(Boolean), `one Plains paid the {1}: ${board}`).toHaveLength(1);
-			const greed = s.zone(0, 'Hand').find((c) => c.name === 'Consumed by Greed')!;
+			const greed = s.card(0, 'Hand', 'Consumed by Greed');
 			await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, "seat 0's main phase after the Rotcaller", 20_000, s);
 			expect(await offerOf(s, lineFrom, greed.id), 'Consumed by Greed is offered after the Rotcaller').toContain(greed.id);
 		} finally {

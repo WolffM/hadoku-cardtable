@@ -240,7 +240,7 @@ forgeDescribe(title, (config) => {
 					s.answerAsks();
 					return s.zone(0, 'Battlefield').some((c) => c.name === 'Saproling Burst') && inOwnMain(s, 0, 3);
 				}, "seat 0's main with Saproling Burst out", 30_000, s);
-				const burst = s.zone(0, 'Battlefield').find((c) => c.name === 'Saproling Burst')!;
+				const burst = s.card(0, 'Battlefield', 'Saproling Burst');
 				for (const want of [1, 2]) {
 					let clickedAt = 0;
 					await waitUntil(
@@ -754,9 +754,9 @@ forgeDescribe(`${title}: restart turn`, (config) => {
 				expect(normalized(again.state)).toEqual(normalized(from.state));
 
 				await passUntil(s, noAttacks(s, () => inOwnMain(s, 1, 4)), 'the restarted turn 4, its first main', 120_000);
-				const priest = s.zone(0, 'Battlefield').find((c) => c.name === 'Banisher Priest')!;
+				const priest = s.card(0, 'Battlefield', 'Banisher Priest');
 				const payLands = landPayer(s, 1);
-				s.select(1, s.zone(1, 'Hand').find((c) => c.name === 'Lightning Bolt')!.id);
+				s.select(1, s.card(1, 'Hand', 'Lightning Bolt').id);
 				let aimed = false;
 				await passUntil(
 					s,
@@ -1084,7 +1084,7 @@ forgeDescribe(`${title}: restart turn`, (config) => {
 			try {
 				await passUntil(s, () => inOwnMain(s, 0, 3), 'turn 3, its first main', 60_000);
 				const payLands = landPayer(s, 0);
-				s.select(0, s.zone(0, 'Hand').find((c) => c.name === 'Lovestruck Beast')!.id);
+				s.select(0, s.card(0, 'Hand', 'Lovestruck Beast').id);
 				await passUntil(
 					s,
 					() => {
@@ -1213,7 +1213,7 @@ forgeDescribe(`${title}: restart turn`, (config) => {
 			const s = await startScenario(config, { seed: 3, decks: decks(), scenario, skipOpening: true });
 			try {
 				await waitUntil(() => inOwnMain(s, 0, 3), 'turn 3, its first main', 60_000, s);
-				s.select(0, s.zone(0, 'Battlefield').find((c) => c.name === 'Wishing Well')!.id);
+				s.select(0, s.card(0, 'Battlefield', 'Wishing Well').id);
 				// The Well's trigger, its target, "Do you want to play Raise the Alarm?", and the spell: each pressed once.
 				await waitUntil(
 					() => {

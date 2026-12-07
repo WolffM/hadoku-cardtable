@@ -32,8 +32,8 @@ forgeDescribe('an OK sent right after the seat’s own act is refused until Forg
 			await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, "alice's main phase with the scripted board", 60_000, s);
 
 			// The spell, then OK: without the refusal, the OK closes the target prompt with nothing picked and the spell is lost.
-			const swords = s.zone(0, 'Hand').find((c) => c.name === 'Swords to Plowshares')!;
-			const bears = s.zone(1, 'Battlefield').find((c) => c.name === 'Grizzly Bears')!;
+			const swords = s.card(0, 'Hand', 'Swords to Plowshares');
+			const bears = s.card(1, 'Battlefield', 'Grizzly Bears');
 			expect(s.match.session.fromClient(0, click(swords.id))).toEqual({ ok: true });
 			const castPress = s.match.session.fromClient(0, OK);
 			await waitUntil(() => { s.answerAsks(); return /Select target creature/.test(s.prompt(0)); }, "Swords' target prompt", 20_000, s);
@@ -53,7 +53,7 @@ forgeDescribe('an OK sent right after the seat’s own act is refused until Forg
 			// A land, then OK: without the refusal, the OK passes the main phase. With it, the land is played and
 			// Forge's next priority window re-arms the bar.
 			await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, "alice's main phase again", 20_000, s);
-			const plains = s.zone(0, 'Hand').find((c) => c.name === 'Plains')!;
+			const plains = s.card(0, 'Hand', 'Plains');
 			expect(s.match.session.fromClient(0, click(plains.id))).toEqual({ ok: true });
 			const landPress = s.match.session.fromClient(0, OK);
 			await waitUntil(

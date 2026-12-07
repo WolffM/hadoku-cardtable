@@ -173,9 +173,9 @@ forgeDescribe("triggered-by: two of one attack trigger each name their own attac
         s.answerAsks();
         return ['Grizzly Bears', 'Hill Giant'].every((name) => s.zone(0, 'Battlefield').some((c) => c.name === name && !c.sick)) && s.zone(0, 'Graveyard').some((c) => c.name === 'Ondu Rising');
       }, 'the scenario’s attackers and Ondu Rising', 30_000, s);
-      const bears = s.zone(0, 'Battlefield').find((c) => c.name === 'Grizzly Bears')!;
-      const giant = s.zone(0, 'Battlefield').find((c) => c.name === 'Hill Giant')!;
-      const ondu = s.zone(0, 'Graveyard').find((c) => c.name === 'Ondu Rising')!;
+      const bears = s.card(0, 'Battlefield', 'Grizzly Bears');
+      const giant = s.card(0, 'Battlefield', 'Hill Giant');
+      const ondu = s.card(0, 'Graveyard', 'Ondu Rising');
 
       await toDeclareAttackers(s, 0);
       s.select(0, bears.id);

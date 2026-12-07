@@ -35,7 +35,7 @@ forgeDescribe('Blight Herder processes an Oblivion Ring’d card; the Ring then 
 		try {
 			await finishMulligan(s);
 			await step("alice's main phase", () => inOwnMain(s, 0, 3) || inOwnMain(s, 0, 1), 60_000);
-			const hand = (n: string) => s.zone(0, 'Hand').find((c) => c.name === n)!;
+			const hand = (n: string) => s.card(0, 'Hand', n);
 
 			// 1. Oblivion Ring takes the Angel.
 			s.select(0, hand('Oblivion Ring').id);
@@ -53,7 +53,7 @@ forgeDescribe('Blight Herder processes an Oblivion Ring’d card; the Ring then 
 			expect(names(s, 'Battlefield', 0).includes('Oblivion Ring'), 'the Ring still on the battlefield').toBe(true);
 
 			// 3. Scavenging Ooze exiles the Angel from the graveyard again.
-			const ooze = s.zone(0, 'Battlefield').find((c) => c.name === 'Scavenging Ooze')!;
+			const ooze = s.card(0, 'Battlefield', 'Scavenging Ooze');
 			s.select(0, ooze.id);
 			const aimGy = () => {
 				if (!/target/i.test(s.prompt(0))) return;

@@ -42,8 +42,8 @@ const reached = (s: Scenario, phase: string): boolean =>
 
 /** Cast Dire Downdraft on the other seat's Grizzly Bears, paying by Auto or by the lands, and wait for it to resolve. */
 async function castOnBears(s: Scenario): Promise<void> {
-	const downdraft = s.zone(0, 'Hand').find((c) => c.name === DOWNDRAFT)!;
-	const bears = s.zone(0, 'Battlefield', 1).find((c) => c.name === 'Grizzly Bears')!;
+	const downdraft = s.card(0, 'Hand', DOWNDRAFT);
+	const bears = s.card(0, 'Battlefield', 'Grizzly Bears', 1);
 	const pay = landPayer(s, 0);
 	let targeted = false;
 	let placed = false;
@@ -92,7 +92,7 @@ forgeDescribe('a cost reduction that depends on the target, against real Forge',
 				60_000,
 				s,
 			);
-			const downdraft = s.zone(0, 'Hand').find((c) => c.name === DOWNDRAFT)!;
+			const downdraft = s.card(0, 'Hand', DOWNDRAFT);
 			const passedOver = s.logs.filter((l) => l.evt === 'auto-passed' && l.seat === 0 && l.phase === 'Declare Attackers Step');
 			expect(passedOver, `the server passed seat 0's window with Dire Downdraft in hand\n${timeline(s, 0, lineFrom, sentFrom)}`).toEqual([]);
 			expect(await offerOf(s, lineFrom, downdraft.id), `Dire Downdraft is in the set Forge offers\n${timeline(s, 0, lineFrom, sentFrom)}`).toContain(downdraft.id);
@@ -110,7 +110,7 @@ forgeDescribe('a cost reduction that depends on the target, against real Forge',
 			const lineFrom = s.lines.length;
 			await finishMulligan(s);
 			await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, "seat 0's main phase with the scripted board", 60_000, s);
-			const downdraft = s.zone(0, 'Hand').find((c) => c.name === DOWNDRAFT)!;
+			const downdraft = s.card(0, 'Hand', DOWNDRAFT);
 			expect(await offerOf(s, lineFrom, downdraft.id), `Dire Downdraft is in the set Forge offers\n${timeline(s, 0, lineFrom)}`).toContain(downdraft.id);
 			await castOnBears(s);
 			expect(s.zone(0, 'Battlefield').filter((c) => c.name === 'Island').every((c) => c.tapped)).toBe(true);
@@ -125,7 +125,7 @@ forgeDescribe('a cost reduction that depends on the target, against real Forge',
 			const lineFrom = s.lines.length;
 			await finishMulligan(s);
 			await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, "seat 0's main phase with the scripted board", 60_000, s);
-			const downdraft = s.zone(0, 'Hand').find((c) => c.name === DOWNDRAFT)!;
+			const downdraft = s.card(0, 'Hand', DOWNDRAFT);
 			const offer = await offerOf(s, lineFrom);
 			// The Islands are offered for their mana: the read is of a real offer, not an empty one.
 			expect(offer.length, `Forge sent seat 0 an offer\n${timeline(s, 0, lineFrom)}`).toBeGreaterThan(0);

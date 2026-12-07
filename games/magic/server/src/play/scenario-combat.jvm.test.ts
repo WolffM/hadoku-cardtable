@@ -147,8 +147,8 @@ forgeDescribe('the live declare-attackers window, set up by a scenario, against 
 					20_000,
 					s,
 				);
-				const juggernaut = s.zone(0, 'Battlefield').find((c) => c.name === 'Juggernaut')!;
-				const bears = s.zone(0, 'Battlefield').find((c) => c.name === 'Grizzly Bears')!;
+				const juggernaut = s.card(0, 'Battlefield', 'Juggernaut');
+				const bears = s.card(0, 'Battlefield', 'Grizzly Bears');
 				await toDeclareAttackers(s, 0);
 				say('opened');
 				expect(promptBar(s, 0)?.enable1, 'Forge enables its OK').toBe(true);

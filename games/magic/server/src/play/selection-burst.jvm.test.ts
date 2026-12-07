@@ -29,7 +29,7 @@ async function toThePick(config: JvmHostConfig, seed: number): Promise<Scenario>
 	});
 	await finishMulligan(s);
 	await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, "alice's main phase with the scripted board", 60_000, s);
-	s.select(0, s.zone(0, 'Hand').find((c) => c.name === 'Brainstorm')!.id);
+	s.select(0, s.card(0, 'Hand', 'Brainstorm').id);
 	await waitUntil(() => { s.answerAsks(); return handNames(s).length === 4 && /hand/i.test(s.prompt(0)) && !/^Priority:/.test(s.prompt(0)); }, "Brainstorm's put-back pick", 30_000, s);
 	return s;
 }

@@ -82,7 +82,7 @@ async function castAt(s: Scenario, spell: string, target: () => number, done: ()
 		s.answerAsks();
 		return inOwnMain(s, 0, 1) && /^Stack: Empty$/m.test(s.prompt(0)) && s.zone(0, 'Hand').some((c) => c.name === spell);
 	}, `seat 0 to hold priority with ${spell} in hand and an empty stack`, 30_000, s);
-	s.select(0, s.zone(0, 'Hand').find((c) => c.name === spell)!.id);
+	s.select(0, s.card(0, 'Hand', spell).id);
 	const pressed = new Set<string>();
 	await waitUntil(() => {
 		s.answerAsks();
@@ -115,8 +115,8 @@ forgeDescribe('token-copy: a token copy of a card is named a token printed as th
 			const s = await startScenario(config, { seed: 86, decks: DECKS, scenario: STATE });
 			try {
 				await finishMulligan(s);
-				const tyrant = s.zone(0, 'Battlefield').find((c) => c.name === 'Vaultborn Tyrant')!;
-				const bears = s.zone(0, 'Battlefield').find((c) => c.name === 'Grizzly Bears')!;
+				const tyrant = s.card(0, 'Battlefield', 'Vaultborn Tyrant');
+				const bears = s.card(0, 'Battlefield', 'Grizzly Bears');
 				const tyrantCopy = (): number | undefined => s.zone(0, 'Battlefield').find((c) => c.name === 'Vaultborn Tyrant' && c.id !== tyrant.id)?.id;
 				const bearsCopy = (): number | undefined => s.zone(0, 'Battlefield').find((c) => c.name === 'Grizzly Bears' && c.id !== bears.id)?.id;
 

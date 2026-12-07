@@ -60,10 +60,10 @@ forgeDescribe('printed-pt: the frame names each changed creature’s printed pow
 					s.answerAsks();
 					return inOwnMain(s, 0, 1) && s.zone(0, 'Battlefield').some((c) => c.name === 'Tarmogoyf');
 				}, 'seat 0 to hold priority in its own main with the scenario applied', 30_000, s);
-				const bears = s.zone(0, 'Battlefield').find((c) => c.name === 'Grizzly Bears')!;
-				const goyf = s.zone(0, 'Battlefield').find((c) => c.name === 'Tarmogoyf')!;
-				const gideon = s.zone(0, 'Battlefield').find((c) => c.name === 'Gideon Blackblade')!;
-				const theirs = s.zone(1, 'Battlefield').find((c) => c.name === 'Grizzly Bears')!;
+				const bears = s.card(0, 'Battlefield', 'Grizzly Bears');
+				const goyf = s.card(0, 'Battlefield', 'Tarmogoyf');
+				const gideon = s.card(0, 'Battlefield', 'Gideon Blackblade');
+				const theirs = s.card(1, 'Battlefield', 'Grizzly Bears');
 				await waitUntil(() => {
 					s.answerAsks();
 					return [0, 1].every((seat) => latestPrintedPT(s, seat)?.has(bears.id) === true);

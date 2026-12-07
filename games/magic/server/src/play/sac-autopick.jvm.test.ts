@@ -211,7 +211,7 @@ forgeDescribe('a sacrifice with one way to make it is taken for the seat, agains
 		try {
 			const [bauble] = named(s, "Mishra's Bauble");
 			const sentFrom = s.sent.length;
-			const card = s.zone(0, 'Hand').find((c) => c.name === 'Kappa Cannoneer')!;
+			const card = s.card(0, 'Hand', 'Kappa Cannoneer');
 			s.select(0, card.id);
 			await waitUntil(() => { s.answerAsks(); return /for Improvise/.test(s.prompt(0)); }, "Forge's Improvise question", 20_000, s);
 			await new Promise((r) => setTimeout(r, 3_000));

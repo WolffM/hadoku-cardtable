@@ -176,7 +176,7 @@ forgeDescribe('the board-state testing rooms, against real Forge', (config) => {
 				expect(s.zone(1, 'Battlefield').map((c) => c.name).sort()).toEqual(['Anaba Bodyguard', 'Ankle Biter', 'Hill Giant', 'Mountain', 'Swamp'].sort());
 				// Every would-be attacker is untapped and not summoning sick.
 				for (const name of ['Colossal Dreadmaw', 'Boggart Brute', 'Grizzly Bears']) {
-					const card = s.zone(0, 'Battlefield').find((c) => c.name === name)!;
+					const card = s.card(0, 'Battlefield', name);
 					expect(card.tapped).toBe(false);
 					expect(card.sick).toBe(false);
 				}
@@ -263,7 +263,7 @@ forgeDescribe('the board-state testing rooms, against real Forge', (config) => {
 				expect(hand.map((c) => c.name).sort()).toEqual(['Castle Locthwain', 'Hallowed Fountain']);
 
 				// A click on each land with an activated ability asks which ability, and that ability is one Forge offers now.
-				const id = (name: string): number => s.zone(0, 'Battlefield').find((c) => c.name === name)!.id;
+				const id = (name: string): number => s.card(0, 'Battlefield', name).id;
 				for (const [name, ability] of [
 					['Sunbaked Canyon', /Draw a card/],
 					['Castle Locthwain', /Draw a card/],

@@ -72,7 +72,7 @@ forgeDescribe('a prompt Forge writes an ability into reaches the seat split into
 			await finishMulligan(s);
 			await waitUntil(() => inOwnMain(s, 0, 1), 'alice to hold priority in her first main', 30_000, s);
 			const from = s.lines.length;
-			const theirs = (name: string) => s.zone(1, 'Battlefield').find((c) => c.name === name)!.id;
+			const theirs = (name: string) => s.card(1, 'Battlefield', name).id;
 			const mine = (name: string) => [...s.zone(0, 'Battlefield'), ...s.zone(0, 'Hand')].find((c) => c.name === name)!.id;
 			await cast(s, 'Bone Shards', mine('Llanowar Elves'), theirs('Hill Giant'));
 			await cast(s, 'Thrill of Possibility', mine('Island'), null);

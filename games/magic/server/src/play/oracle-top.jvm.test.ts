@@ -25,7 +25,7 @@ forgeDescribe('a library search is not kept as a reveal, against real Forge', (c
 				await finishMulligan(s);
 				await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, 'seat 0 to hold priority at its own turn-1 main phase', 20_000, s);
 				const alice = s.match.seats[0]?.playerId as number;
-				const misty = s.zone(0, 'Battlefield').find((c) => c.name === 'Misty Rainforest')!;
+				const misty = s.card(0, 'Battlefield', 'Misty Rainforest');
 				s.select(0, misty.id);
 				let searched = false;
 				await waitUntil(

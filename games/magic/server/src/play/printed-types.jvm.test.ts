@@ -71,8 +71,8 @@ forgeDescribe('printed-types: the frame names each changed permanent’s printed
 					s.answerAsks();
 					return inOwnMain(s, 0, 1) && s.zone(0, 'Hand').some((c) => c.name === 'Phyrexian Metamorph');
 				}, 'seat 0 to hold priority in its own main with the scenario applied', 30_000, s);
-				const bears = s.zone(0, 'Battlefield').find((c) => c.name === 'Grizzly Bears')!;
-				s.select(0, s.zone(0, 'Hand').find((c) => c.name === 'Phyrexian Metamorph')!.id);
+				const bears = s.card(0, 'Battlefield', 'Grizzly Bears');
+				s.select(0, s.card(0, 'Hand', 'Phyrexian Metamorph').id);
 				// Its cost is paid by Forge's own Auto (button one on the payment prompt), the copy
 				// replacement is Forge's InputConfirm, where button one is yes, and the card to copy is a
 				// battlefield selection.
@@ -102,7 +102,7 @@ forgeDescribe('printed-types: the frame names each changed permanent’s printed
 				const copy = board.find((c) => c.name === 'Grizzly Bears' && c.id !== bears.id)!;
 				const wastes = board.find((c) => c.name === 'Adarkar Wastes')!;
 				const outcast = board.find((c) => c.name === 'Changeling Outcast')!;
-				const fortress = s.zone(1, 'Battlefield').find((c) => c.name === 'Glacial Fortress')!;
+				const fortress = s.card(1, 'Battlefield', 'Glacial Fortress');
 				await waitUntil(() => {
 					s.answerAsks();
 					return [0, 1].every((seat) => latestPrintedTypes(s, seat)?.has(copy.id) === true);

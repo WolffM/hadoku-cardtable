@@ -36,7 +36,7 @@ async function selectionFor(config: JvmHostConfig, scenario: string, seed: numbe
 			`seat 0's hand to hold the scripted ${spell}`,
 			20_000,
 		);
-		const card = s.zone(0, 'Hand').find((c) => c.name === spell)!;
+		const card = s.card(0, 'Hand', spell);
 		const since = s.sent.length;
 		s.select(0, card.id);
 		let frame: SelectablesFrame | undefined;

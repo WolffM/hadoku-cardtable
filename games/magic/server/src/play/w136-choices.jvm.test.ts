@@ -144,7 +144,7 @@ forgeDescribe('lands show every choice and a Season its pawprints, against real 
 			try {
 				const creatures = (seat: number) => s.zone(0, 'Battlefield', seat).filter((c) => c.creature);
 				await waitUntil(() => (s.answerAsks(), inOwnMain(s, 0, 1) && s.zone(0, 'Hand').some((c) => c.name === 'Season of Loss')), 'seat 0 in its main holding the Season', 60_000, s);
-				const season = s.zone(0, 'Hand').find((c) => c.name === 'Season of Loss')!.id;
+				const season = s.card(0, 'Hand', 'Season of Loss').id;
 				const pay = landPayer(s, 0);
 				let sacrificed = false;
 				s.select(0, season);
