@@ -28,6 +28,16 @@ mkdirSync(recordingsDir, { recursive: true });
 /** The same cost map `deck-colors.ts`'s own `roomDeckCosts` falls back to when no format is given. */
 const deckCosts: DeckCosts = () => LIBRARY_CARD_COSTS;
 
+/** A two-human match's recording in `dir`, seeded, on pin `p` and bridge `b`. */
+const recordingIn = (dir: string, matchId: string) =>
+	createMatchRecordingWriter({
+		dir,
+		matchId,
+		actionsHeader: { matchId, roomId: 'r', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] }, game: { pin: 'p', bridge: 'b' } },
+		publicHeader: { matchId, roomId: 'r', seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: { decks: [null, null], art: [] }, startedAt: new Date().toISOString() },
+		log: () => {},
+	});
+
 /** The game log lines a stream's frames carry, as their text, in order. */
 const logTexts = (frames: readonly ServerFrame[]): string[] => frames.filter((f) => f.method === 'message' && (f as { log?: unknown }).log !== undefined).map((f) => (f as { message: string }).message);
 
@@ -100,20 +110,12 @@ describe('rebuild: one at a time per server', () => {
 	it('never starts the second while the first is still running', async () => {
 		const dir = join(recordingsDir, 'mutex');
 		mkdirSync(dir, { recursive: true });
-		const writerFor = (matchId: string) =>
-			createMatchRecordingWriter({
-				dir,
-				matchId,
-				actionsHeader: { matchId, roomId: 'r', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] }, game: { pin: 'p', bridge: 'b' } },
-				publicHeader: { matchId, roomId: 'r', seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: { decks: [null, null], art: [] }, startedAt: new Date().toISOString() },
-				log: () => {},
-			});
 		// A reply, not an act: a reply waits for its ask, which this stub host (silent) never
 		// produces, so the drive loop is still blocked on command 0 when the second `rebuild` call
 		// starts — exactly what this test needs to prove they never overlap.
 		const cmd: Omit<ActionCmdLine, 't'> = { seat: 0, cmd: { t: 'reply', seat: 0, callId: 'never-mapped', result: null } };
 		for (const matchId of ['mutex-1', 'mutex-2']) {
-			const writer = writerFor(matchId);
+			const writer = recordingIn(dir, matchId);
 			writer.actionCmd(cmd);
 			await writer.finish({ endedAt: new Date().toISOString(), reason: 'test' }, { endedAt: new Date().toISOString(), winner: null });
 			rmSync(publicStreamPath(dir, matchId)); // simulate "expired" — only the action log is used
@@ -150,13 +152,7 @@ describe('rebuild: a rewind in the log', () => {
 		const dir = join(recordingsDir, 'rewind');
 		mkdirSync(dir, { recursive: true });
 		const matchId = 'rewind-1';
-		const writer = createMatchRecordingWriter({
-			dir,
-			matchId,
-			actionsHeader: { matchId, roomId: 'r', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] }, game: { pin: 'p', bridge: 'b' } },
-			publicHeader: { matchId, roomId: 'r', seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: { decks: [null, null], art: [] }, startedAt: new Date().toISOString() },
-			log: () => {},
-		});
+		const writer = recordingIn(dir, matchId);
 		// The live run's history was at 3; the rebuilt run's is its own.
 		writer.actionCmd({ seat: 0, cmd: { t: 'rewind', seat: 0, version: 3 } });
 		await writer.finish({ endedAt: new Date().toISOString(), reason: 'test' }, { endedAt: new Date().toISOString(), winner: null });
@@ -199,13 +195,7 @@ describe('rebuild: where it settles', () => {
 		const matchId = 'no-commands-1';
 		// The match ended before anyone acted: its board is the one Forge drew at the start.
 		const board = (seat: number): BridgeLine => ({ t: 'frame', seat, frame: { kind: 'notify', method: 'setGameView', payload: { gameView: { 'card:1': { _type: 1, _id: 1, Name: 'Lightning Bolt' } }, sequenceNumber: 0 } } });
-		const writer = createMatchRecordingWriter({
-			dir,
-			matchId,
-			actionsHeader: { matchId, roomId: 'r', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] }, game: { pin: 'p', bridge: 'b' } },
-			publicHeader: { matchId, roomId: 'r', seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: { decks: [null, null], art: [] }, startedAt: new Date().toISOString() },
-			log: () => {},
-		});
+		const writer = recordingIn(dir, matchId);
 		const boards: [string, string] = [boardDigest([board(0)], 0), boardDigest([board(1)], 1)];
 		await writer.finish({ endedAt: new Date().toISOString(), reason: 'test', boards }, { endedAt: new Date().toISOString(), winner: null });
 		rmSync(publicStreamPath(dir, matchId));
@@ -231,13 +221,7 @@ describe('rebuild: where it settles', () => {
 		const matchId = `teardown-concede-${liveGameOver.join('-')}`;
 		const dir = join(recordingsDir, matchId);
 		mkdirSync(dir, { recursive: true });
-		const writer = createMatchRecordingWriter({
-			dir,
-			matchId,
-			actionsHeader: { matchId, roomId: 'r', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] }, game: { pin: 'p', bridge: 'b' } },
-			publicHeader: { matchId, roomId: 'r', seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: { decks: [null, null], art: [] }, startedAt: new Date().toISOString() },
-			log: () => {},
-		});
+		const writer = recordingIn(dir, matchId);
 		// Forge applied the stop's concede, and the log kept it; the board it led to reached the live run, or the JVM ended first.
 		writer.actionCmd({ seat: 0, cmd: { t: 'act', seat: 0, frame: { kind: 'act', method: 'concede' } } });
 		const boards: [string, string] = [boardDigest([opened(0), view(0, liveGameOver[0]!)], 0), boardDigest([opened(1), view(1, liveGameOver[1]!)], 1)];
@@ -282,13 +266,7 @@ describe('rebuild: where it settles', () => {
 		const matchId = `teardown-end-${reason}`;
 		const dir = join(recordingsDir, matchId);
 		mkdirSync(dir, { recursive: true });
-		const writer = createMatchRecordingWriter({
-			dir,
-			matchId,
-			actionsHeader: { matchId, roomId: 'r', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] }, game: { pin: 'p', bridge: 'b' } },
-			publicHeader: { matchId, roomId: 'r', seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: { decks: [null, null], art: [] }, startedAt: new Date().toISOString() },
-			log: () => {},
-		});
+		const writer = recordingIn(dir, matchId);
 		writer.actionCmd({ seat: 0, cmd: { t: 'act', seat: 0, frame: { kind: 'act', method: 'concede' } } });
 		const boards: [string, string] = [boardDigest([opened(0), view(0, true)], 0), boardDigest([opened(1), view(1, true)], 1)];
 		await writer.finish({ endedAt: new Date().toISOString(), reason, boards }, { endedAt: new Date().toISOString(), winner: endTold ? 1 : null });
@@ -338,13 +316,7 @@ describe('rebuild: where it settles', () => {
 		const matchId = `stop-open-ask-${conceder}`;
 		const dir = join(recordingsDir, matchId);
 		mkdirSync(dir, { recursive: true });
-		const writer = createMatchRecordingWriter({
-			dir,
-			matchId,
-			actionsHeader: { matchId, roomId: 'r', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] }, game: { pin: 'p', bridge: 'b' } },
-			publicHeader: { matchId, roomId: 'r', seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: { decks: [null, null], art: [] }, startedAt: new Date().toISOString() },
-			log: () => {},
-		});
+		const writer = recordingIn(dir, matchId);
 		const click = { kind: 'act', method: 'selectCard', card: { kind: 'card', id: 1 }, otherCardViewsToSelect: [], triggerEvent: null } as const;
 		writer.actionCmd({ seat: 0, cmd: { t: 'act', seat: 0, frame: click } });
 		writer.actionCmd({ seat: conceder, cmd: { t: 'act', seat: conceder, frame: { kind: 'act', method: 'concede' } } });
@@ -394,13 +366,7 @@ describe('rebuild: where it settles', () => {
 		const matchId = 'stop-late-ask';
 		const dir = join(recordingsDir, matchId);
 		mkdirSync(dir, { recursive: true });
-		const writer = createMatchRecordingWriter({
-			dir,
-			matchId,
-			actionsHeader: { matchId, roomId: 'r', server: 'test', startedAt: new Date().toISOString(), spec: { seed: 1, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] }, game: { pin: 'p', bridge: 'b' } },
-			publicHeader: { matchId, roomId: 'r', seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: { decks: [null, null], art: [] }, startedAt: new Date().toISOString() },
-			log: () => {},
-		});
+		const writer = recordingIn(dir, matchId);
 		const click = { kind: 'act', method: 'selectCard', card: { kind: 'card', id: 1 }, otherCardViewsToSelect: [], triggerEvent: null } as const;
 		writer.actionCmd({ seat: 0, cmd: { t: 'act', seat: 0, frame: click } });
 		writer.actionCmd({ seat: 1, cmd: { t: 'act', seat: 1, frame: { kind: 'act', method: 'concede' } } });

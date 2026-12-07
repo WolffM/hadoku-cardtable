@@ -9,7 +9,7 @@ import type { DeckCosts } from '../deck-colors.js';
 import type { HostEvents, MatchHost, MatchHostFactory, MatchSpec } from '@hadoku/game-server/play/match-host';
 import type { BridgeCommand, BridgeLine } from '../bridge-protocol.js';
 import type { ForgeMatchSpec } from '../forge-spec.js';
-import { anonymousSpec, bridgeDigest, createRecorder, forgePin, SEATS_RECORD_MS, serverVersion } from './recorder.js';
+import { anonymousSpec, bridgeDigest, createRecorder, forgePin, SEATS_RECORD_MS, serverVersion, type RecorderDeps } from './recorder.js';
 
 let dir: string;
 
@@ -26,6 +26,9 @@ function linesOf(path: string): { t: string; [k: string]: unknown }[] {
 }
 
 const NO_COSTS: DeckCosts = () => ({});
+
+/** A recorder into this case's `dir`, with no room, no Forge pin and no deck costs unless a case says otherwise. */
+const recorderFor = (deps: Partial<RecorderDeps> = {}) => createRecorder({ dir, identity: { pin: null, bridge: 'b', server: 's' }, roomOf: () => null, deckCosts: NO_COSTS, ...deps });
 
 function spec(seed?: number): ForgeMatchSpec {
 	return { seed, seats: [{ name: 'A', ai: false, deck: null }, { name: 'B', ai: false, deck: null }] };
@@ -100,7 +103,7 @@ describe('createRecorder', () => {
 	it('assigns a random seed when the spec carries none, and keeps one it was given', async () => {
 		dir = mkdtempSync(join(tmpdir(), 'cardtable-recorder-'));
 		const inner = fakeFactory();
-		const recorder = createRecorder({ dir, identity: { pin: null, bridge: 'b', server: 's' }, roomOf: () => null, deckCosts: NO_COSTS, randomSeed: () => 42 });
+		const recorder = recorderFor({ randomSeed: () => 42 });
 		const hosted = recorder.host(inner);
 		hosted('m-1', spec(undefined), { line: () => undefined, exit: () => undefined, log: () => undefined });
 		hosted('m-2', spec(7), { line: () => undefined, exit: () => undefined, log: () => undefined });
@@ -111,7 +114,7 @@ describe('createRecorder', () => {
 	it('passes through the inner factory\'s own members unchanged', () => {
 		dir = mkdtempSync(join(tmpdir(), 'cardtable-recorder-'));
 		const inner = fakeFactory();
-		const recorder = createRecorder({ dir, identity: { pin: null, bridge: 'b', server: 's' }, roomOf: () => null, deckCosts: NO_COSTS });
+		const recorder = recorderFor();
 		const hosted = recorder.host(inner);
 		expect(hosted.close).toBe(inner.close);
 		expect(hosted.room!()).toBe('none');
@@ -136,7 +139,7 @@ describe('createRecorder', () => {
 			}
 		}
 		const inner = (() => new ClassHost()) as unknown as MatchHostFactory<BridgeLine, BridgeCommand>;
-		const recorder = createRecorder({ dir, identity: { pin: null, bridge: 'b', server: 's' }, roomOf: () => null, deckCosts: NO_COSTS });
+		const recorder = recorderFor();
 		const host = recorder.host(inner)('m-9', spec(1), { line: () => undefined, exit: () => undefined, log: () => undefined });
 		expect(host.handOver?.()).toBe(true);
 		host.remember?.({ epoch: 'e', owners: [null, null] });
@@ -148,7 +151,7 @@ describe('createRecorder', () => {
 		dir = mkdtempSync(join(tmpdir(), 'cardtable-recorder-'));
 		const inner = fakeFactory();
 		const logged: Record<string, unknown>[] = [];
-		const recorder = createRecorder({ dir, identity: { pin: null, bridge: 'b', server: 's' }, roomOf: () => null, deckCosts: NO_COSTS, log: (e) => logged.push(e) });
+		const recorder = recorderFor({ log: (e) => logged.push(e) });
 		const seen: BridgeLine[] = [];
 		const host = recorder.host(inner)('m-2', spec(1), { line: (l) => seen.push(l), exit: () => undefined, log: () => undefined });
 		// An ask frame with no `frame` object: reading `.kind` off it throws, the match does not.
@@ -164,7 +167,7 @@ describe('createRecorder', () => {
 		for (const order of ['start-then-exit', 'exit-then-start'] as const) {
 			dir = mkdtempSync(join(tmpdir(), 'cardtable-recorder-'));
 			const inner = fakeFactory();
-			const recorder = createRecorder({ dir, identity: { pin: null, bridge: 'b', server: 's' }, roomOf: () => null, deckCosts: NO_COSTS });
+			const recorder = recorderFor();
 			const hosted = recorder.host(inner);
 			const applied = (k: number, method: string) => inner.calls[k]!.events.line({ t: 'applied', seat: 0, seq: 1, input: 'x', act: { kind: 'act', method } } as unknown as BridgeLine);
 			hosted('m-5', spec(1), { line: () => undefined, exit: () => undefined, log: () => undefined });
@@ -191,7 +194,7 @@ describe('createRecorder', () => {
 	it('a restore at once after a game over moves the finished game aside only once its write has landed', async () => {
 		dir = mkdtempSync(join(tmpdir(), 'cardtable-recorder-'));
 		const inner = fakeFactory();
-		const recorder = createRecorder({ dir, identity: { pin: null, bridge: 'b', server: 's' }, roomOf: () => null, deckCosts: NO_COSTS });
+		const recorder = recorderFor();
 		const hosted = recorder.host(inner);
 		const applied = (k: number, method: string) => inner.calls[k]!.events.line({ t: 'applied', seat: 0, seq: 1, input: 'x', act: { kind: 'act', method } } as unknown as BridgeLine);
 		const cmds = (id: string) => linesOf(join(dir, `${id}.actions.jsonl.gz`)).filter((l) => l.t === 'cmd').map((l) => (l.cmd as { frame: { method: string } }).frame.method);
@@ -216,7 +219,7 @@ describe('createRecorder', () => {
 	it('logs an act from its applied echo, never from the send, and other command kinds are not logged at all', async () => {
 		dir = mkdtempSync(join(tmpdir(), 'cardtable-recorder-'));
 		const inner = fakeFactory();
-		const recorder = createRecorder({ dir, identity: { pin: null, bridge: 'b', server: 's' }, roomOf: () => null, deckCosts: NO_COSTS });
+		const recorder = recorderFor();
 		const host = recorder.host(inner)('m-4', spec(1), { line: () => undefined, exit: () => undefined, log: () => undefined });
 		const events = inner.calls[0]!.events;
 		// Sent but never applied (no `applied` echo for it): must never appear in the log.
@@ -235,7 +238,7 @@ describe('createRecorder', () => {
 	it('numbers each reply by the ask it answers, not by its place among replies', async () => {
 		dir = mkdtempSync(join(tmpdir(), 'cardtable-recorder-'));
 		const inner = fakeFactory();
-		const recorder = createRecorder({ dir, identity: { pin: null, bridge: 'b', server: 's' }, roomOf: () => null, deckCosts: NO_COSTS });
+		const recorder = recorderFor();
 		const host = recorder.host(inner)('m-3', spec(1), { line: () => undefined, exit: () => undefined, log: () => undefined });
 		const events = inner.calls[0]!.events;
 		const ask = (callId: string) => events.line({ t: 'frame', seat: 1, frame: { kind: 'ask', method: 'confirm', callId } } as unknown as BridgeLine);
@@ -257,11 +260,9 @@ describe('createRecorder', () => {
 		dir = mkdtempSync(join(tmpdir(), 'cardtable-recorder-'));
 		const inner = fakeFactory();
 		let tick = 0;
-		const recorder = createRecorder({
-			dir,
+		const recorder = recorderFor({
 			identity: { pin: 'pin-1', bridge: 'bridge-1', server: 'server-1' },
 			roomOf: (matchId) => (matchId === 'm-1' ? 'r-1' : null),
-			deckCosts: NO_COSTS,
 			now: () => (tick += 1000),
 		});
 		const hosted = recorder.host(inner);
@@ -307,7 +308,7 @@ describe('createRecorder', () => {
 	it("counts each seat's asks on the end line, a stopped match's and one asked nothing alike", async () => {
 		dir = mkdtempSync(join(tmpdir(), 'cardtable-recorder-'));
 		const inner = fakeFactory();
-		const recorder = createRecorder({ dir, identity: { pin: null, bridge: 'b', server: 's' }, roomOf: () => null, deckCosts: NO_COSTS });
+		const recorder = recorderFor();
 		const hosted = recorder.host(inner);
 		hosted('m-asked', spec(1), { line: () => undefined, exit: () => undefined, log: () => undefined });
 		hosted('m-quiet', spec(1), { line: () => undefined, exit: () => undefined, log: () => undefined });
@@ -328,7 +329,7 @@ describe('createRecorder', () => {
 	it('keeps a presence line without its matchId, every x and y at four places', async () => {
 		dir = mkdtempSync(join(tmpdir(), 'cardtable-recorder-'));
 		const inner = fakeFactory();
-		const recorder = createRecorder({ dir, identity: { pin: null, bridge: 'b', server: 's' }, roomOf: () => null, deckCosts: NO_COSTS, now: () => 1_000 });
+		const recorder = recorderFor({ now: () => 1_000 });
 		recorder.host(inner)('m-1', spec(1), { line: () => undefined, exit: () => undefined, log: () => undefined });
 		const spot = { zone: 'battlefield' as const, x: 0.2735969387755102, y: 0.7745856353591161 };
 		const anchor = { zone: 'battlefield' as const, own: true, row: 'back', card: 21, item: null, x: -0.24850299401197, y: 1.87646911727931 };
@@ -345,7 +346,7 @@ describe('createRecorder', () => {
 		dir = mkdtempSync(join(tmpdir(), 'cardtable-recorder-'));
 		const inner = fakeFactory();
 		let room: string | null = null;
-		const recorder = createRecorder({ dir, identity: { pin: null, bridge: 'b', server: 's' }, roomOf: () => room, deckCosts: NO_COSTS });
+		const recorder = recorderFor({ roomOf: () => room });
 		recorder.host(inner)('m-1', spec(1), { line: () => undefined, exit: () => undefined, log: () => undefined });
 		for (let seq = 1; seq <= 50; seq += 1) recorder.onEnvelope('m-1', -1, { matchId: 'm-1', cursor: { epoch: 'e', seq }, frame: { kind: 'notify' } } as never);
 		await expect.poll(() => readdirSync(dir).filter((n) => n.endsWith('.tmp')), { message: 'a temp file for each of the two' }).toHaveLength(2);
@@ -366,7 +367,7 @@ describe('createRecorder', () => {
 	it('onEnvelope records only WATCHER_SEAT, and ignores an unknown matchId', async () => {
 		dir = mkdtempSync(join(tmpdir(), 'cardtable-recorder-'));
 		const inner = fakeFactory();
-		const recorder = createRecorder({ dir, identity: { pin: null, bridge: 'b', server: 's' }, roomOf: () => null, deckCosts: NO_COSTS });
+		const recorder = recorderFor();
 		const hosted = recorder.host(inner);
 		hosted('m-1', spec(1), { line: () => undefined, exit: () => undefined, log: () => undefined });
 		const events = inner.calls[0]!.events;
@@ -387,7 +388,7 @@ describe('createRecorder', () => {
 		dir = mkdtempSync(join(tmpdir(), 'cardtable-recorder-'));
 		const inner = fakeFactory();
 		let clock = 1_000;
-		const recorder = createRecorder({ dir, identity: { pin: null, bridge: 'b', server: 's' }, roomOf: () => null, deckCosts: NO_COSTS, now: () => clock });
+		const recorder = recorderFor({ now: () => clock });
 		const hosted = recorder.host(inner);
 		hosted('m-1', spec(1), { line: () => undefined, exit: () => undefined, log: () => undefined });
 		const events = inner.calls[0]!.events;
@@ -434,7 +435,7 @@ describe('createRecorder', () => {
 		const tick = (ms: number): void => {
 			vi.advanceTimersByTime(ms);
 		};
-		const recorder = createRecorder({ dir, identity: { pin: null, bridge: 'b', server: 's' }, roomOf: () => null, deckCosts: NO_COSTS, now: () => Date.now() });
+		const recorder = recorderFor({ now: () => Date.now() });
 		const hosted = recorder.host(inner);
 		hosted('m-1', spec(1), { line: () => undefined, exit: () => undefined, log: () => undefined });
 		const events = inner.calls[0]!.events;
@@ -484,7 +485,7 @@ describe('createRecorder', () => {
 		});
 		dir = mkdtempSync(join(tmpdir(), 'cardtable-recorder-'));
 		const inner = fakeFactory();
-		const recorder = createRecorder({ dir, identity: { pin: null, bridge: 'b', server: 's' }, roomOf: () => null, deckCosts: NO_COSTS, now: () => Date.now() });
+		const recorder = recorderFor({ now: () => Date.now() });
 		recorder.host(inner)('m-1', spec(1), { line: () => undefined, exit: () => undefined, log: () => undefined });
 		const events = inner.calls[0]!.events;
 		const at = (x: number): PresenceMessage => ({ matchId: 'm-1', type: 'presence', pointer: { zone: 'hand', x, y: 0.5 }, anchor: null, held: false, from: null, fromAnchor: null, arranging: null, placing: null, handMove: null });
@@ -516,7 +517,7 @@ describe('createRecorder', () => {
 		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: 1_000 });
 		dir = mkdtempSync(join(tmpdir(), 'cardtable-recorder-'));
 		const inner = fakeFactory();
-		const recorder = createRecorder({ dir, identity: { pin: null, bridge: 'b', server: 's' }, roomOf: () => null, deckCosts: NO_COSTS, now: () => Date.now() });
+		const recorder = recorderFor({ now: () => Date.now() });
 		recorder.host(inner)('m-1', spec(1), { line: () => undefined, exit: () => undefined, log: () => undefined });
 		const events = inner.calls[0]!.events;
 		for (const s of steps) {
@@ -571,7 +572,7 @@ describe('createRecorder', () => {
 		dir = mkdtempSync(join(tmpdir(), 'cardtable-recorder-'));
 		const inner = fakeFactory();
 		let clock = 1_000;
-		const recorder = createRecorder({ dir, identity: { pin: null, bridge: 'b', server: 's' }, roomOf: () => null, deckCosts: NO_COSTS, now: () => clock });
+		const recorder = recorderFor({ now: () => clock });
 		const hosted = recorder.host(inner);
 		hosted('m-1', spec(1), { line: () => undefined, exit: () => undefined, log: () => undefined });
 		const events = inner.calls[0]!.events;
@@ -603,7 +604,7 @@ describe('createRecorder', () => {
 			{ seat: 0, claimed: true, playerId: 0, avatarId: 'sage' },
 			{ seat: 1, claimed: false, playerId: null, avatarId: 'ai-face' },
 		];
-		const recorder = createRecorder({ dir, identity: { pin: null, bridge: 'b', server: 's' }, roomOf: () => null, deckCosts: NO_COSTS, seatsOf: () => roster, usersOf: () => ['uid-ari', null] });
+		const recorder = recorderFor({ seatsOf: () => roster, usersOf: () => ['uid-ari', null] });
 		recorder.host(inner)('m-1', spec(1), { line: () => undefined, exit: () => undefined, log: () => undefined });
 		(inner.calls[0]!.events.exit as (r: string) => void)('stopped');
 		await recorder.idle();
@@ -622,7 +623,7 @@ describe('createRecorder', () => {
 			{ seat: 0, claimed: true, playerId: 0 },
 			{ seat: 1, claimed: true, playerId: 1 },
 		];
-		const recorder = createRecorder({ dir, identity: { pin: null, bridge: 'b', server: 's' }, roomOf: () => null, deckCosts: NO_COSTS, seatsOf: () => roster, usersOf: () => ['uid-ari', 'uid-bo'] });
+		const recorder = recorderFor({ seatsOf: () => roster, usersOf: () => ['uid-ari', 'uid-bo'] });
 		const played: ForgeMatchSpec = { seed: 1, seats: [{ name: 'Ari Realname', ai: false, deck: null }, { name: 'Bo Realname', ai: false, deck: null }] };
 		recorder.host(inner)('m-1', played, { line: () => undefined, exit: () => undefined, log: () => undefined });
 		expect(inner.calls[0]!.spec.seats.map((s) => s.name), 'Forge still plays the people by name').toEqual(['Ari Realname', 'Bo Realname']);
@@ -649,7 +650,7 @@ describe('createRecorder', () => {
 			{ seat: 0, claimed: true, playerId: 0, avatarId: 'old-face' },
 			{ seat: 1, claimed: false, playerId: null, avatarId: 'ai-face' },
 		];
-		const recorder = createRecorder({ dir, identity: { pin: null, bridge: 'b', server: 's' }, roomOf: () => null, deckCosts: NO_COSTS, now: () => clock, seatsOf: () => roster });
+		const recorder = recorderFor({ now: () => clock, seatsOf: () => roster });
 		recorder.host(inner)('m-1', spec(1), { line: () => undefined, exit: () => undefined, log: () => undefined });
 		const envelope = { matchId: 'm-1', cursor: { epoch: 'e', seq: 1 }, frame: { kind: 'notify' } } as never;
 
@@ -680,7 +681,7 @@ describe('createRecorder', () => {
 		dir = mkdtempSync(join(tmpdir(), 'cardtable-recorder-'));
 		const inner = fakeFactory();
 		let linked: string | null = null;
-		const recorder = createRecorder({ dir, identity: { pin: null, bridge: 'b', server: 's' }, roomOf: () => linked, deckCosts: NO_COSTS });
+		const recorder = recorderFor({ roomOf: () => linked });
 		recorder.host(inner)('m-1', spec(1), { line: () => undefined, exit: () => undefined, log: () => undefined });
 		// The lobby sets `table.matchId` once `matches.create` has returned: after the host asked.
 		linked = 'r-1';
@@ -698,7 +699,7 @@ describe('createRecorder', () => {
 	it('a late onEnvelope/onGameOver after exit is a quiet no-op, and never recreates the files', async () => {
 		dir = mkdtempSync(join(tmpdir(), 'cardtable-recorder-'));
 		const inner = fakeFactory();
-		const recorder = createRecorder({ dir, identity: { pin: null, bridge: 'b', server: 's' }, roomOf: () => null, deckCosts: NO_COSTS });
+		const recorder = recorderFor();
 		const hosted = recorder.host(inner);
 		hosted('m-1', spec(1), { line: () => undefined, exit: () => undefined, log: () => undefined });
 		const events = inner.calls[0]!.events;
