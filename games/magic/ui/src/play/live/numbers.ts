@@ -631,7 +631,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
 
   const overlay = (): HTMLElement | null => overlayOf(canvas);
 
-  /** Each view still drawing: cancelled on dispose, since a board taken down draws nothing more. */
+  /** Each view still drawing, and each entry one set off: cancelled on dispose, since a board taken down draws nothing more. */
   const views = new Set<Running>();
 
   /**
@@ -1009,7 +1009,8 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
         const run = fast()
           ? playLanding(canvas, now, weight, key, ctx)
           : playEntry({ board: canvas, card: now, from: entryFrom(origin, from, pileOwner, now), motion: entryMotionFor(origin), weight, key }, ctx);
-        void run.finished.then(() => now.removeAttribute(ARRIVING_ATTR));
+        views.add(run);
+        void run.finished.then(() => (views.delete(run), now.removeAttribute(ARRIVING_ATTR)));
       }));
     }
     el.setAttribute(ARRIVING_ATTR, source === null ? '' : String(source));

@@ -30,7 +30,7 @@
  * have nowhere else to come from. `playLanding` is the landing alone, for Fast Mode: no travel.
  */
 
-import { animate, centre, markTempo, rel, type Box, type MotionContext, type Running } from '@hadoku/ui-shell/motion';
+import { animate, centre, lasting, markTempo, rel, type Box, type MotionContext, type Running } from '@hadoku/ui-shell/motion';
 
 import { powerEase, powerSize } from '../motion.ts';
 import { seedOf } from '@hadoku/ui-shell/effects';
@@ -184,15 +184,26 @@ export interface EntryRun {
   onLanded?: (card: HTMLElement) => void;
 }
 
-/** An entry's run as a motion `ms` long that runs to its end: its cancel does nothing, and a board taken down is drawn into no more. */
-const toEnd = (run: Promise<unknown>, ms: number): Running => ({ finished: run.then(() => undefined), cancel: () => undefined, endsInMs: ms });
+type Step = (r: Running) => Promise<void>;
+/**
+ * An entry as a motion `ms` long: over once `draw` has drawn all of it, or at once when cancelled, which stops what it
+ * animates and runs what `draw` said ends it; what its landing already threw (debris, the thump, the quake) ends on its own.
+ * `draw` waits on each step's end (`step`), which never comes once it is cancelled, so it draws nothing more.
+ */
+function underway(ms: number, draw: (step: Step, ending: (stop: () => void) => void) => Promise<void>): Running {
+  let live = true;
+  let now: Running | null = null;
+  let stop = (): void => undefined;
+  let over = (): void => undefined;
+  const step: Step = (r) => ((now = r), r.finished.then(() => (live ? undefined : new Promise<never>(() => undefined))));
+  const finished = Promise.race([draw(step, (end) => (stop = end)), new Promise<void>((done) => (over = done))]);
+  return { finished, cancel: () => void (live && ((live = false), now?.cancel(), stop(), over())), endsInMs: ms };
+}
 
 const DRAINED = 'grayscale(1) brightness(0.55) contrast(1.1)';
 
-const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
-
-async function recolour(wrap: HTMLElement, lift: number, ctx: MotionContext): Promise<void> {
-  await animate(
+function recolour(wrap: HTMLElement, lift: number, ctx: MotionContext): Running {
+  return animate(
     wrap,
     [
       { filter: `${DRAINED} ${shadow(lift)}` },
@@ -201,7 +212,7 @@ async function recolour(wrap: HTMLElement, lift: number, ctx: MotionContext): Pr
     ],
     { duration: 300, easing: 'ease-out', fill: 'forwards' },
     ctx,
-  ).finished;
+  );
 }
 
 /** Shadow wisps along the way from the pile. */
@@ -231,10 +242,10 @@ function trailShadow(a: { x: number; y: number }, b: { x: number; y: number }, k
   }
 }
 
-/** Play one entry in `ctx`'s overlay — the climb to the hang point, by motion, then the landing; over when everything it drew is gone. */
-export const playEntry = (run: EntryRun, ctx: MotionContext): Running => toEnd(enter(run, ctx), entryDurationMs(run.motion, run.weight) / ctx.tempo);
+/** Play one entry in `ctx`'s overlay — the climb to the hang point, by motion, then the landing; over when everything it drew is gone, or at once when cancelled. */
+export const playEntry = (run: EntryRun, ctx: MotionContext): Running => underway(entryDurationMs(run.motion, run.weight) / ctx.tempo, (step, ending) => enter(run, step, ending, ctx));
 
-async function enter(run: EntryRun, ctx: MotionContext): Promise<void> {
+async function enter(run: EntryRun, step: Step, ending: (stop: () => void) => void, ctx: MotionContext): Promise<void> {
   const { board, card, from, motion, weight, key } = run;
   const { overlay, tempo } = ctx;
   const { lift, scale } = hang(weight);
@@ -249,6 +260,8 @@ async function enter(run: EntryRun, ctx: MotionContext): Promise<void> {
   markTempo(wrap, tempo);
   wrap.dataset.entry = motion;
   card.style.visibility = 'hidden';
+  // Cancelled, it is over at once: the stand-in off, and the row card it last followed shown.
+  ending(() => (s.stop(), (s.card().style.visibility = ''), wrap.remove()));
 
   const hung: Keyframe = { translate: `0 ${-lift}px`, scale: String(scale), filter: shadow(lift) };
 
@@ -259,7 +272,7 @@ async function enter(run: EntryRun, ctx: MotionContext): Promise<void> {
     const dy = centre(src).y - centre(slot).y;
     const s0 = Math.max(0.3, src.width / slot.width);
     trailShadow(centre(src), { x: centre(slot).x, y: centre(slot).y - lift }, key, ctx);
-    await animate(
+    await step(animate(
       wrap,
       [
         { translate: `${dx}px ${dy}px`, scale: String(s0), filter: `${DRAINED} ${shadow(0)}`, opacity: 0.2 },
@@ -269,19 +282,19 @@ async function enter(run: EntryRun, ctx: MotionContext): Promise<void> {
       ],
       { duration: ENTRY_MOTIONS.rise.ms, easing: 'cubic-bezier(0.3, 0, 0.3, 1)', fill: 'forwards' },
       ctx,
-    ).finished;
-    await recolour(wrap, lift, ctx);
+    ));
+    await step(recolour(wrap, lift, ctx));
   } else if (motion === 'release') {
     // Materialises where it is held, a touch small and bright, then a beat before it is let go.
-    await animate(
+    await step(animate(
       wrap,
       [{ ...hung, scale: String(scale * 0.9), opacity: 0, filter: `brightness(1.5) ${shadow(lift)}` }, { ...hung, opacity: 1 }],
       { duration: ENTRY_MOTIONS.release.ms, easing: 'ease-out', fill: 'forwards' },
       ctx,
-    ).finished;
-    await wait((60 + 80 * (weight?.power ?? 0)) / tempo);
+    ));
+    await step(lasting((60 + 80 * (weight?.power ?? 0)) / tempo));
   } else if (motion === 'blink') {
-    await animate(
+    await step(animate(
       wrap,
       [
         { ...hung, opacity: 0, filter: `brightness(2.4) ${shadow(lift)}` },
@@ -292,13 +305,13 @@ async function enter(run: EntryRun, ctx: MotionContext): Promise<void> {
       ],
       { duration: ENTRY_MOTIONS.blink.ms, easing: 'ease-out', fill: 'forwards' },
       ctx,
-    ).finished;
+    ));
   } else {
     // Cast: from where the card is drawn (the stack's card, its stand-in) up over its slot, hung there for the drop.
     const slot = s.box();
     const dx = src === null ? 0 : centre(src).x - centre(slot).x;
     const dy = src === null ? -lift * 2 : centre(src).y - centre(slot).y;
-    await animate(
+    await step(animate(
       wrap,
       [
         { translate: `${dx}px ${dy}px`, scale: String(src === null ? scale : Math.max(0.5, src.width / slot.width)), filter: shadow(lift * 1.4), opacity: src === null ? 0 : 1 },
@@ -306,13 +319,13 @@ async function enter(run: EntryRun, ctx: MotionContext): Promise<void> {
       ],
       { duration: ENTRY_MOTIONS.cast.ms, easing: 'cubic-bezier(0.3, 0, 0.2, 1)', fill: 'forwards' },
       ctx,
-    ).finished;
-    if (weight !== null) await wait((60 + 120 * weight.power) / tempo);
+    ));
+    if (weight !== null) await step(lasting((60 + 120 * weight.power) / tempo));
   }
 
   // 2. The landing: the same for every origin, as heavy as the creature. A board taken down while
   // the card was on its way (the match left) is drawn into no more: the row card is handed back as it is.
-  if (weight !== null && overlay.isConnected) await landingDrop(wrap, weight, ctx);
+  if (weight !== null && overlay.isConnected) await step(landingDrop(wrap, weight, ctx));
   const slot = s.box();
   s.stop();
   // The row card as the stand-in last followed it: React may have drawn it again meanwhile.
@@ -324,10 +337,10 @@ async function enter(run: EntryRun, ctx: MotionContext): Promise<void> {
 }
 
 /** The squish from the hang point down onto the table. */
-async function landingDrop(wrap: HTMLElement, weight: EntryWeight, ctx: MotionContext): Promise<void> {
+function landingDrop(wrap: HTMLElement, weight: EntryWeight, ctx: MotionContext): Running {
   const { lift, scale, dropMs } = hang(weight);
   const hung: Keyframe = { translate: `0 ${-lift}px`, scale: String(scale), filter: shadow(lift) };
-  await animate(
+  return animate(
     wrap,
     [
       hung,
@@ -336,7 +349,7 @@ async function landingDrop(wrap: HTMLElement, weight: EntryWeight, ctx: MotionCo
     ],
     { duration: dropMs, easing: powerEase(weight.power), fill: 'forwards' },
     ctx,
-  ).finished;
+  );
 }
 
 /** The weight effects alone, anchored at `slot` (overlay-relative): the pressure ring and debris under the card, and the table's own quake (`quake.ts`: the shake, cracks and the shove). */
@@ -353,11 +366,11 @@ function landingEffects(board: HTMLElement, card: HTMLElement, slot: Box, weight
  * effects `playEntry` ends with.
  */
 export const playLanding = (board: HTMLElement, card: HTMLElement, weight: EntryWeight, key: string, ctx: MotionContext): Running =>
-  toEnd(land(board, card, weight, key, ctx), hang(weight).dropMs / ctx.tempo);
+  underway(hang(weight).dropMs / ctx.tempo, (step) => land(board, card, weight, key, step, ctx));
 
-async function land(board: HTMLElement, card: HTMLElement, weight: EntryWeight, key: string, ctx: MotionContext): Promise<void> {
+async function land(board: HTMLElement, card: HTMLElement, weight: EntryWeight, key: string, step: Step, ctx: MotionContext): Promise<void> {
   const { overlay } = ctx;
-  await landingDrop(card, weight, ctx);
+  await step(landingDrop(card, weight, ctx));
   // A board taken down while the card came down is drawn into no more.
   if (!overlay.isConnected) return;
   const slot = rel(card.getBoundingClientRect(), overlay.getBoundingClientRect());
