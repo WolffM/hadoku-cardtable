@@ -1,9 +1,7 @@
 // @vitest-environment jsdom
 /*
  * The passive arrow for an already-decided target: `combatArrows` is this
- * file's one producer left (wave 64/J6 deleted the other two, `autoTargetArrows`
- * and `stackTargetArrows` — see `./auto-targets.ts`'s header for why neither
- * had a production caller left).
+ * file's one producer.
  *
  * Unlike `gestures.test.ts`, nothing here is about the wire: `combatArrows`
  * sends nothing and answers no ask, so these are about what gets DRAWN from a
@@ -200,7 +198,7 @@ describe('combatArrows', () => {
     }
   });
 
-  // The operator, 2026-11-09: "i wanted creatures to auto-target the player, not for the combat arrow to be gone".
+  // A creature that auto-targets the player still draws its combat arrow.
   it('draws the arrow when the player was the only defender to choose', () => {
     el({ 'data-board-card': '10' });
     const face = el({ 'data-player-face': '', 'data-player-id': '1' });

@@ -11,12 +11,11 @@
  *
  * ## What is re-homed, and from where
  *
- * The first block is wave 20's `describe('dragging a card, and the targeter
- * arrow')` from `../LiveBoard.test.ts`, moved with the gesture code it covers.
- * The behaviours it pins are the ones the module header of `../LiveBoard.tsx`
- * documented: the slop, the snap, stack items staying click-only, a drop on
- * nothing legal sending nothing, and no click suppression. The blocks after it
- * are wave 24 §B's four items.
+ * The first block, `describe('dragging a card, and the targeter arrow')`, pins
+ * the drag and the arrow: the slop, the snap, stack items staying click-only, a
+ * drop on nothing legal sending nothing, and no click suppression. The blocks
+ * after it are attack, block and target: the attack mark, the box-draw, the
+ * blocking drag and the click-targeting arrow.
  *
  * ## The harness
  *
@@ -42,11 +41,11 @@ import { parseServerFrame, type OfferedAbility, type ServerFrame } from '@hadoku
 import { buttonsFrame, deltaFrame, highlightFrame, phaseDelta, promptFrame, selectablesFrame, weaklyFrame } from '../../../../../packages/forge-wire/src/frames.testing.ts';
 
 import { Board } from '../../Board.tsx';
-// The namespace, alongside the named `Board` import above, purely so R9's
-// tests can `vi.spyOn` the two placement functions `cast.ts`/`install.ts`
-// call across the lane boundary (`b.md`) without reaching into lane B's own
-// `PENDING_PLACEMENTS` or its hit-testing — this file's job is "did G call
-// the seam right", never "did B's geometry answer right".
+// The namespace, alongside the named `Board` import above, purely so the
+// placement tests can `vi.spyOn` the two placement functions `cast.ts`/`install.ts`
+// call across the module boundary without reaching into `placement.ts`'s own
+// `PENDING_PLACEMENTS` or its hit-testing — this file's job is "did the gestures
+// call the seam right", never "did the placement's geometry answer right".
 import * as Placement from '../../placement.ts';
 import * as CastModule from './cast.ts';
 import {
@@ -86,7 +85,7 @@ vi.setConfig({ testTimeout: 30_000 });
 let server: ReplayServer | null = null;
 let match: LiveMatch | null = null;
 let gestures: GestureHandle | null = null;
-/** Wave 89 §D's touch cases mount the inspector alongside the gesture layer, exactly as `Board.tsx` and `LiveBoard.tsx` do in production — disposed here like `gestures` is. */
+/** The touch cases mount the inspector alongside the gesture layer, exactly as `Board.tsx` and `LiveBoard.tsx` do in production — disposed here like `gestures` is. */
 let inspectorDispose: (() => void) | null = null;
 
 beforeEach(() => {
@@ -257,7 +256,7 @@ describe('needsTarget — which cards need a target', () => {
   });
 });
 
-/* ── wave 20, re-homed from ../LiveBoard.test.ts ──────────────────────── */
+/* ── dragging a card, and the targeter arrow ─────────────────────────── */
 
 describe('dragging a card, and the targeter arrow', () => {
   it('a drag from a card Forge offered onto the opponent’s seat sends selectCard then selectPlayer', async () => {
@@ -342,7 +341,7 @@ describe('dragging a card, and the targeter arrow', () => {
   });
 
   /*
-   * Wave 20's zone drop, and it is asserted from the HAND.
+   * The zone drop, and it is asserted from the HAND.
    *
    * *"Dragging a land onto the table is #6's whole point"* — and #6 is a card in
    * hand. No hand card is ever `Board.tsx`'s own arrangement, because dragging
@@ -358,7 +357,7 @@ describe('dragging a card, and the targeter arrow', () => {
     await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
     expect(cardEl(canvas, hand[0]!).hasAttribute('data-arrange-card')).toBe(false);
 
-    // R7: a hand card only casts by crossing into the VIEWER'S OWN
+    // A hand card only casts by crossing into the VIEWER'S OWN
     // battlefield (`./cast.ts`'s `overOwnBattlefield`) — dropping it on the
     // opponent's would not be "playing it" either, so `[data-owner="you"]`
     // is load-bearing here, not incidental.
@@ -384,8 +383,8 @@ describe('dragging a card, and the targeter arrow', () => {
   });
 
   /**
-   * §E.2. The operator, 2026-09-27: dragging on the table highlighted the words
-   * the pointer crossed. A press this layer CLAIMS refuses the browser's default
+   * Dragging on the table must not highlight the words the pointer crosses.
+   * A press this layer CLAIMS refuses the browser's default
    * from the press itself, because `./gestures.css`'s `user-select: none` is
    * written only once the press has passed the slop and the selection has begun
    * by then.
@@ -541,9 +540,8 @@ describe('dragging a card, and the targeter arrow', () => {
     expect(await sent(s, m)).toEqual([['selectPlayer', 1]]);
   });
 
-  // The operator, 2026-10-04: "the arrow for 'graps of darkness' should not snap to player
-  // avatars. player is not a valid target for that spell." The bridge now names the players a
-  // selection accepts; a face it did not name takes no arrow and no release.
+  // A spell that cannot target a player must not snap its arrow to a player's face. The bridge names
+  // the players a selection accepts; a face it did not name takes no arrow and no release.
   describe('a selection that names its players', () => {
     const withPlayers = (cards: number[], players: number[]) =>
       parseServerFrame({ ...selectablesFrame(cards, 1, 1), players: players.map((id) => ({ kind: 'player', id })) });
@@ -572,7 +570,6 @@ describe('dragging a card, and the targeter arrow', () => {
     });
   });
 
-  // The operator, 2026-10-04: "right-click shouldn't bring up the chrome context menu on the board."
   it('a right-click on the board never opens the browser menu, with or without a gesture', async () => {
     const { s, m, canvas } = await gestureBoard();
     const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
@@ -615,7 +612,7 @@ describe('dragging a card, and the targeter arrow', () => {
 /* ── the partition with lane A's arrange gesture ─────────────────────── */
 
 /**
- * Lane A's §A.1 arrange gesture and this layer both start on a press. The
+ * The arrange gesture (`Board.tsx`'s `useArrangeDrag`) and this layer both start on a press. The
  * partition, checked here from both sides:
  *
  *  - a card `boardInteraction` OFFERED is this layer's, arrangeable or not;
@@ -700,7 +697,7 @@ describe('the press is partitioned with lane A’s arrange gesture', () => {
   });
 
   /**
-   * Wave 27 §A.6: **rearranging is not an act**, so a press that starts one must
+   * **Rearranging is not an act**, so a press that starts one must
    * be claimable with NO OFFER OPEN — which is most of a game.
    *
    * `install.ts` gets there twice over and both halves matter. `arrangeable`
@@ -905,13 +902,13 @@ describe('the press is partitioned with lane A’s arrange gesture', () => {
   });
 });
 
-/* ── §B.1 — selecting an attacker marks it immediately ───────────────── */
+/* ── selecting an attacker marks it immediately ──────────────────────── */
 
 /**
  * The phase comes off the STATE CHANNEL (`GameView.Phase` / `PlayerTurn`), which
  * is why these cases send a synthetic `applyDelta` rather than a sentence: the
- * wave's rule §0b forbids reading Forge's prose, and the phase has been a
- * structured fact on the wire since Tier C landed.
+ * board never reads Forge's prose, and the phase is a structured fact on the
+ * wire.
  */
 async function declaringAttackersBoard() {
   const ctx = await gestureBoard();
@@ -1029,7 +1026,7 @@ describe.each([
   });
 });
 
-/* ── §B.2 — box-draw multi-select ────────────────────────────────────── */
+/* ── box-draw multi-select ───────────────────────────────────────────── */
 
 describe('§B.2 — a box-draw declares several attackers, and only ones Forge offered', () => {
   it('every offered creature the marquee touched is sent, each as its own selectCard', async () => {
@@ -1103,9 +1100,8 @@ describe('§B.2 — a box-draw declares several attackers, and only ones Forge o
 });
 
 /*
- * The operator, 2026-11-05: "can't scroll the board when in combat, it always draws a box. let's just
- * drop the draw a box trigger and make sure mobile users can always pan through the board". A finger
- * on empty board is the browser's pan, in every state; only a mouse draws a box.
+ * A phone must always be able to scroll the board, in combat too, where a box used to take the drag.
+ * A finger on empty board is the browser's pan, in every state; only a mouse draws a box.
  */
 describe('a finger on empty board never draws a box: it stays the browser’s pan', () => {
   /** A cancelable `touchmove` as the browser raises it after the same input's `pointermove`: whether the layer cancelled it. */
@@ -1175,8 +1171,8 @@ describe('a finger on empty board never draws a box: it stays the browser’s pa
 });
 
 /*
- * Ledger Z3 (the operator, 2026-10-06, choosing cards to put on the bottom):
- * "it's also strange that i can drag an arrow from them."
+ * Choosing cards to put on the bottom is a click on each: no arrow drags from
+ * them.
  */
 describe('the London mulligan’s bottom pick: a hand card is a click, never an arrow', () => {
   it('a press on an offered hand card is not claimed, and moving the pointer draws nothing', async () => {
@@ -1199,8 +1195,8 @@ describe('the London mulligan’s bottom pick: a hand card is a click, never an 
 });
 
 /*
- * The operator, 2026-10-06: "can we make it so i can draw boxes to tap things?
- * drawing boxes to attack seems to work, so why not lands?"
+ * A box taps lands as it declares attackers: one gesture for many of the same
+ * click.
  */
 describe('a box drawn over the viewer’s own lands taps them, one at a time', () => {
   /** A card's `Tapped`, as Forge reports it. */
@@ -1319,9 +1315,8 @@ describe('a box drawn over the viewer’s own lands taps them, one at a time', (
   });
 
   /*
-   * The operator, 2026-10-08: "when drawing a box to tap
-   * lands, can we have them all tap simultaneously rather than one at a
-   * time?" The SEND stays one at a time (the test above) — this is the DRAWN
+   * Boxed lands are drawn tapping all at once, not one at a time. The SEND
+   * stays one at a time (the test above) — this is the DRAWN
    * state, which no longer waits on it.
    */
   it('the release draws every boxed land tapped at once, before Forge has confirmed any of them', async () => {
@@ -1350,7 +1345,7 @@ describe('a box drawn over the viewer’s own lands taps them, one at a time', (
     const { s, m, lands, offered, sweep } = await landsOffered();
     sweep(700, 300);
     await s.untilClientFrames(1);
-    // What real Forge sends for every land click (wire recorded 2026-10-06): which ability? One is on offer.
+    // What real Forge sends for every land click, as recorded off the wire: which ability? One is on offer.
     s.send(
       parseServerFrame({
         kind: 'ask',
@@ -1390,9 +1385,8 @@ describe('a box drawn over the viewer’s own lands taps them, one at a time', (
   });
 
   /*
-   * The operator, 2026-10-21: "i should also be able to draw a box to untap multiple lands. after
-   * all my lands are tapped i dont seem to be able to draw a box anymore". A box applies the click
-   * a land takes, and a click on a tapped land whose mana floats untaps it.
+   * A box untaps lands too, and still starts with every land tapped. A box applies the click a land
+   * takes, and a click on a tapped land whose mana floats untaps it.
    */
   it('with every land tapped and its mana unspent, a press on the table still starts a box', async () => {
     const { canvas, sweep } = await landsOffered(() => true);
@@ -1481,13 +1475,13 @@ describe('a box drawn over the viewer’s own lands taps them, one at a time', (
 });
 
 /*
- * Wave 32 Q14 — pulling attackers back.
+ * Pulling attackers back.
  *
  * Forge toggles: `InputAttack.onCardSelected` undeclares a creature that is
  * already attacking (`InputAttack.java:208-218`). It does NOT keep a declared
  * attacker in `setWeaklySelectable` (`pushAttackerCandidates` drops it,
  * `PlayerControllerHuman.java:1613-1614`), so what puts one in the offer is
- * `boardInteraction` (`../match.ts`, lane S) — these cases stand for that offer
+ * `boardInteraction` (`../match.ts`) — these cases stand for that offer
  * with a `setWeaklySelectable` that names the declared attacker, and prove what
  * THIS layer does with it.
  */
@@ -1539,7 +1533,7 @@ describe('Q14 — a click or a box pulls declared attackers back', () => {
   });
 });
 
-/* ── §B.3 — blocking by drag ─────────────────────────────────────────── */
+/* ── blocking by drag ────────────────────────────────────────────────── */
 
 describe('§B.3 — a blocker is assigned by dragging it onto an attacker', () => {
   /**
@@ -1952,10 +1946,8 @@ describe('X1/W14 — a drop on a planeswalker or a face attacks it; the defender
 });
 
 /*
- * The operator, 2026-10-19: "when i draw a box to select a number of
- * creatures, i still want to select where the arrow goes rather than having
- * them auto-select a target … if i have 10 creatures and i draw a box, they
- * might all get auto-targeted to a planeswalker on board." A box that declares
+ * A box of creatures still asks where they attack: ten creatures boxed must not
+ * all go at a planeswalker the player never chose. A box that declares
  * while Forge offers more than one defender holds its group; the next press
  * says which defender, and only then does anything leave.
  */
@@ -2114,10 +2106,8 @@ describe('a box with a choice of defender is aimed before anything is sent', () 
 });
 
 /*
- * The operator, 2026-10-15: "when dragging a card to draw an arrow, if
- * hovering over the card itself it weirdly draws an arrow to the top of the
- * card. let's not allow arrows to snap to things that are not valid targets."
- * The tip snaps only to what the release would send as a target; over the
+ * An arrow dragged from a card must not snap to that card itself, or to anything
+ * else that is not a valid target. The tip snaps only to what the release would send as a target; over the
  * arrow's own source there is no arrow at all.
  */
 describe('the arrow snaps only to a target the release would send', () => {
@@ -2215,7 +2205,7 @@ describe('the arrow snaps only to a target the release would send', () => {
   });
 });
 
-/* ── §B.4 — the arrow draws for click targeting too ──────────────────── */
+/* ── the arrow draws for click targeting too ─────────────────────────── */
 
 describe('§B.4 — the arrow follows the pointer for CLICK targeting', () => {
   it('after a click opens a selection, a bare pointer move draws the arrow and sends nothing', async () => {
@@ -2252,8 +2242,7 @@ describe('§B.4 — the arrow follows the pointer for CLICK targeting', () => {
   });
 
   /**
-   * Item 17.1 — the operator: *"by default it points at player portraits
-   * which doesnt make sense at all."* `boardInteraction` makes BOTH players
+   * The arrow must not point at a player's portrait by default. `boardInteraction` makes BOTH players
    * selectable for the whole of an open selection (its own header: "the
    * players a selection input will take", read off `view.players`, not off
    * what is under the pointer) — so a portrait being a LEGAL target is not by
@@ -2439,7 +2428,7 @@ describe('§B.4 — the arrow follows the pointer for CLICK targeting', () => {
   });
 
   /**
-   * The operator, 2026-10-19, on Bone Shards ("As an additional cost to cast this spell, sacrifice a
+   * On Bone Shards ("As an additional cost to cast this spell, sacrifice a
    * creature or discard a card. Destroy target creature or planeswalker."): Forge then asked the target first
    * and the sacrifice after it (a sacrifice is now chosen first; a tap or exile cost is still picked after the
    * targets, rule 601.2c before 601.2h). The sacrifice drew the same aiming arrow from the
@@ -2488,9 +2477,8 @@ describe('§B.4 — the arrow follows the pointer for CLICK targeting', () => {
   });
 
   /**
-   * The operator, 2026-10-21, on Conflagrate: *"when a card like conflagerate looks for multiple targets
-   * lets make sure the arrows stay on target as they are placed. at the moment, i clicked on the first
-   * target, then the arrow just snapped back to my mouse for the following target."* Forge marks each
+   * On Conflagrate, a spell with several targets: each arrow stays on its target as it is placed, and
+   * only the next one follows the pointer. Forge marks each
    * target as it is chosen and unmarks one taken back (`InputSelectTargets` `addTarget`/`removeTarget`),
    * all inside the one open target choice.
    */
@@ -2584,7 +2572,7 @@ function stackOrigin(m: LiveMatch, canvas: HTMLElement): number | null {
   return null;
 }
 
-/* ── wave 32 Q7 — a spell on the stack is a target ───────────────────── */
+/* ── a spell on the stack is a target ────────────────────────────────── */
 
 describe('Q7 — a "select target spell" question takes an arrow to the stack item', () => {
   /** Mana Leak's question: a mandatory getChoices over StackItemViews, min = max = 1. */
@@ -2601,7 +2589,7 @@ describe('Q7 — a "select target spell" question takes an arrow to the stack it
     });
 
   /**
-   * §S: the stack is a non-visual anchor now — `live/placed.ts` draws a real
+   * The stack is a non-visual anchor — `live/placed.ts` draws a real
    * item's `[data-stack-id]` into the overlay root, which is where these
    * synthetic ones go too, matching real geometry.
    */
@@ -2793,9 +2781,8 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
   });
 
   it('a no-target card released off the viewer’s own battlefield is played, for its row’s next free space', async () => {
-    // The operator, 2026-10-28: "allow players to release permanent cards anywhere, but if they release it in
-    // an invalid location, just have the card land in the next avaliable board space." Before w80d this
-    // floated the card back and sent nothing.
+    // A permanent card may be released anywhere: let go where it cannot stand, it lands in the next
+    // free board space rather than floating back with nothing sent.
     const { s, m, canvas } = await gestureBoard();
     const noteSpy = vi.spyOn(Placement, 'notePlayedTo');
     const hand = mineOf(m).hand!.map((c) => c.id);
@@ -2931,9 +2918,8 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
   });
 
   /**
-   * W5 — the operator: *"if i bring something back to my hand and left click
-   * it, that should also put it back in the hand."* The ledger's own note
-   * flagged exactly this path to read: a click-armed card (no button held)
+   * A card brought back over the hand and clicked goes back in the hand. The
+   * path: a click-armed card (no button held)
    * brought back over the viewer's own hand, then the NEXT press — the "left
    * click" that resolves the gesture — lands there too. `resolveLift`'s
    * `overOwnHand` check is the same one the HELD-drag case already uses
@@ -2954,9 +2940,8 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
     const myBattlefield = canvas.querySelector<HTMLElement>('[data-zone="battlefield"][data-owner="you"]')!;
     const face = cardEl(canvas, hand[0]!).querySelector<HTMLButtonElement>('button')!;
 
-    // Lift with a click — arms, does not resolve — then carry it OUT (as the
-    // operator's own words have it, "bring something back") before bringing
-    // it back over the viewer's own hand, with no button held throughout.
+    // Lift with a click — arms, does not resolve — then carry it OUT before
+    // bringing it back over the viewer's own hand, with no button held throughout.
     fireEvent.pointerDown(face, { button: 0, clientX: 10, clientY: 10 });
     fireEvent.pointerUp(face, { clientX: 10, clientY: 10 });
     expect(await s.framesFrom(m)).toHaveLength(0);
@@ -3326,9 +3311,8 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
 });
 
 /*
- * The operator, 2026-10-11, on Cabal Therapy: "it should be possible to pick up cards from the
- * graveyard if they have flashback. so i should be able to drag them and play them like a spell,
- * not have a target arrow drawn. the target arrow should come after the spell is played."
+ * A flashback card (Cabal Therapy) is picked up from the graveyard and played like a spell, not
+ * aimed: its target arrow comes after the spell is played.
  */
 describe('a card Forge offers from the graveyard is picked up like a hand card', () => {
   /** A card of the viewer's hand moved to their graveyard, and offered there at priority. */
@@ -3400,8 +3384,8 @@ describe('a card Forge offers from the graveyard is picked up like a hand card',
 });
 
 /*
- * The operator, 2026-10-11: "Courser of Kruphix should have something where both people can see the
- * top card of the library at all times. and i should be able to click it if its a land."
+ * Courser of Kruphix shows both players the top card of the library, and a land there can be
+ * played from it.
  */
 describe('the top card of the library, offered while the board draws it, is picked up like a hand card', () => {
   /** A card of the viewer's hand put on top of their library, its face known, and offered there at priority. */
@@ -3467,10 +3451,9 @@ describe('the top card of the library, offered while the board draws it, is pick
  * instead.
  */
 /**
- * The operator, 2026-10-06, on a shockland and on Dark Confidant: the card
- * snapped back to the hand at the release and stayed there until Forge moved
- * it — through the "pay 2 life?" question, through the spell's time on the
- * stack — and the stack flashed a creature nobody responded to.
+ * A played card must not snap back to the hand at the release and stay there until Forge moves it
+ * (a shockland's "pay 2 life?" question, a spell's time on the stack), and the stack must not flash a
+ * creature nobody responded to (Dark Confidant).
  */
 /**
  * Holds every `GLIDE_MS` timer until `release`, so a test can look at the board mid-glide however
@@ -3543,8 +3526,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
     c.querySelector<HTMLElement>(`[data-zone="battlefield"][data-owner="you"] [data-board-card="${id}"]`);
 
   it('the landing waits a frame and lands on the element the card KEEPS, even when Board re-keyed it after the frame arrived', async () => {
-    // The operator, 2026-10-08 (Fast Mode off, a card let go at a column past the end): "it immediately
-    // appears on the board". Board moves a placed card into its column in a layout effect after the
+    // Fast Mode off, a card let go at a column past the end must fly there, not appear. Board moves a placed card into its column in a layout effect after the
     // gesture's notify, and a card that becomes its own pile is a new element: the old one was hidden
     // and flown to, the new one painted at once.
     const { s, m, canvas, card, arrive } = await play(() => false);
@@ -3598,7 +3580,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
   });
 
   it('a click-armed lift resolved by a press ON a battlefield card plays the hand card only: the click that follows is the release’s, not the card’s', async () => {
-    // table-fit 2026-10-07: with free placement (Z8) the first land put down at the row's centre stays there, so the next
+    // With free placement the first land put down at the row's centre stays there, so the next
     // release lands on its pile — and the click after that press selected the pile's land too, a second select while
     // Forge was mid-getAbilityToPlay for the first. Lands stopped landing from the third one on.
     const { s, m, canvas } = await gestureBoard();
@@ -3661,7 +3643,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
   });
 
   it('with motion on, a creature put on the stack while its stand-in glides into the gap is handed over where the stand-in comes to rest', async () => {
-    // Lane U's caster telemetry (w67-shaman): handed over mid-glide, the stack card was drawn 2–4 px
+    // The caster's handover telemetry: handed over mid-glide, the stack card was drawn 2–4 px
     // from where the stand-in stood.
     // The row's reserved gap, which this board draws no layout for.
     const spy = vi
@@ -3823,7 +3805,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
       expect(placed.style.getPropertyValue('--placed-y')).toBe('360px');
       expect((await sent(s, m)).length, 'no cast, no target — nothing new reaches Forge').toBe(before);
       expect(moved.filter(([id]) => id === 9101).map(([, , grip]) => grip), 'lane W hears this hand take hold past the slop and let go, by the stack item’s own id').toEqual(['grab', 'drop']);
-      // Theirs is picked up the same way (the operator, 2026-11-02: "lets also make it so the opponent can drag and move things on the stack around").
+      // Theirs is picked up the same way: either player drags any stack item.
       const theirItem = await waitFor(() => {
         const el = canvas.querySelector<HTMLElement>('[data-placed-spell="48"]');
         expect(el, 'their spell is drawn').not.toBeNull();
@@ -3952,7 +3934,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
   });
 
   it('a play on the stack keeps the column it reserved through the next cast, and resolves into it', async () => {
-    // CI run 39563790118 (w59-stack): Keiga on the stack lost its gap the moment the viewer cast Remand.
+    // A creature spell on the stack keeps its gap when the viewer casts another spell over it.
     vi.spyOn(Placement, 'notePlayedTo').mockImplementation((id) => Placement.expectPlacement(0, 'back', { kind: 'end' }, id));
     const { s, m, canvas, card, rest, battlefield, arrive } = await play();
     const me = mineOf(m).id;
@@ -3979,8 +3961,8 @@ describe('a played card waits where it was let go until Forge has it on the batt
   });
 
   /*
-   * CI run 37539089085 (2026-10-06): a land Forge never played was still parked
-   * when the cleanup discard opened, and stayed hidden in the hand with the
+   * A land Forge never played can still be parked
+   * when the cleanup discard opens, hidden in the hand with the
    * discard unable to click it. The discard offers the card itself: it goes home
    * to be chosen.
    */
@@ -4001,7 +3983,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
   });
 
   it('a play Forge took and gave back, then offered in a selection, goes home at once', async () => {
-    // table-fit 2026-10-07: the hidden land sat in the hand through the cleanup discard; the 4-second
+    // The hidden land sat in the hand through the cleanup discard; the 4-second
     // give-up returned early on "it left the hand once" and never looked again — and the discard, which
     // offered the card itself, is Forge saying the play is over, so there is no clock to wait on at all.
     const { s, m, canvas, card, rest, battlefield } = await play();
@@ -4040,7 +4022,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
   });
 
   it('a modal spell keeps waiting past PARK_UNANSWERED_MS while its modes are chosen, the card still in the hand', async () => {
-    // The operator on Cryptic Command, 2026-10-11: "it seems to go back to hand after doing the first selection".
+    // Cryptic Command: the card must not go back to hand after the first mode is chosen.
     const { s, m, canvas, card } = await play(undefined, { holdClock: true });
     const standIn = canvas.querySelector<HTMLElement>(`[data-cast-ghost="${card}"]`)!;
     s.send(
@@ -4066,7 +4048,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
   });
 
   /*
-   * The operator, 2026-10-15: Cavern of Souls floated home under its own creature-type question, a
+   * Cavern of Souls floated home under its own creature-type question, a
    * `getChoices` over plain words that names no card ("As Cavern of Souls enters, choose a creature
    * type" — a replacement, asked while the land is still in the hand). "Cards should never time out
    * and return to hand while decisions like this are on the screen."
@@ -4261,7 +4243,7 @@ describe('a cast tells Board where it landed, through the seam Board provides', 
   });
 
   it('the preview runs once per frame, with the last point — not once per pointer move', async () => {
-    // The operator, 2026-10-07: the lifted card "gets stuck" the moment it crosses onto the battlefield.
+    // A lifted card must not stick the moment it crosses onto the battlefield.
     // previewPlayedTo measures every slot and pile; per move it forced a layout per move.
     const { s, m, canvas } = await gestureBoard();
     const previewSpy = vi.spyOn(Placement, 'previewPlayedTo');
@@ -4329,7 +4311,7 @@ describe('a cast tells Board where it landed, through the seam Board provides', 
 });
 
 /*
- * Wave 89 §D, Settled 5/6: a touch tap reads a card instead of acting on it; a mouse click is every
+ * A touch tap reads a card instead of acting on it; a mouse click is every
  * case above, byte-identical. The inspector is mounted alongside the gesture layer here, exactly as
  * `Board.tsx` and `LiveBoard.tsx` wire them together in production — `card-view`/`card-view-action`
  * are its own markup, and `install.ts` only ever reaches them through `openCardView`.
@@ -4396,8 +4378,8 @@ describe('wave 89 §D — a touch tap reads a hand card and acts on a permanent;
   });
 
   /*
-   * A permanent is the exception to the read-tap (the operator, 2026-11-02, on a tapped Swamp opening
-   * full screen: "i would expect tapping it to be just seeing it tap not it becoming full screen"): on
+   * A permanent is the exception to the read-tap (a tap on a land is to see it tap, not to open it
+   * full screen): on
    * the battlefield a tap does what a mouse click does, and a long press reads.
    */
   it('a tap on a permanent Forge offers nothing for does nothing visible: no card view, nothing sent', async () => {
@@ -4543,10 +4525,8 @@ describe('wave 89 §D — a touch tap reads a hand card and acts on a permanent;
  * own inline `touch-action` stands in for the stylesheet, which jsdom does not load.
  */
 /*
- * The operator, on Abzan Devotee: "should not pop up the mana ability when i'm trying to drag it.
- * only on mouse up should it appear and only if it wasn't dragged"; ruling the same day, "not just
- * on release, but also only if on release and no drag happened. and yes, everything... otherwise
- * theres no way to drag cards": a mana source's ring opens only on a release that crossed no drag,
+ * On Abzan Devotee: a mana ability must not pop up while the card is dragged, or there is no way
+ * to drag cards. A mana source's ring opens only on a release that crossed no drag,
  * retiring the old press-drag-release outright. A press claims nothing, so an arrangeable
  * permanent's own reorder-drag (`Board.tsx`'s `useArrangeDrag`) is free to start on it exactly as
  * it would on a card with no ring at all.
@@ -4698,8 +4678,7 @@ describe('portrait hand carousel — a sideways swipe scrolls, an upward drag pl
 });
 
 /*
- * The operator, 2026-10-17: "can we make attacker/blocker asigning be click to 'enter drag state'
- * and click to 'assign attacker/blocker'". A mouse's click on this seat's own attacker or blocker
+ * Assigning an attacker or a blocker is a click to take it up and a click to let go. A mouse's click on this seat's own attacker or blocker
  * takes it up and sends nothing; the arrow follows the pointer; the next press is where a drag
  * would have let go.
  */

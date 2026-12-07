@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /*
  * The switch back to walking the whole board (`MARK_SCAN_KEY`). The marks themselves,
- * both ways, are `gestures.test.ts`'s §B.1, against a real board.
+ * both ways, are `gestures.test.ts`'s "an attacker is marked at SELECTION" cases, against a real board.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';

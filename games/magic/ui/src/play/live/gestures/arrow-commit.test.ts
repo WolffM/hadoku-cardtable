@@ -162,8 +162,8 @@ describe('committing the aim', () => {
 });
 
 /*
- * The operator, 2026-11-07, on Guul Draz Assassin: "killed the target very quickly, but then the targeting
- * arrow still lingered there for a few seconds afterwards." The ability resolved before the stack drew its
+ * On Guul Draz Assassin, whose ability kills its target quickly, the targeting arrow must not linger
+ * afterwards. The ability resolved before the stack drew its
  * own arrow, so nothing ever retired the committed one but `COMMITTED_MAX_MS`.
  */
 describe('a committed arrow follows the stack', () => {
@@ -201,8 +201,7 @@ describe('a committed arrow follows the stack', () => {
 });
 
 /*
- * The operator, 2026-11-06: "i saw two targeter arrows being displayed briefly when i played inquisition
- * of kozilek." The press that chose the player stays over them, and the next paint (a fingertip's travel,
+ * Inquisition of Kozilek briefly drew two targeter arrows at one player. The press that chose the player stays over them, and the next paint (a fingertip's travel,
  * a drifting mouse) aimed a fresh ghost at the target the committed arrow already stood on.
  */
 describe('one arrow per target', () => {
@@ -268,8 +267,7 @@ describe('one arrow per target', () => {
 });
 
 /*
- * The operator, 2026-10-30: "the corner targeter boxes are ugly. i think i only want to keep those for
- * when a target hasn't been committed yet. they are way too noisy."
+ * The corner brackets stand only while a target is being chosen: on a committed target they are noise.
  */
 describe('the target brackets: only while a target is being chosen', () => {
   it('stand at the four corners of the target the aim is snapped to, outside it', () => {
