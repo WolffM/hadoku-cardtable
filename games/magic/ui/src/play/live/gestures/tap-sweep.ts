@@ -41,22 +41,8 @@ import { clearTapPending, markTapPending } from './commit.ts';
 /** How long a box's tap sweep may sit with no land tapping before the rest of it is dropped. */
 const TAP_SWEEP_MS = 5000;
 
-/** What a sweep reads of the gesture layer: the board it marks and the match it clicks on. */
-export interface TapSweepContext {
-  readonly canvas: HTMLElement;
-  readonly match: LiveMatch;
-}
-
-export interface TapSweep {
-  /** A box let go over `ids`: every one is drawn turned at once, and the first goes out. Ends any sweep before it. */
-  start(ids: number[], tap: boolean): void;
-  /** Send the next queued land when Forge is ready for it. Called at the release and on every notify. */
-  pump(): void;
-  /** Drop the sweep and every pending mark it still holds. */
-  end(): void;
-}
-
-export function createTapSweep({ canvas, match }: TapSweepContext): TapSweep {
+/** A sweep over the board it marks and the match it clicks on. */
+export function createTapSweep({ canvas, match }: { canvas: HTMLElement; match: LiveMatch }) {
   /** The lands a box touched that are still to be clicked, in order — see "A box taps lands". */
   let tapQueue: number[] = [];
   /** The land whose click is out and not yet shown on the board. */
@@ -88,6 +74,7 @@ export function createTapSweep({ canvas, match }: TapSweepContext): TapSweep {
     tapTimer = null;
   }
 
+  /** Send the next queued land when Forge is ready for it. Called at the release and on every notify. */
   function pumpTaps(): void {
     if (tapSent === null && tapQueue.length === 0) return;
     // Forge opened a selection or combat: the sweep is over, and nothing in it answers a question.
@@ -138,7 +125,8 @@ export function createTapSweep({ canvas, match }: TapSweepContext): TapSweep {
   }
 
   return {
-    start(ids, tap) {
+    /** A box let go over `ids`: every one is drawn turned at once, and the first goes out. */
+    start(ids: number[], tap: boolean): void {
       endTapSweep();
       tapQueue = ids;
       tapTo = tap;

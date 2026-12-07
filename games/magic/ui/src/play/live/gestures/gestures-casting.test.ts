@@ -26,7 +26,7 @@ import { onSpellMoved } from '../stack-registry.ts';
 import { untilMatch } from '../replay-server.ts';
 import { GLIDE_MS } from '../../motion.ts';
 import { installGestures } from './index.ts';
-import { PARK_UNANSWERED_MS } from './install.ts';
+import { PARK_UNANSWERED_MS } from './park.ts';
 import { mountInspector } from '../../inspect/index.ts';
 import {
   boxAt,

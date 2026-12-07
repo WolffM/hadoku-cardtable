@@ -91,41 +91,16 @@
  *    one call telling `Board` where it lands — the slot under the release
  *    point over the viewer's own battlefield, anywhere else its row's next
  *    free space — and the card PARKS at that point exactly as a targeted
- *    cast does — see "A played card waits where it was let go";
+ *    cast does (`./park.ts`);
  *  - a target is needed, anywhere outside the hand → `selectCard` (the cast)
  *    goes out now, the card is pinned at the release point (`drawCastLift`
- *    with `'parked'`), and this module's `parked` holds that fact until
+ *    with `'parked'`), and `./park.ts` holds that fact until
  *    Forge's reply resolves it. While Forge asks for the target, the card is
  *    in no zone the board draws, so React unmounts its element: a stand-in
  *    copied at the release (`parkedGhost`) is drawn at the park point
  *    instead, and the click-targeting arrow (`paint()`'s fallback branch)
  *    leaves from `parked` itself rather than from a DOM lookup, so a target
  *    ask is answered like any other click-cast.
- *
- * ### A played card waits where it was let go
- *
- * A land or a creature hovers over the board while a question about it is
- * asked, and is placed from the hover once it is answered, never snapped back
- * to the hand. Until Forge has the card on the
- * battlefield it is still in the hand as far as the state goes — through a
- * shockland's "pay 2 life?", through a payment — or in no zone at all while
- * its spell is on the stack. Letting the lift go at the release therefore
- * dropped it back into the hand for exactly that long. So a played card is
- * `parked` too (`played: true`), and it ends one of three ways:
- *
- *  - Forge has it on a battlefield → it lands in its row: at once in Fast
- *    Mode, travelling from the park point otherwise (`./cast.ts`'s
- *    `landCastGhost`);
- *  - it is back in the hand after having left it, or somewhere else the board
- *    draws (a countered creature's graveyard) → the lift simply comes off;
- *  - Forge never took the play (`PARK_UNANSWERED_MS` with the card still in
- *    the hand and nothing open) → it floats back, the same as a cancel.
- *
- * While it waits, its own spell is not drawn on the caster's stack
- * (`placement.ts`'s `carryCastOffStack`): the parked card IS that spell, for as
- * long as it is the only thing on the stack: the stack draws a lone
- * spell as the card and the row only at two or more. The row takes it back
- * the moment something joins it — see `syncStackStandIn`.
  *
  * ### A click lifts; the next press is the release
  *
@@ -200,7 +175,6 @@ import {
   pressButton,
   selectCard,
   subscribe,
-  type LiveAsk,
   type LiveMatch,
 } from '../match.ts';
 import { clickCard, combatAimer } from '../presses.ts';
@@ -209,39 +183,19 @@ import { payingMana } from '../payment.ts';
 import { reportSwallowedClick } from '../match-reports.ts';
 // Where a cast lands on the battlefield — a plain function, not a component,
 // read across the lane boundary.
-import { carryCastOffStack, claimOwnLanding, endPlacement, notePlayedTo, placementAt, previewPlayedTo, type PlayEnd } from '../../placement.ts';
-// The stack's seam: the park registers the point every stack item draws at
+import { carryCastOffStack, claimOwnLanding, notePlayedTo, placementAt, previewPlayedTo } from '../../placement.ts';
+// The stack's seam: a release registers the point its stack item draws at
 // (`placeSpell`); a drag of any stack item moves it (`gripStackItem`), which
-// is also what tells `../stack-relays.ts` to relay it; `onSpellDrawn` is the ghost's own
-// handoff signal — see `syncParkedGhost`'s own note.
-import { gripStackItem, holdSpell, isPlaced, onSpellDrawn, placeSpell, releaseSpell, stackBoxOf } from '../stack-registry.ts';
+// is also what tells `../stack-relays.ts` to relay it.
+import { gripStackItem, placeSpell } from '../stack-registry.ts';
 import { spotOf } from '../presence-anchor.ts';
-import { GLIDE_MS, HOUSE_DURATIONS } from '../../motion.ts';
-import { afterGlide, centre, nextFrame, perFrame, prefersReducedMotion, writeDurations } from '@hadoku/ui-shell/motion';
-import { drawnCentreOf, reportHandover, type HandoverFacts } from '../handover-report.ts';
+import { HOUSE_DURATIONS } from '../../motion.ts';
+import { centre, perFrame, writeDurations } from '@hadoku/ui-shell/motion';
 import type { GameEntityRef } from '@hadoku/forge-wire';
 import { combatArrows, type AutoTargetArrow } from './auto-targets.ts';
 import { RAMMING_ATTR } from '../ram.ts';
 import { clearArrow, clearAutoTargetArrows, clearCommitted, commitArrowAt, drawArrow, drawAutoTargetArrows, followStack } from './arrow.ts';
-import { CAST_LANDING_ATTR, expectedGapBox,
-  CAST_LIFT_ATTR,
-  castCardTypeLine,
-  castLandingWeight,
-  castZoneOf,
-  clearAllCastLifts,
-  clearCastLift,
-  clearDropCues,
-  drawCastLift,
-  floatCastLiftHome,
-  isHandCard,
-  landCastGhost,
-  needsTarget,
-  overHome,
-  overOwnBattlefield,
-  parkedGhost,
-  updateDropCues,
-  type CastZone,
-} from './cast.ts';
+import { castCardTypeLine, castZoneOf, clearAllCastLifts, clearCastLift, clearDropCues, drawCastLift, floatCastLiftHome, isHandCard, needsTarget, overHome, overOwnBattlefield, parkedGhost, updateDropCues, type CastZone } from './cast.ts';
 import { closePileView } from '../../PileView.tsx';
 import { aimedTarget, commitAim, commitDrag, commitMarquee, landsInBox, rectOf } from './commit.ts';
 import {
@@ -261,9 +215,10 @@ import { pressRingFor, tapManaPress } from '../mana-press.ts';
 import { commitStackTarget, stackAsk, stackItemBox, stackItemUnder } from './stack.ts';
 import { playRole } from '@hadoku/game-ui/sound/index.ts';
 import { centreOf } from '../../lift.ts';
-import { battlefieldEntry, viewerOf } from '../../board-view.ts';
+import { viewerOf } from '../../board-view.ts';
 import { battlefieldCard, cardBox, faceBox, overlayOf } from '../board-dom.ts';
 import { boxOf, cardIdUnder, targetUnder } from './targets.ts';
+import { askingAboutCast, createPark, decisionOpen, onStackFrom, strayPressCancels } from './park.ts';
 import { createTapSweep } from './tap-sweep.ts';
 import { CARD_LONG_PRESS, openCardView, refreshCardView, type CardViewAction } from '../../inspect/index.ts';
 import type { DragState, DropTarget, GestureHandle, GestureOptions, MarqueeState, Point } from './types.ts';
@@ -274,50 +229,6 @@ import './gestures.css';
 
 /** Set on the canvas while this layer is installed, so `./gestures.css` can dress it. */
 const CANVAS_ATTR = 'data-gesture-canvas';
-
-/**
- * How long a parked card may sit with Forge showing no sign of the play — the
- * card still in the hand, no question, no payment — before it floats back. An
- * act is dropped when Forge was not at the input the click was meant for, and
- * a card pinned over the board for good is worse than one returned.
- */
-export const PARK_UNANSWERED_MS = 4000;
-
-/**
- * A card sent at release and pinned at the point it was released: a targeted
- * cast being aimed, or (`played`) a permanent on its way to the battlefield.
- * `home` is where it floats back to on a cancel: the same point `drag.from`
- * held, the card's own centre at the moment it was first lifted.
- */
-interface Parked {
-  readonly source: number;
-  at: Point;
-  readonly home: Point;
-  /** The card's stand-in at `at`, shown only while the board renders no element for the card itself. */
-  readonly ghost: HTMLElement | null;
-  /** The viewer's zone the card was lifted out of: the hand, or a graveyard or exile Forge cast it from. */
-  readonly zone: CastZone;
-  /** Forge's state has shown the card out of `zone` since the cast went out. */
-  leftZone: boolean;
-  /** A permanent played, rather than a cast being aimed. */
-  readonly played: boolean;
-  /** The stack has taken this card's spell back (`syncStackStandIn`). Never returns to false. */
-  onStack: boolean;
-  /** `live/placed.ts` has drawn the real stack item in the ghost's place — see `syncParkedGhost`'s own note. Never returns to false. */
-  ghostHandedOff: boolean;
-  /** Telemetry (`../handover-report.ts`): `Date.now()` of the release, of the stand-in's glide into its gap, of the stack card's draw. */
-  readonly releasedAt: number;
-  glideStartedAt: number | null;
-  stackFrameAt: number | null;
-  /**
-   * The stand-in is still gliding into its gap: its stack card is held hidden (`holdSpell`) and the
-   * hand-over waits for the glide to end (`endGlide`) — taken mid-glide, the stack card stood 2–4 px
-   * from where the stand-in was drawn (the caster's hand-over telemetry).
-   */
-  gliding: boolean;
-  /** The stack item drawn (hidden) while it glided, handed over when the glide ends. */
-  drawnMidGlide: number | null;
-}
 
 /** Which input cancelled a live gesture — reported with a parked cast's `cancel`. */
 type CancelInput = 'right-click' | 'stray-click' | 'pointercancel' | 'escape';
@@ -335,61 +246,6 @@ function describeNode(node: EventTarget | null): string {
 }
 
 /**
- * How a park ended, for its `park` client event: it `landed` in its row; the lift came off because
- * Forge `settled` it (resolved, or back home after leaving), put it somewhere `elsewhere` than a
- * battlefield, or `offered` it as an answer to a new decision; it `floated-unanswered` home after
- * the clock ran out on silence; a `cancel`; a `next-play` taking over; the layer `disposed`.
- */
-type ParkEnd = Extract<PlayEnd, 'landed' | 'settled' | 'elsewhere' | 'offered' | 'floated-unanswered' | 'cancel' | 'next-play' | 'disposed'>;
-
-/**
- * Where Forge's state holds the card now: still in the zone it was lifted out of, another zone the
- * board draws (the viewer's own hand among them: an ability played from the graveyard that returns
- * its card there), or nowhere it draws (mid-cast).
- */
-function whereIs(match: LiveMatch, id: number, home: CastZone): 'home' | 'drawn' | 'limbo' {
-  const zone = castZoneOf(match, id);
-  if (zone === home) return 'home';
-  if (zone !== null) return 'drawn';
-  for (const p of match.view?.players ?? []) {
-    for (const zone of [p.battlefield, p.graveyard, p.exile]) {
-      if (zone.some((c) => c.id === id)) return 'drawn';
-    }
-  }
-  return 'limbo';
-}
-
-/** The card's own spell, or an ability of it, is on the stack. */
-function onStackFrom(match: LiveMatch, id: number): boolean {
-  return match.view?.stack.some((item) => item.sourceCardId === id) === true;
-}
-
-/**
- * Forge is asking about a parked cast ITSELF: a selection or a payment is open and the card's spell
- * has not reached the stack yet. Once it is on the stack the cast is done, and whatever Forge asks
- * after it (the spell's own resolution choosing lands to untap, a cast trigger's target) is a new
- * question that only its own controls answer or cancel.
- */
-function askingAboutCast(match: LiveMatch, parked: Parked): boolean {
-  return (match.selectables !== null || payingMana(match)) && !onStackFrom(match, parked.source);
-}
-
-/**
- * A press on nothing cancels a parked cast only while the cast's own selection is open with nothing
- * picked in it yet. Once a target is chosen, or once the selection is a later question, a misplaced
- * press drops nothing: Forge's Cancel, a right-click and Escape still cancel.
- */
-function strayPressCancels(match: LiveMatch, parked: Parked | null): boolean {
-  if (parked === null || match.selectables === null || !askingAboutCast(match, parked)) return false;
-  return (match.highlighted?.size ?? 0) === 0 && (match.highlightedPlayers?.size ?? 0) === 0;
-}
-
-/** Forge has a decision open for this seat: a question, a selection, or a payment. */
-function decisionOpen(match: LiveMatch): boolean {
-  return match.asks.length > 0 || match.selectables !== null || payingMana(match);
-}
-
-/**
  * Whether a TOUCH tap should answer Forge now rather than open the card view. `decisionOpen` alone misses combat: `declaringCombat` is read off the state channel only, never
  * a selection Forge publishes (its own doc comment — `InputAttack`/`InputBlock` are
  * `setWeaklySelectable`, not `setSelectables`), so a legal attacker or blocker reaches the board
@@ -399,23 +255,6 @@ function decisionOpen(match: LiveMatch): boolean {
  */
 function touchChoosesNow(match: LiveMatch): boolean {
   return decisionOpen(match) || declaringCombat(match);
-}
-
-/** The open ask offers the card `id` itself as one of its answers. */
-function askOffers(ask: LiveAsk, id: number): boolean {
-  if (ask.method === 'getChoices') return ask.choices.some((c) => c.ref?.kind === 'card' && c.ref.id === id);
-  if (ask.method === 'chooseSingleEntityForEffect' || ask.method === 'chooseEntitiesForEffect') return ask.optionList.some((r) => r.kind === 'card' && r.id === id);
-  return false;
-}
-
-/** The open decision — a selection or a question — offers the card `id` as something to choose. */
-function offersCard(match: LiveMatch, id: number): boolean {
-  return match.selectables?.cards.has(id) === true || match.asks.some((ask) => askOffers(ask, id));
-}
-
-/** Forge's state has the card on a battlefield — the one zone that draws an element per card for it to land on. */
-function onBattlefield(match: LiveMatch, id: number): boolean {
-  return battlefieldEntry(match.view, id) !== undefined;
 }
 
 /**
@@ -506,12 +345,8 @@ export function installGestures(options: GestureOptions): GestureHandle {
    */
   const rammed = new Set<number>();
   let live = true;
-  /** A targeted cast already sent, pinned, waiting on Forge — see the module header. Null: no cast in flight. */
-  let parked: Parked | null = null;
-  /** Running from a park until Forge shows any sign of it — `PARK_UNANSWERED_MS`. */
-  let unansweredTimer: ReturnType<typeof setTimeout> | null = null;
-  /** The parked stand-in's glide into its gap, ending when it comes to rest (`afterGlide`) — see `Parked.gliding`; cancels it. */
-  let stopGlide: (() => void) | null = null;
+  /** A card sent at its release and pinned, waiting on Forge — `./park.ts`. */
+  const parking = createPark({ canvas, match, report: options.report, live: () => live, paint });
   /*
    * The placement preview, once per frame. `previewPlayedTo` measures every
    * slot and pile of the viewer's battlefield and then moves the indicator,
@@ -521,8 +356,6 @@ export function installGestures(options: GestureOptions): GestureHandle {
    */
   let previewPoint: Point | null = null;
   const preview = perFrame(() => () => previewPlayedTo(previewPoint));
-  /** A landing waiting for Board's placement commit — see `settleParkedIfResolved`. */
-  let cancelLanding = (): void => undefined;
   function previewAt(point: Point | null): void {
     previewPoint = point;
     if (point === null) {
@@ -657,10 +490,11 @@ export function installGestures(options: GestureOptions): GestureHandle {
     // A parked card is where the player let go of it, whether or not the
     // board still renders its element — EXCEPT once `live/placed.ts` has
     // taken over drawing its spell (the moment a matching item appears
-    // on `view.stack`, the ghost retires — `syncParkedGhost` below), when the
+    // on `view.stack`, the ghost retires — `./park.ts`'s `syncParkedGhost`), when the
     // placed element itself is the thing asking, and the arrow leaves from
     // it (W17, "from the played card on the stack") at its OWN current
     // point — which may have moved, if the player dragged it.
+    const parked = parking.parked();
     if (parked !== null) {
       // Never an ABILITY entry sharing this id — World Breaker's own cast
       // trigger (W17) names World Breaker as its `sourceCardId` too, before
@@ -668,7 +502,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
       // draws at its own default spot (no source to stand beside), never at
       // the park point — this ghost's job precisely until a real SPELL
       // entry (never an ability) takes over.
-      const onStack = (match.view?.stack ?? []).find((item) => !item.isAbility && item.sourceCardId === parked!.source);
+      const onStack = (match.view?.stack ?? []).find((item) => !item.isAbility && item.sourceCardId === parked.source);
       const stackBox = onStack === undefined ? null : stackItemBox(canvas, onStack.id);
       if (stackBox !== null) return { at: centreOf(stackBox), source: parked.source, box: stackBox };
       const box = cardBox(canvas, parked.source);
@@ -1001,7 +835,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
     const spell = needsTarget(typeLine);
     previewAt(null);
     // An earlier card still on its way is on its own from here: one park at a time.
-    if (parked !== null) releaseParked(endPark('next-play')!, false);
+    if (parking.parked() !== null) parking.release(parking.end('next-play')!, false);
     // The play, or the cast: it goes out now, wherever outside the hand it was
     // let go, and the card parks there. A permanent then glides to the slot
     // under the point on the viewer's own battlefield, and anywhere else to its
@@ -1045,39 +879,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
     // A played card is drawn by its stand-in from here on; a cast being aimed
     // is drawn by its own element for as long as the board has one.
     drawCastLift(canvas, source, point, !spell && ghost !== null ? 'carried' : 'parked');
-    parked = { source, at: point, home: state.from, ghost, zone, leftZone: false, played: !spell, onStack: false, ghostHandedOff: false, releasedAt: Date.now(), glideStartedAt: null, stackFrameAt: null, gliding: false, drawnMidGlide: null };
-    syncParkedGhost();
-    // A played card's stand-in glides from the release point into the gap the row reserved for
-    // it (`notePlayedTo` above) and waits THERE — the same motion the other screen draws for its
-    // back — so the arrival is a swap in place, not a second move, and looks the same from both
-    // sides. Measured a frame later: the board draws the gap first.
-    if (!spell && ghost !== null) {
-      const me = parked;
-      const landing = perFrame(() => {
-        const gap = parked === me ? expectedGapBox(canvas, 'you') : null;
-        if (gap === null) return null;
-        return () => {
-          if (parked !== me) return;
-          me.at = centre(gap);
-          // A creature held on the stack first is drawn where its stand-in now waits, not back at
-          // the release point. Only while the
-          // registration is still the card's own: once promoted it is the stack item's.
-          if (isPlaced(source)) placeSpell(source, me.at, 'you');
-          ghost.style.left = `${me.at.x}px`;
-          ghost.style.top = `${me.at.y}px`;
-          me.glideStartedAt = Date.now();
-          // Its stack card, if Forge puts it there meanwhile, waits for the glide to end (`endGlide`).
-          if (!prefersReducedMotion() && !me.ghostHandedOff) {
-            me.gliding = true;
-            holdSpell(source);
-            stopGlide = afterGlide(ghost, () => endGlide(me), GLIDE_MS);
-          }
-        };
-      });
-      landing.soon();
-      cancelLanding = landing.cancel;
-    }
-    unansweredTimer = setTimeout(onParkUnanswered, PARK_UNANSWERED_MS);
+    parking.park({ source, at: point, home: state.from, ghost, zone, played: !spell });
     // The pointer is at the park point now; the arrow follows it from there
     // the moment Forge asks for the target, before the pointer next moves.
     hover = { at: point, node };
@@ -1150,163 +952,6 @@ export function installGestures(options: GestureOptions): GestureHandle {
     openCardView(canvas.querySelector('.board') ?? canvas, id, () => viewActionsFor(id));
   }
 
-  function casterFacts(p: Parked, how: string, from: Point | null, to: Point | Element | null): HandoverFacts {
-    return { screen: 'caster', card: p.source, how, from, to, glideStartedAt: p.glideStartedAt, releasedAt: p.releasedAt, stackFrameAt: p.stackFrameAt, motion: !prefersReducedMotion() };
-  }
-
-  /**
-   * The parked stand-in has come to rest in its gap: its stack card is shown, and when Forge has
-   * already put it there, the stand-in hands over to it in the same task — where the stand-in stands.
-   */
-  function endGlide(p: Parked): void {
-    stopGlide = null;
-    if (!p.gliding) return;
-    p.gliding = false;
-    releaseSpell(p.source);
-    if (p.drawnMidGlide !== null && parked === p) handOverToStack(p, p.drawnMidGlide);
-  }
-
-  /**
-   * `parked` is over, however it ended (`how`, reported as a `park` client event with how long it
-   * waited and the question open at its end, if any): its clock stops and the stack draws
-   * everything again.
-   */
-  function endPark(how: ParkEnd, cause: Record<string, string> = {}): Parked | null {
-    const p = parked;
-    parked = null;
-    // Landed, its landing is drawn here and the board leaves its arrival alone; ended any other way, nothing here lands it.
-    if (p !== null && how !== 'landed') claimOwnLanding(null);
-    const me = viewerOf(match.view)?.id;
-    if (p !== null && me !== undefined) endPlacement(me, p.source, how);
-    if (p !== null) options.report?.('park', { how, card: p.source, ms: Date.now() - p.releasedAt, played: p.played, ask: match.asks[0]?.method ?? '-', selection: match.selectables !== null, paying: payingMana(match), ...cause });
-    stopGlide?.();
-    stopGlide = null;
-    if (p !== null && p.gliding) {
-      p.gliding = false;
-      releaseSpell(p.source);
-    }
-    if (unansweredTimer !== null) clearTimeout(unansweredTimer);
-    unansweredTimer = null;
-    carryCastOffStack(null);
-    return p;
-  }
-
-  /**
-   * `PARK_UNANSWERED_MS` after a park: if Forge has shown no sign of it, the
-   * card goes back. The same clock is what guarantees every park ENDS: one
-   * whose card Forge put where no zone of this board draws it, with nothing of
-   * it left on the stack, comes off at the next tick, so no card is ever held
-   * over the board for good. `settleParkedIfResolved` cannot end that one
-   * itself, because a card mid-cast reads the same for a moment.
-   *
-   * Any decision open for this seat — a question, a selection, a payment — is
-   * a sign: a card never times out home while a decision about it is on the
-   * screen, such as Cavern of Souls' creature-type question (an "As … enters"
-   * replacement, asked while the land is still in the hand). So the clock only
-   * runs out on silence. A decision that offers the card ITSELF as an answer
-   * (a cleanup discard, CI run 37539089085) ends the park the moment it opens,
-   * in `settleParkedIfResolved` — the card goes back to be chosen, not when
-   * the clock gives up.
-   */
-  function onParkUnanswered(): void {
-    unansweredTimer = null;
-    if (!live || parked === null) return;
-    // A decision open, or the card not in its own zone right now (in flight,
-    // or on the table with its element not yet drawn): look again once that
-    // has had its time. A card that left and came BACK (Forge took the play
-    // and gave it up) is home, and is let go like any other it never took —
-    // the clock keeps running until the park ends one way or another.
-    const where = whereIs(match, parked.source, parked.zone);
-    // What keeps a park up, and nothing else does: a decision open, a zone the board draws (the
-    // landing or the settle is on its way), or the card's own spell or ability still on the stack.
-    if (decisionOpen(match) || where === 'drawn' || (where === 'limbo' && onStackFrom(match, parked.source))) {
-      unansweredTimer = setTimeout(onParkUnanswered, PARK_UNANSWERED_MS);
-      return;
-    }
-    // Home: Forge never took the play, and the card floats back. Nowhere the board draws, with
-    // nothing of it on the stack: Forge has finished with it somewhere this screen cannot show
-    // (shuffled into a library, another player's hand), and the lift comes off where it stands.
-    const p = endPark(where === 'home' ? 'floated-unanswered' : 'elsewhere')!;
-    releaseParked(p, where === 'home');
-    paint();
-  }
-
-  /**
-   * Whether the caster's stack still leaves a played card's own spell to the
-   * parked card. It does while that spell is the only thing on the stack —
-   * however long the opponent takes, and whatever Forge asks meanwhile: a
-   * lone spell is drawn as the card, and this card is it. It stops, for good,
-   * the moment a second item joins it (a cast trigger, a response): now there
-   * is a stack to draw, and the spell belongs in its row.
-   */
-  function syncStackStandIn(): void {
-    if (parked === null || !parked.played || parked.onStack) return;
-    const stack = match.view?.stack ?? [];
-    const source = parked.source;
-    if (!stack.some((item) => !item.isAbility && item.sourceCardId === source)) return;
-    if (stack.length > 1) showOnStack();
-  }
-
-  function showOnStack(): void {
-    if (parked !== null) parked.onStack = true;
-    carryCastOffStack(null);
-  }
-
-  /**
-   * A cast being aimed has its stand-in on the page exactly while the board
-   * has no element of its own for the card: Forge holds a card being cast in
-   * none of the zones the board draws until its targets are chosen, so React
-   * unmounts it, and without the stand-in the player would see the card
-   * vanish the moment they let go of it. A PLAYED card has it for the whole
-   * of the wait (`drawCastLift`'s `'carried'`) — UNLESS its spell is already
-   * on the stack: `live/placed.ts` takes over from there, drawing the
-   * item at this exact point (`gestures/install.ts`'s own `resolveLift`
-   * registered it, via `placeSpell`), so keeping the ghost too would draw
-   * the same card twice, pixel for pixel. This is the ONE handoff rule that
-   * changed for the stack redesign — everything else about the ghost
-   * (the pre-stack gap, the float-back, the battlefield landing) is
-   * untouched, `gestures/cast.ts`'s own.
-   *
-   * The handoff itself is `onGhostHandoffDrawn` below, not this function: a
-   * stack item's `sourceCardId` is already true on `match` the INSTANT
-   * Forge's frame arrives, synchronously, from THIS subscriber's own `match`
-   * callback — before `Board`'s own `useEffect` (a different subscriber of
-   * the same match) has re-rendered and called `live/placed.ts`'s `notify`
-   * to actually draw it. Removing the ghost here, on the match's say alone,
-   * left a GAP frame with nothing drawn at all (measured:
-   * `e2e/played-card.spec.ts`'s own recording). `live/placed.ts`'s
-   * `onSpellDrawn` fires synchronously from INSIDE that draw instead, so
-   * removing the ghost there is an atomic swap — never a guess at how long
-   * React takes, which a timer tried and sometimes guessed short, drawing
-   * both at once for a frame (measured the same way).
-   */
-  function syncParkedGhost(): void {
-    if (parked === null || parked.ghost === null || parked.ghostHandedOff) return;
-    const { ghost } = parked;
-    if (!parked.played && cardBox(canvas, parked.source) !== null) {
-      ghost.remove();
-      return;
-    }
-    if (ghost.isConnected) return;
-    ghost.setAttribute(CAST_LIFT_ATTR, 'parked');
-    ghost.style.left = `${parked.at.x}px`;
-    ghost.style.top = `${parked.at.y}px`;
-    // Under the board, so its card styles still dress the stand-in, but
-    // outside every zone, so nothing counting a zone's cards counts it.
-    (canvas.querySelector('.board') ?? canvas).appendChild(ghost);
-  }
-
-  /** Let a parked card go — its own element, or its stand-in when the board has none. */
-  function releaseParked(p: Parked, floatHome: boolean): void {
-    const ghost = p.ghost !== null && p.ghost.isConnected ? p.ghost : null;
-    if (floatHome) {
-      floatCastLiftHome(canvas, p.source, p.home, () => ghost?.remove(), ghost ?? cardBox(canvas, p.source));
-    } else {
-      ghost?.remove();
-      clearCastLift(canvas, p.source);
-    }
-  }
-
   /**
    * Right-click or Escape, while a hand-card gesture is live. See the module
    * header's own section — this is the one function either input calls, for
@@ -1314,6 +959,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
    */
   function cancelLive(by: CancelInput, node: EventTarget | null = null): void {
     clearCommitted(overlayOf(canvas));
+    const parked = parking.parked();
     if (parked !== null) {
       // Forge is asking about THIS cast only while a selection or a payment
       // is open before its spell reaches the stack — a land, or a spell that
@@ -1326,9 +972,9 @@ export function installGestures(options: GestureOptions): GestureHandle {
       // something that is not true.
       if (!asking && (parked.played || onStackFrom(match, parked.source))) return;
       const offer = boardInteraction(match);
-      const p = endPark('cancel', { by, under: describeNode(node), offered: `cards ${[...offer.selectable].join(' ')}; players ${[...offer.selectablePlayers].join(' ')}`.slice(0, 80) })!;
+      const p = parking.end('cancel', { by, under: describeNode(node), offered: `cards ${[...offer.selectable].join(' ')}; players ${[...offer.selectablePlayers].join(' ')}`.slice(0, 80) })!;
       if (asking) pressButton(match, 'cancel');
-      releaseParked(p, true);
+      parking.release(p, true);
       paint();
       return;
     }
@@ -1339,94 +985,6 @@ export function installGestures(options: GestureOptions): GestureHandle {
       if (d.source !== null) floatCastLiftHome(canvas, d.source, d.from, () => {});
       paint();
     }
-  }
-
-  /**
-   * A parked cast that Forge has finished with — no selection, no payment, no
-   * open ask, and the card itself is off the stack too (it resolved, or the
-   * selection closed without a question this layer answers) — needs no
-   * cancel and no further input; it is simply over, so the lift comes off.
-   *
-   * Only once Forge's state has the card somewhere settled again: a zone the
-   * board draws, or back in the hand after having left it. Between the cast
-   * going out and Forge opening its target selection, nothing is open for a
-   * moment — the card is still in the hand on the first frames after the
-   * send, then in no zone at all — and settling in that gap would drop the
-   * parked cast just before Forge asks about it, leaving a right-click or
-   * Escape with nothing to cancel and the arrow with no origin.
-   */
-  function settleParkedIfResolved(): void {
-    if (parked === null) return;
-    const where = whereIs(match, parked.source, parked.zone);
-    if (where !== 'home') parked.leftZone = true;
-    if (parked.played && where === 'drawn') {
-      // It is a permanent now (or, countered, a card in a graveyard), and the
-      // play is over whatever Forge asks next — an enters trigger's target is
-      // a new question about a card already on the table.
-      if (!onBattlefield(match, parked.source)) {
-        releaseParked(endPark('elsewhere')!, false);
-        return;
-      }
-      // The row's own element is what it lands on, so this waits for React to
-      // have drawn it; the hand's element, still lifted, is not it.
-      const arrived = cardBox(canvas, parked.source);
-      if (!(arrived instanceof HTMLElement) || arrived.closest('[data-zone="battlefield"]') === null) return;
-      const p = endPark('landed')!;
-      if (p.ghost === null || prefersReducedMotion()) {
-        reportHandover(options.report, 'landing', canvas, casterFacts(p, p.ghost === null ? 'no-ghost' : 'motion-off', drawnCentreOf(p.ghost), drawnCentreOf(arrived)));
-        releaseParked(p, false);
-        return;
-      }
-      // Not this element, and not now: `Board` moves a placed card into the
-      // column it was let go at in a layout effect AFTER this frame, and a card
-      // that becomes its own pile is a NEW element — the landing drawn here hid
-      // the old one and flew to its box while the new one painted at once. The next
-      // animation frame is after that commit: the element found then is the one
-      // the card keeps, and its box is where it will stay.
-      // Hidden from this very frame, or the row's card and its stand-in are both drawn until its arrival starts.
-      arrived.setAttribute(CAST_LANDING_ATTR, '');
-      const ghost = p.ghost;
-      // From where the stack last drew it (`stackBoxOf`), when it resolved off the stack; else where it was let go.
-      const drawn = stackBoxOf(p.source);
-      const from = drawn === null ? p.at : centre(drawn);
-      // If the stack handoff already retired this ghost (`ghostHandedOff`),
-      // it is detached right now — re-attach it, WHERE THE STACK LAST DREW IT, on
-      // this same synchronous frame, so hiding the real card below never opens
-      // a gap with nothing drawn. The arrival itself still waits the one frame
-      // `landCastGhost` always has (the comment above this block explains why).
-      if (!ghost.isConnected) {
-        ghost.setAttribute(CAST_LIFT_ATTR, 'parked');
-        ghost.style.left = `${from.x}px`;
-        ghost.style.top = `${from.y}px`;
-        (canvas.querySelector('.board') ?? canvas).appendChild(ghost);
-      }
-      cancelLanding = nextFrame(() => {
-        const settled = cardBox(canvas, p.source);
-        if (settled !== arrived) arrived.removeAttribute(CAST_LANDING_ATTR);
-        if (settled instanceof HTMLElement && settled.closest('[data-zone="battlefield"]') !== null) {
-          const landing = landCastGhost(canvas, p.source, ghost, from, settled, castLandingWeight(match.view, p.source));
-          reportHandover(options.report, 'landing', canvas, { ...casterFacts(p, landing.how, landing.from, landing.to), shrink: landing.shrink });
-        } else {
-          reportHandover(options.report, 'landing', canvas, casterFacts(p, 'gone-before-frame', drawnCentreOf(ghost), null));
-          releaseParked(p, false);
-        }
-      });
-      return;
-    }
-    // Forge offers the parked card ITSELF as an answer — a cleanup discard, a
-    // discard cost, a choice among cards — while it is still in its own zone:
-    // the play is over and the card has a new question about it, so it goes
-    // home now: a discard's first offered card can be the land the seat has
-    // just put down, hidden at its park point.
-    if (where === 'home' && offersCard(match, parked.source)) {
-      releaseParked(endPark('offered')!, true);
-      return;
-    }
-    if (decisionOpen(match)) return;
-    if (onStackFrom(match, parked.source)) return;
-    if (where === 'limbo' || (where === 'home' && !parked.leftZone)) return;
-    const p = endPark('settled')!;
-    releaseParked(p, false);
   }
 
   function onPointerDown(event: PointerEvent): void {
@@ -1458,7 +1016,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
      * filtering below — a parked cast or a bare lift, held or click-armed
      * alike.
      */
-    if (event.button === 2 && (parked !== null || (drag !== null && drag.lifted))) {
+    if (event.button === 2 && (parking.parked() !== null || (drag !== null && drag.lifted))) {
       claim(event);
       cancelledByRightClick = true;
       cancelLive('right-click', eventTarget(event));
@@ -1469,6 +1027,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
      * parked card or its stand-in starts the same pointing drag a press on the table starts inside a
      * selection, and its release over a target commits there (`commitArrowAt`, `onPointerUp`).
      */
+    const parked = parking.parked();
     if (parked !== null && event.pointerType === 'touch' && match.selectables !== null) {
       const standIn = parked.ghost ?? cardBox(canvas, parked.source);
       const box = standIn?.getBoundingClientRect();
@@ -1488,7 +1047,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
      * same as any other click-cast — so only a stray press inside the
      * table/board area, naming nothing, is claimed here.
      */
-    if (event.button === 0 && strayPressCancels(match, parked) && inside(eventTarget(event)) && targetAt(eventTarget(event), null) === null) {
+    if (event.button === 0 && strayPressCancels(match, parking.parked()) && inside(eventTarget(event)) && targetAt(eventTarget(event), null) === null) {
       // A finger's press may be the start of a pan (a zoomed board, a lane): it cancels only as a tap, at its lift.
       if (byFinger(event)) {
         strayTouch = { id: event.pointerId, at: { x: event.clientX, y: event.clientY }, node: eventTarget(event) };
@@ -1848,7 +1407,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
     if (strayTouch !== null && strayTouch.id === event.pointerId) {
       const stray = strayTouch;
       strayTouch = null;
-      if (strayPressCancels(match, parked) && !pastSlop(stray.at, { x: event.clientX, y: event.clientY })) cancelLive('stray-click', stray.node);
+      if (strayPressCancels(match, parking.parked()) && !pastSlop(stray.at, { x: event.clientX, y: event.clientY })) cancelLive('stray-click', stray.node);
       return;
     }
     // A drag let go over the target its arrow is snapped to: committed, as a press on it is.
@@ -2009,7 +1568,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
     }
     // The browser took the pointer away mid-aim: the same as letting go of
     // the cast with right-click or Escape.
-    if (parked !== null && drag === null) {
+    if (parking.parked() !== null && drag === null) {
       cancelLive('pointercancel');
       return;
     }
@@ -2036,7 +1595,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
       paint();
       return;
     }
-    if (parked === null && !(drag !== null && drag.lifted)) return;
+    if (parking.parked() === null && !(drag !== null && drag.lifted)) return;
     cancelLive('escape');
   }
 
@@ -2085,36 +1644,12 @@ export function installGestures(options: GestureOptions): GestureHandle {
     if (!live) return;
     sweep.pump();
     dropStaleAim();
-    settleParkedIfResolved();
-    syncStackStandIn();
-    syncParkedGhost();
+    parking.settleIfResolved();
+    parking.syncStackStandIn();
+    parking.syncGhost();
     followStack(overlayOf(canvas), stackAims());
     painting.soon();
   });
-  /**
-   * The ghost's own handoff — see `syncParkedGhost`'s header for why
-   * this is a separate subscription rather than a check inside it: `id` is
-   * only ever reported once `live/placed.ts` has ALREADY drawn that item,
-   * synchronously, in the same call — so removing the ghost here can never
-   * race ahead of or behind the draw it is standing in for.
-   */
-  const unsubscribePlacedDrawn = onSpellDrawn((id) => {
-    if (parked === null || parked.ghost === null) return;
-    const item = (match.view?.stack ?? []).find((i) => i.id === id);
-    // Never an ABILITY entry sharing this id — see `clickOrigin`'s own note (W17).
-    if (item === undefined || item.isAbility || item.sourceCardId !== parked.source) return;
-    parked.stackFrameAt = Date.now();
-    if (parked.gliding) parked.drawnMidGlide = id;
-    else handOverToStack(parked, id);
-  });
-  /** The stand-in gives way to the stack card `id`, drawn where it stands. */
-  function handOverToStack(p: Parked, id: number): void {
-    if (p.ghost === null || p.ghostHandedOff) return;
-    p.ghostHandedOff = true;
-    const from = drawnCentreOf(p.ghost);
-    p.ghost.remove();
-    reportHandover(options.report, 'handover', canvas, casterFacts(p, 'stack', from, canvas.querySelector(`[data-placed-spell="${id}"]`)));
-  }
   const observer = new MutationObserver((records) => {
     if (!live) return;
     const setOff = records.flatMap((r) =>
@@ -2131,8 +1666,8 @@ export function installGestures(options: GestureOptions): GestureHandle {
     if (records.every((r) => overlay !== null && r.target instanceof Node && overlay.contains(r.target))) return;
     applyMarks();
     // A played card lands on its row's own element, which exists only now.
-    settleParkedIfResolved();
-    syncParkedGhost();
+    parking.settleIfResolved();
+    parking.syncGhost();
   });
   observer.observe(canvas, { childList: true, subtree: true, attributes: true, attributeFilter: [RAMMING_ATTR] });
   paint();
@@ -2153,7 +1688,6 @@ export function installGestures(options: GestureOptions): GestureHandle {
       window.removeEventListener('keydown', onKeyDown);
       observer.disconnect();
       unsubscribe();
-      unsubscribePlacedDrawn();
       const overlay = overlayOf(canvas);
       clearArrow(overlay);
       clearCommitted(overlay);
@@ -2167,10 +1701,9 @@ export function installGestures(options: GestureOptions): GestureHandle {
       scheduleHandIndicator(null);
       // A gesture disposed mid-flight (a remount, a resync) leaves no
       // placement preview behind either.
-      if ((drag !== null && drag.lifted) || parked !== null) previewAt(null);
-      cancelLanding();
+      if ((drag !== null && drag.lifted) || parking.parked() !== null) previewAt(null);
       painting.cancel();
-      endPark('disposed');
+      parking.dispose();
       sweep.end();
       canvas.removeAttribute(CANVAS_ATTR);
       canvas.removeAttribute('data-dragging');
