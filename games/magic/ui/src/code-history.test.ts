@@ -28,9 +28,9 @@
 // @reads games/magic/ui/src/play/live/useLivePanels.ts games/magic/ui/src/play/live/useMatchPrefs.ts games/magic/ui/src/play/live/useBoardLayers.ts
 // @reads games/magic/ui/src/play/live/useLiveLayout.ts packages/game-ui/src/pop-out-window.ts
 // @reads games/magic/ui/src/play/live/presses.ts games/magic/ui/src/play/live/stack-registry.ts
-// @reads games/magic/ui/src/play/live/numbers.ts games/magic/ui/src/play/live/ram.ts games/magic/ui/src/play/live/entries.ts
-// @reads games/magic/ui/src/play/live/departures.ts games/magic/ui/src/play/live/quake.ts games/magic/ui/src/play/live/handover-report.ts
-// @reads games/magic/ui/src/play/motion.ts games/magic/ui/src/play/lift.ts games/magic/ui/src/play/live/gestures/arrow.ts
+// @reads games/magic/ui/src/play/live/numbers.ts games/magic/ui/src/play/live/ram.ts games/magic/ui/src/play/live/entries.ts games/magic/ui/src/play/live/pt-impact.ts
+// @reads games/magic/ui/src/play/live/departures.ts games/magic/ui/src/play/live/quake.ts games/magic/ui/src/play/live/recoil.ts games/magic/ui/src/play/live/handover-report.ts
+// @reads games/magic/ui/src/play/motion.ts games/magic/ui/src/play/lift.ts games/magic/ui/src/play/live/gestures/arrow.ts games/magic/ui/src/play/live/gestures/cast.ts
 // @reads games/magic/ui/src/play/live/presence.ts games/magic/ui/src/play/live/stack-relays.ts games/magic/ui/src/play/live/placed.ts
 // @reads games/magic/ui/src/play/live/gestures/install.ts games/magic/ui/src/play/live/gestures/commit.ts games/magic/ui/src/play/live/gestures/index.ts
 // @reads games/magic/ui/src/play/live/gestures/intent.ts games/magic/ui/src/play/live/gestures/marquee.ts games/magic/ui/src/play/live/gestures/stack.ts
@@ -61,12 +61,15 @@ const FILES = [
   'games/magic/ui/src/play/live/numbers.ts',
   'games/magic/ui/src/play/live/ram.ts',
   'games/magic/ui/src/play/live/entries.ts',
+  'games/magic/ui/src/play/live/pt-impact.ts',
   'games/magic/ui/src/play/live/departures.ts',
   'games/magic/ui/src/play/live/quake.ts',
+  'games/magic/ui/src/play/live/recoil.ts',
   'games/magic/ui/src/play/live/handover-report.ts',
   'games/magic/ui/src/play/motion.ts',
   'games/magic/ui/src/play/lift.ts',
   'games/magic/ui/src/play/live/gestures/arrow.ts',
+  'games/magic/ui/src/play/live/gestures/cast.ts',
   // The stack's presence and relays, the stack drawn as cards, and the pointer layer.
   'games/magic/ui/src/play/live/presence.ts',
   'games/magic/ui/src/play/live/stack-relays.ts',
