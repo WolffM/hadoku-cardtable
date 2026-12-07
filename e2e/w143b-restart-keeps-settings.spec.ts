@@ -11,7 +11,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { clickHandCard, handCardNamed, makeTitled } from './play/board.ts';
+import { clickHandCard, handCardNamed, makeTitled, serverLog } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { pressInMenu } from './play/phone.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -28,6 +28,10 @@ forgeTest(titled('full control turned on before a server restart is still on aft
   for (const page of [alice.page, bob.page]) await expect(page.getByTestId('live-status'), 'live before the restart').toHaveCount(0, { timeout: 30_000 });
   await pressInMenu(alice.page, 'live-full-control');
   await expect(alice.page.getByTestId('live-full-control'), 'full control is on for alice').toHaveAttribute('aria-pressed', 'true');
+  // The button shows the press as it is sent; the restart waits until the server has it.
+  await expect
+    .poll(() => serverLog(stack).some((r) => r.evt === 'full-control' && r.seat === 0 && r.on === true), { timeout: 10_000, message: "the server logged alice's full control on" })
+    .toBe(true);
 
   await stack.restart();
 
