@@ -6,10 +6,10 @@
 
 import express from 'express';
 import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { Server as SocketIOServer } from 'socket.io';
-import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
+import type { Socket as ClientSocket } from 'socket.io-client';
 import { edgeProvenance, requireMinTier } from '@hadoku/game-server/edge-auth';
+import { closeListened, listenApp, testSocket } from '@hadoku/game-server/listen.testing';
 import { jvmHostFactory } from '@hadoku/game-server/play/host';
 import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
@@ -21,11 +21,9 @@ export interface Harness {
 	handle: PlayHandle;
 	/** Every line the play socket logged, unless the suite passed its own `log`. */
 	logs: Record<string, unknown>[];
-	/** Disconnects every peer connected to this server, then closes it. */
+	/** Disconnects every peer this file connected (a suite holds one harness at a time), then closes the server. */
 	close: () => Promise<void>;
 }
-
-const peersOf = new Map<number, ClientSocket[]>();
 
 /** A play server at the friend floor on a loopback port, its matches on a fresh JVM each (`warm: false`). */
 export async function boot(config: JvmHostConfig, deps: Omit<PlayDeps, 'minTier' | 'host'> = {}): Promise<Harness> {
@@ -38,16 +36,14 @@ export async function boot(config: JvmHostConfig, deps: Omit<PlayDeps, 'minTier'
 	const io = new SocketIOServer(http, { serveClient: false });
 	const logs: Record<string, unknown>[] = [];
 	const handle = attachPlay(io, api, { minTier: 'friend', host: jvmHostFactory(config, { warm: false }), log: (e) => logs.push(e), ...deps });
-	await new Promise<void>((done) => http.listen(0, '127.0.0.1', done));
-	const port = (http.address() as AddressInfo).port;
-	peersOf.set(port, []);
+	// The server is handed in, so it stays this harness's to close: `closeListened` only disconnects the peers.
+	const { port } = await listenApp(http);
 	return {
 		port,
 		handle,
 		logs,
 		close: async () => {
-			for (const socket of peersOf.get(port) ?? []) socket.disconnect();
-			peersOf.delete(port);
+			await closeListened();
 			handle.close();
 			io.close();
 			await new Promise<void>((done) => http.close(() => done()));
@@ -70,8 +66,7 @@ export interface Peer {
 /** A browser on the play socket, over polling, with the edge's `headers`. */
 export function connect(port: number, headers: Record<string, string>): Promise<Peer> {
 	return new Promise((done, fail) => {
-		const socket = ioClient(`http://127.0.0.1:${port}`, { transports: ['polling'], extraHeaders: headers, forceNew: true, reconnection: false });
-		peersOf.get(port)?.push(socket);
+		const socket = testSocket(port, { transports: ['polling'], headers });
 		const peer: Peer = {
 			socket,
 			frames: [],
