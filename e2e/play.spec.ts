@@ -125,7 +125,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from '@
 
 import { toBoardView } from '../games/magic/ui/src/play/adapter.ts';
 import type { WireObject } from '../games/magic/ui/src/play/wire.ts';
-import { boardCard, E2E_ERA, createRoom, enabledCancel, enabledOk, says, serverLog } from './play/board.ts';
+import { boardCard, E2E_ERA, createRoom, enabledCancel, enabledOk, says, serverLog, MATCH_URL, matchIdOf } from './play/board.ts';
 import { messages, openFriend, type Friend } from './play/browser.ts';
 import { answerConfirm, confirmYes } from './play/confirm.ts';
 import { isSnapshot, matchTraffic, type Frame, type PlayMessage, type ServerEnvelope } from './play/frames.ts';
@@ -821,13 +821,12 @@ test(LIVE_TITLE, async ({ browser }) => {
     await bob.page.getByTestId('ready-toggle').click();
     // Bob pressed Ready and nothing else; alice pressed nothing at all since.
     // Both pages must arrive at the match the server started.
-    const matchUrl = /#\/match\/(m-[0-9a-f]{12})$/;
-    await alice.page.waitForURL(matchUrl, { timeout: 120_000 });
-    await bob.page.waitForURL(matchUrl, { timeout: 120_000 });
+    await alice.page.waitForURL(MATCH_URL, { timeout: 120_000 });
+    await bob.page.waitForURL(MATCH_URL, { timeout: 120_000 });
     summary.startMs = Date.now() - t0;
-    const matchId = matchUrl.exec(alice.page.url())?.[1];
+    const matchId = matchIdOf(alice.page.url());
     if (matchId === undefined) throw new Error(`no match id in ${alice.page.url()}`);
-    expect(matchUrl.exec(bob.page.url())?.[1], 'both players are in the SAME match').toBe(matchId);
+    expect(matchIdOf(bob.page.url()), 'both players are in the SAME match').toBe(matchId);
     summary.matchId = matchId;
     // The match invite box is gone: a match is reached through its ROOM now,
     // and a second link to the same place was a row of chrome on a screen that

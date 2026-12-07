@@ -13,7 +13,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { enterMyGames, makeTitled } from './play/board.ts';
+import { enterMyGames, makeTitled, MATCH_URL, matchIdOf } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { PHONE } from './play/phone.ts';
@@ -24,7 +24,6 @@ import { expectLeaveBesideLog } from './play/watch.ts';
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
 const UI_TIMEOUT = 30_000;
-const MATCH = /#\/match\/(m-[0-9a-f]{12})$/;
 
 /** Pressed as its device presses: a tap on a phone, a click at a desk. */
 const press = (page: Page, testId: string, phone: boolean) => (phone ? page.getByTestId(testId).tap() : page.getByTestId(testId).click());
@@ -50,8 +49,8 @@ forgeTest(titled('a tournament hub’s watcher, at a desk and on a phone, leaves
   await enableTournament(alice, bob, 'locked');
   await sitPickReady(alice, 0);
   await sitPickReady(bob, 1);
-  await enterMyGames([alice.page, bob.page], MATCH, UI_TIMEOUT);
-  const matchId = MATCH.exec(alice.page.url())![1]!;
+  await enterMyGames([alice.page, bob.page], MATCH_URL, UI_TIMEOUT);
+  const matchId = matchIdOf(alice.page.url())!;
   await expect(alice.page.locator('[aria-label="Game board"]'), 'round 1 is live').toBeVisible({ timeout: UI_TIMEOUT });
 
   const watchers: [Friend, boolean][] = [

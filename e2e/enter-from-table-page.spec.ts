@@ -11,7 +11,7 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { enterFromTablePage } from './play/board.ts';
+import { enterFromTablePage, MATCH_URL } from './play/board.ts';
 
 const ORIGIN = 'http://table.test';
 const MATCH = '#/match/m-000000000001';
@@ -31,7 +31,7 @@ test('a press of Enter game that the carry overtook does not outlive the step', 
       location.hash = hash;
     }, 300);
   }, MATCH);
-  await enterFromTablePage(page, /#\/match\/(m-[0-9a-f]{12})$/, 30_000);
+  await enterFromTablePage(page, MATCH_URL, 30_000);
 
   await page.evaluate(() => {
     const next = document.createElement('a');

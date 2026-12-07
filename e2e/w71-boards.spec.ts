@@ -32,14 +32,13 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { PREFIX } from './identities.ts';
-import { enterFromTablePage, makeTitled, resizeWindow } from './play/board.ts';
+import { enterFromTablePage, makeTitled, resizeWindow, MATCH_URL, matchIdOf } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
 const UI_TIMEOUT = 30_000;
-const MATCH = /#\/match\/(m-[0-9a-f]{12})$/;
 
 /** `@wolffm/watchparty-ui`'s chat compose box: no `data-testid`, but a stable accessible placeholder. */
 const chatBoxOf = (page: Page) => page.getByPlaceholder('Send a message');
@@ -125,12 +124,12 @@ forgeTest(titled('a room with two live tables: a seated player watches the other
   // A round's first game starts once both its players are at the table, so all four go at once.
   await Promise.all(players.map(async (p) => {
     await p.page.goto(`${stack.origin}${PREFIX}/#/room/${roomId}/table/${tableOf.get(p)!}`);
-    await enterFromTablePage(p.page, MATCH, UI_TIMEOUT);
+    await enterFromTablePage(p.page, MATCH_URL, UI_TIMEOUT);
   }));
   const matchOf = new Map<string, string>();
   for (const p of players) {
     await expect(board(p.page), `${p.name}: in their own game`).toBeVisible({ timeout: UI_TIMEOUT });
-    matchOf.set(tableOf.get(p)!, MATCH.exec(p.page.url())![1]!);
+    matchOf.set(tableOf.get(p)!, matchIdOf(p.page.url())!);
   }
   const [mine, other] = [matchOf.get(tableOf.get(alice)!)!, matchOf.get(tables.find((t) => t !== tableOf.get(alice))!)!];
   expect(mine, 'two games, one per table').not.toBe(other);

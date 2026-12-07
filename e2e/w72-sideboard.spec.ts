@@ -14,14 +14,13 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { enterMatch, makeTitled, press, serverLog } from './play/board.ts';
+import { enterMatch, makeTitled, press, serverLog, matchIdOf } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { concede } from './play/concede.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
-const MATCH_URL = /#\/match\/(m-[0-9a-f]{12})$/;
 
 const result = (f: Friend) => f.page.getByTestId('game-result');
 const rematch = (f: Friend) => f.page.getByTestId('game-result-rematch');
@@ -84,11 +83,7 @@ forgeTest(
     // by itself — each presses "Enter game" on its own screen (the operator,
     // 2026-11-16: "the next game does not open by itself; players click to
     // enter it").
-    const matchUrl = MATCH_URL;
-    const isNewMatch = (url: URL): boolean => {
-      const id = matchUrl.exec(url.href)?.[1];
-      return id !== undefined && id !== match1;
-    };
+    const isNewMatch = (url: URL): boolean => ![undefined, match1].includes(matchIdOf(url.href));
     for (const f of [alice, bob]) await expect(f.page.getByTestId('game-result-enter'), `${f.name}: Enter game is offered`).toBeVisible({ timeout: 30_000 });
     for (const f of [alice, bob]) expect(isNewMatch(new URL(f.page.url())), `${f.name}: still on game 1's URL — no auto-navigate`).toBe(false);
     console.log('[w72-sideboard] game 2 exists; neither screen has navigated — Enter game is offered on both');
@@ -97,9 +92,9 @@ forgeTest(
     for (const f of [alice, bob]) await press(f.page, 'game-result-enter');
     await alice.page.waitForURL(isNewMatch, { timeout: 120_000 });
     await bob.page.waitForURL(isNewMatch, { timeout: 120_000 });
-    const match2 = matchUrl.exec(alice.page.url())?.[1];
+    const match2 = matchIdOf(alice.page.url());
     expect(match2, 'a fresh Forge match, not game 1 again').not.toBe(match1);
-    expect(matchUrl.exec(bob.page.url())?.[1]).toBe(match2);
+    expect(matchIdOf(bob.page.url())).toBe(match2);
     console.log(`[w72-sideboard] game 2 live: ${match2}`);
     // Game 2 plays the 75 alice submitted on the sideboard step, not the deck
     // she played game 1 with: the server's own record of each start says.

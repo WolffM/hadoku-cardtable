@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
 
 import { PREFIX } from '../identities.ts';
-import { enabledOk, says } from './board.ts';
+import { enabledOk, says, MATCH_URL } from './board.ts';
 import { answerConfirm, confirmOpen } from './confirm.ts';
 import { submitCreateRoom } from './rooms.ts';
 import { turnNumber } from './turn.ts';
@@ -34,7 +34,7 @@ export async function playBuiltDeckVsBot(page: Page, api: APIRequestContext, ori
   await expect(page.getByTestId('ready-toggle'), 'the deck is legal here').toBeEnabled({ timeout: 30_000 });
   await expect(page.getByTestId('play-vs-bot')).toBeEnabled({ timeout: 15_000 });
   await page.getByTestId('play-vs-bot').click();
-  await page.waitForURL(/#\/match\/m-[0-9a-f]{12}$/, { timeout: 90_000 });
+  await page.waitForURL(MATCH_URL, { timeout: 90_000 });
   await expect(page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 30_000 });
 }
 

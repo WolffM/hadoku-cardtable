@@ -15,7 +15,7 @@
 import { expect, test } from '@playwright/test';
 
 import { PREFIX } from './identities.ts';
-import { ownNamed } from './play/board.ts';
+import { ownNamed, matchIdOf } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
 import { concede } from './play/concede.ts';
 import { confirmYes } from './play/confirm.ts';
@@ -54,10 +54,7 @@ forgeTest(forge.ok ? 'an admin starts a board-state testing room vs the AI and l
 
   /** The match the page moves to (never `previous`, the one it was on), on the whole scripted board with nothing answered on the way. */
   async function onScriptedBoard(previous: string | null = null): Promise<string> {
-    await admin.page.waitForURL((url) => {
-      const id = /#\/match\/(m-[0-9a-f]{12})$/.exec(url.href)?.[1];
-      return id !== undefined && id !== previous;
-    }, { timeout: 60_000 });
+    await admin.page.waitForURL((url) => ![undefined, previous].includes(matchIdOf(url.href)), { timeout: 60_000 });
     await expect(admin.page.locator('[aria-label="Game board"]'), 'the match board is up').toBeVisible({ timeout: 30_000 });
     // No coin toss and no mulligan: the board room's match opens on the board.
     await expect.poll(() => ownNamed(admin.page, 'Castle Locthwain'), 'the scripted board, unasked').not.toHaveLength(0);
@@ -69,7 +66,7 @@ forgeTest(forge.ok ? 'an admin starts a board-state testing room vs the AI and l
     for (const name of ['Tundra', 'Sunbaked Canyon', 'Glacial Fortress']) {
       await expect.poll(() => ownNamed(admin.page, name), `the scripted ${name} is on the board`).not.toHaveLength(0);
     }
-    return /#\/match\/(m-[0-9a-f]{12})$/.exec(admin.page.url())![1]!;
+    return matchIdOf(admin.page.url())!;
   }
 
   async function adminConcedes(): Promise<void> {

@@ -11,6 +11,7 @@ import { expect, test } from '@playwright/test';
 
 import { PREFIX } from './identities.ts';
 import { openFriend } from './play/browser.ts';
+import { MATCH_URL } from './play/enter.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
 import { pressIntoTurnOne } from './play/turn.ts';
@@ -79,7 +80,7 @@ forgeTest(forge.ok ? 'a Free play room: search the library by player and by card
   await expect(page.getByTestId('ready-toggle'), 'any library deck is legal in Free play').toBeEnabled({ timeout: 30_000 });
   await expect(page.getByTestId('play-vs-bot')).toBeEnabled({ timeout: 15_000 });
   await page.getByTestId('play-vs-bot').click();
-  await page.waitForURL(/#\/match\/m-[0-9a-f]{12}$/, { timeout: 90_000 });
+  await page.waitForURL(MATCH_URL, { timeout: 90_000 });
   await expect(page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 30_000 });
   await pressIntoTurnOne(page);
   console.log(`[free-play] ${deckId} (${family}) found by "${surname}" and "${card!}", played to turn 1`);

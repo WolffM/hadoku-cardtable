@@ -17,7 +17,7 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { makeTitled, twoLegalDecks } from './play/board.ts';
+import { makeTitled, twoLegalDecks, MATCH_URL, matchIdOf } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
@@ -26,7 +26,6 @@ import { choosePool } from './play/pool.ts';
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
 const PREFIX = '/cardtable';
-const MATCH_URL = /#\/match\/(m-[0-9a-f]{12})$/;
 
 /** Every error text this friend's screen ever draws, across reloads. */
 async function recordErrors(f: Friend, seen: string[]): Promise<void> {
@@ -75,8 +74,8 @@ async function bothInMatch(alice: Friend, bob: Friend): Promise<[string, string]
   await alice.page.waitForURL(MATCH_URL, { timeout: 120_000 });
   await bob.page.waitForURL(MATCH_URL, { timeout: 120_000 });
   for (const f of [alice, bob]) await expect(f.page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 60_000 });
-  const a = MATCH_URL.exec(alice.page.url())?.[1] ?? '';
-  const b = MATCH_URL.exec(bob.page.url())?.[1] ?? '';
+  const a = matchIdOf(alice.page.url()) ?? '';
+  const b = matchIdOf(bob.page.url()) ?? '';
   console.log(`[start-race] alice reached ${a}, bob reached ${b}`);
   return [a, b];
 }

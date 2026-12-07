@@ -9,7 +9,7 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { makeTitled, roomIdOfUrl } from './play/board.ts';
+import { makeTitled, roomIdOfUrl, matchIdOf } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { enterMatch } from './play/enter.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
@@ -17,9 +17,8 @@ import { forgeAvailability, forgeTest } from './play/harness.ts';
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
 const PREFIX = '/cardtable';
-const MATCH_URL = /#\/match\/(m-[0-9a-f]{12})$/;
 
-const matchOf = (f: Friend): string | null => MATCH_URL.exec(f.page.url())?.[1] ?? null;
+const matchOf = (f: Friend): string | null => matchIdOf(f.page.url()) ?? null;
 
 /**
  * Into the game that replaced `old`, the way this screen offers: the board follows the room by itself

@@ -22,7 +22,7 @@ import { readFileSync } from 'node:fs';
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { makeTitled } from './play/board.ts';
+import { makeTitled, MATCH_URL, matchIdOf } from './play/board.ts';
 import { messages, openFriend, type Friend } from './play/browser.ts';
 import { concede } from './play/concede.ts';
 import { seatBoth } from './play/enter.ts';
@@ -31,7 +31,6 @@ import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts'
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
-const MATCH_URL = /#\/match\/(m-[0-9a-f]{12})$/;
 
 const say = (line: string): void => console.log(`[early-end] ${line}`);
 const result = (f: Friend) => f.page.getByTestId('game-result');
@@ -143,7 +142,7 @@ async function bothSeeTheEnd(alice: Friend, bob: Friend, when: string): Promise<
 
 async function bobsMatch(bob: Friend): Promise<string> {
   await bob.page.waitForURL(MATCH_URL, { timeout: 120_000 });
-  const matchId = MATCH_URL.exec(bob.page.url())?.[1];
+  const matchId = matchIdOf(bob.page.url());
   if (matchId === undefined) throw new Error(`no match id in ${bob.page.url()}`);
   return matchId;
 }

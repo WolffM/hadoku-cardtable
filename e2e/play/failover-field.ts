@@ -16,10 +16,9 @@
 import type { Page } from '@playwright/test';
 
 import type { Claws } from './claws.ts';
+import { matchIdOf } from './enter.ts';
 import { REATTACHING, RESTORING, fire, hostOf, lostMatches, latestTurn, mark, marked, promptMethod, rows, say, sleep, turnShown, until, type Fault, type Row } from './failover.ts';
 import type { PlayStack } from './harness.ts';
-
-const MATCH = /#\/match\/(m-[0-9a-f]{12})$/;
 
 export interface FieldPage {
   name: string;
@@ -41,7 +40,7 @@ export async function failoverRound(opts: {
   const onMatch = (): Map<string, FieldPage[]> => {
     const by = new Map<string, FieldPage[]>();
     for (const p of opts.pages()) {
-      const id = MATCH.exec(p.page.url())?.[1];
+      const id = matchIdOf(p.page.url());
       if (id !== undefined) by.set(id, [...(by.get(id) ?? []), p]);
     }
     return by;

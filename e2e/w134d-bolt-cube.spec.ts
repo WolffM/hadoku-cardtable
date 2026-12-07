@@ -26,7 +26,7 @@ import { trimMainDeck } from './deckBuilder.ts';
 import { packCards, pickFromPack } from './draftActions.ts';
 import { PREFIX } from './identities.ts';
 import { arrangePod, readyPod } from './podSeats.ts';
-import { enterMyGames, lifeOf, makeTitled, resizeWindow, ROOM_PAGE, roomIdFromAddress } from './play/board.ts';
+import { enterMyGames, lifeOf, makeTitled, resizeWindow, ROOM_PAGE, roomIdFromAddress, MATCH_URL } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
 import { forgeAvailability, PLAY_CUBES_DIR, startPlayStack } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
@@ -35,7 +35,6 @@ import { readRoom } from './play/api.ts';
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
 const UI_TIMEOUT = 30_000;
-const MATCH_URL = /#\/match\/(m-[0-9a-f]{12})$/;
 
 const COBRA_ID = 'e2e-bolt';
 const CUBE = JSON.parse(readFileSync(resolve(import.meta.dirname, 'fixtures', 'w134d-bolt-cube.json'), 'utf8')) as {

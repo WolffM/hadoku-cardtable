@@ -36,7 +36,7 @@ import { expect, test } from '@playwright/test';
 import type { PodView } from '../packages/shared/src/pod.ts';
 
 import { PREFIX } from './identities.ts';
-import { makeTitled } from './play/board.ts';
+import { makeTitled, MATCH_URL } from './play/board.ts';
 import { type Friend as Player } from './play/browser.ts';
 import { concede } from './play/concede.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
@@ -52,7 +52,6 @@ const UI_TIMEOUT = 30_000;
  * play it out for real, and past this the room settles it without them.
  */
 const BOT_GAME_MS = 12 * 60_000;
-const matchUrl = /#\/match\/(m-[0-9a-f]{12})$/;
 const tablePage = /#\/room\/[^/]+\/table\/t-[0-9a-f]+$/;
 
 forgeTest(
@@ -81,7 +80,7 @@ forgeTest(
       await expect(litCard(p.page), `${p.name}: their own table is lit`).toHaveCount(1, { timeout: UI_TIMEOUT });
       await expect(p.page, `${p.name}: paired, and not moved`).toHaveURL(ROOM_PAGE);
     }
-    await enterMyGames([alice.page, bob.page], matchUrl, UI_TIMEOUT);
+    await enterMyGames([alice.page, bob.page], MATCH_URL, UI_TIMEOUT);
     for (const p of [alice, bob]) await expect(p.page.locator('[aria-label="Game board"]'), `${p.name}: at the tournament table`).toBeVisible({ timeout: UI_TIMEOUT });
 
     /* ── settle the round by concede, twice, the same winner — 2-0, no game 3 ── */
@@ -102,7 +101,7 @@ forgeTest(
       await expect(enter, `${p.name}: Enter game is offered`).toBeVisible({ timeout: UI_TIMEOUT });
       await enter.click();
     }
-    await loser.page.waitForURL(matchUrl, { timeout: UI_TIMEOUT });
+    await loser.page.waitForURL(MATCH_URL, { timeout: UI_TIMEOUT });
     await expect(loser.page.locator('[aria-label="Game board"]'), 'game 2, back at the table').toBeVisible({ timeout: UI_TIMEOUT });
     await concedeToResult(loser, winner);
 
@@ -240,7 +239,7 @@ forgeTest(
       await expect(alice!.page.getByTestId('deck-mine'), `round ${round}: the round’s OWN deck chooser — never tables[0]’s`).toBeVisible({ timeout: UI_TIMEOUT });
       await alice!.page.getByTestId('deck-mine').getByTestId('deck-option').first().click();
       // The pick starts the game; she enters it by her own press.
-      await enterFromTablePage(alice!.page, matchUrl, UI_TIMEOUT);
+      await enterFromTablePage(alice!.page, MATCH_URL, UI_TIMEOUT);
       await expect(alice!.page.locator('[aria-label="Game board"]'), `round ${round}: at the round’s own table`).toBeVisible({ timeout: UI_TIMEOUT });
       await concede(alice!.page);
       await expect(alice!.page.getByTestId('game-result')).toBeVisible({ timeout: UI_TIMEOUT });
@@ -253,7 +252,7 @@ forgeTest(
       const enter = alice!.page.getByTestId('game-result-enter');
       await expect(enter, `round ${round}: Enter game is offered`).toBeVisible({ timeout: UI_TIMEOUT });
       await enter.click();
-      await alice!.page.waitForURL(matchUrl, { timeout: UI_TIMEOUT });
+      await alice!.page.waitForURL(MATCH_URL, { timeout: UI_TIMEOUT });
       await expect(alice!.page.locator('[aria-label="Game board"]'), `round ${round}: game 2`).toBeVisible({ timeout: UI_TIMEOUT });
       await concede(alice!.page);
       await expect(alice!.page.getByTestId('game-result')).toBeVisible({ timeout: UI_TIMEOUT });

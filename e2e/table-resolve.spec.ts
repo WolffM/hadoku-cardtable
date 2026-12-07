@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
 import { PREFIX } from './identities.ts';
-import { enterMyGames, makeTitled, roomIdFromAddress } from './play/board.ts';
+import { enterMyGames, makeTitled, roomIdFromAddress, MATCH_URL, matchIdOf } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
 import { concede } from './play/concede.ts';
 import { enterMatch } from './play/enter.ts';
@@ -27,7 +27,6 @@ import { pickRadio } from './click-trail.ts';
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
 const UI_TIMEOUT = 30_000;
-const MATCH_URL = /#\/match\/(m-[0-9a-f]{12})$/;
 
 /** The server's log rows of one event, for one room. */
 function events(stack: PlayStack, evt: string, roomId: string): Record<string, unknown>[] {
@@ -83,7 +82,7 @@ forgeTest(titled('Drop match: a tournament match dropped from the hub card is th
   await sitPickReady(bob, 1);
   await enterMyGames([alice.page, bob.page], MATCH_URL, UI_TIMEOUT);
   for (const p of [alice, bob]) await expect(p.page.locator('[aria-label="Game board"]'), `${p.name}: in the match`).toBeVisible({ timeout: UI_TIMEOUT });
-  const matchId = MATCH_URL.exec(alice.page.url())![1]!;
+  const matchId = matchIdOf(alice.page.url())!;
 
   // Alice, on the hub, drops her live match from her card. The confirm shows the forfeit it leaves.
   await alice.page.evaluate((hash) => (window.location.hash = hash), `#/room/${roomId}`);

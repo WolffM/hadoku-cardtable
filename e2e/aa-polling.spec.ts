@@ -23,7 +23,7 @@ import { expect, test, type Browser, type BrowserContext, type Page, type Reques
 
 import { EDGE_ORIGIN } from './identities.ts';
 import { keepPrefsLocal } from './prefsLocal.ts';
-import { enterMatch, makeTitled, pressEnterGame, readyFromSideboard } from './play/board.ts';
+import { enterMatch, makeTitled, pressEnterGame, readyFromSideboard, matchIdOf } from './play/board.ts';
 import { openFriend, type Friend, signIn } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
@@ -33,7 +33,6 @@ import { concede } from './play/concede.ts';
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
 const PREFIX = '/cardtable';
-const MATCH_URL = /#\/match\/(m-[0-9a-f]{12})$/;
 /** How long a screen is left alone while its requests are counted. */
 const IDLE_MS = 60_000;
 /** A change must reach the other screen within this. */
@@ -247,10 +246,10 @@ forgeTest(titled('two result screens left open read nothing; one reloaded still 
   // The next game exists once both are ready, but neither screen opens it by itself.
   for (const f of [alice, bob]) await pressEnterGame(f.page);
   for (const f of [alice, bob]) {
-    await expect.poll(() => MATCH_URL.exec(f.page.url())?.[1], { message: `${f.name} reaches a new match`, timeout: 120_000 }).not.toBe(matchId);
+    await expect.poll(() => matchIdOf(f.page.url()), { message: `${f.name} reaches a new match`, timeout: 120_000 }).not.toBe(matchId);
   }
-  const a = MATCH_URL.exec(alice.page.url())?.[1];
-  const b = MATCH_URL.exec(bob.page.url())?.[1];
+  const a = matchIdOf(alice.page.url());
+  const b = matchIdOf(bob.page.url());
   console.log(`[aa-poll] rematch after a reload: alice in ${a}, bob in ${b} (was ${matchId})`);
   expect(b, 'both screens are in the same new match').toBe(a);
   for (const f of [alice, bob]) await expect(f.page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 60_000 });

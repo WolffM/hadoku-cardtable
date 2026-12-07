@@ -23,7 +23,7 @@ import { arrangePod, draftUntilDone, readyPod } from './podSeats.ts';
 import { expect, test } from '@playwright/test';
 
 import { PREFIX } from './identities.ts';
-import { enterMyGames, litCard, makeTitled, pressEnterGame, ROOM_PAGE, pressIntoGame2, roomIdFromAddress, sideboardFromTablePage } from './play/board.ts';
+import { enterMyGames, litCard, makeTitled, pressEnterGame, ROOM_PAGE, pressIntoGame2, roomIdFromAddress, sideboardFromTablePage, MATCH_URL } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { myTableThisRound, openHub, openMyTable, submitCreateRoom } from './play/rooms.ts';
@@ -123,7 +123,6 @@ forgeTest(
      * the page is held to it: a paired drafter's own card is lit, the bye's
      * page lights none.
      */
-    const matchUrl = /#\/match\/(m-[0-9a-f]{12})$/;
     const seated: Player[] = [];
     let bye: Player | undefined;
     for (const p of players) {
@@ -137,7 +136,7 @@ forgeTest(
     await expect(litCard(bye!.page), 'the bye has no table: nothing is lit').toHaveCount(0);
     for (const p of players) await expect(p.page, `${p.name}: still on the room’s page`).toHaveURL(ROOM_PAGE);
     // Each of the two presses their lit card; with both at the table its game starts, and each enters it by their own press.
-    await enterMyGames(seated.map((p) => p.page), matchUrl, UI_TIMEOUT);
+    await enterMyGames(seated.map((p) => p.page), MATCH_URL, UI_TIMEOUT);
     for (const p of seated) await expect(p.page.locator('[aria-label="Game board"]'), `${p.name}: at their own table`).toBeVisible({ timeout: UI_TIMEOUT });
 
     /* ── the bye watches via the pod's table cards, then back to the room ── */
@@ -179,8 +178,8 @@ forgeTest(
         // from the finished game's own gate, the loser from their sideboard screen's.
         const game1Url = winner.page.url();
         await pressEnterGame(winner.page);
-        await pressIntoGame2(loser.page, matchUrl, UI_TIMEOUT);
-        await winner.page.waitForURL((url) => matchUrl.test(url.toString()) && url.toString() !== game1Url, { timeout: UI_TIMEOUT });
+        await pressIntoGame2(loser.page, MATCH_URL, UI_TIMEOUT);
+        await winner.page.waitForURL((url) => MATCH_URL.test(url.toString()) && url.toString() !== game1Url, { timeout: UI_TIMEOUT });
         await expect(loser.page.locator('[aria-label="Game board"]'), 'the loser is back at the table for game 2').toBeVisible({ timeout: UI_TIMEOUT });
         // Game 2: the loser of game 1 is asked play or draw — no coin (the operator, 2026-10-19: "please check").
         await expect(loser.page.getByTestId('live-play-or-draw-host'), 'game 1’s loser chooses play or draw').toBeVisible({ timeout: 30_000 });

@@ -18,7 +18,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { trimMainDeck } from './deckBuilder.ts';
-import { makeTitled, resizeWindow, roomIdFromAddress, toMyTable } from './play/board.ts';
+import { makeTitled, resizeWindow, roomIdFromAddress, toMyTable, MATCH_URL } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { laneCues, type LaneCue } from './play/phone.ts';
@@ -145,7 +145,7 @@ forgeTest(titled('a draft pod’s room keeps the lobby’s page edge and Close, 
   /* ── the table page: the lobby's edge; the way in, Concede and Drop as one group, the way in first ── */
   expect(await toMyTable(page, UI_TIMEOUT), 'my lit table opens its page').toBe('table');
   const tableHash = new URL(page.url()).hash;
-  await page.waitForURL(/#\/match\/m-[0-9a-f]{12}$/, { timeout: UI_TIMEOUT });
+  await page.waitForURL(MATCH_URL, { timeout: UI_TIMEOUT });
   await page.evaluate((hash) => (window.location.hash = hash), tableHash);
   const way = page.getByTestId('table-way');
   await expect(way.locator('a[data-door="return"]'), 'back at my table: Return to game').toBeVisible({ timeout: UI_TIMEOUT });

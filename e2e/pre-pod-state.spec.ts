@@ -19,7 +19,7 @@ import { trimMainDeck } from './deckBuilder.ts';
 import { PREFIX } from './identities.ts';
 import { arrangePod, draftUntilDone, readyPod } from './podSeats.ts';
 import { apiCall } from './play/api.ts';
-import { enterMyGames, makeTitled, resizeWindow, roomIdFromAddress, ROOM_PAGE } from './play/board.ts';
+import { enterMyGames, makeTitled, resizeWindow, roomIdFromAddress, ROOM_PAGE, MATCH_URL, matchIdOf } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { concedeBo3Match } from './play/concede.ts';
 import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
@@ -29,7 +29,6 @@ import { pickFromPack } from './draftActions.ts';
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
 const UI_TIMEOUT = 30_000;
-const matchUrl = /#\/match\/(m-[0-9a-f]{12})$/;
 const board = (f: Friend) => f.page.locator('[aria-label="Game board"]');
 
 interface PodRead {
@@ -157,19 +156,19 @@ async function podCell(browser: Browser, stack: PlayStack, names: string[], leav
   placedOnce(pod, staying.map((p) => idOf.get(p)!), 1);
   const tables = tablesOf(pod, friendOf);
   const seated = tables.flat();
-  await enterMyGames(seated.map((p) => p.page), matchUrl, UI_TIMEOUT);
+  await enterMyGames(seated.map((p) => p.page), MATCH_URL, UI_TIMEOUT);
   for (const p of seated) await expect(board(p), `${p.name}: on round 1's board`).toBeVisible({ timeout: UI_TIMEOUT });
-  const matchOf = new Map(seated.map((p) => [p, matchUrl.exec(p.page.url())![1]!]));
+  const matchOf = new Map(seated.map((p) => [p, matchIdOf(p.page.url())!]));
 
   /* ── a deploy mid-round ───────────────────────────────────────────── */
   await stack.restart();
   for (const p of seated) {
     await expect(p.page.getByTestId('live-status'), `${p.name}: rejoined after the restart`).toHaveCount(0, { timeout: 60_000 });
     await expect(board(p)).toBeVisible({ timeout: UI_TIMEOUT });
-    expect(matchUrl.exec(p.page.url())?.[1], `${p.name}: the same match`).toBe(matchOf.get(p));
+    expect(matchIdOf(p.page.url()), `${p.name}: the same match`).toBe(matchOf.get(p));
   }
   console.log(`[pre-pod] ${names.length}: restart mid-round, ${seated.length} back on their matches`);
-  for (const [a, b] of tables) await concedeBo3Match(a, b, roomUrl, matchUrl);
+  for (const [a, b] of tables) await concedeBo3Match(a, b, roomUrl, MATCH_URL);
 
   /* ── round 2, and the leader DQs someone at a table before their game ── */
   await expect.poll(async () => (await roomOf(leader, origin, roomId)).game.pod.round, { timeout: UI_TIMEOUT, message: 'round 2 pairs' }).toBe(2);

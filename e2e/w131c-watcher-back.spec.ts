@@ -13,7 +13,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { enterMyGames, makeTitled } from './play/board.ts';
+import { enterMyGames, makeTitled, MATCH_URL, matchIdOf } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { enableTournament, openRoomWithLeader, sitPickReady } from './play/tournament.ts';
@@ -21,7 +21,6 @@ import { enableTournament, openRoomWithLeader, sitPickReady } from './play/tourn
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
 const UI_TIMEOUT = 30_000;
-const MATCH = /#\/match\/(m-[0-9a-f]{12})$/;
 
 /** How many documents `page` has loaded since `markLoads`: a Back that leaves the app is a load. */
 async function markLoads(page: Page): Promise<() => Promise<number>> {
@@ -37,8 +36,8 @@ forgeTest(titled('Back from a match watched from a tournament hub lands on that 
   await enableTournament(alice, bob, 'locked');
   await sitPickReady(alice, 0);
   await sitPickReady(bob, 1);
-  await enterMyGames([alice.page, bob.page], MATCH, UI_TIMEOUT);
-  const matchId = MATCH.exec(alice.page.url())![1]!;
+  await enterMyGames([alice.page, bob.page], MATCH_URL, UI_TIMEOUT);
+  const matchId = matchIdOf(alice.page.url())!;
 
   const carol = await openFriend(browser, 'carol');
   const page = carol.page;

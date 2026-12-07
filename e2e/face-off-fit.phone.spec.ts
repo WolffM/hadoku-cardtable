@@ -12,7 +12,7 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { makeTitled, toMyTable } from './play/board.ts';
+import { makeTitled, toMyTable, MATCH_URL } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { PHONE } from './play/phone.ts';
@@ -66,11 +66,10 @@ forgeTest(titled('a table page at 390px: the face-off keeps both avatars whole, 
     const tableHash = new URL(page.url()).hash;
     await page.getByTestId('deck-option').first().click({ timeout: UI_TIMEOUT });
     const ready = page.locator('[data-testid="ready-toggle"]:enabled');
-    const matchUrl = /#\/match\/m-[0-9a-f]{12}$/;
-    await expect.poll(async () => matchUrl.test(page.url()) || (await ready.isVisible()), { timeout: UI_TIMEOUT, message: 'carried into the game, or Ready offered' }).toBe(true);
+    await expect.poll(async () => MATCH_URL.test(page.url()) || (await ready.isVisible()), { timeout: UI_TIMEOUT, message: 'carried into the game, or Ready offered' }).toBe(true);
     console.log(`[face-off-fit] after the deck: ${page.url()}, ready ${await ready.count()}`);
-    if (!matchUrl.test(page.url())) await ready.click({ timeout: UI_TIMEOUT });
-    await page.waitForURL(matchUrl, { timeout: UI_TIMEOUT });
+    if (!MATCH_URL.test(page.url())) await ready.click({ timeout: UI_TIMEOUT });
+    await page.waitForURL(MATCH_URL, { timeout: UI_TIMEOUT });
     await page.evaluate((hash) => (window.location.hash = hash), tableHash);
     const go = page.getByTestId('table-way').locator('a[data-door="return"]');
     await expect(go).toBeVisible({ timeout: UI_TIMEOUT });

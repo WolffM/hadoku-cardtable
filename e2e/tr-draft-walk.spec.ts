@@ -20,7 +20,7 @@ import type { PodView } from '../packages/shared/src/pod.ts';
 
 import { trimMainDeck } from './deckBuilder.ts';
 import { PREFIX } from './identities.ts';
-import { ROOM_PAGE, enterMyGame, litCard, makeTitled, pressIntoGame2, readyFromSideboard, resizeWindow, roomIdOfUrl, says, serverLog } from './play/board.ts';
+import { ROOM_PAGE, enterMyGame, litCard, makeTitled, pressIntoGame2, readyFromSideboard, resizeWindow, roomIdOfUrl, says, serverLog, MATCH_URL } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { connectHands } from './play/hands.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
@@ -33,7 +33,6 @@ const ROOM_NAME = 'Testing: Draft pod — one pick left';
 const UI_TIMEOUT = 30_000;
 /** A game the AI gives up: the opening, a turn each, and the AI's second turn beginning. */
 const GAME_TIMEOUT = 4 * 60_000;
-const MATCH_URL = /#\/match\/(m-[0-9a-f]{12})$/;
 const say = (line: string): void => console.log(`[draft-walk] ${line}`);
 
 interface RoomBody {

@@ -13,7 +13,7 @@ import { expect, test, type Locator } from '@playwright/test';
 
 import { FRIENDS } from './identities.ts';
 import { dress, expectDecorOver, servePictures } from './looks.ts';
-import { makeTitled } from './play/board.ts';
+import { makeTitled, MATCH_URL, matchIdOf } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
 import { concede } from './play/concede.ts';
 import { seatBoth } from './play/enter.ts';
@@ -61,7 +61,7 @@ forgeTest(titled('a picture, an overlay and a name effect show on the room seat,
 
   // The board: bob readies, the match starts, and alice's face is the same.
   await bob.page.getByTestId('ready-toggle').click();
-  await bob.page.waitForURL(/#\/match\/m-[0-9a-f]{12}$/, { timeout: 120_000 });
+  await bob.page.waitForURL(MATCH_URL, { timeout: 120_000 });
   await expect(bob.page.getByTestId('live-turn-n')).toHaveText(TURN_TEXT, { timeout: 30_000 });
   const theirs: Locator = bob.page.locator('[data-player-face]:not([data-viewer])');
   await expect(theirs.getByTestId('seat-avatar'), 'bob’s board draws alice’s picture').toHaveAttribute('src', PICTURE, { timeout: 30_000 });
@@ -79,13 +79,13 @@ forgeTest(titled('a picture, an overlay and a name effect show on the room seat,
   await expect(bob.page.locator('[data-dressed]'), 'no name on bob’s board wears a style').toHaveCount(0);
   await expect(bob.page.locator('.seat[data-viewer] .seat__name [data-dressed]'), 'bob’s plain name stays plain').toHaveCount(0);
   // And on her own board, the same.
-  await alice.page.waitForURL(/#\/match\/m-[0-9a-f]{12}$/, { timeout: 120_000 });
+  await alice.page.waitForURL(MATCH_URL, { timeout: 120_000 });
   const mine = alice.page.locator('[data-player-face][data-viewer]');
   await expect(mine.getByTestId('seat-avatar'), 'alice’s own board draws her picture').toHaveAttribute('src', PICTURE, { timeout: 30_000 });
   await expectDecorOver(alice.page, mine.getByTestId('seat-avatar'), 'alice, her own board face');
 
   // The replay: bob concedes, and carol, who was not there, watches it with alice as she is now.
-  const matchId = /#\/match\/(m-[0-9a-f]{12})$/.exec(bob.page.url())?.[1];
+  const matchId = matchIdOf(bob.page.url());
   if (matchId === undefined) throw new Error(`no match id in ${bob.page.url()}`);
   await concede(bob.page);
   await expect(alice.page.getByTestId('game-result'), 'the game is over').toBeVisible({ timeout: 30_000 });

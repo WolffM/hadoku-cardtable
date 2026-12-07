@@ -23,14 +23,13 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { enterMatch, makeTitled, press, pressIntoGame2, resizeWindow, roomIdOfUrl, serverLog } from './play/board.ts';
+import { enterMatch, makeTitled, press, pressIntoGame2, resizeWindow, roomIdOfUrl, serverLog, MATCH_URL, matchIdOf } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
 import { concede } from './play/concede.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
-const MATCH_URL = /#\/match\/(m-[0-9a-f]{12})$/;
 
 const say = (line: string): void => console.log(`[w122f-lobby] ${line}`);
 
@@ -126,20 +125,17 @@ forgeTest(
     await expect(bob.page.getByTestId('game-result-enter'), 'bob: Enter game is offered').toBeVisible({ timeout: 90_000 });
     // Alice is still on game 1's URL; bob is still on the room's.
     expect(alice.page.url(), 'alice: no auto-navigate from the match screen').not.toMatch(/#\/match\/(?!m-[0-9a-f]{12}$)/);
-    expect(MATCH_URL.exec(alice.page.url())?.[1], 'alice: still game 1’s own URL').toBe(match1);
+    expect(matchIdOf(alice.page.url()), 'alice: still game 1’s own URL').toBe(match1);
     expect(bob.page.url(), 'bob: no auto-navigate from the sideboard screen').toMatch(new RegExp(`/room/${roomId}/table/[^/]+/sideboard$`));
     say('game 2 exists; neither screen navigated — each offers its own way in');
 
     await Promise.all([aliceEnter.click(), pressIntoGame2(bob.page, MATCH_URL, 60_000)]);
-    const isNewMatch = (url: string): boolean => {
-      const id = MATCH_URL.exec(url)?.[1];
-      return id !== undefined && id !== match1;
-    };
+    const isNewMatch = (url: string): boolean => ![undefined, match1].includes(matchIdOf(url));
     await alice.page.waitForURL((u) => isNewMatch(u.href), { timeout: 60_000 });
     await bob.page.waitForURL((u) => isNewMatch(u.href), { timeout: 60_000 });
-    const match2 = MATCH_URL.exec(alice.page.url())?.[1];
+    const match2 = matchIdOf(alice.page.url());
     expect(match2, 'a fresh match, not game 1 again').not.toBe(match1);
-    expect(MATCH_URL.exec(bob.page.url())?.[1]).toBe(match2);
+    expect(matchIdOf(bob.page.url())).toBe(match2);
     say(`game 2 live: ${match2}, after both pressed their own way in`);
     expect(serverLog(stack).find((r) => r.evt === 'room-match-started' && r.matchId === match2), 'the server actually started game 2').toBeTruthy();
   },

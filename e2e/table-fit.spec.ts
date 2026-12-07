@@ -128,7 +128,7 @@ import { resolve } from 'node:path';
 
 import { expect, test } from '@playwright/test';
 
-import { enabledCancel, enabledOk as enabledButtonOne, nextPhaseLive, offered, resizeWindow } from './play/board.ts';
+import { enabledCancel, enabledOk as enabledButtonOne, nextPhaseLive, offered, resizeWindow, MATCH_URL, matchIdOf } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { confirmYes } from './play/confirm.ts';
 import { seatBoth } from './play/enter.ts';
@@ -637,10 +637,9 @@ async function enterFitMatch(alice: Friend, bob: Friend, origin: string, summary
     await bob.page.screenshot({ path: resolve(SHOTS, 'room-table-bob.png') });
   }
   await bob.page.getByTestId('ready-toggle').click();
-  const matchUrl = /#\/match\/(m-[0-9a-f]{12})$/;
-  await alice.page.waitForURL(matchUrl, { timeout: 120_000 });
-  await bob.page.waitForURL(matchUrl, { timeout: 120_000 });
-  const matchId = matchUrl.exec(alice.page.url())?.[1];
+  await alice.page.waitForURL(MATCH_URL, { timeout: 120_000 });
+  await bob.page.waitForURL(MATCH_URL, { timeout: 120_000 });
+  const matchId = matchIdOf(alice.page.url());
   if (matchId === undefined) throw new Error(`no match id in ${alice.page.url()}`);
   summary.matchId = matchId;
   /*

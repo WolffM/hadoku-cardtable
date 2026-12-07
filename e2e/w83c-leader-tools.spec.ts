@@ -17,7 +17,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { apiCall } from './play/api.ts';
-import { door, intoReplacedGame, makeTitled, pressUntilCarried } from './play/board.ts';
+import { door, intoReplacedGame, makeTitled, pressUntilCarried, MATCH_URL, matchIdOf } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { concede } from './play/concede.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
@@ -26,7 +26,6 @@ const forge = forgeAvailability();
 const titled = makeTitled(forge);
 const PREFIX = '/cardtable';
 const UI_TIMEOUT = 30_000;
-const matchUrl = /#\/match\/(m-[0-9a-f]{12})$/;
 
 interface RoomBody {
   members: { id: string; name: string }[];
@@ -77,20 +76,20 @@ function tableOf(room: RoomBody, memberId: string): RoomBody['tables'][number] {
 async function intoGame(p: Friend, origin: string, roomId: string, tableId: string): Promise<string> {
   await p.page.goto(`${origin}${PREFIX}/#/room/${roomId}/table/${tableId}`);
   const way = door(p.page);
-  const arrived = (): boolean => matchUrl.test(p.page.url());
+  const arrived = (): boolean => MATCH_URL.test(p.page.url());
   await expect.poll(async () => arrived() || (await way.count()) === 1, { timeout: UI_TIMEOUT, message: `${p.name}: carried into the game, or the table page's one way on` }).toBe(true);
   // Between games of the series, the sideboard step first, on its own screen (a later game: never carried in).
   const sideboarding = !arrived() && (await door(p.page, 'sideboard').count()) === 1;
   if (sideboarding) await way.click();
-  else await pressUntilCarried(p.page, way, matchUrl, UI_TIMEOUT, `${p.name}: into the game, carried or by its way on`);
+  else await pressUntilCarried(p.page, way, MATCH_URL, UI_TIMEOUT, `${p.name}: into the game, carried or by its way on`);
   if (sideboarding) {
     await p.page.getByTestId('sideboard-ready').click({ timeout: UI_TIMEOUT });
     // Even alone against the AI, the next game does not open by itself.
     await p.page.getByTestId('game-result-enter').click({ timeout: UI_TIMEOUT });
-    await p.page.waitForURL(matchUrl, { timeout: UI_TIMEOUT });
+    await p.page.waitForURL(MATCH_URL, { timeout: UI_TIMEOUT });
   }
   await expect(p.page.locator('[aria-label="Game board"]'), `${p.name}: in the game`).toBeVisible({ timeout: UI_TIMEOUT });
-  return matchUrl.exec(p.page.url())![1]!;
+  return matchIdOf(p.page.url())!;
 }
 
 /** The hub's card for the table `tableId`. */
@@ -148,7 +147,7 @@ forgeTest(titled('a watching leader resets a game (the score stands, a fresh gam
   await expect(card(alice.page, carols.id)).toBeVisible({ timeout: UI_TIMEOUT });
   await confirmOnCard(alice.page, carols.id, /^Reset game$/);
   // Carol's board lets go of the reset game and she is in a fresh game 2: a new match, the series still 0–1.
-  await intoReplacedGame(carol.page, (hash) => matchUrl.test(hash) && !hash.endsWith(game2), UI_TIMEOUT);
+  await intoReplacedGame(carol.page, (hash) => MATCH_URL.test(hash) && !hash.endsWith(game2), UI_TIMEOUT);
   await expect(carol.page.locator('[aria-label="Game board"]'), 'carol: a fresh game').toBeVisible({ timeout: UI_TIMEOUT });
   r = await room();
   const afterReset = tableOf(r, carolId);
@@ -203,9 +202,9 @@ forgeTest(titled('a seated leader resets their own game and both seats are back 
   await expect((await tools(alice.page, table.id)).getByRole('menuitem', { name: /^Drop match$/ }), 'her own tools beside the leader’s').toBeVisible();
   await confirmOnCard(alice.page, table.id, /^Reset game$/);
   await intoGame(alice, stack.origin, roomId, table.id);
-  await intoReplacedGame(bob.page, (hash) => matchUrl.test(hash) && !hash.endsWith(game1), UI_TIMEOUT);
+  await intoReplacedGame(bob.page, (hash) => MATCH_URL.test(hash) && !hash.endsWith(game1), UI_TIMEOUT);
   await expect(bob.page.locator('[aria-label="Game board"]'), 'bob: in the fresh game').toBeVisible({ timeout: UI_TIMEOUT });
-  expect(matchUrl.exec(alice.page.url())![1], 'both in the same fresh game').toBe(matchUrl.exec(bob.page.url())![1]);
+  expect(matchIdOf(alice.page.url()), 'both in the same fresh game').toBe(matchIdOf(bob.page.url()));
   const after = tableOf(await room(), bobId);
   console.log(`[w83c] seated reset: ${game1} -> ${after.matchId} series ${JSON.stringify(after.series)}`);
   expect(after.series).toMatchObject({ wins: [0, 0], phase: 'playing' });

@@ -35,7 +35,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { trimMainDeck } from './deckBuilder.ts';
 import { PREFIX } from './identities.ts';
 import { draftUntilDone, fillWithAi, readyPod, sitPodAt } from './podSeats.ts';
-import { litCard, makeTitled, roomIdFromAddress, toMyTable } from './play/board.ts';
+import { litCard, makeTitled, roomIdFromAddress, toMyTable, MATCH_URL } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
@@ -45,7 +45,6 @@ import { concede } from './play/concede.ts';
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
 const UI_TIMEOUT = 30_000;
-const MATCH_URL = /#\/match\/(m-[0-9a-f]{12})$/;
 const say = (line: string): void => console.log(`[door-walk] ${line}`);
 
 /** Sums the page's layout shift since the last call, and starts counting again. */
@@ -152,7 +151,7 @@ forgeTest(titled('a drafted deck to a series’ end: Play lands on the room’s 
     if (frame.parentFrame() === null) road.push(`${new URL(frame.url()).pathname}${new URL(frame.url()).hash}`);
   });
   /** Every address the page has been on since game 1 that is not a game's. */
-  const offRoad = (): string[] => road.filter((at) => !/#\/match\/m-[0-9a-f]{12}$/.test(at));
+  const offRoad = (): string[] => road.filter((at) => !MATCH_URL.test(at));
   await concede(page);
   await expect(page.getByTestId('game-result'), 'game 1 is over: its result').toBeVisible({ timeout: UI_TIMEOUT });
   await expect(page.getByTestId('game-result-next'), 'the result’s way on').toBeVisible({ timeout: UI_TIMEOUT });

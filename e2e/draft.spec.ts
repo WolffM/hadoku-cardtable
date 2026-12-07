@@ -66,7 +66,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { envelopesOf } from './frames.ts';
 import { EDGE_ORIGIN, FRIENDS, PREFIX, SERVER_PORT, SESSION_COOKIE } from './identities.ts';
 import { checkIsolation, draftEnvelopes, type SeatLog } from './isolation.ts';
-import { enterMyGame, enterMyGames, litCard, makeTitled, ROOM_PAGE, resizeWindow, roomIdFromAddress, serverLog as readServerLog } from './play/board.ts';
+import { enterMyGame, enterMyGames, litCard, makeTitled, ROOM_PAGE, resizeWindow, roomIdFromAddress, serverLog as readServerLog, MATCH_URL } from './play/board.ts';
 import { answerConfirm, confirmOpen } from './play/confirm.ts';
 import { openFriend, specVideoSlug, type Friend, signIn } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
@@ -995,8 +995,7 @@ forgeTest(
         await expect(p.page, `${p.name}: paired, and not moved`).toHaveURL(ROOM_PAGE);
       }
 
-      const matchUrl = /#\/match\/(m-[0-9a-f]{12})$/;
-      await enterMyGames([alice.page, bob.page], matchUrl, 120_000);
+      await enterMyGames([alice.page, bob.page], MATCH_URL, 120_000);
       for (const p of [alice, bob]) {
         await expect(p.page.locator('[aria-label="Game board"]'), `${p.name}: the board is drawn`).toBeVisible({ timeout: 30_000 });
       }
@@ -1074,8 +1073,7 @@ forgeTest(
       // Play → the room's page, round 1, her own table lit: against the bot across from her (seat 2).
       // Her press on the card opens the table's page, which starts the game; Enter game is her press
       // too. Seat 1's bot has the bye.
-      const matchUrl = /#\/match\/(m-[0-9a-f]{12})$/;
-      await enterMyGame(alice.page, matchUrl, 120_000);
+      await enterMyGame(alice.page, MATCH_URL, 120_000);
       const game1 = alice.page.url();
       const round1 = (await roomState(alice, roomId, stack.origin)).game.pod!;
       expect(round1.pairings.map((p) => p.players[1]), 'she plays seat 2’s bot').toEqual(['ai:2']);
@@ -1108,7 +1106,7 @@ forgeTest(
       const enter = alice.page.getByTestId('game-result-enter');
       await expect(enter, 'game 2 exists; "Enter game" is offered').toBeVisible({ timeout: 120_000 });
       await enter.click();
-      await alice.page.waitForURL((url) => matchUrl.test(url.toString()) && url.toString() !== game1, { timeout: 120_000 });
+      await alice.page.waitForURL((url) => MATCH_URL.test(url.toString()) && url.toString() !== game1, { timeout: 120_000 });
       await expect(alice.page.locator('[aria-label="Game board"]'), 'game 2 is drawn').toBeVisible({ timeout: 30_000 });
       await pressIntoTurnOne([alice.page]);
 

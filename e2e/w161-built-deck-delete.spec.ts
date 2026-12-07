@@ -20,7 +20,7 @@
 import { expect, test } from '@playwright/test';
 
 import { PREFIX } from './identities.ts';
-import { makeTitled, serverLog } from './play/board.ts';
+import { makeTitled, serverLog, matchIdOf } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
 import { concede } from './play/concede.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
@@ -46,7 +46,7 @@ forgeTest(titled('a built deck deleted mid-match keeps its match, its replay and
 
   const name = `w161 delete ${Date.now()}`;
   await playBuiltDeckVsBot(page, api, stack.origin, name, `[metadata]\nName=${name}\n[Main]\n4 ${CARD}\n56 Mountain\n`);
-  const matchId = /#\/match\/(m-[0-9a-f]{12})$/.exec(page.url())?.[1];
+  const matchId = matchIdOf(page.url());
   expect(matchId, 'the match has an id').toBeDefined();
   const builtId = (await library()).built.find((b) => b.name === name)?.id;
   expect(builtId, 'the deck is one of my built decks').toBeDefined();

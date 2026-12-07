@@ -18,7 +18,7 @@ import { readFileSync } from 'node:fs';
 
 import { expect, test } from '@playwright/test';
 
-import { enterMatch, makeTitled, press, pressEnterGame, readyFromSideboard, serverLog } from './play/board.ts';
+import { enterMatch, makeTitled, press, pressEnterGame, readyFromSideboard, serverLog, matchIdOf } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { concede } from './play/concede.ts';
 import { twoLegalDecks } from './play/enter.ts';
@@ -28,7 +28,6 @@ import { choosePool } from './play/pool.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
-const MATCH_URL = /#\/match\/(m-[0-9a-f]{12})$/;
 
 const result = (f: Friend) => f.page.getByTestId('game-result');
 const rematch = (f: Friend) => f.page.getByTestId('game-result-rematch');
@@ -90,7 +89,7 @@ async function aliceWaits(stack: PlayStack, alice: Friend, bob: Friend, matchId:
   await report(stack, alice, bob, 'alice pressed Rematch, 5 s later');
   expect(matchesStarted(stack), 'no new match started on one Rematch').toBe(started);
   for (const f of [alice, bob]) {
-    expect(MATCH_URL.exec(f.page.url())?.[1], `${f.name} is still on the finished match`).toBe(matchId);
+    expect(matchIdOf(f.page.url()), `${f.name} is still on the finished match`).toBe(matchId);
     await expect(result(f), `${f.name} still sees the result screen`).toBeVisible();
   }
   await expect(check(alice, 'you'), "alice's checkmark over her own face").toBeVisible();
@@ -108,12 +107,12 @@ async function bobAgrees(stack: PlayStack, alice: Friend, bob: Friend, matchId: 
   // The next game exists once both are ready, but neither screen opens it by itself.
   for (const f of [alice, bob]) await pressEnterGame(f.page);
   for (const f of [alice, bob]) {
-    await expect.poll(() => MATCH_URL.exec(f.page.url())?.[1], { message: `${f.name} reaches a new match`, timeout: 120_000 }).not.toBe(matchId);
+    await expect.poll(() => matchIdOf(f.page.url()), { message: `${f.name} reaches a new match`, timeout: 120_000 }).not.toBe(matchId);
     await expect(f.page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 60_000 });
     await expect(result(f), `${f.name}: the new game is not over`).toHaveCount(0);
   }
-  const a = MATCH_URL.exec(alice.page.url())?.[1];
-  const b = MATCH_URL.exec(bob.page.url())?.[1];
+  const a = matchIdOf(alice.page.url());
+  const b = matchIdOf(bob.page.url());
   await report(stack, alice, bob, `both pressed: alice in ${a}, bob in ${b}`);
   expect(b, 'both screens are in the same new match').toBe(a);
   expect(matchesStarted(stack), 'exactly one new match').toBe(started + 1);
@@ -185,7 +184,7 @@ forgeTest(titled("alice presses Rematch, then Main menu: her checkmark and bob's
   await expect(rematch(bob), 'there is nobody left to rematch').toBeDisabled();
   await report(stack, alice, bob, 'alice left after pressing');
   expect(matchesStarted(stack), 'nothing started').toBe(started);
-  expect(MATCH_URL.exec(bob.page.url())?.[1], 'bob is still on the result screen').toBe(matchId);
+  expect(matchIdOf(bob.page.url()), 'bob is still on the result screen').toBe(matchId);
 
   // The leader left, and still leads (the lead is permanent): bob has no leader's format picker.
   await bob.page.goto(roomUrl);
@@ -223,9 +222,9 @@ forgeTest(titled('against the AI in Classic: a Rematch keeps the bot’s deck, a
     return onNewBoard('');
   };
   const onNewBoard = async (previous: string): Promise<string> => {
-    await expect.poll(() => MATCH_URL.exec(alice.page.url())?.[1] ?? '', { message: 'alice reaches a new match', timeout: 120_000 }).not.toBe(previous);
+    await expect.poll(() => matchIdOf(alice.page.url()) ?? '', { message: 'alice reaches a new match', timeout: 120_000 }).not.toBe(previous);
     await expect(alice.page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 60_000 });
-    return MATCH_URL.exec(alice.page.url())![1]!;
+    return matchIdOf(alice.page.url())!;
   };
   const aliceConcedes = async (): Promise<void> => {
     await concede(alice.page);

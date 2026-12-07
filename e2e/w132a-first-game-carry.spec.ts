@@ -17,7 +17,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { PREFIX } from './identities.ts';
-import { litCard, makeTitled, ROOM_PAGE, toMyTable, roomIdFromAddress } from './play/board.ts';
+import { litCard, makeTitled, ROOM_PAGE, toMyTable, roomIdFromAddress, MATCH_URL, matchIdOf } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
@@ -27,7 +27,6 @@ import { pickRadio } from './click-trail.ts';
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
 const UI_TIMEOUT = 30_000;
-const matchUrl = /#\/match\/(m-[0-9a-f]{12})$/;
 
 interface Trail {
   hashes: string[];
@@ -103,24 +102,24 @@ forgeTest(titled('a round’s first game carries both its players onto its board
 
   /* ── both carried onto the board, with no press of a door ── */
   for (const p of [alice, bob]) {
-    await p.page.waitForURL(matchUrl, { timeout: 2 * UI_TIMEOUT });
+    await p.page.waitForURL(MATCH_URL, { timeout: 2 * UI_TIMEOUT });
     await expect(p.page.locator('[aria-label="Game board"]'), `${p.name}: on the board`).toBeVisible({ timeout: UI_TIMEOUT });
     await expect(p.page.locator('.live[data-role="watcher"]'), `${p.name}: in their seat, not watching`).toHaveCount(0);
   }
-  const matchId = matchUrl.exec(alice.page.url())![1]!;
-  expect(matchUrl.exec(bob.page.url())![1], 'the same game').toBe(matchId);
+  const matchId = matchIdOf(alice.page.url())!;
+  expect(matchIdOf(bob.page.url()), 'the same game').toBe(matchId);
   const [a, b] = await Promise.all([alice, bob].map((p) => trail(p.page)));
   console.log(`[w132a] carried: alice ${JSON.stringify(a)} bob ${JSON.stringify(b)}`);
   expect(a.doorPresses, 'alice pressed no way in').toBe(0);
   expect(b.doorPresses, 'bob pressed no way in').toBe(0);
-  const intoGame = (t: Trail): string | undefined => t.hashes[t.hashes.findIndex((h) => matchUrl.test(h)) - 1];
+  const intoGame = (t: Trail): string | undefined => t.hashes[t.hashes.findIndex((h) => MATCH_URL.test(h)) - 1];
   expect(intoGame(a), 'alice was carried from the hub').toMatch(/\/room\/r-[0-9a-f]+(#\/room\/r-[0-9a-f]+)?$/);
   expect(intoGame(b), 'bob was carried from the table’s page').toMatch(/\/table\/t-[0-9a-f]+$/);
 
   /* ── carol, never seated: moved nowhere ── */
   await carol.page.waitForTimeout(2_000);
   const c = await trail(carol.page);
-  expect(c.hashes.some((h) => matchUrl.test(h)), 'carol was never carried into the game').toBe(false);
+  expect(c.hashes.some((h) => MATCH_URL.test(h)), 'carol was never carried into the game').toBe(false);
   await expect(carol.page, 'carol: still on the hub').toHaveURL(ROOM_PAGE);
   await expect(carol.page.getByTestId('pod-tables-watch'), 'carol watches from the hub').toHaveAttribute('href', `#/match/${matchId}`);
 

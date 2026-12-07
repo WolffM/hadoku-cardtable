@@ -22,7 +22,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { PREFIX } from './identities.ts';
-import { door, enterFromTablePage, litCard, makeTitled, pressIntoGame2, ROOM_PAGE, serverLog, toMyTable, roomIdFromAddress } from './play/board.ts';
+import { door, enterFromTablePage, litCard, makeTitled, pressIntoGame2, ROOM_PAGE, serverLog, toMyTable, roomIdFromAddress, MATCH_URL, matchIdOf } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
@@ -32,7 +32,6 @@ import { pickRadio } from './click-trail.ts';
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
 const UI_TIMEOUT = 30_000;
-const matchUrl = /#\/match\/(m-[0-9a-f]{12})$/;
 const tableHash = /#\/room\/r-[0-9a-f]+\/table\/(t-[0-9a-f]+)$/;
 
 /** Every hash this page has been on since the recorder went in. */
@@ -102,14 +101,14 @@ forgeTest(
     await expect(bob.page, 'bob: alice’s press moved nobody but her').toHaveURL(ROOM_PAGE);
     // Bob's press brings him to the same page, which starts the game; a round's first game carries each of them in by itself, or their own Enter game press does.
     expect(await toMyTable(bob.page, UI_TIMEOUT), 'bob: his card opens the same table’s page').toBe('table');
-    for (const p of [alice, bob]) await enterFromTablePage(p.page, matchUrl, UI_TIMEOUT);
+    for (const p of [alice, bob]) await enterFromTablePage(p.page, MATCH_URL, UI_TIMEOUT);
     const passed = await tablesOf();
     console.log(`[room-hub] table pages passed through: alice=${JSON.stringify(passed[0])} bob=${JSON.stringify(passed[1])}`);
     // One visit can be two addresses (the link's hash on the room's path, then the table's own address).
     expect([...new Set(passed[0])], 'alice: on her own table page, by her press, and no other').toEqual([tableId]);
     expect(passed[1]!.every((t) => t === tableId), 'bob: on no table page but that one').toBe(true);
     for (const p of [alice, bob]) await expect(p.page.locator('[aria-label="Game board"]'), `${p.name}: in the match`).toBeVisible({ timeout: UI_TIMEOUT });
-    const matchId = matchUrl.exec(alice.page.url())![1]!;
+    const matchId = matchIdOf(alice.page.url())!;
 
     /* ── Carol, never seated: the hub, then straight to the match from its card ── */
     await carol.page.goto(roomUrl);
@@ -172,8 +171,8 @@ forgeTest(
     // The next game exists once both are ready, but neither screen opens it by itself —
     // alice's own result screen, bob's sideboard screen: each draws Enter game.
     await expect(alice.page.getByTestId('game-result-enter'), 'alice: Enter game is offered').toBeVisible({ timeout: UI_TIMEOUT });
-    await Promise.all([alice.page.getByTestId('game-result-enter').click(), pressIntoGame2(bob.page, matchUrl, UI_TIMEOUT)]);
-    await bob.page.waitForURL(matchUrl, { timeout: UI_TIMEOUT });
+    await Promise.all([alice.page.getByTestId('game-result-enter').click(), pressIntoGame2(bob.page, MATCH_URL, UI_TIMEOUT)]);
+    await bob.page.waitForURL(MATCH_URL, { timeout: UI_TIMEOUT });
     await expect(bob.page.locator('[aria-label="Game board"]'), 'game 2').toBeVisible({ timeout: UI_TIMEOUT });
 
     /* ── game 2 to Alice: the round settles; the hub's standings ── */

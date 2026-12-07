@@ -24,7 +24,7 @@ import { expect, test, type APIRequestContext } from '@playwright/test';
 import type { GauntletView } from '../packages/shared/src/gauntlet.ts';
 import type { PodView } from '../packages/shared/src/pod.ts';
 
-import { enterFromTablePage, makeTitled } from './play/board.ts';
+import { enterFromTablePage, makeTitled, MATCH_URL } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
 import { concede } from './play/concede.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
@@ -202,7 +202,7 @@ forgeTest(
         // The table's own page offers its game: Enter game, each human's own press.
         for (const h of humans) {
           await h.page.goto(`${stack.origin}${PREFIX}/#/room/${roomId}/table/${tableId}`);
-          await enterFromTablePage(h.page, /#\/match\/m-[0-9a-f]{12}$/);
+          await enterFromTablePage(h.page, MATCH_URL);
         }
         await concede(loser.page, { timeout: 30_000 });
         await expect(loser.page.getByTestId('game-result')).toBeVisible({ timeout: 45_000 });

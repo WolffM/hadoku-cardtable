@@ -20,7 +20,7 @@ import { trimMainDeck } from './deckBuilder.ts';
 import { PREFIX } from './identities.ts';
 import { arrangePod, draftUntilDone, readyPod } from './podSeats.ts';
 import { apiCall } from './play/api.ts';
-import { enterMyGame, enterMyGames, makeTitled, resizeWindow, roomIdFromAddress, ROOM_PAGE } from './play/board.ts';
+import { enterMyGame, enterMyGames, makeTitled, resizeWindow, roomIdFromAddress, ROOM_PAGE, MATCH_URL, matchIdOf } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { concedeBo3Match } from './play/concede.ts';
 import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts';
@@ -29,7 +29,6 @@ import { openHub, submitCreateRoom } from './play/rooms.ts';
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
 const UI_TIMEOUT = 30_000;
-const matchUrl = /#\/match\/(m-[0-9a-f]{12})$/;
 const board = (f: Friend) => f.page.locator('[aria-label="Game board"]');
 
 interface PodRead {
@@ -48,7 +47,7 @@ async function podOf(f: Friend, origin: string, roomId: string): Promise<PodRead
 
 /** How many Mountains the deck `f`'s seat plays in the match on their page. */
 async function mountainsInMatch(f: Friend, origin: string): Promise<{ matchId: string; mountains: number; main: number }> {
-  const matchId = matchUrl.exec(f.page.url())?.[1];
+  const matchId = matchIdOf(f.page.url());
   if (matchId === undefined) throw new Error(`${f.name} is not on a match: ${f.page.url()}`);
   const r = await apiCall<DeckList>(f, origin, 'GET', `/play/matches/${matchId}/deck`);
   expect(r.status, `${f.name}: the match answers their own deck`).toBe(200);
@@ -121,11 +120,11 @@ async function deckEditsCell(browser: Browser, stack: PlayStack, deckEdits: bool
   /* ── round 1: alice and bob; bob concedes it 2–0 ─────────────────── */
   const r1 = await podOf(alice, origin, roomId);
   expect(r1.pairings.find((x) => x.players.includes(idOf.get(alice)!))?.players.includes(idOf.get(bob)!), 'round 1 pairs the two people').toBe(true);
-  await enterMyGames([alice.page, bob.page], matchUrl, UI_TIMEOUT);
+  await enterMyGames([alice.page, bob.page], MATCH_URL, UI_TIMEOUT);
   for (const p of players) await expect(board(p), `${p.name}: on round 1's board`).toBeVisible({ timeout: UI_TIMEOUT });
   const first = await mountainsInMatch(alice, origin);
   console.log(`[w128c] ${tag}: round 1 ${first.matchId} alice plays ${first.main} cards, ${first.mountains} Mountain`);
-  await concedeBo3Match(alice, bob, roomUrl, matchUrl);
+  await concedeBo3Match(alice, bob, roomUrl, MATCH_URL);
   await expect.poll(async () => (await podOf(alice, origin, roomId)).round, { timeout: UI_TIMEOUT, message: 'round 2 pairs' }).toBe(2);
   const r2 = await podOf(alice, origin, roomId);
   const hers = r2.pairings.find((x) => x.players.includes(idOf.get(alice)!));
@@ -153,7 +152,7 @@ async function deckEditsCell(browser: Browser, stack: PlayStack, deckEdits: bool
   }
 
   /* ── round 2: the deck alice's next match plays ──────────────────── */
-  await enterMyGame(alice.page, matchUrl, UI_TIMEOUT);
+  await enterMyGame(alice.page, MATCH_URL, UI_TIMEOUT);
   await expect(board(alice), 'alice: on round 2’s board').toBeVisible({ timeout: UI_TIMEOUT });
   const second = await mountainsInMatch(alice, origin);
   console.log(`[w128c] ${tag}: round 2 ${second.matchId} alice plays ${second.main} cards, ${second.mountains} Mountain`);

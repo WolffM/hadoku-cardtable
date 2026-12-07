@@ -15,7 +15,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { trimMainDeck } from './deckBuilder.ts';
 import { PREFIX } from './identities.ts';
 import { arrangePod, draftUntilDone, readyPod } from './podSeats.ts';
-import { enterFromTablePage, makeTitled, ROOM_PAGE, roomIdFromAddress, sideboardFromTablePage, toMyTable } from './play/board.ts';
+import { enterFromTablePage, makeTitled, ROOM_PAGE, roomIdFromAddress, sideboardFromTablePage, toMyTable, MATCH_URL } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { openMyTable, submitCreateRoom } from './play/rooms.ts';
@@ -26,7 +26,6 @@ import { concede } from './play/concede.ts';
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
 const UI_TIMEOUT = 30_000;
-const MATCH_URL = /#\/match\/(m-[0-9a-f]{12})$/;
 
 const say = (line: string): void => console.log(`[pt-toolbar] ${line}`);
 

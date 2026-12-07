@@ -16,7 +16,7 @@ import { readFileSync } from 'node:fs';
 
 import { expect, test } from '@playwright/test';
 
-import { makeTitled, pressDoor, pressEnterGame, readyFromSideboard } from './play/board.ts';
+import { makeTitled, pressDoor, pressEnterGame, readyFromSideboard, matchIdOf } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { concede } from './play/concede.ts';
 import { enterMatch } from './play/enter.ts';
@@ -24,7 +24,6 @@ import { forgeAvailability, forgeTest, type PlayStack } from './play/harness.ts'
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
-const MATCH_URL = /#\/match\/(m-[0-9a-f]{12})$/;
 
 const result = (f: Friend) => f.page.getByTestId('game-result');
 
@@ -58,7 +57,7 @@ forgeTest(titled('the result screen has Rematch, Back to room and Main menu; Bac
   console.log(`[af33] alice back in the room: alice ${alice.page.url().split('#')[1]} bob ${bob.page.url().split('#')[1]} matches started=${matchesStarted(stack)}`);
   expect(matchesStarted(stack), 'Back to room starts nothing').toBe(started);
   expect(alice.page.url(), 'alice stayed in the room').toBe(roomUrl);
-  expect(MATCH_URL.exec(bob.page.url())?.[1], 'bob is still on his result screen').toBe(matchId);
+  expect(matchIdOf(bob.page.url()), 'bob is still on his result screen').toBe(matchId);
   await expect(bob.page.getByTestId('game-result-rematch'), 'alice is still at the table: bob can rematch her').toBeEnabled({ timeout: 10_000 });
 
   // Bob asks for a rematch from his result screen; alice readies in the room, then sideboards at her table.
@@ -74,11 +73,11 @@ forgeTest(titled('the result screen has Rematch, Back to room and Main menu; Bac
   // alice's from her table's sideboard screen, bob's from his own result screen.
   for (const f of [alice, bob]) await pressEnterGame(f.page);
   for (const f of [alice, bob]) {
-    await expect.poll(() => MATCH_URL.exec(f.page.url())?.[1], { message: `${f.name} reaches a new match`, timeout: 120_000 }).not.toBe(matchId);
+    await expect.poll(() => matchIdOf(f.page.url()), { message: `${f.name} reaches a new match`, timeout: 120_000 }).not.toBe(matchId);
     await expect(f.page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 60_000 });
   }
-  const a = MATCH_URL.exec(alice.page.url())?.[1];
-  const b = MATCH_URL.exec(bob.page.url())?.[1];
+  const a = matchIdOf(alice.page.url());
+  const b = matchIdOf(bob.page.url());
   console.log(`[af33] rematch from the room: alice ${a} bob ${b} matches started=${matchesStarted(stack)}`);
   expect(b, 'the same new match on both screens').toBe(a);
   expect(matchesStarted(stack), 'exactly one new match').toBe(started + 1);

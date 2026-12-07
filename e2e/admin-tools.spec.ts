@@ -20,7 +20,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { isPodAi } from '../packages/shared/src/pod.ts';
 import { apiCall } from './play/api.ts';
-import { door, makeTitled, pressUntilCarried } from './play/board.ts';
+import { door, makeTitled, pressUntilCarried, MATCH_URL, matchIdOf } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 
@@ -30,7 +30,6 @@ const PREFIX = '/cardtable';
 const UI_TIMEOUT = 30_000;
 // A match start, the server's own bound (`play/socket.ts` `startTimeoutMs`): a restored game boots a fresh JVM, cold on a busy claw.
 const START_TIMEOUT = 60_000;
-const matchUrl = /#\/match\/(m-[0-9a-f]{12})$/;
 
 interface RoomBody {
   members: { id: string; name: string }[];
@@ -69,11 +68,11 @@ async function confirmOnCard(page: Page, tableId: string, offer: RegExp): Promis
 async function intoGame(p: Friend, origin: string, roomId: string, tableId: string): Promise<string> {
   await p.page.goto(`${origin}${PREFIX}/#/room/${roomId}/table/${tableId}`);
   const way = door(p.page);
-  const arrived = (): boolean => matchUrl.test(p.page.url());
+  const arrived = (): boolean => MATCH_URL.test(p.page.url());
   await expect.poll(async () => arrived() || (await way.count()) === 1, { timeout: UI_TIMEOUT, message: `${p.name}: carried into the game, or the table page's one way on` }).toBe(true);
-  await pressUntilCarried(p.page, way, matchUrl, UI_TIMEOUT, `${p.name}: into the game, carried or by its way on`);
+  await pressUntilCarried(p.page, way, MATCH_URL, UI_TIMEOUT, `${p.name}: into the game, carried or by its way on`);
   await expect(p.page.locator('[aria-label="Game board"]'), `${p.name}: in the game`).toBeVisible({ timeout: UI_TIMEOUT });
-  return matchUrl.exec(p.page.url())![1]!;
+  return matchIdOf(p.page.url())!;
 }
 
 forgeTest(titled('an operator who neither leads nor plays replaces a no-show, restarts a turn, adds time and pauses the clock, awards a game and a match and replays one; a member may not'), async ({ browser, stack }) => {

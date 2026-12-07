@@ -81,10 +81,9 @@ export async function seatBoth(
 export async function enterMatch(alice: Friend, bob: Friend, origin: string): Promise<{ matchId: string; roomUrl: string }> {
   const { roomUrl } = await seatBoth(alice, bob, origin);
   await bob.page.getByTestId('ready-toggle').click();
-  const matchUrl = /#\/match\/(m-[0-9a-f]{12})$/;
-  await alice.page.waitForURL(matchUrl, { timeout: 120_000 });
-  await bob.page.waitForURL(matchUrl, { timeout: 120_000 });
-  const matchId = matchUrl.exec(alice.page.url())?.[1];
+  await alice.page.waitForURL(MATCH_URL, { timeout: 120_000 });
+  await bob.page.waitForURL(MATCH_URL, { timeout: 120_000 });
+  const matchId = matchIdOf(alice.page.url());
   if (matchId === undefined) throw new Error(`no match id in ${alice.page.url()}`);
   for (const f of [alice, bob]) {
     await expect(f.page.locator('[aria-label="Game board"]')).toBeVisible();
