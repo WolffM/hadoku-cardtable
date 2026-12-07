@@ -19,37 +19,15 @@ import { readSheet, withoutComments } from '@hadoku/game-ui/css-source.testing.t
 import { createElement, Fragment, useMemo, useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
-/** The player's saved preferences, as `@wolffm/prefs-client` would hold them: a save re-renders every reader. */
-const prefsStore = vi.hoisted(() => ({ prefs: {} as Record<string, unknown>, saved: [] as Record<string, unknown>[], readers: new Set<() => void>() }));
-vi.mock('@wolffm/prefs-client/react', async () => {
-  const { useEffect, useReducer } = await import('react');
-  return {
-    usePrefs: () => {
-      const [, rerender] = useReducer((n: number) => n + 1, 0);
-      useEffect(() => {
-        prefsStore.readers.add(rerender);
-        return () => void prefsStore.readers.delete(rerender);
-      }, []);
-      return {
-        prefs: prefsStore.prefs,
-        save: (patch: Record<string, unknown>) => {
-          prefsStore.saved.push(patch);
-          prefsStore.prefs = { ...prefsStore.prefs, ...patch };
-          prefsStore.readers.forEach((r) => r());
-          return Promise.resolve();
-        },
-        loading: false,
-        error: null,
-      };
-    },
-  };
-});
+/** The player's saved preferences: a save re-renders every reader. */
+vi.mock('@wolffm/prefs-client/react', () => import('@hadoku/game-ui/settings/prefs-stub.testing.ts'));
 vi.mock('../play/live/prefs.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../play/live/prefs.ts')>()),
   getPlayPrefsClient: () => ({}),
 }));
 
 import { parseDraftView } from '@hadoku/shared';
+import { prefsStub } from '@hadoku/game-ui/settings/prefs-stub.testing.ts';
 
 import burnStep from '../draft/fixtures/seat0-burn-step.json';
 import { FIXTURES, loadFixtures } from '../draft/fixtures.ts';
@@ -63,8 +41,7 @@ import { packRowHeight } from './PackView.tsx';
 
 afterEach(() => {
   cleanup();
-  prefsStore.prefs = {};
-  prefsStore.saved = [];
+  prefsStub.reset();
 });
 
 /**
@@ -473,7 +450,7 @@ describe('the draft screen, on committed fixtures', () => {
     mount();
     expect(pressed()).toBe('fan');
     fireEvent.click(screen.getByRole('button', { name: 'grid' }));
-    expect(prefsStore.saved).toEqual([{ packLayout: 'grid' }]);
+    expect(prefsStub.saved).toEqual([{ packLayout: 'grid' }]);
     expect(pressed()).toBe('grid');
     // The next draft opens on the saved choice, with no click.
     cleanup();

@@ -39,11 +39,12 @@ import {
 import { streamPath, streamReachable, streamRoot } from '@hadoku/game-ui/rooms/StreamedSeats.tsx';
 import type { FeedTarget, RoomFeed } from '@hadoku/game-ui/rooms/feed.ts';
 import SERVER_BODIES from '@hadoku/magic-ui/rooms/room-bodies.fixture.json';
+import { prefsStub } from '@hadoku/game-ui/settings/prefs-stub.testing.ts';
 
 afterEach(() => {
   cleanup();
   globalThis.location.hash = '';
-  savedPrefs.current = {};
+  prefsStub.reset();
 });
 
 const room = ({ format = '2011-02-13', mode = null, modeOptions = null, clientMode = 'builtin', draftStartedAt = null, pod = null, ...over }: Partial<RoomView> & Partial<MagicRoomGame> & { id: string; name: string }): RoomView => {
@@ -164,11 +165,7 @@ function server(rooms: RoomView[], opts: { password?: string; listStatus?: numbe
 /** Who the fleet says the viewer is; a spec sets `name` before opening Create room. */
 const whoamiAnswer = vi.hoisted(() => ({ name: 'Alice' as string | null }));
 /** The viewer's saved preferences; a spec turns `experimental` on to be offered a Challenge. */
-const savedPrefs = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
-vi.mock('@wolffm/prefs-client/react', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@wolffm/prefs-client/react')>()),
-  usePrefs: () => ({ prefs: savedPrefs.current, save: () => Promise.resolve(), loading: false, error: null }),
-}));
+vi.mock('@wolffm/prefs-client/react', () => import('@hadoku/game-ui/settings/prefs-stub.testing.ts'));
 vi.mock('@wolffm/prefs-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@wolffm/prefs-client')>()),
   whoami: () => Promise.resolve({ userId: 'u-alice', userType: 'friend' as const, name: whoamiAnswer.name }),
@@ -789,7 +786,7 @@ describe('creating a room', () => {
   });
 
   it('creates a Challenge: an event, its field, whose seat to take, and no name to type', async () => {
-    savedPrefs.current = { experimental: true };
+    prefsStub.set({ experimental: true });
     const { client, calls } = server([]);
     mount(client);
     await screen.findByTestId('rooms-empty');
@@ -851,7 +848,7 @@ describe('creating a room', () => {
     // the Challenge test above this one sets (wave 119 §U; the old ungated behaviour this test
     // name used to describe, "ruling 7: open to every member, no gate", was the one real bug the
     // survey flagged in an otherwise generic file).
-    savedPrefs.current = { experimental: true };
+    prefsStub.set({ experimental: true });
     const { client, calls } = server([]);
     mount(client);
     await screen.findByTestId('rooms-empty');

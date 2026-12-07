@@ -20,11 +20,12 @@ import { RoomList } from './RoomList.tsx';
 import { roomsClient, type Fetch, type RoomView } from './api.ts';
 import type { RoomFeed } from '@hadoku/game-ui/rooms/feed.ts';
 import type { ScrollWatchHost } from '@hadoku/game-ui/perf/scroll-watch.ts';
+import { prefsStub } from '@hadoku/game-ui/settings/prefs-stub.testing.ts';
 
 afterEach(() => {
   cleanup();
   delete (globalThis as { __cardtableE2eToyGames?: boolean }).__cardtableE2eToyGames;
-  savedPrefs.current = {};
+  prefsStub.reset();
   scrollWatch.hosts.length = 0;
   scrollWatch.stops.length = 0;
 });
@@ -46,11 +47,7 @@ vi.mock('@hadoku/game-ui/perf/scroll-watch.ts', async (importOriginal) => ({
   },
 }));
 
-const savedPrefs = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
-vi.mock('@wolffm/prefs-client/react', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@wolffm/prefs-client/react')>()),
-  usePrefs: () => ({ prefs: savedPrefs.current, save: () => Promise.resolve(), loading: false, error: null }),
-}));
+vi.mock('@wolffm/prefs-client/react', () => import('@hadoku/game-ui/settings/prefs-stub.testing.ts'));
 vi.mock('@wolffm/prefs-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@wolffm/prefs-client')>()),
   whoami: () => Promise.resolve({ userId: 'u-alice', userType: 'friend' as const, name: 'Alice' }),
@@ -100,7 +97,7 @@ describe('the external games on Create room, with Experimental features on', () 
   });
 
   it('offers exactly the games the server lists for this caller, by the labels their manifests give', async () => {
-    savedPrefs.current = { experimental: true };
+    prefsStub.set({ experimental: true });
     externalGames = { status: 200, body: { games: [{ id: 'e2e-toy-relay', label: 'Toy Relay Game', embedSrc: '/e2e/toy-relay-embed.js', relay: true, friendsOnly: false }] } };
     mount();
     await screen.findByTestId('rooms-empty');
@@ -113,7 +110,7 @@ describe('the external games on Create room, with Experimental features on', () 
   });
 
   it('offers no friends-only switch for a game every room of which is friends-only already', async () => {
-    savedPrefs.current = { experimental: true };
+    prefsStub.set({ experimental: true });
     externalGames = { status: 200, body: { games: [{ id: 'friends-game', label: 'Friends Game', embedSrc: '/games/friends-game/embed.js', relay: true, friendsOnly: true }] } };
     mount();
     await screen.findByTestId('rooms-empty');
@@ -124,7 +121,7 @@ describe('the external games on Create room, with Experimental features on', () 
   });
 
   it("offers Magic's own kinds and Challenge, and no external game, when the list cannot be loaded", async () => {
-    savedPrefs.current = { experimental: true };
+    prefsStub.set({ experimental: true });
     externalGames = { status: 500, body: { error: 'boom' } };
     const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     mount();

@@ -10,19 +10,17 @@ import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 
 import { setDocumentScope } from '@hadoku/game-ui/dom.ts';
+import { prefsStub } from '@hadoku/game-ui/settings/prefs-stub.testing.ts';
 
 import { ConfirmPrompt, type ConfirmPromptButton } from '../prompts/ConfirmPrompt.tsx';
 import { OptionButton, PromptShell } from '../prompts/PromptShell.tsx';
 
 /** The play preferences the board reads its key map from: none saved, unless a test saves some. */
-const saved = vi.hoisted(() => ({ prefs: null as Record<string, unknown> | null }));
-vi.mock('@wolffm/prefs-client/react', () => ({
-  usePrefs: () => ({ prefs: saved.prefs, save: () => Promise.resolve(), loading: false, error: null }),
-}));
+vi.mock('@wolffm/prefs-client/react', () => import('@hadoku/game-ui/settings/prefs-stub.testing.ts'));
 
 afterEach(() => {
   cleanup();
-  saved.prefs = null;
+  prefsStub.reset();
   document.body.innerHTML = '';
 });
 
@@ -168,7 +166,7 @@ describe('the board’s key map', () => {
   });
 
   it('the player’s own keys: OK and Cancel take theirs, and a key taken from Confirm is no longer Confirm’s', () => {
-    saved.prefs = { keys: { confirm: ['Enter'], ok: ['Space'], cancel: ['Escape'], undo: [] } };
+    prefsStub.set({ keys: { confirm: ['Enter'], ok: ['Space'], cancel: ['Escape'], undo: [] } });
     const next = button('Next Phase');
     render(createElement(ConfirmPrompt, { testId: 'p', message: 'Proceed?', button1: next }));
     const pressed = boardButtons(['live-decision-ok', 'live-payment-cancel', 'live-undo']);
@@ -184,7 +182,7 @@ describe('the board’s key map', () => {
   });
 
   it('presses an action’s button only when it is the one enabled on screen', () => {
-    saved.prefs = { keys: { cancel: ['Escape'] } };
+    prefsStub.set({ keys: { cancel: ['Escape'] } });
     render(createElement(ConfirmPrompt, { testId: 'p', message: 'Proceed?', button1: button('OK') }));
     const two = boardButtons(['live-decision-cancel', 'selection-cancel']);
     press('Escape');

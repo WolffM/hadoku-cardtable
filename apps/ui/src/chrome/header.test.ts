@@ -38,16 +38,16 @@ vi.mock('@wolffm/prefs-client', async () => ({
   createPrefsClient: (await import('@hadoku/ui-shell/prefs/testing')).createFakePrefs().createPrefsClient,
 }));
 // The gear's game section reads the saved preferences; nothing here is about them.
-vi.mock('@wolffm/prefs-client/react', () => ({
-  usePrefs: () => ({ prefs: null, save: () => Promise.resolve(), loading: false, error: null }),
-}));
+vi.mock('@wolffm/prefs-client/react', () => import('@hadoku/game-ui/settings/prefs-stub.testing.ts'));
 
+import { prefsStub } from '@hadoku/game-ui/settings/prefs-stub.testing.ts';
 import { App } from '../App.tsx';
 import { currentRoute } from '@hadoku/game-ui/screens/route.ts';
 import { DISCORD_INVITE_URL, GITHUB_REPO_URL } from '@hadoku/game-ui/chrome/HeaderLinks.tsx';
 
 afterEach(() => {
   cleanup();
+  prefsStub.reset();
   vi.restoreAllMocks();
 });
 

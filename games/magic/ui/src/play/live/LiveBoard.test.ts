@@ -62,8 +62,8 @@ import {
 } from './match.ts';
 import { FLIP_MS } from './CoinToss.tsx';
 import { resetFrames, Stage } from '@hadoku/ui-shell/motion';
-import type { PlayPrefs } from './prefs.ts';
 import { CardtableSettings, HostDrawsSettingsProvider } from '@hadoku/game-ui/settings/Settings.tsx';
+import { prefsStub } from '@hadoku/game-ui/settings/prefs-stub.testing.ts';
 import { confirmAsk, connectReplay, deliver, fixtureFrames, startReplayServer, untilMatch, type ReplayServer } from './replay-server.ts';
 import { BAR_STUCK_MS } from './bar-hold.ts';
 import { HOLD_MAX_MS } from './timed-hold.ts';
@@ -266,41 +266,12 @@ vi.mock('../Board.tsx', async (importOriginal) => {
 /*
  * `@wolffm/prefs-client/react`'s `usePrefs` is mocked rather than let loose:
  * the real one reads localStorage and fetches `hadoku.me/prefs` over the
- * network, neither of which this suite may depend on. `prefsState` is this
- * file's own one-row service: a test sets `prefs` before rendering to simulate
- * a returning viewer; every `save` is captured in `saved` and, as the real
- * client does, lands in `prefs` at once and re-renders every reader — the board
- * and the settings panel both read it, and the board applies what the panel
- * saved from there.
+ * network, neither of which this suite may depend on. A test sets the stub's
+ * row before rendering to simulate a returning viewer; every `save` lands in it
+ * at once and re-renders every reader — the board and the settings panel both
+ * read it, and the board applies what the panel saved from there.
  */
-const prefsState = vi.hoisted(() => ({
-  prefs: null as PlayPrefs | null,
-  saved: [] as Partial<PlayPrefs>[],
-  readers: new Set<() => void>(),
-}));
-vi.mock('@wolffm/prefs-client/react', async () => {
-  const { useSyncExternalStore } = await import('react');
-  const subscribe = (fn: () => void) => {
-    prefsState.readers.add(fn);
-    return () => void prefsState.readers.delete(fn);
-  };
-  return {
-    usePrefs: () => {
-      const prefs = useSyncExternalStore(subscribe, () => prefsState.prefs);
-      return {
-        prefs,
-        loading: prefs === null,
-        error: null,
-        save: (patch: Partial<PlayPrefs>) => {
-          prefsState.saved.push(patch);
-          prefsState.prefs = { ...prefsState.prefs, ...patch };
-          for (const fn of [...prefsState.readers]) fn();
-          return Promise.resolve();
-        },
-      };
-    },
-  };
-});
+vi.mock('@wolffm/prefs-client/react', () => import('@hadoku/game-ui/settings/prefs-stub.testing.ts'));
 
 let server: ReplayServer | null = null;
 let match: LiveMatch | null = null;
@@ -320,9 +291,7 @@ afterEach(async () => {
   match = null;
   if (server !== null) await server.close();
   server = null;
-  prefsState.prefs = null;
-  prefsState.saved = [];
-  prefsState.readers.clear();
+  prefsStub.reset();
   roomsClientState.leave.mockClear();
   roomsClientState.room = null;
   roomsClientState.afterGet = null;
@@ -2868,7 +2837,7 @@ describe('the match settings (items 4-7, 2026-10-30)', () => {
 
     fireEvent.click(radios[1]!);
     expect(captured.boardLayout).toBe('type-separated');
-    expect(prefsState.saved).toContainEqual({ boardLayout: 'type-separated' });
+    expect(prefsStub.saved).toContainEqual({ boardLayout: 'type-separated' });
 
     fireEvent.click(radios[0]!);
     expect(captured.boardLayout).toBe('single');
@@ -2886,7 +2855,7 @@ describe('the match settings (items 4-7, 2026-10-30)', () => {
     const sent = s.received.filter((r) => r.event === 'forge:stop-preference');
     expect(sent).toHaveLength(1);
     expect(sent[0]!.payload).toEqual({ matchId: s.matchId, type: 'stopPreference', stopAtEndStep: false, alwaysAtEndStep: false });
-    expect(prefsState.saved).toContainEqual({ endStepStop: false });
+    expect(prefsStub.saved).toContainEqual({ endStepStop: false });
     expect(checkbox.checked).toBe(false);
 
     fireEvent.click(checkbox);
@@ -2912,14 +2881,14 @@ describe('the match settings (items 4-7, 2026-10-30)', () => {
     await s.caughtUp(m);
     const sent = s.received.filter((r) => r.event === 'forge:stop-preference');
     expect(sent.at(-1)!.payload).toEqual({ matchId: s.matchId, type: 'stopPreference', stopAtEndStep: false, alwaysAtEndStep: true });
-    expect(prefsState.saved).toContainEqual({ endStepAlways: true });
+    expect(prefsStub.saved).toContainEqual({ endStepAlways: true });
     expect(always.checked).toBe(true);
     expect(withPlay.checked).toBe(true);
     expect(withPlay.disabled).toBe(true);
   });
 
   it('a persisted preference is sent to the server on join, without the panel ever opening — the manager’s own instruction', async () => {
-    prefsState.prefs = { boardLayout: 'type-separated', endStepStop: false };
+    prefsStub.set({ boardLayout: 'type-separated', endStepStop: false });
     const { s, m } = await liveBoard();
     await untilMatch(m, () => expect(m.stopAtEndStep).toBe(false));
     await s.caughtUp(m);
@@ -2933,7 +2902,7 @@ describe('the match settings (items 4-7, 2026-10-30)', () => {
   it('the seat’s settings go to the match log as client telemetry once read, and again on every change', async () => {
     // The operator, 2026-10-08: "you should always confirm everything with telemetry" — a report about
     // what a seat saw is read from the log's `client` events, never deduced from the code's defaults.
-    prefsState.prefs = { boardLayout: 'type-separated', endStepStop: true, gameSpeed: 'normal' };
+    prefsStub.set({ boardLayout: 'type-separated', endStepStop: true, gameSpeed: 'normal' });
     const { s, getByTestId } = await liveBoard(0, true);
     const infos = () => s.received.filter((r) => r.event === 'forge:client' && (r.payload as { kind: string }).kind === 'info');
     await waitFor(() => expect(infos()).toHaveLength(1));
@@ -2969,7 +2938,7 @@ describe('the match settings (items 4-7, 2026-10-30)', () => {
   });
 
   it('a persisted ON preference is still sent on join — force, because on already matches the client default', async () => {
-    prefsState.prefs = { endStepStop: true };
+    prefsStub.set({ endStepStop: true });
     const { s, m } = await liveBoard();
     await waitFor(() => expect(s.received.filter((r) => r.event === 'forge:stop-preference')).toHaveLength(1));
     expect(m.stopAtEndStep).toBe(true);
@@ -3115,7 +3084,7 @@ describe('wave 31 §L — a watching window, the combat rail, and Concede after 
 
   // Draft Major #1: spectators sent no client telemetry, so what one saw could not be read from the log.
   it('a watcher on the match page tells the log about its own window; a window that only replays tells nothing', async () => {
-    prefsState.prefs = { boardLayout: 'type-separated', endStepStop: true, gameSpeed: 'normal' };
+    prefsStub.set({ boardLayout: 'type-separated', endStepStop: true, gameSpeed: 'normal' });
     const { s, m, rerender } = await liveBoard();
     const told = (kind: string) => s.received.filter((r) => r.event === 'forge:client' && (r.payload as { kind: string }).kind === kind);
     await waitFor(() => expect(told('info')).toHaveLength(1));

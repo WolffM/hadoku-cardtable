@@ -9,18 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
-const store = vi.hoisted(() => ({ prefs: null as Record<string, unknown> | null, saved: [] as Record<string, unknown>[] }));
-vi.mock('@wolffm/prefs-client/react', () => ({
-  usePrefs: () => ({
-    prefs: store.prefs,
-    save: (patch: Record<string, unknown>) => {
-      store.saved.push(patch);
-      return Promise.resolve();
-    },
-    loading: false,
-    error: null,
-  }),
-}));
+vi.mock('@wolffm/prefs-client/react', () => import('@hadoku/game-ui/settings/prefs-stub.testing.ts'));
 vi.mock('../play/live/prefs.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../play/live/prefs.ts')>()),
   getPlayPrefsClient: () => ({}),
@@ -28,16 +17,16 @@ vi.mock('../play/live/prefs.ts', async (importOriginal) => ({
 
 import { SettingsGear, useMotion } from '@hadoku/game-ui/settings/Settings.tsx';
 import { UI_SCALE } from '@hadoku/ui-shell/settings';
+import { prefsStub } from '@hadoku/game-ui/settings/prefs-stub.testing.ts';
 
 afterEach(() => {
   cleanup();
-  store.prefs = null;
-  store.saved = [];
+  prefsStub.reset();
 });
 
 describe('the gear outside a match', () => {
   it('opens sound and the game section, drawn from what is saved', () => {
-    store.prefs = { boardLayout: 'type-separated', gameSpeed: 'fast', endStepStop: false };
+    prefsStub.set({ boardLayout: 'type-separated', gameSpeed: 'fast', endStepStop: false });
     render(createElement(SettingsGear));
     fireEvent.click(screen.getByTestId('settings-gear'));
     const dialog = screen.getByTestId('settings');
@@ -58,7 +47,7 @@ describe('the gear outside a match', () => {
     const confirm = screen.getByTestId('settings-key-confirm');
     fireEvent.click(confirm);
     fireEvent.keyDown(confirm, { key: 'k' });
-    expect(store.saved).toEqual([{ keys: { confirm: ['K'], ok: [], cancel: [], undo: ['Ctrl+Z'], yield: ['Ctrl+E'] } }]);
+    expect(prefsStub.saved).toEqual([{ keys: { confirm: ['K'], ok: [], cancel: [], undo: ['Ctrl+Z'], yield: ['Ctrl+E'] } }]);
   });
 
   it('saves each choice, for the next match to apply on join', () => {
@@ -70,11 +59,11 @@ describe('the gear outside a match', () => {
     const experimental = screen.getByTestId('settings-experimental-features') as HTMLInputElement;
     expect(experimental.checked, 'Experimental features are off by default').toBe(false);
     fireEvent.click(experimental);
-    expect(store.saved).toEqual([{ gameSpeed: 'instant' }, { endStepStop: false }, { boardLayout: 'type-separated' }, { experimental: true }]);
+    expect(prefsStub.saved).toEqual([{ gameSpeed: 'instant' }, { endStepStop: false }, { boardLayout: 'type-separated' }, { experimental: true }]);
   });
 
   it('each motion switch is its own, drawn as the page applies it, and saves only itself', () => {
-    store.prefs = { screenShake: false };
+    prefsStub.set({ screenShake: false });
     render(createElement(SettingsGear));
     fireEvent.click(screen.getByTestId('settings-gear'));
     const box = (id: string): HTMLInputElement => screen.getByTestId(id) as HTMLInputElement;
@@ -82,11 +71,11 @@ describe('the gear outside a match', () => {
     // jsdom's system asks for no less motion: every switch nobody set reads on.
     expect(ids.map((id) => box(id).checked)).toEqual([true, false, true, true]);
     for (const id of ids) fireEvent.click(box(id));
-    expect(store.saved).toEqual([{ cardMotion: false }, { screenShake: true }, { ambientMotion: false }, { frontMatch: false }]);
+    expect(prefsStub.saved).toEqual([{ cardMotion: false }, { screenShake: true }, { ambientMotion: false }, { frontMatch: false }]);
   });
 
   it('has a UI scale slider over its range, drawn from what is saved, saved once it is let go', () => {
-    store.prefs = { uiScale: 1.1 };
+    prefsStub.set({ uiScale: 1.1 });
     render(createElement(SettingsGear));
     fireEvent.click(screen.getByTestId('settings-gear'));
     expect([...screen.getByTestId('settings').querySelectorAll('legend')].map((l) => l.textContent)).toEqual(['Gameplay', 'Experimental', 'Keys', 'Display', 'Motion', 'Sound']);
@@ -95,15 +84,15 @@ describe('the gear outside a match', () => {
     expect([slider.min, slider.max, slider.value]).toEqual([String(UI_SCALE.min * 100), String(UI_SCALE.max * 100), '110']);
     // A drag sends `input`; not saved while the thumb is still held, the page would re-scale under the pointer.
     fireEvent.input(slider, { target: { value: '120' } });
-    expect(store.saved).toEqual([]);
+    expect(prefsStub.saved).toEqual([]);
     // Nor on `pointerup`, which comes before the browser has finished the press.
     fireEvent.pointerUp(slider);
-    expect(store.saved).toEqual([]);
+    expect(prefsStub.saved).toEqual([]);
     expect(slider.value, 'the thumb stays where it was dragged').toBe('120');
     expect(slider.closest('label')!.querySelector('output'), 'no number beside it, as the sound levels have none').toBeNull();
     // Let go is the input's own `change`.
     fireEvent(slider, new Event('change', { bubbles: true }));
-    expect(store.saved).toEqual([{ uiScale: 1.2 }]);
+    expect(prefsStub.saved).toEqual([{ uiScale: 1.2 }]);
   });
 });
 

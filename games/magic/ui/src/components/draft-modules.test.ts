@@ -23,9 +23,7 @@ vi.mock('./cardFit.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./cardFit.ts')>()),
   useBox: () => [() => undefined, fit.box, null],
 }));
-vi.mock('@wolffm/prefs-client/react', () => ({
-  usePrefs: () => ({ prefs: {}, save: () => Promise.resolve(), loading: false, error: null }),
-}));
+vi.mock('@wolffm/prefs-client/react', () => import('@hadoku/game-ui/settings/prefs-stub.testing.ts'));
 vi.mock('../play/live/prefs.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../play/live/prefs.ts')>()),
   getPlayPrefsClient: () => ({}),
