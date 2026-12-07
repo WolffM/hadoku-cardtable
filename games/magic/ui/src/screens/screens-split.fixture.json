@@ -713,7 +713,7 @@
  },
  {
   "context": "",
-  "selector": ".lobby__header, .lobby__deckhead, .lobby__modeline, .freeplay__shelves",
+  "selector": ".lobby__header, .lobby__deckhead, .lobby__modeline, .lobby__formatrow",
   "declarations": [
    "display: flex",
    "flex-wrap: wrap",
@@ -730,7 +730,7 @@
  },
  {
   "context": "",
-  "selector": ".lobby__modeline .lobby__format-tabs, .freeplay__shelves .lobby__format-tabs",
+  "selector": ".lobby__modeline .lobby__format-tabs, .lobby__formatrow .lobby__format-tabs",
   "declarations": [
    "margin-bottom: 0"
   ]
@@ -744,7 +744,7 @@
  },
  {
   "context": "",
-  "selector": ".lobby__header .radio-cards:not(.radio-cards--large) .radio-cards__card, .lobby__modeline .radio-cards:not(.radio-cards--large) .radio-cards__card, .lobby__header .lobby__format-tabs button, .lobby__modeline .lobby__format-tabs button, .freeplay__shelves .lobby__format-tabs button, .lobby__header select, .lobby__modeline select, .lobby__header .lobby__pool, .lobby__modeline .lobby__pool",
+  "selector": ".lobby__header .radio-cards:not(.radio-cards--large) .radio-cards__card, .lobby__modeline .radio-cards:not(.radio-cards--large) .radio-cards__card, .lobby__header .lobby__format-tabs button, .lobby__modeline .lobby__format-tabs button, .lobby__formatrow .lobby__format-tabs button, .lobby__header select, .lobby__modeline select, .lobby__modeline .lobby__pool, .lobby__formatrow .lobby__pool",
   "declarations": [
    "box-sizing: border-box",
    "display: inline-flex",

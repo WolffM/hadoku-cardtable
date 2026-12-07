@@ -827,6 +827,16 @@ export function RoomTableScreen({ roomId, tableId, step, initial }: { roomId: st
   const matchDoor = matchId === null ? null : doorGo(myDoor?.kind === 'enter' || myDoor?.kind === 'return' ? myDoor : { kind: 'watch', matchId }, roomId, myTable?.id ?? '', 'room-match-link');
   /** One way in: where my table's card is drawn (`myDoorCard`), the card is it, and this is not drawn too. */
   const matchLink = matchDoor !== null && !myDoorCard && <GoLink go={matchDoor} className="lobby__go" />;
+  /** Classic's pool: the leader's tabs and year, or the pool as text for everybody else. */
+  const classicOptions = shownMode === 'classic' && loaded !== null && (
+    <ClassicOptions formats={loaded.formats} poolId={poolId} leader={iAmLeader} disabled={formatLocked} onPool={choosePool} />
+  );
+  /**
+   * Classic's pool sits in the deck card under its filter row, where Free play's shelves sit (the
+   * operator, 2026-12-07), wherever the room draws that card. Anywhere it does not (a spectator, a
+   * series' table card, a tournament's lobby, hub or table page) it stays on the mode's line.
+   */
+  const poolWithDecks = tableId === undefined && !tournamentLobby && !tournamentRounds && !spectating && !myDoorCard;
   const startRefused = startRefusal !== null && (
     <div className="ct-error" role="alert" data-testid="start-refused">
       <p>{startRefusal}</p>
@@ -928,9 +938,7 @@ export function RoomTableScreen({ roomId, tableId, step, initial }: { roomId: st
             />
             <div className="lobby__modeline">
               <ModeRow mode={shownMode} disabled={!iAmLeader || modeLocked} onChoose={chooseMode} />
-              {shownMode === 'classic' && loaded !== null && (
-                <ClassicOptions formats={loaded.formats} poolId={poolId} leader={iAmLeader} disabled={formatLocked} onPool={choosePool} />
-              )}
+              {!poolWithDecks && classicOptions}
               {shown?.mode === 'gauntlet' && gauntletEras !== null && (
                 <GauntletOptions
                   eras={gauntletEras}
@@ -1168,6 +1176,7 @@ export function RoomTableScreen({ roomId, tableId, step, initial }: { roomId: st
                     Random
                   </button>
                 </div>
+                {classicOptions && <div className="lobby__formatrow">{classicOptions}</div>}
 
                 {/* Only the decks the room's pool offers, and the pool's
                     answer is the gate's. Disabled until it has answered: an

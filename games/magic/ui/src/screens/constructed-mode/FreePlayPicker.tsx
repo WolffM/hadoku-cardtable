@@ -102,7 +102,7 @@ export function FreePlayPicker({
           Random
         </button>
       </div>
-      <div className="freeplay__shelves">
+      <div className="lobby__formatrow">
         <FormatTabs tabs={FREE_PLAY_SHELVES} value={shelf} testId="freeplay-shelf" onChoose={setShelf} />
         {/* My decks have no years. */}
         {shelf !== 'mine' && years.length > 1 && (

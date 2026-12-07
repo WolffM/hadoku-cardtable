@@ -2081,7 +2081,7 @@ describe('the table’s pool', () => {
   // just be a year slider? … get rid of the dropdown".
   it('gives the leader a year slider, not a dropdown: the year alone, and a drag asks the room once', async () => {
     const server = await mountRoom({ players: [opponent()], matchId: null });
-    const row = screen.getByTestId('format').closest('.lobby__modeline') as HTMLElement;
+    const row = screen.getByTestId('format').closest('.lobby__formatrow') as HTMLElement;
     expect(row.querySelector('select')).toBeNull();
     const slider = within(screen.getByTestId('format')).getByRole('slider');
     expect(slider.getAttribute('aria-valuetext')).toBe('2010');
@@ -2128,6 +2128,27 @@ describe('the table’s pool', () => {
     expect(card.textContent).not.toMatch(/tab|pick the format|switch/i);
   });
 
+  // The operator, 2026-12-07: "please use the one where the year selector and format selector are at
+  // the bottom. free play has it correct below the player list".
+  it('draws the pool in the deck card, under its filter row and above the grid, as Free play draws its shelves', async () => {
+    await mountRoom({ players: [opponent()], matchId: null });
+    const card = (await deckPicker()).closest('section') as HTMLElement;
+    const row = screen.getByTestId('format').closest('.lobby__formatrow') as HTMLElement;
+    expect(card.contains(row), 'in the deck card').toBe(true);
+    expect(row.contains(screen.getByTestId('format-tabs')), 'the tabs on the year’s line').toBe(true);
+    const order = [card.querySelector('.lobby__setsrow')!, row, screen.getByTestId('deck-mine')];
+    for (let i = 1; i < order.length; i += 1) expect(order[i - 1]!.compareDocumentPosition(order[i]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.querySelector('.lobby__modeline [data-testid="format"], .lobby__modeline [data-testid="format-tabs"]'), 'not on the mode line too').toBeNull();
+  });
+
+  it('keeps the pool on the mode line for a leader the room draws no deck card for', async () => {
+    await mountRoom({ players: [opponent(), opponent({ seat: 1, name: 'user-carol' })], matchId: null });
+    await waitFor(() => expect(screen.getByTestId('room-spectators').querySelector('[data-mine]')).not.toBeNull());
+    expect(screen.queryByTestId('deck-mine')).toBeNull();
+    expect(screen.getByTestId('format').closest('.lobby__modeline'), 'the spectating leader still moves the pool').not.toBeNull();
+    expect(screen.getByTestId('format-tabs').closest('.lobby__modeline')).not.toBeNull();
+  });
+
   it('gives a NON-leader no pool control at all, only the value the room is on', async () => {
     const server = await mountRoom({ players: [opponent()], matchId: null, leader: false });
 
@@ -2137,6 +2158,7 @@ describe('the table’s pool', () => {
     expect(fixed.tagName).toBe('SPAN');
     expect(fixed.textContent).toBe(POOL_NAME);
     expect(fixed.dataset.format).toBe('2010-07-16');
+    expect(fixed.closest('.lobby__formatrow')?.closest('section')?.contains(screen.getByTestId('deck-mine')), 'in the deck card, where the leader’s tabs are').toBe(true);
     // And there is now no `<select>` on the card AT ALL: the pool is theirs to
     // read, and the deck chooser stopped being a dropdown in wave 28 §C.
     expect(screen.getByTestId('deck-mine').closest('section')!.querySelectorAll('select')).toHaveLength(0);

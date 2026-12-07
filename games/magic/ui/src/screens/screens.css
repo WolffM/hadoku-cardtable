@@ -572,12 +572,12 @@
 }
 
 /* A line that wraps: a room's first row (`rooms/RoomHeader.tsx`, its type and its event), "At the
-   table" with where the table stands, the room's mode with that mode's options, and Free play's
-   shelves with their year. */
+   table" with where the table stands, the room's mode with that mode's options, and the deck card's
+   format row (Classic's pool, Free play's shelves) with its year. */
 .lobby__header,
 .lobby__deckhead,
 .lobby__modeline,
-.freeplay__shelves {
+.lobby__formatrow {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -589,7 +589,7 @@
 }
 
 .lobby__modeline .lobby__format-tabs,
-.freeplay__shelves .lobby__format-tabs {
+.lobby__formatrow .lobby__format-tabs {
   margin-bottom: 0;
 }
 
@@ -609,11 +609,11 @@
 .lobby__modeline .radio-cards:not(.radio-cards--large) .radio-cards__card,
 .lobby__header .lobby__format-tabs button,
 .lobby__modeline .lobby__format-tabs button,
-.freeplay__shelves .lobby__format-tabs button,
+.lobby__formatrow .lobby__format-tabs button,
 .lobby__header select,
 .lobby__modeline select,
-.lobby__header .lobby__pool,
-.lobby__modeline .lobby__pool {
+.lobby__modeline .lobby__pool,
+.lobby__formatrow .lobby__pool {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;

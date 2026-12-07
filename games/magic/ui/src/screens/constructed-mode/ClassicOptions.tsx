@@ -1,12 +1,15 @@
 /*
  * Classic's options: the room's format (the leader's tabs and year, or the
- * pool as text for everyone else) — one line beside the mode row. Hand
- * smoothing is in the room's Match rules (`MatchRules.tsx`). Classic always
- * plays one era: the whole library is Free play, a mode of its own
- * (`FreePlayPicker.tsx`), which replaced Classic's Free pick switch (2026-11-30).
+ * pool as text for everyone else) — one line. Hand smoothing is in the room's
+ * Match rules (`MatchRules.tsx`). Classic always plays one era: the whole
+ * library is Free play, a mode of its own (`FreePlayPicker.tsx`), which
+ * replaced Classic's Free pick switch (2026-11-30).
  *
- * The format tab selector is wave 48 §U's; the row used to open the deck card
- * ("Your deck"), and moved here with the mode row (the operator, 2026-10-21).
+ * The format tab selector is wave 48 §U's. The row opened the deck card ("Your
+ * deck"), moved beside the mode row (the operator, 2026-10-21), and came back
+ * to the deck card under its filter row, where Free play's shelves sit (the
+ * operator, 2026-12-07). A room that draws no deck card keeps it beside the
+ * mode row (`magic-room-ui.tsx`).
  * The year is a slider, not a dropdown of full dates and set names (the
  * operator, 2026-11-02: "lets get rid of the dropdown and just make it a
  * left-to-right slider"). The tabs stay: a year does not name its format, since
