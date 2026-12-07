@@ -57,18 +57,17 @@
  * now on the stack, `cardsOf`): `./stack-registry.ts`'s `placeSpell`
  * takes the stand-in over from there, drawn as a card at the same point. This
  * module never draws the placed-card layer itself, only the plain back while
- * the id is still unknown, and calls `gripStackItem` when
- * `forge:placed` says the other seat's hand moved a stack item (a live drag,
- * or the server's own replay to a joiner, which registers it fresh).
+ * the id is still unknown. Its stack relays (`./stack-relays.ts`'s
+ * `installStackRelays`) call `gripStackItem` when `forge:placed` says the
+ * other seat's hand moved a stack item (a live drag, or the server's own
+ * replay to a joiner, which registers it fresh).
  *
  * Nothing drawn here is a card the DOM can address: the back carries no
  * `data-card-id`, the cursor no name but theirs, and the travelling copy is
  * stripped of its ids.
  */
 
-import { OFFERED_EVENT, OfferedEchoSchema,
-  PLACED_EVENT, PlacedEchoSchema,
-  PLACEMENT_EVENT, PlacementEchoSchema,
+import { PLACEMENT_EVENT, PlacementEchoSchema,
   PRESENCE_EVENT,
   PRESENCE_SEND_MS,
   PresenceEchoSchema,
@@ -84,7 +83,8 @@ import { expectedGapBox, landCastGhost } from './gestures/cast.ts';
 import { copyOfCard } from './departures.ts';
 import type { EntryWeight } from './entries.ts';
 import { drawnCentreOf, PRESENCE_CARD_ATTR, reportHandover, type HandoverFacts, type Report } from './handover-report.ts';
-import { gripStackItem, holdSpell, onOwnClickable, onSpellMoved, placeSpell, releaseSpell, setPeerClickable, stackBoxOf, type Grip } from './stack-registry.ts';
+import { holdSpell, placeSpell, releaseSpell, stackBoxOf } from './stack-registry.ts';
+import { installStackRelays } from './stack-relays.ts';
 import { handCardWidth, sizeAsCard } from '../card-size.ts';
 import { GLIDE_MS, HOUSE_DURATIONS, PLACEMENT_WAIT_MS } from '../motion.ts';
 import { afterGlide, centre, everyFrame, nextFrame, prefersReducedMotion, writeDurations, type Point } from '@hadoku/ui-shell/motion';
@@ -92,8 +92,9 @@ import { battlefieldCard, overlayOf, zoneOf } from './board-dom.ts';
 import type { MatchTransport } from './match.ts';
 import { hitAt, scopeOf } from '@hadoku/game-ui/dom.ts';
 import { pointerPresence } from '@hadoku/game-ui/pointer-presence.ts';
-import { throttle } from '@hadoku/game-ui/throttle.ts';
 import './presence.css';
+
+export { forgetPendingPlaced } from './stack-relays.ts';
 
 /** After this long without a message, the other seat's presence is taken down. */
 export const PRESENCE_STALE_MS = 6000;
@@ -212,22 +213,6 @@ interface WaitDiag {
   liftAgo: number;
   freshAgo: number;
   fresh: string;
-}
-
-/**
- * A `forge:placed` replay whose `placeSpot` had no board to place it on yet
- * — module-level, not per-instance: `installPresence` itself remounts
- * several times while a page connects (spectator, then promoted to its
- * seat), and a retry tied to one of those instances' own `live` flag dies
- * with it long before the board ever paints. The NEXT mount picks this up
- * at its own start, so the one-time replay a joiner gets is never lost to
- * a mount it happened to race.
- */
-let pendingPlaced: unknown | null = null;
-
-/** Test-only: drop a carried-over replay, so one test's leftover never reaches the next. */
-export function forgetPendingPlaced(): void {
-  pendingPlaced = null;
 }
 
 export function installPresence(options: { canvas: HTMLElement; host: PresenceHost }): PresenceHandle {
@@ -1144,97 +1129,6 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
     draw(parsed.data);
   }
 
-  /**
-   * Another seat's hand took hold of a stack item, moved it or let
-   * go — any item, theirs or this seat's own — so this screen's copy follows,
-   * with the server's word on who holds it (`holders`). `gripStackItem`
-   * registers the item fresh when this screen has no point for it (a JOINER's
-   * replay, after a reload) and just moves it otherwise.
-   *
-   * A replay can reach this BEFORE the board itself has ever rendered (the
-   * match is still "Connecting…" when `forge:join`'s ack carries it) —
-   * `placeSpot` has no board box to place it on yet. Retried for up to 3s
-   * (the connect-to-board-painted window measured against a real stack,
-   * generously bounded), rather than dropped: a joiner has no later message
-   * to fall back on.
-   */
-  function onPlaced(payload: unknown, retryDeadline = Date.now() + 1000): void {
-    if (!live) return;
-    const parsed = PlacedEchoSchema.safeParse(payload);
-    if (!parsed.success || parsed.data.matchId !== host.matchId || parsed.data.seat === host.seat) return;
-    // The sender's own side drawn at the bottom (a watcher's, a replay's acting player) is not mirrored.
-    const at = placeSpot(canvas, parsed.data.at, !drawnAtBottom(parsed.data.seat));
-    if (at === null) {
-      // The board has not painted yet (this can be a joiner's one-time replay, on `forge:join`'s
-      // own ack). Retried within this mount for up to a second; `pendingPlaced` carries it past
-      // THIS instance's own dispose, for the next mount to pick up — this one remounts several
-      // times while a page connects (spectator, then promoted), well inside a second.
-      pendingPlaced = payload;
-      if (Date.now() < retryDeadline) setTimeout(() => onPlaced(payload, retryDeadline), 50);
-      return;
-    }
-    if (pendingPlaced === payload) pendingPlaced = null;
-    // Whose the item is, for one this screen has no record of yet: the sender's, as before either seat could drag.
-    const owner = ownerOf(parsed.data.seat);
-    const itemSide = owner !== null && owner === (host.viewerPlayerId?.() ?? null) ? 'you' : 'them';
-    const handOf = (seat: number): string => (seat === host.seat ? 'you' : `seat:${seat}`);
-    gripStackItem(parsed.data.spell, handOf(parsed.data.seat), at, parsed.data.grip ?? 'move', itemSide, parsed.data.holders?.map(handOf));
-  }
-
-  /**
-   * This seat's hand on a stack item (`stack-registry.ts`'s `gripStackItem`, `gestures/install.ts`'s drag —
-   * any item, either seat's): tell the other screens where it took hold, moved and let go. Only this
-   * screen's own hand is ever told on, so a move relayed from the other seat never bounces back out.
-   * Throttled to `PRESENCE_SEND_MS` like the pointer, the latest point of each id winning, and its
-   * grip kept: a pick-up or a let-go is never lost behind a move, since the server keeps who holds
-   * what by them. Every message is a full repaint of the stack layer on the other screen, which
-   * eases between them (`stack-registry.ts`'s `drawnPoint`), and one per pointer event outruns
-   * that screen's frames: the chip lags there.
-   */
-  const placedDue = new Map<number, { at: PresenceSpot; grip: Grip }>();
-  const placedSend = throttle(PRESENCE_SEND_MS, () => {
-    for (const [spell, { at, grip }] of placedDue) host.transport.emit(PLACED_EVENT, { matchId: host.matchId, type: 'placed', spell, at, grip });
-    placedDue.clear();
-  });
-  const unwatchSpellMoved = onSpellMoved((id, at, grip) => {
-    if (!live || host.seat === null) return;
-    const spot = spotOf(canvas, at);
-    if (spot === null) return;
-    // A let-go wins over anything before it in the window; a pick-up over the moves after it.
-    const pending = placedDue.get(id)?.grip;
-    placedDue.set(id, { at: spot, grip: grip === 'drop' || pending === undefined ? grip : pending === 'grab' ? 'grab' : grip });
-    // A let-go goes at once: the other screen's hand is off it the moment this one is.
-    if (grip === 'drop') placedSend.flush();
-    else placedSend.soon();
-  });
-
-  /**
-   * The battlefield cards this board draws clickable go to the other screens, and theirs come to
-   * `placed.ts`, so the chips on every screen keep clear of what either player can click
-   * (`@hadoku/shared`'s `offered.ts`). At most one goes every `PRESENCE_SEND_MS`, so a burst of
-   * prompts never meets the server's cap, and it carries every card drawn clickable since the last
-   * one: a target pressed at once is clickable for less than the window, and a latest-wins send
-   * dropped it, so the other screen slid a chip across it. The other screen keeps them clear
-   * for the turn either way (`placed.ts`'s `clickable`).
-   */
-  let offeredDue: readonly number[] | null = null;
-  const offeredSend = throttle(PRESENCE_SEND_MS, () => {
-    if (offeredDue === null) return false;
-    host.transport.emit(OFFERED_EVENT, { matchId: host.matchId, type: 'offered', cards: [...offeredDue] });
-    offeredDue = null;
-  });
-  const unwatchOwnClickable = onOwnClickable((cards) => {
-    if (!live || host.seat === null) return;
-    offeredDue = offeredDue === null ? cards : [...new Set([...offeredDue, ...cards])];
-    offeredSend.soon();
-  });
-  function onOffered(payload: unknown): void {
-    if (!live) return;
-    const parsed = OfferedEchoSchema.safeParse(payload);
-    if (!parsed.success || parsed.data.matchId !== host.matchId || parsed.data.seat === host.seat) return;
-    setPeerClickable(parsed.data.seat, parsed.data.cards);
-  }
-
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('pointerleave', onPointerLeave);
   canvas.addEventListener('pointerup', onPointerRelease);
@@ -1242,12 +1136,8 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
   liftWatch.observe(canvas, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-cast-lift'] });
   host.transport.on(PRESENCE_EVENT, onEcho);
   host.transport.on(PLACEMENT_EVENT, onPlacement);
-  host.transport.on(PLACED_EVENT, onPlaced);
-  host.transport.on(OFFERED_EVENT, onOffered);
   host.transport.on(REPLAY_HELD_EVENT, onReplayHeld);
-  // A replay an EARLIER mount of this module received and could not yet place (the board had not
-  // painted) — this mount gets its own fresh attempt, since the server only ever sends it once.
-  if (pendingPlaced !== null) onPlaced(pendingPlaced);
+  const relays = installStackRelays({ canvas, host, isLive: () => live, drawnAtBottom, ownerOf });
   const unwatch =
     host.watch?.(() => {
       dropIdlePointer();
@@ -1261,9 +1151,7 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
       stackBound?.disconnect();
       live = false;
       unwatch?.();
-      unwatchSpellMoved();
-      unwatchOwnClickable();
-      offeredSend.cancel();
+      relays.dispose();
       handMoveListeners.delete(sendHandMove);
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerleave', onPointerLeave);
@@ -1271,7 +1159,6 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
       canvas.removeEventListener('pointercancel', onPointerRelease);
       liftWatch.disconnect();
       presence.dispose();
-      placedSend.cancel();
       takeDown();
     },
   };
