@@ -204,6 +204,8 @@ const DURATIONS = [
 ] as const;
 /** On a permanent's row element while it arrives from what made it: that card's id, empty when unknown. */
 const ARRIVING_ATTR = 'data-arriving-from';
+/** `el` marked arriving from `source`; returns the mark's removal. */
+const markArriving = (el: Element, source: number | null): (() => void) => (el.setAttribute(ARRIVING_ATTR, source === null ? '' : String(source)), () => el.removeAttribute(ARRIVING_ATTR));
 /** A reveal the server answered for this seat (`match.ts`'s `revealed`): the cards it showed, and when it arrived. */
 export interface Revealed {
   readonly cardIds: readonly number[];
@@ -734,17 +736,14 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     const root = overlay();
     if (origin !== 'other' && root !== null && !ctx.reduced) {
       const weight = entryWeight(heft);
-      el.setAttribute(ARRIVING_ATTR, source === null ? '' : String(source));
+      const unmark = markArriving(el, source);
       markTempo(el, tempo);
       mark(el);
       return at(delayMs, moment(() => {
         // React may have drawn the row again meanwhile: the card as it is drawn now.
         const now = el.isConnected ? el : battlefieldCard(canvas, cardId);
-        if (now === null) {
-          el.removeAttribute(ARRIVING_ATTR);
-          return;
-        }
-        now.setAttribute(ARRIVING_ATTR, source === null ? '' : String(source));
+        if (now === null) return unmark();
+        const arrived = markArriving(now, source);
         markTempo(now, tempo);
         mark(now);
         const key = `entry:${cardId}`;
@@ -752,14 +751,14 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
           ? playLanding(canvas, now, weight, key, ctx)
           : playEntry({ board: canvas, card: now, from: entryFrom(origin, from, pileOwner, now), motion: entryMotionFor(origin), weight, key }, ctx);
         views.add(run);
-        void run.finished.then(() => (views.delete(run), now.removeAttribute(ARRIVING_ATTR)));
+        void run.finished.then(() => (views.delete(run), arrived()));
       }));
     }
-    el.setAttribute(ARRIVING_ATTR, source === null ? '' : String(source));
+    const unmark = markArriving(el, source);
     markTempo(el, tempo);
     mark(el);
     const settle = (): void => {
-      el.removeAttribute(ARRIVING_ATTR);
+      unmark();
       el.removeAttribute(CAST_LANDING_ATTR);
     };
     if (from === null || ctx.reduced) {
@@ -772,7 +771,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
       // React may have drawn the row again meanwhile: the card as it is drawn now.
       const now = el.isConnected ? el : battlefieldCard(canvas, cardId);
       if (now === null) return settle();
-      now.setAttribute(ARRIVING_ATTR, source === null ? '' : String(source));
+      const arrived = markArriving(now, source);
       markTempo(now, tempo);
       mark(now);
       now.removeAttribute(CAST_LANDING_ATTR);
@@ -780,7 +779,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
       if (ghost === null) return settle();
       ghost.removeAttribute(ARRIVING_ATTR);
       landCastGhost(canvas, null, ghost, centre(boxOf(from)), now, landingWeight(heft), ctx);
-      schedule(() => now.removeAttribute(ARRIVING_ATTR), GLIDE_MS / tempo);
+      schedule(arrived, GLIDE_MS / tempo);
     }));
   }
 
@@ -793,7 +792,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
    * Draws a view's beats. Every length here is on the instance's own clock (`./tempo.ts`), which runs `tempo` times
    * the wall's: a beat's timer, a note of when something lands, and what each effect is handed are wall time.
    */
-  function apply(diff: ViewDiff, before: BoardView | null, revealed: Revealed | undefined, mills: readonly Mill[], tempo: number): void {
+  function apply(view: BoardView, diff: ViewDiff, before: BoardView | null, revealed: Revealed | undefined, mills: readonly Mill[], tempo: number): void {
     const item = diff.resolved[0];
     const reveal = revealOf(item, revealed, tempo);
     // The card the hits leave glows for a beat from the moment the resolution is drawn, so they always leave it
@@ -844,8 +843,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     };
     /** Whether `cardId` stood on the viewer's side of the table: whose sound it is. */
     const viewers = (cardId: number): boolean =>
-      onOwnBattlefield(prevView, cardId) ||
-      diff.departures.some((d) => d.cardId === cardId && prevView?.players.find((p) => p.id === d.playerId)?.isViewer === true);
+      onOwnBattlefield(view, cardId) || diff.departures.some((d) => d.cardId === cardId && view.players.find((p) => p.id === d.playerId)?.isViewer === true);
 
     /*
      * Combat: each creature rams what it hit (`ram.ts`, `planRams`), and what it hit is hit — the
@@ -853,7 +851,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
      * its bolts instead. Fast Mode and reduced motion draw no ram, and every hit lands at once.
      */
     // A card struck is a creature if it was one before the blow or still is after (one that died of it is gone after).
-    const creatures = new Set([before, prevView].flatMap((v) => v?.players.flatMap((pl) => pl.battlefield.filter((c) => c.card.typeLine.includes('Creature')).map((c) => c.id)) ?? []));
+    const creatures = new Set([before, view].flatMap((v) => v?.players.flatMap((pl) => pl.battlefield.filter((c) => c.card.typeLine.includes('Creature')).map((c) => c.id)) ?? []));
     const combat =
       origin === null && !fast() && !ctx.reduced && overlay() !== null
         ? planRams(diff.hits, diff.faceHits, (id) => leaving.has(id) || battlefieldCard(canvas, id) !== null, (id) => creatures.has(id))
@@ -862,7 +860,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     const charged = new Set(diff.faceHits.filter((h) => combat?.hitAt.has(h.seq) === true).map((h) => h.playerId));
 
     /** A card as it stood on a battlefield in this fight, and whose: in `before`, else in the view just drawn. */
-    const fought = (cardId: number) => battlefieldEntry(before, cardId) ?? battlefieldEntry(prevView, cardId);
+    const fought = (cardId: number) => battlefieldEntry(before, cardId) ?? battlefieldEntry(view, cardId);
     /**
      * `playerId`'s own sources that struck in this combat (see the header's "A life gain in combat"):
      * lifelink-tagged ones win when any are, else every source of theirs that landed a blow this view.
@@ -1074,7 +1072,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
      * a hold would keep from the other seat's screen until the first run had landed.
      */
     const millEnd = mills.length === 0 ? 0 : mill.fly(mills, startMs, tempo);
-    if (mills.length > 0 && prevView !== null) stage?.cue(CUE.mill, prevView.seq, Date.now() + startMs / tempo);
+    if (mills.length > 0) stage?.cue(CUE.mill, view.seq, Date.now() + startMs / tempo);
     /*
      * What left the battlefield goes at its beat: what a hit killed the moment that hit lands, everything
      * else (destroyed, sacrificed, exiled) as the effects start.
@@ -1082,7 +1080,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     const exits: { departure: Departure; delayMs: number; tempo: number }[] = [];
     for (const dep of diff.departures) {
       // Why it died: Forge's word, else a hit drawn here killed it, else unknown (`departures.ts`'s `exitMotionFor`).
-      const said = prevView?.deathCauses?.get(dep.cardId);
+      const said = view.deathCauses?.get(dep.cardId);
       // A hit an earlier view drew at it, still to land (`hitsDue`): due by now, perhaps, on a page running late.
       const due = hitsDue.get(dep.cardId);
       const dueMs = due === undefined ? undefined : Math.max(0, due.at - Date.now()) * tempo;
@@ -1204,9 +1202,9 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     for (const later of afterBlows) later();
     /** When something on this instance's clock happens, on the wall's. */
     const wall = (ms: number): number => Date.now() + ms / tempo;
-    if (prevView !== null && firstCardImpact !== null) stage?.cue(CUE.card, prevView.seq, wall(firstCardImpact));
-    if (prevView !== null) stage?.cue<readonly BoardSound[]>(CUE.sounds, prevView.seq, sounds.map((s) => ({ role: s.role, at: wall(s.ms), intensity: s.intensity, mine: s.mine, colourCell: s.colourCell ?? null })));
-    if (prevView !== null && firstExit !== null) stage?.cue(CUE.exit, prevView.seq, wall(firstExit));
+    if (firstCardImpact !== null) stage?.cue(CUE.card, view.seq, wall(firstCardImpact));
+    stage?.cue<readonly BoardSound[]>(CUE.sounds, view.seq, sounds.map((s) => ({ role: s.role, at: wall(s.ms), intensity: s.intensity, mine: s.mine, colourCell: s.colourCell ?? null })));
+    if (firstExit !== null) stage?.cue(CUE.exit, view.seq, wall(firstExit));
     if (item !== undefined && effects) stage?.cue(CUE.effects, item.id, Math.max(Date.now() + together(parts).endsInMs, wall(Math.max(startMs, millEnd))));
     if (item !== undefined) noteResolvedTempo(item.id, tempo);
     // The other seat's attack is seen before anything after it is drawn (`live/pace.ts` waits on this beat).
@@ -1216,9 +1214,9 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
       host.report?.({ what: 'attack', attackers: diff.attacks.length, beatMs: Math.round(ATTACK_BEAT_MS / tempo) });
     }
     // What waits on these beats goes at their 90% (`../motion.ts`'s `UNLOCK_AT`); the result screen waits for them all.
-    const view = drawing(parts, stage);
-    if (view.endsInMs > 0) stage?.track(view, { root: canvas });
-    if (firstLifeLand !== null && prevView !== null) stage?.cue(CUE.life, prevView.seq, wall(firstLifeLand));
+    const drawn = drawing(parts, stage);
+    if (drawn.endsInMs > 0) stage?.track(drawn, { root: canvas });
+    if (firstLifeLand !== null) stage?.cue(CUE.life, view.seq, wall(firstLifeLand));
     if (diff.pt.length > 0) host.report?.({ what: 'pt', resolved: item?.id ?? -1, changes: diff.pt.length, staggered: ptStaggered, motion: !ctx.reduced });
     if (beat > 0 || bolt > 0 || reveal !== null || diff.departures.length > 0 || (combat?.rams.length ?? 0) > 0) {
       host.report?.({
@@ -1237,7 +1235,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
         arrivals: diff.arrivals.length,
         fromMaker,
         departures: diff.departures.length,
-        totalMs: Math.round(view.endsInMs),
+        totalMs: Math.round(drawn.endsInMs),
         motion: !ctx.reduced,
       });
     }
@@ -1272,7 +1270,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
       // The instance this view draws, and which of its kind this turn it is (`./tempo.ts`).
       const key = before === null ? null : instanceKey(diff, mills, view);
       const tempo = tempoOf(key === null ? 0 : countInstance(tempoCount, key, view.turn));
-      timed('effects', () => apply(diff, before, revealed, mills, tempo));
+      timed('effects', () => apply(view, diff, before, revealed, mills, tempo));
       markReveal(revealed, revealTempo);
       noteStack(view);
       noteTempoStack(view);
