@@ -12,8 +12,8 @@ import { resolve } from 'node:path';
 
 import { expect, type Browser, type Locator, type Page } from '@playwright/test';
 
-import { FRIENDS, SESSION_COOKIE } from '../identities.ts';
-import type { Friend } from '../play/browser.ts';
+import { FRIENDS } from '../identities.ts';
+import { signIn, type Friend } from '../play/browser.ts';
 import { resizeWindow } from '../play/board.ts';
 import { PLAY_EDGE_ORIGIN } from '../play/harness.ts';
 import { registerFriendContext } from '../play/open-friends.ts';
@@ -48,7 +48,7 @@ export async function openPhone(browser: Browser, name: string, device: 'desktop
       ? { viewport: DESK, deviceScaleFactor: 1, colorScheme: 'dark' }
       : { viewport: PORTRAIT, isMobile: true, hasTouch: true, deviceScaleFactor: 3, colorScheme: 'dark', userAgent: IPHONE_UA },
   );
-  await context.addCookies([{ name: SESSION_COOKIE, value: name, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
+  await signIn(context, name);
   await keepPrefsLocal(context, PLAY_EDGE_ORIGIN);
   await setPlayFastModeDefault(context, true);
   const page = await context.newPage();

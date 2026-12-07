@@ -32,9 +32,9 @@ import { resolve } from 'node:path';
 
 import { chromium, type Browser, type BrowserContext, type BrowserContextOptions } from '@playwright/test';
 
-import { FRIENDS, SESSION_COOKIE } from '../identities.ts';
+import { FRIENDS } from '../identities.ts';
 import { dress } from '../looks.ts';
-import type { Friend } from '../play/browser.ts';
+import { signIn, type Friend } from '../play/browser.ts';
 import { PLAY_EDGE_ORIGIN, RUN_DIR } from '../play/harness.ts';
 import { registerFriendContext } from '../play/open-friends.ts';
 import { keepPrefsLocal, setPlayFastModeDefault } from '../prefsLocal.ts';
@@ -237,7 +237,7 @@ const IMAGE = /\.(jpe?g|png|webp|avif|svg)(\?|$)/i;
  */
 export async function openPromoFriend(browser: Browser, name: string, options: BrowserContextOptions = {}): Promise<Friend> {
   const context: BrowserContext = await browser.newContext({ viewport: { width: WIDTH, height: HEIGHT }, colorScheme: 'dark', ...options });
-  await context.addCookies([{ name: SESSION_COOKIE, value: name, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
+  await signIn(context, name);
   await keepPrefsLocal(context, PLAY_EDGE_ORIGIN);
   await setPlayFastModeDefault(context, false);
   // No match music in the clips: the trailer lays one bed under all of them (`mute.ts`'s level key).

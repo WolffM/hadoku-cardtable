@@ -96,9 +96,8 @@ export async function openFriend(
   name: string,
   { origin = PLAY_EDGE_ORIGIN, fastMode, ...options }: BrowserContextOptions & { origin?: string; fastMode?: false } = {},
 ): Promise<Friend> {
-  // AE20, the operator's own acceptance gate: "a recorded video of the thing
-  // working must be shown to me before it passes." Off by default — a plain
-  // config flag, no behaviour change when it is unset.
+  // A recording shows a change a player can see working, before the change
+  // passes. Off by default — a plain config flag, no behaviour change when it is unset.
   const recording = process.env.CARDTABLE_E2E_VIDEO === '1';
   const videoDir = recording ? resolve(RUN_DIR, 'videos', specVideoSlug()) : null;
   if (videoDir !== null) mkdirSync(videoDir, { recursive: true });
@@ -106,14 +105,12 @@ export async function openFriend(
   const context = await browser.newContext(
     videoDir === null ? options : { ...options, recordVideo: { dir: videoDir, size: VIDEO_SIZE }, colorScheme: 'dark' },
   );
-  await context.addCookies([
-    { name: SESSION_COOKIE, value: name, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' },
-  ]);
+  await signIn(context, name);
   await keepPrefsLocal(context, origin);
-  // Wave 47, "e2e runs in Fast Mode" — every play spec but the one that
-  // tests pacing (`e2e/w47-pace.spec.ts`) needs frames to land without the
-  // artificial delay `pace.ts` would otherwise add; that one spec turns it
-  // back off for the seat it measures, through the real settings checkbox.
+  // e2e runs in Fast Mode: every play spec but the one that tests pacing
+  // (`e2e/w47-pace.spec.ts`) needs frames to land without the artificial delay
+  // `pace.ts` would otherwise add; that one spec turns it back off for the seat
+  // it measures, through the real settings checkbox.
   if (fastMode !== false) await setPlayFastModeDefault(context, true);
   await passWithManaUnasked(context);
   const page = await context.newPage();

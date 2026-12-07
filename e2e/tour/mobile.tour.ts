@@ -9,7 +9,7 @@ import { PREFIX } from '../identities.ts';
 import { clickHandCard, enabledOk, enterMyGames, handCardNamed, litCard, offeredNamed, pressPaymentAuto, says, stackCount, twoLegalDecks } from '../play/board.ts';
 import { answerPrompt } from '../play/prompts.ts';
 import { keepBothHands, matchUrl, readScenario } from '../play/scenario.ts';
-import type { Friend } from '../play/browser.ts';
+import { signIn, type Friend } from '../play/browser.ts';
 import { forgeAvailability, startPlayStack, type PlayStack } from '../play/harness.ts';
 import { openCreateRoom, submitCreateRoom } from '../play/rooms.ts';
 import { fillWithAi, readyPod, sitPodAt } from '../podSeats.ts';
@@ -838,7 +838,7 @@ test('draft: nine-seat lobby, split, the draft, deck building, decks', async ({ 
     for (let i = 3; i <= 9; i++) {
       const name = `drafter${i}`;
       const ctx = await browser.newContext();
-      await ctx.addCookies([{ name: 'cardtable_e2e_session', value: name, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
+      await signIn(ctx, name);
       for (const [path, data] of [['join', {}], ['seats/sit', {}], ['ready', { ready: true }]] as const) {
         const res = await ctx.request.post(`${stack.origin}${PREFIX}/api/rooms/${roomId}/${path}`, { data });
         if (!res.ok()) throw new Error(`${name} ${path}: ${res.status()}`);
