@@ -3,6 +3,24 @@
  * (avatar, life, poison, emblems, the ring of the seat Forge is waiting on), the seat's status chips, its
  * floating mana, its player counters and its library count. Where each sits is the seat's (`Board.tsx`'s
  * `PlayerArea`, `PortraitHud.tsx`'s `SeatChip`); this draws them.
+ *
+ * ## A seat's furniture is a vertical bar at its side
+ *
+ * Horizontal space is precious, so the avatar, the life on it, the name, the mana pool and the library
+ * count stack in ONE narrow column at the seat's left edge (`seat.css`, `--who-w`), and the width a
+ * header strip would spend goes to the battlefield.
+ *
+ * Ours still reads as ours: an avatar and a number alone do not say whose they are. Two things carry
+ * that, and both are load-bearing:
+ *
+ *   - the AVATAR BLOCK sits in the outer track of the bar: the first for the opponent (the top of the
+ *     board) and the last for the viewer (the bottom). The two faces are as far apart as the canvas
+ *     allows, which is what `e2e/table-fit.spec.ts` measures;
+ *   - the viewer's seat says so in `data-viewer`, on the seat and on the face, and in its section's
+ *     accessible name.
+ *
+ * The counts are the other track, so a flag arriving mid-game ("their turn", "priority") grows the
+ * track that has room rather than moving the face.
  */
 
 import { useState } from 'react';

@@ -59,12 +59,12 @@ describe('a card is a module of its own', () => {
 });
 
 describe('the modules the board is drawn from', () => {
-  it('none of them imports Board.tsx, and Board.tsx is the zones and the board', () => {
-    const reachesBack = ['CardOnBoard.tsx', 'seat.tsx', 'PortraitHud.tsx', 'useArrangeDrag.ts'].filter((file) =>
+  it('none of them imports Board.tsx, and Board.tsx is the board, its zones in zones.tsx', () => {
+    const reachesBack = ['CardOnBoard.tsx', 'CardBadges.tsx', 'zones.tsx', 'stack-view.tsx', 'seat.tsx', 'PortraitHud.tsx', 'useArrangeDrag.ts'].filter((file) =>
       [...read(file).matchAll(/\b(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)].some((m) => /(^|\/)Board\.tsx$/.test(m[1]!)),
     );
     expect(reachesBack).toEqual([]);
-    expect(read('Board.tsx').split('\n').length).toBeLessThan(1900);
+    expect(read('Board.tsx').split('\n').length).toBeLessThan(1235);
   });
 });
 

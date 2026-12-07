@@ -7,6 +7,20 @@
  * stack under it, or go in front of its pile. Stacking is the easy case, most of the card's box by
  * width; reordering is a thin strip at each edge. A drop on the row's own box is "at the end of this
  * row, on its own". A hand does not stack, so a drop there is only ever a reorder.
+ *
+ * ## Stacking: deliberate as well as free
+ *
+ * There are no snapping zones: a card goes wherever the player puts it, above or below another in any
+ * order. So a row is a list of PILES rather than a list of cards, and the drop's place in a card's box
+ * (`snapTo`) is how the player says which.
+ *
+ * Forge's own client has this as two preferences — `UI_STACK_CREATURES` and `UI_MAX_STACK_DEPTH`
+ * (default `4`, `ForgePreferences.java:93,96`, consumed by `VField.java:33` and
+ * `VCardDisplayArea.java:380`). We took the idea and not the implementation: stacking here is per pile
+ * rather than per player, it is never automatic, and the depth is not refused — a pile of nine is
+ * drawn, with the FAN capped at Forge's four so the offsets stay legible (`card.css`), and every card in
+ * the pile narrowed by that same capped fan (`CardOnBoard`'s inline `--pile-fan`). Refusing a drop the
+ * player made is worse than a tight fan.
  */
 import type { ArrangeSlot, DropTarget } from './arrangement.ts';
 

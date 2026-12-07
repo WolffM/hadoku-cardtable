@@ -26,7 +26,8 @@ import { artFrom, withServerArt } from './art.testing.ts';
 import { toBoardView } from './adapter.ts';
 import type { BoardCard, BoardCardChoice, BoardCardState, BoardCardWaiting, BoardEmblem, BoardView, StackEntry } from './board-view.ts';
 import { keywordGlyph } from './card-words.ts';
-import { Board, groupedStack } from './Board.tsx';
+import { Board } from './Board.tsx';
+import { groupedStack } from './stack-view.tsx';
 import {
   group,
   handOrder,
