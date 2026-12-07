@@ -252,6 +252,10 @@ export default [
           selector: "CallExpression[callee.property.name='locator'][arguments.length=1][arguments.0.type='TemplateLiteral'][arguments.0.quasis.length=2][arguments.0.quasis.0.value.raw='[data-board-card=\"'][arguments.0.quasis.1.value.raw='\"]']",
           message: 'A permanent is boardCard(page, id) in e2e/play/board.ts: import it.',
         },
+        {
+          selector: String.raw`Literal:matches([regex.pattern='#\\/match\\/(m-[0-9a-f]{12})$'], [regex.pattern='#\\/match\\/m-[0-9a-f]{12}$'])`,
+          message: "A match's address is MATCH_URL in e2e/play/enter.ts: import it.",
+        },
       ],
     },
   },
