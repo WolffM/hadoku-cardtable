@@ -7,19 +7,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
-const store = vi.hoisted(() => ({ prefs: null as Record<string, unknown> | null, saved: [] as Record<string, unknown>[] }));
-vi.mock('@wolffm/prefs-client/react', () => ({
-  usePrefs: () => ({
-    prefs: store.prefs,
-    save: (patch: Record<string, unknown>) => {
-      store.saved.push(patch);
-      return Promise.resolve();
-    },
-    loading: false,
-    error: null,
-  }),
-}));
+vi.mock('@wolffm/prefs-client/react', () => import('./prefs-stub.testing.ts'));
 
+import { prefsStub } from './prefs-stub.testing.ts';
 import { actionOf, chordOf, defaultKeys, keyMapOf, rebind, type KeyAction } from './keybinds.ts';
 import { CARDTABLE_SETTINGS_TABS, registerSettings, type SettingsParts } from './Settings.tsx';
 
@@ -33,8 +23,7 @@ const key = (k: string, mods: Partial<Record<'ctrlKey' | 'altKey' | 'shiftKey' |
 
 afterEach(() => {
   cleanup();
-  store.prefs = null;
-  store.saved = [];
+  prefsStub.reset();
 });
 
 describe('chords', () => {
@@ -85,7 +74,7 @@ describe('the Gameplay tab’s keys', () => {
   });
 
   it('shows each action’s keys, and the next key pressed after choosing one is its one key', () => {
-    store.prefs = { keys: { back: ['Escape'] } };
+    prefsStub.set({ keys: { back: ['Escape'] } });
     drawGameplay(ACTIONS);
     expect(screen.getByTestId('settings-key-go').textContent).toBe('Space · Enter');
     expect(screen.getByTestId('settings-key-back').textContent).toBe('Escape');
@@ -94,19 +83,19 @@ describe('the Gameplay tab’s keys', () => {
     expect(undo.getAttribute('aria-pressed')).toBe('true');
     fireEvent.keyDown(undo, { key: 'Shift' });
     fireEvent.keyDown(undo, { key: 'Tab' });
-    expect(store.saved, 'a modifier alone chooses nothing, and Tab moves on').toEqual([]);
+    expect(prefsStub.saved, 'a modifier alone chooses nothing, and Tab moves on').toEqual([]);
     fireEvent.keyDown(undo, { key: 'Enter' });
-    expect(store.saved).toEqual([{ keys: { go: ['Space'], back: ['Escape'], undo: ['Enter'] } }]);
+    expect(prefsStub.saved).toEqual([{ keys: { go: ['Space'], back: ['Escape'], undo: ['Enter'] } }]);
     expect(undo.getAttribute('aria-pressed')).toBe('false');
   });
 
   it('a key pressed on a row not being chosen is the button’s own; clear and reset save', () => {
     drawGameplay(ACTIONS);
     fireEvent.keyDown(screen.getByTestId('settings-key-go'), { key: 'x' });
-    expect(store.saved).toEqual([]);
+    expect(prefsStub.saved).toEqual([]);
     expect((screen.getByTestId('settings-key-back-clear') as HTMLButtonElement).disabled, 'nothing to clear').toBe(true);
     fireEvent.click(screen.getByTestId('settings-key-undo-clear'));
     fireEvent.click(screen.getByTestId('settings-keys-reset'));
-    expect(store.saved).toEqual([{ keys: { go: ['Space', 'Enter'], back: [], undo: [] } }, { keys: {} }]);
+    expect(prefsStub.saved).toEqual([{ keys: { go: ['Space', 'Enter'], back: [], undo: [] } }, { keys: {} }]);
   });
 });
