@@ -2,12 +2,13 @@
  * Token art picks end to end in real Forge: a player searches "goblin" in the Library's Cards tab,
  * opens the 1/1 red Goblin token by its key (`t:r_1_1_goblin`, what Dragon Fodder makes), and picks a
  * printing that is not its default. The pick is the server's (`/api/me/art`'s `tokenPicks`). They sit
- * a deck of Mountains and Dragon Fodder against the AI, play a Mountain on each of their first two
- * turns and cast Dragon Fodder on the second: both Goblins it makes are drawn as the printing picked.
+ * a deck of Mountains and Dragon Fodder against the AI, play a Mountain each turn and cast Dragon
+ * Fodder once Forge offers it: both Goblins it makes are drawn as the printing picked.
  *
  * The opening hand is random, so the seat mulligans until it holds two Mountains and two Dragon Fodders.
- * The bot's deck is random too: one that counters a player's first spell of the game unless they pay
- * (Chancellor of the Annex) counters the first Fodder, and the second is cast on the next turn.
+ * The bot's deck is random too (`pickLibraryBotDeckId`), so no one turn is promised for the Fodder: a
+ * Lodestone Golem makes it cost three (forge-e2e 47195326977 and 47465094785, both on its first turn),
+ * a counterspell (Chancellor of the Annex) answers the first. Each of my turns tries again.
  *
  * Needs a Forge build (`CARDTABLE_FORGE_JAR` + `CARDTABLE_FORGE_RES`); without one the test SKIPS
  * and its title says why.
@@ -16,7 +17,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { ART_ROUTE } from './art.ts';
 import { PREFIX } from './identities.ts';
-import { castAndPassUntil, clickHandCard, grindPriority, makeTitled, offeredCard, ownNamed, serverLog } from './play/board.ts';
+import { castAndPassUntil, clickHandCard, grindPriority, makeTitled, offeredCard, offeredNamed, ownNamed, serverLog } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
 import { railAt } from './play/combat.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
@@ -27,6 +28,10 @@ const titled = makeTitled(forge);
 const TOKEN = 't:r_1_1_goblin';
 const MAKER = 'Dragon Fodder';
 const LAND = 'Mountain';
+/** How many of my turns the Fodder has to make its Goblins in: a taxed one is cast a turn later, a countered one the turn after. */
+const MY_TURNS = 5;
+/** How long a main phase waits for Forge to offer a card before taking it as unpayable this turn. */
+const OFFER_MS = 10_000;
 
 /** Every art request answered at once with a stand-in: the claim is which id each tile asks for, not the CDN. */
 const ART_STAND_IN = '<svg xmlns="http://www.w3.org/2000/svg" width="488" height="680"><rect width="488" height="680" fill="#2a3a5a"/></svg>';
@@ -55,6 +60,16 @@ async function myMainAfter(page: Page, after: number): Promise<number> {
     { timeoutMs: 120_000 },
   );
   return turn;
+}
+
+/** My hand's `name`, once Forge offers it within {@link OFFER_MS}; undefined when it does not, a turn whose mana cannot pay for it. */
+async function offeredWithin(page: Page, name: string): Promise<number | undefined> {
+  const until = Date.now() + OFFER_MS;
+  for (;;) {
+    const id = await offeredNamed(page, name, 'hand');
+    if (id !== undefined || Date.now() >= until) return id;
+    await page.waitForTimeout(250);
+  }
 }
 
 /** Play a Mountain from my hand and wait for it on my battlefield. */
@@ -112,15 +127,12 @@ forgeTest(titled('a picked token printing is what the board draws the tokens a c
     return countered() > before;
   };
 
-  // My first turn: a Mountain. My second: a Mountain and Dragon Fodder, and if it was countered, the other one on my third.
-  const first = await myMainAfter(page, 0);
-  await playLand(page);
-  const second = await myMainAfter(page, first);
-  await playLand(page);
-  if (await castFodder()) {
-    console.log('[token-art] the first Dragon Fodder was countered; casting the second next turn');
-    await myMainAfter(page, second);
-    await castFodder();
+  let turn = 0;
+  for (let mine = 1; (await goblins(page)).length < 2; mine++) {
+    expect(mine, `Dragon Fodder made its Goblins within my first ${MY_TURNS} turns`).toBeLessThanOrEqual(MY_TURNS);
+    turn = await myMainAfter(page, turn);
+    if ((await offeredWithin(page, LAND)) !== undefined) await playLand(page);
+    if ((await offeredWithin(page, MAKER)) !== undefined && (await castFodder())) console.log(`[token-art] the Dragon Fodder of turn ${turn} was countered; casting another next turn`);
   }
 
   const drawn = await goblins(page);
