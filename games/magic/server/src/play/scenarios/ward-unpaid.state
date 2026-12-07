@@ -1,0 +1,15 @@
+# Ward, unpaid: alice casts Lightning Bolt (one Mountain, so nothing is left) at bob's Aboleth Spawn
+# (Ward {2}); she cannot pay {2}, so Forge asks nothing and the Bolt is countered.
+turn=1
+activeplayer=human
+activephase=MAIN1
+humanlife=20
+ailife=20
+humanhand=Lightning Bolt
+humanbattlefield=Mountain
+humanlibrary=Forest;Forest;Forest;Forest;Forest;Forest
+humangraveyard=
+aihand=
+aibattlefield=Aboleth Spawn
+ailibrary=Forest;Forest;Forest;Forest;Forest;Forest
+aigraveyard=
