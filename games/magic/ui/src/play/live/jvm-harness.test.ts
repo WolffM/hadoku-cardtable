@@ -1,6 +1,7 @@
 /*
- * The jar-free half of `jvm-harness.ts`: what an ask's record says after its
- * replies, and what `expectNoDesync` says about a server that keeps talking.
+ * The jar-free half of `jvm-harness.ts`: what a timed-out wait says, what an
+ * ask's record says after its replies, and what `expectNoDesync` says about a
+ * server that keeps talking.
  * The jar half is proven by every `*.jvm.test.ts` that reads
  * `LiveHarness.asks`, and by `prompts.jvm.test.ts`'s rows.
  */
@@ -45,6 +46,12 @@ describe('recordReply: an ask records the reply Forge took', () => {
     const asks = [openRecord('s0-1')];
     recordReply(asks, reply('s0-9', true), { ok: true });
     expect(asks[0]).toMatchObject({ answer: null, outcome: null });
+  });
+});
+
+describe('waitUntil: a timeout names what it waited for', () => {
+  it('rejects with the label alone when it has no dump', async () => {
+    await expect(waitUntil(() => false, 'nothing to happen', 30)).rejects.toThrow(/^timed out waiting for nothing to happen$/);
   });
 });
 

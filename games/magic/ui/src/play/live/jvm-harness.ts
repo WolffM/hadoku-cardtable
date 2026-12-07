@@ -62,7 +62,7 @@ import type { BridgeLine } from '../../../../server/src/play/bridge-protocol.ts'
 import { withEndStepStop } from '../../../../server/src/play/auto.ts';
 import { createMatchRegistry, type Match } from '../../../../server/src/play/match.ts';
 import { WATCHER_SEAT, type ForgeSession } from '../../../../server/src/play/match/forge-session.ts';
-import { available, dumpTimeoutReport, forgeJvmHostFactory, scenarioText, summarizeFrame } from '../../../../server/src/play/scenario.ts';
+import { available, dumpTimeoutReport, forgeJvmHostFactory, scenarioText, summarizeFrame, waitUntil as scenarioWaitUntil } from '../../../../server/src/play/scenario.ts';
 import type { BoardView, DamageHit, FaceHit } from '../board-view.ts';
 import { closeMatch, startMatch, type LiveMatch, type MatchTransport } from './match.ts';
 import { MATCH_EVENTS, type MatchSnapshot, type ServerEnvelope, type WireCursor } from './transport.ts';
@@ -149,23 +149,12 @@ function later(fn: () => void): void {
 }
 
 /**
- * `dump`, when given, is captured on a timeout — `games/magic/server/src/play/
- * scenario.ts`'s `dumpTimeoutReport`, the ONE function both jvm harnesses
- * call (S11, wave 64): before this fold this file kept no bridge stderr and
- * removed the run dir on `stop()`, so a timeout here had nothing to
- * diagnose from (`flow.jvm.test.ts`'s three reds of 2026-10-08). Call this
- * BEFORE `stop()` — same rule `scenario.ts`'s own `waitUntil` follows,
- * because `stop()` is what removes the run dir `bridge.stderr.txt` lives in.
+ * `scenario.ts`'s wait, with this file's dump: `dump`, when given, is captured on a timeout through
+ * `dumpTimeoutReport`, the one report both jvm harnesses write. Call it BEFORE `stop()`, which
+ * removes the run dir `bridge.stderr.txt` lives in.
  */
-async function waitUntil(predicate: () => boolean, label: string, timeoutMs: number, dump?: DumpSource): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (!predicate()) {
-    if (Date.now() > deadline) {
-      const detail = dump === undefined ? '' : ` (${dumpOnTimeout(dump, label)})`;
-      throw new Error(`timed out waiting for ${label}${detail}`);
-    }
-    await new Promise((r) => setTimeout(r, 25));
-  }
+function waitUntil(predicate: () => boolean, label: string, timeoutMs: number, dump?: DumpSource): Promise<void> {
+  return scenarioWaitUntil(predicate, label, timeoutMs, dump === undefined ? undefined : () => dumpOnTimeout(dump, label));
 }
 
 /** This file's own call into the shared dump: a `DumpSource`'s frames, decisions and stderr path. */
