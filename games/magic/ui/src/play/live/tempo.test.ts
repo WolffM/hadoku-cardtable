@@ -11,7 +11,8 @@ import { readSheet, withoutComments } from '@hadoku/game-ui/css-source.testing.t
 import type { BoardCard, BoardPlayer, BoardView, StackEntry } from '../board-view.ts';
 import { BOLT_STAGGER_MS, HIT_MS } from '../motion.ts';
 import type { Departure } from './departures.ts';
-import { diffViews, installNumbers, type ViewDiff } from './numbers.ts';
+import { installNumbers } from './numbers.ts';
+import { diffViews, type ViewDiff } from './view-diff.ts';
 import {
   boardTempoCount,
   countInstance,

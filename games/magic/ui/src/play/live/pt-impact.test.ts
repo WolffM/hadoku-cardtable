@@ -10,7 +10,8 @@ import { motionContext } from '@hadoku/ui-shell/effects';
 
 import type { BoardCard, BoardPlayer, BoardView, StackEntry } from '../board-view.ts';
 import { BEAT_STAGGER_MS } from '../motion.ts';
-import { diffViews, installNumbers } from './numbers.ts';
+import { installNumbers } from './numbers.ts';
+import { diffViews } from './view-diff.ts';
 import { glintCard, impactBadge, PT_IMPACT_MS, ptChanges, ptDirection, type PT, type PTChange } from './pt-impact.ts';
 
 function creature(id: number, power: number | undefined, toughness: number | undefined, extra: Partial<BoardCard> = {}): BoardCard {

@@ -70,7 +70,7 @@ import { lifePayable, lifePerPress, lifePayer, payingMana, undoableManaSource, p
 import { NO_SNAPSHOT_REPORT_MS, reportSwallowedClick, SLOW_CONNECT_REPORT_MS } from './match-reports.ts';
 import { confirmAsk, connectReplay, deliver, fixtureFrames, startReplayServer, until, untilMatch, type ReplayServer } from './replay-server.ts';
 import { HOLD_MAX_MS } from './timed-hold.ts';
-import { diffViews, planRams } from './numbers.ts';
+import { diffViews, planRams } from './view-diff.ts';
 import { MATCH_EVENTS, parseMatchAck, parseServerEnvelope, socketIoMatchTransport } from './transport.ts';
 import { stubMatchTransport } from './transport.testing.ts';
 

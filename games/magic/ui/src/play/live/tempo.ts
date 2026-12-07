@@ -14,7 +14,7 @@
  * cards milled, a life total or a creature's numbers moving. Keys are names, not ids: every copy of a spell
  * and every one of a card's triggers is the same thing drawn again.
  *
- * Both screens diff the same views (`numbers.ts`'s `diffViews`), so both count the same instances and draw
+ * Both screens diff the same views (`view-diff.ts`'s `diffViews`), so both count the same instances and draw
  * each at the same tempo. The count starts again with each turn, and a key seen once plays at 1×.
  *
  * ## The scale
@@ -34,7 +34,7 @@
 
 import { battlefieldEntry, type BoardView, type StackEntry } from '../board-view.ts';
 import type { Mill } from './mill.ts';
-import type { ViewDiff } from './numbers.ts';
+import type { ViewDiff } from './view-diff.ts';
 
 /** How much faster each repeat of one key plays. */
 export const TEMPO_STEP = 0.25;
