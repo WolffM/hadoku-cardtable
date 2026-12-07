@@ -1079,14 +1079,14 @@ export function cursorFor(room: DraftRoom): WireCursor {
  * The payload for one participant, and nothing else.
  *
  * Seated → their own pack and pool. Unseated but a finished pod's drafter →
- * the seat they drafted, still (see `completedSeatOf`). Neither → the
+ * the seat they drafted, still (see `anySeatOf`). Neither → the
  * spectator arm, which has no card fields at all. This is the function
  * `emitPerRecipient` is handed; there is deliberately no variant that returns
  * "the view" without a recipient.
  */
 export function viewForParticipant(room: DraftRoom, participantId: ParticipantId): DraftView {
 	const state = stateOf(room);
-	const seat = seatOf(room.seats, participantId) ?? finishedSeatOf(state, room.seats, participantId);
+	const seat = anySeatOf(state, room.seats, participantId);
 	return seat === null ? spectatorView(state) : viewFor(state, seat);
 }
 
@@ -1129,7 +1129,7 @@ function watchedSeat(state: DraftState, wanted: SeatId | null): SeatId | null {
  */
 export function botSeatAcrossFrom(room: DraftRoom, participantId: ParticipantId): number | null {
 	const state = stateOf(room);
-	const seat = seatOf(room.seats, participantId) ?? finishedSeatOf(state, room.seats, participantId);
+	const seat = anySeatOf(state, room.seats, participantId);
 	return seat === null ? null : botSeatAcross(seat, state.seatCount, (s) => isBotSeat(state, s));
 }
 
@@ -1145,7 +1145,7 @@ export function notesAt(room: DraftRoom, seat: number): Record<string, string[]>
 /** The notes of the seat this participant drafts from, by `viewForParticipant`'s own resolution; none for a person with no seat. */
 export function notesForParticipant(room: DraftRoom, participantId: ParticipantId): Record<string, string[]> {
 	const state = stateOf(room);
-	const seat = seatOf(room.seats, participantId) ?? finishedSeatOf(state, room.seats, participantId);
+	const seat = anySeatOf(state, room.seats, participantId);
 	return seat === null ? {} : notesAt(room, seat);
 }
 
@@ -1160,10 +1160,10 @@ export function botPoolAt(room: DraftRoom, seat: number): DraftCard[] | null {
 }
 
 /**
- * The seat this participant drafted, once its picks are all made — even though
- * they may no longer hold it: left, the 120 s hold ran out, or the process
- * restarted since. A finished seat's pool cannot change, so its drafter owns
- * it for good.
+ * The seat this participant holds, or else the one they drafted, once its
+ * picks are all made — even though they may no longer hold it: left, the
+ * 120 s hold ran out, or the process restarted since. A finished seat's pool
+ * cannot change, so its drafter owns it for good.
  *
  * That holds before the whole pod is done, too: a finished draft goes straight
  * to the deck builder, which leaves the pod while the other humans may still
@@ -1181,7 +1181,9 @@ export function botPoolAt(room: DraftRoom, seat: number): DraftCard[] | null {
  * ever sat in — a bot's — has no participant pointing at it here, so it stays
  * unowned by construction rather than by a check.
  */
-function finishedSeatOf(state: DraftState, table: SeatTable, participantId: ParticipantId): SeatId | null {
+function anySeatOf(state: DraftState, table: SeatTable, participantId: ParticipantId): SeatId | null {
+	const held = seatOf(table, participantId);
+	if (held !== null) return held;
 	const seat = table.remembered[participantId];
 	if (seat === undefined) return null;
 	if (state.status === 'complete') return seat;

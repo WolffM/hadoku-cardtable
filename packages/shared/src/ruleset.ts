@@ -44,7 +44,6 @@ export const RulesetGameSchema = z.strictObject({
 });
 export type RulesetGame = z.infer<typeof RulesetGameSchema>;
 
-export const DRAFT_STEP_KINDS = ['pick', 'burn', 'burn-random', 'pass'] as const;
 /** One step of a pack's pass: take `n`, burn `n` (to nobody's pool), the server burns `n` at random, or pass. */
 export const DraftStepSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.enum(['pick', 'burn', 'burn-random']), n: count(1, 30) }),

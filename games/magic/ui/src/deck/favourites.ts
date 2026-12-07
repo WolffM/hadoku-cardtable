@@ -60,11 +60,6 @@ export function favouritesClient(fetchImpl: Fetch = pageFetch, base: string = ap
   };
 }
 
-/** The caller's starred decks. Throws when the server cannot answer. */
-export async function listFavourites(): Promise<Set<string>> {
-  return (await favouritesClient().library()).favourites;
-}
-
 export function setFavourite(deckId: string, on: boolean): Promise<FavouriteChange> {
   return favouritesClient().setFavourite(deckId, on);
 }

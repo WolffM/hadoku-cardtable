@@ -19,7 +19,7 @@
  */
 
 import type { SeatId } from '@wolffm/rooms-protocol';
-import { meetsNeed, type DraftCard, type DraftLogEntry, type DraftSeen, type PickNeed } from '@hadoku/shared';
+import type { DraftCard, DraftLogEntry, DraftSeen, PickNeed } from '@hadoku/shared';
 import type { DraftState } from '../engine.ts';
 
 /** The state a handler may change in place. */
@@ -251,8 +251,11 @@ export function neighbour(d: Draft, seat: SeatId, side: 'left' | 'right'): SeatI
   return side === 'left' ? (seat + 1) % n : (seat - 1 + n) % n;
 }
 
-export function isCreature(card: DraftCard): boolean {
-  return meetsNeed(card, 'creature');
+/** Move the second card the pick named from `rest` to `taken`, or refuse: it named none, or another use took it. */
+export function takeSecond(e: PickUseEvent): Refusal | void {
+  if (e.extra === undefined) return 'no second card named';
+  if (!e.rest.includes(e.extra)) return 'the second card went to another use';
+  e.taken.push(...e.rest.splice(e.rest.indexOf(e.extra), 1));
 }
 
 /** The mark a pack a card is holding keeps its place in its steps under, until the card puts it back (`putPackLast`). */

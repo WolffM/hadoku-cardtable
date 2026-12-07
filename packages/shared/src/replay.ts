@@ -39,7 +39,6 @@ const ReplayPaceSchema = z.strictObject({
   durationMs: z.number().nonnegative(),
   waitMs: z.number().nonnegative(),
 });
-export type ReplayPace = z.infer<typeof ReplayPaceSchema>;
 
 /** One row of `GET /api/replays`. */
 export const ReplaySummarySchema = z.strictObject({

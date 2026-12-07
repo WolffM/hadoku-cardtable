@@ -12,11 +12,10 @@
  * before any glob, so a file on either never falls through to a glob guess.
  */
 import { existsSync, readFileSync } from 'node:fs';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export type Layer = 'platform' | 'magic' | 'tangled' | 'site';
-export const LAYER_NAMES: readonly Layer[] = ['platform', 'magic', 'tangled', 'site'];
 
 export interface LayersMap {
 	platform: string[];
@@ -172,8 +171,4 @@ export function packageLayerFor(
 		if (layer !== 'platform') return 'magic';
 	}
 	return 'platform';
-}
-
-export function toRepoRelative(absPath: string): string {
-	return relative(REPO_ROOT, absPath).split('\\').join('/');
 }

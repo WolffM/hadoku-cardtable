@@ -41,7 +41,7 @@ import type { DraftCard } from '@hadoku/shared';
 import type { SeatId } from '@wolffm/rooms-protocol';
 import { meetsNeed } from '@hadoku/shared';
 import { creatureTypesOf, keywordsOf } from './card-text.ts';
-import { addEffect, effectsOf, endEffect, note, say, show, turnFaceDown, type CardActions, type Draft, type Family, type PickUseEvent, type Refusal } from './kit.ts';
+import { addEffect, effectsOf, endEffect, note, say, show, takeSecond, turnFaceDown, type CardActions, type Draft, type Family, type PickUseEvent, type Refusal } from './kit.ts';
 
 const OPERATIVE = "Leovold's Operative";
 const AGENT = 'Agent of Acquisitions';
@@ -104,10 +104,8 @@ export const pickUses: Family = {
         extra: true,
         usable: (d, seat) => picking(d, seat).length >= 2,
         apply: (d, e) => {
-          if (e.extra === undefined) return 'no second card named';
-          if (!e.rest.includes(e.extra)) return 'the second card went to another use';
-          e.rest.splice(e.rest.indexOf(e.extra), 1);
-          e.taken.push(e.extra);
+          const refused = takeSecond(e);
+          if (typeof refused === 'string') return refused;
           turnFaceDown(d, e.seat, e.holder);
           addEffect(d, e.seat, { kind: SKIP_NEXT, source: OPERATIVE });
         },
