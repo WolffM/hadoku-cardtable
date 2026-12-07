@@ -449,6 +449,28 @@ describe('installNumbers: dispose', () => {
     vi.advanceTimersByTime(STACK_STAGGER_MS + RISE_MS);
     expect(overlay.querySelectorAll('.board-number')).toHaveLength(0);
   });
+
+  it('a view disposed mid-entry leaves no .board-entry, and its row card visible', () => {
+    // An entry's animations that never finish by themselves: only the dispose can end it.
+    HTMLElement.prototype.animate = (() => ({ finished: new Promise(() => undefined), cancel: () => undefined })) as unknown as HTMLElement['animate'];
+    try {
+      const { canvas } = board();
+      const overlay = canvas.querySelector<HTMLElement>('[data-board-overlay]')!;
+      const handle = installNumbers(canvas, { fastMode: () => false });
+      handle.notify(view([player(0, 20, { isViewer: true, battlefield: [card(7, 0)] }), player(1, 20)]));
+      canvas.querySelector('[data-zone="battlefield"][data-owner="you"]')!.insertAdjacentHTML('beforeend', '<li class="board-card" data-board-card="50" data-card-id="50"></li>');
+      const token = canvas.querySelector<HTMLElement>('[data-board-card="50"]')!;
+      stubBox(token, { left: 700, top: 500, width: 60, height: 84 });
+      handle.notify(view([player(0, 20, { isViewer: true, battlefield: [card(7, 0), { ...card(50, 0), token: true, createdBy: 7 }] }), player(1, 20)]));
+      expect(overlay.querySelector('.board-entry'), 'the token is entering').not.toBeNull();
+
+      handle.dispose();
+      expect(overlay.querySelector('.board-entry')).toBeNull();
+      expect(token.style.visibility).toBe('');
+    } finally {
+      delete (HTMLElement.prototype as { animate?: unknown }).animate;
+    }
+  });
 });
 
 /* ── a resolution's effects, in beats ─────────────────────────────────── */

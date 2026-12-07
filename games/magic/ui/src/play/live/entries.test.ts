@@ -225,6 +225,39 @@ describe('playLanding / playEntry: stand-in alignment and the shove', () => {
     }
   });
 
+  it('a cancelled entry ends at once: its stand-in is gone and its card is shown', async () => {
+    vi.useFakeTimers();
+    try {
+      // Animations that never finish by themselves; a cancel settles one, as the browser's does.
+      const cancelled = vi.fn();
+      HTMLElement.prototype.animate = vi.fn(() => {
+        let stop = (): void => undefined;
+        const finished = new Promise((_, reject) => (stop = () => reject(new DOMException('cancelled', 'AbortError'))));
+        return { finished, cancel: () => (cancelled(), stop()) } as unknown as Animation;
+      });
+      for (const start of [
+        (b: ReturnType<typeof boardWith>) => playEntry({ board: b.board, card: b.cards[4]!, from: null, motion: 'cast', weight: entryWeight(12), key: 'stop' }, motionContext(b.overlay)),
+        (b: ReturnType<typeof boardWith>) => playLanding(b.board, b.cards[4]!, entryWeight(12), 'stop', motionContext(b.overlay)),
+      ]) {
+        const b = boardWith(9, 4);
+        cancelled.mockClear();
+        const run = start(b);
+        let over = false;
+        void run.finished.then(() => (over = true));
+        run.cancel();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(over, 'over at once, not when the animations would have ended').toBe(true);
+        expect(cancelled, 'what it was animating is stopped').toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(b.overlay.querySelector('.board-entry, .board-entry__debris, .board-entry__thump'), 'nothing left in the overlay, and nothing drawn after').toBeNull();
+        expect(b.cards[4]!.style.visibility).toBe('');
+        b.board.remove();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('playLanding alone (Fast Mode) draws the weight effects without hiding or moving the card', async () => {
     stubAnimate();
     const { board, overlay, cards } = boardWith(1, 0);
