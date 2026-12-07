@@ -9,7 +9,7 @@ import { stubBox } from '@hadoku/game-ui/fake-layout.testing.ts';
 
 import type { BoardPlayer, BoardView } from '../board-view.ts';
 import { boardStage } from '../motion.ts';
-import { Stage } from '@hadoku/ui-shell/motion';
+import { setMotionChoices, Stage } from '@hadoku/ui-shell/motion';
 import { diceOf, diePath, facesOf, installDice, nextFace, rollMs, shapeOf, TUMBLE_MS, tumbleFrames } from './dice.ts';
 import { shownRoll, type ShownRoll } from './shown.ts';
 
@@ -259,5 +259,21 @@ describe('what the roll decides waits for the die', () => {
       restore();
       vi.useRealTimers();
     }
+  });
+});
+
+describe('Card motion off reaches the layer', () => {
+  afterEach(() => setMotionChoices({}));
+
+  it('with the switch off and no seam passed, the die lands on its result at once: nothing tumbles', () => {
+    setMotionChoices({ cardMotion: false });
+    const canvas = board();
+    const dice = installDice(canvas);
+    dice.notify([roll()], view);
+    const die = canvas.querySelector<HTMLElement>('[data-board-overlay] .board-die')!;
+    expect(die.dataset.dieFace).toBe('14');
+    expect('dieLanded' in die.dataset).toBe(true);
+    expect('dieDown' in die.dataset, 'down at once').toBe(true);
+    dice.dispose();
   });
 });

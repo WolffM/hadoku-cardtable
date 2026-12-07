@@ -14,6 +14,7 @@ import { readSheet, withoutComments } from '@hadoku/game-ui/css-source.testing.t
 import type { BoardCard, BoardPlayer, BoardView, StackEntry } from '../board-view.ts';
 import { ATTACK_BEAT_MS, boardStage, BOLT_STAGGER_MS, CUE, HIT_MS, damagePower, GLIDE_MS, REVEAL_BEAT_MS, type BoardSound } from '../motion.ts';
 import { damageSize, motionContext } from '@hadoku/ui-shell/effects';
+import { setMotionChoices } from '@hadoku/ui-shell/motion';
 
 const boardSoundsAt = (seq: number): readonly BoardSound[] => stage.cueAt<readonly BoardSound[]>(CUE.sounds, seq) ?? [];
 const lifeImpactAt = (seq: number): number | null => stage.cueAt(CUE.life, seq);
@@ -932,6 +933,23 @@ describe('installNumbers: a resolution’s hits', () => {
     expect(face.hasAttribute('data-hit-flash')).toBe(false);
     expect(overlay.querySelector('.board-number')?.textContent).toBe('-2');
     handle.dispose();
+  });
+
+  describe('Card motion off reaches the layer', () => {
+    afterEach(() => setMotionChoices({}));
+
+    it('with the switch off and no seam passed, the number appears in place and nothing flies to the face', () => {
+      setMotionChoices({ cardMotion: false });
+      vi.useFakeTimers();
+      const { canvas, overlay, face } = sorinBoard();
+      const handle = installNumbers(canvas, { fastMode: () => false });
+      handle.notify(withStack(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 20)]), [item(40, 8)]));
+      handle.notify(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 18)]));
+      expect(overlay.querySelector('.effect-hit'), 'no flight').toBeNull();
+      expect(face.hasAttribute('data-hit-flash')).toBe(false);
+      expect(overlay.querySelector<HTMLElement>('.board-number')?.dataset.numberReduced, 'the reduced number').toBe('');
+      handle.dispose();
+    });
   });
 });
 

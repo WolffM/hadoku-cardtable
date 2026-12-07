@@ -13,7 +13,7 @@ import { INPUT_FRAMES } from '@hadoku/forge-wire';
 import { buttonsFrame, promptFrame } from '../../../../packages/forge-wire/src/frames.testing.ts';
 
 import { unlockAfter } from '../motion.ts';
-import type { Stage, StageHold } from '@hadoku/ui-shell/motion';
+import { setMotionChoices, type Stage, type StageHold } from '@hadoku/ui-shell/motion';
 import type { MatchTransport } from './match.ts';
 import { MATCH_EVENTS } from './transport.ts';
 import { FLIP_MS } from './CoinToss.tsx';
@@ -1085,6 +1085,19 @@ describe('a die or a coin in the air', () => {
     inner.deliver(rolled([14]));
     inner.deliver(ASK);
     expect(received).toHaveLength(2);
+  });
+
+  describe('Card motion off reaches the layer', () => {
+    afterEach(() => setMotionChoices({}));
+
+    it('with the switch off and no seam passed, a die has no air: nothing waits for it', () => {
+      setMotionChoices({ cardMotion: false });
+      const inner = fakeInner();
+      const { received } = paced(inner, { initialFast: true });
+      inner.deliver(rolled([14]));
+      inner.deliver(ASK);
+      expect(received).toHaveLength(2);
+    });
   });
 });
 

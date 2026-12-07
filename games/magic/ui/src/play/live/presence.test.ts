@@ -7,7 +7,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { stubBox, stubLayout, type Box } from '@hadoku/game-ui/fake-layout.testing.ts';
-import { resetFrames } from '@hadoku/ui-shell/motion';
+import { resetFrames, setMotionChoices } from '@hadoku/ui-shell/motion';
 import { OFFERED_EVENT, PLACED_EVENT, PLACEMENT_EVENT, PRESENCE_EVENT, PRESENCE_SEND_MS } from '@hadoku/shared';
 
 import { forgetPendingPlacements, pendingPlacementFor } from '../placement.ts';
@@ -2030,6 +2030,34 @@ describe('a held card in a replay is drawn face up; on a live board it is only e
     t.receiveReplayHeld({ card: 42 });
     t.receive(held);
     expect(canvas.querySelector('.presence__back')!.hasAttribute('data-face')).toBe(false);
+    handle.dispose();
+  });
+});
+
+describe('Card motion off reaches the layer', () => {
+  afterEach(() => setMotionChoices({}));
+
+  it('with the switch off and no seam passed, a cancelled play’s back is simply gone: nothing glides home', async () => {
+    setMotionChoices({ cardMotion: false });
+    const { canvas } = board();
+    const backs = theirHandBacks(canvas, 2);
+    const t = fakeTransport();
+    let wake: (() => void) | null = null;
+    const handle = installPresence({ canvas, host: { ...host(t), watch: (cb) => ((wake = cb), () => undefined), cardsOf: () => [] } });
+    const frame = (): Promise<unknown> => new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    const at = { zone: 'battlefield' as const, x: 0.3, y: 0.5 };
+    t.receive({ matchId: 'm-1', type: 'presence', seat: 1, pointer: at, held: false, from: null, arranging: null, placing: { at } });
+    const back = canvas.querySelector<HTMLElement>('.presence__back[data-waiting]')!;
+    stubBox(back, { left: 270, top: 370, width: 60, height: 84 });
+    backs[1]!.remove();
+    wake!();
+    await frame();
+    const [home] = theirHandBacks(canvas, 1);
+    stubBox(home!, { left: 170, top: 20, width: 60, height: 84 });
+    wake!();
+    await frame();
+    expect(canvas.querySelector('.presence__back'), 'nothing of theirs stands on the board').toBeNull();
+    expect(canvas.querySelector('.presence__handoff'), 'no back glides home').toBeNull();
     handle.dispose();
   });
 });

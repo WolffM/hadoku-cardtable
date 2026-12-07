@@ -9,7 +9,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeRect, stubBox, stubLayout, type Box } from '@hadoku/game-ui/fake-layout.testing.ts';
 import { readSheet, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
-import { resetFrames, type Rect } from '@hadoku/ui-shell/motion';
+import { resetFrames, setMotionChoices, type Rect } from '@hadoku/ui-shell/motion';
 
 // The artist table is a lazy chunk a chip's credit waits for (`draft/artists.ts`). Loaded here, with the
 // file, so the credit's own import is answered from the module cache: fetched inside a test, the half
@@ -1935,6 +1935,22 @@ describe('installPlaced: a counter (AE27)', () => {
     const el = canvas.querySelector<HTMLElement>('[data-placed-spell="9"]')!;
     expect(el.hasAttribute('data-placed-countered'), 'never the crack').toBe(false);
     expect(el.hasAttribute('data-placed-leaving'), 'the house glide').toBe(true);
+    handle.dispose();
+  });
+});
+
+describe('Card motion off reaches the layer', () => {
+  afterEach(() => setMotionChoices({}));
+
+  it('with the switch off and no seam passed, a counter and its target go at once, nothing drawn leaving', () => {
+    setMotionChoices({ cardMotion: false });
+    const { canvas } = board();
+    placeSpell(301, { x: 400, y: 300 }, 'them');
+    placeSpell(302, { x: 450, y: 300 }, 'you');
+    const handle = installPlaced(canvas);
+    handle.notify(view([stackItem(10, { sourceCardId: 302, targetStackItemId: 9 }), stackItem(9, { sourceCardId: 301 })]));
+    handle.notify(view([], [], [9]));
+    expect(canvas.querySelector('[data-placed-spell]'), 'no blink, no crack: both gone in place').toBeNull();
     handle.dispose();
   });
 });

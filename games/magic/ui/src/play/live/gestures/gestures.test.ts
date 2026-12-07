@@ -34,7 +34,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeRect, stubBox } from '@hadoku/game-ui/fake-layout.testing.ts';
-import { resetFrames } from '@hadoku/ui-shell/motion';
+import { resetFrames, setMotionChoices } from '@hadoku/ui-shell/motion';
 import { createElement, useSyncExternalStore } from 'react';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { parseServerFrame, type OfferedAbility, type ServerFrame } from '@hadoku/forge-wire';
@@ -3673,6 +3673,33 @@ describe('a played card waits where it was let go until Forge has it on the batt
       glides.restore();
       spy.mockRestore();
     }
+  });
+
+  describe('Card motion off reaches the layer', () => {
+    afterEach(() => setMotionChoices({}));
+
+    it('with the switch off and no seam passed, a played card is simply in its row: nothing travels', async () => {
+      setMotionChoices({ cardMotion: false });
+      const { s, m, canvas } = await gestureBoard();
+      gestures!.dispose();
+      gestures = installGestures({ canvas, match: m });
+      const hand = mineOf(m).hand!.map((c) => c.id);
+      const battlefield = mineOf(m).battlefield.map((c) => c.id);
+      const card = hand[0]!;
+      for (const f of notify([promptFrame('Priority'), weaklyFrame([card]), buttonsFrame()])) s.send(f);
+      await untilMatch(m, () => expect(m.weaklySelectable).not.toBeNull());
+      const myBattlefield = canvas.querySelector<HTMLElement>('[data-zone="battlefield"][data-owner="you"]')!;
+      fireEvent.pointerDown(cardEl(canvas, card), { button: 0, clientX: 10, clientY: 10 });
+      fireEvent.pointerMove(myBattlefield, { clientX: 400, clientY: 300 });
+      fireEvent.pointerUp(myBattlefield, { clientX: 400, clientY: 300 });
+      await s.untilClientFrames(1);
+      s.send(zones({ Hand: hand.filter((id) => id !== card), Battlefield: [...battlefield, card] }));
+      await waitFor(() => expect(onMyBattlefield(canvas, card)).not.toBeNull());
+      await waitFor(() => expect(canvas.querySelector('[data-cast-lift]')).toBeNull());
+      expect(canvas.querySelector('[data-cast-ghost]')).toBeNull();
+      expect(canvas.querySelector('.board-entry'), 'no entry stand-in travels').toBeNull();
+      expect(onMyBattlefield(canvas, card)!.hasAttribute('data-cast-landing'), 'it is simply there').toBe(false);
+    });
   });
 
   it('§S: once the spell is really on the stack, live/placed.ts draws it at the park point and the ghost hands off to it', async () => {
