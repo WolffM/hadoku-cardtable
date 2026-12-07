@@ -16,7 +16,9 @@
  *   divergence without re-running the JVM.
  * - A second such match on scenario `af29-goblin-guide`, whose Goblin Guide makes its defender reveal
  *   the top of his library: the rebuilt watcher stream shows the watchers the same reveals, ends them
- *   at the same frames and says the same messages as the live one did.
+ *   at the same frames and says the same messages as the live one did. The ask that ends the reveal
+ *   comes after both boards already match the end line's, so this is also what holds a rebuild to
+ *   the end line's `asks`: one that settles on its boards alone never closes the reveal.
  */
 
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
