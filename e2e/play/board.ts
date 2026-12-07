@@ -1395,13 +1395,15 @@ export async function intoReplacedGame(page: Page, fresh: (hash: string) => bool
 /**
  * Into a series' next game from outside the board, by whichever gate this screen has: the sideboard
  * step's own "Enter game" (`game-result-enter`) or the table's door once it says Enter game. Returns
- * once the page's own URL matches `matchUrl` (which must anchor the match route, e.g. `/#\/match\//`).
+ * once the page's own URL matches `matchUrl` (which must anchor the match route, e.g. `/#\/match\//`)
+ * and is not the address it was called on, so a result screen on game 1's board is not taken for
+ * game 2. A page already in the next game has arrived: the gate is drawn only until its press lands,
+ * and a wait that started before it drew can see it gone (hadoku-cardtable#304).
  */
 export async function pressIntoGame2(page: Page, matchUrl: RegExp, timeout: number): Promise<void> {
-  const gate = page.getByTestId('game-result-enter').or(door(page, 'enter'));
-  await expect(gate, 'the next game exists; a way into it is offered').toBeVisible({ timeout });
-  await gate.click();
-  await page.waitForURL(matchUrl, { timeout });
+  const from = page.url();
+  const gate = page.getByTestId('game-result-enter').or(door(page, 'enter')).first();
+  await pressUntilCarried(page, gate, (url) => url.href !== from && matchUrl.test(url.href), timeout, 'the next game exists, and the page is in it: by its Enter game, or already');
 }
 
 /** Draw a box from empty table around every card in `ids`, and let go. */
