@@ -1,0 +1,28 @@
+# "Testing: Board — Exiled-card chips" (room/testing-rooms.ts): the operator, 2026-12-07, checks on PPE that a
+# permanent wears a chip for an exiled card only when it reads that card again. The human's main on turn 1,
+# eight permanents each with a card exiled with it (the board of af744-exile-chips.state):
+#   Food Chain              no chip: Hill Giant went to its cost, and nothing reads it again
+#   Lion Sash               no chip: Llanowar Elves came from a graveyard, and nothing reads it again
+#   Banisher Priest         a chip for Serra Angel, held until the Priest leaves
+#   Portable Hole           a chip for Ornithopter, held until the Hole leaves
+#   Oblivion Ring           a chip for Sol Ring, which it returns
+#   Agatha's Soul Cauldron  a chip for Craw Wurm, whose abilities it grants
+#   Mosswort Bridge         a face-down chip: Lightning Bolt, hidden away
+#   Gonti, Lord of Luxury   a face-down chip: Shock, taken from the AI's library
+# Then activate Food Chain and exile the Grizzly Bears for its cost: the Bears join the exile, and Food Chain
+# still wears no chip.
+turn=1
+activeplayer=human
+activephase=MAIN1
+humanlife=20
+ailife=20
+humanhand=
+humanbattlefield=Food Chain|Id:301;Lion Sash|Id:302;Banisher Priest|Id:303;Oblivion Ring|Id:304;Agatha's Soul Cauldron|Id:305;Mosswort Bridge|Id:306;Gonti, Lord of Luxury|Id:307;Portable Hole|Id:308;Grizzly Bears
+humanlibrary=Forest;Forest;Forest;Forest;Forest;Forest
+humangraveyard=
+humanexile=Hill Giant|ExiledWith:301;Llanowar Elves|ExiledWith:302;Lightning Bolt|ExiledWith:306|FaceDown
+aihand=
+aibattlefield=Plains
+ailibrary=Plains;Plains;Plains;Plains;Plains;Plains
+aigraveyard=
+aiexile=Serra Angel|ExiledWith:303;Sol Ring|ExiledWith:304;Craw Wurm|ExiledWith:305;Shock|ExiledWith:307|FaceDown;Ornithopter|ExiledWith:308

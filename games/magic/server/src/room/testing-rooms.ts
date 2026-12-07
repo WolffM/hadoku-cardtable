@@ -105,6 +105,10 @@ const SPECS: readonly TestingRoomSpec[] = [
 	// The operator, 2026-12-03: a dual with no effect, a dual whose effect is activatable, a dual whose
 	// effect is not, and a mono-coloured and a colourless land with several.
 	{ name: 'Testing: Board — Nonbasic lands', gameType: 'constructed-1v1', mode: BOARD_STATE_MODE, scenario: scenarioText('tr-lands') },
+	// The operator, 2026-12-07, checking two fixes on PPE: which exiled cards a permanent wears as chips, and the
+	// names of a two-pile split's piles.
+	{ name: 'Testing: Board — Exiled-card chips', gameType: 'constructed-1v1', mode: BOARD_STATE_MODE, scenario: scenarioText('tr-exile-chips') },
+	{ name: 'Testing: Board — Fact or Fiction piles', gameType: 'constructed-1v1', mode: BOARD_STATE_MODE, scenario: scenarioText('tr-fof-piles') },
 ];
 
 /** The set-draft room's own stable name — never the set's name, so a new set releasing never orphans this one and spawns a second. */

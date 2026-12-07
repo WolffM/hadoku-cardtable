@@ -1,0 +1,20 @@
+# "Testing: Board — Fact or Fiction piles" (room/testing-rooms.ts): the operator, 2026-12-07, checks on PPE that
+# a split into two piles names them Pile 1 and Pile 2 (the board of fof-pile.state). Both seats hold Fact or
+# Fiction and four Islands, and both libraries' top five are Llanowar Elves, Lightning Bolt, Brainstorm, Opt
+# and Ponder. The human's main on turn 1: cast Fact or Fiction, and the AI answers it with its own, so both
+# sides of a split come up in one go. First the AI's resolves: the human splits its five, the zones read
+# Pile 1 and Pile 2, and the AI takes one. Then the human's: the AI splits, and the human picks between Pile 1
+# and Pile 2 (scenario-tr-board-states.jvm.test.ts saw this order in real Forge).
+turn=1
+activeplayer=human
+activephase=MAIN1
+humanlife=20
+ailife=20
+humanhand=Fact or Fiction
+humanbattlefield=Island;Island;Island;Island
+humanlibrary=Llanowar Elves;Lightning Bolt;Brainstorm;Opt;Ponder;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island
+humangraveyard=
+aihand=Fact or Fiction
+aibattlefield=Island;Island;Island;Island
+ailibrary=Llanowar Elves;Lightning Bolt;Brainstorm;Opt;Ponder;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island
+aigraveyard=
