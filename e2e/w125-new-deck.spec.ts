@@ -1,6 +1,6 @@
 /**
- * Wave 125 §D, the operator's "decks built from scratch", end to end in real Forge: a player opens
- * New deck (`#/decks/new`), searches the catalog (`GET /api/cards/search`, over this stack's fixture
+ * Wave 125 §D, the operator's "decks built from scratch", end to end in real Forge: a player presses
+ * the Library's New deck, which opens the builder (`#/decks/new`) at once, searches the catalog (`GET /api/cards/search`, over this stack's fixture
  * catalog, never the host's), presses a card in four times, fills the rest with basics, names the
  * deck and saves it (`PUT /api/me/built/:id`). The address moves to the deck's own id. Then a room in
  * Free play offers it under My decks, the player sits it against the AI, and the match reaches turn 1:
@@ -28,8 +28,10 @@ forgeTest(forge.ok ? 'a deck built from search is saved, offered under My decks,
   const alice = await openFriend(browser, 'alice');
   const page = alice.page;
 
-  // New deck: an empty build, the search over Any card.
-  await page.goto(`${stack.origin}${PREFIX}/#/decks/new`);
+  // New deck: straight to an empty build, the search over Any card.
+  await page.goto(`${stack.origin}${PREFIX}/#/library`);
+  await page.getByTestId('library-new-deck').click({ timeout: 30_000 });
+  await page.waitForURL(/#\/decks\/new$/, { timeout: 30_000 });
   await expect(page.getByTestId('deck-editor')).toHaveAttribute('data-mode', 'build', { timeout: 30_000 });
   await expect(page.getByTestId('main-count')).toHaveText('0');
 

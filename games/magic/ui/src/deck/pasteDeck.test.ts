@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /*
- * New deck's pasted list: `pasteDeck.ts` over a stub lookup, then the whole flow — paste in the
- * dialog, fix a missed line in place, Open, and the builder on `#/decks/new` with the main deck and
- * sideboard filled, saved as one deck.
+ * New deck's pasted list: `pasteDeck.ts` over a stub lookup, then the whole flow on `#/decks/new` —
+ * Import, paste in the dialog, fix a missed line in place, Open, and the same screen with the main
+ * deck and sideboard filled, saved as one deck.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createElement } from 'react';
@@ -13,20 +13,17 @@ import { basicLand, deckFromDeckFile, mainDeckSize, sideboardSize } from '@hadok
 
 import poolData from '../draft/pool.json';
 import { serveNamedArt } from '../play/art.testing.ts';
-import { currentRoute } from '@hadoku/game-ui/screens/route.ts';
 import type { Fetch } from '@hadoku/game-ui/http.ts';
 import { tablesClient } from '../screens/tables.ts';
 import { DeckScreen } from '../screens/DeckScreen.tsx';
 import { BUILT_PREFIX, type BuiltDeck, type BuiltDecksClient, type CardLookup } from './builtDecks.ts';
-import { handoff, NEW_DECK } from './newDeck.ts';
-import { PasteDeck } from './PasteDeck.tsx';
+import { NEW_DECK } from './newDeck.ts';
 import { findPasted, foundCount, missed, pastedDeck, refind } from './pasteDeck.ts';
 
 beforeEach(serveNamedArt);
 
 afterEach(() => {
   cleanup();
-  handoff.clear();
   globalThis.location.hash = '';
 });
 
@@ -104,10 +101,20 @@ function stubTables() {
   return tablesClient(fetchImpl, `/t${Math.random()}/`);
 }
 
-describe('New deck → paste → the builder', () => {
-  it('a list with a missed line: the line fixed in place, Open, and the builder holds the main deck and sideboard, ready to save', async () => {
+describe('New deck → Import → the builder', () => {
+  const openNew = (lookup: CardLookup, built = stubBuilt()) => {
+    render(createElement(DeckScreen, { draftId: NEW_DECK, standalone: true, client: stubTables(), built, search: async () => [], lookup, checkDelayMs: 0, saveDelayMs: 0 }));
+    return built;
+  };
+
+  it('a list with a missed line: the line fixed in place, Open, and the same screen holds the main deck and sideboard in place of what was there, ready to save', async () => {
     const lookup = stubLookup();
-    render(createElement(PasteDeck, { onClose: () => undefined, lookup }));
+    const built = openNew(lookup);
+    await screen.findByTestId('deck-editor');
+    for (let i = 0; i < 3; i += 1) fireEvent.click(screen.getByTestId('basic-Plains-more'));
+    expect(screen.getByTestId('main-count').textContent).toBe('3');
+
+    fireEvent.click(screen.getByTestId('built-import'));
     fireEvent.change(screen.getByTestId('new-deck-list'), { target: { value: ARENA } });
     fireEvent.click(screen.getByTestId('new-deck-import'));
 
@@ -115,50 +122,57 @@ describe('New deck → paste → the builder', () => {
     expect((miss as HTMLInputElement).value).toBe(`3 ${B.name.slice(0, -1)} (XXX) 9`);
     expect(screen.getByTestId('new-deck-found').textContent).toBe('23');
     expect(screen.getByTestId('new-deck-import').textContent).toBe('Open');
-    expect(currentRoute()).not.toEqual({ kind: 'decks', draftId: NEW_DECK });
 
     fireEvent.change(miss, { target: { value: `3 ${B.name} (XXX) 9` } });
     fireEvent.keyDown(miss, { key: 'Enter' });
     await waitFor(() => expect(screen.queryByTestId('new-deck-miss')).toBeNull());
     fireEvent.click(screen.getByTestId('new-deck-import'));
-    expect(currentRoute()).toEqual({ kind: 'decks', draftId: NEW_DECK });
-    cleanup();
 
-    const built = stubBuilt();
-    render(createElement(DeckScreen, { draftId: NEW_DECK, standalone: true, client: stubTables(), built, search: async () => [], lookup, checkDelayMs: 0, saveDelayMs: 0 }));
-    await screen.findByTestId('deck-editor');
+    expect(screen.queryByTestId('new-deck')).toBeNull();
     expect(screen.getByTestId('main-count').textContent).toBe('24');
     expect(screen.getByTestId('side-count').textContent).toBe('2');
     expect((screen.getByTestId('built-name') as HTMLInputElement).value).toBe('Pasted Pool');
-    const sideNames = screen.getAllByTestId('card').filter((el) => el.closest('[data-testid="side-grid"]') !== null);
-    expect(sideNames).toHaveLength(2);
+    expect(screen.getAllByTestId('card').filter((el) => el.closest('[data-testid="side-grid"]') !== null)).toHaveLength(2);
 
-    // A sideboard card pressed moves into the deck, as a drafted pool's does.
-    fireEvent.click(sideNames[0]!);
-    expect(screen.getByTestId('main-count').textContent).toBe('25');
-    expect(screen.getByTestId('side-count').textContent).toBe('1');
-
+    // Saved as it was pasted, with no move in between: the Plains pressed before are gone.
     fireEvent.click(screen.getByTestId('built-save'));
     await waitFor(() => expect(built.decks.size).toBe(1));
     const saved = deckFromDeckFile(parseDck([...built.decks.values()][0]!.dck));
-    expect([saved.name, mainDeckSize(saved), sideboardSize(saved)]).toEqual(['Pasted Pool', 25, 1]);
+    expect([saved.name, mainDeckSize(saved), sideboardSize(saved)]).toEqual(['Pasted Pool', 24, 2]);
+    expect([...saved.main, ...saved.basics].map((e) => e.card.name)).not.toContain('Plains');
   });
 
-  it('a list whose every line is found opens the builder at once', async () => {
-    render(createElement(PasteDeck, { onClose: () => undefined, lookup: stubLookup() }));
+  it('a list whose every line is found fills the builder at once', async () => {
+    openNew(stubLookup());
+    await screen.findByTestId('deck-editor');
+    fireEvent.click(screen.getByTestId('built-import'));
     fireEvent.change(screen.getByTestId('new-deck-list'), { target: { value: `4 ${A.name}\n20 Island` } });
     fireEvent.click(screen.getByTestId('new-deck-import'));
-    await waitFor(() => expect(currentRoute()).toEqual({ kind: 'decks', draftId: NEW_DECK }));
-    expect(handoff.get(NEW_DECK)?.name).toBe('New deck');
+    await waitFor(() => expect(screen.queryByTestId('new-deck')).toBeNull());
+    expect(screen.getByTestId('main-count').textContent).toBe('24');
+    expect((screen.getByTestId('built-name') as HTMLInputElement).value).toBe('New deck');
   });
 
-  it('says so for a list with no cards in it, and Empty deck opens an empty builder', async () => {
-    render(createElement(PasteDeck, { onClose: () => undefined, lookup: stubLookup() }));
+  it('says so for a list with no cards in it, and closing leaves the builder as it was', async () => {
+    openNew(stubLookup());
+    await screen.findByTestId('deck-editor');
+    fireEvent.click(screen.getByTestId('built-import'));
+    expect((screen.getByTestId('new-deck-import') as HTMLButtonElement).disabled, 'nothing pasted, nothing to import').toBe(true);
     fireEvent.change(screen.getByTestId('new-deck-list'), { target: { value: '// nothing\nSideboard\n' } });
     fireEvent.click(screen.getByTestId('new-deck-import'));
     expect((await screen.findByTestId('new-deck-error')).textContent).toBe('No cards in that list.');
-    fireEvent.click(screen.getByTestId('new-deck-empty'));
-    expect(currentRoute()).toEqual({ kind: 'decks', draftId: NEW_DECK });
-    expect(handoff.has(NEW_DECK)).toBe(false);
+    fireEvent.click(screen.getByTestId('new-deck-close'));
+    expect(screen.queryByTestId('new-deck')).toBeNull();
+    expect(screen.getByTestId('main-count').textContent).toBe('0');
+  });
+
+  it('a saved deck offers no Import', async () => {
+    const built = stubBuilt();
+    const stored = await built.save({ name: 'Stored', format: 'free', dck: '[metadata]\nName=Stored\n[Main]\n20 Island\n' });
+    if (!stored.ok) throw new Error(stored.message);
+    render(createElement(DeckScreen, { draftId: stored.deck.id, standalone: true, client: stubTables(), built, search: async () => [], lookup: stubLookup(), checkDelayMs: 0, saveDelayMs: 0 }));
+    await screen.findByTestId('deck-editor');
+    expect(screen.getByTestId('built-delete')).toBeTruthy();
+    expect(screen.queryByTestId('built-import')).toBeNull();
   });
 });
