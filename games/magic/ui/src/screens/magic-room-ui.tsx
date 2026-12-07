@@ -1096,7 +1096,7 @@ export function RoomTableScreen({ roomId, tableId, step, initial }: { roomId: st
                       <>
                         <ActionButton
                           action="vs-bot"
-                          className="pod-seats__action"
+                          className="pod-seats__action ct-action"
                           data-testid="play-vs-bot"
                           aria-label="Play the AI"
                           disabled={!canReady || underway}

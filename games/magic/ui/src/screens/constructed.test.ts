@@ -1377,6 +1377,18 @@ describe('a room’s table', () => {
     });
   });
 
+  it('before a deck is picked, the AI button is disabled and reads as disabled, as Ready does', async () => {
+    await mountRoom({ players: [], matchId: null });
+    fireEvent.click(screen.getAllByTestId('pod-seat-sit')[0]!);
+    await screen.findByTestId('seat-stand');
+    const bot = within(openSeat(1)!).getByTestId('play-vs-bot') as HTMLButtonElement;
+    expect(bot.disabled, 'no legal deck of mine yet: the AI cannot start a match').toBe(true);
+    expect(bot.classList.contains('ct-action'), 'a ct-action, so the shared disabled look (.ct-action:disabled) reaches it, as the seat strip’s own buttons carry').toBe(true);
+    const ready = screen.getByTestId('ready-toggle') as HTMLButtonElement;
+    expect(ready.disabled).toBe(true);
+    expect(ready.classList.contains('pill--button'), 'Ready reads as disabled through its own pill').toBe(true);
+  });
+
   it('alone in the room, Play vs Forge AI starts a bot match from the room', async () => {
     const server = await mountRoom({ players: [], matchId: null });
     await pick(UG_POLYMORPH);
