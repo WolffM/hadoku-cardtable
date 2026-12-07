@@ -512,6 +512,7 @@ describe('the seam', () => {
 
     it('tug, eased: when one hand lets go it moves on to the other over a moment, and both screens end where the last let go', () => {
       vi.useFakeTimers();
+      resetFrames();
       const { canvas } = board();
       const handle = installPlaced(canvas, { reducedMotion: () => false });
       handle.notify(view([stackItem(9)]));
@@ -521,7 +522,11 @@ describe('the seam', () => {
       gripStackItem(9, 'you', { x: 200, y: 200 }, 'move', 'you');
       expect(drawnAt(canvas, 9).x, 'between the hands').toBe(300);
       gripStackItem(9, 'you', { x: 200, y: 200 }, 'drop', 'you');
-      expect(drawnAt(canvas, 9).x, 'not a step to their hand').toBe(300);
+      // A grip paints at the next frame: read that paint, one frame into the hand-off's glide.
+      vi.advanceTimersByTime(16);
+      const left = drawnAt(canvas, 9).x;
+      expect(left, 'not a step to their hand').toBeGreaterThanOrEqual(300);
+      expect(left, 'not a step to their hand').toBeLessThan(320);
       vi.advanceTimersByTime(100);
       gripStackItem(9, 'seat:1', { x: 400, y: 200 }, 'move', 'you');
       const mid = drawnAt(canvas, 9).x;
