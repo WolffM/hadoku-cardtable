@@ -72,7 +72,7 @@ interface Frame {
   /** That card exists but is held hidden (`data-placed-pending`): its stand-in is still gliding into the gap. */
   placedHeld: boolean;
   stack: number;
-  /** Stack items Forge has that the stack is leaving to the played card (`data-carried`) — bookkeeping only now, see `Board.tsx`'s `StackView`. */
+  /** Stack items Forge has that the stack is leaving to the played card (`data-carried`) — bookkeeping only now, see `stack-view.tsx`'s `StackView`. */
   carried: number;
   confirm: boolean;
   /** The viewer's own battlefield scrolls inside itself. */

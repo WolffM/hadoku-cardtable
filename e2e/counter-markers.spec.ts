@@ -1,7 +1,7 @@
 /**
  * The operator, 2026-11-30: *"make sure that hovering the counter tells you what it is. also make
  * sure that a creature with multiple different kinds of counters on it has different markers for
- * each of them."* `Counters` (`games/magic/ui/src/play/Board.tsx`) draws one marker per kind: a
+ * each of them."* `Counters` (`games/magic/ui/src/play/CardBadges.tsx`) draws one marker per kind: a
  * +1/+1 counter the compact `+N`, a kind the Mana font draws its glyph and count, any other its count
  * and name; the board's tooltip names each.
  *

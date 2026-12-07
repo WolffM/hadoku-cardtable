@@ -1,5 +1,5 @@
 /**
- * The tag rail (`Board.tsx`'s `CardTags`): one row of chips right-aligned directly above the P/T
+ * The tag rail (`CardBadges.tsx`'s `CardTags`): one row of chips right-aligned directly above the P/T
  * badge, which ends in a "+N" chip when the card is too narrow for the lot. The operator,
  * 2026-10-28: *"when a creature is turned sideways and has multiple keywords … eventually the
  * power/toughness is not visible anymore … we gotta make sure that always shows."* One row can

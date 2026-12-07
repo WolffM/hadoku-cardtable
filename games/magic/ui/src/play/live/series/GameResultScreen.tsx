@@ -161,8 +161,8 @@ const OUTCOME_TITLE: Readonly<Record<GameOutcome, string>> = {
 };
 
 /**
- * A player's face, for the result screen. Not `Board.tsx`'s `PlayerFace`
- * (unexported, and drawn for a different job — a clickable target with a life
+ * A player's face, for the result screen. Not `seat.tsx`'s `PlayerFace`
+ * (drawn for a different job — a clickable target with a life
  * badge): the same `Avatar`, sized by `result.css`.
  *
  * `rematch`: this player has pressed Rematch — a check over their face.

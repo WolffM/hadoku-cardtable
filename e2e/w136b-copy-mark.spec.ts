@@ -1,7 +1,7 @@
 /**
  * Wave 136 §B, #6 — a copy wears a copy mark. A card that entered as a copy of another reads, on the
  * board, as the card it copies; `copyOfCard` (`games/magic/ui/src/play/adapter.ts`) reads Forge's
- * `Cloned`/`Cloner`/`PaperCardBackup` and `StateMarks` (`games/magic/ui/src/play/Board.tsx`) draws a
+ * `Cloned`/`Cloner`/`PaperCardBackup` and `StateMarks` (`games/magic/ui/src/play/CardBadges.tsx`) draws a
  * `copy` mark whose tooltip names the card's own printed card and what it copies.
  *
  * Scenario `w136b-clone`: alice casts Clone and has it enter as a copy of her Grizzly Bears. On both

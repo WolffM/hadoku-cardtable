@@ -2,7 +2,7 @@
  * Wave 121 §B, AF631 — the operator, 2026-11-16: *"summoning sickness indicator is too small"*.
  *
  * `tp-tooltips.state` (shared, `e2e/tp-tooltips.spec.ts`): alice's Hill Giant is dealt
- * summoning-sick (`|SummonSick`), so its own corner mark (`Board.tsx`'s `StateMarks`,
+ * summoning-sick (`|SummonSick`), so its own corner mark (`CardBadges.tsx`'s `StateMarks`,
  * `data-mark="sick"`) is drawn on both screens — the shared mechanism every other state mark
  * (`cantBlock`, `attacking`, `blocking`) also draws through, so enlarging it enlarges all four
  * rather than special-casing one.

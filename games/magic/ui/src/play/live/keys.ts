@@ -52,7 +52,7 @@ const PRESSES: Readonly<Record<Exclude<BoardKey, 'confirm'>, string>> = {
   yield: '[data-testid="live-button-end-turn"]',
 };
 
-/** Every decision's answers: a box's answer row, and on a phone the action bar's (`LiveBoard.tsx`'s `BarAnswer`). */
+/** Every decision's answers: a box's answer row, and on a phone the action bar's (`LiveSheets.tsx`'s `BarAnswer`). */
 const ANSWERS = '.answers button, .action-bar__slot button';
 
 /** The marker on an answer the confirm key may press. */

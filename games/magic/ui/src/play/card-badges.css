@@ -324,7 +324,7 @@
   color: var(--danger-ink);
 }
 
-/* A kind the Mana font draws wears its glyph before its count (`CardOnBoard.tsx`'s `CounterFace`), so two
+/* A kind the Mana font draws wears its glyph before its count (`CardBadges.tsx`'s `CounterFace`), so two
    kinds on one card are two different shapes, not two numbers. */
 .board-card__counter-glyph {
   margin-right: 1px;
@@ -333,7 +333,7 @@
 }
 
 /*
- * The tag rail (`CardOnBoard.tsx`'s `CardTags`, `tag-rail.ts`): ONE row, right-aligned, directly above
+ * The tag rail (`CardBadges.tsx`'s `CardTags`, `tag-rail.ts`): ONE row, right-aligned, directly above
  * the P/T badge, so the tags never cover the P/T on any card, turned or not. Its bottom is the badge's top (the badge's own
  * bottom, line and rule, `--pt-font` on a pile) and a gap, so it cannot reach the badge on any
  * card; a single counters row (bottom-left) ends a pixel below it. The row never wraps:
@@ -390,7 +390,7 @@
 }
 
 /*
- * What one of this permanent's resolved abilities left waiting (`CardOnBoard.tsx`'s `CardTags`): the
+ * What one of this permanent's resolved abilities left waiting (`CardBadges.tsx`'s `CardTags`): the
  * tag family's one inverted chip — ink on the
  * card, the card's colour on the glyph — so it reads apart from every word tag beside it.
  */
@@ -409,7 +409,7 @@
   fill: currentColor;
 }
 
-/* The same mark more than once is one chip and how many (`CardOnBoard.tsx`'s `sameMarks`), beside the glyph in the chip's own ink. */
+/* The same mark more than once is one chip and how many (`CardBadges.tsx`'s `sameMarks`), beside the glyph in the chip's own ink. */
 .board-card__tag-count {
   margin-left: 2px;
   font-size: 9px;
@@ -417,14 +417,14 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The eye on a card of yours the opponent was shown (`CardOnBoard.tsx`'s `CardTags`): a drawn glyph in the word tags' own capsule. */
+/* The eye on a card of yours the opponent was shown (`CardBadges.tsx`'s `CardTags`): a drawn glyph in the word tags' own capsule. */
 .board-card__tag[data-seen] {
   display: inline-flex;
   align-items: center;
   padding: 2px 4px;
 }
 
-/* The seen eye, and a keyword the Mana font draws no glyph for in our own mark (`CardOnBoard.tsx`'s `KeywordChip`). */
+/* The seen eye, and a keyword the Mana font draws no glyph for in our own mark (`CardBadges.tsx`'s `KeywordChip`). */
 .board-card__seen-glyph,
 .board-card__keyword-art {
   width: 10px;
@@ -433,7 +433,7 @@
 }
 
 /*
- * A keyword (`CardOnBoard.tsx`'s `KeywordChip`): its Mana ability glyph in a round chip, upright and
+ * A keyword (`CardBadges.tsx`'s `KeywordChip`): its Mana ability glyph in a round chip, upright and
  * turned alike, the word in the tip. The "+N" chip that ends a rail too long for the card wears
  * the same capsule, as wide as its count.
  */
@@ -455,7 +455,7 @@
 }
 
 /*
- * A state Forge tracks on the permanent (`CardOnBoard.tsx`'s `CardTags`): so many of so many, a pip per
+ * A state Forge tracks on the permanent (`CardBadges.tsx`'s `CardTags`): so many of so many, a pip per
  * step, the reached ones in the tag's ink and the rest in its line colour — the damage meter's own
  * filled/empty split (`prompts.css`'s `.prompt__pip`).
  */
@@ -478,7 +478,7 @@
 }
 
 /*
- * What a held card costs now (`CardOnBoard.tsx`'s `CostNow`), over the cost printed in the card's title
+ * What a held card costs now (`CardBadges.tsx`'s `CostNow`), over the cost printed in the card's title
  * bar: the top-right corner, its right edge where the printed pips end, and at least as wide as
  * they are (a pip is about 7% of a card's width) so the cost it replaces does not show beside it.
  * The tag family's capsule, bordered in the P/T badge's own colours: cheaper in the primary,
@@ -782,7 +782,7 @@
 }
 
 /*
- * What a permanent holds (`CardOnBoard.tsx`'s `HeldCards`): each held card's own face, a third of the card's
+ * What a permanent holds (`CardBadges.tsx`'s `HeldCards`): each held card's own face, a third of the card's
  * width, down its left edge from under the name, overlapping a little so two or three still fit. Out of
  * flow and inside the card's face, so nothing about the row's layout moves and it turns with the card;
  * each chip takes the pointer for its hover (the inspector's), and its press is the face's own.

@@ -13,7 +13,7 @@ import './placed.css';
  * of its card, never a second copy of it — half a card tall, the source's art as a band with its
  * name, the ability's own text beneath, rounded, no frame, an accent glow. Mock-up: the operator's
  * `ae29-options.html`, option 1. Drawn for an ability on the stack (`placed.ts`) and for a
- * player's emblems, which the avatar's hover enlarges (`Board.tsx`'s `SeatFace`).
+ * player's emblems, which the avatar's hover enlarges (`seat.tsx`'s `PlayerFace`).
  *
  * The band is the art without the card's frame, so it carries the illustrator and copyright itself
  * (Scryfall's image guidelines for art shown cropped), and shows no art it cannot credit. A source

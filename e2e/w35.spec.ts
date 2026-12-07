@@ -777,7 +777,7 @@ forgeTest(titled('R11 — the turn counter is in the logbook, not the phase rail
 /* ── 11. R16 — result screen ────────────────────────────────────────────── */
 
 /*
- * `LiveBoard.tsx`'s `GameResultScreen`. Its Rematch and Main menu buttons —
+ * `series/GameResultScreen.tsx`'s `GameResultScreen`. Its Rematch and Main menu buttons —
  * and the leader handoff when the leader leaves — are `w69-rematch.spec.ts`'s.
  */
 forgeTest(titled('R16 — a concede shows Defeat to the conceder and Victory to the other seat'), async ({ browser, stack }) => {

@@ -8,7 +8,7 @@
  * The answer is this file: ONE pill component, drawn from `adapter.ts`'s
  * `BoardCard.relations` — whatever Forge's own relation properties say about
  * a card (haunt, encode, a must-block list; what a card holds, an imprint among it, is
- * drawn as chips instead, `Board.tsx`'s `HeldCards`),
+ * drawn as chips instead, `CardBadges.tsx`'s `HeldCards`),
  * read generically off the property table (`adapter.ts`'s `RELATION_PROPS`).
  * A relation Forge adds some day is one more row in that table; nothing here
  * changes per card.

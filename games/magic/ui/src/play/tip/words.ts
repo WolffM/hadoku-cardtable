@@ -4,16 +4,16 @@
  */
 import type { BoardCardChoice, BoardCardState, BoardCardWaiting, ChoiceKind, StateKind } from '../board-view.ts';
 
-/** A corner mark (`Board.tsx`'s `StateMarks`). */
+/** A corner mark (`CardBadges.tsx`'s `StateMarks`). */
 export const MARK_TIP: Readonly<Record<'sick' | 'cantBlock', string>> = {
   sick: "Summoning sick: it can't attack or use its tap abilities until its controller's next turn",
   cantBlock: "Can't block",
 };
 
-/** The eye tag (`Board.tsx`'s `CardTags`) on a card of yours another player was shown. */
+/** The eye tag (`CardBadges.tsx`'s `CardTags`) on a card of yours another player was shown. */
 export const SEEN_TIP = 'Your opponent has seen this card';
 
-/** A keyword tag (`Board.tsx`'s `CardTags`), by the lower-case keyword. */
+/** A keyword tag (`CardBadges.tsx`'s `CardTags`), by the lower-case keyword. */
 const KEYWORD_TIP: Readonly<Record<string, string>> = {
   flying: "can't be blocked except by creatures with flying or reach",
   reach: 'can block creatures with flying',
@@ -38,7 +38,7 @@ export function keywordTip(tag: string, from: readonly string[] = []): string {
   return does === undefined ? `${tag} ${by}` : `${tag}: ${does} ${by}`;
 }
 
-/** What a choice tag (`Board.tsx`'s `CardTags`) is a choice OF, by `ChoiceKind`. */
+/** What a choice tag (`CardBadges.tsx`'s `CardTags`) is a choice OF, by `ChoiceKind`. */
 const CHOICE_WHAT: Readonly<Record<ChoiceKind, string>> = {
   color: 'Chosen colour',
   type: 'Chosen type',

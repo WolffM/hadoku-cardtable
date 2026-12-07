@@ -113,7 +113,7 @@ function designationsOf(player: BoardPlayer): Designation[] {
  * (`.live__phases`) lands in the second row this band reserves (`--portrait-phase-h`, `portrait.css`);
  * nothing here renders it.
  *
- * The stack chip is a button: tapping it opens `Board.tsx`'s `StackSheet`, the board's own overlay panel.
+ * The stack chip is a button: tapping it opens `stack-view.tsx`'s `StackSheet`, the board's own overlay panel.
  */
 export function PortraitHud({
   opponent,

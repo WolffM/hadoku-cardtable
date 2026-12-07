@@ -1718,7 +1718,7 @@ test(LIVE_TITLE, async ({ browser }) => {
      *
      * **Tightened for wave 36 T10**: wave 35 left this relaxed (sorted by
      * `data-card-id`, merged across tiers) because arrangement was
-     * in-memory-only (`Board.tsx`'s `ARRANGED`, a bare `Map`, never
+     * in-memory-only (`arrangement-store.ts`'s `ARRANGED`, a bare `Map`, never
      * persisted) — any drag, or R9's cast-settle into a specific row slot,
      * was lost on every reload, so comparing exact order/row would have
      * failed on the feature working as shipped. T10 persists `ARRANGED` to

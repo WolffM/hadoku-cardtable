@@ -33,7 +33,7 @@ export function stackAsk(match: LiveMatch): StackAsk | null {
   return { callId: ask.callId, ask, keys: new Map(items.map((i) => [i.stackItemId, i.key])) };
 }
 
-/** A stack item's `<li>`: `data-stack-id` is on it (`Board.tsx`'s `StackItem`). */
+/** A stack item: `data-stack-id` is on it (`placed.ts`'s `ensureElement`). */
 export function stackItemBox(root: ParentNode, id: number): Element | null {
   return root.querySelector(`[data-stack-id="${id}"]`);
 }

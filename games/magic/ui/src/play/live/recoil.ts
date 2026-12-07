@@ -19,7 +19,7 @@ import { animate, STILL, type MotionContext, type Running } from '@hadoku/ui-she
 
 import { homeOf } from './ram.ts';
 
-/** The art inside a face (`Board.tsx`'s `PlayerFace`) that recoils. */
+/** The art inside a face (`seat.tsx`'s `PlayerFace`) that recoils. */
 export const RECOIL_ART = '.face__avatar';
 
 /**

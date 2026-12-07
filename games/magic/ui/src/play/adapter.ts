@@ -441,7 +441,7 @@ function countersOf(obj: WireObject | undefined): { name: string; count: number 
  * battlefield (`ExiledWith`: Hideaway's card, under its land) names that permanent in `tuckedUnder`
  * (the operator, 2026-11-27). It stays in `exile`, where it is, so every reader of zones (sounds,
  * flights, counts) sees what Forge did; only the board's drawing puts it under its keeper
- * (`Board.tsx`'s `withTucked`). A face-up one is not tucked, nor one whose keeper is gone: Forge
+ * (`arrangement.ts`'s `withTucked`). A face-up one is not tucked, nor one whose keeper is gone: Forge
  * leaves `ExiledWith` on a card after the fact (`Card.cleanupExiledWith` never updates the view).
  */
 function tuckHidden(state: WireState, players: BoardPlayer[]): void {
@@ -1099,7 +1099,7 @@ function knownTop(
  * `next` with every card that says what it said in `before` drawn from `before`'s own object, and `before` itself
  * when the whole view does. A card a view asks for again is usually the same object already (`toBoardCard`'s
  * builds); one that is not (a stack chip's, one with a side fact spread onto it) is compared here, so a memoised
- * card (`Board.tsx`'s `CardOnBoard`) sees a new `entry` only when it says something new, and a message that
+ * card (`CardOnBoard.tsx`'s `CardOnBoard`) sees a new `entry` only when it says something new, and a message that
  * changes one life total redraws no card. A view that says what `before` said in every field but `seq` (a frame
  * that moved nothing this seat sees, a redraw for an ask or a seat) IS `before`: nothing that holds it draws again,
  * and its `seq` stays the frame that last changed what it draws. Values are unchanged, so nothing that diffs two

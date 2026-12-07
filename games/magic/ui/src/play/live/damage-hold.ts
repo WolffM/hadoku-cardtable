@@ -1,6 +1,6 @@
 /*
  * A creature's damage is drawn when what hits it lands, never when Forge marks it. Forge marks a wipe's damage on
- * every creature in the frame the spell resolves in, and the P/T badge (`Board.tsx`'s `CreaturePT`) read it at
+ * every creature in the frame the spell resolves in, and the P/T badge (`CardBadges.tsx`'s `CreaturePT`) read it at
  * once: thirteen creatures read `2/-12` while Blasphemous Act's fireballs were still in the air (the operator,
  * 2026-11-01, trailer cut 4: "the crack shouldn't appear until the death animation actually starts, after the
  * fireball animation from the card actually hits").
