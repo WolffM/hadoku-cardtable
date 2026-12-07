@@ -1,5 +1,5 @@
 /**
- * A dead control bar (prod match m-3bc0ad1f5ac1, 2026-10-11):
+ * A dead control bar (a prod match, 2026-10-11):
  *
  *   "after suspending Ancestral Vision there was no way to press next phase/End Turn;
  *   tapping then untapping Ghost Quarter un-softlocked it … how can we prevent this from

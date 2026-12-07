@@ -1,5 +1,5 @@
 /*
- * The operator, 2026-10-11 (match m-131c6008692a, Izzet Control): "clue wasn't clickable until
+ * The operator, 2026-10-11 (Izzet Control): "clue wasn't clickable until
  * after i tapped lands. clue should be activatable there because i clearly did have 2 mana."
  *
  * Scenario `w70-clue`: alice holds a Clue token and four untapped lands of that deck (Shivan Reef,

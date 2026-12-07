@@ -3,7 +3,7 @@
  * probably not a bug but just make sure."*
  *
  * **Verdict: it was a bug, now fixed.** The tracker's reading of a real
- * match's bridge log (`m-234c5f46dd94`, its run dir gone by the time this lane
+ * match's bridge log (its run dir gone by the time this lane
  * started) found two `OK`s from the DEFENDER around one attack: one during
  * `COMBAT_DECLARE_ATTACKERS`, a second confirming the block. Reproducing the
  * attack fresh against a real Forge match (two variants, reading the

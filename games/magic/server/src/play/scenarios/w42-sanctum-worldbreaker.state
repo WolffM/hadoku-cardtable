@@ -1,6 +1,6 @@
 # Wave 42 §P, manager send-back — W18 (Sanctum of Ugin) and W16 (World
 # Breaker) are ONE event, not two. The manager's read of the production log
-# for `m-09487f336215` (~/.pm2/logs/cardtable-out.log): at 01:00:10.781 seat
+# (~/.pm2/logs/cardtable-out.log): at 01:00:10.781 seat
 # 0 auto-paid `{6}{G}` for World Breaker, and at 01:00:10.795 Forge asked
 # `order` (auto-answered) — two SIMULTANEOUS triggers. World Breaker
 # (`forge-gui/res/cardsfolder/w/world_breaker.txt`) has `K:Devoid` (colorless

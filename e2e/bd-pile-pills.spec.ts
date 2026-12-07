@@ -1,5 +1,5 @@
 /**
- * The operator, 2026-10-20 (match m-e6863c7810f1):
+ * The operator, 2026-10-20:
  *
  *  - "notice the extra 1/1 below the stacks of tokens causing a new row? this is happening because the
  *    stacks of tokens have become very small and cannot fit both the 2x and the 1/1 on the same stack.

@@ -1,6 +1,6 @@
 /**
- * Wave 52 §S (A, B) against real Forge — the operator's Augur of Skulls, match
- * m-6ce49e226aef, 2026-10-06:
+ * Wave 52 §S (A, B) against real Forge — the operator's Augur of Skulls,
+ * 2026-10-06:
  *
  *  - (A) *"i would expect the shortcutter not to skip past my upkeep if i have an
  *    active ability in play that requires upkeep."* The bridge names, per priority

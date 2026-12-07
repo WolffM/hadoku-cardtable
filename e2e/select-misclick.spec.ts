@@ -2,10 +2,10 @@
  * A click on nothing never drops a resolution's own choice, and the choice's sheet says whose each
  * card is.
  *
- * thyeggman, 2026-11-29: "If you misclick on nothing while choosing things, sometimes it will just
+ * A player, 2026-11-29: "If you misclick on nothing while choosing things, sometimes it will just
  * cancel your selection and ignore you. … for me it happened with Frantic Search while choosing which
  * lands to untap. I was clicking the lands individually since it's sometimes hard to tell whose lands
- * are whose in the selection window." Their match (m-be46ff30e026, 05:44:03Z): Frantic Search was cast
+ * are whose in the selection window." Their match (05:44:03Z): Frantic Search was cast
  * by a drag, so the hand gesture held it parked through its whole resolution; with two lands picked
  * in the untap choice, a press on their own seat's empty space read as a stray press on a parked
  * cast, and that sent Forge's Cancel (`park how:cancel by:stray-click under:testid:player`) —
@@ -69,7 +69,7 @@ forgeTest(titled('a press on nothing while choosing Frantic Search’s lands kee
   const viewer = Number(await page.locator('.seat[data-viewer]').getAttribute('data-player-id'));
   const them = Number(await page.locator('.seat:not([data-viewer])').getAttribute('data-player-id'));
 
-  // Cast by the drag, as thyeggman did: the gesture parks it for the whole resolution.
+  // Cast by the drag, as the player did: the gesture parks it for the whole resolution.
   const fs = await offeredCard(page, 'Frantic Search', { zone: 'hand', timeout: 30_000, message: 'Frantic Search is offered' });
   const field = (await page.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox())!;
   expect(await dragHandCard(page, fs, { x: field.x + field.width * 0.5, y: field.y + field.height * 0.4 }), 'the press lifted Frantic Search').toBe(true);

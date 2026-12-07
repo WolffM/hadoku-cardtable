@@ -32,7 +32,7 @@ import { setPlayFastModeDefault } from './prefsLocal.ts';
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
 
-/** Alice plays as the operator did (`m-ecaebecacf06`'s `client` info: `fastMode:false`): Forge's frames paced. */
+/** Alice plays as the operator did (their match's `client` info: `fastMode:false`): Forge's frames paced. */
 async function asTheOperatorPlays(page: Page): Promise<void> {
   await setPlayFastModeDefault(page.context(), false);
   await installFrameClock(page);

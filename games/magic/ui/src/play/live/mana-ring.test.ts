@@ -123,7 +123,7 @@ describe('a source’s abilities draw every result at once', () => {
   /*
    * The operator, 2026-11-19: *"the mana circle doesn't work for land cards with multiple special
    * abilities, there's no way to distinguish which special ability is which."* The offer is the one
-   * real Forge sent for that land (match m-4040eb536bf4, ask s0-32).
+   * real Forge sent for that land (ask s0-32).
    */
   it('a source with several other abilities is not a ring: the list of abilities asks', () => {
     const several = offer([

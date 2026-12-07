@@ -3,7 +3,7 @@
 # You may pay an additional {B} as you cast this spell. If you do, when this
 # creature enters, create a 1/1 token copy of it.") and seven Swamps: one
 # Augur cast without its Offspring, one with, on an uncontested turn-1 Main
-# Phase 1. The operator's own card (m-b05f9d974d63).
+# Phase 1. The operator's own card.
 turn=1
 activeplayer=human
 activephase=MAIN1

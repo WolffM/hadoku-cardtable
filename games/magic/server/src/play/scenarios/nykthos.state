@@ -1,4 +1,4 @@
-# The operator's frozen match (m-34ad8755db4d, 2026-10-11): seat 0 holds Nykthos, Shrine to Nyx and a
+# The operator's frozen match (2026-10-11): seat 0 holds Nykthos, Shrine to Nyx and a
 # card it cannot pay for, a Forest on the battlefield, Main Phase 1. Playing Nykthos used to kill the
 # game thread: the actionable sweep (`AvailableActions.canAffordWithManaRocks`) read Nykthos's
 # "{2},{T}: Choose a color …" ability as a mana ability with a mana cost, and its mana part is null

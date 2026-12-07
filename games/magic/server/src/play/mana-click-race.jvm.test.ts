@@ -1,5 +1,5 @@
 /**
- * m-b1bcfd5382d0, 2026-11-21: Player 80583 cast Ice, tapped Creeping Tar Pit for {U} (the browser
+ * 2026-11-21: Player 80583 cast Ice, tapped Creeping Tar Pit for {U} (the browser
  * answered its "which mana ability" ask in 3 ms) and clicked an Island 15 ms later. Forge died in that
  * Island's `selectCard` with a ConcurrentModificationException, and the match went back to the start
  * of the turn on another claw.

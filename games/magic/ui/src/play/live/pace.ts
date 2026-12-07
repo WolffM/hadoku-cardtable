@@ -88,7 +88,7 @@
  * `Phase=COMBAT_DAMAGE`), and those were read as phase steps: a phase with something queued behind it goes
  * at once, so the AI's attack, its damage and the next turn went out in one task and were drawn as ONE
  * view — no attacker drawn attacking, no ram, the life simply lower (`e2e/aa-ai-beats.spec.ts`; in
- * production, `m-dfc6932a95be`'s seq 192→209 and 212→222). So, whoever acts:
+ * production, one match's seq 192→209 and 212→222). So, whoever acts:
  *
  *   - what a frame draws decides its class before the step it moves to ({@link classify});
  *   - a frame the board draws ({@link HELD_BY_THE_BOARD}) never goes out in the same task as another: React

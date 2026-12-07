@@ -630,7 +630,7 @@ describe('pacedMatchTransport: one act at a time', () => {
   });
 
   it('an ask held behind the board is reported with what it waited on, to the match log', async () => {
-    // Thopter Foundry + Sword of the Meek (match m-22c72c4dd6cd): the next loop's question waited on the life gain's beat.
+    // Thopter Foundry + Sword of the Meek: the next loop's question waited on the life gain's beat.
     // The resolution waits its 600 ms gap, then the rest of the beat.
     const inner = fakeInner();
     const board = fakeBoard();

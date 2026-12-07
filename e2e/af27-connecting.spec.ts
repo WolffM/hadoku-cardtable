@@ -2,7 +2,7 @@
  * The operator, 2026-10-13: *"'Connecting...' when making a mulligan decision?
  * seems a bit weird."*
  *
- * The production log of that game (m-dc2c38ce76c0, 2026-10-14 00:25Z): seat 0
+ * The production log of that game (2026-10-14 00:25Z): seat 0
  * was asked Keep/Mulligan at 00:25:56, a deploy restarted the server at
  * 00:25:58 (the match was handed over and resumed), and the two sockets came
  * back at 00:26:07 and 00:26:09. For those ten seconds the board — already

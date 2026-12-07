@@ -1,6 +1,6 @@
 /**
  * The operator, 2026-10-19: *"let's start introducing a custom context menu for some quick actions. The
- * first quick action i need is 'stack all of the same tokens'"* — in match m-e6863c7810f1 their tokens of
+ * first quick action i need is 'stack all of the same tokens'"* — in that match their tokens of
  * one kind sat in many piles (the match log's last `arrangement` for seat 0: piles of 2, 2, 1, 1, 2, …).
  *
  * The operator, 2026-10-20: *"keep tapped and untapped as their own stacks. when untap happens, players

@@ -40,7 +40,7 @@ export function busyReport(src: BusySources): BusyReport {
 	for (const m of src.matches()) {
 		if (!BUSY_MATCH.has(m.status)) continue;
 		// A running match whose seats have all gone (past the grace) holds nobody's game:
-		// the zombie of m-09487f336215 held every deploy for hours on 2026-10-04.
+		// the zombie of a prod match held every deploy for hours on 2026-10-04.
 		if (m.status === 'running' && m.anyoneHere !== undefined && !m.anyoneHere()) continue;
 		runs.push({ id: m.id, kind: 'match', label: `${m.seats.length} seats, ${m.status}` });
 	}

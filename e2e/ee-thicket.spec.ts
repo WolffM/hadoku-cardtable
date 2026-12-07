@@ -1,7 +1,7 @@
 /**
  * A filter land's mana combination reaches the seat that asked for it.
  *
- * The operator, 2026-10-10 (prod m-24f69e2e0b7e): *"i just tapped fire-lit thicket and tried to get it to
+ * The operator, 2026-10-10 (prod): *"i just tapped fire-lit thicket and tried to get it to
  * autopay for the filter ability. it tapped overgrown tomb and i wonder if theres another question that is
  * stuck … worth noting i'm in full control mode here."* Fire-Lit Thicket's "{R/G}, {T}: Add {R}{R}, {R}{G},
  * or {G}{G}" asks which of the three through `assignGenericAmount`, keyed by Forge's `MagicColor.Color`.

@@ -337,7 +337,7 @@ forgeDescribe(title, (config) => {
 	it(
 		"a turn that shuffles before its draw draws the same card when restored: the snapshot carries the game's random",
 		async () => {
-			// 2026-11-21 (m-548a719f5326): a player restarted turn 11 and drew a different card. Land Tax's
+			// 2026-11-21: a player restarted turn 11 and drew a different card. Land Tax's
 			// upkeep trigger searched and shuffled before the draw, and the restored game shuffled on a
 			// random started again from the match's seed, not the one the turn had.
 			const many = ['Savannah Lions', 'Serra Angel', 'Glorious Anthem', 'Wrath of God', 'Swords to Plowshares', 'White Knight', 'Pacifism', 'Disenchant', 'Wild Griffin', 'Suntail Hawk', 'Elite Vanguard', 'Ornithopter', 'Memnite', 'Juggernaut', 'Sol Ring', 'Grizzly Bears', 'Hill Giant', 'Lightning Bolt', 'Giant Growth', 'Shock', 'Llanowar Elves', 'Counterspell', 'Dark Ritual', 'Divination', 'Mind Rot', 'Plains', 'Plains', 'Plains'];
@@ -374,7 +374,7 @@ forgeDescribe(title, (config) => {
 	it(
 		'a restore puts the board back as it was: no replacement effect runs, a token keeps its printing, and the turn shows at once',
 		async () => {
-			// 2026-10-28 (m-b7b9edfcefd6): the restored game asked "pay 2 life?" for a Temple Garden that
+			// 2026-10-28: the restored game asked "pay 2 life?" for a Temple Garden that
 			// had been on the battlefield for turns, drew the board half-built until it was answered,
 			// showed turn 1, and drew Advent of the Wurm's token as Wurmcoil Engine's. The shocklands are
 			// seat 1's, whose asks this harness answers, so a regression is a log line, not a hang.

@@ -41,8 +41,8 @@
  * **An ask stays open for as long as the match lives.** Nothing here aborts
  * one for a seat that went away or took too long: an abort hands Forge a null
  * where most effects expect an answer, and many do not check
- * (`ChooseCardNameEffect.resolve` threw on one on the game thread, prod
- * m-dd37bda1c441, and the game loop died with it). A seat that comes back is
+ * (`ChooseCardNameEffect.resolve` threw on one on the game thread in
+ * prod, and the game loop died with it). A seat that comes back is
  * re-sent every open ask after its snapshot. The browser's own `abort` reaches
  * Forge only for the asks whose aborted answer is Forge's own default, never a
  * null ({@link ABORT_SAFE}); an ask the server cannot parse is shown as a

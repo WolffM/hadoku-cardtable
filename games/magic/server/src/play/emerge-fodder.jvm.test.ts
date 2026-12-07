@@ -1,6 +1,6 @@
 /**
  * A spell in hand that sacrifices a permanent as part of its cost (emerge, offering) leaves that
- * permanent usable, against real Forge. thyeggman, playtest 2026-11-28 (`m-51986d4a2662`):
+ * permanent usable, against real Forge. A playtester, 2026-11-28:
  * *"Talisman of Resilience: can't tap it for mana for some reason."*
  *
  * Their hand held Crabomination (emerge from artifact). At every priority Forge's actionable scan

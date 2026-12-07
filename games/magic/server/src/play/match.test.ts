@@ -1473,7 +1473,7 @@ describe('reconnect: a refresh closes the old socket before the new page joins',
 	}
 
 	// /health/busy counts a running match only while somebody is at it: the zombie of
-	// m-09487f336215 (both seats gone at 01:15/01:19 UTC) held every deploy for hours.
+	// a prod match (both seats gone at 01:15/01:19 UTC) held every deploy for hours.
 	it('anyoneHere follows the seats: here on connect, still here inside the grace, gone after it', () => {
 		const h = refreshing();
 		expect(h.match.anyoneHere(), 'nobody has connected yet').toBe(false);
@@ -2743,7 +2743,7 @@ describe("a trigger's one ability is not a question: the server plays it", () =>
 	});
 
 	it("a click that picks a card from an open selection is not that card's own offer: its trigger is played", () => {
-		// Thopter Foundry sacrificing Sword of the Meek (match m-22c72c4dd6cd): the sacrifice pick is a click on the
+		// Thopter Foundry sacrificing Sword of the Meek: the sacrifice pick is a click on the
 		// Sword, and the Sword's own trigger reached the browser, waiting behind the pacer's beats 2.5 s a loop.
 		const h = harness({}, { open: true });
 		h.host.push({ t: 'frame', seat: 0, frame: { kind: 'notify', method: 'setSelectables', cards: [{ kind: 'card', id: 964 }], min: 1, max: 1, players: [] } });
@@ -3741,7 +3741,7 @@ describe('hold-decide-forward', () => {
 		});
 
 		/*
-		 * thyeggman, 2026-11-29: "When I float mana on an opponent's turn I'm not warned when I'll lose it."
+		 * A player, 2026-11-29: "When I float mana on an opponent's turn I'm not warned when I'll lose it."
 		 * A pass that ends the step with mana the step's end would take is the seat's to make, through the
 		 * ask: the yield passes everything else on their turn, never that.
 		 */

@@ -1,6 +1,6 @@
 /**
  * The operator, 2026-10-24: *"eldrazi spawn on the board should be sacrificable even if theres nothing to
- * do with them."* In match m-32b7a3ef1a95 Spawn token 159 was offered from 04:38:49 on and the server
+ * do with them."* In their match Spawn token 159 was offered from 04:38:49 on and the server
  * logged no click on it. Two browsers, a real Forge match, the operator's two windows: her own Main 1
  * (`scenarios/spawn-own-main.state`) and her response to the other player's Pyroclasm
  * (`scenarios/spawn-response.state`). Each click on the Spawn sacrifices it and floats {C}; a refused

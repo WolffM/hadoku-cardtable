@@ -1,7 +1,7 @@
 /**
  * With one place to send it, one click puts a creature into combat, against a real Forge match.
  *
- * The operator, 2026-11-08, prod match m-e494cfef600d: *"looks like the 'combat attack arrow when only
+ * The operator, 2026-11-08, in a prod match: *"looks like the 'combat attack arrow when only
  * one target is there' didn't land. i'm still having to drag arrows even with only one target"*. A
  * click on an attacker or a blocker aims (`gestures/install.ts`'s `aim`) only when it has a choice
  * (`presses.ts`'s `combatAimer`): against the opponent alone the click is the card's own, and Forge's

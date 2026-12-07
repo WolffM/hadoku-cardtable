@@ -112,7 +112,7 @@ export function castForbiddenTip(
 const times = (n: number): string => (n === 1 ? '' : n === 2 ? ' twice' : ` ${n} times`);
 
 /**
- * Where another player's opening hand stands at your Keep/Mulligan (thyeggman, 2026-11-28: *"the popup
+ * Where another player's opening hand stands at your Keep/Mulligan (a player, 2026-11-28: *"the popup
  * should tell the second player whether the first player has mulliganed and how many cards they
  * kept"*): `Bob kept 7`, `Bob mulliganed`, `Bob mulliganed twice and kept 5`.
  */

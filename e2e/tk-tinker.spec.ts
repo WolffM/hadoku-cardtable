@@ -1,5 +1,5 @@
 /**
- * The operator, 2026-10-20 (match m-b752a3424b43): *"why is my tinker not resolving?"* — *"that
+ * The operator, 2026-10-20: *"why is my tinker not resolving?"* — *"that
  * question never popped up on my screen"*, and after a refresh it did.
  *
  * Tinker: "As an additional cost to cast this spell, sacrifice an artifact. Search your library for an

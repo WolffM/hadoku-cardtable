@@ -1,7 +1,7 @@
 # e2e/af63-decked.spec.ts — a dredge player draws from an empty library.
 # The operator, 2026-10-14, after a game his Dredge deck lost: "'Hadoku — an empty
 # library' but my draw step was replaced by dredge. i dont undersatnd why i lost
-# this game." The log (m-98e9ea85d1bf): the opponent's Brain Freeze and its storm
+# this game." The log: the opponent's Brain Freeze and its storm
 # copies milled his whole library on their turn; at his next draw Forge offered no
 # dredge (Dredge N needs at least N cards in the library — Golgari Thug's
 # replacement checks `DredgeCheckLib GE4`) and he lost to the draw.

@@ -90,7 +90,7 @@
   /*
    * Its lift, held still, never breathing with the bob: a `filter` keyframe cannot be composited, so
    * every card on the stack would be drawn again on every frame — 22 triggers off one Pyroclasm ran a
-   * game at 7 fps for fifteen seconds (match m-14703a9e2126). The bob and the drift are `translate`,
+   * game at 7 fps for fifteen seconds. The bob and the drift are `translate`,
    * `transform` and `rotate`: they move the card's drawn pixels, shadow and all.
    */
   filter: var(--stack-lift);

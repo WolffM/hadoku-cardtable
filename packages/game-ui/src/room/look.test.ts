@@ -83,7 +83,7 @@ describe('FaceDecor in a scrolling list', () => {
    * The event sign-up list (`Signups.tsx`): each face is a round clip inside a row of a list that
    * scrolls, inside a positioned modal. The overlay escapes the face's clip into the row, and was
    * placed against the modal, so scrolling the list moved every face and left its overlay behind
-   * (operator, 2026-11-18: a sakura on thyeggman). The list itself must be what the overlay is
+   * (operator, 2026-11-18: a sakura on a player). The list itself must be what the overlay is
    * placed against.
    */
   it('makes the list that scrolls between the face and its positioned modal the overlay’s reference', () => {

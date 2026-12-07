@@ -350,7 +350,7 @@ describe('POST /api/play/matches', () => {
 			body: JSON.stringify({ opponent: 'human' }),
 		});
 
-	// Match m-13e598202544 (2026-11-07): a page older than the server could not tell it was.
+	// A prod match (2026-11-07): a page older than the server could not tell it was.
 	it('tells every socket the server build on connect, on its own event', async () => {
 		const h = await boot({ build: 'v0.57.0+915f1d2f7' });
 		const alice = await connect(h.port, edgeHeaders('alice'));
@@ -1842,7 +1842,7 @@ describe('shutdown', () => {
 
 	/**
 	 * The operator, 2026-10-17 ~09:50Z: a deploy landed while both players were
-	 * on a finished game's result screen (prod m-e055472e0d6e, `status:"over"` at
+	 * on a finished game's result screen (prod, `status:"over"` at
 	 * shutdown, `handed:[]`). A finished match was never handed over, so its JVM
 	 * was reaped with this process and the next one answered the join `match-gone`
 	 * — "no longer running … the server restarted" over a game that had ended
@@ -2034,7 +2034,7 @@ describe('a newer connection for a seat takes it', () => {
 	});
 
 	/*
-	 * Match m-ca7bad04b715, 2026-10-28: the operator's tab lost its socket without a close
+	 * A match, 2026-10-28: the operator's tab lost its socket without a close
 	 * reaching the server and reconnected 8 s later. The dead socket is `stale` here: still open
 	 * as far as the server can tell, which is exactly what it was.
 	 */

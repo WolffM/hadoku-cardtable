@@ -1,5 +1,5 @@
 /**
- * The operator's frozen match, 2026-10-11 (m-34ad8755db4d): "can't play nykthos?". Seat 1 played
+ * The operator's frozen match, 2026-10-11: "can't play nykthos?". Seat 1 played
  * Nykthos, Shrine to Nyx, Forge was answered "Play land", and then sent nothing again. Its stderr held
  * the reason:
  *

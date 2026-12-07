@@ -574,7 +574,7 @@ export abstract class MatchShell<Line extends { t: string }, Cmd extends { t: st
 	 * A FINISHED match (`over`, inside its `overGraceMs`) is handed over too: its
 	 * players are on its result screen, and the board and the ending they are
 	 * looking at are this match's to answer after a deploy exactly as a running
-	 * game's are (the operator, 2026-10-17, prod m-e055472e0d6e: a deploy turned
+	 * game's are (the operator, 2026-10-17, prod: a deploy turned
 	 * a result screen into "no longer running"). The next process's replay ends
 	 * on the same `gameover`, which re-arms the grace from there.
 	 *

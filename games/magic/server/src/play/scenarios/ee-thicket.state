@@ -4,8 +4,8 @@
 # the three it wants (`PlayerControllerHuman.specifyManaCombo` →
 # `assignGenericAmount`, keyed by `MagicColor.Color`). The Forest pays
 # the {R/G} (in prod it was an Overgrown Tomb, whose own "pay 2 life?" on
-# entering would stop the scenario before the mulligan settles). Prod
-# m-24f69e2e0b7e (2026-10-10) froze on exactly this question.
+# entering would stop the scenario before the mulligan settles). A prod
+# match (2026-10-10) froze on exactly this question.
 turn=1
 activeplayer=human
 activephase=MAIN1

@@ -302,7 +302,7 @@ describe('a first join that times out before the socket connects', () => {
     closeMatch(m);
   });
 
-  // Match m-e449418e2aee, 2026-11-08: the first join was still waiting when the socket connected, so
+  // A match, 2026-11-08: the first join was still waiting when the socket connected, so
   // the connect sent none, and it timed out 30 ms before the server's answer. The page read
   // "Connected, not seated." while the server held its seat and sent it the mulligan.
   it('still waiting when the socket connects, and then unanswered, is sent again', () => {
@@ -478,7 +478,7 @@ describe('the socket transport', () => {
   });
 });
 
-// Match m-ca7bad04b715, 2026-10-28: the server could not tell this tab's reconnect from a second window.
+// A match, 2026-10-28: the server could not tell this tab's reconnect from a second window.
 describe('a reconnect names its tab and says why it dropped', () => {
   it('sends the tab id with every join (not a resync), and reports the drop once the rejoin is answered', () => {
     vi.useFakeTimers();
@@ -3428,8 +3428,8 @@ describe('X1/W14 — attackDefenders and attackAssignment, off the state channel
   });
 
   /*
-   * The operator, 2026-10-13: "enemy planeswalker is showing as clickable". Production match
-   * m-a58ab8a6bb79: at the attacker's own priority stop in declare attackers (OK / End Turn, Forge's
+   * The operator, 2026-10-13: "enemy planeswalker is showing as clickable". In a production match:
+   * at the attacker's own priority stop in declare attackers (OK / End Turn, Forge's
    * offer naming none of the opponent's cards) the seat clicked the opponent's planeswalker, the board
    * sent it, and Forge never answered (`act-unanswered`). A defender is InputAttack's click only.
    */

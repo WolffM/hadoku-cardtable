@@ -1,4 +1,4 @@
-# Two Lion's Eye Diamonds (m-474ce1ddd243, 2026-11-08). LED's mana ability costs
+# Two Lion's Eye Diamonds (2026-11-08). LED's mana ability costs
 # {T}, "discard your hand" and "sacrifice LED", and Forge confirms each of the two
 # non-mana parts with its own Yes/No (`CostDiscard`, `CostSacrifice`). The first LED
 # discards the Forest, so the second's two confirms follow each other with nothing

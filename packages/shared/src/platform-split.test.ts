@@ -1,7 +1,7 @@
 /**
  * Magic's schemas built on `@hadoku/platform-wire` keep their field names: one recorded payload of
- * each comes back equal. Recorded on 2026-11-07: the presence row from a prod match recording
- * (`m-c04f95019ce4.public.jsonl.gz`), the sound event from prod's log (its `data`, as the server
+ * each comes back equal. Recorded on 2026-11-07: the presence row from a prod match recording,
+ * the sound event from prod's log (its `data`, as the server
  * flattened it), the event from the server's own `POST /api/events`.
  */
 import { describe, expect, it } from 'vitest';

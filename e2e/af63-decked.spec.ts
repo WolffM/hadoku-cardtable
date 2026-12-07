@@ -2,7 +2,7 @@
  * A player who loses to their draw is told it was the draw, against real Forge.
  *
  * The operator, 2026-10-14, after his Dredge deck lost: *"'Hadoku — an empty library' but my draw step
- * was replaced by dredge. i dont undersatnd why i lost this game."* The match log (m-98e9ea85d1bf): the
+ * was replaced by dredge. i dont undersatnd why i lost this game."* The match log: the
  * opponent's Brain Freeze and its storm copies milled his whole library; at his next draw step Forge
  * offered no dredge — Dredge N needs at least N cards in the library — so the draw happened from an
  * empty library and lost him the game. The result screen guessed the reason from the board and named a

@@ -2,7 +2,7 @@
  * The control bar's one invariant: if the latest window the server sent this seat has an
  * enabled button, this seat can press something.
  *
- * A dead bar (prod m-3bc0ad1f5ac1, m-d87aabc2c3e2, 2026-10-11 — the operator: "how can we
+ * A dead bar (two prod matches, 2026-10-11 — the operator: "how can we
  * prevent this from happening once and for all?") is a seat whose game is waiting on it with
  * nothing on its screen to press. The client may still hold a live bar back for a moment — a
  * press it has just sent must not be pressed twice — but only through {@link pressableBar},

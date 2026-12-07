@@ -1,5 +1,5 @@
 /**
- * The operator, 2026-10-20 (match m-e6863c7810f1): *"i just tried to play an improvise creature and it
+ * The operator, 2026-10-20: *"i just tried to play an improvise creature and it
  * showed 'select artifacts to reduce cost' and none of my artifacts were selectable. … i had a ton of
  * artifacts in play."*
  *

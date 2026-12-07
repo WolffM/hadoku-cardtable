@@ -91,11 +91,11 @@ export const POINTER_RESTATE_MS = PRESENCE_STALE_MS / 2;
 
 /**
  * How long a silence the front page's card plays before it skips the rest. Measured on the
- * recordings of 2026-11-04 (m-2e8af8c82619, m-813b43546388, m-fa9528afa1d4): of 412 silences of
+ * recordings of 2026-11-04 (three of them): of 412 silences of
  * half a second or more between one frame or pointer and the next, 367 are under 3 s — a board's
  * own motion and a player's ordinary pause — and the other 45, up to 26.6 s, are someone thinking
  * with the pointer still or off the board. A recording made before pointers were kept
- * (m-07e77e92db5c) has silences up to 68 s, 927 s of its 1584 past this.
+ * has silences up to 68 s, 927 s of its 1584 past this.
  */
 export const IDLE_CUT_MS = 3000;
 
@@ -159,7 +159,7 @@ const ZONE_LISTS = ['Hand', 'Battlefield', 'Graveyard', 'Exile', 'Command'] as c
 /** How long after its release a held card may still leave the hand and be the one that was held (a cast is answered well inside it). */
 export const HELD_GRACE_MS = 3000;
 
-/** How long the deal's frames keep coming once its first card is drawn: Forge sends a deal as a burst (m-07e77e92db5c: 5667 and 5675 ms). */
+/** How long the deal's frames keep coming once its first card is drawn: Forge sends a deal as a burst (one recording: 5667 and 5675 ms). */
 export const DEAL_BURST_MS = 250;
 
 /**
@@ -267,7 +267,7 @@ export function createReplayPlayer(data: ReplayData, options: ReplayOptions = {}
    * Where the replay starts: its first board (`setGameView`) once the deal has drawn its cards. Before the board the
    * recording holds only who is watching, which draws no board — a loop restarting at 0 drew
    * "Connecting…" until it arrived — and the first board comes before the deal: a real game's
-   * (m-07e77e92db5c) at 537 ms, its hands at 5667 ms, and the front card was an empty "Turn 0" square
+   * at 537 ms, its hands at 5667 ms, and the front card was an empty "Turn 0" square
    * for those five seconds. The deal is a burst, so the start is its last frame (`DEAL_BURST_MS`). A
    * recording that never draws a card starts at its first board.
    */

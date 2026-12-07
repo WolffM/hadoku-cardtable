@@ -1,5 +1,5 @@
 # Kappa Cannoneer ({5}{U}, improvise) with four untapped artifacts and six Islands — the operator's
-# match m-e6863c7810f1 (2026-10-20): "it showed 'select artifacts to reduce cost' and none of my
+# match (2026-10-20): "it showed 'select artifacts to reduce cost' and none of my
 # artifacts were selectable". Forge asks which artifacts to tap for improvise before the mana; tapping
 # all four Baubles leaves {1}{U}, which two Islands pay.
 turn=1

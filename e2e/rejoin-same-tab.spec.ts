@@ -1,7 +1,7 @@
 /**
  * A playing tab whose connection is cut without a close is the player again the moment it reconnects.
  *
- * Match m-ca7bad04b715, 2026-10-28: the operator's socket was cut somewhere between browser and
+ * A match, 2026-10-28: the operator's socket was cut somewhere between browser and
  * server with no close reaching the server. socket.io reconnected 8 s later on a new socket, the
  * server still held the dead one as the seat's controller, and the board said "this seat is being
  * played in another window" for 21 s, until the dead socket's ping timed out and the new one was

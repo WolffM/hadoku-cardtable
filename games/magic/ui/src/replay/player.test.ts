@@ -472,7 +472,7 @@ describe('createReplayPlayer', () => {
   });
 
   it('starts at the first board that draws a card: the empty table before the deal is never shown, and a loop comes back to the deal', () => {
-    // A real game's recording (m-07e77e92db5c, prod, 2026-10-29) opens on its first board at 537 ms and
+    // A real game's recording (prod, 2026-10-29) opens on its first board at 537 ms and
     // deals at 5667 ms: the front card showed an empty "Turn 0" square for those five seconds.
     vi.useFakeTimers();
     const data = threeFrameReplay(9000);

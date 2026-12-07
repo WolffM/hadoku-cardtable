@@ -1,5 +1,5 @@
 /**
- * A second Lion's Eye Diamond, against real Forge (m-474ce1ddd243, 2026-11-08): *"i tried to sac a
+ * A second Lion's Eye Diamond, against real Forge (2026-11-08): *"i tried to sac a
  * lion's eye diamond and i dont see any prompt on the screen"*.
  *
  * LED's mana ability asks two cost confirms of one ability on one card ("discard your hand?",

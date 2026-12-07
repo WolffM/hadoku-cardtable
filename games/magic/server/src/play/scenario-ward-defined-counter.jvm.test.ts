@@ -1,5 +1,5 @@
 /**
- * The operator, 2026-10-23 (match m-90a27550a092): cast Charge of the Mites at the
+ * The operator, 2026-10-23: cast Charge of the Mites at the
  * AI's warded Brutal Cathar, had no mana left, the server auto-cancelled the ward
  * payment (correct — Forge said unpayable) and Forge countered the spell. *"i
  * understand why that got auto-skipped but i would have liked to at least see an

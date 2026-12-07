@@ -4,7 +4,7 @@
  *   "black lotus immediately created white mana when tapped. that was not intended. still want to
  *   select the mana color, just not the extra question about wanting to sacrifice"
  *
- * Their match (m-305dcd0165f1) never put the colour to them: Forge sent no `getChoices` at all
+ * Their match never put the colour to them: Forge sent no `getChoices` at all
  * after the sacrifice confirm, and the pool held {W}{W}{W}. Forge's priority-time scan
  * (`AvailableActions`) prices each spell in hand through the AI payer (`ComputerUtilMana`), which
  * writes "W" as Black Lotus's colour for a generic shard and then turns the Lotus down (its

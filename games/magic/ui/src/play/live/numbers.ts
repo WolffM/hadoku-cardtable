@@ -836,7 +836,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
    * The reveal this resolution made: directly, when it arrived while the item was on the stack (where
    * its card is, and how long its beat still runs) — else, failing that, the reveal already linked to
    * ANOTHER item sharing this one's source card, consumed once. A reflexive trigger (Calibrated Blast:
-   * telemetry `m-bafaa3d3238f`) is new in the frame it resolves — `firstSeen` holds nothing for it, so
+   * telemetry) is new in the frame it resolves — `firstSeen` holds nothing for it, so
    * it never links its own reveal by timing — but it shares its source with the spell whose resolution
    * caused the reveal; its own beat is long over by then, so it waits no further (`waitMs: 0`). `waitMs` is on
    * the resolution's clock (`tempo`).

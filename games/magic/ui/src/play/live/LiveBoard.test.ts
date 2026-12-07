@@ -611,7 +611,7 @@ describe('the other twelve prompts, on the live board', () => {
  * `updateButtons`. Neither is a blocking `ask`: no callId, no reply schema,
  * nothing for `currentAsk` to return. The board drew only `asks`, so the page
  * showed an empty table with no control on it and the game never started —
- * observed live on 2026-09-19, match `m-090bf01ba811`, with Forge's own log
+ * observed live on 2026-09-19, with Forge's own log
  * carrying `updateButtons` and `showPromptMessage` for a seat whose browser
  * rendered neither.
  *
@@ -653,7 +653,7 @@ describe('Forge asks with buttons, not only with asks', () => {
   });
 
   /*
-   * thyeggman, 2026-11-29: "When I float mana on an opponent's turn I'm not warned when I'll lose it." End
+   * A player, 2026-11-29: "When I float mana on an opponent's turn I'm not warned when I'll lose it." End
    * Turn passes every step left, so with mana the step's end would take it asks first, as Next Phase does;
    * Pass anyway is the End Turn press.
    */
@@ -5269,7 +5269,7 @@ describe('W1 — the pregame decision-area pop-up (the coin toss, either seat’
  * carries the trigger (`confirmAbility.trigger`); ticked, the answer pressed goes to Forge to keep.
  */
 /*
- * thyeggman, 2026-11-28: *"The popup should tell the second player whether the first player has
+ * A player, 2026-11-28: *"The popup should tell the second player whether the first player has
  * mulliganed and how many cards they kept."* The bridge sends where each other player's opening hand
  * stands on the Keep/Mulligan prompt (`mulligans`), and the popup says it under the question.
  */

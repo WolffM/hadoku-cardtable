@@ -1,7 +1,7 @@
 /**
  * The operator, 2026-10-13: *"enemy planeswalker is showing as clickable not sure"*.
  *
- * Production match m-a58ab8a6bb79 (2026-10-14T01:04Z): at the attacker's own priority stop after
+ * A production match (2026-10-14T01:04Z): at the attacker's own priority stop after
  * combat began, Forge's offer named only the seat's own cards, yet the board sent a click on the
  * opponent's planeswalker (card 51) and Forge never answered it (`act-unanswered`). A planeswalker
  * is a defender only while `InputAttack` runs; at the same step's priority stop nothing of the

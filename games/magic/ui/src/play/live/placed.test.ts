@@ -1260,7 +1260,7 @@ describe('installPlaced: arrows (item 2, item 8’s other mutation point)', () =
   const arrowsFor9 = (canvas: HTMLElement) => canvas.querySelectorAll('[data-board-overlay] .placed__arrow[data-for="9"]').length;
 
   it('a target that has left its zone is no longer aimed at, though the spell is still resolving (Path to Exile’s land search)', () => {
-    // The operator, 2026-11-17 (m-f1e1958ca49b): the AI's Path to Exile on their Lotus Cobra, exiled
+    // The operator, 2026-11-17: the AI's Path to Exile on their Lotus Cobra, exiled
     // 47 ms after the cast, while they spent 12.7 s on the land search with Path still on the stack.
     const { canvas } = board();
     const handle = installPlaced(canvas);

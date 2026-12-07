@@ -5,7 +5,7 @@
  *  - *"same with effects like Sorin, Grim Nemesis +1 which reveals a card and then does damage. we
  *    need some kind of reveal and then damage dealt animation."*
  *
- * Forge applies a resolution in one frame (the match log, m-6e9b1831b9ba: the Kalitas resolution was
+ * Forge applies a resolution in one frame (the match log: the Kalitas resolution was
  * one view with `g.resolve,g.exile,g.token`; Sorin's +1 was a reveal notice and then ONE view with
  * `g.resolve,g.damage-player,g.draw` 0.7 s later). What this pins, on BOTH screens, every frame:
  *

@@ -1,5 +1,5 @@
 # The operator, 2026-10-19: "let's start introducing a custom context menu for some quick actions.
-# The first quick action i need is 'stack all of the same tokens'" (match m-e6863c7810f1: many
+# The first quick action i need is 'stack all of the same tokens'" (their match: many
 # tokens of one kind, not all in one pile). Alice (human, seat 0), Main Phase 1, nothing in hand:
 # six 1/1 Soldier tokens (Forge's own token script), two of them tapped — "keep tapped and untapped
 # as their own stacks" (the operator, 2026-10-20); a seventh Soldier with a +1/+1 counter (a 2/2 —

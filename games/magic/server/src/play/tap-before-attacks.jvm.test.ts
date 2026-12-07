@@ -1,13 +1,13 @@
 /**
  * The operator, 2026-11-20: *"game should smartly keep priority for players if they have the ability
  * to tap a creature down before declare attacks. i just had a situation where it passed through to
- * declare attackers even though my opponent had a way to tap my guy down"* (Nomad Decoy, match
- * m-67088feb4f6e). The bridge names, at another player's Beginning of Combat, the permanents whose
+ * declare attackers even though my opponent had a way to tap my guy down"* (Nomad Decoy).
+ * The bridge names, at another player's Beginning of Combat, the permanents whose
  * playable ability can tap one of that player's would-be attackers (`setWeaklySelectable.tappers`),
  * and `judgeStop` keeps that step for them (`StopPolicy.stopToTap`). The controls: the same Decoy
  * with no mana to pay for it, and the same Decoy with nothing able to attack — the step is passed.
  *
- * AF658 (Player 80583, m-b1bcfd5382d0): a spell in hand that taps counts too. Fire // Ice with the
+ * AF658 (Player 80583): a spell in hand that taps counts too. Fire // Ice with the
  * mana for Ice stops the step and taps the Wurm; with the mana for neither half it is passed.
  *
  *   CARDTABLE_FORGE_JAR=… CARDTABLE_FORGE_RES=… CARDTABLE_PLAY_WORK_DIR=$HOME/.cache/cardtable-play-work/tapstop \

@@ -53,7 +53,7 @@
  *    bridge splits Forge's one string (`promptLines`) — the same shape every
  *    other decision already has.
  *  - **players only** (True-Name Nemesis, returned by Portal to Phyrexia in
- *    match m-cb6c12da244a). *"As True-Name Nemesis enters, choose a player"*
+ *    a match). *"As True-Name Nemesis enters, choose a player"*
  *    (`ChoosePlayer`, `Choices$ Player`) reaches the wire as
  *    `setSelectables({cards: [], players: [both]}, min:1, max:1)` with both of
  *    Forge's buttons off (measured against the real jar). Nothing drew a
@@ -104,7 +104,7 @@ export interface SelectionSeat {
 
 /**
  * The sheet's cards in the board's order — the other seats' first, as the board draws them at the
- * top, then the viewer's, then any the board does not draw — each with its seat. thyeggman,
+ * top, then the viewer's, then any the board does not draw — each with its seat. A player,
  * 2026-11-29, on Frantic Search's untap choice: *"it's sometimes hard to tell whose lands are whose
  * in the selection window."* `marked` is whether the tiles carry their seat's face: only when some
  * card is not the viewer's, so a choice among the viewer's own cards looks as it always has.

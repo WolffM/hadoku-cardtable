@@ -1,6 +1,6 @@
 /**
- * Karn Liberated's −14 restarts the game, against real Forge. The operator, 2026-11-21 (match
- * m-8032ceb08b5b): the ultimate "tried to work and then when laying out all the cards put me back
+ * Karn Liberated's −14 restarts the game, against real Forge. The operator, 2026-11-21:
+ * the ultimate "tried to work and then when laying out all the cards put me back
  * earlier in the game".
  *
  * Forge restarts a game by looping `GameAction.playGame` while the game is `RestartedByKarn`, and each
@@ -178,7 +178,7 @@ forgeDescribe('Karn Liberated’s ultimate brings back the permanents he exiled,
 
 	it.each([
 		{ room: 'a scenario room', restored: false },
-		// m-8032ceb08b5b: a match restored from its turn snapshot re-applied that snapshot over the restarted game
+		// The operator's game: a match restored from its turn snapshot re-applied that snapshot over the restarted game
 		// and advanced it to the upkeep with the two enter triggers still on the stack (Phase.nextPhase() threw).
 		{ room: 'a match restored from its turn snapshot', restored: true },
 	])(

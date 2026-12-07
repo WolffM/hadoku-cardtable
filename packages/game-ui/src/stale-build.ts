@@ -3,7 +3,7 @@
  *
  * The server tells every socket its build on connect (`forge:build`). A release that adds a field to
  * the wire makes an older page's strict schemas refuse what the newer server sends: match
- * m-13e598202544 (2026-11-07), a v0.56.0 tab under a v0.57.0 server, refused every frame that held
+ * of 2026-11-07, a v0.56.0 tab under a v0.57.0 server, refused every frame that held
  * a card face, resynced into the same refusal three times and stopped drawing a game that went on.
  * A reload fetches the bundle the server is serving now, and the seat rejoins on the same tab id.
  *

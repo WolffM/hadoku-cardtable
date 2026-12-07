@@ -1,5 +1,5 @@
 /**
- * The operator, 2026-11-07 (match m-620d099199bb): "the guul draz assassin animation killed the
+ * The operator, 2026-11-07: "the guul draz assassin animation killed the
  * target very quickly, but then the targeting arrow still lingered there for a few seconds
  * afterwards." Its log: the ability resolved with the target's departure at 01:33:33.972, and
  * 1.4 s later the page was still running a ghost arrow's dash travel, with the stack empty.

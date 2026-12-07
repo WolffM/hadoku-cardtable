@@ -1,8 +1,8 @@
 /**
  * Mana abilities are played with priority or inside a payment (CR 605.3a), never in the middle of a
- * resolution. thyeggman, 2026-11-29, under Frantic Search's "untap up to three lands": *"can't tap
+ * resolution. A player, 2026-11-29, under Frantic Search's "untap up to three lands": *"can't tap
  * lands while a spell is resolving"* — the choice offered the tapped lands and turned away the
- * untapped ones he pressed to tap (match m-f07f007d1e45). The legal line is to tap them while the spell
+ * untapped ones he pressed to tap. The legal line is to tap them while the spell
  * waits on the stack: that mana stays in the pool through the resolution, to the end of the step.
  *
  * `rm-float-untap.state`: alice, under full control in her own Main 1, casts Cloud of Faeries (its cast, not its

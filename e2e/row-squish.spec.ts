@@ -1,6 +1,6 @@
 /**
  * The operator, 2026-10-13: *"let's squish cards a bit more before we make them take up another row"*.
- * Their match's log (`m-a58ab8a6bb79`, 01:05Z): thirteen permanents, the four-lane layout switched on,
+ * Their match's log (01:05Z): thirteen permanents, the four-lane layout switched on,
  * and off again seven seconds later — thirteen columns had already taken the lanes to two rows of small
  * cards. A row now narrows to three quarters of the card a second row would draw before it takes one
  * (`board.css`, "When to add a row") — but never past `--card-min`, where names stop reading: a row

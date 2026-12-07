@@ -1,4 +1,4 @@
-# m-b1bcfd5382d0 (2026-11-21): Player 80583 cast Ice, tapped Creeping Tar Pit for {U} (its two
+# 2026-11-21: Player 80583 cast Ice, tapped Creeping Tar Pit for {U} (its two
 # mana abilities ask which), and clicked an Island 15 ms after that answer; Forge died in the
 # Island's selectCard with a ConcurrentModificationException. Seat 0 holds twelve Fire // Ice with twelve
 # Tar Pits and twelve Islands to pay for them, and the AI's Plains to aim Ice at.

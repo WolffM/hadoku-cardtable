@@ -1,7 +1,7 @@
 /*
  * Never offer a play Forge will refuse.
  *
- * The operator, 2026-10-11, match m-70cba9014f79:
+ * The operator, 2026-10-11:
  *   - "Serra Avenger should not be playable if it's not playable … i tried
  *     playing the card and then it went back to my hand." Forge highlighted it
  *     on the player's second and third turns; its "can't cast during your first,

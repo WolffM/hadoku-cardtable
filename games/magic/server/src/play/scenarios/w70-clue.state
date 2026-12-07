@@ -1,4 +1,4 @@
-# The operator, 2026-10-11 (match m-131c6008692a, Izzet Control): "clue wasn't clickable until
+# The operator, 2026-10-11 (Izzet Control): "clue wasn't clickable until
 # after i tapped lands. clue should be activatable there because i clearly did have 2 mana."
 # Seat 0 (human), turn-1 Main Phase 1: a Clue token and four untapped lands from that deck, a
 # Smoldering Marsh and the deck's spells in hand. `w70-clue.spec.ts` plays the land and clicks

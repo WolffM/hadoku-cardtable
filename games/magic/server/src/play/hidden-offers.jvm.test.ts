@@ -1,7 +1,7 @@
 /**
  * What an ability that does nothing now, or cannot be paid now, looks like on the wire, against real Forge.
  *
- * CoffeeTraveler, 2026-11-27 (prod match m-38558f39ec15): "Mosswort Bridge doesn't know when it has no card
+ * CoffeeTraveler, 2026-11-27 (a prod match): "Mosswort Bridge doesn't know when it has no card
  * under it and the secondary ability is still usable after casting the card under it." Forge's script
  * (`mosswort_bridge.txt`: `AB$ Play | Defined$ ExiledWith | … | Optional$ True`) leaves the ability
  * activatable with nothing exiled with the land, as the rules do, and the fork's play test counted it a

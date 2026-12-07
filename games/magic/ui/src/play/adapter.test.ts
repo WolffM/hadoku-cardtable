@@ -2106,7 +2106,7 @@ describe('NumLandThisTurn / MaxLandPlay reach BoardPlayer, for the mistake bubbl
 describe('abilityTextOf substitutes CARDNAME for the source’s own name, for every card', () => {
   /*
    * Charming Prince's own script (`forge-gui/res/cardsfolder/c/charming_prince.txt:5`):
-   * `TriggerDescription$ When CARDNAME enters, ABILITY`. The prod log (`m-4b9a388170c8`) never
+   * `TriggerDescription$ When CARDNAME enters, ABILITY`. The prod log never
    * carries a raw `Description`/`Key` (telemetry logs events, not wire state — `grep -c '"Description"'`
    * over the whole log file is 0), so this fixture is the card's own TriggerDescription, read off
    * Forge's res, for the moment its ETB trigger sits on the stack before its mode is chosen — the

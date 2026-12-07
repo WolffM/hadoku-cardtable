@@ -340,8 +340,8 @@ describe('ConfirmPrompt — the question first, the ability under it', () => {
 });
 
 /*
- * The new player pressed Stirring Wildwood's White/Blue 16 times
- * (`m-5c5661529ad9`): Forge's `InputConfirm` puts a colour pick on the SAME
+ * The new player pressed Stirring Wildwood's White/Blue 16 times:
+ * Forge's `InputConfirm` puts a colour pick on the SAME
  * two-button bar a real yes/no uses (this file's own header), and the old
  * rule split ANY two-answer row left/right — so a colour pick drew exactly
  * like a yes/no. The operator, 2026-10-24: *"let's keep the left/right

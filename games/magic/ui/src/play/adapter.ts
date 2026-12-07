@@ -542,7 +542,7 @@ function withoutTargetsNote(description: string): string {
  * never filled in — a modal trigger's "ABILITY", which also leaves "CARDNAME" in place
  * (`Trigger.toString`).
  *
- * (`m-4b9a388170c8`, Charming Prince's chip reading "When CARDNAME enters…"): the usual case
+ * (Charming Prince's chip reading "When CARDNAME enters…"): the usual case
  * — Key still has the placeholder but Description was already resolved to the chosen mode's own
  * words, e.g. Kitchen Finks's "When Kitchen Finks enters, choose one — • You gain 2 life." — is not
  * the whole story. Charming Prince's own script

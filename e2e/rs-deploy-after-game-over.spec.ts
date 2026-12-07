@@ -4,7 +4,7 @@
  * when the server restarted or when Forge stopped. Nothing you did caused it.
  * Start a new match to play again.'"*
  *
- * Prod m-e055472e0d6e had FINISHED — both players were on its result screen —
+ * A prod match had FINISHED — both players were on its result screen —
  * when a deploy restarted the server. A finished match was not handed to the
  * next process, so its Forge was reaped and the reconnecting join was answered
  * `match-gone`.

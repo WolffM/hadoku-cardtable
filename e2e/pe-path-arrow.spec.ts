@@ -1,5 +1,5 @@
 /**
- * The operator, 2026-11-17 (m-f1e1958ca49b): "path of exile's targeting arrow presists even after the
+ * The operator, 2026-11-17: "path of exile's targeting arrow presists even after the
  * creature has already been exiled. it happens because part of the spells resolution is searching for
  * a land." The AI's Path to Exile exiled their Lotus Cobra 47 ms after the cast; they then searched for
  * a basic land for 12.7 s with Path still on the stack, and its arrow pointed into their exile pile.

@@ -1,6 +1,6 @@
 /**
  * Chromatic Star's draw trigger, against real Forge. ohmusama, 2026-11-21: "Chromatic Star does not
- * hold priority". Their match (m-14c9cfc10b3a) was in the default mode, which passes a seat's own
+ * hold priority". Their match was in the default mode, which passes a seat's own
  * stack item on purpose (Q17, `auto.ts`'s `own-spell`); the operator: "just make sure that full
  * control works as expected in this case".
  *

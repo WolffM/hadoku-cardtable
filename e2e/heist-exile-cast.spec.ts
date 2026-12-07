@@ -1,6 +1,6 @@
 /**
  * A card Forge lets a seat cast from the opponent's exile is offered there and can be cast. The
- * operator, 2026-11-19 (m-4040eb536bf4): *"Cruelclaw's Heist gifted effect not working, it should let
+ * operator, 2026-11-19: *"Cruelclaw's Heist gifted effect not working, it should let
  * me play the exiled card but it doesn't seem to be selectable at all."* In that match the gift was
  * promised, Forge listed the exiled Scrapshooter among the cards the seat may play from outside its
  * hand, and no offer ever named it; the seat's two clicks on it were refused as not offered.

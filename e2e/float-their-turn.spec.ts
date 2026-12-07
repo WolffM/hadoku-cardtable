@@ -1,5 +1,5 @@
 /**
- * thyeggman, 2026-11-29: *"When I float mana on an opponent's turn I'm not warned when I'll lose it."*
+ * A player, 2026-11-29: *"When I float mana on an opponent's turn I'm not warned when I'll lose it."*
  * The mana-floating ask is the board's, on its own pass; every pass the server made for a seat (a phase
  * it skips, a window with nothing left to do, Auto Yield) went by without it. A pass that would end the
  * step with mana the step's end takes is now the seat's own, on either turn, in every step.

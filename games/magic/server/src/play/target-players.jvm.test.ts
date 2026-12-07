@@ -3,7 +3,7 @@
  *
  * Forge publishes the legal CARDS of a target selection and checks a player only when it is
  * clicked, so the browser offered every player and the arrow snapped to faces a spell could
- * not target (the operator, 2026-10-04: Grasp of Darkness; in match m-09487f336215 a refused
+ * not target (the operator, 2026-10-04: Grasp of Darkness; in one match a refused
  * `selectPlayer` sent twice locked the game). The bridge now runs Forge's own player checks
  * when the selection opens and sends the players that pass.
  */

@@ -3,7 +3,7 @@
  * and a click's "which ability?" (`getAbilityToPlay`) leave out a play Forge would refuse once
  * picked.
  *
- * The operator, 2026-10-11 (match m-70cba9014f79): Serra Avenger highlighted on turns it cannot be
+ * The operator, 2026-10-11: Serra Avenger highlighted on turns it cannot be
  * cast ("it went back to my hand"), and Rishadan Port's "{1},{T}: Tap target land" offered with
  * nothing to pay its {1} ("had no way to pay it and then it untapped"). And the other way: Searing
  * Blaze, whose second target depends on its first, was never offered (2026-10-14). `e2e/w69-offers.spec.ts`

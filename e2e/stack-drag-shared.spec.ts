@@ -305,7 +305,7 @@ forgeTest(titled('either seat drags any stack item; both at once neither flicker
     });
   }
   // The operator's two clients are never the same size. These are the operator's OWN windows
-  // from the two real matches the operator reported on (m-3967095cc641, m-dadc9e87cb11,
+  // from the two real matches the operator reported on (
   // 2026-11-17): `"kind":"info"` lines in the prod log name each seat's `window` — alice's
   // 1536x729, bob's 1863x1324, not a guess.
   await resizeWindow(alice, { width: 1536, height: 729 });

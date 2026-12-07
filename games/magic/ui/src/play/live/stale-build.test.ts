@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /*
- * A board left open across a release (match m-13e598202544, 2026-11-07): a v0.56.0 page under a
+ * A board left open across a release (2026-11-07): a v0.56.0 page under a
  * v0.57.0 server, which had started stamping `ScryfallId` on every card face. The page's strict
  * frame schema refused each frame holding a face, resynced into a snapshot it refused the same way,
  * and after three stopped, blaming the server's cursor, while the game went on unseen.

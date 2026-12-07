@@ -1,7 +1,7 @@
 /*
  * Wave 42 §P item 1 — the W18 soft-lock, against a REAL Forge match.
  *
- * Operator, playtest 7, match `m-09487f336215`: *"you may pay {X}. If you
+ * Operator, playtest 7: *"you may pay {X}. If you
  * do, return another target Zombie creature card … from your graveyard"* —
  * Relentless Dead's second dies trigger (`forge-gui/res/cardsfolder/r/
  * relentless_dead.txt`) targets a card in the GRAVEYARD, and no board

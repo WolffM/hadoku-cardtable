@@ -1,7 +1,7 @@
 /**
  * A storm spell's copies take one target for all, against real Forge.
  *
- * The operator, 2026-10-14: *"brain freeze choose the sae"*. Production, m-98e9ea85d1bf: thyeggman's
+ * The operator, 2026-10-14: *"brain freeze choose the sae"*. In production, a player's
  * Brain Freeze went off with seventeen copies, and Forge asked a target for every copy — seventeen
  * clicks on the same player, ~0.55 s apart (asks s1-118…s1-134). Each copy is asked through
  * `CopySpellAbilityEffect` → `orderAndPlaySimultaneousSa` → `setupNewTargets`, the same per-instance

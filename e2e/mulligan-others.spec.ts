@@ -1,5 +1,5 @@
 /**
- * thyeggman, 2026-11-28: *"The popup should tell the second player whether the first player has
+ * A player, 2026-11-28: *"The popup should tell the second player whether the first player has
  * mulliganed and how many cards they kept."* Against real Forge.
  *
  * Forge asks Keep/Mulligan in rounds, from the starting player round the table

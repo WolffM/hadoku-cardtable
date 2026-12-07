@@ -88,7 +88,7 @@ const UNTAP: readonly UntapRow[] = [
 	{ kind: 'land with a non-mana ability', source: 'Ghost Quarter' },
 	{ kind: 'Signet', source: 'Azorius Signet', with: 'Island' },
 	{ kind: 'mana rock reflecting an opponent\'s lands', source: 'Fellwar Stone', opponent: 'Plains' },
-	// Production's Fellwar Stone (m-dba8233ce2ed): a spell in hand the highlight prices with the AI
+	// Production's Fellwar Stone: a spell in hand the highlight prices with the AI
 	// payer, whose mana prediction once made every reflecting source not undoable.
 	{ kind: 'mana rock, a spell in hand priced', source: 'Fellwar Stone', with: 'Plains', hand: 'Winter Orb', opponent: 'Swamp' },
 	// Nothing coloured to reflect: the tap makes no mana, and there is nothing to take back.

@@ -1,4 +1,4 @@
-# e2e/w121d-frame-rate.spec.ts (wave 121 lane D, AF638). The operator's own board in m-3967095cc641
+# e2e/w121d-frame-rate.spec.ts (wave 121 lane D, AF638). The operator's own board in a prod match
 # (2026-11-16): seat 1 ran 79 fps (p95 36 ms, worst 222 ms) on a 12-vs-8-permanent board with five to
 # nine flying creatures animating at once, while the same board ran 151 fps on seat 0's screen. Alice
 # holds 12 permanents (two Serra Angel and three Narcomoeba flying, two Grizzly Bears and two Hill

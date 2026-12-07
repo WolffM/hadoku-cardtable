@@ -1,5 +1,5 @@
 /**
- * AF403 — "calibrated blast nothing revealed" (`m-bafaa3d3238f`), against
+ * AF403 — "calibrated blast nothing revealed", against
  * real Forge. Calibrated Blast's main ability is `DigUntil`
  * (`RevealedDestination$ Library`): `DigUntilEffect.resolve` calls
  * `GameAction.reveal(revealed, p, false)`, which (since `dontRevealToOwner`

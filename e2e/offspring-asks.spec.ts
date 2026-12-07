@@ -1,5 +1,5 @@
 /**
- * An optional additional cost is the player's to choose. The operator, 2026-11-19 (m-b05f9d974d63,
+ * An optional additional cost is the player's to choose. The operator, 2026-11-19 (
  * Darkstar Augur): *"Offspring was auto-payed, that's not good. offspring should always confirm with
  * the player if they want to pay it."* That match's server log has the answer given for them:
  * `auto-confirmed`, "the seat chose this ability just before", to Forge's "Pay for Offspring? {B}", 18 ms

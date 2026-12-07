@@ -2,10 +2,10 @@
  * Two production softlocks of one family (2026-10-10): a Forge question that never reaches the
  * browser leaves Forge's game thread parked, and every later click queues behind it.
  *
- *  1. m-24f69e2e0b7e — Fire-Lit Thicket's "{R/G}, {T}: Add {R}{R}, {R}{G}, or {G}{G}" asks its
+ *  1. A prod match — Fire-Lit Thicket's "{R/G}, {T}: Add {R}{R}, {R}{G}, or {G}{G}" asks its
  *     combination through `assignGenericAmount`, keyed by `MagicColor.Color`. The bridge sent those
  *     keys as entities with a null ref; the server refused the frame and dropped it.
- *  2. m-70cba9014f79 — an ask frame lost between the bridge and the server.
+ *  2. Another — an ask frame lost between the bridge and the server.
  *
  * Against the real jar, `scenarios/ee-thicket.state`, Full control on, the operator's steps: click the
  * Thicket, pick the filter ability, press OK (Auto) on the {R/G} payment.

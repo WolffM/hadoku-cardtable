@@ -1,6 +1,6 @@
 /**
  * A "you may pay" the player cannot pay is never shown to them. The operator, 2026-10-14:
- * *"chain lightning should not ask me to play red red if i cannot pay."* (prod m-692881a8cbca:
+ * *"chain lightning should not ask me to play red red if i cannot pay."* (prod:
  * the server pressed Forge's Cancel for the {R}{R} — `auto-cancelled` — and still forwarded the
  * payment window, which then sat on the screen until the player pressed Cancel themselves.)
  *

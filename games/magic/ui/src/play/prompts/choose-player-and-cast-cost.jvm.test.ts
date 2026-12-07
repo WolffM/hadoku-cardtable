@@ -3,15 +3,15 @@
  * Two reports from CoffeeTraveler, 2026-11-27, against a REAL Forge match with this
  * client's own `LiveBoard` mounted for seat 0.
  *
- * - "Portal to Phyrexia may soft lock when targeting opponents true-name nemesis"
- *   (m-cb6c12da244a). Portal's upkeep trigger returns True-Name Nemesis under the
+ * - "Portal to Phyrexia may soft lock when targeting opponents true-name nemesis".
+ *   Portal's upkeep trigger returns True-Name Nemesis under the
  *   seat's control, and TNN's "as it enters, choose a player" reaches the wire as a
  *   selection that names no card and offers both players, with both of Forge's
  *   buttons off. The board drew no question for it (`classifySelection` said
  *   `'none'`), so the seat clicked cards for a minute and the game sat on the choice.
  *   Now the selection's sheet asks it, Forge's own line as its title, with the
  *   players to pick from.
- * - "Baleful Mastery doesn't allow you to cast it for 4" (m-85d9166e1c59). Forge
+ * - "Baleful Mastery doesn't allow you to cast it for 4". Forge
  *   offers its two casts through `getAbilityToPlay`, and a spell's label is its
  *   description alone: both read "If the {1}{B} cost was paid, an opponent draws a
  *   card. Exile target creature or planeswalker.", the {3}{B} cast said its cost

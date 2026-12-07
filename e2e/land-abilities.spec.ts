@@ -1,5 +1,5 @@
 /**
- * The operator, 2026-10-11 (match m-d87aabc2c3e2): *"i have a ghost quarter up
+ * The operator, 2026-10-11: *"i have a ghost quarter up
  * and it's my opponents turn, but the game won't let me respond with it? i
  * should be able to tap ghost quarter and use it, why is it not showing as
  * usable?"*

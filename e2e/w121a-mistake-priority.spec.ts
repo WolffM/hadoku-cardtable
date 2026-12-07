@@ -1,7 +1,7 @@
 /**
  * The operator: "why does error speech 'I have to wait for priority' show when clicking on my
- * opponents graveyard? i was just trying to view it, not use any effect." Live telemetry (match
- * m-dadc9e87cb11) named the real class precisely: seat 1 clicked seat 0's own battlefield
+ * opponents graveyard? i was just trying to view it, not use any effect." Live telemetry
+ * named the real class precisely: seat 1 clicked seat 0's own battlefield
  * permanents (cards 14, 11, 17) while waiting, and `click-refused` read `reason:"nothing-offered"`,
  * `said:"priority"` for every one of them — none were seat 1's own card. `mistakes.test.ts` forces
  * that exact shape directly on the classifier and is RED on the base code, GREEN on the fix.

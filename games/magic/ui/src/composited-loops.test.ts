@@ -3,7 +3,7 @@
  * that animates a property the compositor cannot take — a filter, a shadow, a position, a size, a
  * background, a custom property — has the browser draw its element again on every one of those frames,
  * on the main thread. The stack's float breathed its shadow in `filter` that way: 22 triggers on the
- * stack ran the operator's own game at 7 fps for fifteen seconds (2026-10-23, match m-14703a9e2126).
+ * stack ran the operator's own game at 7 fps for fifteen seconds (2026-10-23).
  *
  * So an `infinite` animation names keyframes that move only what the compositor moves (`transform`,
  * `translate`, `rotate`, `scale`, `opacity`), or it is listed below with why it is not yet.

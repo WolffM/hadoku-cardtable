@@ -2043,7 +2043,7 @@ describe('a stop preference is a VALUE — the next request is not a branch', ()
 	 * idle one does.
 	 */
 	/*
-	 * thyeggman, 2026-11-29: "When I float mana on an opponent's turn I'm not warned when I'll lose it." A
+	 * A player, 2026-11-29: "When I float mana on an opponent's turn I'm not warned when I'll lose it." A
 	 * pass on an empty stack ends the step, and the step's end takes the mana the bar's `manaLost` counts: on
 	 * either turn, in every step, that pass is the seat's to make (the board asks first), never the server's.
 	 * Mana that stays is not counted in `manaLost`, so it holds nothing.
@@ -2617,7 +2617,7 @@ describe('a Match with an unpayable cost in front of it (item 7)', () => {
 		// after the Cancel, and a forwarded one stayed on screen until the seat pressed Cancel too.
 		expect(framesFor(h, 0).filter((f) => f.method === 'showPromptMessage' && /Pay Mana Cost/.test(f.message))).toEqual([]);
 		expect(h.logs.filter((l) => l.evt === 'prompt-withheld' && l.seat === 0).map((l) => l.why)).toContain('auto-cancel');
-		// No play of the seat's was turned away (the operator's Mana Tithe, m-7443b5cf1604): neither seat sees a refusal.
+		// No play of the seat's was turned away (the operator's Mana Tithe): neither seat sees a refusal.
 		expect(framesFor(h, 0).filter((f) => f.method === 'flashIncorrectAction')).toEqual([]);
 		expect(framesFor(h, 1).filter((f) => f.method === 'flashIncorrectAction')).toEqual([]);
 	});
@@ -2757,7 +2757,7 @@ describe('a Match with an unpayable cost in front of it (item 7)', () => {
 });
 
 /*
- * Wave 52 §S. Three operator asks from match m-6ce49e226aef, 2026-10-06, each
+ * Wave 52 §S. Three operator asks from one live match, 2026-10-06, each
  * through the whole `match.ts` fold the server runs live: a Signet is offered at
  * priority now (w52's fork commit) and must not hold priority any more than a land
  * does; an upkeep-only ability on the battlefield stops the upkeep; and the cost

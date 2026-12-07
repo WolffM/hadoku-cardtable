@@ -2,7 +2,7 @@
  * A Clue ({2}, Sacrifice: draw a card) is offered at priority whenever its controller's untapped
  * lands make two mana, against real Forge.
  *
- * The operator, 2026-10-11 (match m-131c6008692a, Izzet Control): "clue wasn't clickable until
+ * The operator, 2026-10-11 (Izzet Control): "clue wasn't clickable until
  * after i tapped lands. clue should be activatable there because i clearly did have 2 mana." Each
  * case holds a Clue and two lands from that deck, or its board, and reads the highlight Forge sends
  * seat 0 for its own first main phase.

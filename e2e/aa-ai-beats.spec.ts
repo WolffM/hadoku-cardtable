@@ -4,7 +4,7 @@
  * The operator, 2026-10-19: *"i notice that animations are largely skipped when the forge-ai is
  * playing"*; *"they attack me and i dont even see their creatures do the attack because everything
  * happens so fast"*. The production log said why: on the defender's screen a whole AI turn arrived as
- * one drawn view (`m-dfc6932a95be`, turn 8: seq 192→209 in one render, its land, three attacks and
+ * one drawn view (turn 8: seq 192→209 in one render, its land, three attacks and
  * the untaps; seq 212→222, a planeswalker cast together with the combat damage), where a person's
  * attack is drawn one declaration at a time and its blow seconds later.
  *

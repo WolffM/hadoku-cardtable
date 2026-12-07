@@ -1,5 +1,5 @@
 /**
- * Prod, 2026-11-08 (m-e9160fef5f50): a seat pressed End Turn on its own turn, the opponent cast
+ * Prod, 2026-11-08: a seat pressed End Turn on its own turn, the opponent cast
  * Hero's Downfall on its Jace in the End step, and the seat never got a window over it — holding
  * two castable Azorius Charms and six untapped mana sources.
  *

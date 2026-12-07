@@ -1,7 +1,7 @@
 /**
  * Every schema that moved keeps its field names: one recorded payload of each, parsed through the
- * package, comes back equal. Recorded on 2026-11-07: the presence row from a prod match recording
- * (`m-c04f95019ce4.public.jsonl.gz`), the page and match telemetry from prod's own log lines (their
+ * package, comes back equal. Recorded on 2026-11-07: the presence row from a prod match recording,
+ * the page and match telemetry from prod's own log lines (their
  * `data`, as the server flattened it), the event from the server's `POST /api/events`.
  */
 import { describe, expect, it } from 'vitest';

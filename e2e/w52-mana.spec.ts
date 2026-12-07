@@ -1,6 +1,6 @@
 /**
  * Wave 52 §E — mana you can tap is mana you can click, against a real Forge
- * match. The operator's live match m-6ce49e226aef, 2026-10-06:
+ * match. The operator's live match, 2026-10-06:
  *
  *  1. *"azorius signet is not tappable at all."* Forge offered a mana ability at
  *     priority only when its cost was exactly `{T}`

@@ -114,7 +114,7 @@
  * effect, it triggers when attacking." Battalion is scripted on the attack trigger itself
  * (`Mode$ Attacks | ValidCard$ Card.Self | IsPresent$ Creature.attacking+Other | PresentCompare$
  * GE2`): a count of the creatures the declaration it triggers on made attackers, anyone's, so the
- * rim lit the AI's Medic while the human attacked with two creatures (prod match m-b7b9edfcefd6).
+ * rim lit the AI's Medic while the human attacked with two creatures (a prod match).
  * A ninth game has seat 0 attack with two Grizzly Bears and one of its two Frontline Medics, beside
  * the AI's Medic: no Medic lights before, during or after the declaration — the one that stayed
  * home, the one whose battalion fired, the opponent's. Courageous Goblin's attack trigger, whose

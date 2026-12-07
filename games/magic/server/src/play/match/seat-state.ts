@@ -249,7 +249,7 @@ export interface SeatState extends ShellSeat {
 	 * ({@link openAsk}). A click that picks from an open selection is not
 	 * kept: Thopter Foundry's sacrifice of Sword of the Meek is a click on the
 	 * Sword, and the Sword's own trigger that follows went to the browser, where
-	 * it waited behind the pacer's beats, 2.5 s a loop (match m-22c72c4dd6cd).
+	 * it waited behind the pacer's beats, 2.5 s a loop.
 	 */
 	clicked: number | null;
 	/**
@@ -352,7 +352,7 @@ export interface SeatState extends ShellSeat {
 	 * is that same input, withheld without a second press. Only the input proves
 	 * it: a second Lion's Eye Diamond asks "discard your hand?" and "sacrifice it?"
 	 * as two confirms of one ability with nothing between them, and the second,
-	 * taken for a copy of the first, was never answered (m-474ce1ddd243).
+	 * taken for a copy of the first, was never answered.
 	 */
 	answeredWindow: { input: number | null; key: string } | null;
 	/** How many times this seat's Forge input queue has opened or closed one (the bridge's `input` lines). */

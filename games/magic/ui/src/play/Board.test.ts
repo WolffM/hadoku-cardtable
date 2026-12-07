@@ -2728,7 +2728,7 @@ describe('drag to stack (#1, #19)', () => {
   });
 
   /**
-   * Item 6 (playtest 2026-10-24, m-32b7a3ef1a95): the new player put Spreading Seas on the
+   * Item 6 (playtest 2026-10-24): the new player put Spreading Seas on the
    * opponent's Inkmoth Nexus; afterwards the aura sat in the new player's OWN back row, unfolded,
    * because `withAttachments` only ever looked at the attaching player's own `battlefield` array —
    * the host, on the other seat's battlefield, was invisible to it. The fault was CONTROL (whose
@@ -4805,7 +4805,7 @@ describe('wave 32 §B — Q4b: the drag that is ours', () => {
 
   it('withMove: a lone card stacked onto a pile leaves its column open — the pile and every column after it stay where they are', () => {
     // The operator, 2026-10-13: "when moving the last card onto a stacked pile, the piles moves to the left one space".
-    // Their row (match m-a58ab8a6bb79): [130 125 131 123 134 128] [122] [99 101] [80] [] [81 79] — 80 onto the pile at column 5.
+    // Their row: [130 125 131 123 134 128] [122] [99 101] [80] [] [81 79] — 80 onto the pile at column 5.
     const empty = { lands: [], artifacts: [], creatures: [], other: [], front: [], back: [] } as const;
     const rowOf = (piles: number[][]): Grouped => ({ ...empty, back: piles.map((p) => p.map((id) => ({ id }) as BoardCard)) });
     const back = (a: Arrangement) => a[slotKey(0, 'back')];

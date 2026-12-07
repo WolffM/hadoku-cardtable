@@ -5,7 +5,7 @@
 # that card for as long as it remains exiled, and mana of any type can be spent
 # to cast it.") and five Swamps; bob (`ai…`, seat 1) holds one card,
 # Scrapshooter ({1}{G}{G}), which no Swamp pays for as written. The operator's
-# own cards (m-4040eb536bf4).
+# own cards.
 turn=1
 activeplayer=human
 activephase=MAIN1

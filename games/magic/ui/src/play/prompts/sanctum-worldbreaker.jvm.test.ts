@@ -2,7 +2,7 @@
  * Wave 42 §P, manager send-back — W18 (Sanctum of Ugin) and W16 (World
  * Breaker) are ONE event, against a REAL Forge match.
  *
- * The manager's read of the production log for `m-09487f336215`
+ * The manager's read of the production log
  * (`~/.pm2/logs/cardtable-out.log`): at 01:00:10.781 seat 0 auto-paid
  * `{6}{G}` for World Breaker, and at 01:00:10.795 Forge asked `order`
  * (`ask-auto-answered … "why":"Forge's own order"` — the SERVER answered it,

@@ -1,6 +1,6 @@
 /**
  * A card played from the graveyard that its own ability returns to the hand lets go of the board.
- * The operator, 2026-11-19, on Gutterbones (m-1a55915960fd): *"gutterbones stays stuck on the screen
+ * The operator, 2026-11-19, on Gutterbones: *"gutterbones stays stuck on the screen
  * when activating its graveyard ability. i see it go to my hand but the card with orange outline is
  * still hovering on the board"*. That match's own `park` event says how long: 106 s, ended only by
  * the next card played.

@@ -323,7 +323,7 @@ describe('entering a pod before its table has arrived', () => {
     expect(screen.getByTestId('pod-seats').closest('.draft__aside'), 'the bar has not moved').not.toBeNull();
   });
 
-  // thyeggman, 2026-10-20: a member who never drafted opened the room in rounds and got nothing.
+  // A playtester, 2026-10-20: a member who never drafted opened the room in rounds and got nothing.
   it('draws the rounds from the room alone — a member with no drafted pool watches them too', () => {
     const { room } = mountPod();
     room.read(ctxOf(pod({ phase: 'rounds', round: 1, rounds: 3 })));

@@ -1,5 +1,5 @@
 /**
- * The operator, 2026-10-20 (match m-22c72c4dd6cd): *"i notice that recurring actions can sometimes be very
+ * The operator, 2026-10-20: *"i notice that recurring actions can sometimes be very
  * slow … for example, thopter foundry+sword of the meek. it seems i have to wait for the life gain sound to
  * play before i can do the combo again?"*
  *

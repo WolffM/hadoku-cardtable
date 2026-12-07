@@ -160,7 +160,7 @@ describe('SelectionPrompt', () => {
     expect(picks).toEqual([GRAVEYARD_CARD]);
   });
 
-  it('a choice spanning both sides of the table: each tile carries its seat’s face, theirs first as the board draws them — thyeggman’s Frantic Search', () => {
+  it('a choice spanning both sides of the table: each tile carries its seat’s face, theirs first as the board draws them — a player’s Frantic Search', () => {
     const MINE = [GRAVEYARD_CARD, 67];
     const seats = { me: { id: 0, isViewer: true }, them: { id: 1, isViewer: false } };
     const { container } = render(
