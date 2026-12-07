@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { recordingChanged } from './changes.js';
-import { createMatchRecordingWriter, earlierEpochs, eachLine, keepEarlierEpoch, readLines, readPublicHeader, writeLines } from './writer.js';
+import { createMatchRecordingWriter, earlierEpochs, eachLine, keepEarlierEpoch, readActionsHeader, readLines, readPublicHeader, writeLines } from './writer.js';
 
 let dir: string;
 
@@ -220,5 +220,21 @@ describe('readPublicHeader', () => {
 		expect(readPublicHeader({ t: 'header', v: 1, ...at, players: ['A', 'B'], ai: [false, false], decks: [] })).toBeNull();
 		expect(readPublicHeader({ t: 'env', v: 3, ...at })).toBeNull();
 		expect(readPublicHeader(null)).toBeNull();
+	});
+});
+
+describe('readActionsHeader', () => {
+	const at = { matchId: 'm-1', roomId: 'r-1', server: '0.0.0', startedAt: '2026-01-01T00:00:00.000Z', spec: { seed: 1 } };
+
+	it('reads the header an action log is written with as v:3, the game its own, and a v:2 one with its pin and bridge as that game', async () => {
+		dir = mkdtempSync(join(tmpdir(), 'cardtable-recordings-'));
+		const writer = createMatchRecordingWriter({ dir, matchId: 'm-1', actionsHeader: { ...at, game: { pin: 'abc', bridge: 'def' } }, publicHeader: { matchId: 'm-1', roomId: 'r-1', seats: [], game: {}, startedAt: at.startedAt } });
+		await writer.finish({ endedAt: '2026-01-01T00:10:00.000Z', reason: 'clean' }, { endedAt: '2026-01-01T00:10:00.000Z', winner: null });
+		const written = readActionsHeader(linesOf(join(dir, 'm-1.actions.jsonl.gz'))[0]);
+		expect(written).toEqual({ t: 'header', v: 3, ...at, game: { pin: 'abc', bridge: 'def' } });
+		expect(readActionsHeader({ t: 'header', v: 2, ...at, pin: 'abc', bridge: 'def' }), 'a v:2 header, as it is on disk').toEqual(written);
+		expect(readActionsHeader({ t: 'header', v: 1, ...at, pin: 'abc', bridge: 'def' }), 'a v:1 header: only its cmd lines differ').toEqual(written);
+		expect(readActionsHeader({ t: 'cmd', v: 3, ...at })).toBeNull();
+		expect(readActionsHeader(null)).toBeNull();
 	});
 });
