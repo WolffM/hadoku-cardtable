@@ -181,7 +181,7 @@ export function declaringCombat(match: LiveMatch): boolean {
  * `boardInteraction` through the offered set (`./combat-drag.jvm.test.ts`).
  *
  * So this transcribes `isAttacking`, which rides the state channel as the
- * card's own `Attacking` property (`adapter.ts:351`), and gates it on the two
+ * card's own `Attacking` property (`adapter.ts`'s `buildBoardCard`), and gates it on the two
  * facts that say `InputBlock` is the input running:
  *
  *  - the phase is declare-blockers and this seat is not the attacker, and

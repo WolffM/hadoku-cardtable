@@ -65,13 +65,13 @@ import { lowerCapacity, replaceWithBot } from './seat-table-adapter.ts';
 import { stricterTier } from './tier-floor.ts';
 import { watchpartyRoomId } from './watchparty-link.ts';
 
-/** A member as the lobby keeps one: the platform's record plus what a view shows of them. */
 /**
  * A testing room's stand-in: a `dev:` identity no browser presents, which holds a seeded place until
  * the first person to join takes it over whole (`RoomLobby.join`).
  */
 export const TESTING_STAND_IN_ID = 'dev:testing-stand-in';
 
+/** A member as the lobby keeps one: the platform's record plus what a view shows of them. */
 export interface LobbyMember extends PlatformMember {
 	/** In memory only, from the member's own requests (`rename`): a saved room keeps no names (R12). Restored `UNNAMED`. */
 	name: string;

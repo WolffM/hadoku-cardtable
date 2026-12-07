@@ -5,9 +5,7 @@
  * roster, identity, chat — and none of it goes to watchparty, so an open room neither counts on
  * watchparty's server nor holds its deploys.
  *
- * Moved here from `games/magic/server/src/room/serve.ts` (wave 119 §S): the only two things that
- * were Magic-only were a `Lobby` type import and one `magicView(...).tables` read inside
- * `placeOfKey`. Both are gone — the `Lobby` here is `ServeLobby<V>`, a structural slice any
+ * Nothing here is a game's own: the `Lobby` is `ServeLobby<V>`, a structural slice any
  * `RoomLobby` satisfies (`room/lobby.ts`'s own `LobbyCore` trick in `http/room-core.ts`), and the
  * table/match lookup is `RoomTypeHooks.subPlaceOf`, which Magic implements and a game with no
  * sub-places (bomberman, `plainRoomType`'s) simply never answers yes to.

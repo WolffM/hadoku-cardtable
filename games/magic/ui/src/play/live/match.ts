@@ -1432,7 +1432,7 @@ function sendAct(match: LiveMatch, frame: Extract<ClientEnvelope['frame'], { kin
 
 /**
  * Give up. `IGameController.concede` — the wire carries it
- * (`forge-wire/src/tier-a.ts:52,199-202`, `IGameController.java:22`) and this
+ * (`forge-wire`'s `ConcedeSchema`, `IGameController.java:22`) and this
  * is its one sender on the socket.
  *
  * NOT gated on `boardInteraction`: conceding is not an answer to anything Forge

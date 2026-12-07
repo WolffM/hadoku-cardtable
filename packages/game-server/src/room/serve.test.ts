@@ -5,10 +5,8 @@
  * `PresenceTracker` and the real account lookup (`createPeople`) over a stand-in prefs-api.
  * Who may join is a safety control, so it is proved against a server that ran the check.
  *
- * Moved and genericized from `games/magic/server/src/room/serve.test.ts` (wave 119 §S): the fixture
- * lobby here is `RoomLobby` on `plainRoomType`, straight from this package, not Magic's `FileLobby`,
- * which is exactly the point of the move — this file proves the room socket works for a game that
- * is NOT Magic.
+ * The fixture lobby is `RoomLobby` on `plainRoomType`, straight from this package, not Magic's
+ * `FileLobby`: this file proves the room socket works for a game that is NOT Magic.
  */
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';

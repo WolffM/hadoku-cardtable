@@ -14,13 +14,11 @@
  *
  * ## Why this is vendored whole rather than trimmed
  *
- * It was trimmed first: 47 rules, one per glyph we render, generated from this
- * file. That version rendered `{W}` correctly and would have broken every
- * `{W/U}` and `{2/W}` silently — a hybrid pip is not a glyph, it is 34
- * interlocking `.ms-cost` rules driving `::before` and `::after` against
- * `--ms-split-top` / `--ms-split-bottom` custom properties. A hand-trim of that
- * is a bug waiting to be found by a player, so the whole file ships. It is
- * 6.0 KB gzipped, which is not worth a clever port.
+ * A set symbol is drawn for the set a card is printed in, and any imported
+ * cube can name any set, so there is no list of the sets we render to trim
+ * to: a trimmed file draws nothing for the first set it left out. The pack
+ * ships whole, untrimmed, one `.ss-<code>` rule per set. It is 6.0 KB
+ * gzipped, which is not worth a clever port.
  *
  * ## The three edits, and the rules for anyone changing them
  *

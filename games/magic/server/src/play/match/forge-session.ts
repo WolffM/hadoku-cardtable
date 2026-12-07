@@ -517,7 +517,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand>, Ros
 				const dig = fold?.method === 'chooseEntitiesForEffect' ? fold : undefined;
 				const typeFold = fold?.method === 'getChoices' ? fold : undefined;
 				// A per-type pick's one sheet: Forge is sent the first type, and its later type and
-				// card questions wait for the same reply (`./each-type.ts`).
+				// card questions wait for the same reply (`firstEachType`, `nextEachType`).
 				const eachType =
 					typeFold === undefined || ask.frame.method !== 'order' ? null : firstEachType(typeFold, ask.frame, (frame.result as { ordered: string[] }).ordered);
 				if (typeFold !== undefined && eachType === null) return { ok: false, error: 'reply puts in two cards for one type' };
@@ -571,7 +571,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand>, Ros
 					return { ok: true };
 				}
 				// A scry's, surveil's or dig's one prompt: Forge is sent its first
-				// question's answer, and the groups' orders wait for its later ones (`./arrange.ts`).
+				// question's answer, and the groups' orders wait for its later ones (`pendingOrders`, `answerPending`).
 				if (frame.method === 'order' && ask.frame.kind === 'ask' && ask.frame.method === 'order' && ask.frame.rest !== undefined) {
 					const reply = frame.result as { ordered: string[]; rememberDecision: boolean; rest?: string[] };
 					const rest = restOrder(ask.frame, reply);
@@ -582,7 +582,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand>, Ros
 					return { ok: true };
 				}
 				// A modal spell's one prompt: Forge is sent the first mode, and the rest
-				// wait for its later mode questions (`./modes.ts`).
+				// wait for its later mode questions (`firstMode`, `nextMode`).
 				if (frame.method === 'getChoices' && ask.frame.kind === 'ask' && ask.frame.method === 'getChoices' && ask.frame.modes !== undefined) {
 					const first = firstMode(ask.frame, frame.result as string[]);
 					s.owed = owing('the modes the modal spell prompt already picked', first.left, nextMode);

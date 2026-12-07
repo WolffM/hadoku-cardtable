@@ -16,7 +16,7 @@ export const AUTO_PAY_LABEL = 'Auto';
  * Forge is parked on a MANA PAYMENT — so a press on one of this seat's own
  * battlefield cards is "tap this to pay", not "tidy the battlefield".
  *
- * `e2e/play.spec.ts:970-972` pays for a spell it just cast by dragging a land
+ * `e2e/play.spec.ts`'s live game pays for a spell it just cast by dragging a land
  * that is ALREADY on the battlefield, and `e2e/table-fit.spec.ts` drags an
  * equally-offered land between rows to ARRANGE it. Both cards are in Forge's
  * actionable set, so "is it offered" cannot separate them. What separates them is

@@ -8,7 +8,7 @@
  * shown twice.
  *
  * Scenario `af141-mox-opal`, for nothing but a board both seats share: a match no room holds admits
- * both players to its chat (`games/magic/server/src/room/serve.ts`).
+ * both players to its chat (`packages/game-server/src/room/serve.ts`).
  *
  * A line is drawn as its sender looks (the operator, 2026-11-16: "make sure that everything about the
  * avatars, decorations and styling is properly hooked up"). Bob wears a picture, an overlay and a name

@@ -483,6 +483,11 @@ function restoredGame(game: StoredApp['game']): MagicRoomGame {
 	};
 }
 
+/** `ids`' registry userIds, by member id: each one in the room now whom the edge named. */
+function entrantUsers(room: RoomRecord, ids: readonly string[]): Record<string, string> {
+	return Object.fromEntries(room.members.flatMap((m) => (m.userId !== null && ids.includes(m.id) ? [[m.id, m.userId]] : [])));
+}
+
 /**
  * Every readiness flag and deck hold — what a change to the table's pool or
  * mode costs everybody. The per-member blob the table routes own — the
@@ -491,11 +496,6 @@ function restoredGame(game: StoredApp['game']): MagicRoomGame {
  * so players keep their places, unless `unseat`: a game type change or a
  * tournament's lock retires the tables.
  */
-/** `ids`' registry userIds, by member id: each one in the room now whom the edge named. */
-function entrantUsers(room: RoomRecord, ids: readonly string[]): Record<string, string> {
-	return Object.fromEntries(room.members.flatMap((m) => (m.userId !== null && ids.includes(m.id) ? [[m.id, m.userId]] : [])));
-}
-
 function dropHolds(room: RoomRecord, unseat: boolean): void {
 	clearReady(room.ledger);
 	for (const member of room.members) member.state = undefined;

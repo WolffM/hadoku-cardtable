@@ -722,7 +722,7 @@ export function createDraftRooms(options: DraftRoomsOptions): DraftRooms {
 					// A restore is a rebuild: the epoch is stamped fresh so a client
 					// holding a pre-restart cursor gets `epoch-change` rather than
 					// reading the restored seq as a flood of duplicates. See this
-					// module's header and `draftRestore.test.ts`.
+					// module's header and `boot.test.ts`, whose restored draft comes back under a new epoch.
 					// A snapshot from before seats carried characters has no `avatarIds`;
 					// one from before packs queued has a pack per seat (`fromLockstep`).
 					// A human seat comes back named by its handle and wearing nothing (`withoutPeople`);
