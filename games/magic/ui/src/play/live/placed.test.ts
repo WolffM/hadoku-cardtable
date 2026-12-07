@@ -165,6 +165,7 @@ function realTimers(): void {
 const painted = (): Promise<number> => new Promise((r) => requestAnimationFrame(r));
 
 afterEach(() => {
+  setMotionChoices({});
   for (const handle of installed.splice(0)) handle.dispose();
   detach();
   stage = boardStage();
@@ -265,9 +266,10 @@ describe('the seam', () => {
   });
 
   it('a grab and ten moves inside one frame paint the stack once, at that frame, at the last point', async () => {
+    setMotionChoices({ cardMotion: false });
     resetFrames();
     const { canvas } = board();
-    const handle = installPlaced(canvas, { reducedMotion: () => true });
+    const handle = installPlaced(canvas);
     handle.notify(view([stackItem(9)]));
     const el = canvas.querySelector<HTMLElement>('[data-placed-spell="9"]')!;
     const xs: string[] = [];
@@ -291,8 +293,9 @@ describe('the seam', () => {
     };
 
     it('tug: it stands between the hands holding it, follows the one left when the other lets go, and the last to let go places it', async () => {
+      setMotionChoices({ cardMotion: false });
       const { canvas } = board();
-      const handle = installPlaced(canvas, { reducedMotion: () => true });
+      const handle = installPlaced(canvas);
       handle.notify(view([stackItem(9)]));
       gripStackItem(9, 'you', { x: 200, y: 200 }, 'grab', 'you');
       gripStackItem(9, 'seat:1', { x: 400, y: 300 }, 'grab', 'you');
@@ -313,7 +316,7 @@ describe('the seam', () => {
     it('tug, eased: their hand eases from one relay to the next, so both pulling opposite ways never makes it jump back and forth', () => {
       vi.useFakeTimers();
       const { canvas } = board();
-      const handle = installPlaced(canvas, { reducedMotion: () => false });
+      const handle = installPlaced(canvas);
       handle.notify(view([stackItem(9)]));
       gripStackItem(9, 'you', { x: 300, y: 200 }, 'grab', 'you');
       gripStackItem(9, 'seat:1', { x: 300, y: 200 }, 'grab', 'you');
@@ -344,7 +347,7 @@ describe('the seam', () => {
     it('tug, eased: coarse steps from this hand and late relays from theirs still never turn it back by 6 px (claw run 41571386507: 7 turns)', () => {
       vi.useFakeTimers();
       const { canvas } = board();
-      const handle = installPlaced(canvas, { reducedMotion: () => false });
+      const handle = installPlaced(canvas);
       handle.notify(view([stackItem(9)]));
       gripStackItem(9, 'you', { x: 600, y: 200 }, 'grab', 'you');
       gripStackItem(9, 'seat:1', { x: 600, y: 200 }, 'grab', 'you');
@@ -395,7 +398,7 @@ describe('the seam', () => {
       // bursts and stands still, and two hands pulling opposite ways take turns.
       vi.useFakeTimers();
       const { canvas } = board();
-      const handle = installPlaced(canvas, { reducedMotion: () => false });
+      const handle = installPlaced(canvas);
       handle.notify(view([stackItem(9)]));
       gripStackItem(9, 'you', { x: 600, y: 200 }, 'grab', 'you');
       gripStackItem(9, 'seat:1', { x: 600, y: 200 }, 'grab', 'you');
@@ -451,7 +454,7 @@ describe('the seam', () => {
       // first relay excluded, same as the e2e spec's own `settleMs`).
       vi.useFakeTimers();
       const { canvas } = board();
-      const handle = installPlaced(canvas, { reducedMotion: () => false });
+      const handle = installPlaced(canvas);
       handle.notify(view([stackItem(9)]));
       const START = 200;
       const SPEED = 160 / 360; // px/ms — the e2e spec's own pull(), x alone
@@ -472,7 +475,7 @@ describe('the seam', () => {
     it('their last let-go holds its point until it has glided there and stood DRAG_HOLD_MS: both screens show the same spot before it comes to rest', () => {
       vi.useFakeTimers();
       const { canvas } = board();
-      const handle = installPlaced(canvas, { reducedMotion: () => false });
+      const handle = installPlaced(canvas);
       handle.notify(view([stackItem(9)]));
       gripStackItem(9, 'you', { x: 200, y: 200 }, 'grab', 'you');
       gripStackItem(9, 'seat:1', { x: 400, y: 200 }, 'grab', 'you');
@@ -495,7 +498,7 @@ describe('the seam', () => {
     it('a drag arms one timer to bring the item to rest, never one per paint (w69-perf on 8131301b5: 34 layouts a frame on the other screen)', () => {
       vi.useFakeTimers();
       const { canvas } = board();
-      const handle = installPlaced(canvas, { reducedMotion: () => false });
+      const handle = installPlaced(canvas);
       handle.notify(view([stackItem(9)]));
       const idle = vi.getTimerCount();
       gripStackItem(9, 'seat:1', { x: 300, y: 300 }, 'grab', 'you');
@@ -514,7 +517,7 @@ describe('the seam', () => {
       vi.useFakeTimers();
       resetFrames();
       const { canvas } = board();
-      const handle = installPlaced(canvas, { reducedMotion: () => false });
+      const handle = installPlaced(canvas);
       handle.notify(view([stackItem(9)]));
       gripStackItem(9, 'you', { x: 200, y: 200 }, 'grab', 'you');
       gripStackItem(9, 'seat:1', { x: 400, y: 200 }, 'grab', 'you');
@@ -542,8 +545,9 @@ describe('the seam', () => {
     });
 
     it('a hand the server no longer names is off the item (a seat whose socket went), and one it names that this screen never heard take hold is on it', async () => {
+      setMotionChoices({ cardMotion: false });
       const { canvas } = board();
-      const handle = installPlaced(canvas, { reducedMotion: () => true });
+      const handle = installPlaced(canvas);
       handle.notify(view([stackItem(9)]));
       gripStackItem(9, 'you', { x: 200, y: 200 }, 'grab', 'you');
       // Their grab was lost behind a move: the server's word puts their hand on it all the same.
@@ -558,8 +562,9 @@ describe('the seam', () => {
     });
 
     it('a move from a hand that holds nothing (a joiner’s replay) is a point of its own, drawn in place', async () => {
+      setMotionChoices({ cardMotion: false });
       const { canvas } = board();
-      const handle = installPlaced(canvas, { reducedMotion: () => true });
+      const handle = installPlaced(canvas);
       handle.notify(view([stackItem(9)]));
       gripStackItem(9, 'seat:1', { x: 330, y: 400 }, 'move', 'them');
       await painted();
@@ -791,9 +796,10 @@ describe('installPlaced: drawing', () => {
     afterEach(() => vi.restoreAllMocks());
 
     it('drawn clear of a clickable card from its first frame, where beside its source would cover it', () => {
+      setMotionChoices({ cardMotion: false });
       const { canvas, chipBox, cardBox } = laidOut();
       setChainHalted(true);
-      const handle = installPlaced(canvas, { reducedMotion: () => true });
+      const handle = installPlaced(canvas);
       const field = [{ id: 201 }, { id: 202 }];
       const trigger = stackItem(9, { isAbility: true, sourceCardId: 201 });
       handle.notify(view([], field), clickableNow([202]));
@@ -805,11 +811,12 @@ describe('installPlaced: drawing', () => {
     });
 
     it('ten chips beside a player’s face: none is drawn over a face, which a target question is answered on', () => {
+      setMotionChoices({ cardMotion: false });
       const { canvas, chipBox } = laidOut();
       const face: Rect = { left: 190, top: 380, right: 250, bottom: 440 };
       stubBox(canvas.querySelector<HTMLElement>('[data-player-face][data-player-id="1"]')!, { left: face.left, top: face.top, width: 60, height: 60 });
       setChainHalted(true);
-      const handle = installPlaced(canvas, { reducedMotion: () => true });
+      const handle = installPlaced(canvas);
       const field = [{ id: 201 }, { id: 202 }];
       const triggers = Array.from({ length: 10 }, (_, n) => stackItem(20 + n, { isAbility: true, sourceCardId: 201 }));
       handle.notify(view(triggers, field), clickableNow([]));
@@ -819,11 +826,12 @@ describe('installPlaced: drawing', () => {
     });
 
     it('a card only the other seat can click is kept clear too (the operator, 2026-11-02: "avoid blocking the opponents playable cards"); this board tells its own once per change', () => {
+      setMotionChoices({ cardMotion: false });
       const { canvas, chipBox, cardBox } = laidOut();
       setChainHalted(true);
       const told: number[][] = [];
       const stop = onOwnClickable((cards) => told.push([...cards]));
-      const handle = installPlaced(canvas, { reducedMotion: () => true });
+      const handle = installPlaced(canvas);
       const field = [{ id: 201 }, { id: 202 }];
       const trigger = stackItem(9, { isAbility: true, sourceCardId: 201 });
       setPeerClickable(1, [202]);
@@ -838,6 +846,7 @@ describe('installPlaced: drawing', () => {
     });
 
     it('a chip whose slide to its room would clip the corner of a card the other seat can click is drawn there at once', () => {
+      setMotionChoices({ cardMotion: false });
       // A claw run's frame, relative to where the chip stood: a 117 px chip at 346,357 slid to 538,320 and clipped a
       // 97×136 card at 334,211, which the other seat's board drew clickable, by 3 × 15 px on its way.
       const { canvas } = board();
@@ -853,7 +862,7 @@ describe('installPlaced: drawing', () => {
       });
       setChainHalted(true);
       setPeerClickable(0, [130]);
-      const handle = installPlaced(canvas, { reducedMotion: () => true });
+      const handle = installPlaced(canvas);
       const field = [{ id: 201 }, { id: 130 }];
       const trigger = stackItem(9, { isAbility: true, sourceCardId: 201 });
       handle.notify(view([trigger], field), clickableNow([]));
@@ -872,9 +881,10 @@ describe('installPlaced: drawing', () => {
     });
 
     it('a card that stops being clickable keeps the chips off it for the rest of the turn; a new turn forgets it', () => {
+      setMotionChoices({ cardMotion: false });
       const { canvas, chipBox, cardBox } = laidOut();
       setChainHalted(true);
-      const handle = installPlaced(canvas, { reducedMotion: () => true });
+      const handle = installPlaced(canvas);
       const field = [{ id: 201 }, { id: 202 }];
       const trigger = stackItem(9, { isAbility: true, sourceCardId: 201 });
       handle.notify(view([trigger], field), clickableNow([202]));
@@ -1415,7 +1425,7 @@ describe('installPlaced: resolution (item 4, decision c)', () => {
     vi.useFakeTimers();
     const { canvas } = board();
     placeSpell(301, { x: 400, y: 300 }, 'you');
-    const handle = installPlaced(canvas, { reducedMotion: () => false });
+    const handle = installPlaced(canvas);
     handle.notify(view([stackItem(9, { sourceCardId: 301 })]));
     handle.notify(view([])); // resolved to the graveyard — not on any battlefield
     const el = canvas.querySelector<HTMLElement>('[data-placed-spell="9"]')!;
@@ -1434,7 +1444,7 @@ describe('installPlaced: resolution (item 4, decision c)', () => {
     const { canvas } = board();
     placeSpell(301, { x: 400, y: 300 }, 'you');
     const onHolding = vi.fn();
-    const handle = installPlaced(canvas, { reducedMotion: () => false, onHolding });
+    const handle = installPlaced(canvas, { onHolding });
     handle.notify(view([stackItem(9, { sourceCardId: 301 }), stackItem(10, { sourceCardId: 302, isAbility: true })]));
     expect(onHolding, 'drawn: a spell still flying in on the other screen may already be in its graveyard').toHaveBeenLastCalledWith(new Set([301]));
     handle.notify(view([])); // resolved to the graveyard
@@ -1448,7 +1458,7 @@ describe('installPlaced: resolution (item 4, decision c)', () => {
     vi.useFakeTimers();
     const { canvas } = board();
     placeSpell(301, { x: 400, y: 300 }, 'you');
-    const handle = installPlaced(canvas, { reducedMotion: () => false });
+    const handle = installPlaced(canvas);
     handle.notify(view([stackItem(9, { sourceCardId: 301 })]));
     handle.notify(view([]));
     vi.advanceTimersByTime(2 * LEAVE_FADE_MS);
@@ -1459,7 +1469,7 @@ describe('installPlaced: resolution (item 4, decision c)', () => {
   it('leaving for the battlefield settles the permanent at once — never shown flat first — until the settle has run', () => {
     const { canvas } = board();
     placeSpell(201, { x: 400, y: 300 }, 'you');
-    const handle = installPlaced(canvas, { reducedMotion: () => false });
+    const handle = installPlaced(canvas);
     handle.notify(view([stackItem(9, { sourceCardId: 201 })]));
     const permanent = canvas.querySelector('[data-card-id="201"]')!;
     handle.notify(view([], [{ id: 201 }]));
@@ -1472,7 +1482,7 @@ describe('installPlaced: resolution (item 4, decision c)', () => {
   it('a permanent Board draws again as a new element by the next frame settles too', async () => {
     const { canvas } = board();
     placeSpell(201, { x: 400, y: 300 }, 'you');
-    const handle = installPlaced(canvas, { reducedMotion: () => false });
+    const handle = installPlaced(canvas);
     handle.notify(view([stackItem(9, { sourceCardId: 201 })]));
     handle.notify(view([], [{ id: 201 }]));
     const old = canvas.querySelector('[data-card-id="201"]')!;
@@ -1487,7 +1497,7 @@ describe('installPlaced: resolution (item 4, decision c)', () => {
   it('a permanent Forge draws on the battlefield a frame after the stack empties settles all the same', async () => {
     const { canvas } = board();
     placeSpell(201, { x: 400, y: 300 }, 'you');
-    const handle = installPlaced(canvas, { reducedMotion: () => false });
+    const handle = installPlaced(canvas);
     handle.notify(view([stackItem(9, { sourceCardId: 201 })]));
     handle.notify(view([]));
     handle.notify(view([], [{ id: 201 }]));
@@ -1506,7 +1516,7 @@ describe('installPlaced: resolution (item 4, decision c)', () => {
     canvas.querySelector('.board')!.append(seat);
     stubBox(seat.querySelector<HTMLElement>('[data-zone="graveyard"]')!, { left: 0, top: 600, width: 80, height: 120 });
     placeSpell(301, { x: 400, y: 300 }, 'you');
-    const handle = installPlaced(canvas, { reducedMotion: () => false });
+    const handle = installPlaced(canvas);
     handle.notify(view([stackItem(9, { sourceCardId: 301 })]));
     const resolved = view([]);
     resolved.players[0]!.graveyard = [battlefieldCard(301)];
@@ -1518,10 +1528,11 @@ describe('installPlaced: resolution (item 4, decision c)', () => {
   });
 
   it('nothing else moves when one item resolves — item 4', () => {
+    setMotionChoices({ cardMotion: false });
     const { canvas } = board();
     placeSpell(301, { x: 400, y: 300 }, 'you');
     placeSpell(302, { x: 150, y: 150 }, 'you');
-    const handle = installPlaced(canvas, { reducedMotion: () => true });
+    const handle = installPlaced(canvas);
     handle.notify(view([stackItem(10, { sourceCardId: 302 }), stackItem(9, { sourceCardId: 301 })]));
     const staying = canvas.querySelector<HTMLElement>('[data-placed-spell="10"]')!;
     const stayingLeft = staying.style.getPropertyValue('--placed-x');
@@ -1536,7 +1547,7 @@ describe('installPlaced: an ability is drawn only when the chain halts over it',
     setChainHalted(false); // a live match that has said: nobody is stopped
     vi.useFakeTimers();
     const { canvas } = board();
-    const handle = installPlaced(canvas, { reducedMotion: () => false });
+    const handle = installPlaced(canvas);
     const trigger = stackItem(9, { isAbility: true, sourceCardId: 201 });
     handle.notify(view([trigger], [{ id: 201 }]));
     handle.notify(view([trigger], [{ id: 201 }]));
@@ -1558,8 +1569,7 @@ describe('installPlaced: an ability is drawn only when the chain halts over it',
     const source = canvas.querySelector('[data-card-id="201"]')!;
     const face = source.appendChild(document.createElement('div'));
     face.className = 'board-card__face';
-    let reduce = false;
-    const handle = installPlaced(canvas, { reducedMotion: () => reduce });
+    const handle = installPlaced(canvas);
     const trigger = stackItem(9, { isAbility: true, sourceCardId: 201 });
     handle.notify(view([trigger], [{ id: 201 }]));
     handle.notify(view([], [{ id: 201 }]));
@@ -1571,7 +1581,7 @@ describe('installPlaced: an ability is drawn only when the chain halts over it',
     ended('card-shimmer');
     expect(source.hasAttribute('data-shimmer'), 'gone as the sheen ends').toBe(false);
     // Under reduced motion the sheet runs the still glow instead.
-    reduce = true;
+    setMotionChoices({ cardMotion: false });
     const again = stackItem(10, { isAbility: true, sourceCardId: 201 });
     handle.notify(view([again], [{ id: 201 }]));
     handle.notify(view([], [{ id: 201 }]));
@@ -1593,9 +1603,10 @@ describe('installPlaced: an ability is drawn only when the chain halts over it',
   });
 
   it('the chain halts: the chip appears; it stays once the halt clears, until it resolves — and then fades, never shimmers', () => {
+    setMotionChoices({ cardMotion: false });
     setChainHalted(false); // a live match that has said: nobody is stopped
     const { canvas } = board();
-    const handle = installPlaced(canvas, { reducedMotion: () => true });
+    const handle = installPlaced(canvas);
     const trigger = stackItem(9, { isAbility: true, sourceCardId: 201 });
     handle.notify(view([trigger], [{ id: 201 }]));
     expect(canvas.querySelector('[data-placed-spell="9"]')).toBeNull();
@@ -1611,10 +1622,11 @@ describe('installPlaced: an ability is drawn only when the chain halts over it',
   });
 
   it('a hold opened and closed between two paints still halted the chain: the chip is drawn', () => {
+    setMotionChoices({ cardMotion: false });
     // w79b-chip: bob passed 101 ms after his window opened, and alice's screen only ever heard "nobody stopped".
     setChainHalted(false, 0);
     const { canvas } = board();
-    const handle = installPlaced(canvas, { reducedMotion: () => true });
+    const handle = installPlaced(canvas);
     const trigger = stackItem(9, { isAbility: true, sourceCardId: 201 });
     handle.notify(view([trigger], [{ id: 201 }]));
     expect(canvas.querySelector('[data-placed-spell="9"]')).toBeNull();
@@ -1688,7 +1700,7 @@ describe('installPlaced: a cast trigger (the operator’s Emrakul, 2026-10-28)',
     vi.useFakeTimers();
     const { canvas } = board();
     setChainHalted(true);
-    const handle = installPlaced(canvas, { reducedMotion: () => false });
+    const handle = installPlaced(canvas);
     handle.notify(view([stackItem(12, { sourceCardId: 301, isAbility: true })]));
     const chip = canvas.querySelector<HTMLElement>('[data-placed-spell="12"]')!;
     expect(chip.hasAttribute('data-placed-pending'), 'shown').toBe(false);
@@ -1704,7 +1716,7 @@ describe('installPlaced: a cast trigger (the operator’s Emrakul, 2026-10-28)',
     vi.useFakeTimers();
     const { canvas } = board();
     setChainHalted(true);
-    const handle = installPlaced(canvas, { reducedMotion: () => false });
+    const handle = installPlaced(canvas);
     handle.notify(view([stackItem(12, { sourceCardId: 301, isAbility: true })]));
     const chip = canvas.querySelector<HTMLElement>('[data-placed-spell="12"]')!;
     expect(chip.hasAttribute('data-placed-gone'), 'on the stack: it can be hovered').toBe(false);
@@ -1720,7 +1732,7 @@ describe('installPlaced: a resolution with something to draw (the operator’s S
     vi.useFakeTimers();
     const { canvas } = board();
     placeSpell(301, { x: 400, y: 300 }, 'them');
-    const handle = installPlaced(canvas, { reducedMotion: () => false });
+    const handle = installPlaced(canvas);
     handle.notify(view([stackItem(9, { sourceCardId: 301 })]));
     stage.cue(CUE.effects, 9, Date.now() + 1500); // `numbers.ts` drew hits and creatures leaving, in this same commit
     handle.notify(view([]));
@@ -1737,7 +1749,7 @@ describe('installPlaced: a resolution with something to draw (the operator’s S
   it('a resolution that drew nothing fades at once, as before', () => {
     const { canvas } = board();
     placeSpell(301, { x: 400, y: 300 }, 'them');
-    const handle = installPlaced(canvas, { reducedMotion: () => false });
+    const handle = installPlaced(canvas);
     handle.notify(view([stackItem(9, { sourceCardId: 301 })]));
     handle.notify(view([]));
     const spell = canvas.querySelector<HTMLElement>('[data-placed-spell="9"]')!;
@@ -1753,7 +1765,7 @@ describe('installPlaced: a counter (AE27)', () => {
     const { canvas } = board();
     placeSpell(301, { x: 400, y: 300 }, 'them');
     placeSpell(302, { x: 450, y: 300 }, 'you');
-    const handle = installPlaced(canvas, { reducedMotion: () => false });
+    const handle = installPlaced(canvas);
     handle.notify(view([stackItem(10, { sourceCardId: 302, targetStackItemId: 9 }), stackItem(9, { sourceCardId: 301 })]));
     handle.notify(view([], [], [9])); // the counter resolved: Forge removed both at once, and says item 9 was countered
     const counter = canvas.querySelector<HTMLElement>('[data-placed-spell="10"]')!;
@@ -1779,7 +1791,7 @@ describe('installPlaced: a counter (AE27)', () => {
     const { canvas } = board();
     placeSpell(301, { x: 400, y: 300 }, 'them');
     placeSpell(302, { x: 450, y: 300 }, 'you');
-    const handle = installPlaced(canvas, { reducedMotion: () => false });
+    const handle = installPlaced(canvas);
     handle.notify(view([stackItem(10, { sourceCardId: 302, targetStackItemId: 9 }), stackItem(9, { sourceCardId: 301 })]));
     handle.notify(view([], [], [9]));
     let unlocked = false;
@@ -1802,7 +1814,7 @@ describe('installPlaced: a counter (AE27)', () => {
     const { canvas } = board();
     placeSpell(301, { x: 400, y: 300 }, 'them');
     placeSpell(302, { x: 450, y: 300 }, 'you');
-    const handle = installPlaced(canvas, { reducedMotion: () => false });
+    const handle = installPlaced(canvas);
     handle.notify(view([stackItem(10, { sourceCardId: 302, targetStackItemId: 9 }), stackItem(9, { sourceCardId: 301 })]));
     // Forge sends the countered spell to its graveyard in one delta and the counter off the stack in the next
     // (w67-counter, run 39832352790: seq 50 and seq 52, 67 ms apart, drawn in two commits).
@@ -1826,7 +1838,7 @@ describe('installPlaced: a counter (AE27)', () => {
     const { canvas } = board();
     placeSpell(301, { x: 400, y: 300 }, 'them');
     placeSpell(302, { x: 450, y: 300 }, 'you');
-    const handle = installPlaced(canvas, { reducedMotion: () => false });
+    const handle = installPlaced(canvas);
     handle.notify(view([stackItem(10, { sourceCardId: 302, targetStackItemId: 9 }), stackItem(9, { sourceCardId: 301 })]));
     // Ward's own run on the claws: the spell went to its graveyard first, and the next view named no
     // pairing for the counter still resolving (`BoardFacts.stackTargetSpellsJson` reads the live stack) —
@@ -1845,7 +1857,7 @@ describe('installPlaced: a counter (AE27)', () => {
     vi.useFakeTimers();
     const { canvas } = board();
     placeSpell(301, { x: 400, y: 300 }, 'you');
-    const handle = installPlaced(canvas, { reducedMotion: () => false });
+    const handle = installPlaced(canvas);
     handle.notify(view([stackItem(9, { sourceCardId: 301 })]));
     handle.notify(view([stackItem(10, { isAbility: true, sourceCardId: 201, targetStackItemId: 9 }), stackItem(9, { sourceCardId: 301 })], [{ id: 201 }]));
     expect(canvas.querySelector('[data-placed-spell="10"]'), 'the ward trigger is drawn').not.toBeNull();
@@ -1860,7 +1872,7 @@ describe('installPlaced: a counter (AE27)', () => {
     vi.useFakeTimers();
     const { canvas } = board();
     placeSpell(301, { x: 400, y: 300 }, 'them');
-    const handle = installPlaced(canvas, { reducedMotion: () => false });
+    const handle = installPlaced(canvas);
     handle.notify(view([stackItem(10, { targetStackItemId: 9 }), stackItem(9, { sourceCardId: 301 })]));
     handle.notify(view([stackItem(10, { targetStackItemId: 9 })]));
     const target = canvas.querySelector<HTMLElement>('[data-placed-spell="9"]')!;
@@ -1875,7 +1887,7 @@ describe('installPlaced: a counter (AE27)', () => {
     const { canvas } = board();
     placeSpell(301, { x: 400, y: 300 }, 'you');
     placeSpell(302, { x: 450, y: 300 }, 'you');
-    const handle = installPlaced(canvas, { reducedMotion: () => false });
+    const handle = installPlaced(canvas);
     handle.notify(view([stackItem(10, { sourceCardId: 302, targetStackItemId: 9 }), stackItem(9, { sourceCardId: 301 })]));
     handle.notify(view([], [{ id: 301 }]));
     expect(canvas.querySelector('[data-placed-spell="9"]'), 'the arrival is AC8\'s').toBeNull();
@@ -1884,8 +1896,9 @@ describe('installPlaced: a counter (AE27)', () => {
   });
 
   it('reduced motion: both go at once', () => {
+    setMotionChoices({ cardMotion: false });
     const { canvas } = board();
-    const handle = installPlaced(canvas, { reducedMotion: () => true });
+    const handle = installPlaced(canvas);
     handle.notify(view([stackItem(10, { targetStackItemId: 9 }), stackItem(9)]));
     handle.notify(view([]));
     expect(canvas.querySelector('[data-placed-spell]')).toBeNull();
@@ -1896,7 +1909,7 @@ describe('installPlaced: a counter (AE27)', () => {
     vi.useFakeTimers();
     const { canvas } = board();
     placeSpell(301, { x: 400, y: 300 }, 'them');
-    const handle = installPlaced(canvas, { reducedMotion: () => false });
+    const handle = installPlaced(canvas);
     handle.notify(view([stackItem(9, { sourceCardId: 301 })]));
     // An undrawn trigger (or a mass/untargeted counter, or a counter the wire did not pair) took it:
     // nothing in `view.stack` ever named a resolver for item 9, only the wire's own word that it was countered.
@@ -1915,7 +1928,7 @@ describe('installPlaced: a counter (AE27)', () => {
     vi.useFakeTimers();
     const { canvas } = board();
     placeSpell(301, { x: 400, y: 300 }, 'you');
-    const handle = installPlaced(canvas, { reducedMotion: () => false });
+    const handle = installPlaced(canvas);
     handle.notify(view([stackItem(9, { sourceCardId: 301 })]));
     // A fizzle has no resolver at all — Forge's own resolution just found no legal target.
     handle.notify(view([], [], [9]));
@@ -1929,7 +1942,7 @@ describe('installPlaced: a counter (AE27)', () => {
     vi.useFakeTimers();
     const { canvas } = board();
     placeSpell(301, { x: 400, y: 300 }, 'you');
-    const handle = installPlaced(canvas, { reducedMotion: () => false });
+    const handle = installPlaced(canvas);
     handle.notify(view([stackItem(9, { sourceCardId: 301 })]));
     handle.notify(view([])); // resolved cleanly: no `counteredStackItems` at all
     const el = canvas.querySelector<HTMLElement>('[data-placed-spell="9"]')!;

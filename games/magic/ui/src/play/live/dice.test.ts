@@ -35,6 +35,7 @@ function board(): HTMLElement {
 }
 
 afterEach(() => {
+  setMotionChoices({});
   document.body.replaceChildren();
 });
 
@@ -121,8 +122,9 @@ describe('where a die goes', () => {
 
 describe('the die on the board', () => {
   it('lands on the result, beside its card, the seat’s own — with reduced motion, at once', () => {
+    setMotionChoices({ cardMotion: false });
     const canvas = board();
-    const dice = installDice(canvas, { reducedMotion: () => true });
+    const dice = installDice(canvas);
     const r = roll();
     dice.notify([r], view);
     const die = canvas.querySelector<HTMLElement>('[data-board-overlay] .board-die')!;
@@ -139,8 +141,9 @@ describe('the die on the board', () => {
   });
 
   it('draws a d6’s result as pips, and the other seat’s die as theirs', () => {
+    setMotionChoices({ cardMotion: false });
     const canvas = board();
-    const dice = installDice(canvas, { reducedMotion: () => true });
+    const dice = installDice(canvas);
     dice.notify([roll({ player: { kind: 'player', id: 1 }, sides: 6, results: [5] })], view);
     const die = canvas.querySelector<HTMLElement>('.board-die')!;
     expect(die.dataset.dieRoller).toBe('them');
@@ -149,8 +152,9 @@ describe('the die on the board', () => {
   });
 
   it('throws every die of a roll, the ignored one dimmed', () => {
+    setMotionChoices({ cardMotion: false });
     const canvas = board();
-    const dice = installDice(canvas, { reducedMotion: () => true });
+    const dice = installDice(canvas);
     dice.notify([roll({ results: [11, 18], ignored: [3] })], view);
     const faces = [...canvas.querySelectorAll<HTMLElement>('.board-die')].map((d) => [d.dataset.dieFace, 'dieIgnored' in d.dataset]);
     expect(faces).toEqual([
@@ -162,9 +166,10 @@ describe('the die on the board', () => {
   });
 
   it('tells its host of each roll it throws, once, as it is thrown — with reduced motion too — and of a stale roll never', () => {
+    setMotionChoices({ cardMotion: false });
     const canvas = board();
     const thrown: number[] = [];
-    const dice = installDice(canvas, { reducedMotion: () => true, onThrow: (r) => thrown.push(r.id) });
+    const dice = installDice(canvas, { onThrow: (r) => thrown.push(r.id) });
     const stale = shownRoll({ player: { kind: 'player', id: 0 }, sides: 20, results: [2], source: { kind: 'card', id: 7 } }, Date.now() - 60_000);
     const fresh = roll({ results: [11, 18] });
     dice.notify([stale, fresh], view);
@@ -174,8 +179,9 @@ describe('the die on the board', () => {
   });
 
   it('draws nothing for a roll that arrived long before the board did', () => {
+    setMotionChoices({ cardMotion: false });
     const canvas = board();
-    const dice = installDice(canvas, { reducedMotion: () => true });
+    const dice = installDice(canvas);
     dice.notify([shownRoll({ player: { kind: 'player', id: 0 }, sides: 20, results: [2], source: { kind: 'card', id: 7 } }, Date.now() - 60_000)], view);
     expect(canvas.querySelectorAll('.board-die')).toHaveLength(0);
     dice.dispose();
@@ -223,7 +229,7 @@ describe('what the roll decides waits for the die', () => {
     const { anims, restore } = animateOnTheClock(lag);
     const canvas = board();
     canvas.querySelector<HTMLElement>('[data-board-overlay]')!.getAnimations = () => anims;
-    const dice = installDice(canvas, { reducedMotion: () => false });
+    const dice = installDice(canvas);
     try {
       dice.notify([roll()], view);
       const die = canvas.querySelector<HTMLElement>('.board-die')!;
@@ -241,7 +247,7 @@ describe('what the roll decides waits for the die', () => {
   it('the die’s tumble, shadow, ring and pop are the board’s beats; its fade is not', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
     const { anims, restore } = animateOnTheClock(0);
-    const dice = installDice(board(), { reducedMotion: () => false });
+    const dice = installDice(board());
     try {
       dice.notify([roll()], view);
       await vi.advanceTimersByTimeAsync(rollMs(1) + 2500);

@@ -538,8 +538,6 @@ export function formatDelta(delta: number): string {
 /* ── the module: finding anchors and drawing into the overlay ────────── */
 
 export interface NumbersHost {
-  /** Defaults to the real `prefers-reduced-motion` media query. Injectable for tests and for a host that already tracks it. */
-  readonly reducedMotion?: () => boolean;
   /** Defaults to `false` (paced). */
   readonly fastMode?: () => boolean;
   /** Told what each view's beats were (the seat's `effect` client event): one call per view that drew any. */
@@ -614,7 +612,6 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
   /** How many instances of each thing this turn has drawn (`./tempo.ts`): each view's tempo. */
   const tempoCount = boardTempoCount();
 
-  const reduced = (): boolean => host.reducedMotion?.() ?? prefersReducedMotion();
   const fast = (): boolean => host.fastMode?.() ?? false;
   /**
    * When the last hit drawn at each card is due to land (epoch ms), across views, until it has. Forge sends a wipe as more than one
@@ -628,7 +625,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
   /** Each shake of the table, likewise. */
   const shakes = new Set<() => void>();
   /** Cards milled, library to graveyard (`mill.ts`). */
-  const mill = installMill(canvas, reduced, (data) => host.report?.(data));
+  const mill = installMill(canvas, prefersReducedMotion, (data) => host.report?.(data));
   /** Cards out of a library and in no zone yet (`mill.ts`'s `setAsideAfter`). */
   let setAside: ReadonlyMap<number, SetAside> = new Map();
 
@@ -687,7 +684,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     // Every length below is on the instance's clock, as a wall's length.
     const layout = stackLayout(index);
     const delayMs = layout.delayMs / tempo;
-    const isReduced = reduced();
+    const isReduced = prefersReducedMotion();
     const holdMs = isReduced ? 0 : (options.holdMs ?? 0) / tempo;
 
     const el = document.createElement('div');
@@ -755,7 +752,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     markTempo(lifeSpan, tempo);
     // Each instance punches; the ink goes when the newest one's mark does.
     restartMark(lifeSpan, 'data-life-landed', {
-      value: reduced() ? 'fade' : 'punch',
+      value: prefersReducedMotion() ? 'fade' : 'punch',
       ms: LIFE_COLOUR_MS / tempo,
       after: (end, ms) =>
         schedule(() => {
@@ -906,7 +903,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     const power = damagePower(amount);
     const ms = HIT_MS;
     const root = overlay();
-    if (root === null || reduced()) return at(delayMs, moment(() => (flash(to, colour, tempo), land()), heldMs));
+    if (root === null || ctx.reduced) return at(delayMs, moment(() => (flash(to, colour, tempo), land()), heldMs));
     return at(delayMs, moment(() => {
       const target = to.isConnected ? to : (retarget?.() ?? null);
       if (target === null) return land();
@@ -939,7 +936,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
    */
   function bang(to: Element, key: string, amount: number, ctx: MotionContext, at: Point | null = null, share = 1, charger: { w: number; h: number } | null = null): void {
     const root = overlay();
-    if (root === null || reduced()) return;
+    if (root === null || ctx.reduced) return;
     const point = at ?? centreIn(to, root.getBoundingClientRect());
     crash(point, damagePower(amount), key, share, ctx);
     const weight = entryWeight(amount);
@@ -993,7 +990,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     const el = battlefieldCard(canvas, cardId);
     if (el === null) return hold(0);
     const root = overlay();
-    if (origin !== 'other' && root !== null && !reduced()) {
+    if (origin !== 'other' && root !== null && !ctx.reduced) {
       const weight = entryWeight(heft);
       el.setAttribute(ARRIVING_ATTR, source === null ? '' : String(source));
       markTempo(el, tempo);
@@ -1022,7 +1019,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
       el.removeAttribute(ARRIVING_ATTR);
       el.removeAttribute(CAST_LANDING_ATTR);
     };
-    if (from === null || reduced()) {
+    if (from === null || ctx.reduced) {
       // Fades in where it is (`numbers.css`), from the moment its beat comes.
       el.setAttribute(CAST_LANDING_ATTR, '');
       return at(delayMs, moment(() => (el.removeAttribute(CAST_LANDING_ATTR), schedule(settle, ARRIVE_FADE_MS / tempo))));
@@ -1080,7 +1077,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     const nextBolt = (): number => startMs + bolt++ * BOLT_STAGGER_MS;
     /** The view's timeline, each part set off as it is reached, on this instance's clock: its length is theirs. */
     const stage = Stage.of(canvas);
-    const ctx = motionContext(overlay() ?? canvas, { tempo, reduced: reduced() });
+    const ctx = motionContext(overlay() ?? canvas, { tempo });
     const parts: Running[] = [];
     const play = (clip: Timed): void => void parts.push(clip(ctx));
     const leaving = new Map(diff.departures.map((d) => [d.cardId, d]));
@@ -1115,7 +1112,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     // A card struck is a creature if it was one before the blow or still is after (one that died of it is gone after).
     const creatures = new Set([before, prevView].flatMap((v) => v?.players.flatMap((pl) => pl.battlefield.filter((c) => c.card.typeLine.includes('Creature')).map((c) => c.id)) ?? []));
     const combat =
-      origin === null && !fast() && !reduced() && overlay() !== null
+      origin === null && !fast() && !ctx.reduced && overlay() !== null
         ? planRams(diff.hits, diff.faceHits, (id) => leaving.has(id) || battlefieldCard(canvas, id) !== null, (id) => creatures.has(id))
         : null;
     /** The players a ram strikes, this view. */
@@ -1479,7 +1476,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     const view = drawing(parts, stage);
     if (view.endsInMs > 0) stage?.track(view, { root: canvas });
     if (firstLifeLand !== null && prevView !== null) stage?.cue(CUE.life, prevView.seq, wall(firstLifeLand));
-    if (diff.pt.length > 0) host.report?.({ what: 'pt', resolved: item?.id ?? -1, changes: diff.pt.length, staggered: ptStaggered, motion: !reduced() });
+    if (diff.pt.length > 0) host.report?.({ what: 'pt', resolved: item?.id ?? -1, changes: diff.pt.length, staggered: ptStaggered, motion: !ctx.reduced });
     if (beat > 0 || bolt > 0 || reveal !== null || diff.departures.length > 0 || (combat?.rams.length ?? 0) > 0) {
       host.report?.({
         what: 'beats',
@@ -1498,7 +1495,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
         fromMaker,
         departures: diff.departures.length,
         totalMs: Math.round(view.endsInMs),
-        motion: !reduced(),
+        motion: !ctx.reduced,
       });
     }
   }

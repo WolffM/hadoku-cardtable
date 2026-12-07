@@ -260,8 +260,6 @@ function showFace(die: HTMLElement, n: number): void {
 }
 
 export interface DiceHost {
-  /** Defaults to the real `prefers-reduced-motion` media query. */
-  readonly reducedMotion?: () => boolean;
   /** Told of each roll as it is thrown, once: its sound (`./sound-events.ts`'s `thrownSoundEvents`). */
   readonly onThrow?: (roll: ShownRoll) => void;
 }
@@ -399,7 +397,7 @@ export function installDice(canvas: HTMLElement, host: DiceHost = {}): DiceHandl
     const card: Box = { left: r.left - box.left, top: r.top - box.top, width: r.width, height: r.height };
     const viewer = viewerOf(view)?.id ?? view.players[0]?.id;
     const own = roll.player === viewer;
-    const still = host.reducedMotion?.() ?? prefersReducedMotion();
+    const still = prefersReducedMotion();
     const ctx: AnimateContext = { reduced: still, stage: Stage.of(root) };
     const downs: Promise<void>[] = [];
     const thrown = diceOf(roll).map(

@@ -490,7 +490,6 @@ export function blockArrows(canvas: ParentNode, match: LiveMatch, rammed: Readon
 export function installGestures(options: GestureOptions): GestureHandle {
   const { canvas, match } = options;
   writeDurations(canvas, HOUSE_DURATIONS);
-  const reduced = (): boolean => options.reducedMotion?.() ?? prefersReducedMotion();
   const marks = installMarks(canvas, { scan: options.markScan ?? markScanWanted() });
   let drag: DragState | null = null;
   let marquee: MarqueeState | null = null;
@@ -1117,7 +1116,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
           ghost.style.top = `${me.at.y}px`;
           me.glideStartedAt = Date.now();
           // Its stack card, if Forge puts it there meanwhile, waits for the glide to end (`endGlide`).
-          if (!reduced() && !me.ghostHandedOff) {
+          if (!prefersReducedMotion() && !me.ghostHandedOff) {
             me.gliding = true;
             holdSpell(source);
             stopGlide = afterGlide(ghost, () => endGlide(me), GLIDE_MS);
@@ -1201,7 +1200,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
   }
 
   function casterFacts(p: Parked, how: string, from: Point | null, to: Point | Element | null): HandoverFacts {
-    return { screen: 'caster', card: p.source, how, from, to, glideStartedAt: p.glideStartedAt, releasedAt: p.releasedAt, stackFrameAt: p.stackFrameAt, motion: !reduced() };
+    return { screen: 'caster', card: p.source, how, from, to, glideStartedAt: p.glideStartedAt, releasedAt: p.releasedAt, stackFrameAt: p.stackFrameAt, motion: !prefersReducedMotion() };
   }
 
   /**
@@ -1422,7 +1421,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
       const arrived = cardBox(canvas, parked.source);
       if (!(arrived instanceof HTMLElement) || arrived.closest('[data-zone="battlefield"]') === null) return;
       const p = endPark('landed')!;
-      if (p.ghost === null || reduced()) {
+      if (p.ghost === null || prefersReducedMotion()) {
         reportHandover(options.report, 'landing', canvas, casterFacts(p, p.ghost === null ? 'no-ghost' : 'motion-off', drawnCentreOf(p.ghost), drawnCentreOf(arrived)));
         releaseParked(p, false);
         return;

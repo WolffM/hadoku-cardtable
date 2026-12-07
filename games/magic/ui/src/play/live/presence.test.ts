@@ -140,6 +140,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setMotionChoices({});
   document.body.innerHTML = '';
   vi.useRealTimers();
   placedMod.placeSpell.mockClear();
@@ -668,6 +669,7 @@ describe('receiving: anchored', () => {
   });
 
   it('a play by the player a watcher draws at the bottom ends when its card reaches the bottom battlefield — not 15 s later at the release point', () => {
+    setMotionChoices({ cardMotion: false });
     const { canvas } = board();
     const handCard = document.createElement('li');
     handCard.className = 'board-card';
@@ -689,7 +691,6 @@ describe('receiving: anchored', () => {
         watch: (cb) => ((wake = cb), () => undefined),
         cardsOf: (side) => (side === 'you' ? bottom : []),
         stackCardsOf: () => [],
-        reducedMotion: () => true,
       },
     });
     const message = { matchId: 'm-1', type: 'presence', seat: 1, anchor: null, from: null, arranging: null } as const;
@@ -718,6 +719,7 @@ describe('receiving: anchored', () => {
   });
 
   it('a bottom play whose card reaches its column BEFORE its release does is over the moment the release arrives — never a back beside the card until the grace ends it', () => {
+    setMotionChoices({ cardMotion: false });
     // Run 42204349837: Forge's frame drew the replayed Swamp in its column one message ahead of the
     // release, so no wait was there to see it arrive; the release then stood a back at its point
     // for a card already in place, and only CLEARED_GRACE_MS took it down, 1550 ms later.
@@ -742,7 +744,6 @@ describe('receiving: anchored', () => {
         watch: (cb) => ((wake = cb), () => undefined),
         cardsOf: (side) => (side === 'you' ? bottom : []),
         stackCardsOf: () => [],
-        reducedMotion: () => true,
       },
     });
     const message = { matchId: 'm-1', type: 'presence', seat: 1, anchor: null, from: null, arranging: null } as const;
@@ -762,6 +763,7 @@ describe('receiving: anchored', () => {
   });
 
   it('a bottom permanent that arrived long before a release is not that release’s card', () => {
+    setMotionChoices({ cardMotion: false });
     vi.useFakeTimers();
     const { canvas } = board();
     const old = document.createElement('li');
@@ -779,7 +781,6 @@ describe('receiving: anchored', () => {
         watch: (cb) => ((wake = cb), () => undefined),
         cardsOf: (side) => (side === 'you' ? [21] : []),
         stackCardsOf: () => [],
-        reducedMotion: () => true,
       },
     });
     wake!();
@@ -1010,7 +1011,7 @@ describe('receiving', () => {
     let wake: (() => void) | null = null;
     const handle = installPresence({
       canvas,
-      host: { ...host(t), watch: (cb) => ((wake = cb), () => undefined), cardsOf: () => theirs, theirPlayerId: () => 1, reducedMotion: () => false },
+      host: { ...host(t), watch: (cb) => ((wake = cb), () => undefined), cardsOf: () => theirs, theirPlayerId: () => 1 },
     });
     t.receive({ matchId: 'm-1', type: 'presence', seat: 1, pointer: { zone: 'battlefield', x: 0.5, y: 0.5 }, held: true, from: null, arranging: null });
     t.receivePlacement({ matchId: 'm-1', seat: 1, card: 77, slot: 'back', target: { kind: 'at', column: 1 }, at: { zone: 'battlefield', x: 0.5, y: 0.5 } });
@@ -1204,7 +1205,7 @@ describe('receiving', () => {
     let wake: (() => void) | null = null;
     const handle = installPresence({
       canvas,
-      host: { ...host(t), watch: (cb) => ((wake = cb), () => undefined), cardsOf: () => theirs, stackCardsOf: () => theirs, theirPlayerId: () => 1, reducedMotion: () => false },
+      host: { ...host(t), watch: (cb) => ((wake = cb), () => undefined), cardsOf: () => theirs, stackCardsOf: () => theirs, theirPlayerId: () => 1 },
     });
     t.receive({ matchId: 'm-1', type: 'presence', seat: 1, pointer: { zone: 'battlefield', x: 0.4, y: 0.6 }, held: true, from: null, arranging: null });
     t.receivePlacement({ matchId: 'm-1', seat: 1, card: 121, slot: 'front', target: { kind: 'at', column: 1 }, at: { zone: 'battlefield', x: 0.4, y: 0.6 } });
@@ -1235,7 +1236,7 @@ describe('receiving', () => {
     let wake: (() => void) | null = null;
     const handle = installPresence({
       canvas,
-      host: { ...host(t), watch: (cb) => ((wake = cb), () => undefined), cardsOf: () => theirs, stackCardsOf: () => theirs, theirPlayerId: () => 1, reducedMotion: () => false },
+      host: { ...host(t), watch: (cb) => ((wake = cb), () => undefined), cardsOf: () => theirs, stackCardsOf: () => theirs, theirPlayerId: () => 1 },
     });
     t.receive({ matchId: 'm-1', type: 'presence', seat: 1, pointer: { zone: 'battlefield', x: 0.4, y: 0.6 }, held: true, from: null, arranging: null });
     t.receivePlacement({ matchId: 'm-1', seat: 1, card: 121, slot: 'front', target: { kind: 'at', column: 1 }, at: { zone: 'battlefield', x: 0.4, y: 0.6 } });
@@ -1274,7 +1275,7 @@ describe('receiving', () => {
     let wake: (() => void) | null = null;
     const handle = installPresence({
       canvas,
-      host: { ...host(t), watch: (cb) => ((wake = cb), () => undefined), cardsOf: () => theirs, stackCardsOf: () => theirs, theirPlayerId: () => 1, reducedMotion: () => false },
+      host: { ...host(t), watch: (cb) => ((wake = cb), () => undefined), cardsOf: () => theirs, stackCardsOf: () => theirs, theirPlayerId: () => 1 },
     });
     t.receive({ matchId: 'm-1', type: 'presence', seat: 1, pointer: { zone: 'battlefield', x: 0.4, y: 0.6 }, held: true, from: null, arranging: null });
     t.receivePlacement({ matchId: 'm-1', seat: 1, card: 121, slot: 'front', target: { kind: 'at', column: 1 }, at: { zone: 'battlefield', x: 0.4, y: 0.6 } });
@@ -1302,7 +1303,7 @@ describe('receiving', () => {
     let wake: (() => void) | null = null;
     const handle = installPresence({
       canvas,
-      host: { ...host(t), watch: (cb) => ((wake = cb), () => undefined), cardsOf: () => theirs, stackCardsOf: () => onStack, theirPlayerId: () => 1, reducedMotion: () => false },
+      host: { ...host(t), watch: (cb) => ((wake = cb), () => undefined), cardsOf: () => theirs, stackCardsOf: () => onStack, theirPlayerId: () => 1 },
     });
     t.receive({ matchId: 'm-1', type: 'presence', seat: 1, pointer: { zone: 'battlefield', x: 0.4, y: 0.6 }, held: true, from: null, arranging: null });
     t.receivePlacement({ matchId: 'm-1', seat: 1, card: 121, slot: 'front', target: { kind: 'at', column: 1 }, at: { zone: 'battlefield', x: 0.4, y: 0.6 } });
@@ -1340,7 +1341,7 @@ describe('receiving', () => {
     let wake: (() => void) | null = null;
     const handle = installPresence({
       canvas,
-      host: { ...host(t), watch: (cb) => ((wake = cb), () => undefined), cardsOf: () => theirs, stackCardsOf: () => onStack, theirPlayerId: () => 1, reducedMotion: () => false },
+      host: { ...host(t), watch: (cb) => ((wake = cb), () => undefined), cardsOf: () => theirs, stackCardsOf: () => onStack, theirPlayerId: () => 1 },
     });
     t.receive({ matchId: 'm-1', type: 'presence', seat: 1, pointer: { zone: 'battlefield', x: 0.4, y: 0.6 }, held: true, from: null, arranging: null });
     t.receivePlacement({ matchId: 'm-1', seat: 1, card: 121, slot: 'front', target: { kind: 'at', column: 1 }, at: { zone: 'battlefield', x: 0.4, y: 0.6 } });
@@ -1426,7 +1427,7 @@ describe('receiving', () => {
     let wake: (() => void) | null = null;
     const handle = installPresence({
       canvas,
-      host: { ...host(t), watch: (cb) => ((wake = cb), () => undefined), cardsOf: () => theirs, stackCardsOf: () => onStack, theirPlayerId: () => 1, reducedMotion: () => false, report },
+      host: { ...host(t), watch: (cb) => ((wake = cb), () => undefined), cardsOf: () => theirs, stackCardsOf: () => onStack, theirPlayerId: () => 1, report },
     });
     t.receive({ matchId: 'm-1', type: 'presence', seat: 1, pointer: { zone: 'battlefield', x: 0.4, y: 0.6 }, held: true, from: null, arranging: null });
     t.receivePlacement({ matchId: 'm-1', seat: 1, card: 121, slot: 'front', target: { kind: 'at', column: 1 }, at: { zone: 'battlefield', x: 0.4, y: 0.6 } });
@@ -1479,7 +1480,7 @@ describe('receiving', () => {
     let wake: (() => void) | null = null;
     const handle = installPresence({
       canvas,
-      host: { ...host(t), watch: (cb) => ((wake = cb), () => undefined), cardsOf: () => theirs, theirPlayerId: () => 1, reducedMotion: () => false },
+      host: { ...host(t), watch: (cb) => ((wake = cb), () => undefined), cardsOf: () => theirs, theirPlayerId: () => 1 },
     });
     t.receive({ matchId: 'm-1', type: 'presence', seat: 1, pointer: { zone: 'battlefield', x: 0.5, y: 0.5 }, held: true, from: null, arranging: null });
     t.receivePlacement({ matchId: 'm-1', seat: 1, card: 77, slot: 'back', target: { kind: 'at', column: 1 }, at: { zone: 'battlefield', x: 0.5, y: 0.5 } });
@@ -1513,7 +1514,7 @@ describe('receiving', () => {
     let wake: (() => void) | null = null;
     const handle = installPresence({
       canvas,
-      host: { ...host(t), watch: (cb) => ((wake = cb), () => undefined), cardsOf: () => theirs, theirPlayerId: () => 1, reducedMotion: () => false },
+      host: { ...host(t), watch: (cb) => ((wake = cb), () => undefined), cardsOf: () => theirs, theirPlayerId: () => 1 },
     });
     t.receive({ matchId: 'm-1', type: 'presence', seat: 1, pointer: { zone: 'battlefield', x: 0.5, y: 0.5 }, held: true, from: null, arranging: null });
     t.receivePlacement({ matchId: 'm-1', seat: 1, card: 77, slot: 'back', target: { kind: 'at', column: 1 }, at: { zone: 'battlefield', x: 0.5, y: 0.5 } });
@@ -1790,7 +1791,7 @@ describe('receiving', () => {
     const backs = theirHandBacks(canvas, 2);
     const t = fakeTransport();
     let wake: (() => void) | null = null;
-    const handle = installPresence({ canvas, host: { ...host(t), watch: (cb) => ((wake = cb), () => undefined), cardsOf: () => [], reducedMotion: () => false } });
+    const handle = installPresence({ canvas, host: { ...host(t), watch: (cb) => ((wake = cb), () => undefined), cardsOf: () => [] } });
     const frame = (): Promise<unknown> => new Promise((r) => requestAnimationFrame(() => r(undefined)));
     const at = { zone: 'battlefield' as const, x: 0.3, y: 0.5 };
     // Parked before Forge took the card out of their hand (presence beats Forge's frame).
@@ -1835,7 +1836,7 @@ describe('receiving', () => {
     const report = vi.fn();
     const handle = installPresence({
       canvas,
-      host: { ...host(t), report, watch: () => () => undefined, cardsOf: () => [], theirPlayerId: () => 1, reducedMotion: () => false },
+      host: { ...host(t), report, watch: () => () => undefined, cardsOf: () => [], theirPlayerId: () => 1 },
     });
     const at = { zone: 'battlefield' as const, x: 0.4, y: 0.6 };
     t.receive({ matchId: 'm-1', type: 'presence', seat: 1, pointer: at, held: true, from: null, arranging: null });
@@ -1865,7 +1866,7 @@ describe('receiving', () => {
     let wake: (() => void) | null = null;
     const handle = installPresence({
       canvas,
-      host: { ...host(t), report, watch: (cb) => ((wake = cb), () => undefined), cardsOf: () => [], theirPlayerId: () => 1, reducedMotion: () => false },
+      host: { ...host(t), report, watch: (cb) => ((wake = cb), () => undefined), cardsOf: () => [], theirPlayerId: () => 1 },
     });
     const frame = (): Promise<unknown> => new Promise((r) => requestAnimationFrame(() => r(undefined)));
     const at = { zone: 'battlefield' as const, x: 0.4, y: 0.6 };
@@ -1953,7 +1954,7 @@ describe('receiving', () => {
     let wake: (() => void) | null = null;
     const handle = installPresence({
       canvas,
-      host: { ...host(t), watch: (cb) => ((wake = cb), () => undefined), cardsOf: () => theirs, reducedMotion: () => false },
+      host: { ...host(t), watch: (cb) => ((wake = cb), () => undefined), cardsOf: () => theirs },
     });
     // They hold a card over their battlefield, then let go with no explicit release reaching this
     // seat and no `forge:placement` either (a joiner, or a column-less release).

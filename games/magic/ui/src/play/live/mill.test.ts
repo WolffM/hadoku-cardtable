@@ -286,7 +286,7 @@ describe('the board draws a mill from the frame that made it (`numbers.ts`)', ()
     };
     document.body.append(canvas);
     draw([]);
-    const numbers = installNumbers(canvas, { reducedMotion: () => false });
+    const numbers = installNumbers(canvas);
     numbers.notify(view([player(0, [1], []), player(1, [20, 21, 22], [])]));
     draw([20, 21]);
     numbers.notify(view([player(0, [1], []), player(1, [22], [20, 21])]));

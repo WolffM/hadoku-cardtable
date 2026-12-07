@@ -245,6 +245,7 @@ function board(): { canvas: HTMLElement } {
 }
 
 afterEach(() => {
+  setMotionChoices({});
   document.body.innerHTML = '';
   vi.useRealTimers();
 });
@@ -254,7 +255,7 @@ describe('installNumbers: life', () => {
     vi.useFakeTimers();
     const { canvas } = board();
     const overlay = canvas.querySelector<HTMLElement>('[data-board-overlay]')!;
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     handle.notify(view([player(0, 20, { isViewer: true }), player(1, 20)]));
     handle.notify(view([player(0, 20, { isViewer: true }), player(1, 17)]));
 
@@ -276,7 +277,7 @@ describe('installNumbers: life', () => {
     const fontSizeOf = (delta: number): number => {
       const { canvas } = board();
       const overlay = canvas.querySelector<HTMLElement>('[data-board-overlay]')!;
-      const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+      const handle = installNumbers(canvas, { fastMode: () => false });
       handle.notify(view([player(0, 20, { isViewer: true }), player(1, 20)]));
       handle.notify(view([player(0, 20, { isViewer: true }), player(1, 20 - delta)]));
       const size = Number.parseFloat(overlay.querySelector<HTMLElement>('.board-number')!.style.fontSize);
@@ -296,7 +297,7 @@ describe('installNumbers: life', () => {
     vi.useFakeTimers();
     const { canvas } = board();
     const overlay = canvas.querySelector<HTMLElement>('[data-board-overlay]')!;
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     handle.notify(view([player(0, 20, { isViewer: true }), player(1, 20)]));
     handle.notify(view([player(0, 20, { isViewer: true }), player(1, 25)]));
 
@@ -313,10 +314,11 @@ describe('installNumbers: life', () => {
   });
 
   it('reduced motion: no pop attribute even past the threshold, and the reduced flag is set', () => {
+    setMotionChoices({ cardMotion: false });
     vi.useFakeTimers();
     const { canvas } = board();
     const overlay = canvas.querySelector<HTMLElement>('[data-board-overlay]')!;
-    const handle = installNumbers(canvas, { reducedMotion: () => true, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     handle.notify(view([player(0, 20, { isViewer: true }), player(1, 20)]));
     handle.notify(view([player(0, 20, { isViewer: true }), player(1, 25)]));
 
@@ -332,7 +334,7 @@ describe('installNumbers: life', () => {
   it('the seat bar’s own life span lands the whole change at once with a punch, coloured for 1.5s, with nothing drawn beside it', async () => {
     vi.useFakeTimers();
     const { canvas } = board();
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     const face1 = canvas.querySelector<HTMLElement>('[data-player-face][data-player-id="1"]')!;
     const lifeSpan = face1.querySelector<HTMLElement>('[data-testid="life"]')!;
     const seen = new Set<string>();
@@ -359,9 +361,10 @@ describe('installNumbers: life', () => {
   });
 
   it('reduced motion: the counter fades its new total in, no punch', () => {
+    setMotionChoices({ cardMotion: false });
     vi.useFakeTimers();
     const { canvas } = board();
-    const handle = installNumbers(canvas, { reducedMotion: () => true, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     const lifeSpan = canvas.querySelector<HTMLElement>('[data-player-face][data-player-id="1"] [data-testid="life"]')!;
     handle.notify(view([player(0, 20, { isViewer: true }), player(1, 20)]));
     handle.notify(view([player(0, 20, { isViewer: true }), player(1, 23)]));
@@ -374,7 +377,7 @@ describe('installNumbers: life', () => {
   it('Fast Mode: the counter jumps straight to the new value, with nothing drawn beside it', () => {
     vi.useFakeTimers();
     const { canvas } = board();
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => true });
+    const handle = installNumbers(canvas, { fastMode: () => true });
     const face1 = canvas.querySelector<HTMLElement>('[data-player-face][data-player-id="1"]')!;
     const lifeSpan = face1.querySelector<HTMLElement>('[data-testid="life"]')!;
 
@@ -390,7 +393,7 @@ describe('installNumbers: life', () => {
     vi.useFakeTimers();
     const { canvas } = board();
     const overlay = canvas.querySelector<HTMLElement>('[data-board-overlay]')!;
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     handle.notify(view([player(0, 20, { isViewer: true }), player(1, 20)]));
     handle.notify(view([player(0, 20, { isViewer: true }), player(1, 18)])); // first: -2, spawns at once
     handle.notify(view([player(0, 20, { isViewer: true }), player(1, 16)])); // second: -2, while the first is still active
@@ -416,7 +419,7 @@ describe('installNumbers: a creature gets no number', () => {
     vi.useFakeTimers();
     const { canvas } = board();
     const overlay = canvas.querySelector<HTMLElement>('[data-board-overlay]')!;
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     handle.notify(view([player(0, 20, { isViewer: true, battlefield: [card(7, 0)] }), player(1, 20)]));
     handle.notify(view([player(0, 20, { isViewer: true, battlefield: [card(7, 2)] }), player(1, 20)]));
     expect(overlay.querySelectorAll('.board-number'), 'damage marked: the badge shows it, nothing floats').toHaveLength(0);
@@ -432,7 +435,7 @@ describe('installNumbers: dispose', () => {
     const { canvas } = board();
     const overlay = canvas.querySelector<HTMLElement>('[data-board-overlay]')!;
     const face1 = canvas.querySelector<HTMLElement>('[data-player-face][data-player-id="1"]')!;
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     handle.notify(view([player(0, 20, { isViewer: true }), player(1, 20)]));
     handle.notify(view([player(0, 20, { isViewer: true }), player(1, 17)]));
     expect(overlay.querySelectorAll('.board-number')).toHaveLength(1);
@@ -542,7 +545,7 @@ describe('installNumbers: a resolution’s hits', () => {
   it('life lost to a resolving ability travels from its source to the face; the number and the counter wait for it to land', () => {
     vi.useFakeTimers();
     const { canvas, overlay, face, life } = sorinBoard();
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     handle.notify(withStack(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 20)]), [item(40, 8)]));
     life.textContent = '18'; // React draws the new total with the frame
     handle.notify(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 18)]));
@@ -574,7 +577,7 @@ describe('installNumbers: a resolution’s hits', () => {
   it('a life change a view after its resolution left the stack still travels from it, when its face hit names that source', () => {
     vi.useFakeTimers();
     const { canvas, overlay, life } = sorinBoard();
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     const board = (life1: number): BoardView => view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, life1)]);
     handle.notify(withStack(board(20), [item(40, 8)]));
     handle.notify(board(20)); // the item leaves the stack: no life change yet
@@ -589,7 +592,7 @@ describe('installNumbers: a resolution’s hits', () => {
   it('a later life change with no face hit from that source never borrows the resolution: nothing travels', () => {
     vi.useFakeTimers();
     const { canvas, overlay } = sorinBoard();
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     const board = (life1: number): BoardView => view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, life1)]);
     handle.notify(withStack(board(20), [item(40, 8)]));
     handle.notify(board(20));
@@ -606,7 +609,7 @@ describe('installNumbers: a resolution’s hits', () => {
   it('a resolution that hit a player twice sends two bolts, BOLT_STAGGER_MS apart, each landing its own chunk and number', () => {
     vi.useFakeTimers();
     const { canvas, overlay, life } = sorinBoard();
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     handle.notify(withStack(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 20)]), [item(40, 8)]));
     life.textContent = '15';
     handle.notify({
@@ -633,7 +636,7 @@ describe('installNumbers: a resolution’s hits', () => {
   it('the hit on the face is heard as it lands, on the caster’s side; an ability’s hit has no colour layer', () => {
     vi.useFakeTimers();
     const { canvas } = sorinBoard();
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     handle.notify(withStack(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 20)]), [{ ...item(40, 8), controllerName: 'P0' }]));
     const now = Date.now();
     handle.notify(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 18)]));
@@ -652,7 +655,7 @@ describe('installNumbers: a resolution’s hits', () => {
   ])('%s: a hit that lands after a newer life change leaves the counter on the newer total', (_, fast) => {
     vi.useFakeTimers();
     const { canvas, life } = sorinBoard();
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => fast });
+    const handle = installNumbers(canvas, { fastMode: () => fast });
     const at = (n: number, stack: StackEntry[] = []) => withStack(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, n)]), stack);
     handle.notify(at(22, [item(40, 8)]));
     life.textContent = '19'; // React draws each frame's total as it arrives
@@ -669,7 +672,7 @@ describe('installNumbers: a resolution’s hits', () => {
   it('notes when the life hit lands, and the board is still only once it has, for what must wait for the hit (the result screen, a life total’s sound)', async () => {
     vi.useFakeTimers();
     const { canvas } = sorinBoard();
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     handle.notify(withStack(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 20)]), [item(40, 8)]));
     const at = Date.now();
     handle.notify({ ...view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 18)]), seq: 7 });
@@ -690,7 +693,7 @@ describe('installNumbers: a resolution’s hits', () => {
     const reports: Record<string, unknown>[] = [];
     for (const fast of [false, true]) {
       const { canvas } = board();
-      const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => fast, report: (data) => reports.push(data) });
+      const handle = installNumbers(canvas, { fastMode: () => fast, report: (data) => reports.push(data) });
       handle.notify(view([player(0, 20, { isViewer: true }), player(1, 20, { battlefield: [card(5, 0)] })]));
       handle.notify({ ...view([player(0, 20, { isViewer: true }), player(1, 20, { battlefield: [attacking(5)] })]), seq: 2 });
       let still = false;
@@ -711,7 +714,7 @@ describe('installNumbers: a resolution’s hits', () => {
   it('a board taken down mid-beat is still at once: nothing it was drawing is left to wait for', async () => {
     vi.useFakeTimers();
     const { canvas } = sorinBoard();
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     handle.notify(withStack(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 20)]), [item(40, 8)]));
     handle.notify({ ...view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 18)]), seq: 7 });
     let still = false;
@@ -724,7 +727,7 @@ describe('installNumbers: a resolution’s hits', () => {
   it('a reveal that arrived while the item was on the stack goes first: its card glows where the board draws it, and the hit waits out its beat', () => {
     vi.useFakeTimers();
     const { canvas, overlay } = sorinBoard();
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     handle.notify(withStack(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 20)]), [item(40, 8)]));
     // The revealed top card, drawn under its owner's avatar; the resolution puts it in her hand.
     canvas.querySelector('.board')!.insertAdjacentHTML('beforeend', '<li class="board-card" data-board-card="9" data-card-id="9" data-library-top=""></li>');
@@ -757,7 +760,7 @@ describe('installNumbers: a resolution’s hits', () => {
   it('a resolution drawn after its reveal’s beat ran out still sends the hit from the revealed card, and that card glows as it leaves', () => {
     vi.useFakeTimers();
     const { canvas, overlay } = sorinBoard();
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     handle.notify(withStack(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 20)]), [item(40, 8)]));
     canvas.querySelector('.board')!.insertAdjacentHTML('beforeend', '<li class="board-card" data-board-card="9" data-card-id="9" data-library-top=""></li>');
     const revealed = { cardIds: [9], at: Date.now() };
@@ -786,7 +789,7 @@ describe('installNumbers: a resolution’s hits', () => {
   it('a resolution drawn with a sliver of its reveal’s beat left keeps the revealed card glowing as the hit leaves it', () => {
     vi.useFakeTimers();
     const { canvas, overlay } = sorinBoard();
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     handle.notify(withStack(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 20)]), [item(40, 8)]));
     canvas.querySelector('.board')!.insertAdjacentHTML('beforeend', '<li class="board-card" data-board-card="9" data-card-id="9" data-library-top=""></li>');
     const revealed = { cardIds: [9], at: Date.now() };
@@ -809,7 +812,7 @@ describe('installNumbers: a resolution’s hits', () => {
   it('a reveal from before the item was put on the stack is not its reveal: the hit goes at once', () => {
     vi.useFakeTimers();
     const { canvas, overlay } = sorinBoard();
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     const revealed = { cardIds: [9], at: Date.now() };
     // Inside the reveal's beat still, but well before the item was drawn on the stack.
     vi.advanceTimersByTime(REVEAL_BEAT_MS / 2);
@@ -827,7 +830,7 @@ describe('installNumbers: a resolution’s hits', () => {
     const card9 = canvas.querySelector<HTMLElement>('[data-board-card="9"]')!;
     const card9Box = vi.fn(() => fakeRect({ left: 50, top: 50, width: 60, height: 84 }));
     card9.getBoundingClientRect = card9Box;
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     const revealed = { cardIds: [9], at: Date.now() };
     // The spell (stack id 40, source 8) resolves with the reveal and nothing else — 0 hits of its own.
     handle.notify(withStack(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 20)]), [item(40, 8)]));
@@ -849,7 +852,7 @@ describe('installNumbers: a resolution’s hits', () => {
     vi.useFakeTimers();
     const { canvas, overlay } = sorinBoard();
     stubBox(overlay, { left: 0, top: 0, width: 1200, height: 800 });
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     handle.notify(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 20)]));
     canvas.querySelector('[data-zone="battlefield"][data-owner="you"]')!.insertAdjacentHTML('beforeend', '<li class="board-card" data-board-card="50" data-card-id="50"></li>');
     const token = canvas.querySelector<HTMLElement>('[data-board-card="50"]')!;
@@ -872,7 +875,7 @@ describe('installNumbers: a resolution’s hits', () => {
     stubBox(overlay, { left: 0, top: 0, width: 1200, height: 800 });
     overlay.insertAdjacentHTML('beforeend', '<div data-placed-spell="41"></div>');
     stubBox(overlay.querySelector<HTMLElement>('[data-placed-spell="41"]')!, { left: 900, top: 300, width: 60, height: 84 });
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false, ...(landingDrawn === undefined ? {} : { landingDrawn }) });
+    const handle = installNumbers(canvas, { fastMode: () => false, ...(landingDrawn === undefined ? {} : { landingDrawn }) });
     const bearsCard = { ...card(9, 0), card: { ...card(9, 0).card, power: '2', toughness: '2' } };
     handle.notify(withStack(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 20)]), [{ ...item(41, 9), isAbility: false }]));
     canvas.querySelector('[data-zone="battlefield"][data-owner="you"]')!.insertAdjacentHTML('beforeend', '<li class="board-card" data-board-card="9" data-card-id="9"></li>');
@@ -909,7 +912,7 @@ describe('installNumbers: a resolution’s hits', () => {
   it('a land’s ability hits in the colour its mana is: Valakut’s damage is red', () => {
     vi.useFakeTimers();
     const { canvas, overlay } = sorinBoard();
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     const valakut = {
       ...card(8, 0).card,
       name: 'Valakut, the Molten Pinnacle',
@@ -924,9 +927,10 @@ describe('installNumbers: a resolution’s hits', () => {
   });
 
   it('reduced motion: nothing travels — the number appears in place, with no flash on the face', () => {
+    setMotionChoices({ cardMotion: false });
     vi.useFakeTimers();
     const { canvas, overlay, face } = sorinBoard();
-    const handle = installNumbers(canvas, { reducedMotion: () => true, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     handle.notify(withStack(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 20)]), [item(40, 8)]));
     handle.notify(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 18)]));
     expect(overlay.querySelector('.effect-hit')).toBeNull();
@@ -1027,7 +1031,7 @@ describe('installNumbers: a sweeper (the operator’s Slagstorm, 2026-10-15)', (
       reads += 1;
       return fakeRect({ left: 450, top: 350, width: 96, height: 134 });
     };
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     handle.notify(before);
     for (let i = 0; i < 3; i += 1) handle.noteStack(before);
     expect(reads, 'Slagstorm waits on the stack through four commits').toBe(0);
@@ -1040,7 +1044,7 @@ describe('installNumbers: a sweeper (the operator’s Slagstorm, 2026-10-15)', (
     vi.useFakeTimers();
     const { canvas, overlay } = sweeperBoard();
     const left: [Departure, number][] = [];
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false, leave: (batch) => batch.forEach(({ departure: d, delayMs: ms }) => left.push([d, ms])) });
+    const handle = installNumbers(canvas, { fastMode: () => false, leave: (batch) => batch.forEach(({ departure: d, delayMs: ms }) => left.push([d, ms])) });
     handle.notify(before);
     keepPlaces(canvas);
     const at = Date.now();
@@ -1067,7 +1071,7 @@ describe('installNumbers: a sweeper (the operator’s Slagstorm, 2026-10-15)', (
   it('each fireball is heard as it slams in: its own hit, in the spell’s colour, as heavy as its damage, on the caster’s side', () => {
     vi.useFakeTimers();
     const { canvas } = sweeperBoard();
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     handle.notify(withStack(before, [{ ...before.stack[0]!, controllerName: 'P1' }]));
     keepPlaces(canvas);
     const now = Date.now();
@@ -1084,7 +1088,7 @@ describe('installNumbers: a sweeper (the operator’s Slagstorm, 2026-10-15)', (
     vi.useFakeTimers();
     const { canvas } = sweeperBoard();
     const left: [number, number, string | undefined][] = [];
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false, leave: (batch) => batch.forEach(({ departure: d, delayMs: ms }) => left.push([d.cardId, ms, d.cause])) });
+    const handle = installNumbers(canvas, { fastMode: () => false, leave: (batch) => batch.forEach(({ departure: d, delayMs: ms }) => left.push([d.cardId, ms, d.cause])) });
     handle.notify(before);
     keepPlaces(canvas);
     handle.notify({ ...after, hits: [] });
@@ -1101,7 +1105,6 @@ describe('installNumbers: a sweeper (the operator’s Slagstorm, 2026-10-15)', (
     const left: [number, number, string | undefined][] = [];
     const struck: number[] = [];
     const handle = installNumbers(canvas, {
-      reducedMotion: () => false,
       fastMode: () => false,
       leave: (batch) => batch.forEach(({ departure: d, delayMs: ms }) => left.push([d.cardId, ms, d.cause])),
       strike: (id) => struck.push(id),
@@ -1138,7 +1141,7 @@ describe('installNumbers: a sweeper (the operator’s Slagstorm, 2026-10-15)', (
     vi.useFakeTimers();
     const { canvas } = sweeperBoard();
     const left: [number, string | undefined][] = [];
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false, leave: (batch) => batch.forEach(({ departure: d }) => left.push([d.cardId, d.cause])) });
+    const handle = installNumbers(canvas, { fastMode: () => false, leave: (batch) => batch.forEach(({ departure: d }) => left.push([d.cardId, d.cause])) });
     handle.notify(before);
     keepPlaces(canvas);
     handle.notify({ ...after, hits: [], deathCauses: new Map([[7, 'SACRIFICED'], [9, 'DESTROYED']]) });
@@ -1153,7 +1156,7 @@ describe('installNumbers: a sweeper (the operator’s Slagstorm, 2026-10-15)', (
     vi.useFakeTimers();
     const { canvas, overlay } = sweeperBoard();
     const left: [number, number][] = [];
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => true, leave: (batch) => batch.forEach(({ departure: d, delayMs: ms }) => left.push([d.cardId, ms])) });
+    const handle = installNumbers(canvas, { fastMode: () => true, leave: (batch) => batch.forEach(({ departure: d, delayMs: ms }) => left.push([d.cardId, ms])) });
     handle.notify(before);
     keepPlaces(canvas);
     handle.notify(after);
@@ -1172,7 +1175,7 @@ describe('installNumbers: combat damage', () => {
     canvas.querySelector('[data-card-id="7"]')!.setAttribute('data-board-card', '7');
     stubBox(canvas.querySelector<HTMLElement>('[data-board-card="7"]')!, { left: 300, top: 400, width: 60, height: 84 });
     const overlay = canvas.querySelector<HTMLElement>('[data-board-overlay]')!;
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     const attacker = { ...card(50, 0), card: { ...card(50, 0).card, colors: ['G' as const] } };
     handle.notify(view([player(0, 20, { isViewer: true, battlefield: [card(7, 0)] }), player(1, 20, { battlefield: [attacker] })]));
     handle.notify({
@@ -1226,7 +1229,7 @@ describe('installNumbers: a charge on a player', () => {
       theirs.insertAdjacentHTML('beforeend', `<li class="board-card" data-card-id="${50 + i}" data-board-card="${50 + i}"></li>`);
       stubBox(theirs.querySelector<HTMLElement>(`[data-board-card="${50 + i}"]`)!, { left: 400 + 70 * i, top: 200, width: 60, height: 84 });
     });
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     const attackers = amounts.map((_, i) => ({ ...card(50 + i, 0), attacking: true }));
     const total = amounts.reduce((a, b) => a + b, 0);
     handle.notify(view([player(0, 20, { isViewer: true }), player(1, 20, { battlefield: attackers })]));
@@ -1406,7 +1409,7 @@ describe('installNumbers: a ram', () => {
     const { canvas } = board();
     canvas.querySelector('[data-zone="battlefield"][data-owner="them"]')!.innerHTML = '<li class="board-card" data-board-card="50"></li>';
     stubBox(canvas.querySelector<HTMLElement>('[data-board-card="50"]')!, { left: 300, top: 100, width: 60, height: 84 });
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     const attacker = card(50, 0);
     handle.notify(view([player(0, 20, { isViewer: true }), player(1, 20, { battlefield: [attacker] })]));
     handle.notify({
@@ -1440,7 +1443,7 @@ describe('installNumbers: a ram', () => {
     canvas.querySelector('[data-zone="battlefield"][data-owner="you"]')!.insertAdjacentHTML('beforeend', '<li class="board-card" data-board-card="50"></li>');
     stubBox(canvas.querySelector<HTMLElement>('[data-board-card="50"]')!, { left: 300, top: 700, width: 60, height: 84 });
     const overlay = canvas.querySelector<HTMLElement>('[data-board-overlay]')!;
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     const attacker = { ...card(50, 0), keywords: ['Lifelink'] };
     handle.notify(view([player(0, 20, { isViewer: true, battlefield: [attacker] }), player(1, 20)]));
     handle.notify({
@@ -1467,7 +1470,7 @@ describe('installNumbers: a ram', () => {
     vi.useFakeTimers();
     const { canvas } = board();
     canvas.querySelector('[data-zone="battlefield"][data-owner="them"]')!.innerHTML = '<li class="board-card" data-board-card="50"></li>';
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     const attacker = card(50, 0);
     handle.notify(view([player(0, 20, { isViewer: true }), player(1, 20, { battlefield: [attacker] })]));
     const now = Date.now();
@@ -1488,7 +1491,7 @@ describe('installNumbers: a ram', () => {
     const { canvas } = board();
     canvas.querySelector('[data-zone="battlefield"][data-owner="them"]')!.innerHTML = '<li class="board-card" data-board-card="50"></li>';
     canvas.querySelector('[data-zone="battlefield"][data-owner="you"]')!.insertAdjacentHTML('beforeend', '<li class="board-card" data-board-card="30" data-card-id="30"></li>');
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     const attacker = card(50, 0);
     const walker = { ...card(30, 0), card: { ...card(30, 0).card, typeLine: 'Legendary Planeswalker — Jace' } };
     handle.notify(view([player(0, 20, { isViewer: true, battlefield: [walker] }), player(1, 20, { battlefield: [attacker] })]));
@@ -1504,7 +1507,7 @@ describe('installNumbers: a ram', () => {
     vi.useFakeTimers();
     const { canvas } = board();
     canvas.querySelector('[data-zone="battlefield"][data-owner="them"]')!.innerHTML = '<li class="board-card" data-board-card="50"></li>';
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     const attacker = card(50, 0);
     handle.notify(view([player(0, 20, { isViewer: true }), player(1, 20, { battlefield: [attacker] })]));
     const now = Date.now();
@@ -1527,7 +1530,7 @@ describe('installNumbers: a ram', () => {
     canvas.querySelector('[data-zone="battlefield"][data-owner="them"]')!.innerHTML = ids.map((id) => `<li class="board-card" data-board-card="${id}"></li>`).join('');
     ids.forEach((id, i) => stubBox(canvas.querySelector<HTMLElement>(`[data-board-card="${id}"]`)!, { left: 300 + i * 80, top: 100, width: 60, height: 84 }));
     const overlay = canvas.querySelector<HTMLElement>('[data-board-overlay]')!;
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     const attackers = ids.map((id) => card(id, 0));
     handle.notify(view([player(0, 20, { isViewer: true }), player(1, 20, { battlefield: attackers })]));
     handle.notify({
@@ -1571,7 +1574,7 @@ describe('installNumbers: a ram', () => {
     const { canvas } = board();
     canvas.querySelector('[data-zone="battlefield"][data-owner="them"]')!.innerHTML = '<li class="board-card" data-board-card="50"></li><li class="board-card" data-board-card="51"></li>';
     const overlay = canvas.querySelector<HTMLElement>('[data-board-overlay]')!;
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     const attackers = [card(50, 0), card(51, 0)];
     handle.notify(view([player(0, 20, { isViewer: true }), player(1, 20, { battlefield: attackers })]));
     handle.notify({
@@ -1594,7 +1597,7 @@ describe('installNumbers: a ram', () => {
   it('Fast Mode: no ram, the life is lost at once', () => {
     const { canvas } = board();
     canvas.querySelector('[data-zone="battlefield"][data-owner="them"]')!.innerHTML = '<li class="board-card" data-board-card="50"></li>';
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => true });
+    const handle = installNumbers(canvas, { fastMode: () => true });
     const attacker = card(50, 0);
     handle.notify(view([player(0, 20, { isViewer: true }), player(1, 20, { battlefield: [attacker] })]));
     handle.notify({
@@ -1612,7 +1615,7 @@ describe('installNumbers: the stylesheet reads its durations', () => {
 
   it('the canvas carries every duration the sheet reads, from the constants', () => {
     const { canvas } = board();
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     const read = [...new Set([...css.matchAll(/var\((--[\w-]+-ms)\)/g)].map((m) => m[1]!))];
     expect(read.length).toBeGreaterThan(0);
     for (const name of read) expect(canvas.style.getPropertyValue(name), name).toMatch(/^\d+ms$/);
@@ -1637,7 +1640,6 @@ describe('installNumbers: a creature’s damage waits for its hit', () => {
     stubBox(overlay.querySelector<HTMLElement>('[data-placed-spell="40"]')!, { left: 450, top: 350, width: 96, height: 134 });
     const holds: string[] = [];
     const handle = installNumbers(canvas, {
-      reducedMotion: () => false,
       fastMode: () => false,
       holdDamage: (id, damage) => holds.push(`hold ${id}@${damage}`),
       releaseDamage: (id) => holds.push(`release ${id}`),
@@ -1656,7 +1658,7 @@ describe('installNumbers: a creature’s damage waits for its hit', () => {
     vi.useFakeTimers();
     const { canvas } = board();
     const holds: string[] = [];
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false, holdDamage: (id) => holds.push(`hold ${id}`), releaseDamage: (id) => holds.push(`release ${id}`) });
+    const handle = installNumbers(canvas, { fastMode: () => false, holdDamage: (id) => holds.push(`hold ${id}`), releaseDamage: (id) => holds.push(`release ${id}`) });
     handle.notify(view([player(0, 20, { isViewer: true }), player(1, 20)]));
     handle.notify({ ...view([player(0, 20, { isViewer: true }), player(1, 20)]), hits: [{ seq: 1, cardId: 99, sourceId: 131, amount: 3 }] });
     vi.advanceTimersByTime(HIT_MS * 2);
@@ -1796,7 +1798,6 @@ describe('a view lasts as long as it did', () => {
       const { canvas, before, after, between } = scene();
       const reports: Record<string, unknown>[] = [];
       const handle = installNumbers(canvas, {
-        reducedMotion: () => false,
         fastMode: () => false,
         report: (data) => reports.push(data),
         leave: (batch) => batch.forEach((b) => marks.push(`leave ${b.departure.cardId} ${Math.round(b.delayMs)}`)),
@@ -1837,7 +1838,7 @@ describe('a view lasts as long as it did', () => {
       const { canvas } = board();
       canvas.querySelector('[data-zone="battlefield"][data-owner="them"]')!.innerHTML = '<li class="board-card" data-board-card="50"></li>';
       stubBox(canvas.querySelector<HTMLElement>('[data-board-card="50"]')!, { left: 300, top: 100, width: 60, height: 84 });
-      const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+      const handle = installNumbers(canvas, { fastMode: () => false });
       const attacker = attacking(50);
       handle.notify(view([player(0, 20, { isViewer: true }), player(1, 20, { battlefield: [attacker] })]));
       handle.notify({ ...view([player(0, 17, { isViewer: true }), player(1, 20, { battlefield: [attacker] })]), faceHits: [{ seq: 1, playerId: 0, sourceId: 50, amount: 3, combat: true }] });

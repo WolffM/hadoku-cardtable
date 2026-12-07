@@ -93,6 +93,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  setMotionChoices({});
   markScan = undefined;
   vi.useRealTimers();
   delete (globalThis as { jest?: unknown }).jest;
@@ -169,7 +170,6 @@ async function gestureBoard(playerId = 0) {
   gestures = installGestures({
     canvas,
     match: m,
-    reducedMotion: () => true,
     markScan,
     onChange: () => {
       changes += 1;
@@ -767,8 +767,8 @@ describe('the press is partitioned with lane A’s arrange gesture', () => {
   /*
    * The mana payment, and it is the other half of the same axis as combat.
    *
-   * `e2e/play.spec.ts:970-972` pays for a spell it just cast by dragging a land
-   * ALREADY on the battlefield; `e2e/table-fit.spec.ts` drags an equally-offered
+   * `e2e/play.spec.ts`'s "two friends play one Forge match", in its drag section,
+   * pays for a spell it just cast by dragging a land ALREADY on the battlefield; `e2e/table-fit.spec.ts` drags an equally-offered
    * land between rows to ARRANGE it. Only "which input is Forge parked on" tells
    * them apart, and `payingMana` reads that off the prompt's own card plus the
    * payment input's button label — never off the prompt's prose.
@@ -3498,14 +3498,11 @@ describe('a played card waits where it was let go until Forge has it on the batt
   const stackEl = (c: HTMLElement) => c.querySelector<HTMLElement>('[data-zone="stack"]')!;
 
   /** Lift the first hand card and let it go over the viewer's own battlefield, at (400, 300). */
-  /** `holdClock`: the board's clock is held from just before the release, so the park's own timers move only when the test moves them. */
-  async function play(reducedMotion?: () => boolean, { holdClock = false } = {}) {
+  /** `reduced`: Card motion off, the player's switch. `holdClock`: the board's clock is held from just before the release, so the park's own timers move only when the test moves them. */
+  async function play(reduced = false, { holdClock = false } = {}) {
+    if (reduced) setMotionChoices({ cardMotion: false });
     const board = await gestureBoard();
     const { s, m, canvas } = board;
-    if (reducedMotion !== undefined) {
-      gestures!.dispose();
-      gestures = installGestures({ canvas, match: m, reducedMotion });
-    }
     const hand = mineOf(m).hand!.map((c) => c.id);
     const battlefield = mineOf(m).battlefield.map((c) => c.id);
     const card = hand[0]!;
@@ -3529,7 +3526,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
     // Fast Mode off, a card let go at a column past the end must fly there, not appear. Board moves a placed card into its column in a layout effect after the
     // gesture's notify, and a card that becomes its own pile is a new element: the old one was hidden
     // and flown to, the new one painted at once.
-    const { s, m, canvas, card, arrive } = await play(() => false);
+    const { s, m, canvas, card, arrive } = await play();
 
     /*
      * `install.ts`'s own comment above `cancelLanding = nextFrame(...)` is the guarantee
@@ -3604,7 +3601,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
   });
 
   it('a land Forge asks a question about stays parked for the whole question, and lands when it is answered', async () => {
-    const { s, m, canvas, card, arrive } = await play();
+    const { s, m, canvas, card, arrive } = await play(true);
     // The shockland's "pay 2 life?": an ask, with the card still in the hand.
     s.send(parseServerFrame({ kind: 'ask', callId: 's0-1', method: 'showConfirmDialog', message: 'Pay 2 life?', title: 'Steam Vents', yesButtonText: 'Yes', noButtonText: 'No', defaultYes: true }));
     await untilMatch(m, () => expect(m.asks).toHaveLength(1));
@@ -3626,7 +3623,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
   });
 
   it('with motion on, one entry stand-in travels from the park point and the row’s own card shows when it gets there', async () => {
-    const { canvas, card, arrive } = await play(() => false);
+    const { canvas, card, arrive } = await play();
     arrive();
     const arrived = await waitFor(() => {
       const el = onMyBattlefield(canvas, card);
@@ -3652,7 +3649,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
     // The glide ends when the test says so: on a loaded runner the steps below took longer than its 300 ms.
     const glides = holdGlides();
     try {
-      const { s, m, canvas, card, rest, battlefield } = await play(() => false);
+      const { s, m, canvas, card, rest, battlefield } = await play();
       const ghost = await waitFor(() => {
         const g = canvas.querySelector<HTMLElement>(`[data-cast-ghost="${card}"]`)!;
         expect(g.style.left, 'gliding into the gap').toBe('530px');
@@ -3726,7 +3723,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
   });
 
   it('a spell alone on the stack stays drawn at its park point however long the opponent takes, and through a question', async () => {
-    const { s, m, canvas, card, rest, battlefield } = await play(undefined, { holdClock: true });
+    const { s, m, canvas, card, rest, battlefield } = await play(false, { holdClock: true });
     s.send(zones({ Hand: rest, Battlefield: battlefield }));
     s.send(stackItem(9101, card));
     s.send(stackIs([9101]));
@@ -3889,7 +3886,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
   });
 
   it('a creature that is countered just lets go: no landing, nothing left over the board', async () => {
-    const { s, m, canvas, card, rest, battlefield } = await play(() => false);
+    const { s, m, canvas, card, rest, battlefield } = await play();
     s.send(zones({ Hand: rest, Battlefield: battlefield }));
     s.send(stackItem(9101, card));
     s.send(stackIs([9101]));
@@ -3902,7 +3899,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
   });
 
   it('a played card Forge puts where the board draws no zone (shuffled into the library) comes off at the park clock, never held until the next play', async () => {
-    const { s, m, canvas, card, rest } = await play(undefined, { holdClock: true });
+    const { s, m, canvas, card, rest } = await play(false, { holdClock: true });
     // Out of the hand and into no zone this screen is told of, with nothing of it on the stack.
     s.send(zones({ Hand: rest }));
     s.send(parseServerFrame(promptFrame('Priority')));
@@ -3914,7 +3911,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
   });
 
   it('a play Forge never answers floats back to the hand after PARK_UNANSWERED_MS', async () => {
-    const { s, m, canvas, card } = await play(undefined, { holdClock: true });
+    const { s, m, canvas, card } = await play(false, { holdClock: true });
     const standIn = canvas.querySelector<HTMLElement>(`[data-cast-ghost="${card}"]`)!;
     expect(standIn.getAttribute('data-cast-lift')).toBe('parked');
     vi.advanceTimersByTime(PARK_UNANSWERED_MS - 1);
@@ -3947,7 +3944,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
   it('a play that floats home gives up the column it reserved: the row closes the gap at once', async () => {
     // jsdom has no geometry for `placementAt`: the release reserves the row's end through the same store.
     vi.spyOn(Placement, 'notePlayedTo').mockImplementation((id) => Placement.expectPlacement(0, 'back', { kind: 'end' }, id));
-    const { m, canvas, card } = await play(undefined, { holdClock: true });
+    const { m, canvas, card } = await play(false, { holdClock: true });
     const me = mineOf(m).id;
     expect(me, 'the seat the stub reserved for').toBe(0);
     const reserved = () => canvas.querySelector('[data-zone="battlefield"][data-owner="you"] li.zone__gap[data-expected]');
@@ -3995,7 +3992,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
    */
   it('a play Forge never answers goes home when a decision offers the card itself', async () => {
     // Held: the park's own give-up never fires here, so going home can only be the discard's doing.
-    const { s, m, canvas, card, rest } = await play(undefined, { holdClock: true });
+    const { s, m, canvas, card, rest } = await play(false, { holdClock: true });
     const standIn = canvas.querySelector<HTMLElement>(`[data-cast-ghost="${card}"]`)!;
     expect(standIn.getAttribute('data-cast-lift')).toBe('parked');
     expect(cardEl(canvas, card).getAttribute('data-cast-lift'), 'the hand element is carried (hidden) while it waits').toBe('carried');
@@ -4030,7 +4027,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
   });
 
   it('a play Forge IS asking about keeps waiting past PARK_UNANSWERED_MS', async () => {
-    const { s, m, canvas, card } = await play(undefined, { holdClock: true });
+    const { s, m, canvas, card } = await play(false, { holdClock: true });
     const standIn = canvas.querySelector<HTMLElement>(`[data-cast-ghost="${card}"]`)!;
     // Forge's question names the card: its own getAbilityToPlay, as every land click gets.
     s.send(
@@ -4050,7 +4047,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
 
   it('a modal spell keeps waiting past PARK_UNANSWERED_MS while its modes are chosen, the card still in the hand', async () => {
     // Cryptic Command: the card must not go back to hand after the first mode is chosen.
-    const { s, m, canvas, card } = await play(undefined, { holdClock: true });
+    const { s, m, canvas, card } = await play(false, { holdClock: true });
     const standIn = canvas.querySelector<HTMLElement>(`[data-cast-ghost="${card}"]`)!;
     s.send(
       parseServerFrame({
@@ -4081,7 +4078,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
    * and return to hand while decisions like this are on the screen."
    */
   it('a play keeps waiting past PARK_UNANSWERED_MS while any question is open, even one that names no card', async () => {
-    const { s, m, canvas, card } = await play(undefined, { holdClock: true });
+    const { s, m, canvas, card } = await play(false, { holdClock: true });
     const standIn = canvas.querySelector<HTMLElement>(`[data-cast-ghost="${card}"]`)!;
     s.send(
       parseServerFrame({
@@ -4105,7 +4102,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
   });
 
   it('a play keeps waiting past PARK_UNANSWERED_MS while a selection that does not offer it is open', async () => {
-    const { s, m, canvas, card, rest } = await play(undefined, { holdClock: true });
+    const { s, m, canvas, card, rest } = await play(false, { holdClock: true });
     const standIn = canvas.querySelector<HTMLElement>(`[data-cast-ghost="${card}"]`)!;
     s.send(parseServerFrame(promptFrame('Select a card to put on top of your library')));
     s.send(parseServerFrame(selectablesFrame(rest, 1, 1)));

@@ -1002,6 +1002,7 @@ describe('a die or a coin in the air', () => {
     vi.useFakeTimers();
   });
   afterEach(() => {
+    setMotionChoices({});
     vi.useRealTimers();
   });
 
@@ -1024,7 +1025,7 @@ describe('a die or a coin in the air', () => {
   it("the seat's own question after its own roll waits for the die to land: UNLOCK_AT of its tumble and pop, the tumble over", async () => {
     expect(unlockAfter(ONE_DIE), 'the die is down before the board lets go').toBeGreaterThan(TUMBLE_MS);
     const inner = fakeInner();
-    const { transport, received } = paced(inner, { reducedMotion: () => false });
+    const { transport, received } = paced(inner);
     transport.setSeatPlayer(() => ALICE);
     inner.deliver(ASK); // the seat's act: nothing of it would otherwise wait
     inner.deliver(rolled([14]));
@@ -1039,7 +1040,7 @@ describe('a die or a coin in the air', () => {
   it("a die that started late: once the clock has run, the seat's own question also waits for it to land on the board", async () => {
     const inner = fakeInner();
     const board = fakeBoard();
-    const { transport, received } = paced(inner, { initialFast: true, stage: board.stage, reducedMotion: () => false });
+    const { transport, received } = paced(inner, { initialFast: true, stage: board.stage });
     transport.setSeatPlayer(() => ALICE);
     inner.deliver(ASK);
     inner.deliver(rolled([14]));
@@ -1058,7 +1059,7 @@ describe('a die or a coin in the air', () => {
 
   it('two dice: held until the second has landed, UNLOCK_AT through the roll', async () => {
     const inner = fakeInner();
-    const { received } = paced(inner, { reducedMotion: () => false });
+    const { received } = paced(inner);
     inner.deliver(rolled([16], [13]));
     inner.deliver(DEFAULT_DELTA);
     expect(unlockAfter(DIE_STAGGER_MS + ONE_DIE), 'the second die is down').toBeGreaterThan(DIE_STAGGER_MS + TUMBLE_MS);
@@ -1070,7 +1071,7 @@ describe('a die or a coin in the air', () => {
 
   it('a coin holds until UNLOCK_AT of its flip, in Fast Mode too', async () => {
     const inner = fakeInner();
-    const { received } = paced(inner, { initialFast: true, reducedMotion: () => false });
+    const { received } = paced(inner, { initialFast: true });
     inner.deliver(flipped);
     inner.deliver(ASK);
     await vi.advanceTimersByTimeAsync(unlockAfter(FLIP_MS) - 1);
@@ -1080,8 +1081,9 @@ describe('a die or a coin in the air', () => {
   });
 
   it('reduced motion: nothing is thrown, so nothing waits', () => {
+    setMotionChoices({ cardMotion: false });
     const inner = fakeInner();
-    const { received } = paced(inner, { initialFast: true, reducedMotion: () => true });
+    const { received } = paced(inner, { initialFast: true });
     inner.deliver(rolled([14]));
     inner.deliver(ASK);
     expect(received).toHaveLength(2);

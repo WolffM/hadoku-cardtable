@@ -14,12 +14,6 @@ export interface GestureOptions {
   /** Called when the gesture layer's own visible state changed. Optional. */
   onChange?: () => void;
   /**
-   * Whether the person asked for less motion: then a played card is simply in its row rather
-   * than travelling there from where it was let go. Read at each arrival. Defaults to the real
-   * `prefers-reduced-motion` media query.
-   */
-  reducedMotion?: () => boolean;
-  /**
    * Telemetry: a played card's stand-in giving way to its stack card
    * (`handover`) and to the card in its row (`landing`) — `../handover-report.ts`
    * — written to the match's log by the server so a report is read, not

@@ -173,8 +173,6 @@ export interface PresenceHost {
   readonly cardsOf?: (side: Side) => readonly number[];
   /** The subset of `cardsOf` that is on the STACK (by card id) — a spell held there, never a permanent still being drawn. */
   readonly stackCardsOf?: (side: Side) => readonly number[];
-  /** Defaults to the real `prefers-reduced-motion` media query; the handoff travels only without it. */
-  readonly reducedMotion?: () => boolean;
   /**
    * Whether THIS seat is actively aiming — a selection is open, or a stack
    * ask is (`match.selectables !== null || stackAsk(match) !== null`, the
@@ -219,7 +217,6 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
   const { canvas, host } = options;
   writeDurations(canvas, HOUSE_DURATIONS);
   let live = true;
-  const reduced = (): boolean => host.reducedMotion?.() ?? prefersReducedMotion();
 
   /* ── sending ─────────────────────────────────────────────────────── */
 
@@ -404,7 +401,7 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
     stackFrameAt: null,
   };
   function receiverFacts(card: number, how: string, from: Point | null, to: Point | null): HandoverFacts {
-    return { screen: 'receiver', card, how, from, to, glideStartedAt: play.glideStartedAt, glideEndedAt: play.glideEndedAt, releasedAt: play.releasedAt === 0 ? null : play.releasedAt, stackFrameAt: play.stackFrameAt, motion: !reduced() };
+    return { screen: 'receiver', card, how, from, to, glideStartedAt: play.glideStartedAt, glideEndedAt: play.glideEndedAt, releasedAt: play.releasedAt === 0 ? null : play.releasedAt, stackFrameAt: play.stackFrameAt, motion: !prefersReducedMotion() };
   }
   /**
    * The stand-in's glide into its gap (`onPlacement`): `'seeking'` while the board has yet to draw
@@ -842,7 +839,7 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
     const backs = theirHandBacks();
     const slot = backs[backs.length - 1];
     stopWaiting('home');
-    if (from === null || from.width === 0 || slot === undefined || reduced()) return;
+    if (from === null || from.width === 0 || slot === undefined || prefersReducedMotion()) return;
     const ghost = document.createElement('div');
     ghost.className = 'presence__handoff';
     ghost.setAttribute('aria-hidden', 'true');
@@ -1014,7 +1011,7 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
   function flyTile(card: number, from: Point): void {
     const settled = battlefieldCard(canvas, card, side);
     const tile = settled?.querySelector('.card');
-    if (!(settled instanceof HTMLElement) || !tile || reduced()) {
+    if (!(settled instanceof HTMLElement) || !tile || prefersReducedMotion()) {
       reportHandover(host.report, 'landing', canvas, receiverFacts(card, !(settled instanceof HTMLElement) || !tile ? 'no-tile' : 'motion-off', from, drawnCentreOf(settled)));
       return;
     }

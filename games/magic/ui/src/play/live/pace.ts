@@ -594,8 +594,6 @@ export interface PaceOptions {
   stage?: Stage;
   /** Where an {@link InputHeld} or a {@link BoardHoldCapped} goes, with the payload it is about. Defaults to the match's client telemetry, on the inner transport. */
   report?: (held: InputHeld | BoardHoldCapped, payload: unknown) => void;
-  /** Test seam: whether the viewer asked for reduced motion, when nothing is thrown through the air. Defaults to `@hadoku/ui-shell/motion`'s `prefersReducedMotion`. */
-  reducedMotion?: () => boolean;
   /** How fast the next resolution is drawn (module header, "The same thing again, sooner"). Defaults to `./tempo.ts`'s `nextResolveTempo`. */
   tempo?: () => number;
   /** The Game speed's tempo, every other class's gap divided by it. Defaults to `./tempo.ts`'s `gameTempoNow`. */
@@ -632,7 +630,6 @@ export function pacedMatchTransport(inner: MatchTransport, options: PaceOptions 
   const cancel = options.cancel ?? ((handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>));
   const stage = options.stage ?? boardStage();
   const report = options.report ?? reportOn(inner);
-  const reducedMotion = options.reducedMotion ?? prefersReducedMotion;
   const tempo = options.tempo ?? nextResolveTempo;
   const speed = options.speed ?? gameTempoNow;
   const resolving = options.resolving ?? noteResolutionsSent;
@@ -792,7 +789,7 @@ export function pacedMatchTransport(inner: MatchTransport, options: PaceOptions 
     if (recent.length > RECENT_MAX) recent.shift();
     delivered += 1;
     const air = inTheAir(next.payload);
-    if (air > 0 && !reducedMotion()) {
+    if (air > 0 && !prefersReducedMotion()) {
       landsAt = Math.max(landsAt, lastDeliveredAt + unlockAfter(air));
       thrown = true;
     }

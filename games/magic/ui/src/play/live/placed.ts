@@ -286,8 +286,6 @@ export function besideSource(
 /* ── installPlaced: the DOM ───────────────────────────────────────────── */
 
 export interface PlacedHost {
-  /** Defaults to the real `prefers-reduced-motion` media query. */
-  readonly reducedMotion?: () => boolean;
   /**
    * Told the card ids of the spells drawn here, whenever that set changes — arriving, on the stack or
    * on their way out: `Board.tsx` keeps each out of the pile it went to until it is gone from here, so
@@ -502,7 +500,6 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
    */
   const resized = typeof ResizeObserver === 'function' ? new ResizeObserver(() => render()) : null;
 
-  const reduced = (): boolean => host.reducedMotion?.() ?? prefersReducedMotion();
   const overlay = (): HTMLElement | null => overlayOf(canvas);
 
   const schedule = timers.after;
@@ -787,7 +784,7 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
   function positionOf(item: StackEntry, d: Drawn, chip: ReturnType<typeof chipBoxesOf>, spot: Point | null, bounds: Rect): Point | null {
     const promoted = placements.get(item.id);
     if (promoted !== undefined) {
-      const drawn = drawnPoint(item.id, promoted.at, Date.now(), !reduced());
+      const drawn = drawnPoint(item.id, promoted.at, Date.now(), !prefersReducedMotion());
       if (drawn.moving) easing = true;
       return drawn.at;
     }
@@ -842,7 +839,7 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
     if (d.leaving) return;
     markGone(d);
     hold(id, cardId);
-    if (reduced()) {
+    if (prefersReducedMotion()) {
       removeNow(id);
       return;
     }
@@ -920,7 +917,7 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
 
   /** A permanent just resolved off the stack: its shadow settles onto the table, once. */
   function settle(el: Element | null): void {
-    if (el === null || reduced()) return;
+    if (el === null || prefersReducedMotion()) return;
     // The settle runs once the card is shown (`placed.css` holds it while a landing still hides the
     // card), so it ends on its own `animationend`; the clock is only the backstop for one never shown.
     restartMark(el, STACK_SETTLE_ATTR, { ms: PLACEMENT_WAIT_MS, after: schedule, onEnd: 'stack-settle' });
@@ -979,7 +976,7 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
     if (d.leaving) return;
     markGone(d);
     hold(id, d.isAbility ? null : d.sourceCardId);
-    if (reduced()) {
+    if (prefersReducedMotion()) {
       removeNow(id);
       return;
     }
@@ -1012,7 +1009,7 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
     if (resolver === undefined || target === undefined) return;
     markGone(resolver);
     markGone(target);
-    if (reduced()) {
+    if (prefersReducedMotion()) {
       removeNow(resolverId);
       removeNow(targetId);
       return;
@@ -1053,7 +1050,7 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
     const el = cardBox(canvas, cardId);
     if (el === null) return;
     // Restarted for a second ability of the same card; it ends with the sweep, or the still glow under reduced motion.
-    restartMark(el, 'data-shimmer', { ms: SHIMMER_MS, after: schedule, onEnd: reduced() ? 'card-shimmer-still' : 'card-shimmer' });
+    restartMark(el, 'data-shimmer', { ms: SHIMMER_MS, after: schedule, onEnd: prefersReducedMotion() ? 'card-shimmer-still' : 'card-shimmer' });
   }
 
   /** Every arrow's ends read first, then every arrow written: one layout for the lot, and none with nothing aimed. */

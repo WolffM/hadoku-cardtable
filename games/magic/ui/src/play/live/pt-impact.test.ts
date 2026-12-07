@@ -144,6 +144,7 @@ function board(): { canvas: HTMLElement; overlay: HTMLElement; badge: (id: numbe
 }
 
 afterEach(() => {
+  setMotionChoices({});
   document.body.innerHTML = '';
   vi.useRealTimers();
 });
@@ -178,7 +179,6 @@ describe('installNumbers: power and toughness', () => {
     const { canvas, overlay, badge } = board();
     const held: string[] = [];
     const handle = installNumbers(canvas, {
-      reducedMotion: () => false,
       fastMode: () => false,
       holdPT: (id, pt) => held.push(`hold ${id} ${pt.power}/${pt.toughness}`),
       releasePT: (id) => held.push(`release ${id}`),
@@ -207,7 +207,7 @@ describe('installNumbers: power and toughness', () => {
   it('a shrink glints down', () => {
     vi.useFakeTimers();
     const { canvas, overlay, badge } = board();
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     const gatekeeper = creature(8, 4, 3);
     handle.notify(view([player(0, [gatekeeper], true), player(1, [creature(7, 3, 3)])], [item(41, 8)]));
     handle.notify(view([player(0, [gatekeeper], true), player(1, [creature(7, 1, 1)])]));
@@ -222,7 +222,6 @@ describe('installNumbers: power and toughness', () => {
     const { canvas, overlay } = board();
     const held: string[] = [];
     const handle = installNumbers(canvas, {
-      reducedMotion: () => false,
       fastMode: () => false,
       holdPT: (id) => held.push(`hold ${id}`),
       releasePT: (id) => held.push(`release ${id}`),
@@ -235,9 +234,10 @@ describe('installNumbers: power and toughness', () => {
   });
 
   it('reduced motion: the glint is the fade-only one, and the badge’s too', () => {
+    setMotionChoices({ cardMotion: false });
     vi.useFakeTimers();
     const { canvas, overlay, badge } = board();
-    const handle = installNumbers(canvas, { reducedMotion: () => true, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     handle.notify(view([player(0, [creature(8, 3, 4), creature(7, 2, 2)], true)], [item(43, 8)]));
     handle.notify(view([player(0, [creature(8, 3, 4), creature(7, 3, 3)], true)]));
     expect(overlay.querySelector<HTMLElement>('.pt-glint')!.hasAttribute('data-pt-glint-reduced')).toBe(true);
@@ -249,7 +249,7 @@ describe('installNumbers: power and toughness', () => {
     vi.useFakeTimers();
     const { canvas } = board();
     const reports: Record<string, unknown>[] = [];
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false, report: (d) => reports.push(d) });
+    const handle = installNumbers(canvas, { fastMode: () => false, report: (d) => reports.push(d) });
     handle.notify(view([player(0, [creature(8, 3, 4), creature(7, 2, 2)], true)], [item(44, 8)]));
     handle.notify(view([player(0, [creature(8, 3, 4), creature(7, 3, 3)], true)]));
     expect(reports.find((r) => r.what === 'pt')).toEqual({ what: 'pt', resolved: 44, changes: 1, staggered: 1, motion: true });
@@ -259,7 +259,6 @@ describe('installNumbers: power and toughness', () => {
 
 /* With Card motion off: the badge's impact and the glint draw their reduced look, from the player's switch. */
 describe('a P/T change with Card motion off', () => {
-  afterEach(() => setMotionChoices({}));
   /** How these cases call the recipes. */
   const badgeImpact = (overlay: HTMLElement, badge: HTMLElement, change: PTChange, after: (fn: () => void, ms: number) => void): void => void impactBadge(badge, change, after, motionContext(overlay));
   const glint = (overlay: HTMLElement, face: Element, change: PTChange, after: (fn: () => void, ms: number) => void): void => {

@@ -238,7 +238,7 @@ describe('installNumbers: the same resolution again plays faster', () => {
     vi.useFakeTimers();
     const { canvas, overlay } = boardDom();
     const reports: Record<string, string | number | boolean>[] = [];
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false, report: (d) => reports.push(d) });
+    const handle = installNumbers(canvas, { fastMode: () => false, report: (d) => reports.push(d) });
     const lands: number[] = [];
     for (let n = 1; n <= 8; n++) {
       loop(handle, 100 + n, 20 + n);
@@ -267,7 +267,7 @@ describe('installNumbers: the same resolution again plays faster', () => {
     vi.useFakeTimers();
     const { canvas } = boardDom();
     const reports: Record<string, string | number | boolean>[] = [];
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false, report: (d) => reports.push(d) });
+    const handle = installNumbers(canvas, { fastMode: () => false, report: (d) => reports.push(d) });
     for (let n = 1; n <= 3; n++) {
       loop(handle, 100 + n, 20 + n, 1);
       vi.advanceTimersByTime(5_000);
@@ -282,7 +282,7 @@ describe('installNumbers: the same resolution again plays faster', () => {
   it('the life counter’s punch and the number rise at the hit’s tempo', () => {
     vi.useFakeTimers();
     const { canvas, overlay } = boardDom();
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false });
+    const handle = installNumbers(canvas, { fastMode: () => false });
     for (let n = 1; n <= 3; n++) {
       loop(handle, 100 + n, 20 + n);
       vi.advanceTimersByTime(HIT_MS / tempoOf(n));
@@ -307,7 +307,7 @@ describe('installNumbers: Blasphemous Act is one instance', () => {
       stubBox(canvas.querySelector<HTMLElement>(`[data-board-card="${id}"]`)!, { left: 300 + 70 * i, top: 100, width: 60, height: 84 });
     }
     const reports: Record<string, string | number | boolean>[] = [];
-    const handle = installNumbers(canvas, { reducedMotion: () => false, fastMode: () => false, report: (d) => reports.push(d) });
+    const handle = installNumbers(canvas, { fastMode: () => false, report: (d) => reports.push(d) });
     const field = (damage: number) => view([player(0, 20, { isViewer: true, battlefield: [card(8, 'Thopter Foundry')] }), player(1, 20, { battlefield: bears.map((id) => card(id, `Bear ${id}`, { damage })) })]);
     const cast = (id: number, seq: number): void => {
       // The spell as the stack layer draws it: where its fireballs come from.
