@@ -150,6 +150,14 @@ describe('settleStack: the stack bumps, spreads and piles (the operator, 2026-10
     expect(slideCrosses({ x: 200, y: 380 }, { x: 200, y: 380 }, size.w, size.h, [land]), 'standing still, clear').toBe(false);
   });
 
+  it('a chip let go just below a card, sliding up and away past its corner, crosses it', () => {
+    // A frame from a claw run: a 117 px chip whose box went from 346,357 to 538,320 clipped a 97×136 card at 334,211 by 3 × 15 px on its way.
+    const card130 = { left: 334, top: 211, right: 334 + 97, bottom: 211 + 136 };
+    const centre = (left: number, top: number): P => ({ x: left + 117 / 2, y: top + 117 / 2 });
+    expect(slideCrosses(centre(346, 357), centre(538, 320), 117, 117, [card130]), 'the corner it clipped').toBe(true);
+    expect(slideCrosses(centre(416, 344), centre(416, 344), 117, 117, [card130]), 'the frame it was drawn over the card at').toBe(true);
+  });
+
   it('with no clear room anywhere, a chip covers as little of what can be clicked as it can', () => {
     const small = { left: 0, top: 0, right: 400, bottom: 300 };
     const wall = { left: 0, top: 0, right: 400, bottom: 220 };

@@ -837,6 +837,40 @@ describe('installPlaced: drawing', () => {
       handle.dispose();
     });
 
+    it('a chip whose slide to its room would clip the corner of a card the other seat can click is drawn there at once', () => {
+      // A claw run's frame, relative to where the chip stood: a 117 px chip at 346,357 slid to 538,320 and clipped a
+      // 97×136 card at 334,211, which the other seat's board drew clickable, by 3 × 15 px on its way.
+      const { canvas } = board();
+      const you = canvas.querySelector('[data-zone="battlefield"][data-owner="you"]')!;
+      you.insertAdjacentHTML('beforeend', '<li class="board-card" data-board-card="130" data-card-id="130"></li>');
+      const card130 = canvas.querySelector<HTMLElement>('[data-card-id="130"]')!;
+      stubBox(card130, { left: 880, top: 650, width: 97, height: 136 });
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+        return this.hasAttribute('data-placed-spell') ? 117 : 0;
+      });
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+        return this.hasAttribute('data-placed-spell') ? 117 : 0;
+      });
+      setChainHalted(true);
+      setPeerClickable(0, [130]);
+      const handle = installPlaced(canvas, { reducedMotion: () => true });
+      const field = [{ id: 201 }, { id: 130 }];
+      const trigger = stackItem(9, { isAbility: true, sourceCardId: 201 });
+      handle.notify(view([trigger], field), clickableNow([]));
+      handle.notify(view([trigger], field), clickableNow([]));
+      const el = canvas.querySelector<HTMLElement>('[data-placed-spell="9"]')!;
+      const at = (): { x: number; y: number } => ({ x: Number.parseFloat(el.style.getPropertyValue('--placed-x')), y: Number.parseFloat(el.style.getPropertyValue('--placed-y')) });
+      const from = at();
+      // The card stands where that frame had it against the chip, and the chip's room moves as its slide did.
+      stubBox(card130, { left: from.x - 117 / 2 - 12, top: from.y - 117 / 2 - 146, width: 97, height: 136 });
+      stubBox(canvas.querySelector<HTMLElement>('[data-card-id="201"]')!, { left: 100 + 192, top: 500 - 37, width: 80, height: 110 });
+      handle.notify(view([trigger], field), clickableNow([]));
+      expect(at(), 'at its new room').toEqual({ x: from.x + 192, y: from.y - 37 });
+      expect(el.hasAttribute('data-placed-held'), 'drawn there at once, never slid across the corner').toBe(true);
+      setPeerClickable(0, []);
+      handle.dispose();
+    });
+
     it('a card that stops being clickable keeps the chips off it for the rest of the turn; a new turn forgets it', () => {
       const { canvas, chipBox, cardBox } = laidOut();
       setChainHalted(true);
