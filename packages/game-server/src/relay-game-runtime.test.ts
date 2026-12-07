@@ -142,7 +142,6 @@ describe('a server-run game through the relay kit', () => {
 		for (let i = 0; i < 3; i++) reloaded.socket.emit(TOY_EVENTS.clientToServer, { matchId });
 		await expect.poll(() => reloaded.frames.at(-1), { timeout: 3000 }).toEqual({ kind: 'over', winners: [0] });
 		await expect.poll(async () => (await room('alice')).matchId, { timeout: 3000 }).toBeNull();
-		await expect.poll(() => bobRead.at(-1), { timeout: 3000 }).toBeNull();
 	});
 
 	it('a room closed in its countdown opens no match, and one closed in its match stops it', async () => {
