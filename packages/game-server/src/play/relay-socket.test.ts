@@ -293,6 +293,28 @@ describe('relay:message', () => {
 		expect(bobAgain.messages).toEqual(['after rejoin']);
 	});
 
+	it('a socket that joined as a watcher and joins again once the room seats it plays that seat: its sends are heard, it hears each message once, and its close holds the seat', async () => {
+		const disconnected: number[] = [];
+		const roster: Roster = { seatCount: 2, seats: { 0: 'alice' }, watchers: ['bob'], onSeatDisconnected: (s) => disconnected.push(s) };
+		const h = await boot({ m1: roster });
+		const alice = await connect(h.port, edgeHeaders('alice'));
+		const bob = await connect(h.port, edgeHeaders('bob'));
+		await alice.join('m1');
+		expect(await bob.join('m1')).toEqual({ ok: true, seat: null });
+		roster.seats[1] = 'bob';
+		roster.watchers = [];
+		expect(await bob.join('m1')).toEqual({ ok: true, seat: 1 });
+		bob.send('from bob');
+		alice.send('one');
+		alice.send('two');
+		await waitUntil(() => alice.messages.length === 1 && bob.messages.includes('two'), 'each to hear the other', 2_000);
+		expect(alice.messages).toEqual(['from bob']);
+		expect(bob.messages, 'a seat no longer hears the match a second time as a watcher').toEqual(['one', 'two']);
+		bob.socket.disconnect();
+		await waitUntil(() => disconnected.length === 1, "the seat's driver to be told gone", 2_000);
+		expect(disconnected).toEqual([1]);
+	});
+
 	it("the match's end is recorded: the leader's own { t: 'over', winners } ends it for everyone", async () => {
 		const h = await boot({ m1: { seatCount: 2, seats: { 0: 'alice', 1: 'bob' }, watchers: [] } });
 		const alice = await connect(h.port, edgeHeaders('alice'));

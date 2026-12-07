@@ -23,6 +23,10 @@ interface FakeRelay {
 	url: string;
 	/** What the next join is answered with as `ended`; undefined: nothing. */
 	lastEnded: { winners: number[] | null } | undefined;
+	/** The seat the next join is answered with: null, a watcher, unless a case seats the caller. */
+	seat: number | null;
+	/** How long a join's answer is held back. */
+	ackDelayMs: number;
 	joins: { matchId: string; tabId?: string }[];
 	messages: { from: string; msg: unknown }[];
 	/** Every connection the server has taken. */
@@ -34,8 +38,8 @@ interface FakeRelay {
 	close(): Promise<void>;
 }
 
-/** Echoes `relay-socket.ts`'s own wire shape: `relay:join` acks `{ ok: true, seat: null }`
- *  (every joiner a watcher — this file never needs a seat), and `relay:message` relays to every
+/** Echoes `relay-socket.ts`'s own wire shape: `relay:join` acks `{ ok: true, seat }` (a watcher,
+ *  null, unless a case sets `seat`), and `relay:message` relays to every
  *  OTHER joined socket, never back to the sender — same as `RelaySession.fromSeat`'s own rule. */
 async function fakeRelayServer(): Promise<FakeRelay> {
 	const http: HttpServer = createServer();
@@ -44,6 +48,8 @@ async function fakeRelayServer(): Promise<FakeRelay> {
 	const relay: FakeRelay = {
 		url: '',
 		lastEnded: undefined,
+		seat: null,
+		ackDelayMs: 0,
 		joins: [],
 		messages: [],
 		connections: 0,
@@ -71,7 +77,8 @@ async function fakeRelayServer(): Promise<FakeRelay> {
 		socket.on('disconnect', () => sockets.delete(socket));
 		socket.on('relay:join', (payload: unknown, ack?: (res: unknown) => void) => {
 			joins.push(payload as { matchId: string; tabId?: string });
-			ack?.(relay.lastEnded === undefined ? { ok: true, seat: null } : { ok: true, seat: null, ended: relay.lastEnded });
+			const answer = relay.lastEnded === undefined ? { ok: true, seat: relay.seat } : { ok: true, seat: relay.seat, ended: relay.lastEnded };
+			setTimeout(() => ack?.(answer), relay.ackDelayMs);
 		});
 		socket.on('relay:message', (msg: unknown) => {
 			messages.push({ from: socket.id, msg });
@@ -104,6 +111,38 @@ describe('openRelayChannel', () => {
 			openChannels.push(channel as unknown as { close(): void });
 			await waitUntil(() => server.joins.length === 1, 'the join to arrive');
 			expect(server.joins[0]).toEqual(JOIN);
+		} finally {
+			await server.close();
+		}
+	});
+
+	it('joins again once the room seats a viewer its join answered as a watcher, and only then: the seat is the one it speaks for', async () => {
+		const server = await fakeRelayServer();
+		try {
+			const bob = openRelayChannel('room-a', { url: server.url, path: '/socket.io/' });
+			openChannels.push(bob);
+			bob.seated(null);
+			await waitUntil(() => server.joins.length === 1, 'the first join');
+			server.seat = 1;
+			bob.seated(1);
+			await waitUntil(() => server.joins.length === 2, 'the join as a seat');
+			bob.seated(1);
+			// Seated while a join is on its way, and answered as a watcher: that join is sent again, once.
+			// Each answer carries a result, told after any join it sends, so a send after the second is
+			// heard behind any third join on the same socket.
+			server.seat = null;
+			server.ackDelayMs = 200;
+			server.lastEnded = { winners: [0] };
+			const carol = openRelayChannel('room-a', { url: server.url, path: '/socket.io/' });
+			openChannels.push(carol);
+			const answers: unknown[] = [];
+			carol.onResult((w) => answers.push(w));
+			await waitUntil(() => server.joins.length === 3, "carol's first join");
+			carol.seated(0);
+			await waitUntil(() => answers.length === 2, 'both of her joins answered', 3_000);
+			carol.send('after');
+			await waitUntil(() => server.messages.some((m) => m.msg === 'after'), 'her send');
+			expect(server.joins).toEqual([JOIN, JOIN, JOIN, JOIN]);
 		} finally {
 			await server.close();
 		}

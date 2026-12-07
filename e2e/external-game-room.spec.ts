@@ -140,9 +140,10 @@ forgeTest(titled('a configured external-game room, made through Create room with
   expect(fit.shellScrolls, 'the screen does not scroll for the slot').toBe(false);
 
   // A channel exists before its join is answered, and a message sent before a seat joined is not
-  // kept for it (at most once): wait for the server to have joined both.
-  const joined = () => serverLog(stack).filter((r) => r.matchId === roomId && r.evt === 'relay-joined').length;
-  await expect.poll(joined, { timeout: 15_000 }).toBe(2);
+  // kept for it (at most once): wait for the server to have joined both, each to its seat. Bob's
+  // page can open its channel before his own room join lands, as a watcher: it joins again once seated.
+  const joined = () => serverLog(stack).filter((r) => r.matchId === roomId && r.evt === 'relay-joined' && typeof r.seat === 'number').length;
+  await expect.poll(joined, { message: 'both seats joined the relay as seats, not watchers', timeout: 15_000 }).toBe(2);
 
   // The two seats exchange a message, each way, never hearing their own.
   await alice.page.getByTestId('external-game-fixture-send').click();
@@ -230,8 +231,8 @@ forgeTest(titled('a seat that reconnects AFTER its own relay hold already expire
   await bobPage.goto(`${stack.origin}${PREFIX}/#/room/${roomId}`);
   await expect(fixturePanel(alice.page)).toHaveAttribute('data-has-channel', 'true', { timeout: 15_000 });
   await expect(fixturePanel(bobPage)).toHaveAttribute('data-has-channel', 'true', { timeout: 15_000 });
-  const joined = () => serverLog(stack).filter((r) => r.matchId === roomId && r.evt === 'relay-joined').length;
-  await expect.poll(joined, { timeout: 15_000 }).toBe(2);
+  const joined = () => serverLog(stack).filter((r) => r.matchId === roomId && r.evt === 'relay-joined' && typeof r.seat === 'number').length;
+  await expect.poll(joined, { message: 'both seats joined the relay as seats, not watchers', timeout: 15_000 }).toBe(2);
 
   // Bob drops and this time waits PAST the hold — no reconnect inside it, unlike the main spec's
   // case above.
