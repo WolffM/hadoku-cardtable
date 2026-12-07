@@ -67,8 +67,7 @@ async function start(config: JvmHostConfig, options: Partial<ScenarioOptions>): 
 
 /** Click the Thicket, answer whatever reaches the browser, press Auto on the payment, until `done`. */
 async function activate(s: Scenario, done: () => boolean, label: string): Promise<void> {
-	const thicket = s.zone(0, 'Battlefield').find((c) => c.name === 'Fire-Lit Thicket');
-	if (thicket === undefined) throw new Error('no Fire-Lit Thicket');
+	const thicket = s.card(0, 'Battlefield', 'Fire-Lit Thicket');
 	s.select(0, thicket.id);
 	let paidAt: string | null = null;
 	await waitUntil(
@@ -179,8 +178,7 @@ forgeDescribe('the mana combination ask, against real Forge', (config) => {
 		try {
 			await finishMulligan(s);
 			await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, 'alice to hold priority in her first main', 30_000, s);
-			const therapy = s.zone(0, 'Hand').find((c) => c.name === 'Cabal Therapy');
-			if (therapy === undefined) throw new Error('no Cabal Therapy in hand');
+			const therapy = s.card(0, 'Hand', 'Cabal Therapy');
 			const oppId = s.match.seats[1]?.playerId as number;
 			s.select(0, therapy.id);
 			let targeted = false;

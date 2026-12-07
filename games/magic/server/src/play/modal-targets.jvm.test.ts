@@ -76,8 +76,7 @@ forgeDescribe('a modal spell’s targets reach the wire, against real Forge', (c
 					s.answerAsks();
 					return inOwnMain(s, 0, 1);
 				}, 'seat 0 to hold priority in its own main', 30_000, s);
-				const ponder = s.zone(0, 'Hand').find((c) => c.name === 'Ponder');
-				if (ponder === undefined) throw new Error('no Ponder in hand');
+				const ponder = s.card(0, 'Hand', 'Ponder');
 				s.select(0, ponder.id);
 				const pay0 = landPayer(s, 0);
 				await waitUntil(() => {
@@ -87,8 +86,7 @@ forgeDescribe('a modal spell’s targets reach the wire, against real Forge', (c
 				}, 'seat 1 to be given priority with Ponder on the stack', 30_000, s);
 
 				expect(s.match.session.setFullControl(1, true).ok).toBe(true);
-				const charm = s.zone(1, 'Hand').find((c) => c.name === 'Izzet Charm');
-				if (charm === undefined) throw new Error('no Izzet Charm in hand');
+				const charm = s.card(1, 'Hand', 'Izzet Charm');
 				s.select(1, charm.id);
 				const pay1 = landPayer(s, 1);
 				await waitUntil(() => {
@@ -122,9 +120,8 @@ forgeDescribe('a modal spell’s targets reach the wire, against real Forge', (c
 					s.answerAsks();
 					return inOwnMain(s, 0, 1);
 				}, 'seat 0 to hold priority in its own main', 30_000, s);
-				const bears = s.zone(1, 'Battlefield').find((c) => c.name === 'Grizzly Bears');
-				const command = s.zone(0, 'Hand').find((c) => c.name === "Kolaghan's Command");
-				if (bears === undefined || command === undefined) throw new Error('the scenario did not apply');
+				const bears = s.card(1, 'Battlefield', 'Grizzly Bears');
+				const command = s.card(0, 'Hand', "Kolaghan's Command");
 				const oppId = s.match.seats[1]?.playerId as number;
 
 				expect(s.match.session.setFullControl(0, true).ok).toBe(true);

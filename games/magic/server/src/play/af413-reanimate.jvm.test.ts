@@ -35,8 +35,7 @@ forgeDescribe('Reanimate puts Griselbrand on the battlefield: a real graveyard -
 			expect(before.graveyard, 'Griselbrand starts in the graveyard').toEqual(['Griselbrand']);
 			expect(before.battlefield.includes('Griselbrand'), 'not yet on the battlefield').toBe(false);
 
-			const reanimate = s.zone(0, 'Hand').find((c) => c.name === 'Reanimate');
-			if (reanimate === undefined) throw new Error('no Reanimate in hand');
+			const reanimate = s.card(0, 'Hand', 'Reanimate');
 			s.select(0, reanimate.id);
 
 			// Reanimate's own target: Griselbrand, the graveyard's one legal creature.

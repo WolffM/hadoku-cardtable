@@ -48,11 +48,7 @@ function stopsIn(s: Scenario, phase: string): number {
 
 const passedIn = (s: Scenario, phase: string): boolean => s.logs.some((l) => l.evt === 'auto-passed' && l.seat === 0 && l.phase === phase);
 
-const inkmoth = (s: Scenario): number => {
-	const id = s.zone(0, 'Battlefield').find((c) => c.name === 'Inkmoth Nexus')?.id;
-	if (id === undefined) throw new Error('no Inkmoth Nexus on seat 0’s battlefield');
-	return id;
-};
+const inkmoth = (s: Scenario): number => s.card(0, 'Battlefield', 'Inkmoth Nexus').id;
 
 /** Pick the animation out of a click's ability list. */
 const pickAnimate = (f: Record<string, unknown>): unknown =>

@@ -75,8 +75,7 @@ forgeDescribe('Karn Liberated’s ultimate restarts the game once, without the s
 				expect(s.life(0, 1)).toBe(9);
 				expect(names(s, 0, 'Battlefield', 1)).toContain('Grizzly Bears');
 
-				const karn = s.zone(0, 'Battlefield').find((c) => c.name === 'Karn Liberated');
-				if (karn === undefined) throw new Error('no Karn Liberated');
+				const karn = s.card(0, 'Battlefield', 'Karn Liberated');
 				const line = s.lines.length;
 				s.select(0, karn.id);
 				await passUntil(
@@ -123,9 +122,7 @@ forgeDescribe('Karn Liberated’s ultimate brings back the permanents he exiled,
 	/** Wait for seat 0's own main of turn `n` with Karn out, answering the opening on the way. */
 	async function toMain(s: Scenario, n: number): Promise<number> {
 		await passUntil(s, () => inOwnMain(s, 0, n) && names(s, 0, 'Battlefield').includes('Karn Liberated'), `seat 0’s turn-${n} main with Karn out`, 120_000);
-		const karn = s.zone(0, 'Battlefield').find((c) => c.name === 'Karn Liberated');
-		if (karn === undefined) throw new Error('no Karn Liberated');
-		return karn.id;
+		return s.card(0, 'Battlefield', 'Karn Liberated').id;
 	}
 
 	/** Restart, then reach the new game's first main for seat 0. */
@@ -312,8 +309,7 @@ forgeDescribe('Karn Liberated’s ultimate brings back the permanents he exiled,
 				await waitUntil(() => (s.answerAsks(), names(s, 0, 'Exile', 1).includes('Grizzly Bears')), 'Grizzly Bears exiled from the AI’s hand', 30_000, s);
 
 				karn = await toMain(s, 5);
-				const ring = s.zone(0, 'Battlefield', 1).find((c) => c.name === 'Sol Ring');
-				if (ring === undefined) throw new Error('no Sol Ring on the AI’s side');
+				const ring = s.card(0, 'Battlefield', 'Sol Ring', 1);
 				await activate(karn, /Exile target permanent/, { card: ring.id }, 14);
 				await waitUntil(() => (s.answerAsks(), names(s, 0, 'Exile', 1).includes('Sol Ring')), 'Sol Ring exiled', 30_000, s);
 

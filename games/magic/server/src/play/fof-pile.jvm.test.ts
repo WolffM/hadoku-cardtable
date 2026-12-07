@@ -76,8 +76,7 @@ async function castAndChoose(config: JvmHostConfig, caster: 0 | 1, wantPile: 1 |
 	try {
 		await finishMulligan(s);
 		await waitUntil(() => { s.answerAsks(); return inOwnMain(s, caster, 1); }, `seat ${caster} holds priority at their own turn-1 main phase`, 20_000, s);
-		const fof = s.zone(caster, 'Hand').find((c) => c.name === 'Fact or Fiction');
-		if (fof === undefined) throw new Error('unreachable: the scenario gives this seat Fact or Fiction');
+		const fof = s.card(caster, 'Hand', 'Fact or Fiction');
 		s.select(caster, fof.id);
 		await waitUntil(
 			() => {

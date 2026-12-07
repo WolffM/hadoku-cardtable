@@ -106,8 +106,7 @@ forgeDescribe('the Choose X slider, against a real Forge match', (config) => {
         `seat 0 to hold ${XCARD}`,
         20_000,
       );
-      const card = s.zone(0, 'Hand').find((c) => c.name === XCARD);
-      if (card === undefined) throw new Error(`no ${XCARD} in hand`);
+      const card = s.card(0, 'Hand', XCARD);
       s.select(0, card.id);
 
       await waitUntil(

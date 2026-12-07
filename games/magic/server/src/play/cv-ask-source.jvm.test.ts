@@ -40,8 +40,7 @@ forgeDescribe('an ask carries its source card, against real Forge', (config) => 
 		try {
 			await finishMulligan(s);
 			await waitUntil(() => inOwnMain(s, 0, 1), 'alice to hold priority in her first main', 30_000, s);
-			const cavern = s.zone(0, 'Hand').find((c) => c.name === 'Cavern of Souls');
-			if (cavern === undefined) throw new Error('alice holds no Cavern of Souls');
+			const cavern = s.card(0, 'Hand', 'Cavern of Souls');
 			s.select(0, cavern.id);
 			await waitUntil(
 				() => {

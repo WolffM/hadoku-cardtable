@@ -38,8 +38,7 @@ forgeDescribe('a seat’s act reads its view on the seat’s own thread, against
 				return inOwnMain(s, 0, 1);
 			}, 'seat 0’s first priority window', 90_000, s);
 			const before = new Set(s.zone(0, 'Battlefield').map((c) => c.id));
-			const raise = s.zone(0, 'Hand').find((c) => c.name === 'Raise the Alarm');
-			if (raise === undefined) throw new Error('no Raise the Alarm in seat 0’s hand');
+			const raise = s.card(0, 'Hand', 'Raise the Alarm');
 			s.select(0, raise.id);
 			await waitUntil(() => {
 				s.answerAsks();

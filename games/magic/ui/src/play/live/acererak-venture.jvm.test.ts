@@ -35,8 +35,7 @@ forgeDescribe('a ventured dungeon is drawn in its player’s Command zone, again
       try {
         await finishMulligan(s);
         await waitUntil(() => (s.answerAsks(), inOwnMain(s, 0, 3)), 'seat 0’s main 1', 90_000, s);
-        const acererak = s.zone(0, 'Hand').find((c) => c.name === 'Acererak the Archlich');
-        if (acererak === undefined) throw new Error('no Acererak in hand');
+        const acererak = s.card(0, 'Hand', 'Acererak the Archlich');
         s.select(0, acererak.id);
         await waitUntil(
           () => {

@@ -126,8 +126,7 @@ forgeDescribe('the game log says who did what, to what, paid with what, in answe
 			const s = await startScenario(config, { seed: 11, decks: DECKS, names: ['alice', 'bob'], scenario: scenarioText('lg-gamelog') });
 			try {
 				await drive(s, () => inMain2(s, ALICE), "alice's Main Phase 2 with the stack resolved", 120_000);
-				const opt = s.zone(ALICE, 'Hand').find((c) => c.name === 'Opt');
-				if (opt === undefined) throw new Error('alice holds an Opt');
+				const opt = s.card(ALICE, 'Hand', 'Opt');
 				s.select(ALICE, opt.id);
 				await drive(s, () => !s.zone(ALICE, 'Hand').some((c) => c.id === opt.id) && inMain2(s, ALICE), 'Opt resolves', 60_000);
 				await drive(s, () => inOwnMain(s, BOB, 2), "bob's turn 2", 120_000);
@@ -189,8 +188,7 @@ forgeDescribe('the game log says who did what, to what, paid with what, in answe
 				const bobAtPriority = (): boolean =>
 					s.prompt(BOB).startsWith('Priority: bob') && /^Stack: 1 to Resolve/m.test(s.prompt(BOB)) && s.buttons(BOB)?.enable1 === true;
 				await drive(s, bobAtPriority, "bob's priority over alice's Lightning Bolt", 60_000, (seat) => seat === BOB);
-				const unsummon = s.zone(BOB, 'Hand').find((c) => c.name === 'Unsummon');
-				if (unsummon === undefined) throw new Error('bob holds Unsummon');
+				const unsummon = s.card(BOB, 'Hand', 'Unsummon');
 				s.select(BOB, unsummon.id);
 				// Its target: the one card Forge offers (the Elves, under the id Forge gave them).
 				const offered = (): number[] => {

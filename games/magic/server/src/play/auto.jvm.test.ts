@@ -1197,8 +1197,7 @@ forgeDescribe('wave 19 lane C against a real Forge match', (config) => {
 					"seat 0's hand to reflect the scripted Bitterblossom",
 					20_000,
 					s,
-				).then(() => s.zone(0, 'Hand').find((c) => c.name === 'Bitterblossom'));
-				if (bb === undefined) throw new Error('no Bitterblossom in hand');
+				).then(() => s.card(0, 'Hand', 'Bitterblossom'));
 				await waitUntil(
 					() => {
 						s.answerAsks();

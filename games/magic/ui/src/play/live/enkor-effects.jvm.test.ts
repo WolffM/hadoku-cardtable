@@ -24,9 +24,8 @@ const redirections = (s: Scenario, seat: number) => s.zone(seat, 'Command').filt
 /** Activate Nomads en-Kor's {0} at Grizzly Bears and run the stack dry. */
 async function activate(s: Scenario): Promise<void> {
   const before = redirections(s, 0).length;
-  const nomads = s.zone(0, 'Battlefield').find((c) => c.name === 'Nomads en-Kor');
-  const bears = s.zone(0, 'Battlefield').find((c) => c.name === 'Grizzly Bears');
-  if (nomads === undefined || bears === undefined) throw new Error('no Nomads en-Kor or Grizzly Bears');
+  const nomads = s.card(0, 'Battlefield', 'Nomads en-Kor');
+  const bears = s.card(0, 'Battlefield', 'Grizzly Bears');
   s.select(0, nomads.id);
   let targeted = false;
   await waitUntil(

@@ -21,8 +21,7 @@ const DECKS: [string, string] = [deck('Islands', ['40 Island']), deck('Forests',
 
 /** Select `name` in seat 0's hand and return the `getAbilityToPlay` it opens, answered with none. */
 async function offerFor(s: Scenario, name: string): Promise<{ id: number; label?: string; face?: string }[]> {
-	const c = s.zone(0, 'Hand').find((x) => x.name === name);
-	if (c === undefined) throw new Error(`no ${name} in hand`);
+	const c = s.card(0, 'Hand', name);
 	const mark = s.sent.length;
 	s.select(0, c.id);
 	let ask: Record<string, unknown> | undefined;

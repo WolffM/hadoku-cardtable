@@ -36,8 +36,7 @@ forgeDescribe('a payment the highlighted cards finish by hand while Auto is dead
 					60_000,
 					s,
 				);
-				const divination = s.zone(0, 'Hand').find((c) => c.name === 'Divination');
-				if (divination === undefined) throw new Error('no Divination in hand');
+				const divination = s.card(0, 'Hand', 'Divination');
 				s.select(0, divination.id);
 				await waitUntil(
 					() => {

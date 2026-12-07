@@ -51,8 +51,7 @@ forgeDescribe("Chromatic Star's draw trigger and priority, against real Forge", 
 				await finishMulligan(s);
 				await waitUntil(() => inOwnMain(s, 0, 3), 'alice to hold priority in her turn-3 main', 30_000, s);
 				if (mode === 'full control') expect(s.match.session.setFullControl(0, true)).toEqual({ ok: true });
-				const star = s.zone(0, 'Battlefield').find((c) => c.name === 'Chromatic Star');
-				if (star === undefined) throw new Error('no Chromatic Star');
+				const star = s.card(0, 'Battlefield', 'Chromatic Star');
 				const handBefore = s.zone(0, 'Hand').length;
 				const sentFrom = s.sent.length;
 				const logsFrom = s.logs.length;

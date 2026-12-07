@@ -33,8 +33,7 @@ forgeDescribe("Calibrated Blast's DigUntil reveal, against real Forge", (config)
 			try {
 				await finishMulligan(s);
 				await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, 'seat 0 holds priority at their own turn-1 main phase', 20_000, s);
-				const cb = s.zone(0, 'Hand').find((c) => c.name === 'Calibrated Blast');
-				if (cb === undefined) throw new Error('unreachable: the scenario gives seat 0 Calibrated Blast');
+				const cb = s.card(0, 'Hand', 'Calibrated Blast');
 				const since = s.lines.length;
 				s.select(0, cb.id);
 				await waitUntil(

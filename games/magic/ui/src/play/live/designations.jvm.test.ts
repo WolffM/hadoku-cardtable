@@ -35,8 +35,7 @@ function commandZone(s: Scenario, seat: number): { id: number; name: string | nu
 
 /** Cast `name` from seat 0's hand and run the stack dry, answering every ask plainly. */
 async function castAndResolve(s: Scenario, name: string): Promise<void> {
-  const card = s.zone(0, 'Hand').find((c) => c.name === name);
-  if (card === undefined) throw new Error(`no ${name} in hand`);
+  const card = s.card(0, 'Hand', name);
   s.select(0, card.id);
   await waitUntil(
     () => {
