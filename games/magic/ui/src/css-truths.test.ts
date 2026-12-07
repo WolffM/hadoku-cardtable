@@ -15,20 +15,18 @@ import { describe, expect, it } from 'vitest';
 
 import { readSheet, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
+import { HOUSE_CURVE } from './play/lift.ts';
 import { uiPath, uiSheets } from './ui-sources.testing.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 /** Names that share one body on purpose, each set exactly as it is found, with why. */
 const SHARED: readonly { names: readonly string[]; why: string }[] = [
-  { names: ['deck-editor-land-a', 'deck-editor-land-b'], why: 'a landing restarts by swapping between the two names' },
-  { names: ['card-refused-odd', 'card-refused-even'], why: 'a refusal restarts by swapping between the two names' },
   { names: ['board-number-fade', 'pt-glint-fade'], why: 'the stage tracks each by its prefix (`board-number-`) or sheet' },
   { names: ['placed-countered-fade', 'deckpick-out', 'reveal-out'], why: 'the stage tracks `placed-` by prefix; `reveal-out` is ui-shell’s, which a Magic page does not always load' },
   { names: ['placed-crack-draw', 'board-entry-crack'], why: 'the stage tracks `placed-` by prefix' },
   { names: ['ghost-breathe', 'draft-ghost-breathe'], why: 'one side is ui-shell’s `reveal.css`, which the draft does not always load' },
   { names: ['fade-in', 'reveal-in'], why: '`reveal-in` is ui-shell’s, which a Magic page does not always load' },
-  { names: ['match-clock-grace', 'podium-glow'], why: 'a clock’s grace and the podium’s glow, merged with the clock’s own work' },
 ];
 
 /** Every `@keyframes` block across the sheets, by its frames with comments and whitespace taken out. */
@@ -86,6 +84,21 @@ describe('the house curve', () => {
       );
     const sheets = Object.keys(HOUSE_EASED);
     expect(sheets.map((sheet) => [sheet, eased(sheet)])).toEqual(sheets.map((sheet) => [sheet, HOUSE_EASED[sheet]!.map((what) => `${what} ${HOUSE}`)]));
+  });
+
+  it("`--ease-house` is `play/lift.ts`'s `HOUSE_CURVE`, the copy script eases by", () => {
+    expect(/--ease-house\s*:\s*([^;]+);/.exec(withoutComments(readSheet(HERE, 'styles.css')))?.[1]?.trim()).toBe(HOUSE_CURVE);
+  });
+
+  it('no sheet writes the curve itself but the token that names it', () => {
+    const written = uiSheets().flatMap((f) =>
+      withoutComments(readFileSync(f, 'utf8'), { keepLines: true })
+        .split('\n')
+        .flatMap((line, i) => (line.includes(HOUSE) ? [`${uiPath(f)}:${String(i + 1)}: ${line.trim()}`] : [])),
+    );
+    const token = (w: string): boolean => w.startsWith('games/magic/ui/src/styles.css:') && w.endsWith(`: --ease-house: ${HOUSE};`);
+    expect(written.filter((w) => !token(w)), 'every other easing reads `var(--ease-house)`').toEqual([]);
+    expect(written.filter(token), 'the token itself').toHaveLength(1);
   });
 });
 

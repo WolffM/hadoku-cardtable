@@ -995,15 +995,11 @@
 
 /*
  * A play Forge refused says so: a short shake and a ring in the danger colour
- * (`LiveMatch.refused`). The value alternates per refusal so a second
- * one of the same card restarts the animation.
+ * (`LiveMatch.refused`), the ring for as long as the card is refused. A second
+ * refusal of the same card shakes it again (`CardOnBoard`'s `restartMark`).
  */
-.board-card[data-refused='odd'] > .board-card__face {
-  animation: card-refused-odd 0.6s ease-out;
-}
-
-.board-card[data-refused='even'] > .board-card__face {
-  animation: card-refused-even 0.6s ease-out;
+.board-card[data-refused] > .board-card__face {
+  animation: card-refused 0.6s ease-out;
 }
 
 .board-card[data-refused] > .board-card__face .card {
@@ -1011,13 +1007,7 @@
   box-shadow: 0 0 0 2px var(--danger);
 }
 
-@keyframes card-refused-odd {
-  0%, 100% { translate: 0 0; }
-  20%, 60% { translate: -4px 0; }
-  40%, 80% { translate: 4px 0; }
-}
-
-@keyframes card-refused-even {
+@keyframes card-refused {
   0%, 100% { translate: 0 0; }
   20%, 60% { translate: -4px 0; }
   40%, 80% { translate: 4px 0; }

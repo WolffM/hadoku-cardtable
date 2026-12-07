@@ -20,7 +20,7 @@
 .coin-toss[data-flipping] .coin-toss__coin {
   /* Six half-turns over `--flip-ms` (`CoinToss.tsx`'s FLIP_MS, the one source), the house curve, ending face up; a late
      screen joins part-way through (`--flip-delay`, negative). */
-  animation: coin-toss-flip var(--flip-ms) cubic-bezier(0.3, 0.7, 0.3, 1) var(--flip-delay, 0ms) both;
+  animation: coin-toss-flip var(--flip-ms) var(--ease-house) var(--flip-delay, 0ms) both;
 }
 
 @keyframes coin-toss-flip {

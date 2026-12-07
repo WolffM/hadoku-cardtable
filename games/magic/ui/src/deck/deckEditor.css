@@ -230,22 +230,11 @@
   opacity: 0.35;
 }
 
-.deck-editor__card[data-flash='0'] {
-  animation: deck-editor-land-a 260ms ease-out;
+.deck-editor__card[data-flash] {
+  animation: deck-editor-land 260ms ease-out;
 }
 
-.deck-editor__card[data-flash='1'] {
-  animation: deck-editor-land-b 260ms ease-out;
-}
-
-@keyframes deck-editor-land-a {
-  from {
-    transform: translateY(-12px) scale(1.06);
-    box-shadow: 0 0 0 3px var(--accent);
-  }
-}
-
-@keyframes deck-editor-land-b {
+@keyframes deck-editor-land {
   from {
     transform: translateY(-12px) scale(1.06);
     box-shadow: 0 0 0 3px var(--accent);

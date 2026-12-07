@@ -112,8 +112,8 @@
  */
 [data-cast-lift='parked'] {
   transition:
-    left var(--glide-ms) cubic-bezier(0.3, 0.7, 0.3, 1),
-    top var(--glide-ms) cubic-bezier(0.3, 0.7, 0.3, 1);
+    left var(--glide-ms) var(--ease-house),
+    top var(--glide-ms) var(--ease-house);
 }
 @media (prefers-reduced-motion: reduce) {
   [data-cast-lift='parked'] {
@@ -130,10 +130,10 @@
  */
 [data-cast-lift='returning'] {
   transition:
-    left var(--glide-ms) cubic-bezier(0.3, 0.7, 0.3, 1),
-    top var(--glide-ms) cubic-bezier(0.3, 0.7, 0.3, 1),
-    width var(--glide-ms) cubic-bezier(0.3, 0.7, 0.3, 1),
-    height var(--glide-ms) cubic-bezier(0.3, 0.7, 0.3, 1);
+    left var(--glide-ms) var(--ease-house),
+    top var(--glide-ms) var(--ease-house),
+    width var(--glide-ms) var(--ease-house),
+    height var(--glide-ms) var(--ease-house);
 }
 
 @media (prefers-reduced-motion: reduce) {

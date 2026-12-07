@@ -83,17 +83,7 @@
   border-radius: inherit;
   pointer-events: none;
   opacity: 0;
-  animation: match-clock-grace 1.6s ease-in-out infinite;
-}
-
-@keyframes match-clock-grace {
-  0%,
-  100% {
-    opacity: 0;
-  }
-  50% {
-    opacity: 1;
-  }
+  animation: opacity-pulse 1.6s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

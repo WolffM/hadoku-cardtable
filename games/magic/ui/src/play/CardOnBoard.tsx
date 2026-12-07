@@ -30,7 +30,8 @@
  * without tapping.
  */
 
-import { createContext, memo, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { createContext, memo, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { restartMark } from '@hadoku/ui-shell/motion';
 
 import { CardTile } from '../components/CardTile.tsx';
 import type { TileCard } from '../components/faceCrop.ts';
@@ -695,7 +696,7 @@ function cardFacts(interaction: BoardInteraction | undefined, id: number): reado
     interaction.blockFocus === id,
     interaction.combatReady?.has(id) ?? false,
     interaction.actionable?.has(id) ?? false,
-    interaction.refused?.card === id ? interaction.refused.seq % 2 : -1,
+    interaction.refused?.card === id ? interaction.refused.seq : -1,
     JSON.stringify(interaction.held?.get(id) ?? null),
     interaction.onSelectCard,
     interaction.onRefusedCard,
@@ -825,9 +826,16 @@ export const CardOnBoard = memo(function CardOnBoard({
   const forbidden = onBattlefield ? undefined : interaction?.castForbidden?.get(entry.id);
   /** A Room on the battlefield is drawn as its doors — see `RoomDoors`. */
   const doors = onBattlefield && entry.hidden !== true ? roomDoors(entry) : null;
+  const refusal = interaction?.refused?.card === entry.id ? interaction.refused.seq : undefined;
+  const card = useRef<HTMLLIElement>(null);
+  // Each refusal shakes the card from the start. The mark is never ended here: its ring lasts while the card is refused.
+  useLayoutEffect(() => {
+    if (refusal !== undefined && card.current !== null) restartMark(card.current, 'data-refused', { ms: 0, after: () => undefined });
+  }, [refusal]);
 
   return (
     <li
+      ref={card}
       className="board-card"
       style={
         pileFan > 0 || flyPhase !== undefined || protection !== undefined
@@ -867,7 +875,7 @@ export const CardOnBoard = memo(function CardOnBoard({
       data-only-viewer={(libraryTop && entry.onlyViewer === true) || undefined}
       data-cast-forbidden={forbidden === undefined ? undefined : ''}
       data-tip={forbidden}
-      data-refused={interaction?.refused?.card === entry.id ? (interaction.refused.seq % 2 === 0 ? 'even' : 'odd') : undefined}
+      data-refused={refusal === undefined ? undefined : ''}
       /* Forge says this card is attached to something: not the player's doing. */
       data-attached={(entry.attachedToId ?? null) !== null || undefined}
       data-tucked={entry.tuckedUnder}

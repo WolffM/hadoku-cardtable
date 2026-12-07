@@ -257,7 +257,7 @@
   opacity: 0;
   scale: 0.5;
   transition:
-    translate var(--leave-fade-ms) cubic-bezier(0.3, 0.7, 0.3, 1),
+    translate var(--leave-fade-ms) var(--ease-house),
     scale var(--leave-fade-ms) ease-in,
     opacity var(--leave-fade-ms) ease-in;
 }
@@ -269,7 +269,7 @@
  */
 /* Not under a landing (`gestures/cast.ts`'s `data-cast-landing` hides the card until its stand-in arrives): the settle is seen from its first frame. */
 .board-card[data-stack-settle]:not([data-cast-landing]) > .board-card__face {
-  animation: stack-settle var(--glide-ms) cubic-bezier(0.3, 0.7, 0.3, 1) both;
+  animation: stack-settle var(--glide-ms) var(--ease-house) both;
 }
 
 @keyframes stack-settle {

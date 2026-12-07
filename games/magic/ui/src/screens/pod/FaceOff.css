@@ -128,7 +128,7 @@
 }
 
 .face-off[data-revealing] .face-off__title {
-  animation: title-land var(--title-ms) cubic-bezier(0.3, 0.7, 0.3, 1) both;
+  animation: title-land var(--title-ms) var(--ease-house) both;
 }
 
 .face-off[data-revealing] .face-off__arena {

@@ -111,7 +111,7 @@
   border-radius: 8px;
   box-shadow: 0 0 36px 6px color-mix(in srgb, var(--medal-gold) 35%, transparent);
   opacity: 0;
-  animation: podium-glow 2.6s ease-in-out 1.8s infinite;
+  animation: opacity-pulse 2.6s ease-in-out 1.8s infinite;
   content: '';
   pointer-events: none;
 }
@@ -155,7 +155,7 @@
   border-radius: 6px 6px 0 0;
   background: var(--color-bg-alt);
   transform-origin: bottom;
-  animation: podium-rise 0.6s cubic-bezier(0.3, 0.7, 0.3, 1) var(--rise-at, 0s) both;
+  animation: podium-rise 0.6s var(--ease-house) var(--rise-at, 0s) both;
 }
 
 .podium__stand[data-place='2'] .podium__block {
@@ -219,11 +219,6 @@
 @keyframes podium-bob {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-6px); }
-}
-
-@keyframes podium-glow {
-  0%, 100% { opacity: 0; }
-  50% { opacity: 1; }
 }
 
 @keyframes podium-fall {

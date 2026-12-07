@@ -189,6 +189,9 @@
   --z-modal: 50; /* a panel over a dimmed page: the settings, the stats, the create form */
   --z-zoom: 60; /* the hover zoom: above everything, the control bar and prompts included */
 
+  /* The house glide, a settling ease-out; `play/lift.ts`'s `HOUSE_CURVE` is its copy for script. */
+  --ease-house: cubic-bezier(0.3, 0.7, 0.3, 1);
+
   /* A tournament's places (`pod/PodPodium.tsx`, the bracket's final column): gold the theme's warning,
      silver its ink stepped back, bronze the warning pulled toward its danger. */
   --medal-gold: var(--color-warning);
@@ -396,6 +399,12 @@ select:disabled {
   to {
     opacity: 1;
   }
+}
+
+/* Clear to shown and back to clear: a ring or a halo that breathes, at its own length. */
+@keyframes opacity-pulse {
+  0%, 100% { opacity: 0; }
+  50% { opacity: 1; }
 }
 
 /* A heading lands: it drops in large and widely set, and settles to its own size and spacing. */

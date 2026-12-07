@@ -80,7 +80,7 @@
  * `CardRequest`.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 import type { CardRequest, DeckEntry } from '@hadoku/carddata/dck';
 import { DECK_EDITS_BETWEEN_GAMES, type RulesetDeck } from '@hadoku/shared';
@@ -113,6 +113,7 @@ import type { DraftCard, ManaColor } from '../draft/types.ts';
 import { DraggableCard, DropArea, useCardSplit, type Area } from './dragMove.tsx';
 import { CardPile, pileChrome } from '../components/CardPile.tsx';
 import { TopLayer } from '@hadoku/game-ui/topLayer.tsx';
+import { restartMark } from '@hadoku/ui-shell/motion';
 import { uiPx } from '@hadoku/ui-shell/settings';
 import { transformOf, usePanZoom, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP } from './pan.ts';
 import { cardHeightOf, cssPx, gridAt, largestCard, pilesAt, useBox } from '../components/cardFit.ts';
@@ -803,9 +804,13 @@ function groupLands(lands: readonly Tile[]): Array<{ tile: Tile; n: number }> {
 
 /** A tile in either area: click moves it, and it drags to the other area. */
 function EditorCard({ tile, from, onMove, flash }: { tile: Tile; from: Area; onMove: (t: Tile) => void; flash: number }) {
+  const card = useRef<HTMLDivElement>(null);
+  // Each move of the same card lands it from the start; the mark stays until another card moves.
+  useLayoutEffect(() => {
+    if (flash > 0 && card.current !== null) restartMark(card.current, 'data-flash', { ms: 0, after: () => undefined });
+  }, [flash]);
   return (
-    // Re-keyed by the move counter so the landing flash replays on every move of the same card.
-    <DraggableCard className="deck-editor__card" data-flash={flash > 0 ? flash % 2 : undefined} data-name={tile.face.name} from={from} dragKey={tile.key}>
+    <DraggableCard ref={card} className="deck-editor__card" data-flash={flash > 0 ? '' : undefined} data-name={tile.face.name} from={from} dragKey={tile.key}>
       <CardTile card={tile.face} onPick={() => onMove(tile)} />
     </DraggableCard>
   );

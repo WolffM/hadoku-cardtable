@@ -79,8 +79,8 @@
 .presence__back[data-gliding] {
   transform: translate(-50%, -50%);
   transition:
-    left var(--glide-ms) cubic-bezier(0.3, 0.7, 0.3, 1),
-    top var(--glide-ms) cubic-bezier(0.3, 0.7, 0.3, 1);
+    left var(--glide-ms) var(--ease-house),
+    top var(--glide-ms) var(--ease-house);
 }
 @media (prefers-reduced-motion: reduce) {
   .presence__back[data-waiting],
