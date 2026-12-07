@@ -1078,6 +1078,24 @@ describe('BoardInteraction', () => {
     expect(third, 'and still the same node once Forge re-offers it').toBe(first);
     expect(third.tabIndex).toBe(0);
   });
+
+  it('a second refusal of the same card writes `data-refused` again, so its shake plays again', () => {
+    const id = me.hand![0]!.id;
+    const { interaction } = spyInteraction([]);
+    const refusal = (seq: number) => createElement(Board, { view, interaction: { ...interaction, refused: { card: id, seq } }, boardLayout: 'type-separated' });
+    const { container, rerender } = render(refusal(1));
+    const card = container.querySelector<HTMLElement>(`[data-board-card="${id}"]`)!;
+    expect(card.hasAttribute('data-refused'), 'the refused card is marked').toBe(true);
+    const seen = new MutationObserver(() => undefined);
+    seen.observe(card, { attributeFilter: ['data-refused'] });
+    for (const seq of [2, 3]) {
+      rerender(refusal(seq));
+      expect(seen.takeRecords().length, `refusal ${seq} writes the mark again`).toBeGreaterThan(0);
+      expect(container.querySelector(`[data-board-card="${id}"]`), 'on the same card').toBe(card);
+      expect(card.hasAttribute('data-refused'), 'and the card stays marked').toBe(true);
+    }
+    seen.disconnect();
+  });
 });
 
 /**

@@ -63,6 +63,32 @@ describe('a keyframe body is written once', () => {
   });
 });
 
+/** The house glide, as `play/lift.ts`'s `HOUSE_CURVE` writes it for script. */
+const HOUSE = 'cubic-bezier(0.3, 0.7, 0.3, 1)';
+
+/** What eases by the house curve in each sheet that runs it, in the order the sheet writes them: a property or an animation. */
+const HOUSE_EASED: Record<string, readonly string[]> = {
+  'play/live/gestures/gestures.css': ['left', 'top', 'left', 'top', 'width', 'height'],
+  'play/live/placed.css': ['translate', 'stack-settle'],
+  'play/live/presence.css': ['left', 'top'],
+  'play/live/coin-toss.css': ['coin-toss-flip'],
+  'screens/gauntlet/gauntlet.css': ['title-land', 'gauntlet-deal'],
+  'screens/pod/FaceOff.css': ['title-land'],
+  'screens/pod/PodPodium.css': ['podium-rise'],
+};
+
+describe('the house curve', () => {
+  it('each house-curve declaration eases by it, written as the curve or as `--ease-house`, which `styles.css` declares as the curve', () => {
+    const token = /--ease-house\s*:\s*([^;]+);/.exec(withoutComments(readSheet(HERE, 'styles.css')))?.[1]?.trim();
+    const eased = (sheet: string): string[] =>
+      [...withoutComments(readSheet(HERE, sheet)).matchAll(/([\w-]+)\s+(?:var\([^)]*\)|[\d.]+m?s)\s+(cubic-bezier\(0\.3, 0\.7, 0\.3, 1\)|var\(--ease-house\))/g)].map(
+        ([, what, ease]) => `${what!} ${ease === 'var(--ease-house)' ? String(token) : ease!}`,
+      );
+    const sheets = Object.keys(HOUSE_EASED);
+    expect(sheets.map((sheet) => [sheet, eased(sheet)])).toEqual(sheets.map((sheet) => [sheet, HOUSE_EASED[sheet]!.map((what) => `${what} ${HOUSE}`)]));
+  });
+});
+
 interface Rule {
   context: string;
   selector: string;
