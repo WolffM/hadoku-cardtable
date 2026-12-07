@@ -10,7 +10,8 @@
  * operator, 2026-10-23, "just make sure that it resets properly when i try it
  * again". `scenario-tr-board-states.jvm.test.ts`
  * is the exhaustive per-scenario proof against Forge directly; this is the
- * one end-to-end path through the room and the UI that gets there.
+ * one end-to-end path through the room and the UI that gets there. Every other
+ * board room is listed and opens on its own board too (the last test here).
  */
 import { expect, test } from '@playwright/test';
 
@@ -74,3 +75,28 @@ forgeTest(forge.ok ? 'an admin starts a board-state testing room vs the AI and l
     await expect(admin.page.getByTestId('game-result-room'), 'the game is over').toBeVisible({ timeout: 30_000 });
   }
 });
+
+/** The other board rooms, each by a few of the permanents its own `tr-*.state` puts on the admin's side. */
+const OTHER_BOARDS: readonly { name: string; own: Record<string, number> }[] = [
+  { name: 'Testing: Board — Exiled-card chips', own: { 'Food Chain': 1, 'Banisher Priest': 1, 'Mosswort Bridge': 1 } },
+  // A fresh game never has four lands out on turn 1.
+  { name: 'Testing: Board — Fact or Fiction piles', own: { Island: 4 } },
+];
+
+for (const board of OTHER_BOARDS) {
+  forgeTest(forge.ok ? `an admin starts "${board.name}" vs the AI and lands on its board` : `SKIPPED: ${forge.reason}`, async ({ browser, stack }) => {
+    test.setTimeout(2 * 60_000);
+    const admin = await openFriend(browser, 'admin');
+    await admin.page.goto(`${stack.origin}${PREFIX}/`);
+    const row = admin.page.getByTestId('room-row').filter({ has: admin.page.getByTestId('room-name').getByText(board.name, { exact: true }) });
+    await expect(row, 'the Testing section lists the room for an admin').toBeVisible({ timeout: 15_000 });
+    await row.getByTestId('room-enter').click();
+    await admin.page.waitForURL((url) => matchIdOf(url.href) !== undefined, { timeout: 60_000 });
+    await expect(admin.page.locator('[aria-label="Game board"]'), 'the match board is up').toBeVisible({ timeout: 30_000 });
+    for (const [name, count] of Object.entries(board.own)) {
+      await expect.poll(() => ownNamed(admin.page, name).then((ids) => ids.length), `the scripted ${name} is on the board`).toBe(count);
+    }
+    await expect(admin.page.getByTestId('live-play-or-draw-play'), 'no coin toss').toHaveCount(0);
+    await expect(confirmYes(admin.page), 'no mulligan').toHaveCount(0);
+  });
+}

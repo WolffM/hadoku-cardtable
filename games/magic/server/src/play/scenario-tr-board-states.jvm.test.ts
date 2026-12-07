@@ -16,11 +16,20 @@
 
 import { expect, it } from 'vitest';
 
-import type { ServerFrame } from '@hadoku/forge-wire';
+import { DELTA_TYPE, deltaKey, intOf, PILE_NAMES, type ServerFrame } from '@hadoku/forge-wire';
 
 import { deck, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 type AbilityAsk = Extract<ServerFrame, { method: 'getAbilityToPlay' }>;
+
+/** One entry of a `getChoices` or an `order` ask's list. */
+interface Choice {
+	key: string;
+	ref: { kind: string; id: number } | null;
+}
+
+/** Forge's own ids for the two pseudo-card headers of a pile choice (`fof-pile.jvm.test.ts` has the shape). */
+const PILE_HEADER_IDS = [-2147483648, -2147483647] as const;
 
 const DECKS: [string, string] = [deck('Any A', ['40 Mountain']), deck('Any B', ['40 Mountain'])];
 
@@ -281,6 +290,95 @@ forgeDescribe('the board-state testing rooms, against real Forge', (config) => {
 				// The shock land and the castle wait in hand with the turn's land drop open: both are playable. Read after
 				// the looks: the first offer after a scenario applies can be a stale empty one (`auto-pass-land.jvm.test.ts`).
 				await waitUntil(() => hand.every((c) => offered(s).includes(c.id)), 'both lands in hand offered to play', 20_000, s);
+			} finally {
+				await s.stop();
+			}
+		},
+		300_000,
+	);
+
+	it(
+		"tr-exile-chips: eight keepers on seat 0's side with their exiled cards, and only the ones that read them again named on the cards",
+		async () => {
+			const s = await startScenario(config, { seed: 1, decks: DECKS, scenario: scenarioText('tr-exile-chips'), skipOpening: true, aiOpponent: true });
+			try {
+				await waitUntil(() => (s.answerAsks(), inOwnMain(s, 0, 1) && s.zone(0, 'Exile', 0).length === 3 && s.zone(0, 'Exile', 1).length === 5), 'seat 0 in its own main, both exiles applied', 60_000, s);
+				expect(s.zone(0, 'Battlefield').map((c) => c.name).sort()).toEqual(
+					["Agatha's Soul Cauldron", 'Banisher Priest', 'Food Chain', 'Gonti, Lord of Luxury', 'Grizzly Bears', 'Lion Sash', 'Mosswort Bridge', 'Oblivion Ring', 'Portable Hole'].sort(),
+				);
+				expect(s.zone(0, 'Battlefield', 1).map((c) => c.name)).toEqual(['Plains']);
+				const keeperOf = (name: string, owner: number): number | null => intOf(s.state(0).get(deltaKey(DELTA_TYPE.card, s.card(0, 'Exile', name, owner).id)), 'ExiledWith');
+				const keeper = (name: string): number => s.card(0, 'Battlefield', name).id;
+				expect(keeperOf('Hill Giant', 0), "Food Chain's cost").toBeNull();
+				expect(keeperOf('Llanowar Elves', 0), "Lion Sash's").toBeNull();
+				expect(keeperOf('Serra Angel', 1)).toBe(keeper('Banisher Priest'));
+				expect(keeperOf('Ornithopter', 1)).toBe(keeper('Portable Hole'));
+				expect(keeperOf('Sol Ring', 1)).toBe(keeper('Oblivion Ring'));
+				expect(keeperOf('Craw Wurm', 1)).toBe(keeper("Agatha's Soul Cauldron"));
+			} finally {
+				await s.stop();
+			}
+		},
+		300_000,
+	);
+
+	it(
+		"tr-fof-piles: seat 0 casts Fact or Fiction and the AI answers with its own: seat 0 splits the AI's five into Pile 1 and Pile 2, then picks between the AI's two piles",
+		async () => {
+			const seen: string[] = [];
+			let splitNames: unknown[] | null = null;
+			let live: Scenario | undefined;
+			const at = (): string => `turn ${live?.turn(0)?.n} ${live?.turn(0)?.owner === live?.names[0] ? 'seat 0' : 'AI'}, ${live?.phase(0)}`;
+			const s = await startScenario(config, {
+				seed: 1,
+				decks: DECKS,
+				scenario: scenarioText('tr-fof-piles'),
+				skipOpening: true,
+				aiOpponent: true,
+				reply: (f) => {
+					if (f.method === 'order' && /Divide cards into two piles/i.test(String(f.title))) {
+						seen.push(`seat 0 splits (${at()})`);
+						splitNames = [f.top, f.sourceName];
+						return { ordered: (f.sourceChoices as Choice[]).filter((c) => c.ref?.kind === 'card').slice(0, 2).map((c) => c.key), rememberDecision: false };
+					}
+					if (f.method === 'getChoices' && /Choose a pile/i.test(String(f.message))) {
+						const choices = f.choices as Choice[];
+						const header = (id: number): number => choices.findIndex((c) => c.ref?.kind === 'card' && c.ref.id === id);
+						const h1 = header(PILE_HEADER_IDS[0]);
+						seen.push(`seat 0 chooses (${at()}): headers ${h1 >= 0 && header(PILE_HEADER_IDS[1]) > h1 ? 'in order' : 'missing'}`);
+						return [choices[h1]!.key];
+					}
+					return undefined;
+				},
+			});
+			live = s;
+			try {
+				await waitUntil(() => (s.answerAsks(), inOwnMain(s, 0, 1)), 'seat 0 in its own main, turn 1', 60_000, s);
+				expect(s.zone(0, 'Hand').map((c) => c.name)).toEqual(['Fact or Fiction']);
+				expect(s.zone(0, 'Battlefield').map((c) => c.name)).toEqual(['Island', 'Island', 'Island', 'Island']);
+				expect(s.zone(0, 'Battlefield', 1).map((c) => c.name)).toEqual(['Island', 'Island', 'Island', 'Island']);
+
+				s.select(0, s.card(0, 'Hand', 'Fact or Fiction').id);
+				const resolved = (of: number): boolean => s.zone(0, 'Graveyard', of).some((c) => c.name === 'Fact or Fiction');
+				await waitUntil(
+					() => {
+						s.answerAsks();
+						if (resolved(0) && resolved(1)) return true;
+						// Mana's own "Auto" and the priority pass with a spell on the stack are both a plain OK.
+						if (s.buttons(0)?.enable1 === true) s.ok(0);
+						return false;
+					},
+					'both Fact or Fictions cast, split and resolved',
+					45_000,
+					s,
+				);
+				console.log(`[tr-fof-piles] ${JSON.stringify(seen)}`);
+				// The AI's, cast in answer, resolves first: seat 0 splits before it chooses, both on turn 1.
+				expect(seen, 'seat 0 splits the AI’s five, then picks between the AI’s two piles').toEqual([
+					'seat 0 splits (turn 1 seat 0, Main phase, precombat)',
+					'seat 0 chooses (turn 1 seat 0, Main phase, precombat): headers in order',
+				]);
+				expect(splitNames, "seat 0's split names its zones as the piles").toEqual([...PILE_NAMES]);
 			} finally {
 				await s.stop();
 			}

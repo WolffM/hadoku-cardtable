@@ -2639,6 +2639,8 @@ describe('testing rooms (admin only, seeded)', () => {
 				'Testing: Cube draft (MTGO Vintage Cube 2025-04)',
 				'Testing: Board — Play test 11-16',
 				'Testing: Board — Nonbasic lands',
+				'Testing: Board — Exiled-card chips',
+				'Testing: Board — Fact or Fiction piles',
 				'Testing: Tournament — finished (8 players)',
 				'Testing: Tournament — round 2 of 3 (8 players)',
 				'Testing: Tournament — your series, sideboarding after game 1',
@@ -2671,6 +2673,14 @@ describe('testing rooms (admin only, seeded)', () => {
 		const boardGet = await call(h, 'GET', `/api/rooms/${board.id}`, { headers: { 'x-hadoku-tier': 'admin' } });
 		expect(boardGet.status).toBe(200);
 		expect((boardGet.body as { game: { scenario: string } }).game.scenario).toContain('Castle Locthwain');
+		for (const [name, card] of [
+			['Testing: Board — Exiled-card chips', 'Food Chain'],
+			['Testing: Board — Fact or Fiction piles', 'Fact or Fiction'],
+		] as const) {
+			const room = adminRooms.find((r) => r.name === name)!;
+			const get = await call(h, 'GET', `/api/rooms/${room.id}`, { headers: { 'x-hadoku-tier': 'admin' } });
+			expect((get.body as { game: { scenario: string } }).game.scenario, name).toContain(card);
+		}
 	});
 
 	// Lane testing-states, 2026-10-23: `scenario` rides the same "no field for
