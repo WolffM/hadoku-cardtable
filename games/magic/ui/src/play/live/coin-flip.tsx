@@ -17,7 +17,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 
-import { prefersReducedMotion, type Stage } from '@hadoku/ui-shell/motion';
+import { lasting, prefersReducedMotion, type Stage } from '@hadoku/ui-shell/motion';
 import { CoinToss, FLIP_MS, SideFace } from './CoinToss.tsx';
 import type { ShownFlip } from './shown.ts';
 
@@ -51,7 +51,7 @@ export function CoinFlips({ flips, viewer, onFlip, stage }: { flips: readonly Sh
       if (left <= 0) continue;
       onFlip(flip);
       // The pacer lets go `UNLOCK_AT` through the flip, the coin all but still; it lands under what comes next.
-      if (!prefersReducedMotion()) stage.track({ finished: new Promise((landed) => setTimeout(landed, left)), cancel: () => undefined, endsInMs: left });
+      if (!prefersReducedMotion()) stage.track(lasting(left));
     }
   }, [flips, stage]);
   // Redrawn as the oldest coin on the table runs out, so it goes.

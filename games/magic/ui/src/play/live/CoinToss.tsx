@@ -16,10 +16,11 @@
  * A coin older than `FLIP_MS` when it arrives (a reload, a late joiner) lands at once;
  * `prefers-reduced-motion` lands at once too (`coin-toss.css`).
  */
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 import { Avatar, type Face } from '@hadoku/game-ui/components/Avatar.tsx';
 import { PlayerName } from '@hadoku/game-ui/room/look.tsx';
+import { fromClock } from '@hadoku/ui-shell/motion';
 
 import './coin-toss.css';
 
@@ -85,10 +86,14 @@ export function CoinToss({
   data?: Record<`data-${string}`, string | number | undefined>;
 }) {
   const flipping = useCoinFlipping(at);
-  // How far into the flip this screen arrived, fixed at mount — a later render must not move the animation.
-  const [joinedAt] = useState(() => Math.max(0, Date.now() - at));
+  const coin = useRef<HTMLElement>(null);
+  // A screen that arrives late joins the flip where the stamp says it stands, so both screens land together.
+  useLayoutEffect(() => {
+    if (coin.current !== null) fromClock(coin.current, at, 'coin-toss-');
+  }, [at]);
   return (
     <section
+      ref={coin}
       className="coin-toss"
       data-testid={testId}
       data-flipping={flipping || undefined}
@@ -96,7 +101,7 @@ export function CoinToss({
       {...data}
       role="status"
       aria-live="polite"
-      style={{ '--flip-ms': `${FLIP_MS}ms`, '--flip-delay': `${-joinedAt}ms` } as CSSProperties}
+      style={{ '--flip-ms': `${FLIP_MS}ms` } as CSSProperties}
     >
       <div className="coin-toss__coin" aria-hidden="true">
         <div className="coin-toss__face coin-toss__face--front">{front}</div>

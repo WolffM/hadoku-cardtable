@@ -6,7 +6,7 @@
  */
 
 import { createElement } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { readSheet, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 import { cleanup, render } from '@testing-library/react';
 import { Stage } from '@hadoku/ui-shell/motion';
@@ -54,10 +54,16 @@ describe('the coin toss’s pace', () => {
   });
 
   it('a screen that learns of the toss late joins the same flip part-way, so both land together', () => {
-    const { getByTestId } = render(createElement(TossCoin, { toss: { winner: 0, name: 'Alice', face: { id: undefined }, loserFace: { id: undefined }, at: Date.now() - 800 } }));
-    const delay = Number.parseFloat(getByTestId('coin-toss').style.getPropertyValue('--flip-delay'));
-    expect(delay).toBeLessThanOrEqual(-800);
-    expect(delay).toBeGreaterThan(-900);
+    // jsdom runs no animation: the coin's flip, and one of another name beside it, as the browser would list them.
+    const flip = { animationName: 'coin-toss-flip', startTime: null as number | null };
+    const other = { animationName: 'fade-in', startTime: null as number | null };
+    Object.defineProperty(Element.prototype, 'getAnimations', { configurable: true, value: () => [flip, other] });
+    onTestFinished(() => void Reflect.deleteProperty(Element.prototype, 'getAnimations'));
+    const at = Date.now() - 800;
+    render(createElement(TossCoin, { toss: { winner: 0, name: 'Alice', face: { id: undefined }, loserFace: { id: undefined }, at } }));
+    expect(flip.startTime, 'the flip starts at the stamp, 800 ms ago on the document’s clock').not.toBeNull();
+    expect(performance.timeOrigin + flip.startTime!).toBeCloseTo(at, 1);
+    expect(other.startTime, 'only the flip').toBeNull();
   });
 });
 
