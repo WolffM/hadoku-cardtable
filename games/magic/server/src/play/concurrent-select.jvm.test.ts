@@ -63,7 +63,7 @@ forgeDescribe('a burst of clicks reaches Forge one at a time, against real Forge
 		try {
 			await finishMulligan(s);
 			await waitUntil(() => { s.answerAsks(); return s.zone(0, 'Hand').some((c) => c.name === 'Raging Goblin'); }, "seat 0's scripted Raging Goblin", 20_000, s);
-			const goblin = s.zone(0, 'Hand').find((c) => c.name === 'Raging Goblin')!;
+			const goblin = s.card(0, 'Hand', 'Raging Goblin');
 			await waitUntil(() => { s.answerAsks(); return offered(s).includes(goblin.id); }, 'Forge offers seat 0 the Goblin', 20_000, s);
 			const burstAt = s.lines.length;
 			for (let i = 0; i < BURST; i++) s.select(0, goblin.id);

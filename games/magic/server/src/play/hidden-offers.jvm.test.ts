@@ -97,7 +97,7 @@ forgeDescribe('hidden offers: an empty exile ability is no play, a walker names 
 				expect(loaded, 'seat 0 is told which permanent the face-down card is exiled with').not.toBeNull();
 				const bridges = s.zone(0, 'Battlefield').filter((c) => c.name === 'Mosswort Bridge').map((c) => c.id);
 				const empty = bridges.find((id) => id !== loaded)!;
-				karnId = s.zone(0, 'Battlefield').find((c) => c.name === 'Karn Liberated')!.id;
+				karnId = s.card(0, 'Battlefield', 'Karn Liberated').id;
 				const hiddenId = hiddenCard()!.id;
 				expect(bridges, 'two bridges, one of them holding the hidden card').toEqual(expect.arrayContaining([loaded, empty]));
 				const manaOnly = (offer.manaOnly ?? []).map((c) => c.id);

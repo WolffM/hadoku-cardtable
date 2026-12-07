@@ -44,8 +44,8 @@ forgeDescribe('a die roll carries its die, against real Forge', (config) => {
 			await finishMulligan(s);
 			await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, "alice's main phase with the scripted board", 60_000, s);
 			const aliceId = s.match.seats[0]?.playerId;
-			const book = s.zone(0, 'Battlefield').find((c) => c.name === "Wizard's Spellbook")!;
-			const bolt = s.zone(1, 'Graveyard').find((c) => c.name === 'Lightning Bolt')!;
+			const book = s.card(0, 'Battlefield', "Wizard's Spellbook");
+			const bolt = s.card(1, 'Graveyard', 'Lightning Bolt');
 			const from = s.sent.length;
 			s.select(0, book.id);
 			await waitUntil(() => { s.answerAsks(); return /target instant or sorcery/i.test(s.prompt(0)); }, "the Spellbook's target prompt", 20_000, s);
@@ -67,7 +67,7 @@ forgeDescribe('a die roll carries its die, against real Forge', (config) => {
 			await waitUntil(() => { s.answerAsks(); return /Do you want to play Lightning Bolt/.test(s.prompt(0)); }, "the Spellbook's offer to cast the copy", 30_000, s);
 			s.cancel(0);
 			await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, "alice's priority back after the Spellbook", 60_000, s);
-			const tutor = s.zone(0, 'Hand').find((c) => c.name === 'Goblin Tutor')!;
+			const tutor = s.card(0, 'Hand', 'Goblin Tutor');
 			const second = s.sent.length;
 			const pay = landPayer(s, 0);
 			s.select(0, tutor.id);
@@ -82,7 +82,7 @@ forgeDescribe('a die roll carries its die, against real Forge', (config) => {
 			}
 
 			await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1) && s.zone(0, 'Hand').some((c) => c.name === "Berserker's Frenzy"); }, "alice's priority back after the Tutor", 60_000, s);
-			const frenzy = s.zone(0, 'Hand').find((c) => c.name === "Berserker's Frenzy")!;
+			const frenzy = s.card(0, 'Hand', "Berserker's Frenzy");
 			const third = s.sent.length;
 			const payFrenzy = landPayer(s, 0);
 			s.select(0, frenzy.id);

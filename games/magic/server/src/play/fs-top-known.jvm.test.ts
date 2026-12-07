@@ -67,7 +67,7 @@ forgeDescribe('a looked-at library top stays known to the seat that looked, agai
 				const bob = s.match.seats[1]?.playerId as number;
 				const library = (): number[] => idsOf(s.state(1).get(deltaKey(DELTA_TYPE.player, bob)), 'Library');
 				const [bolt] = library() as [number];
-				const jace = s.zone(0, 'Battlefield').find((c) => c.name === 'Jace, the Mind Sculptor')!;
+				const jace = s.card(0, 'Battlefield', 'Jace, the Mind Sculptor');
 				const mark = s.sent.length;
 				s.select(0, jace.id);
 				let targeted = false;
@@ -126,7 +126,7 @@ forgeDescribe('a looked-at library top stays known to the seat that looked, agai
 				await finishMulligan(s);
 				await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, 'seat 0 to hold priority at its own turn-1 main phase', 20_000, s);
 				const alice = s.match.seats[0]?.playerId as number;
-				const visions = s.zone(0, 'Hand').find((c) => c.name === 'Serum Visions')!;
+				const visions = s.card(0, 'Hand', 'Serum Visions');
 				const library = (): number[] => idsOf(s.state(0).get(deltaKey(DELTA_TYPE.player, alice)), 'Library');
 				const [, bolt, shock] = library() as [number, number, number];
 				const mark = s.sent.length;

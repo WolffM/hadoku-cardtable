@@ -67,7 +67,7 @@ forgeDescribe('an auto-cancel that arrives after its payment, against real Forge
 	it('presses nothing at the priority window open by then: the seat keeps its turn and the next click still lands', async () => {
 		const s = await atOwnMain(config);
 		try {
-			const forest = s.zone(0, 'Battlefield').find((c) => c.name === 'Forest')!;
+			const forest = s.card(0, 'Battlefield', 'Forest');
 			const from = s.sent.length;
 
 			s.command({ t: 'cancel-payment', seat: 0 });

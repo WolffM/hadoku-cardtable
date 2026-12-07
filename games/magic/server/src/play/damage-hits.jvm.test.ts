@@ -75,10 +75,10 @@ forgeDescribe('damage-hits: a sweeper’s hits reach both seats, killed creature
 					s.answerAsks();
 					return inOwnMain(s, 0, 1) && s.zone(0, 'Hand').some((c) => c.name === 'Pyroclasm');
 				}, 'seat 0 to hold priority in its own main with the scenario applied', 30_000, s);
-				const pyro = s.zone(0, 'Hand').find((c) => c.name === 'Pyroclasm')!;
-				const bears = s.zone(0, 'Battlefield').find((c) => c.name === 'Grizzly Bears')!;
-				const giant = s.zone(0, 'Battlefield').find((c) => c.name === 'Hill Giant')!;
-				const elves = s.zone(1, 'Battlefield').find((c) => c.name === 'Llanowar Elves')!;
+				const pyro = s.card(0, 'Hand', 'Pyroclasm');
+				const bears = s.card(0, 'Battlefield', 'Grizzly Bears');
+				const giant = s.card(0, 'Battlefield', 'Hill Giant');
+				const elves = s.card(1, 'Battlefield', 'Llanowar Elves');
 				await castNamed(s, 0, 'Pyroclasm');
 				// Each seat's frames arrive on its own channel: the other seat's burial can land after this one's.
 				await waitUntil(() => [0, 1].every((seat) => payloads(s, seat).some((p) => buries(p, bears.id))), 'the Bears to die on both seats', 20_000, s);
@@ -111,7 +111,7 @@ forgeDescribe('damage-hits: a sweeper’s hits reach both seats, killed creature
 					s.answerAsks();
 					return inOwnMain(s, 0, 1) && s.zone(0, 'Hand').some((c) => c.name === 'Flame Rift');
 				}, 'seat 0 to hold priority in its own main with the scenario applied', 30_000, s);
-				const rift = s.zone(0, 'Hand').find((c) => c.name === 'Flame Rift')!;
+				const rift = s.card(0, 'Hand', 'Flame Rift');
 				await castNamed(s, 0, 'Flame Rift');
 				await waitUntil(() => {
 					s.answerAsks();
@@ -144,8 +144,8 @@ forgeDescribe('damage-hits: a sweeper’s hits reach both seats, killed creature
 					s.answerAsks();
 					return s.zone(0, 'Battlefield').some((c) => c.name === 'Grizzly Bears' && !c.tapped && !c.sick) && s.zone(1, 'Battlefield').some((c) => c.name === 'Jace Beleren');
 				}, 'the scenario’s Bears and Jace on the battlefield', 30_000, s);
-				const bears = s.zone(0, 'Battlefield').find((c) => c.name === 'Grizzly Bears')!;
-				const jace = s.zone(1, 'Battlefield').find((c) => c.name === 'Jace Beleren')!;
+				const bears = s.card(0, 'Battlefield', 'Grizzly Bears');
+				const jace = s.card(1, 'Battlefield', 'Jace Beleren');
 				await toDeclareAttackers(s, 0);
 				// Jace first, as the defender (`InputAttack.java:225-230`), then the Bears at it.
 				s.select(0, jace.id);
@@ -184,8 +184,8 @@ forgeDescribe('damage-hits: a sweeper’s hits reach both seats, killed creature
 					s.answerAsks();
 					return inOwnMain(s, 0, 1) && s.zone(0, 'Hand').some((c) => c.name === 'Lightning Bolt') && s.zone(1, 'Battlefield').some((c) => c.name === 'Jace Beleren');
 				}, 'seat 0 to hold priority in its own main with the scenario applied', 30_000, s);
-				const bolt = s.zone(0, 'Hand').find((c) => c.name === 'Lightning Bolt')!;
-				const jace = s.zone(1, 'Battlefield').find((c) => c.name === 'Jace Beleren')!;
+				const bolt = s.card(0, 'Hand', 'Lightning Bolt');
+				const jace = s.card(1, 'Battlefield', 'Jace Beleren');
 				const pay = landPayer(s, 0);
 				let targeted = false;
 				s.select(0, bolt.id);

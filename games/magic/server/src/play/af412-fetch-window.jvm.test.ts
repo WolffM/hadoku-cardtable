@@ -36,7 +36,7 @@ forgeDescribe('the Beginning of Combat window before an attack tax, against real
 			);
 			expect(s.prompt(0), `the seat was not given its Beginning of Combat with a fetchland and a tax ahead\n${timeline(s, 0, lineFrom, from)}`).toMatch(BEGIN_COMBAT);
 
-			const fetch = s.zone(0, 'Battlefield').find((c) => c.name === 'Wooded Foothills')!;
+			const fetch = s.card(0, 'Battlefield', 'Wooded Foothills');
 			s.select(0, fetch.id);
 			// With the fetch spent, nothing holds the step any more: it passes on to the declaration.
 			await waitUntil(
@@ -45,7 +45,7 @@ forgeDescribe('the Beginning of Combat window before an attack tax, against real
 				30_000,
 				s,
 			);
-			const bears = s.zone(0, 'Battlefield').find((c) => c.name === 'Grizzly Bears')!;
+			const bears = s.card(0, 'Battlefield', 'Grizzly Bears');
 			s.select(0, bears.id);
 			await waitUntil(() => { s.answerAsks(); return promptBar(s, 0)?.label2 === 'Call Back'; }, 'the Bears declared', 10_000, s);
 			s.ok(0);
@@ -82,7 +82,7 @@ forgeDescribe('the Beginning of Combat window before an attack tax, against real
 			await passUntil(s, () => (UPKEEP_TRIGGER.test(s.prompt(0)) && promptBar(s, 0)?.enable1 === true) || grassGone() || inOwnMain(s, 0, 2), 'her upkeep trigger’s window, or past it', 60_000);
 			expect(s.prompt(0), `the seat was not given its upkeep trigger’s window with a fetchland and the cost ahead\n${timeline(s, 0, lineFrom, from)}`).toMatch(UPKEEP_TRIGGER);
 
-			const fetch = s.zone(0, 'Battlefield').find((c) => c.name === 'Wooded Foothills')!;
+			const fetch = s.card(0, 'Battlefield', 'Wooded Foothills');
 			s.select(0, fetch.id);
 			// With the fetch spent the trigger's window is the seat's own spell again: it resolves into the payment.
 			await waitUntil(

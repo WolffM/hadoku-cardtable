@@ -35,7 +35,7 @@ forgeDescribe('the bridge names the held cards a seat cannot pay for, and only t
 			await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1) && lastOffer(s) !== null; }, "alice's first main with an offer read", 60_000, s);
 			expect(lastOffer(s)).toEqual({ unaffordable: ['Grizzly Bears', 'Lightning Bolt', 'Llanowar Elves'], offered: ['Forest', 'Ornithopter'] });
 
-			s.select(0, s.zone(0, 'Hand').find((c) => c.name === 'Forest')!.id);
+			s.select(0, s.card(0, 'Hand', 'Forest').id);
 			await waitUntil(
 				() => {
 					s.answerAsks();

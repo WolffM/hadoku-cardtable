@@ -24,8 +24,8 @@ forgeDescribe('an unpayable optional payment is answered by the server, against 
 			await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, "alice's main phase with the scripted board", 60_000, s);
 			const from = s.sent.length;
 			const lineFrom = s.lines.length;
-			const swords = s.zone(0, 'Hand').find((c) => c.name === 'Swords to Plowshares')!;
-			const bears = s.zone(1, 'Battlefield').find((c) => c.name === 'Grizzly Bears')!;
+			const swords = s.card(0, 'Hand', 'Swords to Plowshares');
+			const bears = s.card(1, 'Battlefield', 'Grizzly Bears');
 			s.select(0, swords.id);
 			await waitUntil(() => { s.answerAsks(); return /Select target creature/.test(s.prompt(0)); }, "Swords' target prompt", 20_000, s);
 			s.select(0, bears.id);

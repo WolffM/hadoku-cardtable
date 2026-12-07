@@ -71,7 +71,7 @@ for (const { scenario, spell, tapper, land, keyword } of [
 		it(`${keyword} offers every untapped ${tapper}, waits for the seat, and each one tapped pays for one`, async () => {
 			const s = await atOwnMain(config, scenario);
 			try {
-				const card = s.zone(0, 'Hand').find((c) => c.name === spell)!;
+				const card = s.card(0, 'Hand', spell);
 				const tappers = s.zone(0, 'Battlefield').filter((c) => c.name === tapper).map((c) => c.id);
 				const lands = s.zone(0, 'Battlefield').filter((c) => c.name === land).length;
 				const cmc = spell === 'Kappa Cannoneer' ? 6 : 7;

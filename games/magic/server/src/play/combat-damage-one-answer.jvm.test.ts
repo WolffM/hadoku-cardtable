@@ -53,8 +53,8 @@ async function attackInto(s: Scenario, blocker: string): Promise<Outcome> {
 		s.answerAsks();
 		return s.zone(0, 'Battlefield').some((c) => c.name === 'Vaultborn Tyrant' && !c.tapped && !c.sick) && s.zone(1, 'Battlefield').some((c) => c.name === blocker);
 	}, 'the scenario’s Tyrant and blocker on the battlefield', 30_000, s);
-	const tyrant = s.zone(0, 'Battlefield').find((c) => c.name === 'Vaultborn Tyrant')!;
-	const wall = s.zone(1, 'Battlefield').find((c) => c.name === blocker)!;
+	const tyrant = s.card(0, 'Battlefield', 'Vaultborn Tyrant');
+	const wall = s.card(1, 'Battlefield', blocker);
 	await toDeclareAttackers(s, 0);
 	s.select(0, tyrant.id);
 	await waitUntil(() => {

@@ -70,7 +70,7 @@ async function castAndResolve(s: Scenario, name: string, target?: number): Promi
 		60_000,
 		s,
 	);
-	const card = s.zone(0, 'Hand').find((c) => c.name === name)!;
+	const card = s.card(0, 'Hand', name);
 	const from = s.sent.length;
 	s.select(0, card.id);
 	const pay = landPayer(s, 0);
@@ -295,7 +295,7 @@ forgeDescribe('sets chosen at once, against real Forge', (config) => {
 				expect(searchRuleProblems(first!.ask.rules, idsOf(first!.answer))).not.toEqual([]);
 				expect(searchRuleProblems(second!.ask.rules, idsOf(second!.answer))).toEqual([]);
 				const destroyed = idsOf(second!.answer);
-				const titan = s.zone(0, 'Battlefield').find((c) => c.name === 'Sundering Titan')!;
+				const titan = s.card(0, 'Battlefield', 'Sundering Titan');
 				expect(titan, 'Sundering Titan on the battlefield').toBeDefined();
 				expect(fieldAt[0]).toContain(titan.id);
 				expect(field().sort()).toEqual(fieldAt[0]!.filter((id) => !destroyed.includes(id)).sort());

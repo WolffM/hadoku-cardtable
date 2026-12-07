@@ -85,9 +85,9 @@ forgeDescribe('can-block: the frame names who may block each attacker, and Forge
 					30_000,
 					s,
 				);
-				const chaplain = s.zone(0, 'Battlefield').find((c) => c.name === 'Beloved Chaplain')!;
-				const bears = s.zone(0, 'Battlefield').find((c) => c.name === 'Grizzly Bears')!;
-				const giant = s.zone(1, 'Battlefield').find((c) => c.name === 'Hill Giant')!;
+				const chaplain = s.card(0, 'Battlefield', 'Beloved Chaplain');
+				const bears = s.card(0, 'Battlefield', 'Grizzly Bears');
+				const giant = s.card(1, 'Battlefield', 'Hill Giant');
 
 				for (const seat of [0, 1]) {
 					const pairs = latestCanBlock(s, seat);

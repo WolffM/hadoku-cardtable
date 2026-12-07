@@ -81,7 +81,7 @@ forgeDescribe('a look the same resolution moves opens a window, against real For
 			await finishMulligan(s);
 			await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, 'seat 0 main', 60_000, s);
 			const sentFrom = s.sent.length;
-			const vault = s.zone(0, 'Hand').find((c) => c.name === "Lim-Dûl's Vault")!;
+			const vault = s.card(0, 'Hand', "Lim-Dûl's Vault");
 			s.select(0, vault.id);
 			const pay = landPayer(s, 0);
 			let paid = 0;
@@ -136,7 +136,7 @@ forgeDescribe('a look the same resolution moves opens a window, against real For
 			await finishMulligan(s);
 			await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, 'seat 0 main', 60_000, s);
 			const sentFrom = s.sent.length;
-			const bauble = s.zone(0, 'Battlefield').find((c) => c.name === "Mishra's Bauble")!;
+			const bauble = s.card(0, 'Battlefield', "Mishra's Bauble");
 			s.select(0, bauble.id);
 			await waitUntil(
 				() => {

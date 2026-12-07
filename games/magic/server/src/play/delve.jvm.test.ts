@@ -51,7 +51,7 @@ forgeDescribe('delve, against real Forge', (config) => {
 				await finishMulligan(s);
 				await waitUntil(() => s.zone(0, 'Hand').some((c) => c.name === 'Treasure Cruise'), 'Treasure Cruise in alice’s hand', 20_000, s);
 				await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1); }, 'alice holds priority at her turn-1 main phase', 20_000, s);
-				const cruise = s.zone(0, 'Hand').find((c) => c.name === 'Treasure Cruise')!;
+				const cruise = s.card(0, 'Hand', 'Treasure Cruise');
 				const grave = s.zone(0, 'Graveyard').map((c) => c.id);
 				expect(grave, 'eight cards in alice’s graveyard').toHaveLength(8);
 				picked = [];

@@ -45,7 +45,7 @@ forgeDescribe('a coin flip carries its coin, against real Forge', (config) => {
 			const alice = s.match.seats[0]?.playerId;
 			const bob = s.match.seats[1]?.playerId;
 
-			const stitch = s.zone(0, 'Hand').find((c) => c.name === 'Stitch in Time')!;
+			const stitch = s.card(0, 'Hand', 'Stitch in Time');
 			const from = s.sent.length;
 			const pay = landPayer(s, 0);
 			s.select(0, stitch.id);
@@ -65,7 +65,7 @@ forgeDescribe('a coin flip carries its coin, against real Forge', (config) => {
 			expect(new Set(called.map((f) => JSON.stringify(f.flip))).size, 'both seats see the same flip').toBe(1);
 
 			await waitUntil(() => { s.answerAsks(); return inOwnMain(s, 0, 1) && s.zone(0, 'Hand').some((c) => c.name === 'Mana Clash'); }, "alice's priority back after Stitch in Time", 60_000, s);
-			const clash = s.zone(0, 'Hand').find((c) => c.name === 'Mana Clash')!;
+			const clash = s.card(0, 'Hand', 'Mana Clash');
 			const second = s.sent.length;
 			const payClash = landPayer(s, 0);
 			s.select(0, clash.id);

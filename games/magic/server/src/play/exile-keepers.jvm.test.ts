@@ -42,13 +42,13 @@ async function opened(config: JvmHostConfig, seed: number): Promise<Scenario> {
 	return s;
 }
 
-const keeperIn = (s: Scenario, name: string): number => s.zone(0, 'Battlefield').find((c) => c.name === name)!.id;
+const keeperIn = (s: Scenario, name: string): number => s.card(0, 'Battlefield', name).id;
 const heldIn = (s: Scenario, seat: number, id: number): number | null => intOf(s.state(seat).get(deltaKey(DELTA_TYPE.card, id)), 'ExiledWith');
 
 forgeDescribe('a permanent holds the exiled cards it reads, and no other, on both seats’ wires, against real Forge', (config) => {
 	let s: Scenario;
 	const keeper = (name: string): number => keeperIn(s, name);
-	const exiled = (name: string, owner: number): number => s.zone(0, 'Exile', owner).find((c) => c.name === name)!.id;
+	const exiled = (name: string, owner: number): number => s.card(0, 'Exile', name, owner).id;
 	const heldBy = (seat: number, id: number): number | null => heldIn(s, seat, id);
 	const faceDown = (owner: number): number[] => s.zone(0, 'Exile', owner).filter((c) => boolOf(s.state(0).get(deltaKey(DELTA_TYPE.card, c.id)), 'Facedown')).map((c) => c.id);
 

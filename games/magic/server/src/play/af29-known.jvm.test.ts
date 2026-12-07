@@ -40,7 +40,7 @@ forgeDescribe('a shown card stops being shown when it is shuffled away, against 
 				expect(heldBy0(bolt), "Lantern shows seat 0 bob's top card").toContain('Lightning Bolt');
 				expect(heldBy0(shock), 'and nothing under it').toEqual([]);
 
-				const lantern = s.zone(0, 'Battlefield').find((c) => c.name === 'Lantern of Insight')!;
+				const lantern = s.card(0, 'Battlefield', 'Lantern of Insight');
 				const mark = s.sent.length;
 				s.select(0, lantern.id);
 				let targeted = false;

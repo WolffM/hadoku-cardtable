@@ -52,9 +52,9 @@ forgeDescribe('death-causes: why each permanent died reaches both seats, against
 					s.answerAsks();
 					return inOwnMain(s, 0, 1) && s.zone(0, 'Hand').some((c) => c.name === 'Wrath of God');
 				}, 'seat 0 to hold priority in its own main with the scenario applied', 30_000, s);
-				const bears = s.zone(0, 'Battlefield').find((c) => c.name === 'Grizzly Bears')!;
-				const giant = s.zone(0, 'Battlefield').find((c) => c.name === 'Hill Giant')!;
-				const theirGiant = s.zone(1, 'Battlefield').find((c) => c.name === 'Hill Giant')!;
+				const bears = s.card(0, 'Battlefield', 'Grizzly Bears');
+				const giant = s.card(0, 'Battlefield', 'Hill Giant');
+				const theirGiant = s.card(1, 'Battlefield', 'Hill Giant');
 				await castNamed(s, 0, 'Pyroclasm');
 				await waitUntil(() => s.zone(0, 'Graveyard').some((c) => c.id === bears.id), 'the Bears to die', 20_000, s);
 				await castNamed(s, 0, 'Wrath of God');
