@@ -165,6 +165,8 @@ export interface PresenceHost {
   readonly activePlayerId?: () => number | null;
   /** Wake on every change of the match (`subscribe`), for the handoff; absent, no handoff is drawn. */
   readonly watch?: (onChange: () => void) => () => void;
+  /** Whether the game has ended (`match.over`): a card still awaited will not come, and none is awaited after. Absent: never. */
+  readonly over?: () => boolean;
   /**
    * The ids of one side's cards the board draws as cards: that side's battlefield, and its spells on
    * the stack. `'them'` is the seat drawn at the top, `'you'` the one at the bottom (a watcher's and a

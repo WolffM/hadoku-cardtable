@@ -1857,6 +1857,39 @@ describe('receiving', () => {
     forgetPendingPlacements();
   });
 
+  /*
+   * A concede that crossed the other seat's last land: its placement reached this screen, then the
+   * game ended, and the card never reached the battlefield. The stand-in hung over the result
+   * until the fifteen-second clock took it down.
+   */
+  it('a game that ends takes down the stand-in still waiting for its card, at once, and as the game’s end — never the safety clock; nothing stands up after it', () => {
+    vi.useFakeTimers();
+    const { canvas } = board();
+    document.elementFromPoint = () => null;
+    theirHandBacks(canvas, 3);
+    const t = fakeTransport();
+    const report = vi.fn();
+    let over = false;
+    let wake: (() => void) | null = null;
+    const handle = installPresence({
+      canvas,
+      host: { ...host(t), report, over: () => over, watch: (cb) => ((wake = cb), () => undefined), cardsOf: () => [], theirPlayerId: () => 1 },
+    });
+    const at = { zone: 'battlefield' as const, x: 0.4, y: 0.6 };
+    t.receivePlacement({ matchId: 'm-1', seat: 1, card: 86, slot: 'back', target: { kind: 'at', column: 1 }, at });
+    expect(canvas.querySelector('.presence__back[data-waiting]'), 'the stand-in waits for their land').not.toBeNull();
+    over = true;
+    wake!();
+    expect(canvas.querySelector('.presence__back'), 'nothing of theirs is left over the result').toBeNull();
+    expect(pendingPlacementFor(1), 'and no column is held for a card that is not coming').toBeNull();
+    t.receivePlacement({ matchId: 'm-1', seat: 1, card: 87, slot: 'back', target: { kind: 'at', column: 1 }, at });
+    expect(canvas.querySelector('.presence__back'), 'a placement after the end stands nothing up').toBeNull();
+    vi.advanceTimersByTime(PLACEMENT_WAIT_MS);
+    expect(report.mock.calls.filter(([k]) => k === 'stand-in'), 'the game ended it, not a clock').toEqual([]);
+    handle.dispose();
+    forgetPendingPlacements();
+  });
+
   it('a placement cancelled as Forge says it — the card back in their hand — flies the stand-in home and frees its column', async () => {
     const { canvas } = board();
     document.elementFromPoint = () => null;
