@@ -19,7 +19,7 @@
     "@hadoku/host-wire": "workspace:*",
     "@hadoku/platform-wire": "workspace:*",
     "@hadoku/service-kernel": "workspace:*",
-    "@wolffm/prefs-client": "npm:@hadoku/prefs-client@1.2.5",
+    "@wolffm/prefs-client": "npm:@hadoku/prefs-client@1.2.6",
     "@wolffm/rooms-protocol": "npm:@hadoku/rooms-protocol@0.45.164",
     "@wolffm/rooms-server": "npm:@hadoku/rooms-server@0.45.164",
     "express": "^5.3.0",
