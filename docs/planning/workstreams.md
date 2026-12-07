@@ -486,7 +486,7 @@ The operator's rulings it rests on (2026-11-06):
 | lane | worktree / branch | status | evidence |
 | --- | --- | --- | --- |
 | steady glow through phases | removed | **landed + verified** `a30a8cca9` (AF449) after operator approval 2026-10-29, PPE `0bd3bf8f` 18:14Z; awaiting operator ✅ | red on main 12–21 flashes, green ×3 0 flashes; CI 40927867925 ✓ (tracker re-read); note `~/.cache/cardtable-manager/w80a-closing.md` |
-| Frontline Medic's orange glow (which mark, then the class) | removed | **landed** `00934b030` (AF439), PPE `ba47b15d` restarted 06:53Z; awaiting operator ✅ | the condition rim, not can-act: prod `m-b7b9edfcefd6` frames 36–44 lit Sage's Medic while Hadoku attacked; `condition-met.jvm` red on unchanged code → green; claw 40829096583 ✓, CI 40830865443 ✓ (tracker re-read both); mutation 1/1 reverted-fails 1/1 restored-passes; unverified in a browser; 35 other Attack/Block presence scripts darkened by grep, not played (closing note `~/.cache/cardtable-manager/w80b-closing.md`) |
+| Frontline Medic's orange glow (which mark, then the class) | removed | **landed** `00934b030` (AF439), PPE `ba47b15d` restarted 06:53Z; awaiting operator ✅ | the condition rim, not can-act: prod `m-…` frames 36–44 lit Sage's Medic while Hadoku attacked; `condition-met.jvm` red on unchanged code → green; claw 40829096583 ✓, CI 40830865443 ✓ (tracker re-read both); mutation 1/1 reverted-fails 1/1 restored-passes; unverified in a browser; 35 other Attack/Block presence scripts darkened by grep, not played (closing note `~/.cache/cardtable-manager/w80b-closing.md`) |
 | unlock on an animation's last 10% | `.claude/worktrees/w80c` / `w80c` | built + proven on head 30f8397e4, **awaiting operator approval** https://claude.ai/artifact/HZHgXzyxivyknijPtcBfgC | red on main 40835149779, green ×3 40841046825, timing set 40841050123 (tracker re-read all three); UNLOCK_AT→1 mutation 8 red |
 | spellsHeld has no bound: a view that jumps past a resolving spell's beat holds it out of its graveyard forever (found by w81, in `placed.ts`/`Board.tsx`) | — | queued: after w79b + w79c land | w81 works around it by remounting per seek |
 | w67-counter's "face where the back stood" check compares against the last SAMPLED back frame: dropped frames on a loaded claw read 4.12 px > 4 px (40837318083); compare to the glide's target (found by w79b, a test change) | — | queued | w79b frame records: face at the back's rest point 916,468 in both runs |
@@ -587,7 +587,7 @@ and is left alone.
 
 **Identity is correct end to end.** In watchparty's log both of the operator's
 browsers resolve to `fk:6c0ce5…` at `account` tier. Cardtable's two seats in
-`m-4c9483b3ec01` are the operator (admin, `de5c2a05…`) and a friend (Heiter,
+`m-…` are the operator (admin, `de5c2a05…`) and a friend (Heiter,
 friend tier, `8b45ae86…`). The "3 online" was the operator counted twice, and
 one of the two rows had been renamed **Himmel** (herald's default name).
 Watchparty's defect is filed as a handoff:
@@ -616,7 +616,7 @@ Operator, 2026-09-30: *"it would be really messy if two clients were capable
 of performing game actions. if i join on a new browser it shouldn't let me
 participate in game actions and just have it joined as a spectator."*
 
-**Today it can act.** `m-4c9483b3ec01`, prod log: seat 0 `joined` at 19:41:25
+**Today it can act.** `m-…`, prod log: seat 0 `joined` at 19:41:25
 from the operator's second browser (`fresh: false`) while the first was still
 connected. Every seat action in `apps/server/src/play/socket.ts` is gated only on
 `joined.get(match.id)` (`clientToServer`, `fullControl`, `stopPreference`), and
@@ -665,7 +665,7 @@ full controller.
 
 ## 2026-09-30 — every deploy kills every live match; the hand-over has never worked in prod
 
-Operator: *"why can I still join `#/match/m-c6f0bd09c188` if the match is
+Operator: *"why can I still join `#/match/m-…` if the match is
 gone?"* and *"why are 'hi there' and 'hi there2' still showing up?"*
 
 **Root cause, reproduced in isolation.** pm2 runs cardtable with `treekill: true`,
@@ -682,7 +682,7 @@ shown surviving a restart.**
 
 **My push caused the match the operator was in to die.** The `0553bb8` dependency
 bump changed `package.json`, so it redeployed, and the restart killed the live
-match `m-c6f0bd09c188` at 21:06:09 (created 21:04:49). Until the fix above
+match `m-…` at 21:06:09 (created 21:04:49). Until the fix above
 lands, **a push that redeploys cardtable ends every game in progress**.
 Check `pm2` / the match log before pushing anything outside `docs/**` and
 `*.md`, and ask when someone is playing.
@@ -814,7 +814,7 @@ Q8, Q18 and a Ponder resolution deterministically instead of hoping a random gam
 
 ## Operator play test C, 2026-10-01 — seventeen items (Q1–Q17), on the w31 build
 
-Played on `0.27.0` (match `m-96b0a5e2f90d`, created 04:46 UTC, after the 03:17
+Played on `0.27.0` (match `m-…`, created 04:46 UTC, after the 03:17
 deploy). **w31 landed** (`4a56d60`, CI green on both jobs; the jar installed by the
 operator; `3e7e2856…`). Planned as **wave 32** (`docs/planning/wave32-2026-10-01.md`,
 not yet dispatched). The operator asked whether any of this was already queued: the
@@ -2750,7 +2750,7 @@ Restored → **230 passed**. The pool genuinely bites.
 ### Lane B found a real bug and correctly refused to fix it
 
 **A drafted deck with basic lands cannot be played.** The builder works, a
-drafted deck reaches Forge, and a match was created (`m-f90d2b408dad`, 201) —
+drafted deck reaches Forge, and a match was created (`m-…`, 201) —
 but only with **zero basics**. Add 17 Islands and the server refuses with
 *"plays 17x Island but drafted 0"*.
 

@@ -1,6 +1,6 @@
 /**
  * A drafter who has made every act of a format's draft owns their seat even before the pod is done,
- * as in an ordinary draft (`finishedSeatOf`): a burn keeps the pool short of `packCount * packSize`,
+ * as in an ordinary draft (`anySeatOf`): a burn keeps the pool short of `packCount * packSize`,
  * so "finished" is the engine's `seatDone`, not a count.
  */
 

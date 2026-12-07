@@ -323,7 +323,7 @@ describe('a finished pod survives leave, hold-expiry and a restart', () => {
 
 		// The blast-radius proof: `POST /api/tables/check`'s `draftPool` lookup
 		// is `table-state.ts`'s own, untouched `draftPoolForMember`. A 400 "no seat"
-		// here is exactly what reverting `finishedSeatOf` reproduces.
+		// here is exactly what dropping the finished seat from `anySeatOf` reproduces.
 		const check = await httpCall(h.base, 'POST', '/api/tables/check', {
 			as: 'alice',
 			body: { deck: { dck: legalDeckFor('pod-e', pool) }, rules: { kind: 'draft', draftId: 'pod-e' } },

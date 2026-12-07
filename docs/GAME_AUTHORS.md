@@ -149,6 +149,10 @@ cardtable's own platform packages are on npm, MIT, and know no game. Bundle what
   the shake (`shake`) and arrows (`newArrow`, `positionArrow`, `aimAt`, `aimBetween`, `breathe`, `crack`,
   `removeArrow`), with their sheets.
 - **Box geometry** (`@hadoku/ui-shell/motion`): `Point`, `Box`, `Rect`, `rel`, `centre`, `inside`.
+- **Motion on a clock** (`@hadoku/ui-shell/motion`): every motion hands back a `Running` (`finished`, `cancel`,
+  `endsInMs`); `lasting(ms, end?)` is a wait nothing draws, over after `ms` or at once when cancelled, `end`
+  run once either way; `fromClock(target, startedAt)` stands a motion where a clock that started earlier (a
+  timer the server began) is now, so a screen that opens late never replays it from the start.
 - **Input** (`@hadoku/game-ui/input.ts`): drag slop (`pastSlop`), the finger and touch-pan tests, the
   click latch, the text-selection guard and touch retargeting.
 - **Tile layout** (`@hadoku/game-ui/tile-layout.ts`): N tiles settled in a box, clear of keep-out boxes
@@ -175,6 +179,9 @@ cardtable's own platform packages are on npm, MIT, and know no game. Bundle what
     hooks (`ReplayHooks`): the `header` a replay's body carries (`served`), the fields its list row
     carries (`row`) and the version of what it serves (`bodyVersion`). Paging, the people lookup, the
     caching and the series hold are the platform's.
+  - stores that must not overlap (`@hadoku/service-kernel/state`): `serialQueue()` runs steps one at a time
+    in call order, `keyedQueue()` one at a time per key (a person, an event); a failed step rejects its own
+    caller only and the queue goes on.
 
 ## Describing your game: `manifest.json`
 

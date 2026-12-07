@@ -285,12 +285,12 @@ export interface SeatState extends ShellSeat {
 	mergedChoice: Map<string, { chooseCallId: string; keyByRef: Map<string, string> }>;
 	/**
 	 * What a one-prompt reply still owes Forge's later questions — a scry's, surveil's or dig's
-	 * groups (`./arrange.ts`), a modal spell's modes (`./modes.ts`), a per-type pick's cards (`./each-type.ts`). Cleared by the first ask it does not answer.
+	 * groups (`../arrange.ts`), a modal spell's modes (`../modes.ts`), a per-type pick's cards (`../each-type.ts`). Cleared by the first ask it does not answer.
 	 */
 	owed: Owed | null;
 	/**
-	 * Forge's question behind an ask shown as one `order`, by callId: a `Dig`'s (`./arrange.ts`'s
-	 * `digAsk`) or a per-type pick's first type question (`./each-type.ts`'s `eachTypeAsk`).
+	 * Forge's question behind an ask shown as one `order`, by callId: a `Dig`'s (`../arrange.ts`'s
+	 * `digAsk`) or a per-type pick's first type question (`../each-type.ts`'s `eachTypeAsk`).
 	 */
 	folds: Map<string, Extract<ServerFrame, { kind: 'ask'; method: 'chooseEntitiesForEffect' | 'getChoices' }>>;
 	/**
