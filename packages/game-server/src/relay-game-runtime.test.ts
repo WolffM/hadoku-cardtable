@@ -118,6 +118,33 @@ describe('a server-run game through the relay kit', () => {
 		expect(await alice.join(matchId)).toEqual({ matchId, seat: 0 });
 	});
 
+	it('the room names its match from the zero until it is over: a page reloaded mid-match joins its seat from the room', async () => {
+		const made = await call('alice', 'POST', '/api/rooms', { name: 'Reloaded', gameType: 'toy' });
+		const roomId = made.body.id as string;
+		expect((await call('bob', 'POST', `/api/rooms/${roomId}/join`, {})).status).toBe(200);
+		const room = async (user: string) => (await call(user, 'GET', `/api/rooms/${roomId}`)).body;
+		// Bob's page reads the room each time its feed says the room changed, and at no other time.
+		const bob = await connect('bob');
+		const bobRead: unknown[] = [];
+		bob.socket.on('room-feed:changed', () => void room('bob').then((body) => bobRead.push(body.matchId)));
+		await bob.socket.timeout(3000).emitWithAck('room-feed:watch', { rooms: [roomId], list: false });
+		const started = await call('alice', 'POST', `/api/rooms/${roomId}/start`, {});
+		const matchId = (started.body.start as { matchId: string }).matchId;
+		expect(started.body.matchId).toBeNull();
+		await opened(matchId);
+		expect((await room('alice')).matchId).toBe(matchId);
+		await expect.poll(() => bobRead, { timeout: 3000 }).toContain(matchId);
+		const alice = await connect('alice');
+		expect(await alice.join(matchId)).toEqual({ matchId, seat: 0 });
+		expect(await bob.join(matchId)).toEqual({ matchId, seat: 1 });
+		const reloaded = await connect('alice');
+		expect(await reloaded.join((await room('alice')).matchId as string)).toEqual({ matchId, seat: 0 });
+		for (let i = 0; i < 3; i++) reloaded.socket.emit(TOY_EVENTS.clientToServer, { matchId });
+		await expect.poll(() => reloaded.frames.at(-1), { timeout: 3000 }).toEqual({ kind: 'over', winners: [0] });
+		await expect.poll(async () => (await room('alice')).matchId, { timeout: 3000 }).toBeNull();
+		await expect.poll(() => bobRead.at(-1), { timeout: 3000 }).toBeNull();
+	});
+
 	it('a room closed in its countdown opens no match, and one closed in its match stops it', async () => {
 		const early = await startedRoom('Closed early');
 		expect((await call('alice', 'POST', `/api/rooms/${early.roomId}/close`, {})).status).toBe(200);
