@@ -1,9 +1,7 @@
 /*
- * The placed-cards layer (wave 59 §S, AD4 rules 1-5/7, AD3, decision a, c's
- * fade): every item on Forge's stack, drawn as a card at a point — both
- * seats', both kinds (a cast spell, or an activated ability/trigger's
- * ephemeral tile) — in place of the old thumbnail row and lone band, which
- * this wave deletes outright.
+ * The placed-cards layer: every item on Forge's stack, drawn as a card at a
+ * point — both seats', both kinds (a cast spell, or an activated
+ * ability/trigger's ephemeral tile).
  *
  * Framework-free, like `numbers.ts`/`inspect/index.ts`: `installPlaced` boots
  * on a board's root element and paints into lane A's own overlay root
@@ -34,7 +32,7 @@
  *     after that — a drag's `gripStackItem` — addresses the same record by the
  *     stack id. The two namespaces are kept apart: Forge numbers cards
  *     and stack items separately, so a land just played as card 37 and the
- *     opponent's spell that is stack item 37 are different things, and the
+ *     opponent's spell with stack id 37 are different things, and the
  *     land's release must never place that spell.
  *   - `gripStackItem(id, hand, at, grip, side, order?)` — a hand on a stack
  *     item, by its own id, takes hold, moves it or lets go: this screen's own
@@ -54,11 +52,10 @@
  *     origin in `gestures/install.ts`'s `clickOrigin`) and this wave does
  *     not touch either of those files to tell them the element moved.
  *   - `data-mine` — present when this screen's own viewer placed it
- *     (`side: 'you'`); absent for the opponent's. `gestures/install.ts`'s new
- *     drag gesture (item 5) keys off exactly this.
+ *     (`side: 'you'`); absent for the opponent's. `gestures/install.ts`'s
+ *     drag gesture keys off exactly this.
  *   - `data-placed-next` — the top of `view.stack` (Forge's own order, top
- *     first) alone, never more than one at a time (item 3, item 8's mutation
- *     point).
+ *     first) alone, never more than one at a time.
  *   - `data-placed-leaving` — an item that just left `view.stack` for
  *     anywhere but a battlefield (decision c): fades 250ms, then its element
  *     is gone. An item that left FOR a battlefield is removed at once — the
@@ -84,11 +81,9 @@
  *     drawn: when it leaves, its source card on the battlefield shimmers
  *     instead (`data-shimmer` on the board card, `card.css`).
  *   - `.placed__arrow[data-for="<item.id>"]` — one per target the item has
- *     (`aimAt`, `@hadoku/ui-shell/effects`, reused exactly as Settled requires — no
- *     second geometry), redrawn on every `notify` and on every `gripStackItem`
- *     (item 8's other mutation point — see `./stack-registry.ts`'s
- *     `requestRepaint`, the one place that call happens, so it is the one place a
- *     mutant can drop it).
+ *     (`aimAt`, `@hadoku/ui-shell/effects` — no second geometry), redrawn on
+ *     every `notify` and on every `gripStackItem` (`./stack-registry.ts`'s
+ *     `requestRepaint`, the one place that call happens).
  *   - `.placed__hover` — the element's one child, the part that hovers while it
  *     is on the stack (`placed.css`); its face, back or chip is drawn inside it.
  */
@@ -141,10 +136,10 @@ export const COUNTERED_MS = 400;
 /** AE27: how many crack lines spread across a countered card's face (`departures.ts`'s `shards`, its `cracks` alone — no pieces, no parts). */
 const COUNTERED_CRACKS = 5;
 /**
- * AE27: once the wire says an item was countered, how long this waits to see whether a DRAWN item
+ * Once the wire says an item was countered, how long this waits to see whether a DRAWN item
  * aimed at it also departs the stack (the nicer three-beat, `counter()`) before giving up and
  * cracking it alone. Forge can send the countered spell off in one delta and the counter in the
- * next (w67-counter, run 39832352790: 67 ms apart, drawn in two commits) — this is purely about
+ * next (67 ms apart, drawn in two commits) — this is purely about
  * getting the resolver's own beat, never about WHETHER the target was countered, which the wire
  * already said.
  */
@@ -171,13 +166,13 @@ const DURATIONS = [
 export const STACK_SETTLE_ATTR = 'data-stack-settle';
 /**
  * How many of the stack's top cards hover (`placed.css`'s `--stack-hover`); the rest hold still. Each hovering
- * card is three endless animations the browser runs every frame: 23 triggers on the stack ran the operator's
- * game at 25 fps for thirteen seconds (match m-0a1c953741c7, 2026-10-25).
+ * card is three endless animations the browser runs every frame: 23 triggers on the stack ran a game at
+ * 25 fps for thirteen seconds.
  */
 export const STACK_HOVER_MAX = 4;
 
 /**
- * AE26 (2026-10-09, the Mana Leak screenshot): a spell of THEIRS that reaches the
+ * A spell of THEIRS that reaches the
  * stack before this screen hears where they let it go (`forge:placement` names
  * no spell; the release point rides on presence, which can lose the race to
  * Forge's frame) used to be drawn face-up at the default spot at once — beside
@@ -185,14 +180,13 @@ export const STACK_HOVER_MAX = 4;
  * this long a freshly arrived, unregistered spell is drawn but hidden: a
  * registration inside the window (presence handing the point over) draws it as
  * the back AT that point and the flip turns it over there; past the window it
- * shows at the default spot, which is a click-cast's own place (AD4 decision a).
+ * shows at the default spot, which is a click-cast's own place.
  */
 export const PLACED_PENDING_MS = 300;
 
 /**
  * How long an ability's chip stays on screen, still and with its art, before it goes — however soon
- * Forge resolved it (the operator, 2026-10-28: "the ability chip showed for only a brief moment and
- * was missing the art").
+ * Forge resolved it: a chip gone in a blink is read as nothing, and one gone before its art has none.
  */
 export const CHIP_DWELL_MS = 1500;
 /** The most layouts one squaring takes (`squareChips`): the measure at a card's width and its corrections. */
@@ -219,8 +213,8 @@ function rectOf(el: Element): Rect {
 }
 
 /**
- * The default spot (decision a): the middle of the column the old stack band stood in — or, in
- * portrait (Settled 2: "the stack chip replaces `board__mid`'s column"), the stack chip itself,
+ * The default spot: the middle of the column the old stack band stood in — or, in portrait (where
+ * the stack chip replaces `board__mid`'s column), the stack chip itself,
  * since `board__mid` is `display: none` there (`portrait.css`) and its box has collapsed to
  * nothing. Read by measuring, not by checking `data-layout`: a collapsed box is the one fact that
  * actually matters here, and it is true exactly when `board__mid` has nothing to anchor on, however
@@ -247,7 +241,7 @@ export function defaultSpot(canvas: ParentNode): Point | null {
 }
 
 /**
- * Portrait (Settled 4: "relation arrows clamp to the lane edge"): a target scrolled out of its own
+ * Portrait, where relation arrows clamp to the lane edge: a target scrolled out of its own
  * lane still has a real (off-screen, possibly negative) box from `getBoundingClientRect` — aiming
  * an arrow at it would point off the visible board. Clamped to the lane's own visible width when
  * `to` sits inside one; a no-op everywhere else, including every desktop board, since
@@ -296,17 +290,17 @@ export interface PlacedHost {
   readonly reducedMotion?: () => boolean;
   /**
    * Told the card ids of the spells drawn here, whenever that set changes — arriving, on the stack or
-   * on their way out: `Board.tsx` keeps each out of the pile it went to until it is gone from here (the
-   * operator, 2026-10-16: "make sure all these animations can finish before the card show up in the
-   * gy/exile zones"). A spell still flying in when Forge has already resolved it was drawn twice, once
-   * on the stack and once in its graveyard (w33's hand-over check, 2026-10-17). An ability is never
+   * on their way out: `Board.tsx` keeps each out of the pile it went to until it is gone from here, so
+   * every animation finishes before the card shows in its graveyard or exile. A spell still flying in
+   * when Forge has already resolved it is otherwise drawn twice, once on the stack and once in its
+   * graveyard. An ability is never
    * held: its card may be in a pile using its own ability (flashback, unearth).
    */
   readonly onHolding?: (cardIds: ReadonlySet<number>) => void;
 }
 
 /**
- * Q18 (wave 33 §B.1), carried over from the old `StackThumb`: a SPELL entry's
+ * A SPELL entry's
  * own card id may itself be one of Forge's `setSelectables` (re-offered while
  * it already sits on the stack) — never an ability's, whose `sourceCardId` is
  * the permanent, offered for its own separate (re-)activation. `Board.tsx`
@@ -410,9 +404,8 @@ function faceNode(item: StackEntry): ReactElement | null {
 
 /**
  * One item's accessible name: who · what[ · ability][ → target] — the same
- * structured join the deleted `StackThumb`'s own `stackItemLabel` built
- * (`Board.tsx`, wave 36 T8), carried over so a keyboard or screen-reader
- * player still gets who/what/target off the card itself, not only its face.
+ * structured join a stack row's label always had, so a keyboard or
+ * screen-reader player still gets who/what/target off the card itself, not only its face.
  */
 function itemLabel(item: StackEntry): string {
   const source = item.sourceName ?? 'unknown source';
@@ -466,8 +459,8 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
   /**
    * The zone each card target stood in when its stack item was put on the stack, by arrow key: a card
    * that leaves it is a new object, no longer the target, and its arrow goes. Path to Exile's creature
-   * is in exile while its controller searches for a land, the spell still on the stack (the operator,
-   * 2026-11-17, m-f1e1958ca49b: the Cobra exiled 47 ms after the cast, the search 12.7 s). Recorded from
+   * is in exile while its controller searches for a land, the spell still on the stack (exiled 47 ms
+   * after the cast, the search taking seconds). Recorded from
    * the views (`noteTargetZones`), never from a paint: an opponent's cast is paced, and its first paint
    * may already find the creature in exile.
    */
@@ -605,7 +598,7 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
   function ensureElement(item: StackEntry, record: Placement | undefined): Drawn {
     let d = drawn.get(item.id);
     // Their spell stays a back until it is public AND its art is decoded — a click-cast of theirs too,
-    // which has no placement record: the operator, 2026-10-09, "i really dont want a no-art card to show ever".
+    // which has no placement record: no card is ever shown without its art.
     // An ability is never a back: it hides no card, so their first drag of it (which registers it here
     // face-down, `presence.ts`'s `onPlaced`) must not turn it over and rebuild it mid-move.
     const theirs = !item.isAbility && (record !== undefined ? record.side === 'them' : item.controllerName !== viewerName());
@@ -765,7 +758,7 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
   }
 
   /**
-   * Portrait (Settled 4: "unplaced spells land at the end of their lane"): a non-ability item with
+   * Portrait, where unplaced spells land at the end of their lane: a non-ability item with
    * no chip (`positionOf`'s own `chip === null` branch) used to fall straight to the shared default
    * `spot` (the stack chip, now — `defaultSpot`'s own doc) whatever it is. In portrait that spot is
    * one point shared by EVERY unplaced spell at once; this instead reads the lane the item's own
@@ -854,8 +847,7 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
       return;
     }
     // What it did is drawn first (`numbers.ts`'s beats: hits, a creature destroyed): it stays where it
-    // is while that plays, and then goes the ordinary way — no blink (the operator, 2026-10-15: the
-    // "double blink" was "a bit slow and weird").
+    // is while that plays, and then goes the ordinary way — no blink, which a double one made slow and odd.
     // A chip nobody ever saw goes as it came; one that was seen stays its `CHIP_DWELL_MS` first, at the tempo it resolved at (`./tempo.ts`).
     if (d.isAbility && d.shownAt === null) {
       removeNow(id);
@@ -998,8 +990,8 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
 
   /**
    * A spell being countered is a beat of the board, until the countered spell has cracked and faded: what
-   * waits on the board's beats waits on it, `els`' own animations among them (the operator, 2026-10-29:
-   * *"my 90% rule was more about the more common animations like cards on the stack getting countered"*). On
+   * waits on the board's beats waits on it, `els`' own animations among them: a counter is one of the
+   * common animations the 90% rule is for. On
    * its own clock, so a disposed layer still lets it go; and not before its animations, started a render late
    * on a loaded page, are 90% through themselves.
    */
@@ -1249,8 +1241,7 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
    * Look again once a dragged item's `DRAG_HOLD_MS` is up, so it comes to rest: ONE timer for the
    * board, never one per paint. A drag paints every pointer event (and, eased, every frame), and a
    * timer per paint each painting again while the item was still held piled up into dozens of paints
-   * a frame on the other screen (w69-perf on main 8131301b5: 34 forced layouts a frame, 70 % of the
-   * page dirtied). The one timer, when it fires, paints, and that paint arms it again if anything is
+   * a frame on the other screen (34 forced layouts a frame, 70 % of the page dirtied). The one timer, when it fires, paints, and that paint arms it again if anything is
    * still held.
    */
   let holdCheckAt: number | null = null;

@@ -47,9 +47,7 @@
  *
  * ## A box taps lands
  *
- * The operator, 2026-10-06: *"can we make it so i can draw boxes to tap
- * things? drawing boxes to attack seems to work, so why not lands?"* The box
- * is the one attackers use. What differs is the send: `InputAttack` takes
+ * A box drawn over lands taps them: the box is the one attackers use. What differs is the send: `InputAttack` takes
  * every attacker's click at once, but a land's tap is a whole action in
  * Forge's priority loop (it re-offers the board after each one, and a click on
  * a land before that offer is not a click on an offer — `selectCard` refuses
@@ -69,9 +67,8 @@
  *
  * ### and untaps them
  *
- * The operator, 2026-10-21: *"i should also be able to draw a box to untap
- * multiple lands. after all my lands are tapped i dont seem to be able to draw
- * a box anymore"*. A click on a land tapped for mana that still floats untaps
+ * A box over tapped lands untaps them, so a box still works once every land
+ * is tapped. A click on a land tapped for mana that still floats untaps
  * it — Forge offers that land, and undoes its one activation on the click
  * (`InputPassPriority.onCardSelected` → `PlayerControllerHuman.tryUndo`). The
  * box sends that same click: the sweep above runs either way, `tapTo` saying
@@ -102,10 +99,8 @@
  *
  * ### A card Forge offers from the graveyard or exile is lifted the same way
  *
- * The operator, 2026-10-11, on Cabal Therapy: *"it should be possible to
- * pick up cards from the graveyard if they have flashback. so i should be
- * able to drag them and play them like a spell, not have a target arrow
- * drawn. the target arrow should come after the spell is played."* A card
+ * A flashback card is dragged out of the graveyard and played like a spell,
+ * its target arrow drawn only once it is played. A card
  * Forge offers at priority from the viewer's own graveyard or exile
  * (`./cast.ts`'s `castZoneOf`: flashback, unearth, escape, foretell…) is
  * lifted from the press exactly as a hand card is, on the board's pile or in
@@ -141,10 +136,9 @@
  *
  * ### A played card waits where it was let go
  *
- * The operator, on a shockland and on a creature: *"why isn't the land
- * hovering over the board while the question is being asked, and then after
- * the question is finished place the card on the board from the hover"*, and
- * *"i dont like the snap back to the hand"*. Until Forge has the card on the
+ * A land or a creature hovers over the board while a question about it is
+ * asked, and is placed from the hover once it is answered, never snapped back
+ * to the hand. Until Forge has the card on the
  * battlefield it is still in the hand as far as the state goes — through a
  * shockland's "pay 2 life?", through a payment — or in no zone at all while
  * its spell is on the stack. Letting the lift go at the release therefore
@@ -161,8 +155,7 @@
  *
  * While it waits, its own spell is not drawn on the caster's stack
  * (`placement.ts`'s `carryCastOffStack`): the parked card IS that spell, for as
- * long as it is the only thing on the stack — the stack redesign (2026-10-06,
- * approved: https://claude.ai/artifact/BUeXnHbHkeqtxFccyHQSfd) draws a lone
+ * long as it is the only thing on the stack: the stack draws a lone
  * spell as the card and the row only at two or more. The row takes it back
  * the moment something joins it — see `syncStackStandIn`.
  *
@@ -214,9 +207,8 @@
  * resolve, since the cast already went out at release. `onPointerDown`'s own
  * check for a press while `parked` is what answers that, and only while the
  * selection is the cast's own and nothing is picked in it yet
- * (`strayPressCancels`). thyeggman, 2026-11-29, on Frantic Search's untap
- * choice: *"If you misclick on nothing while choosing things, sometimes it will
- * just cancel your selection and ignore you."* A spell on the stack is not
+ * (`strayPressCancels`), so a stray press on nothing while choosing a
+ * resolution's cards never throws the choice away. A spell on the stack is not
  * being cast any more: its resolution's choices and a cast trigger's target are
  * cancelled only by their own controls, and none of the three inputs reaches
  * them through the park.
@@ -250,9 +242,9 @@ import { reportSwallowedClick } from '../match-reports.ts';
 // Where a cast lands on the battlefield — a plain function, not a component,
 // read across the lane boundary.
 import { carryCastOffStack, claimOwnLanding, endPlacement, notePlayedTo, placementAt, previewPlayedTo, type PlayEnd } from '../../placement.ts';
-// §S's seam: the park registers the point every stack item draws at
+// The stack's seam: the park registers the point every stack item draws at
 // (`placeSpell`); a drag of any stack item moves it (`gripStackItem`), which
-// is also what tells lane W to relay it; `onSpellDrawn` is the ghost's own
+// is also what tells `../stack-relays.ts` to relay it; `onSpellDrawn` is the ghost's own
 // handoff signal — see `syncParkedGhost`'s own note.
 import { gripStackItem, holdSpell, isPlaced, onSpellDrawn, placeSpell, releaseSpell, stackBoxOf } from '../stack-registry.ts';
 import { spotOf } from '../presence-anchor.ts';
@@ -345,7 +337,7 @@ interface Parked {
   readonly played: boolean;
   /** The stack has taken this card's spell back (`syncStackStandIn`). Never returns to false. */
   onStack: boolean;
-  /** §S: `live/placed.ts` has drawn the real stack item in the ghost's place — see `syncParkedGhost`'s own note. Never returns to false. */
+  /** `live/placed.ts` has drawn the real stack item in the ghost's place — see `syncParkedGhost`'s own note. Never returns to false. */
   ghostHandedOff: boolean;
   /** Telemetry (`../handover-report.ts`): `Date.now()` of the release, of the stand-in's glide into its gap, of the stack card's draw. */
   readonly releasedAt: number;
@@ -354,7 +346,7 @@ interface Parked {
   /**
    * The stand-in is still gliding into its gap: its stack card is held hidden (`holdSpell`) and the
    * hand-over waits for the glide to end (`endGlide`) — taken mid-glide, the stack card stood 2–4 px
-   * from where the stand-in was drawn (w67-shaman's caster telemetry).
+   * from where the stand-in was drawn (the caster's hand-over telemetry).
    */
   gliding: boolean;
   /** The stack item drawn (hidden) while it glided, handed over when the glide ends. */
@@ -432,13 +424,12 @@ function decisionOpen(match: LiveMatch): boolean {
 }
 
 /**
- * Whether a TOUCH tap should answer Forge now rather than open the card view (wave 89, Settled 5 vs
- * 6). `decisionOpen` alone misses combat: `declaringCombat` is read off the state channel only, never
+ * Whether a TOUCH tap should answer Forge now rather than open the card view. `decisionOpen` alone misses combat: `declaringCombat` is read off the state channel only, never
  * a selection Forge publishes (its own doc comment — `InputAttack`/`InputBlock` are
  * `setWeaklySelectable`, not `setSelectables`), so a legal attacker or blocker reaches the board
  * exactly as any other ambient priority offer does and would otherwise be read instead of declared.
  * Both halves are Forge ACTIVELY asking this seat something, never merely offering an ambient "you
- * could" — that half stays a read, Settled 5's whole point.
+ * could" — a tap on that stays a read.
  */
 function touchChoosesNow(match: LiveMatch): boolean {
   return decisionOpen(match) || declaringCombat(match);
@@ -507,9 +498,8 @@ export function installGestures(options: GestureOptions): GestureHandle {
    * Creatures held for the click that says where they go: a box's attackers
    * (`./commit.ts`'s `commitMarquee` returned them instead of sending, because
    * Forge offers more than one defender), or the one attacker or blocker a
-   * plain click took up (`onPointerUp`; the operator, 2026-10-17: "can we make
-   * attacker/blocker asigning be click to 'enter drag state' and click to
-   * 'assign attacker/blocker'"). An arrow leaves them and follows the pointer
+   * plain click took up (`onPointerUp`: a click takes an attacker or blocker up
+   * as a drag would, and the next click assigns it). An arrow leaves them and follows the pointer
    * (`at`, over `node`); the next press lets go there exactly as a drag would
    * (`commitAim`), and a right-click or Escape drops them with nothing sent.
    * They also drop the moment Forge's attack or block input is gone
@@ -545,8 +535,8 @@ export function installGestures(options: GestureOptions): GestureHandle {
   let shape = '';
   /**
    * The creatures whose ram has set off in the combat on the board (`../ram.ts` marks a creature's own
-   * element `[data-ramming]` as its copy leaves): their attack and block arrows are spent (the operator,
-   * 2026-10-22: "can we have arrows disappear once the attack animations actually start?"). Kept until
+   * element `[data-ramming]` as its copy leaves): their attack and block arrows are spent once the attack
+   * is drawn under way. Kept until
    * the combat ends, so an arrow does not come back once its creature is home again.
    */
   const rammed = new Set<number>();
@@ -561,9 +551,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
    * The placement preview, once per frame. `previewPlayedTo` measures every
    * slot and pile of the viewer's battlefield and then moves the indicator,
    * so run on every pointermove it forces a layout per move and the lifted
-   * card stalls the moment it crosses onto the battlefield (the operator,
-   * 2026-10-07: "smoother from hand all the way to battlefield boundary, but
-   * once i cross over the boundary it seems to get stuck"). The latest point
+   * card stalls the moment it crosses onto the battlefield. The latest point
    * wins; a `null` (the lift ended) is applied at once and drops the frame.
    */
   let previewPoint: Point | null = null;
@@ -641,7 +629,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
   /** Armed the moment a press is claimed — see the module header's own section — and reset at the top of every FRESH `pointerdown`. */
   const clicks = clickLatch();
   /**
-   * Item 5: a press on the viewer's own placed spell (`live/placed.ts`'s
+   * A press on the viewer's own placed spell (`live/placed.ts`'s
    * `[data-placed-spell][data-mine]`), picking it up to drag it somewhere
    * else — no cast, no target, a pure rearrange. A SEPARATE little gesture
    * from `drag`/`marquee` above (never set alongside either): Forge's own
@@ -717,11 +705,11 @@ export function installGestures(options: GestureOptions): GestureHandle {
   function clickOrigin(): { at: Point; source: number | null; box: Element | null } | null {
     // A parked card is where the player let go of it, whether or not the
     // board still renders its element — EXCEPT once `live/placed.ts` has
-    // taken over drawing its spell (§S: the moment a matching item appears
+    // taken over drawing its spell (the moment a matching item appears
     // on `view.stack`, the ghost retires — `syncParkedGhost` below), when the
     // placed element itself is the thing asking, and the arrow leaves from
     // it (W17, "from the played card on the stack") at its OWN current
-    // point — which may have moved, if the player dragged it (item 5).
+    // point — which may have moved, if the player dragged it.
     if (parked !== null) {
       // Never an ABILITY entry sharing this id — World Breaker's own cast
       // trigger (W17) names World Breaker as its `sourceCardId` too, before
@@ -767,8 +755,8 @@ export function installGestures(options: GestureOptions): GestureHandle {
   /**
    * Whether the open selection is AIMING — choosing targets — so a click-targeting arrow means
    * something. Forge says so on the prompt (`match.promptSelection`): a cost's sacrifice or
-   * discard, a "choose a creature", is a pick and draws no arrow. Found in a live game (the
-   * operator, 2026-10-19, Bone Shards): its sacrifice, then asked after its target, drew the same
+   * discard, a "choose a creature", is a pick and draws no arrow: Bone Shards' sacrifice, asked
+   * after its target, would otherwise draw the same
    * aiming arrow from the parked card as the target had, so the target looked unchosen. Only a prompt
    * that does not say falls back to `choosingOwnHand`.
    */
@@ -782,8 +770,8 @@ export function installGestures(options: GestureOptions): GestureHandle {
    * click-targeting arrow leaves from, so every target chosen keeps its arrow while the next is aimed.
    *
    * During a target choice that is what Forge has marked: `InputSelectTargets` marks each target as
-   * it is chosen and unmarks one taken back (`addTarget`/`removeTarget`) — the operator, 2026-10-21, on
-   * Conflagrate: the first target's arrow snapped back to the pointer for the next. During a pick
+   * it is chosen and unmarks one taken back (`addTarget`/`removeTarget`), so a second target's aim
+   * (Conflagrate's) never takes the first one's arrow back to the pointer. During a pick
    * that pays for the ability (a creature to tap, a card to exile, picked after the targets) it is
    * the prompt's own `match.promptSelection.aimed`.
    */
@@ -900,9 +888,8 @@ export function installGestures(options: GestureOptions): GestureHandle {
       // A choice among this seat's OWN HAND cards is not aiming — the cleanup
       // discard ("Select 1 card(s) to discard…"), a reveal, the London
       // mulligan's bottom pick: nothing is being pointed at anything, so no
-      // arrow, whatever `clickOrigin` could have supplied as a tail (found in
-      // a live game, the operator 2026-10-08: the discard drew an arrow from
-      // the card clicked last). Targets are never in the chooser's own hand.
+      // arrow, whatever `clickOrigin` could have supplied as a tail (a discard
+      // would draw one from the card clicked last). Targets are never in the chooser's own hand.
       const origin = hover !== null && aiming() && (match.selectables !== null || stackAsk(match) !== null) ? clickOrigin() : null;
       if (origin === null || hover === null) {
         clearArrow(overlay);
@@ -920,11 +907,8 @@ export function installGestures(options: GestureOptions): GestureHandle {
     // (if any) is in progress above, so it is reconciled every paint
     // regardless of branch — a drag or a box-draw does not hide it.
     //
-    // §S superseded, and wave 64/J6 deleted, the other two of `auto-targets.ts`'s
-    // original four producers: a stack item's own target (`autoTargetArrows`)
-    // and the counterspell arc (`stackTargetArrows`) are `live/placed.ts`'s own
-    // `.placed__arrow`s now, drawn FROM the placed element — the old row's box —
-    // so feeding them here too would draw every stack-item arrow twice. Only
+    // A stack item's own targets and the counterspell arc are `live/placed.ts`'s
+    // own `.placed__arrow`s, drawn FROM the placed element, so feeding them here too would draw every stack-item arrow twice. Only
     // the lasting attack arrow and the lasting block arrow — neither a
     // stack-item concern — stay on this reconciler.
     if (overlay !== null && lasting !== null) drawAutoTargetArrows(overlay, lasting);
@@ -935,8 +919,8 @@ export function installGestures(options: GestureOptions): GestureHandle {
 
   /**
    * Forge's attack intents, and a held box's own mark — on every paint, and again whenever React redraws a card.
-   * One held creature is marked by its arrow alone, which leaves from it (the operator, 2026-11-06: "just the
-   * arrow is enough to denote what card is selected"); a box's arrow leaves from the group, so the group is marked.
+   * One held creature is marked by its arrow alone, which leaves from it: the arrow says which card is
+   * selected. A box's arrow leaves from the group, so the group is marked.
    */
   function applyMarks(): void {
     marks.apply(match, aim !== null && aim.ids.length > 1 ? aim.ids.filter((id) => !ownBlocker(match, id)) : []);
@@ -1071,17 +1055,14 @@ export function installGestures(options: GestureOptions): GestureHandle {
     // The play, or the cast: it goes out now, wherever outside the hand it was
     // let go, and the card parks there. A permanent then glides to the slot
     // under the point on the viewer's own battlefield, and anywhere else to its
-    // row's next free space (the operator, 2026-10-28: "if they release it in
-    // an invalid location, just have the card land in the next avaliable board
-    // space").
+    // row's next free space: a release in no valid place still lands the card.
     const over = overOwnBattlefield(node) ? point : null;
     const ghost = parkedGhost(canvas, source);
     // The column and the release point go WITH the act: the server tells every screen at once,
     // before any Forge frame about the card, and both screens draw the same glide into the gap.
     // `placement.at` is the lifted card's OWN box centre right now, not the raw release point:
     // the two can be a frame apart when no `pointermove` fires between the last drag update and
-    // the release (the operator: "a bit of desync between where the phantom card was and
-    // where the cursor actually released the card"). `cardBox` finds the exact element
+    // the release, and the card would land off where it was drawn. `cardBox` finds the exact element
     // `drawCastLift` has been positioning all along; hit-testing below still uses the real point.
     const column = spell ? null : placementAt(over, typeLine);
     const liftedNow = cardBox(canvas, source);
@@ -1096,7 +1077,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
       return;
     }
     playRole('ui.place');
-    // §S's seam: wherever this cast ends up on Forge's stack, `live/placed.ts`
+    // The stack's seam: wherever this cast ends up on Forge's stack, `live/placed.ts`
     // draws it at THIS point — the park — once a matching item appears
     // (`StackEntry.sourceCardId` keeps the same id this card had in hand).
     // Harmless for a card that never reaches the stack at all (a land): the
@@ -1118,8 +1099,8 @@ export function installGestures(options: GestureOptions): GestureHandle {
     syncParkedGhost();
     // A played card's stand-in glides from the release point into the gap the row reserved for
     // it (`notePlayedTo` above) and waits THERE — the same motion the other screen draws for its
-    // back — so the arrival is a swap in place, not a second move (the operator, 2026-10-08:
-    // "it must look the same" from both sides). Measured a frame later: the board draws the gap first.
+    // back — so the arrival is a swap in place, not a second move, and looks the same from both
+    // sides. Measured a frame later: the board draws the gap first.
     if (!spell && ghost !== null) {
       const me = parked;
       const landing = perFrame(() => {
@@ -1129,7 +1110,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
           if (parked !== me) return;
           me.at = centre(gap);
           // A creature held on the stack first is drawn where its stand-in now waits, not back at
-          // the release point (the Viridian Shaman recording, 2026-10-09). Only while the
+          // the release point. Only while the
           // registration is still the card's own: once promoted it is the stack item's.
           if (isPlaced(source)) placeSpell(source, me.at, 'you');
           ghost.style.left = `${me.at.x}px`;
@@ -1154,7 +1135,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
   }
 
   /**
-   * Cast or play `id` out of `zone` from the card view's own button (wave 89 §D, Settled 5): the
+   * Cast or play `id` out of `zone` from the card view's own button: the
    * SAME send `resolveLift` already makes for a real release, built a fake one for — the point is the
    * card's own current box (nothing travelled, so there is nothing truer to park it at), and `node` is
    * the canvas itself, never the card's tile, so `overHome`/`overOwnBattlefield` read it as "outside
@@ -1168,7 +1149,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
   }
 
   /**
-   * What the card view offers for `id` right now (wave 89 §D's test-id contract: `card-view-action`,
+   * What the card view offers for `id` right now (its test ids: `card-view-action`,
    * `data-verb`) — read off the same primitives `onPointerDown`/`onPointerUp` already branch on for a
    * touch tap, never a verb hand-listed per card type:
    *
@@ -1205,9 +1186,8 @@ export function installGestures(options: GestureOptions): GestureHandle {
 
   /**
    * Whether a touch TAP on card `id` reads it rather than doing what a mouse click does. Every card
-   * but a permanent reads (Settled 5: a hand card, whose drag up plays it; a graveyard, exile or
-   * stack card). A permanent never does (the operator, 2026-11-02, on a Swamp opening full screen:
-   * "i would expect tapping it to be just seeing it tap not it becoming full screen"): there a tap is
+   * but a permanent reads (a hand card, whose drag up plays it; a graveyard, exile or stack card).
+   * A permanent never does — a tapped Swamp taps, it does not open full screen: there a tap is
    * the click — mana, an activation, an attacker, a blocker, a target — a tap on one with nothing to
    * do shows nothing, and a long press reads it (`onCardLongPress`).
    */
@@ -1265,16 +1245,14 @@ export function installGestures(options: GestureOptions): GestureHandle {
    * `PARK_UNANSWERED_MS` after a park: if Forge has shown no sign of it, the
    * card goes back. The same clock is what guarantees every park ENDS: one
    * whose card Forge put where no zone of this board draws it, with nothing of
-   * it left on the stack, comes off at the next tick (the operator, 2026-11-19,
-   * of Gutterbones held over the board for 106 s: *"make sure it's a structural
-   * fix to the whole system"*). `settleParkedIfResolved` cannot end that one
+   * it left on the stack, comes off at the next tick, so no card is ever held
+   * over the board for good. `settleParkedIfResolved` cannot end that one
    * itself, because a card mid-cast reads the same for a moment.
    *
    * Any decision open for this seat — a question, a selection, a payment — is
-   * a sign: the operator, 2026-10-15, on Cavern of Souls floating home under
-   * its own creature-type question (an "As … enters" replacement, asked while
-   * the land is still in the hand): *"cards should never time out and return
-   * to hand while decisions like this are on the screen"*. So the clock only
+   * a sign: a card never times out home while a decision about it is on the
+   * screen, such as Cavern of Souls' creature-type question (an "As … enters"
+   * replacement, asked while the land is still in the hand). So the clock only
    * runs out on silence. A decision that offers the card ITSELF as an answer
    * (a cleanup discard, CI run 37539089085) ends the park the moment it opens,
    * in `settleParkedIfResolved` — the card goes back to be chosen, not when
@@ -1331,7 +1309,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
    * unmounts it, and without the stand-in the player would see the card
    * vanish the moment they let go of it. A PLAYED card has it for the whole
    * of the wait (`drawCastLift`'s `'carried'`) — UNLESS its spell is already
-   * on the stack: §S's `live/placed.ts` takes over from there, drawing the
+   * on the stack: `live/placed.ts` takes over from there, drawing the
    * item at this exact point (`gestures/install.ts`'s own `resolveLift`
    * registered it, via `placeSpell`), so keeping the ghost too would draw
    * the same card twice, pixel for pixel. This is the ONE handoff rule that
@@ -1452,8 +1430,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
       // Not this element, and not now: `Board` moves a placed card into the
       // column it was let go at in a layout effect AFTER this frame, and a card
       // that becomes its own pile is a NEW element — the landing drawn here hid
-      // the old one and flew to its box while the new one painted at once (the
-      // operator, 2026-10-08: "it immediately appears on the board"). The next
+      // the old one and flew to its box while the new one painted at once. The next
       // animation frame is after that commit: the element found then is the one
       // the card keeps, and its box is where it will stay.
       // Hidden from this very frame, or the row's card and its stand-in are both drawn until its arrival starts.
@@ -1462,7 +1439,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
       // From where the stack last drew it (`stackBoxOf`), when it resolved off the stack; else where it was let go.
       const drawn = stackBoxOf(p.source);
       const from = drawn === null ? p.at : centre(drawn);
-      // §S: if the stack handoff already retired this ghost (`ghostHandedOff`),
+      // If the stack handoff already retired this ghost (`ghostHandedOff`),
       // it is detached right now — re-attach it, WHERE THE STACK LAST DREW IT, on
       // this same synchronous frame, so hiding the real card below never opens
       // a gap with nothing drawn. The arrival itself still waits the one frame
@@ -1489,8 +1466,8 @@ export function installGestures(options: GestureOptions): GestureHandle {
     // Forge offers the parked card ITSELF as an answer — a cleanup discard, a
     // discard cost, a choice among cards — while it is still in its own zone:
     // the play is over and the card has a new question about it, so it goes
-    // home now (table-fit 2026-10-07: the discard's first offered card was the
-    // land the seat had just put down, hidden at its park point).
+    // home now: a discard's first offered card can be the land the seat has
+    // just put down, hidden at its park point.
     if (where === 'home' && offersCard(match, parked.source)) {
       releaseParked(endPark('offered')!, true);
       return;
@@ -1603,8 +1580,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
       return;
     }
     /*
-     * A finger aims a parked cast from the card itself (the operator, 2026-11-04: "make sure that finger
-     * dragging to select stuff works"): a mouse aims by hovering, a finger has no hover, so a press on the
+     * A finger aims a parked cast from the card itself: a mouse aims by hovering, a finger has no hover, so a press on the
      * parked card or its stand-in starts the same pointing drag a press on the table starts inside a
      * selection, and its release over a target commits there (`commitArrowAt`, `onPointerUp`).
      */
@@ -1650,7 +1626,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
       // under it: a release on a pile (where free placement puts the last
       // land, so the next one lands on it) must not also select that pile's
       // land — a second select while Forge is mid-getAbilityToPlay for the
-      // first, and the play never happened (table-fit 2026-10-07).
+      // first, and the play never happens.
       clicks.arm('lift-release');
       const held = drag;
       drag = null;
@@ -1664,9 +1640,8 @@ export function installGestures(options: GestureOptions): GestureHandle {
     // Reset at the top of every FRESH press — see the latch's own doc comment.
     clicks.reset();
     /*
-     * A mana source with a choice decides on the RELEASE, never the press (the operator: "not just
-     * on release, but also only if on release and no drag happened ... otherwise theres no way to
-     * drag cards"). This press is NOT claimed and NOT returned here — it is only noted as a
+     * A mana source with a choice decides on the RELEASE, never the press, and only on a release with
+     * no drag, or the card could never be dragged. This press is NOT claimed and NOT returned here — it is only noted as a
      * candidate, so every branch below (the arrangement guard included) runs exactly as it would
      * for a card with no ring at all, and whichever of them DOES claim the press (`claim`, which
      * drops this candidate) wins outright. `onPointerUp` opens the ring itself, only once this exact
@@ -1736,8 +1711,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
       }
     }
     /*
-     * Item 5: a press on a stack item picks it up — either seat's (the operator, 2026-11-02: "lets
-     * also make it so the opponent can drag and move things on the stack around") — UNLESS Forge is
+     * A press on a stack item picks it up — either seat's — UNLESS Forge is
      * asking the stack-target question that element ALSO answers (`stackAsk`), which keeps the press
      * below. Checked before the arrangement guard: a placed element is never arrangeable.
      */
@@ -1797,10 +1771,9 @@ export function installGestures(options: GestureOptions): GestureHandle {
     if (under !== null && under.kind === 'card') {
       /*
        * The London mulligan's bottom pick: a hand card is offered to be SET
-       * ASIDE by a click, and that click is the whole gesture. Aiming an arrow
-       * from it (the pointing drag below) pointed at nothing Forge would take
-       * — the operator, 2026-10-06: "it's also strange that i can drag an
-       * arrow from them" (ledger Z3). Not claimed: the press stays a click.
+       * ASIDE by a click, and that click is the whole gesture: an arrow from it
+       * (the pointing drag below) would point at nothing Forge takes. Not
+       * claimed: the press stays a click.
        */
       if (choosingMulligan(match) && isHandCard(match, under.id)) return;
       const box = cardBox(canvas, under.id);
@@ -1809,9 +1782,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
        * Only a card in one of the viewer's own cast zones is ever lifted: the
        * hand, or a graveyard or exile Forge offers it from — a flashback
        * spell is picked up and carried exactly as a hand card is, with no
-       * arrow, and its target is asked for only once it is cast (the
-       * operator, 2026-10-11, on Cabal Therapy: "the target arrow should
-       * come after the spell is played"). A battlefield land offered for its
+       * arrow, and its target is asked for only once it is cast. A battlefield land offered for its
        * mana ability is in none of them, so it drags exactly as it always has.
        *
        * **Priority's own offer ONLY — never a selection's, and never an
@@ -1844,8 +1815,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
       };
       hover = null;
       // A touch lifts the card only once it moves (`onPointerMove`): a tap reads it, and a lift drawn at
-      // the press would float home again under the reader's finger (the operator, 2026-11-04: "a bit of
-      // shuffling around when the lightning bolt is first cast").
+      // the press would float home again under the reader's finger.
       if (castZone !== null && event.pointerType !== 'touch') {
         const spell = needsTarget(castCardTypeLine(match, under.id));
         drawCastLift(canvas, under.id, at, 'lifted');
@@ -1857,7 +1827,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
       return;
     }
     /*
-     * Wave 89 §D, Settled 5: a touch tap on a card Forge offers NOTHING for right now still has a face
+     * A touch tap on a card Forge offers NOTHING for right now still has a face
      * to read, unless it is a permanent (`tapReads`). Every branch above already claims anything
      * Forge DOES offer; this is the one left — a card under the pointer that `targetUnder` would not
      * return a target for at all. Routed through the SAME `drag` (`lifted: null`, a `source` and no
@@ -1876,8 +1846,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
       }
     }
     if (!inside(eventTarget(event))) return;
-    // Only a mouse draws a box: a finger on empty board is the browser's pan, in every state (the
-    // operator, 2026-11-05: "make sure mobile users can always pan through the board").
+    // Only a mouse draws a box: a finger on empty board is the browser's pan, in every state.
     if (!byFinger(event) && (declaringAttackers(match) || landsOffered(match).length > 0)) {
       claim(event);
       marquee = { press: at, at, moved: false };
@@ -1951,10 +1920,10 @@ export function installGestures(options: GestureOptions): GestureHandle {
     } else if (aim !== null) {
       aim = { ...aim, at, node: liveTarget(event) };
     } else if (placedDrag !== null) {
-      // AD3 (item 6): this is the ONLY thing that moves a placed card — never
+      // This is the ONLY thing that moves a placed card — never
       // a bare hover, which is what the OLD stand-in's bug was. `gripStackItem`
       // repositions the element itself (`live/placed.ts`'s own `notify`) and
-      // tells lane W to relay it; `hover` stays untouched, so the free
+      // tells `../stack-relays.ts` to relay it; `hover` stays untouched, so the free
       // click-targeting arrow (if any OTHER cast is being aimed right now)
       // keeps reading the real pointer, not this drag.
       // The item resolved (or left the stack) under this hand: the hand lets go, where it last put it.
@@ -2020,9 +1989,8 @@ export function installGestures(options: GestureOptions): GestureHandle {
      * own top-of-function check). Every other kind of drag, and a real drag
      * (`moved: true`), still ends here exactly as before.
      *
-     * NEVER for touch (wave 89 §D, Settled 5): the review's own bug was this
-     * exact arm — a tap that lifted Scapeshift, then a second tap anywhere
-     * that resolved it. A touch tap that never moved floats the lift home
+     * NEVER for touch: on this arm a tap would lift Scapeshift, then a second
+     * tap anywhere would resolve it. A touch tap that never moved floats the lift home
      * and reads the card instead; it is never left pending for a second
      * press, so the two-step cast this arm exists for cannot start on touch
      * at all. The hand-reorder slot and the drop cues it lifted are cleared
@@ -2073,7 +2041,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
      * lifted, so there is no "arm" to redirect; the native click this press would otherwise leave for
      * `Board`'s own `onClick` is what must be swallowed instead. Never for a permanent (`tapReads`):
      * its click goes through, as a mouse's does. Only outside an actual decision (`touchChoosesNow`):
-     * Settled 6 keeps a plain tap choosing while Forge is asking, and `heldDrag.source === null` is
+     * a plain tap keeps choosing while Forge is asking, and `heldDrag.source === null` is
      * the click-targeting/stack-aim drags, already Forge asking too.
      */
     if (
@@ -2130,8 +2098,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
    * A touch this layer has taken — a drag or a placed card past its slop — is never also the
    * browser's pan. Left alone, Chrome reads the finger's travel as a scroll gesture, and a lift at
    * speed as a fling it then stops with the next touch, swallowing that tap's click: a blocker
-   * flicked onto its attacker could not be tapped off again (AF548, run 41952662717: down and up on
-   * the card, no click). `pointermove` runs before the `touchmove` of the same input, so `moved` is
+   * flicked onto its attacker could not be tapped off again (down and up on the card, no click). `pointermove` runs before the `touchmove` of the same input, so `moved` is
    * current here; before the slop nothing is cancelled, and a lane's sideways swipe stays a scroll.
    */
   function onTouchMove(event: TouchEvent): void {
@@ -2210,7 +2177,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
   /**
    * The inspector's own long-press (`inspect/index.ts`) already opened the card view by the time this
    * fires — it is touch-only, and never raised for a press this layer did not also see. A long press
-   * is how a touch READS whatever a tap acts on: any card during a decision (Settled 6), and a
+   * is how a touch READS whatever a tap acts on: any card during a decision, and a
    * permanent at any time (`tapReads`). The view is still the one place to act from, so this
    * re-opens it with `viewActionsFor`'s answer.
    */
@@ -2247,7 +2214,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
     painting.soon();
   });
   /**
-   * The ghost's own handoff (§S) — see `syncParkedGhost`'s header for why
+   * The ghost's own handoff — see `syncParkedGhost`'s header for why
    * this is a separate subscription rather than a check inside it: `id` is
    * only ever reported once `live/placed.ts` has ALREADY drawn that item,
    * synchronously, in the same call — so removing the ghost here can never

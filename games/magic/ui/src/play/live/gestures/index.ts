@@ -1,5 +1,5 @@
 /*
- * The pointer layer: attack, block, target (wave 24 §B).
+ * The pointer layer: attack, block, target.
  *
  * **THE SEAM.** Lane C's `LiveBoard` calls `installGestures` from one
  * `useEffect` and otherwise knows nothing about what happens in here. This
@@ -7,10 +7,9 @@
  * the canvas element, delegates its pointer handlers from it, and creates its
  * own DOM inside lane A's overlay root.
  *
- * Wave 20 put the drag gesture and the targeter arrow in `LiveBoard.tsx`.
- * Wave 24 re-homed them here unchanged in behaviour, because the contract lane
- * A, B and C share says *"B draws into that root and attaches pointer handlers
- * by delegation"* and a React component is neither.
+ * The drag gesture and the targeter arrow live here, not in `LiveBoard.tsx`,
+ * because whatever draws into the overlay root attaches its pointer handlers
+ * by delegation, and a React component does neither.
  *
  * ## What is in here
  *

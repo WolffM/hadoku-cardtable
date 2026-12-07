@@ -97,7 +97,7 @@ export interface DragState {
   held: boolean;
 }
 
-/** A box-draw in progress: Arena's marquee over one's own creatures (§B.2). */
+/** A box-draw in progress: Arena's marquee over one's own creatures. */
 export interface MarqueeState {
   press: Point;
   at: Point;

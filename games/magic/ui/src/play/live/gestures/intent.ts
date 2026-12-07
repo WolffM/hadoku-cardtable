@@ -1,8 +1,8 @@
 /*
- * The attack-intent mark (§B.1).
+ * The attack-intent mark.
  *
- * The operator, on declaring attackers: *"tap them"*. Forge taps an attacker
- * when the DECLARATION lands; what they want is the mark at SELECTION, which is
+ * An attacker is marked the moment it is chosen. Forge taps an attacker when
+ * the DECLARATION lands; the mark comes at SELECTION, which is
  * earlier. So this writes `data-attack-intent` on the card's own `<li>` (lane A
  * guarantees `data-card-id` there) and `./gestures.css` styles it.
  *

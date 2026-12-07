@@ -1,8 +1,8 @@
 /*
- * A spell on the stack as a target (wave 32 Q7).
+ * A spell on the stack as a target.
  *
- * The operator, on Mana Leak: *"the question for 'select target spell' feels
- * weird. why can't i drag an arrow to it?"* Forge asks it as a mandatory
+ * A counterspell's "select target spell" is answered the way any target is, by
+ * dragging an arrow to it. Forge asks it as a mandatory
  * `getChoices` over `StackItemView`s (`../../prompts/rules.ts`'s
  * `stackItemChoices` says where), so it never opens a selection and
  * `boardInteraction` offers nothing while it is up. This module is the other
@@ -51,7 +51,7 @@ export function stackItemUnder(node: EventTarget | null, offered: StackAsk): num
  * Answer the ask with the stack item `id`. False, and nothing sent, when that
  * is not a legal reply now.
  *
- * Wave 46 §B's counterspell arc reads off this reply too, but not from here:
+ * The counterspell arc reads off this reply too, but not from here:
  * `match.ts`'s `answerAsk` is the one choke point every `getChoices` reply
  * passes through (this gesture's, and Forge's own single-legal-choice
  * auto-answer alike), so that is where the targeted stack item's id is

@@ -1,5 +1,5 @@
 /*
- * The box-draw rectangle (§B.2). Arena's marquee: drag over your own creatures
+ * The box-draw rectangle. Arena's marquee: drag over your own creatures
  * and every one Forge offered inside it is selected.
  *
  * Guidance only — `./commit.ts`'s `commitMarquee` is what decides, off the

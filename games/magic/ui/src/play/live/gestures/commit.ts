@@ -2,9 +2,8 @@
  * What a release MEANS. Every branch ends in `selectCard` / `selectPlayer` —
  * the senders a click uses — and nothing here invents a wire method.
  *
- * Re-homed from `../LiveBoard.tsx` (wave 20 §B), plus wave 24's two combat
- * gestures. `../match.ts` re-checks Forge's CURRENT offer inside both senders,
- * so no decision taken here can put an id on the wire that Forge did not name.
+ * `../match.ts` re-checks Forge's CURRENT offer inside both senders, so no
+ * decision taken here can put an id on the wire that Forge did not name.
  */
 import { boardInteraction, landsOffered, selectCard, selectPlayer, type LiveMatch } from '../match.ts';
 import { afterMarked, assignBlock, clickCard, combatAimer, removeBlock } from '../presses.ts';
@@ -26,10 +25,8 @@ import type { Rect } from '@hadoku/ui-shell/motion';
  * target of THIS drag:
  *
  *  - never the dragged card itself — a release on its own card uses it
- *    (`commitDrag`'s target-less branch), it does not aim it at itself. The
- *    operator, 2026-10-15: *"if hovering over the card itself it weirdly
- *    draws an arrow to the top of the card. let's not allow arrows to snap
- *    to things that are not valid targets"*;
+ *    (`commitDrag`'s target-less branch), it does not aim it at itself, and
+ *    an arrow hovering over its own card never snaps to the card's top;
  *  - a blocker's, only an attacker it may block (`isBlockAssignment`);
  *  - while Forge has a selection open, whatever else it offered;
  *  - with no selection open (declaring attackers, paying mana), only a
@@ -155,7 +152,7 @@ function overlaps(a: Rect, b: DOMRect): boolean {
 export type MarqueeCommit = { kind: 'sent'; ids: number[] } | { kind: 'aim'; ids: number[] };
 
 /**
- * Box-draw multi-select (§B.2): every creature Forge OFFERED whose box the
+ * Box-draw multi-select: every creature Forge OFFERED whose box the
  * marquee touched, each sent as its own `selectCard`.
  *
  * `boardInteraction` is consulted once per id, inside `selectCard`, so an id
@@ -164,7 +161,7 @@ export type MarqueeCommit = { kind: 'sent'; ids: number[] } | { kind: 'aim'; ids
  * two frames) stops there rather than being forced out. `sent` is what was
  * actually sent, in DOM order.
  *
- * ## Wave 32 Q14 — a box over declared attackers pulls them back
+ * ## A box over declared attackers pulls them back
  *
  * Forge's `InputAttack.onCardSelected` toggles: a click on a creature already
  * attacking undeclares it (`InputAttack.java:208-218`). So a box is a TOGGLE
@@ -177,9 +174,8 @@ export type MarqueeCommit = { kind: 'sent'; ids: number[] } | { kind: 'aim'; ids
  *
  * ## A box that declares is aimed, when there is a choice of defender
  *
- * The operator, 2026-10-19: *"when i draw a box to select a number of
- * creatures, i still want to select where the arrow goes rather than having
- * them auto-select a target"* — a box's clicks declare against whatever
+ * A player who boxes several creatures still picks where their arrow goes,
+ * never an automatic target: a box's clicks declare against whatever
  * defender `InputAttack` has current, a planeswalker included. So a box that
  * DECLARES while Forge offers more than one defender sends nothing: it returns
  * the group (`aim`), and `./install.ts` holds it until the defender's click
@@ -245,8 +241,7 @@ export function landsInBox(match: LiveMatch, rect: Rect, root: ParentNode): Land
 }
 
 /**
- * The operator, 2026-10-08: *"when drawing a box to tap
- * lands, can we have them all tap simultaneously rather than one at a time?"*
+ * The lands a box taps are all drawn tapped at once, never one at a time.
  * Forge still takes one `selectCard` at a time (`./install.ts`'s `pumpTaps`,
  * unchanged) — this is the DRAWN state only, an optimistic attribute every
  * boxed land gets at the release, before any of them is confirmed.

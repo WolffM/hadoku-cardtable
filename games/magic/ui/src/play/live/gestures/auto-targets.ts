@@ -4,15 +4,10 @@
  * `drawAutoTargetArrows`, called once per paint from `install.ts`). Nothing
  * here is a gesture — no pointer handler, no commit, nothing ever sent.
  *
- * Wave 64 (J6) deleted this file's other two original producers,
- * `autoTargetArrows` (a stack item's own already-decided target —
- * `StackEntry.targetCardIds`/`targetPlayerIds`) and `stackTargetArrows` (the
- * counterspell arc, `StackEntry.targetStackItemId` unioned with
- * `LiveMatch.stackTargetArcs`): `install.ts`'s own reconciler had already
- * stopped calling either — `live/placed.ts`'s `.placed__arrow`s draw a stack
- * item's target FROM the placed element now, and feeding this reconciler the
- * same facts too would have drawn every stack-item arrow twice. Neither had
- * a production caller left; both are gone with their tests.
+ * A stack item's targets (its cards, its players, a counterspell's arc) are
+ * not fed here: `live/placed.ts`'s `.placed__arrow`s draw them FROM the placed
+ * element, and feeding this reconciler the same facts would draw every
+ * stack-item arrow twice.
  */
 import type { LiveMatch } from '../match.ts';
 import { centreOf } from '../../lift.ts';
@@ -40,7 +35,7 @@ export interface AutoTargetArrow {
 }
 
 /**
- * Lasting attack arrows (X1, wave 46 §B item 2): attacker → defender for
+ * Lasting attack arrows: attacker → defender for
  * every band in `view.combat` — Forge's own `CombatView`
  * (`adapter.ts`'s `readCombat`), read the same already-decided way this file
  * always has. One mechanism: this feeds the `drawAutoTargetArrows` reconciler
@@ -53,13 +48,12 @@ export interface AutoTargetArrow {
  * An attacker in `rammed` has already set off at what it hit, and its ram is
  * the attack now: it draws no arrow.
  *
- * Every other declared attacker draws its arrow, a lone player included (the
- * operator, 2026-11-09: one click still sends it — `combatAimer` — but the
- * arrow stays).
+ * Every other declared attacker draws its arrow, a lone player included: one
+ * click still sends it (`combatAimer`), and the arrow stays.
  */
 /**
  * On a phone held upright an attack on a player points at the middle of the edge that player sits beyond,
- * not at their chip in the top band (the operator, 2026-11-04): ours toward the top edge's middle, the
+ * not at their chip in the top band: ours toward the top edge's middle, the
  * opponent's toward the bottom edge's. An attack on a planeswalker keeps its arrow to the card, and a wider
  * table keeps the arrow to the avatar.
  */
