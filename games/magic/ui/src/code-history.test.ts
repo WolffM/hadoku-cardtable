@@ -38,6 +38,7 @@
 // @reads packages/game-server/src/room/lobby.ts packages/game-server/src/play/placement/coordinator.ts packages/game-server/src/play/host.ts
 // @reads packages/game-ui/src/room/RoomShell.tsx games/magic/server/src/play/match/forge-session.ts
 // @reads games/magic/ui/src/play/live/gestures/park.ts games/magic/ui/src/play/live/gestures/tap-sweep.ts
+// @reads games/magic/ui/src/play/zones.tsx games/magic/ui/src/play/stack-view.tsx games/magic/ui/src/play/CardBadges.tsx
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -88,6 +89,9 @@ const FILES = [
   'games/magic/ui/src/play/live/gestures/auto-targets.ts',
   'games/magic/ui/src/play/live/gestures/park.ts',
   'games/magic/ui/src/play/live/gestures/tap-sweep.ts',
+  'games/magic/ui/src/play/zones.tsx',
+  'games/magic/ui/src/play/stack-view.tsx',
+  'games/magic/ui/src/play/CardBadges.tsx',
   // The live board's hooks, each called where its block stands in the board.
   'games/magic/ui/src/play/live/useMatchSounds.ts',
   'games/magic/ui/src/play/live/useCoinToss.ts',
