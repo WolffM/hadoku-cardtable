@@ -31,6 +31,10 @@
 // @reads games/magic/ui/src/play/live/numbers.ts games/magic/ui/src/play/live/ram.ts games/magic/ui/src/play/live/entries.ts
 // @reads games/magic/ui/src/play/live/departures.ts games/magic/ui/src/play/live/quake.ts games/magic/ui/src/play/live/handover-report.ts
 // @reads games/magic/ui/src/play/motion.ts games/magic/ui/src/play/lift.ts games/magic/ui/src/play/live/gestures/arrow.ts
+// @reads games/magic/ui/src/play/live/presence.ts games/magic/ui/src/play/live/stack-relays.ts games/magic/ui/src/play/live/placed.ts
+// @reads games/magic/ui/src/play/live/gestures/install.ts games/magic/ui/src/play/live/gestures/commit.ts games/magic/ui/src/play/live/gestures/index.ts
+// @reads games/magic/ui/src/play/live/gestures/intent.ts games/magic/ui/src/play/live/gestures/marquee.ts games/magic/ui/src/play/live/gestures/stack.ts
+// @reads games/magic/ui/src/play/live/gestures/targets.ts games/magic/ui/src/play/live/gestures/types.ts games/magic/ui/src/play/live/gestures/auto-targets.ts
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -63,6 +67,19 @@ const FILES = [
   'games/magic/ui/src/play/motion.ts',
   'games/magic/ui/src/play/lift.ts',
   'games/magic/ui/src/play/live/gestures/arrow.ts',
+  // The stack's presence and relays, the stack drawn as cards, and the pointer layer.
+  'games/magic/ui/src/play/live/presence.ts',
+  'games/magic/ui/src/play/live/stack-relays.ts',
+  'games/magic/ui/src/play/live/placed.ts',
+  'games/magic/ui/src/play/live/gestures/install.ts',
+  'games/magic/ui/src/play/live/gestures/commit.ts',
+  'games/magic/ui/src/play/live/gestures/index.ts',
+  'games/magic/ui/src/play/live/gestures/intent.ts',
+  'games/magic/ui/src/play/live/gestures/marquee.ts',
+  'games/magic/ui/src/play/live/gestures/stack.ts',
+  'games/magic/ui/src/play/live/gestures/targets.ts',
+  'games/magic/ui/src/play/live/gestures/types.ts',
+  'games/magic/ui/src/play/live/gestures/auto-targets.ts',
   // The live board's hooks, each called where its block stands in the board.
   'games/magic/ui/src/play/live/useMatchSounds.ts',
   'games/magic/ui/src/play/live/useCoinToss.ts',
