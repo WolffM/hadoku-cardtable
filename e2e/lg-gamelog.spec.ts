@@ -161,13 +161,15 @@ forgeTest(titled("the log shows Forge's own game log on both screens, every acti
     const missing = CLASSES.filter(([, re]) => !lines.some((l) => re.test(l))).map(([name]) => name);
     console.log(`[lg-gamelog] ${who} covers ${CLASSES.length - missing.length}/${CLASSES.length}; missing: ${missing.join(', ') || 'none'}`);
     expect(missing, `${who}'s log has a line for every action class`).toEqual([]);
-    const counts = [...WRITTEN, ['draw step', BOB_DRAWS[who]] as [string, RegExp]].map(
-      ([name, re]) => `${name}=${lines.filter((l) => re.test(l)).length}`,
-    );
-    console.log(`[lg-gamelog] ${who} written: ${counts.join(', ')}`);
-    expect(counts, `${who}'s log says each action Forge does not log exactly once`).toEqual(
-      [...WRITTEN.map(([name]) => name), 'draw step'].map((name) => `${name}=1`),
-    );
+    const written = async (): Promise<string[]> => {
+      const now = await logLines(page);
+      return [...WRITTEN, ['draw step', BOB_DRAWS[who]] as [string, RegExp]].map(([name, re]) => `${name}=${now.filter((l) => re.test(l)).length}`);
+    };
+    // Bob's draw-step line can still be on its way when his turn shows: the counts are read until they are what this asserts.
+    await expect
+      .poll(written, { timeout: 15_000, message: `${who}'s log says each action Forge does not log exactly once` })
+      .toEqual([...WRITTEN.map(([name]) => name), 'draw step'].map((name) => `${name}=1`));
+    console.log(`[lg-gamelog] ${who} written: ${(await written()).join(', ')}`);
   }
   // Alice's own draws (Thought Scour's, Opt's) name the Brainstorm to her; bob reads only Forge's "alice draws a card".
   expect((await logLines(alice.page)).filter((l) => /^alice draws Brainstorm\.$/i.test(l)), "alice's log names her draws").toHaveLength(2);
