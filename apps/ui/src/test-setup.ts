@@ -1,6 +1,9 @@
 // Loaded before every unit file (root `vitest.config.ts` `setupFiles`): the shell's app id, which
 // `main.tsx` and `embed/index.tsx` set before anything renders, and what every test starts and ends
 // on, each below with why.
+import fs from 'node:fs';
+import { open } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { setImmediate } from 'node:timers';
 
 import { forgetSoundedForTests } from '@hadoku/game-ui/sound/once.ts';
@@ -11,6 +14,21 @@ import { afterEach, beforeAll, beforeEach, expect } from 'vitest';
 import { APP_ID } from '../app-name.ts';
 
 configureShell({ appId: APP_ID });
+
+// Under test, flushing a file to disk costs nothing. A durable write (a room or draft snapshot, a
+// user, the claw agent's manifest) syncs before its rename so it survives a power cut, which no test
+// can observe; what it costs is the disk's time, on the test's clock. At +300 ms a sync, a stalled
+// claw disk's, seven store and agent tests ran past 5 s (hadoku-cardtable#303, #277). The writers
+// keep calling it, so a spy on `fsyncSync` still sees every call, and the rename that makes a write
+// atomic is untouched. Patched here, before any test file loads, so every writer gets it.
+const flushed = (_fd: number, done: fs.NoParamCallback): void => process.nextTick(done, null);
+Object.assign(fs, { fsyncSync: () => undefined, fdatasyncSync: () => undefined, fsync: flushed, fdatasync: flushed });
+syncBuiltinESMExports();
+const anyHandle = await open(import.meta.filename, 'r');
+const handleProto = Object.getPrototypeOf(anyHandle) as { sync(): Promise<void>; datasync(): Promise<void> };
+await anyHandle.close();
+handleProto.sync = async () => undefined;
+handleProto.datasync = async () => undefined;
 
 // A one-shot cue sounds once a page (`once.ts`); every test is a page of its own.
 beforeEach(forgetSoundedForTests);
