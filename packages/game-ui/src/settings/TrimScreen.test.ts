@@ -1,27 +1,23 @@
 // @vitest-environment jsdom
 /*
- * The site's trim (the operator, 2026-10-21: "make it set the look for every player"): every
- * screen draws the one trim `/api/trim` answers, `#/ui` writes it for an admin and sends anyone
- * else to the lobby, and the Settings popover has none of it.
+ * The site's trim, one look for every player: every screen draws the one trim `/api/trim` answers,
+ * `#/ui` writes it for an admin and sends anyone else to the lobby, and the Settings popover has
+ * none of it.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const went = vi.hoisted(() => [] as unknown[]);
-vi.mock('@hadoku/game-ui/screens/route.ts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@hadoku/game-ui/screens/route.ts')>()),
+vi.mock('../screens/route.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../screens/route.ts')>()),
   navigate: (route: unknown) => went.push(route),
 }));
-vi.mock('@wolffm/prefs-client/react', () => ({ usePrefs: () => ({ prefs: null, save: () => Promise.resolve(), loading: false, error: null }) }));
-vi.mock('../play/live/prefs.ts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../play/live/prefs.ts')>()),
-  getPlayPrefsClient: () => ({}),
-}));
+vi.mock('@wolffm/prefs-client/react', () => import('./prefs-stub.testing.ts'));
 
-import { SettingsGear } from '@hadoku/game-ui/settings/Settings.tsx';
-import { resetSiteTrimForTests, useTrim } from '@hadoku/game-ui/settings/siteTrim.ts';
-import { TrimScreen } from '@hadoku/game-ui/settings/TrimScreen.tsx';
+import { registerSettings, SettingsGear } from './Settings.tsx';
+import { resetSiteTrimForTests, useTrim } from './siteTrim.ts';
+import { TrimScreen } from './TrimScreen.tsx';
 import { DEFAULT_TRIM } from '@hadoku/ui-shell/trim';
 
 let answer: { status: number; body: unknown } | 'never';
@@ -99,6 +95,7 @@ describe('#/ui', () => {
   });
 
   it('the Settings popover carries no trim', () => {
+    registerSettings({ Game: () => null, Sound: () => null, prefs: () => ({}) as never, defaultScale: 1, onScaled: () => undefined });
     render(createElement(SettingsGear));
     fireEvent.click(screen.getByTestId('settings-gear'));
     expect([...screen.getByTestId('settings').querySelectorAll('legend')].map((l) => l.textContent)).not.toContain('Trim');
