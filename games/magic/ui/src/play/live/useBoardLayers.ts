@@ -129,6 +129,7 @@ export function useBoardLayers(match: LiveMatch, acts: boolean, rootRef: RefObje
         // same condition `paint()` (`gestures/install.ts`) already uses for its own arrow.
         aiming: () => match.selectables !== null || stackAsk(match) !== null,
         watch: (onChange) => subscribe(match, onChange),
+        over: () => match.over,
         cardsOf: (side) => {
           const view = match.view;
           if (view === null) return [];

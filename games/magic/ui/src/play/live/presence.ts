@@ -1031,7 +1031,7 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
   }
 
   function onPlacement(payload: unknown): void {
-    if (!live) return;
+    if (!live || host.over?.() === true) return;
     const parsed = PlacementEchoSchema.safeParse(payload);
     if (!parsed.success || parsed.data.matchId !== host.matchId || parsed.data.seat === host.seat) return;
     const owner = ownerOf(parsed.data.seat);
@@ -1139,6 +1139,7 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
   const relays = installStackRelays({ canvas, host, isLive: () => live, drawnAtBottom, ownerOf });
   const unwatch =
     host.watch?.(() => {
+      if (host.over?.() === true) stopWaiting('game-over');
       dropIdlePointer();
       handoff();
     }) ?? null;

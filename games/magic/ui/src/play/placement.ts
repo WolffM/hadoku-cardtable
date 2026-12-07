@@ -240,6 +240,8 @@ const ENDS_WITHOUT_CARD = [
   // The other seat's clocks giving up on it.
   'grace',
   'timeout',
+  // The game ended before it arrived.
+  'game-over',
 ] as const;
 /** The ends that leave the column waiting: the card took it, or the play only moved on — onto the stack, behind the seat's next cast, off a screen that went away. */
 type EndWithCardStillComing = 'landed' | 'drawn' | 'spell' | 'placement' | 'next-play' | 'disposed' | 'dispose';
