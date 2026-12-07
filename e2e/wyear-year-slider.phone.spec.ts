@@ -22,6 +22,8 @@ test('the year slider fits a phone, a finger drag chooses once where it lifts, a
     await createRoom(alice, `wyear phone ${Date.now()}`);
     const slider = poolSlider(page);
     await expect(slider).toBeVisible();
+    // It sits in the deck card, under the seats: a finger scrolls down to it first.
+    await slider.scrollIntoViewIfNeeded();
     const box = (await slider.boundingBox())!;
     console.log(`[wyear.phone] slider box ${JSON.stringify(box)}`);
     expect(box.x, 'the slider starts on the screen').toBeGreaterThanOrEqual(0);
