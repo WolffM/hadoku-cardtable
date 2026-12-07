@@ -7,68 +7,14 @@
 import { describe, expect, it } from 'vitest';
 
 import type { BoardCard, BoardPlayer, BoardView } from '../board-view.ts';
+import { boardCard, boardPlayer, boardView } from '../board-view.testing.ts';
 import { COMBAT_REFUSALS } from '@hadoku/forge-wire';
 
 import { mistakeOfClick, MISTAKE_LINES, type MistakeKey } from './mistakes.ts';
 
-function card(id: number, typeLine: string, extra: Partial<BoardCard> = {}): BoardCard {
-  return {
-    id,
-    card: {
-      cardId: `c-${id}`,
-      name: `Card ${id}`,
-      manaCost: [],
-      manaValue: 0,
-      colors: [],
-      typeLine,
-      oracleText: '',
-      setCode: 'TST',
-      collectorNumber: '1',
-      rarity: 'common',
-    },
-    tapped: false,
-    summoningSick: false,
-    damage: 0,
-    counters: [],
-    attacking: false,
-    blocking: false,
-    token: false,
-    ...extra,
-  };
-}
-
-function player(extra: Partial<BoardPlayer> = {}): BoardPlayer {
-  return {
-    id: 0,
-    name: 'Alice',
-    life: 20,
-    isViewer: true,
-    isActive: true,
-    hasPriority: true,
-    hasLost: false,
-    hand: [],
-    handCount: 0,
-    libraryCount: 0,
-    battlefield: [],
-    graveyard: [],
-    exile: [],
-    ...extra,
-  };
-}
-
-function view(me: BoardPlayer): BoardView {
-  return {
-    seq: 1,
-    title: 't',
-    turn: 1,
-    phase: 'MAIN1',
-    activePlayerId: me.id,
-    players: [me, { ...player(), id: 1, isViewer: false, name: 'Bob' }],
-    stack: [],
-    gameOver: false,
-    missingCardIds: [],
-  };
-}
+const card = (id: number, typeLine: string, over: Partial<BoardCard> = {}): BoardCard => boardCard(id, { ...over, card: { typeLine } });
+const player = (over: Partial<BoardPlayer> = {}): BoardPlayer => boardPlayer(0, { isViewer: true, isActive: true, hasPriority: true, hand: [], ...over });
+const view = (me: BoardPlayer): BoardView => boardView([me, player({ id: 1, isViewer: false })], { phase: 'MAIN1', activePlayerId: me.id });
 
 describe('mistakeOfClick: only the shapes Forge’s own state answers for certain', () => {
   it('a second land press is "land" only once NumLandThisTurn reaches MaxLandPlay', () => {

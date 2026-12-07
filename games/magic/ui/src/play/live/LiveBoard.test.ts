@@ -35,6 +35,7 @@ import type { SoundEvent } from '@hadoku/ui-shell/sound';
 import type { BoardLayout } from '../arrangement.ts';
 import type { BoardInteraction } from '../interaction.ts';
 import { viewerOf, type BoardPlayer, type BoardView, type StackEntry } from '../board-view.ts';
+import { boardPlayer, boardView } from '../board-view.testing.ts';
 import { PROMPT_FIXTURES, askFor } from '../prompts/fixtures.ts';
 import { PROMPT_COMPONENTS, PROMPT_METHODS } from '../prompts/index.ts';
 
@@ -3729,35 +3730,8 @@ describe('R6 — the End Turn flicker: the rail’s resize transition is suppres
 });
 
 describe('R16 — Victory, Defeat or Draw, and how it ended (pure logic)', () => {
-  function fakePlayer(overrides: Partial<BoardPlayer> & Pick<BoardPlayer, 'id' | 'name'>): BoardPlayer {
-    return {
-      isViewer: false,
-      isActive: false,
-      hasPriority: false,
-      hasLost: false,
-      life: 20,
-      hand: null,
-      handCount: 0,
-      libraryCount: 40,
-      battlefield: [],
-      graveyard: [],
-      exile: [],
-      ...overrides,
-    };
-  }
-  function fakeView(players: BoardPlayer[], gameOverFlag = true): BoardView {
-    return {
-      seq: 1,
-      title: 't',
-      turn: 5,
-      phase: null,
-      activePlayerId: null,
-      players,
-      stack: [],
-      gameOver: gameOverFlag,
-      missingCardIds: [],
-    };
-  }
+  const fakePlayer = (over: Partial<BoardPlayer> & Pick<BoardPlayer, 'id' | 'name'>): BoardPlayer => boardPlayer(over.id, { libraryCount: 40, ...over });
+  const fakeView = (players: BoardPlayer[], gameOver = true): BoardView => boardView(players, { turn: 5, gameOver });
   const matchWithView = (view: BoardView | null, lost: LiveMatch['lost'] = null, endedBy: LiveMatch['endedBy'] = null): LiveMatch =>
     ({ view, losers: null, lost, endedBy }) as unknown as LiveMatch;
 
@@ -5945,25 +5919,8 @@ describe('wave 59 §P — "Resolve {name}?" names the top of the stack', () => {
 });
 
 describe('the priority ring is gated on a real decision, not drawn from Forge’s raw per-frame fact', () => {
-  function fakePlayer(overrides: Partial<BoardPlayer> & Pick<BoardPlayer, 'id' | 'name'>): BoardPlayer {
-    return {
-      isViewer: false,
-      isActive: false,
-      hasPriority: false,
-      hasLost: false,
-      life: 20,
-      hand: null,
-      handCount: 0,
-      libraryCount: 40,
-      battlefield: [],
-      graveyard: [],
-      exile: [],
-      ...overrides,
-    };
-  }
-  function fakeView(players: BoardPlayer[]): BoardView {
-    return { seq: 1, title: 't', turn: 5, phase: 'UPKEEP', activePlayerId: null, players, stack: [], gameOver: false, missingCardIds: [] };
-  }
+  const fakePlayer = (over: Partial<BoardPlayer> & Pick<BoardPlayer, 'id' | 'name'>): BoardPlayer => boardPlayer(over.id, { libraryCount: 40, ...over });
+  const fakeView = (players: BoardPlayer[]): BoardView => boardView(players, { turn: 5, phase: 'UPKEEP' });
 
   describe('withGatedPriority', () => {
     it('draws a player’s hasPriority only while their own side is open', () => {

@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import { LANDING_TIERS, type DraftCard } from '@hadoku/shared';
+import { draftCard } from '@hadoku/shared/draft-card.testing';
 
 import { cardStateKey, DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
 
 import { toBoardView } from '../adapter.ts';
 import type { BoardCard, BoardPlayer, BoardView, StackEntry } from '../board-view.ts';
+import { boardCard, boardPlayer, boardView } from '../board-view.testing.ts';
 import { loadPackets, PLAY_FIXTURES } from '../fixtures.ts';
 import { foldPackets } from '../fold.ts';
 import { type WireObject } from '../wire.ts';
@@ -16,58 +18,13 @@ import { attackDeclared, castRole, colourCell, colourRow, deriveSoundEvents, LAN
 import { shownFlip, shownRoll } from './shown.ts';
 import { ENTRY_MAX, entryWeight, type EntryWeight } from './entries.ts';
 
-function card(typeLine: string, colors: DraftCard['colors'] = [], oracleText = ''): DraftCard {
-  return {
-    cardId: typeLine,
-    name: typeLine,
-    manaCost: [],
-    manaValue: 0,
-    colors,
-    typeLine,
-    oracleText,
-    setCode: 'tst',
-    collectorNumber: '1',
-    rarity: 'common',
-  };
-}
-
-function entry(id: number, c: DraftCard, extra: Partial<BoardCard> = {}): BoardCard {
-  return { id, card: c, tapped: false, summoningSick: false, damage: 0, counters: [], attacking: false, blocking: false, token: false, ...extra };
-}
-
-function player(id: number, isViewer: boolean, extra: Partial<BoardPlayer> = {}): BoardPlayer {
-  return {
-    id,
-    name: isViewer ? 'alice' : 'bob',
-    life: 20,
-    isViewer,
-    isActive: false,
-    hasPriority: false,
-    hasLost: false,
-    hand: isViewer ? [] : null,
-    handCount: 5,
-    libraryCount: 30,
-    battlefield: [],
-    graveyard: [],
-    exile: [],
-    ...extra,
-  };
-}
-
-function view(seq: number, me: Partial<BoardPlayer>, them: Partial<BoardPlayer> = {}, extra: Partial<BoardView> = {}): BoardView {
-  return {
-    seq,
-    title: '',
-    turn: 3,
-    phase: 'MAIN1',
-    activePlayerId: 1,
-    players: [player(1, true, me), player(2, false, them)],
-    stack: [],
-    gameOver: false,
-    missingCardIds: [],
-    ...extra,
-  };
-}
+const card = (typeLine: string, colors: DraftCard['colors'] = [], oracleText = ''): DraftCard => draftCard({ name: typeLine, manaCost: [], manaValue: 0, colors, typeLine, oracleText });
+const entry = (id: number, c: DraftCard, over: Partial<BoardCard> = {}): BoardCard => boardCard(id, { ...over, card: c });
+const view = (seq: number, me: Partial<BoardPlayer>, them: Partial<BoardPlayer> = {}, over: Partial<BoardView> = {}): BoardView =>
+  boardView(
+    [boardPlayer(1, { name: 'alice', isViewer: true, hand: [], handCount: 5, libraryCount: 30, ...me }), boardPlayer(2, { name: 'bob', handCount: 5, libraryCount: 30, ...them })],
+    { seq, turn: 3, phase: 'MAIN1', activePlayerId: 1, ...over },
+  );
 
 function spell(id: number, c: DraftCard, controllerName: string, isAbility = false): StackEntry {
   return { id, description: c.name, sourceCardId: 100 + id, sourceName: c.name, sourceCard: c, controllerName, isAbility } as StackEntry;
