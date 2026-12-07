@@ -11,6 +11,14 @@ import { submitCreateRoom } from './rooms.ts';
 import { TURN_TEXT } from './turn.ts';
 import { choosePool } from './pool.ts';
 
+/** A match's address: the hash route a seat lands on, its id captured. */
+export const MATCH_URL = /#\/match\/(m-[0-9a-f]{12})$/;
+
+/** The match id in a URL, or undefined when the URL is not a match's address. */
+export function matchIdOf(url: string): string | undefined {
+  return MATCH_URL.exec(url)?.[1];
+}
+
 const PREFIX = '/cardtable';
 
 /**
