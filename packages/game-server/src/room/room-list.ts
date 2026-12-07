@@ -16,6 +16,8 @@
  * iterating its own room map.
  */
 
+import { EMPTY_ROOM_LISTED_MS } from './constants.ts';
+
 /** The minimal shape a room needs to be listed, offered or swept. */
 export interface ListableRoom {
 	id: string;
@@ -61,14 +63,16 @@ export function sortRoomsByCreation<R extends { id: string; createdAt: number }>
 
 /**
  * Whether `room` belongs on the front page right now: a seeded testing room
- * always; an empty room never (R16 — hidden the instant its last member
- * leaves, not after `staleMs`); otherwise a live match; never one the hook
+ * always; an empty room only for `EMPTY_ROOM_LISTED_MS` after its last member
+ * left (`emptiedAt`; R16 hid it the instant it emptied, which read as the room
+ * being destroyed), and never once that has passed or when nobody knows when it
+ * emptied (a restart forgets); otherwise a live match; never one the hook
  * calls retired; otherwise the hook's own extra reason, or simply not yet stale since `touchedAt` (`updatedAt`, the last
  * poll, or the event's own start, whichever is latest).
  */
-export function isOfferedRoom<R extends ListableRoom>(room: R, hook: RoomBusyHook<R>, now: number, staleMs: number, touchedAt: number | undefined): boolean {
+export function isOfferedRoom<R extends ListableRoom>(room: R, hook: RoomBusyHook<R>, now: number, staleMs: number, touchedAt: number | undefined, emptiedAt: number | undefined): boolean {
 	if (room.testing) return true;
-	if (room.members.length === 0) return false;
+	if (room.members.length === 0 && (emptiedAt === undefined || now - emptiedAt >= EMPTY_ROOM_LISTED_MS)) return false;
 	if (hook.liveMatch(room)) return true;
 	if (hook.retired(room, now)) return false;
 	if (hook.extraOffered(room)) return true;

@@ -132,7 +132,7 @@ async function podCell(browser: Browser, stack: PlayStack, names: string[], leav
   console.log(`[pre-pod] ${names.length}: restart mid-draft, all ${names.length} back on a pick`);
 
   /* ── the leaver presses Leave mid-draft; the pick timer is off ────── */
-  // Off the room screen first, as the real Leave does (`leaveRoomThen`): a room screen still drawn
+  // Off the room screen first, as the real Leave does (`leaveThenHome`): a room screen still drawn
   // when its viewer stops being a member joins them again on the next read.
   await gone.page.goto('about:blank');
   expect((await apiCall(gone, origin, 'POST', `/rooms/${roomId}/leave?drop=1`)).status, `${leaver} leaves`).toBe(200);

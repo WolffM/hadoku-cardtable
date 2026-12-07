@@ -18,7 +18,7 @@ import { useChromeShell } from '@hadoku/ui-shell/chrome/shell';
 
 import { gameRoomUiFor, type GameSetupProps, type RoomViewBase } from '../game-setup.ts';
 import { CloseRoom, type CloseRoomCall } from './CloseRoom.tsx';
-import { leaveRoomThen, useRoomHome, type LeaveRoom } from './room-exit.tsx';
+import { leaveThenHome, useRoomHome, type LeaveRoom } from './room-exit.tsx';
 import { useRoomSounds } from './roomSounds.ts';
 import { RoomShell } from './RoomShell.tsx';
 import type { RoomJoin } from './useRoomJoin.ts';
@@ -53,7 +53,7 @@ export function PlatformRoomScreen<R extends RoomViewBase>({ join, headerTools, 
       setLive(next);
       onLive?.(next);
     },
-    ...(home === null ? {} : { leave: () => void leaveRoomThen(home) }),
+    ...(home === null ? {} : { leave: () => void leaveThenHome(leave, home) }),
   };
   return (
     <RoomShell

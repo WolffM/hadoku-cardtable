@@ -1624,8 +1624,9 @@ describe('POST /api/rooms/:id/leave', () => {
 		).toHaveLength(1);
 	});
 
-	it('hides a room from the list the instant its last member leaves — no stale wait', async () => {
-		const h = await openApp(await tempDir());
+	it('lists a room its last member left for EMPTY_ROOM_LISTED_MS, then hides it — no stale wait (the operator, 2026-12-07)', async () => {
+		let clock = 2_700_000_000_000;
+		const h = await openApp(await tempDir(), { now: () => clock });
 		const room = (await call(h, 'POST', '/api/rooms', { as: 'alice', body: { name: 'Cube night' } })).body as
 			import('../room/lobby.ts').MagicRoomView;
 		expect(
@@ -1635,9 +1636,12 @@ describe('POST /api/rooms/:id/leave', () => {
 		const left = await call(h, 'POST', `/api/rooms/${room.id}/leave`, { as: 'alice' });
 		expect(left.status).toBe(200);
 
-		expect(
-			((await call(h, 'GET', '/api/rooms', { as: 'bob' })).body as { rooms: { id: string }[] }).rooms,
-		).toEqual([]);
+		const listed = async (): Promise<string[]> =>
+			((await call(h, 'GET', '/api/rooms', { as: 'bob' })).body as { rooms: { id: string }[] }).rooms.map((r) => r.id);
+		clock += constantsMod.EMPTY_ROOM_LISTED_MS - 1;
+		expect(await listed(), 'still listed: emptied a moment ago').toEqual([room.id]);
+		clock += 1;
+		expect(await listed()).toEqual([]);
 		// Still there for a direct GET — a listing rule, not a deletion.
 		expect((await call(h, 'GET', `/api/rooms/${room.id}`)).status).toBe(200);
 	});

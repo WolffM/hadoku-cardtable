@@ -1,14 +1,14 @@
 /*
- * Leaving a room, from the room's own page (the operator, 2026-11-24: *"leave buttons seem good
- * … And make sure clicking the top bar works as well. I'd expect both to work."*).
+ * Leaving a room, and going home from one (the operator, 2026-11-24: *"leave buttons seem good"*;
+ * and 2026-12-07: going home must not leave the room).
  *
- * Until then the top bar's title only navigated home and the player stayed a member of the room
- * they had walked out of. Now both the room's Leave and the top bar's title call the room's
- * `/leave` and then go to the front page, and the server's own member list is what says so —
- * read from the other player's page (`data-members`) and from the room record itself.
+ * The room's Leave calls the room's `/leave` and then goes to the front page. The top bar's title
+ * only goes to the front page: the player stays a member (from 2026-11-24 to 2026-12-07 it left
+ * too). The server's own member list is what says so — read from the other player's page
+ * (`data-members`) and from the room record itself.
  *
- * Alice makes a room, Bob joins. Bob presses Leave; Bob comes back and clicks the top bar; Bob
- * comes back once more and Alice, the leader, presses Leave. The lead is permanent (the operator,
+ * Alice makes a room, Bob joins. Bob presses Leave; Bob comes back and clicks the top bar, and is
+ * still a member; Alice, the leader, presses Leave. The lead is permanent (the operator,
  * 2026-11-29), so Bob is never offered Close, and Alice is offered it again when she is back.
  */
 import { mkdirSync } from 'node:fs';
@@ -42,7 +42,7 @@ async function onFrontPage(f: Friend, how: string): Promise<void> {
   await expect(f.page.getByTestId('constructed'), `${f.name}: the room is no longer drawn`).toHaveCount(0);
 }
 
-forgeTest(titled("a room's Leave and the top bar's title both leave the room, and the leader's Leave keeps her the lead"), async ({ browser, stack }) => {
+forgeTest(titled("a room's Leave leaves the room, the top bar's title only goes home, and the leader's Leave keeps her the lead"), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
   const alice = await openFriend(browser, 'alice');
   const bob = await openFriend(browser, 'bob');
@@ -67,13 +67,15 @@ forgeTest(titled("a room's Leave and the top bar's title both leave the room, an
   await expect(aliceRoom, 'alice sees bob go: Leave ended his membership').toHaveAttribute('data-members', '1', { timeout: UI_TIMEOUT });
   expect(await memberNames(alice.page, roomId), 'the server holds alice alone').toEqual(['e2e-alice']);
 
-  // The top bar's title, on the room's page, leaves the same way.
+  // The top bar's title, on the room's page, only goes home: Bob is still a member.
   await enterRoom(bob, stack.origin, roomId);
   await expect(aliceRoom).toHaveAttribute('data-members', '2', { timeout: UI_TIMEOUT });
   await bob.page.getByTestId('chrome-home').click();
   await onFrontPage(bob, 'the top bar');
-  await expect(aliceRoom, 'alice sees bob go: the top bar ended his membership').toHaveAttribute('data-members', '1', { timeout: UI_TIMEOUT });
-  expect(await memberNames(alice.page, roomId), 'the server holds alice alone again').toEqual(['e2e-alice']);
+  // Long enough for a leave to have reached alice's page, had one been sent.
+  await alice.page.waitForTimeout(3_000);
+  await expect(aliceRoom, 'the top bar kept bob a member').toHaveAttribute('data-members', '2');
+  expect(await memberNames(alice.page, roomId), 'the server holds both').toEqual(['e2e-alice', 'e2e-bob']);
 
   // The leader's Leave: she is gone from the room but still leads it, and leads it again when back.
   await enterRoom(bob, stack.origin, roomId);

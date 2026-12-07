@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
+import { EMPTY_ROOM_LISTED_MS } from './constants.ts';
 import { isOfferedRoom, isSweepableRoom, NO_BUSY_HOOK, sortRoomsByCreation, type ListableRoom } from './room-list.ts';
 
 function roomOf(partial: Partial<ListableRoom> & { id: string }): ListableRoom {
@@ -26,38 +27,53 @@ describe('sortRoomsByCreation', () => {
 describe('isOfferedRoom', () => {
 	it('always offers a seeded testing room, empty or not', () => {
 		const room = roomOf({ id: 'r-1', testing: true, members: { length: 0 } });
-		expect(isOfferedRoom(room, NO_BUSY_HOOK, 1000, 500, undefined)).toBe(true);
+		expect(isOfferedRoom(room, NO_BUSY_HOOK, 1000, 500, undefined, undefined)).toBe(true);
 	});
 
-	it('never offers an empty room, however recently updated', () => {
+	it('never offers an empty room nobody saw empty (a restart forgets when), however recently updated', () => {
 		const room = roomOf({ id: 'r-1', members: { length: 0 }, updatedAt: 999 });
-		expect(isOfferedRoom(room, NO_BUSY_HOOK, 1000, 500, undefined)).toBe(false);
+		expect(isOfferedRoom(room, NO_BUSY_HOOK, 1000, 500, undefined, undefined)).toBe(false);
+	});
+
+	it('offers a room its last member just left for EMPTY_ROOM_LISTED_MS, then hides it (the operator, 2026-12-07)', () => {
+		const left = 10_000_000;
+		const staleMs = 30 * 60_000;
+		const room = roomOf({ id: 'r-1', members: { length: 0 }, updatedAt: left });
+		expect(isOfferedRoom(room, NO_BUSY_HOOK, left, staleMs, undefined, left)).toBe(true);
+		expect(isOfferedRoom(room, NO_BUSY_HOOK, left + EMPTY_ROOM_LISTED_MS - 1, staleMs, undefined, left)).toBe(true);
+		expect(isOfferedRoom(room, NO_BUSY_HOOK, left + EMPTY_ROOM_LISTED_MS, staleMs, undefined, left)).toBe(false);
+		// Still the ordinary rules inside the grace: a retired room is not brought back by emptying.
+		expect(isOfferedRoom(room, { ...NO_BUSY_HOOK, retired: () => true }, left, staleMs, undefined, left)).toBe(false);
+	});
+
+	it('is two minutes, the relay kit’s own default seat hold', () => {
+		expect(EMPTY_ROOM_LISTED_MS).toBe(120_000);
 	});
 
 	it('offers a room with a live match regardless of staleness', () => {
 		const room = roomOf({ id: 'r-1', updatedAt: 0 });
-		expect(isOfferedRoom(room, LIVE, 1_000_000, 500, undefined)).toBe(true);
-		expect(isOfferedRoom(room, NO_BUSY_HOOK, 1_000_000, 500, undefined)).toBe(false);
+		expect(isOfferedRoom(room, LIVE, 1_000_000, 500, undefined, undefined)).toBe(true);
+		expect(isOfferedRoom(room, NO_BUSY_HOOK, 1_000_000, 500, undefined, undefined)).toBe(false);
 	});
 
 	it('never offers a room the hook calls retired, however fresh or busy, unless a match is live', () => {
 		const room = roomOf({ id: 'r-1', updatedAt: 1000 });
 		const retired = { ...NO_BUSY_HOOK, retired: () => true, extraOffered: () => true };
-		expect(isOfferedRoom(room, retired, 1001, 500, 1001)).toBe(false);
-		expect(isOfferedRoom(room, { ...retired, liveMatch: () => true }, 1001, 500, 1001)).toBe(true);
+		expect(isOfferedRoom(room, retired, 1001, 500, 1001, undefined)).toBe(false);
+		expect(isOfferedRoom(room, { ...retired, liveMatch: () => true }, 1001, 500, 1001, undefined)).toBe(true);
 	});
 
 	it("offers past staleness when the hook's extraOffered says so", () => {
 		const room = roomOf({ id: 'r-1', updatedAt: 0 });
-		expect(isOfferedRoom(room, { ...NO_BUSY_HOOK, extraOffered: () => true }, 1_000_000, 500, undefined)).toBe(true);
+		expect(isOfferedRoom(room, { ...NO_BUSY_HOOK, extraOffered: () => true }, 1_000_000, 500, undefined, undefined)).toBe(true);
 	});
 
 	it('is offered while fresh, and hidden once stale — by updatedAt, touchedAt or scheduledFor, whichever is latest', () => {
 		const room = roomOf({ id: 'r-1', updatedAt: 1000 });
-		expect(isOfferedRoom(room, NO_BUSY_HOOK, 1499, 500, undefined)).toBe(true);
-		expect(isOfferedRoom(room, NO_BUSY_HOOK, 1501, 500, undefined)).toBe(false);
-		expect(isOfferedRoom(room, NO_BUSY_HOOK, 1900, 500, 1600)).toBe(true);
-		expect(isOfferedRoom(room, NO_BUSY_HOOK, 1900, 500, undefined)).toBe(false);
+		expect(isOfferedRoom(room, NO_BUSY_HOOK, 1499, 500, undefined, undefined)).toBe(true);
+		expect(isOfferedRoom(room, NO_BUSY_HOOK, 1501, 500, undefined, undefined)).toBe(false);
+		expect(isOfferedRoom(room, NO_BUSY_HOOK, 1900, 500, 1600, undefined)).toBe(true);
+		expect(isOfferedRoom(room, NO_BUSY_HOOK, 1900, 500, undefined, undefined)).toBe(false);
 	});
 });
 

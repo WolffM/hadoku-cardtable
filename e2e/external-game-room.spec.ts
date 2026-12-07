@@ -187,7 +187,7 @@ forgeTest(titled('a configured external-game room, made through Create room with
   await assertNoRoomMissing(bobPage);
   console.log(`[external-game] room=${roomId} relay=${JSON.stringify(relay())} ended=${JSON.stringify(serverLog(stack).filter((r) => r.evt === 'relay-ended' && r.matchId === roomId))}`);
 
-  // Leaving the room the way a player does, by the header's way home (an in-page navigation,
+  // Going home the way a player does, by the header's way home (an in-page navigation,
   // never a reload), unmounts the mounted bundle — not merely "the page changed", which a full
   // navigation would prove trivially and dishonestly.
   await alice.page.getByTestId('chrome-home').click();

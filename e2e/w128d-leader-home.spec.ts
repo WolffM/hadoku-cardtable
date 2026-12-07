@@ -1,13 +1,14 @@
 /*
  * The leader is permanent (the operator, 2026-11-29: whoever made the room stays leader unless they
- * pass it; the home button does not take it away). The top bar's Home sends the room's leave, and a
- * leave used to hand the lead to the longest member, so an organiser who stepped out to the front
- * page came back a plain member.
+ * pass it; the home button does not take it away). The top bar's Home used to send the room's leave,
+ * and a leave used to hand the lead to the longest member, so an organiser who stepped out to the
+ * front page came back a plain member. Since 2026-12-07 Home does not leave at all (the operator:
+ * going home keeps you in the room); a leave keeping the lead is `room-leave.spec.ts`'s.
  *
  * Alice makes a room and Bob joins. Alice presses Home and is on the front page; while she is away
- * Bob is never offered the leader's controls and the server names Alice its leader. Alice comes back
- * and has the leader's controls again. Bob's page watches for the leader's Close the whole time, so a
- * control drawn for a moment and taken away again still fails it.
+ * she is still a member, Bob is never offered the leader's controls and the server names Alice its
+ * leader. Alice comes back and has the leader's controls again. Bob's page watches for the leader's
+ * Close the whole time, so a control drawn for a moment and taken away again still fails it.
  */
 import { expect, test, type Page } from '@playwright/test';
 
@@ -64,12 +65,14 @@ forgeTest(titled('the leader presses Home, comes back still leading, and the oth
   await watchForLeaderClose(bob.page);
   const leaderId = (await readRoom<RoomBody>(alice.page, roomId)).you.id;
 
-  // Alice goes home: the room's leave, and the front page.
+  // Alice goes home: the front page, and nothing else.
   await alice.page.getByTestId('chrome-home').click();
   await expect.poll(() => alice.page.evaluate(() => window.location.pathname), { message: 'alice is on the front page', timeout: UI_TIMEOUT }).not.toMatch(/\/room\//);
-  await expect(bobRoom, 'bob sees alice go').toHaveAttribute('data-members', '1', { timeout: UI_TIMEOUT });
+  // Long enough for a leave to have reached bob's page, had one been sent.
+  await bob.page.waitForTimeout(3_000);
+  await expect(bobRoom, 'alice is still in the room').toHaveAttribute('data-members', '2');
   const away = await readRoom<RoomBody>(bob.page, roomId);
-  expect(away.members.map((m) => m.id), 'Home ended her membership').not.toContain(leaderId);
+  expect(away.members.map((m) => m.id), 'Home kept her membership').toContain(leaderId);
   expect(away.leader, 'alice still leads while she is away').toBe(leaderId);
   expect(away.you.leader, 'bob does not lead').toBe(false);
   // A refusal from the server, not only a missing button: bob may not hand the room to himself.
@@ -78,7 +81,7 @@ forgeTest(titled('the leader presses Home, comes back still leading, and the oth
 
   // Alice comes back and has the leader's controls again.
   await enterRoom(alice, stack.origin, roomId);
-  await expect(bobRoom, 'bob sees alice back').toHaveAttribute('data-members', '2', { timeout: UI_TIMEOUT });
+  await expect(bobRoom).toHaveAttribute('data-members', '2', { timeout: UI_TIMEOUT });
   await expect(alice.page.getByTestId('room-close'), 'alice is back leading').toBeVisible({ timeout: UI_TIMEOUT });
   const back = await readRoom<RoomBody>(alice.page, roomId);
   expect(back.leader).toBe(leaderId);

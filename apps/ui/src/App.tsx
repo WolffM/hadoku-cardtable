@@ -199,10 +199,9 @@ export function App({ transport }: AppProps) {
       // The title is the way HOME. The operator, 2026-09-26: *"'Card Table' at
       // the top should be clickable and bring you back to the entry page."*
       //
-      // On a room's page it LEAVES the room first, as the room's own Leave does (the operator,
-      // 2026-11-24: *"make sure clicking the top bar works as well. I'd expect both to work."*);
-      // before that it only navigated, and the player stayed a member of the room they walked
-      // out of. `room-exit.tsx` has the mechanism.
+      // On a room's page it only goes home: the player stays a member of the room, seat and lead
+      // kept (the operator, 2026-12-07). From 2026-11-24 until then it left the room first, as the
+      // room's own Leave does; that Leave is now the one way out. `room-exit.tsx` has both.
       //
       // A real `<a href="#/">`, not an onClick on a heading: an anchor is
       // keyboard-reachable, announces itself as a link, and middle-clicks.
@@ -285,7 +284,7 @@ export function App({ transport }: AppProps) {
       </AppChrome>
     );
   }
-  // Home is the front page, for the top bar's title and a room's Leave alike (`room-exit.tsx`).
+  // Home is the front page, where the top bar's title goes and a room's Leave ends up (`room-exit.tsx`).
   return (
     <RoomHomeProvider value={goHome}>
       <AppChrome header={<TopBar>{header}</TopBar>}>

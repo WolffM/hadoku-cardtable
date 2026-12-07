@@ -6,15 +6,14 @@
 import type { RoomChromeToolbar } from '@wolffm/watchparty-ui/room-chrome';
 
 import { navigate } from '../screens/route.ts';
-import { leaveRoomThen } from '../rooms/screen/room-exit.tsx';
 import { withChatSound } from '../settings/chatSound.tsx';
 import { CARDTABLE_SETTINGS_TABS } from '../settings/Settings.tsx';
 import { PAGE_LINKS } from './HeaderLinks.tsx';
 
 /** What the chat toolbar carries for the page: the top bar's own Home, settings and links; the settings are the top bar's tabs, so both popouts are one list. */
 export const PAGE_TOOLBAR: RoomChromeToolbar = {
-  // Leaves the room drawn, if any, as the top bar's own Home does (`rooms/screen/room-exit.tsx`).
-  onHome: () => void leaveRoomThen(() => navigate({ kind: 'lobby' })),
+  // Only goes home, as the top bar's own Home does: the room drawn keeps you (`rooms/screen/room-exit.tsx`).
+  onHome: () => navigate({ kind: 'lobby' }),
   settings: { appTabs: withChatSound(CARDTABLE_SETTINGS_TABS).appTabs },
   extra: PAGE_LINKS,
 };

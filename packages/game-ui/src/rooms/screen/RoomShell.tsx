@@ -22,7 +22,7 @@
 import type { ReactNode, RefCallback } from 'react';
 
 import { AskButton } from './AskButton.tsx';
-import { leaveRoomThen, useRoomHome, useRoomLeave, type LeaveRoom } from './room-exit.tsx';
+import { leaveThenHome, useRoomHome, type LeaveRoom } from './room-exit.tsx';
 import './RoomShell.css';
 
 export interface RoomShellProps {
@@ -38,12 +38,12 @@ export interface RoomShellProps {
   settled?: boolean;
   /**
    * The game's `/leave` for this room. Given, and the host has a way home (`RoomHomeProvider`), the
-   * head row draws Leave, and the page's top bar leaves through it too (`room-exit.tsx`).
+   * head row draws Leave: it leaves, then goes home. The page's top bar only goes home (`room-exit.tsx`).
    */
   leave?: LeaveRoom;
   /**
    * Leaving now costs the viewer their place in an event (a tournament under way), and this is what the
-   * leave is called: Leave reads so, asks once more before it leaves, and the top bar only goes home.
+   * leave is called: Leave reads so and asks once more before it leaves.
    */
   leaveAsks?: string;
   /** Close, Settings, and whatever the game type's own settings panel wants beside them. */
@@ -94,7 +94,6 @@ export function RoomShell({
   live = false,
   children,
 }: RoomShellProps) {
-  useRoomLeave(leaveAsks === undefined ? (leave ?? null) : null);
   const home = useRoomHome();
   return (
     <div ref={shellRef} className="shell shell--fit" data-testid="constructed" data-members={dataMembers} data-live={live ? 'true' : undefined}>
@@ -169,15 +168,13 @@ export function RoomShell({
 
 /** The head row's Leave. A leave that costs an event (`asks`) is asked once more, by its name, before it leaves. */
 function RoomLeave({ leave, asks, home }: { leave: LeaveRoom; asks: string | undefined; home: () => void }) {
-  // Asked, it is this leave (the top bar only goes home); unasked, the one the shell registered.
-  const left = (): Promise<unknown> => (asks === undefined ? leaveRoomThen(home) : leave().finally(home));
   return (
     <AskButton
       className="room-leave"
       testId="room-leave"
       label={asks ?? 'Leave'}
       confirm={asks}
-      act={() => left().then(() => null)}
+      act={() => leaveThenHome(leave, home).then(() => null)}
     />
   );
 }

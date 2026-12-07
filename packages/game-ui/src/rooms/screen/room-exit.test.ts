@@ -1,15 +1,16 @@
 // @vitest-environment jsdom
 /*
- * Leaving a room (the operator, 2026-11-24: *"leave buttons seem good … And make sure clicking the
- * top bar works as well. I'd expect both to work."*): the room's own Leave and the page's way home
- * both call the game's `/leave`, then go where the HOST says home is — never a route of their own.
+ * Leaving a room and going home are different acts. The room's own Leave calls the game's `/leave`,
+ * then goes where the HOST says home is — never a route of its own. The page's way home (the top
+ * bar's title, the chat toolbar's Home) only goes home: the operator, 2026-12-07, ruled that going
+ * home keeps you in the room (it had sent the `/leave` since 2026-11-24).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement, Fragment, type ReactNode } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { RoomShell, type RoomShellProps } from './RoomShell.tsx';
-import { leaveRoomThen, RoomHomeLink, RoomHomeProvider, type RoomHome } from './room-exit.tsx';
+import { leaveThenHome, RoomHomeLink, RoomHomeProvider, type RoomHome } from './room-exit.tsx';
 import { PAGE_TOOLBAR } from '../../chrome/pageToolbar.tsx';
 import * as route from '../../screens/route.ts';
 
@@ -84,32 +85,32 @@ describe('the room page leaves', () => {
     await waitFor(() => expect(home).toHaveBeenCalledTimes(1));
   });
 
-  it("the page's way home leaves the room drawn, then goes home", async () => {
-    const home = vi.fn();
-    const { leave, answer } = pendingLeave();
-    render(page(home, shell(leave)));
-    const link = screen.getByTestId('chrome-home');
-    expect(link.getAttribute('href')).toBe('#/');
-    expect(fireEvent.click(link)).toBe(false); // the press is the link's own, never the browser's
-    expect(leave).toHaveBeenCalledTimes(1);
-    expect(home).not.toHaveBeenCalled();
-    answer();
-    await waitFor(() => expect(home).toHaveBeenCalledTimes(1));
-  });
-
   it('the latest leave is the one called', async () => {
     const home = vi.fn();
     const first = vi.fn(() => Promise.resolve());
     const second = vi.fn(() => Promise.resolve());
     const { rerender } = render(page(home, shell(first)));
     rerender(page(home, shell(second)));
-    fireEvent.click(screen.getByTestId('chrome-home'));
+    fireEvent.click(screen.getByTestId('room-leave'));
     await waitFor(() => expect(home).toHaveBeenCalledTimes(1));
     expect(first).not.toHaveBeenCalled();
     expect(second).toHaveBeenCalledTimes(1);
   });
+});
 
-  it('once the room is no longer drawn, the way home only goes home', () => {
+describe('going home keeps you in the room (the operator, 2026-12-07)', () => {
+  it("the page's way home goes home at once and never calls the room's /leave", () => {
+    const home = vi.fn();
+    const leave = vi.fn(() => Promise.resolve());
+    render(page(home, shell(leave)));
+    const link = screen.getByTestId('chrome-home');
+    expect(link.getAttribute('href')).toBe('#/');
+    expect(fireEvent.click(link)).toBe(false); // the press is the link's own, never the browser's
+    expect(home).toHaveBeenCalledTimes(1);
+    expect(leave).not.toHaveBeenCalled();
+  });
+
+  it('with no room drawn, the way home goes home just the same', () => {
     const home = vi.fn();
     const leave = vi.fn(() => Promise.resolve());
     const { rerender } = render(page(home, shell(leave)));
@@ -119,17 +120,24 @@ describe('the room page leaves', () => {
     expect(leave).not.toHaveBeenCalled();
   });
 
-  it("the chat toolbar's Home (a page with no top bar) leaves too", async () => {
+  it("the chat toolbar's Home (a page with no top bar) only goes home too", () => {
     const go = vi.spyOn(route, 'navigate').mockImplementation(() => undefined);
     try {
       const leave = vi.fn(() => Promise.resolve());
       render(page(() => undefined, shell(leave)));
       PAGE_TOOLBAR.onHome?.();
-      expect(leave).toHaveBeenCalledTimes(1);
-      await waitFor(() => expect(go).toHaveBeenCalledWith({ kind: 'lobby' }));
+      expect(go).toHaveBeenCalledWith({ kind: 'lobby' });
+      expect(leave).not.toHaveBeenCalled();
     } finally {
       go.mockRestore();
     }
+  });
+
+  it('under no RoomHomeProvider the title is an ordinary link', () => {
+    const leave = vi.fn(() => Promise.resolve());
+    render(createElement(Fragment, null, createElement(RoomHomeLink, { href: '#/', 'data-testid': 'chrome-home' } as Parameters<typeof RoomHomeLink>[0], 'Card Table'), shell(leave)));
+    expect(fireEvent.click(screen.getByTestId('chrome-home'))).toBe(true);
+    expect(leave).not.toHaveBeenCalled();
   });
 });
 
@@ -185,9 +193,15 @@ describe('an embedding host decides what home is', () => {
     expect(screen.queryByTestId('room-leave')).toBeNull();
   });
 
-  it('leaveRoomThen with no room drawn goes home and calls no leave', async () => {
+  it('leaveThenHome with no leave goes home', async () => {
     const home = vi.fn();
-    await leaveRoomThen(home);
+    await leaveThenHome(undefined, home);
+    expect(home).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaveThenHome still goes home when the leave throws, and the throw reaches the caller', async () => {
+    const home = vi.fn();
+    await expect(leaveThenHome(() => Promise.reject(new Error('offline')), home)).rejects.toThrow('offline');
     expect(home).toHaveBeenCalledTimes(1);
   });
 });

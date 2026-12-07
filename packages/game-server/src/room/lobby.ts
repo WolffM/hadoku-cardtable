@@ -301,6 +301,11 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 	readonly #secrets = new Map<string, Secret>();
 	/** In memory only: a read is not a mutation and must not write a file. */
 	readonly #touchedAt = new Map<string, number>();
+	/**
+	 * In memory only, as `#touchedAt`: when each room's last member left it (`leave`), which keeps it
+	 * offered for `EMPTY_ROOM_LISTED_MS`. A restart forgets it, and the room is then hidden as before.
+	 */
+	readonly #emptiedAt = new Map<string, number>();
 	/** Room files still being deleted (`#forget`): `removed` waits for them. */
 	readonly #removing = new Set<Promise<void>>();
 	readonly #avatarListeners = new Set<(change: AvatarChange) => void>();
@@ -449,7 +454,7 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 	offered(staleMs: number = ROOM_STALE_MS): V[] {
 		const now = this.now();
 		return sortRoomsByCreation(
-			[...this.#rooms.values()].filter((r) => isOfferedRoom(r, this.hooksOf(r).busy, now, staleMs, this.#touchedAt.get(r.id))),
+			[...this.#rooms.values()].filter((r) => isOfferedRoom(r, this.hooksOf(r).busy, now, staleMs, this.#touchedAt.get(r.id), this.#emptiedAt.get(r.id))),
 		).map((r) => this.view(r));
 	}
 
@@ -581,7 +586,7 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 	 * who leaves still leads (`membership.ts`): only `passLeader` moves the lead, except in a testing
 	 * room, which its seed leaves at once for whoever comes in (`removeRoomMember`'s `handOn`). What it
 	 * costs their game is the type's (`RoomTypeHooks.leaving`). A room left by its last member is not
-	 * deleted here (the idle sweep owns deletion) but leaves `offered()` the instant it empties.
+	 * deleted here (the idle sweep owns deletion) and stays in `offered()` for `EMPTY_ROOM_LISTED_MS`.
 	 * `no-room` and `not-member` are both answered the same 404 by the HTTP layer.
 	 */
 	leave(roomId: string, memberId: string): LeaveResult<V> {
@@ -590,6 +595,7 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 		if (!isRoomMember(room, memberId)) return { ok: false, reason: 'not-member' };
 		const cost = this.hooksOf(room).leaving?.(room, memberId) ?? {};
 		removeRoomMember(room, memberId, room.testing);
+		if (room.members.length === 0) this.#emptiedAt.set(roomId, this.now());
 		this.persist(room);
 		this.log({ event: 'room-left', roomId, members: room.members.length, leader: room.leader });
 		return { ok: true, room: this.view(room), ...cost };
@@ -1154,6 +1160,7 @@ export class RoomLobby<V extends PlatformRoomView, I extends RoomCreateInput> {
 		this.#rooms.delete(id);
 		this.#secrets.delete(id);
 		this.#touchedAt.delete(id);
+		this.#emptiedAt.delete(id);
 		// Logged, because a store that cannot delete must not resurrect the room on the next boot silently.
 		const removing = this.store.remove(id).catch((err: unknown) => {
 			this.log({ event: 'room-forget-failed', roomId: id, err: String(err) });

@@ -252,8 +252,8 @@ describe('a passed leadership', () => {
 
 /**
  * The leader is permanent (the operator, 2026-11-29): whoever leads a room keeps it until they pass it.
- * The page's Home sends the room's leave (`rooms/screen/room-exit.tsx`), so a leader who goes home and
- * a leader who leaves are the same call here; both come back to the lead, and nobody took it meanwhile.
+ * A leader who leaves (the room's own Leave; the page's Home only navigates since 2026-12-07,
+ * `rooms/screen/room-exit.tsx`) comes back to the lead, and nobody took it meanwhile.
  */
 describe('the leader is permanent: a leave never hands the lead on', () => {
 	async function roomOfThree(): Promise<{ dir: string; lobby: RoomLobby<ToyView, ToyInput>; id: string; tick: () => void; now: () => number }> {
@@ -290,14 +290,14 @@ describe('the leader is permanent: a leave never hands the lead on', () => {
 		expect(lobby.passLeader(id, ALICE.id, BOB.id)).toMatchObject({ ok: true, room: { leader: BOB.id } });
 	});
 
-	it('the leader presses Home (the same leave) as the last one out, a stranger arrives, a restart comes between, and the leader is back leading', async () => {
+	it('the leader leaves as the last one out, a stranger arrives, a restart comes between, and the leader is back leading', async () => {
 		const { dir, lobby, id, tick, now } = await roomOfThree();
 		lobby.leave(id, BOB.id);
 		lobby.leave(id, CAROL.id);
 		expect(lobby.get(id)!.leader).toBe(ALICE.id);
-		const home = lobby.leave(id, ALICE.id);
-		expect(home.ok && home.room.members).toEqual([]);
-		expect(home.ok && home.room.leader).toBe(ALICE.id);
+		const left = lobby.leave(id, ALICE.id);
+		expect(left.ok && left.room.members).toEqual([]);
+		expect(left.ok && left.room.leader).toBe(ALICE.id);
 		// An emptied room's new arrival is a member, not its leader.
 		tick();
 		expect(lobby.join(id, DAVE)).toMatchObject({ ok: true, room: { leader: ALICE.id } });

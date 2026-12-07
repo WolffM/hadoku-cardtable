@@ -47,7 +47,7 @@ import {
 	type RoomView,
 } from './lobby.ts';
 import { createdRoom, seatedRoom, seatedTable } from './lobby.testing.ts';
-import { UNNAMED, ROOM_STALE_MS } from '@hadoku/game-server/room/constants';
+import { EMPTY_ROOM_LISTED_MS, UNNAMED, ROOM_STALE_MS } from '@hadoku/game-server/room/constants';
 import { AI_SEAT, CLOSED_SEAT } from '@hadoku/game-server/room/record';
 import { FINISHED_TOURNAMENT_SHOWN_MS, isAiEntrant, type BotGameAsk, type GameHooks, type SeriesEnd } from './pods.ts';
 import { createSeatPresence, SEAT_RELEASE_MS } from './socket.js';
@@ -2274,26 +2274,41 @@ describe('Lobby.leave', () => {
 		expect(second.room.leader).toBe(ALICE.id);
 	});
 
-	it('is hidden from offered() the instant the last member leaves — no stale wait, no deletion', async () => {
-		const lobby = await openLobby({ dir: await tempDir() });
+	it('stays offered for EMPTY_ROOM_LISTED_MS after the last member leaves, then is hidden — never deleted (the operator, 2026-12-07)', async () => {
+		let clock = 2_400_000_000_000;
+		const lobby = await openLobby({ dir: await tempDir(), now: () => clock });
 		const made = lobby.create(ALICE, { name: 'Kitchen table', gameType: 'constructed-1v1', clientMode: 'builtin' });
 		expect(made.ok).toBe(true);
 		if (!made.ok) return;
 		const id = made.room.id;
 		expect(lobby.offered().map((r) => r.id)).toEqual([id]);
 
+		clock += 1000;
 		const left = lobby.leave(id, ALICE.id);
 		expect(left.ok).toBe(true);
 		if (!left.ok) return;
 		expect(left.room.members).toEqual([]);
 
-		// Gone from the front page at once — not after ROOM_STALE_MS, not after
-		// ROOM_IDLE_MS.
+		// Still on the front page for the grace, so leaving a room you were alone in does not read
+		// as the room being destroyed.
+		clock += EMPTY_ROOM_LISTED_MS - 1;
+		expect(lobby.offered().map((r) => r.id)).toEqual([id]);
+		// Then gone from it — long before ROOM_STALE_MS, let alone ROOM_IDLE_MS.
+		clock += 1;
 		expect(lobby.offered().map((r) => r.id)).toEqual([]);
 		// But not deleted: `get` still finds it, and the ordinary idle sweep
 		// still owns reaping it.
 		expect(lobby.get(id)).not.toBeUndefined();
 		expect(lobby.list().map((r) => r.id)).toEqual([id]);
+
+		// Someone coming back makes it an ordinary room again; emptied anew, a fresh grace.
+		expect(lobby.join(id, BOB).ok).toBe(true);
+		expect(lobby.offered().map((r) => r.id)).toEqual([id]);
+		clock += 10 * EMPTY_ROOM_LISTED_MS;
+		lobby.leave(id, BOB.id);
+		expect(lobby.offered().map((r) => r.id)).toEqual([id]);
+		clock += EMPTY_ROOM_LISTED_MS;
+		expect(lobby.offered().map((r) => r.id)).toEqual([]);
 	});
 });
 

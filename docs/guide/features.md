@@ -301,10 +301,15 @@ Card Table.
 
 **What it does.** **Leave**, at the start of a room's top row, takes you out
 of the room: you stop being one of its members and land on the front page.
-Clicking **Card Table** in the top bar from a room's page does the same. If
-the leader leaves, the room passes to whoever has been in it longest.
+Clicking **Card Table** in the top bar only takes you to the front page: you
+stay in the room, with your seat, and come back to it as you left it. A
+leader who leaves still leads the room when they come back. A room its last
+member has just left stays in the room list for two minutes, so it does not
+look deleted; after that it is hidden from the list, and deleted only once
+nobody has used it for hours.
 
-**How to use it.** Press **Leave**, or click **Card Table** at the top.
+**How to use it.** Press **Leave** to leave. Click **Card Table** at the top
+to step out to the front page and keep your place.
 
 **What it does not do.** Inside a watchparty room the table belongs to
 watchparty, so there is no Leave there; watchparty's own controls end it.
