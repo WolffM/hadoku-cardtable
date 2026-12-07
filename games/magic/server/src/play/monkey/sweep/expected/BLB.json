@@ -777,7 +777,7 @@
    "asks": [
     "selection: Dire Downdraft - Target creature's owner puts it on the top or bottom of their library. Select target creature (declined)",
     "selection: Dire Downdraft - Target creature's owner puts it on the top or bottom of their library. Select target creature",
-    "bar: Dire Downdraft - Target creature's owner puts it on the top or bottom of their library. Choose a library position (declined)"
+    "bar: Choose a library position (declined)"
    ],
    "server": []
   }
@@ -1028,11 +1028,11 @@
    "asks": [
     "selection: Feed the Cycle - Destroy target creature or planeswalker. (Additional cost: Forage) Select target creature or planeswalker (declined)",
     "selection: Feed the Cycle - Destroy target creature or planeswalker. (Additional cost: Forage) Select target creature or planeswalker",
-    "bar: Sacrifice Food (declined)",
+    "bar: Sacrifice Food - Destroy Hill Giant. (declined)",
     "selection: Feed the Cycle - Destroy target creature or planeswalker. (Additional cost: Forage) Select 3 or more to exile (declined)",
     "selection: Feed the Cycle - Destroy target creature or planeswalker. (Additional cost: {B}) Select target creature or planeswalker (declined)",
     "selection: Feed the Cycle - Destroy target creature or planeswalker. (Additional cost: Forage) Select target creature or planeswalker",
-    "bar: Sacrifice Food (declined)",
+    "bar: Sacrifice Food - Destroy Hill Giant. (declined)",
     "selection: Feed the Cycle - Destroy target creature or planeswalker. (Additional cost: Forage) Select 3 or more to exile"
    ],
    "server": []
@@ -2003,7 +2003,7 @@
    "asks": [
     "getChoices: Choose optional costs",
     "selection: Mind Spiral - Target player draws three cards. If the gift was promised, tap target creature an opponent controls and put a stun counter on it. (If a permanent with a stun counter would become u",
-    "selection: Mind Spiral - Select target Creature.OppCtrl Parent Targeted:[Forge AI]"
+    "selection: Mind Spiral - Select target creature an opponent controls Parent Targeted:[Forge AI]"
    ],
    "server": []
   },
@@ -2849,7 +2849,7 @@
    "cast": "resolved",
    "asks": [
     "getChoices: Seat 1 activated Season of the Burrow - Choose a mode",
-    "selection: Season of the Burrow - Exile target nonland permanent. Its controller draws a card. Select target Permanent.nonLand"
+    "selection: Season of the Burrow - Exile target nonland permanent. Its controller draws a card. Select target nonland permanent"
    ],
    "server": [
     "ask-auto-answered getChoices: the modes the modal spell prompt already picked"
@@ -3235,14 +3235,14 @@
   "accept": {
    "cast": "resolved",
    "asks": [
-    "selection: Stormchaser's Talent - Stormchaser's Talent: When this Class becomes level 2, return target instant or sorcery card from your graveyard to your hand. [Class Level: 2] Select target Instant"
+    "selection: Stormchaser's Talent - Stormchaser's Talent: When this Class becomes level 2, return target instant or sorcery card from your graveyard to your hand. [Class Level: 2] Select target instant"
    ],
    "server": []
   },
   "decline": {
    "cast": "resolved",
    "asks": [
-    "selection: Stormchaser's Talent - Stormchaser's Talent: When this Class becomes level 2, return target instant or sorcery card from your graveyard to your hand. [Class Level: 2] Select target Instant"
+    "selection: Stormchaser's Talent - Stormchaser's Talent: When this Class becomes level 2, return target instant or sorcery card from your graveyard to your hand. [Class Level: 2] Select target instant"
    ],
    "server": []
   }
@@ -3896,7 +3896,7 @@
   "accept": {
    "cast": "resolved",
    "asks": [
-    "bar: Wishing Well Do you want to play Shock?",
+    "bar: Do you want to play Shock?",
     "selection: Shock - Shock deals 2 damage to any target. (without paying its mana cost) Select any target"
    ],
    "server": []
@@ -3904,7 +3904,7 @@
   "decline": {
    "cast": "resolved",
    "asks": [
-    "bar: Wishing Well Do you want to play Shock? (declined)"
+    "bar: Do you want to play Shock? (declined)"
    ],
    "server": []
   }
@@ -3925,7 +3925,7 @@
   "accept": {
    "cast": "resolved",
    "asks": [
-    "bar: Do you want to pay 2 life?",
+    "bar: Pay 2 life?",
     "selection: Zoraline, Cosmos Caller - When you do, return target nonland permanent card with mana value 3 or less from your graveyard to the battlefield with a finality counter on it. Choose target nonland"
    ],
    "server": []
@@ -3933,7 +3933,7 @@
   "decline": {
    "cast": "resolved",
    "asks": [
-    "bar: Do you want to pay 2 life? (declined)"
+    "bar: Pay 2 life? (declined)"
    ],
    "server": []
   }
