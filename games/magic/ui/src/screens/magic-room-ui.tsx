@@ -832,9 +832,10 @@ export function RoomTableScreen({ roomId, tableId, step, initial }: { roomId: st
     <ClassicOptions formats={loaded.formats} poolId={poolId} leader={iAmLeader} disabled={formatLocked} onPool={choosePool} />
   );
   /**
-   * Classic's pool sits in the deck card under its filter row, where Free play's shelves sit (the
-   * operator, 2026-12-07), wherever the room draws that card. Anywhere it does not (a spectator, a
-   * series' table card, a tournament's lobby, hub or table page) it stays on the mode's line.
+   * Classic's pool sits in the deck card under its filter row, where Free play's shelves sit, so both
+   * modes choose a format beside the decks it narrows, wherever the room draws that card. Anywhere it
+   * does not (a spectator, a series' table card, a tournament's lobby, hub or table page) it stays on
+   * the mode's line, so the leader can always reach it.
    */
   const poolWithDecks = tableId === undefined && !tournamentLobby && !tournamentRounds && !spectating && !myDoorCard;
   const startRefused = startRefusal !== null && (
