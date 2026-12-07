@@ -965,7 +965,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
       return;
     }
     const box = root.getBoundingClientRect();
-    shakes.add(quake(canvas, root, { x: box.left + point.x, y: box.top + point.y, ...charger }, { ...weight, cracks: null }, key, null, ctx.tempo).cancel);
+    shakes.add(quake(canvas, { x: box.left + point.x, y: box.top + point.y, ...charger }, { ...weight, cracks: null }, key, null, ctx).cancel);
   }
 
   /**
@@ -1004,8 +1004,9 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     origin: Arrival['origin'],
     heft: number,
     pileOwner: 'you' | 'them' | null,
-    tempo: number,
+    ctx: MotionContext,
   ): void {
+    const { tempo } = ctx;
     const el = battlefieldCard(canvas, cardId);
     if (el === null) return;
     const root = overlay();
@@ -1026,18 +1027,9 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
         mark(now);
         const key = `entry:${cardId}`;
         const run = fast()
-          ? playLanding(canvas, root, now, weight, key, tempo)
-          : playEntry({
-              board: canvas,
-              overlay: root,
-              card: now,
-              from: entryFrom(origin, from, pileOwner, now),
-              motion: entryMotionFor(origin),
-              weight,
-              key,
-              tempo,
-            });
-        run.then(() => now.removeAttribute(ARRIVING_ATTR));
+          ? playLanding(canvas, now, weight, key, ctx)
+          : playEntry({ board: canvas, card: now, from: entryFrom(origin, from, pileOwner, now), motion: entryMotionFor(origin), weight, key }, ctx);
+        void run.finished.then(() => now.removeAttribute(ARRIVING_ATTR));
       }, delayMs, tempo);
       return;
     }
@@ -1340,9 +1332,9 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
         host.releasePT?.(change.cardId);
         const root = overlay();
         const card = battlefieldCard(canvas, change.cardId);
-        if (root !== null && card !== null) glintCard(root, card.querySelector('.board-card__face') ?? card, change, reduced(), schedule, tempo);
+        if (root !== null && card !== null) glintCard(card.querySelector('.board-card__face') ?? card, change, ctx);
         const badge = ptBadge(canvas, change.cardId);
-        if (badge !== null) impactBadge(badge, change, reduced(), schedule, tempo);
+        if (badge !== null) impactBadge(badge, change, schedule, ctx);
       };
       const delay = item === undefined ? startMs : nextDelay();
       if (item !== undefined) ptStaggered += 1;
@@ -1359,7 +1351,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
         arrival.fromPlayerId === undefined ? null : before?.players.find((p) => p.id === arrival.fromPlayerId)?.isViewer === true ? 'you' : 'them';
       // Off the stack: from where the stack drew its spell, read now — `placed.ts` takes that card away in this same commit.
       const from = arrival.stackItemId !== undefined ? stackBox(arrival.stackItemId) : (maker ?? sourceOf(item));
-      arrive(arrival.cardId, arrival.source, from, delay, arrival.origin, arrival.heft, pileOwner, tempo);
+      arrive(arrival.cardId, arrival.source, from, delay, arrival.origin, arrival.heft, pileOwner, ctx);
     }
     /*
      * Cards milled fly from their library to their graveyard as the effects start. The spell waits for them on the
@@ -1468,7 +1460,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
             plan.delayMs + contactMs(plan.kind),
             moment(() => {
               bang(target, `crash:${plan.sourceId}`, plan.amount, ctx, point, crashShare, plan.kind === 'charge' ? { w: from.w, h: from.h } : null);
-              if (launch !== null) shakes.add(recoil(target, launch, to, plan.amount, `crash:${plan.sourceId}`, tempo));
+              if (launch !== null) shakes.add(recoil(target, launch, to, plan.amount, `crash:${plan.sourceId}`, ctx).cancel);
             }),
           ),
         );
@@ -1487,13 +1479,13 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
       // Blasted as hard as what struck it hit: its partner's power when they met.
       const struckBy = (combat?.rams ?? []).find((r) => 'cardId' in r.target && r.target.cardId === plan.sourceId)?.power ?? plan.power;
       keep(
-        ram(root, source, from, to, plan.kind, end, `ram:${plan.sourceId}`, plan.delayMs, plan.power, struckBy, { start: plan.kind === 'charge' ? chargeStart : plan.delayMs, at: fanned.get(plan.sourceId) ?? null, weight, side: bent.get(plan.sourceId), tempo }),
+        ram(source, from, to, plan.kind, end, `ram:${plan.sourceId}`, plan.delayMs, plan.power, struckBy, { start: plan.kind === 'charge' ? chargeStart : plan.delayMs, at: fanned.get(plan.sourceId) ?? null, weight, side: bent.get(plan.sourceId) }, ctx).cancel,
         plan.delayMs + ramMs(plan.kind, end, weight),
       );
       // A creature killed by a blow it did not ram back into is blasted away from the one that struck it.
       if (struck !== null && !rammers.has(struck) && leaving.has(struck)) {
         const contact = plan.delayMs + contactMs(plan.kind);
-        keep(blast(root, target, from, to, `blast:${struck}`, contact, plan.power, tempo), contact + BLAST_MS);
+        keep(blast(target, from, to, `blast:${struck}`, contact, plan.power, ctx).cancel, contact + BLAST_MS);
       }
     }
     for (const later of afterBlows) later();

@@ -40,7 +40,7 @@
  */
 
 import { along, seedOf } from '@hadoku/ui-shell/effects';
-import { animate, centre, rel, Stage, type Point } from '@hadoku/ui-shell/motion';
+import { animate, centre, rel, Stage, STILL, type MotionContext, type Point, type Running } from '@hadoku/ui-shell/motion';
 
 import { homeEase, powerEase } from '../motion.ts';
 import { copyOfCard } from './departures.ts';
@@ -493,14 +493,11 @@ function mover(root: HTMLElement, source: HTMLElement, from: Box): { el: HTMLEle
   return { el: wrap, standIn: false };
 }
 
-/** Run `parts` on `el` (each from its own delay), at `tempo` (`./tempo.ts`), each a beat of the board's stage, then `done` when the last is over; returns a cancel. */
-function play(el: HTMLElement, parts: readonly { frames: Keyframe[]; delay: number; duration: number; easing?: string }[], done: () => void, tempo: number): () => void {
+/** Run `parts` on `el` (each from its own delay), at `ctx.tempo` (`./tempo.ts`), each a beat of the board's stage, then `done` when the last is over; as long as its last part. */
+function play(el: HTMLElement, parts: readonly { frames: Keyframe[]; delay: number; duration: number; easing?: string }[], done: () => void, ctx: MotionContext): Running {
   const stage = Stage.of(el);
-  const runs = parts.map((p) => animate(el, p.frames, { delay: p.delay, duration: p.duration, easing: p.easing ?? 'linear', fill: 'forwards' }, { tempo, stage }));
-  void runs[runs.length - 1]!.finished.then(done);
-  return () => {
-    for (const r of runs) r.cancel();
-  };
+  const runs = parts.map((p) => animate(el, p.frames, { delay: p.delay, duration: p.duration, easing: p.easing ?? 'linear', fill: 'forwards' }, { tempo: ctx.tempo, reduced: ctx.reduced, stage }));
+  return { finished: runs[runs.length - 1]!.finished.then(done), cancel: () => runs.forEach((r) => r.cancel()), endsInMs: Math.max(...parts.map((p) => p.delay + p.duration)) / ctx.tempo };
 }
 
 /**
@@ -509,10 +506,10 @@ function play(el: HTMLElement, parts: readonly { frames: Keyframe[]; delay: numb
  * creature is knocked: from the one that struck it. A charge forms up from `formation.start` at
  * `formation.at`, winds up and punches by `formation.weight` (its damage on the landing's curve;
  * `power` when not given) and bends to `formation.side` (`bendOf`; a coin when not given). Every length is on the
- * ram's own clock, which runs `formation.tempo` times the wall's (`./tempo.ts`). Returns a cancel that puts everything back.
+ * ram's own clock, which runs `ctx.tempo` times the wall's (`./tempo.ts`); it draws in `ctx.overlay`, and its cancel
+ * puts everything back.
  */
 export function ram(
-  root: HTMLElement,
   source: HTMLElement,
   from: Box,
   to: Box,
@@ -522,8 +519,10 @@ export function ram(
   delayMs: number,
   power: number,
   struckPower: number,
-  formation: { start: number; at: Point | null; weight?: number; side?: -1 | 1; tempo?: number } = { start: delayMs, at: null },
-): () => void {
+  formation: { start: number; at: Point | null; weight?: number; side?: -1 | 1 },
+  ctx: MotionContext,
+): Running {
+  const root = ctx.overlay;
   const { el, standIn } = mover(root, source, from);
   const strike = strikeOffset(from, to, kind);
   const contact = delayMs + contactMs(kind);
@@ -566,8 +565,7 @@ export function ram(
   } else if (end !== 'crumple') {
     parts.push({ frames: returnFrames(strike, tilt), delay: contact + HOLD_MS[end], duration: RETURN_MS, easing: home });
   }
-  const tempo = formation.tempo ?? 1;
-  const timer = standIn ? null : window.setTimeout(() => source.setAttribute(RAMMING_ATTR, ''), (kind === 'charge' ? formation.start : delayMs) / tempo);
+  const timer = standIn ? null : window.setTimeout(() => source.setAttribute(RAMMING_ATTR, ''), (kind === 'charge' ? formation.start : delayMs) / ctx.tempo);
   return play(
     el,
     parts,
@@ -578,7 +576,7 @@ export function ram(
         el.remove();
       }
     },
-    tempo,
+    ctx,
   );
 }
 
@@ -586,8 +584,8 @@ export function ram(
  * A creature that dies of a blow it did not ram back into: its departure's stand-in `target` stands
  * still until `atMs`, then is blasted away from `from` (the box of the one that struck it).
  */
-export function blast(root: HTMLElement, target: HTMLElement, from: Box, at: Box, key: string, atMs: number, power: number, tempo = 1): () => void {
-  if (!root.contains(target)) return () => undefined;
+export function blast(target: HTMLElement, from: Box, at: Box, key: string, atMs: number, power: number, ctx: MotionContext): Running {
+  if (!ctx.overlay.contains(target)) return STILL;
   const away = unit(from, at);
-  return play(target, [{ frames: blastFrames({ x: 0, y: 0 }, away, power), delay: atMs, duration: BLAST_MS, easing: 'cubic-bezier(0.15, 0.7, 0.3, 1)' }], () => undefined, tempo);
+  return play(target, [{ frames: blastFrames({ x: 0, y: 0 }, away, power), delay: atMs, duration: BLAST_MS, easing: 'cubic-bezier(0.15, 0.7, 0.3, 1)' }], () => undefined, ctx);
 }

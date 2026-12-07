@@ -5,7 +5,8 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { stubLayout } from '@hadoku/game-ui/fake-layout.testing.ts';
-import { prefersReducedMotion, setMotionChoices } from '@hadoku/ui-shell/motion';
+import { setMotionChoices } from '@hadoku/ui-shell/motion';
+import { motionContext } from '@hadoku/ui-shell/effects';
 
 import type { BoardCard, BoardPlayer, BoardView, StackEntry } from '../board-view.ts';
 import { BEAT_STAGGER_MS } from '../motion.ts';
@@ -153,11 +154,11 @@ describe('impactBadge', () => {
     const { badge } = board();
     const el = badge(7);
     const after = (fn: () => void, ms: number): void => void setTimeout(fn, ms);
-    impactBadge(el, { cardId: 7, from: { power: 2, toughness: 2 }, to: { power: 4, toughness: 2 } }, false, after);
+    impactBadge(el, { cardId: 7, from: { power: 2, toughness: 2 }, to: { power: 4, toughness: 2 } }, after, motionContext(el, { reduced: false }));
     expect(el.dataset.ptImpact).toBe('up');
     expect(el.dataset.ptMoved, 'the badge names what moved: power, not toughness').toBe('power');
     vi.advanceTimersByTime(PT_IMPACT_MS / 2);
-    impactBadge(el, { cardId: 7, from: { power: 4, toughness: 2 }, to: { power: 2, toughness: 0 } }, true, after);
+    impactBadge(el, { cardId: 7, from: { power: 4, toughness: 2 }, to: { power: 2, toughness: 0 } }, after, motionContext(el, { reduced: true }));
     vi.advanceTimersByTime(PT_IMPACT_MS / 2);
     expect(el.dataset.ptImpact, 'the first impact’s clear does not end the second').toBe('down');
     expect(el.dataset.ptMoved).toBe('power toughness');
@@ -260,11 +261,11 @@ describe('installNumbers: power and toughness', () => {
 describe('a P/T change with Card motion off', () => {
   afterEach(() => setMotionChoices({}));
   /** How these cases call the recipes. */
-  const badgeImpact = (overlay: HTMLElement, badge: HTMLElement, change: PTChange, after: (fn: () => void, ms: number) => void): void => {
-    void overlay;
-    impactBadge(badge, change, prefersReducedMotion(), after);
+  const badgeImpact = (overlay: HTMLElement, badge: HTMLElement, change: PTChange, after: (fn: () => void, ms: number) => void): void => void impactBadge(badge, change, after, motionContext(overlay));
+  const glint = (overlay: HTMLElement, face: Element, change: PTChange, after: (fn: () => void, ms: number) => void): void => {
+    void after;
+    glintCard(face, change, motionContext(overlay));
   };
-  const glint = (overlay: HTMLElement, face: Element, change: PTChange, after: (fn: () => void, ms: number) => void): void => glintCard(overlay, face, change, prefersReducedMotion(), after);
 
   it('the badge fades its impact in place and the glint is the fade-only one, each gone after its run', () => {
     vi.useFakeTimers();

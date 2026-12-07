@@ -8,6 +8,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { stubBox } from '@hadoku/game-ui/fake-layout.testing.ts';
 import { setMotionChoices } from '@hadoku/ui-shell/motion';
+import { motionContext } from '@hadoku/ui-shell/effects';
 
 import { ENTRY_MAX, ENTRY_MOTIONS, entryHeft, entryMotionFor, entryPower, entryWeight, landingWeight, playEntry, playLanding, type EntryRun, type EntryWeight } from './entries.ts';
 
@@ -190,7 +191,7 @@ describe('playLanding / playEntry: stand-in alignment and the shove', () => {
     face.className = 'board-card';
     card.append(face);
     void zone;
-    await playEntry({ board, overlay, card, from: null, motion: 'cast', weight: entryWeight(1), key: 'k1' });
+    await playEntry({ board, card, from: null, motion: 'cast', weight: entryWeight(1), key: 'k1' }, motionContext(overlay)).finished;
     // The row card is visible again, untouched in place — never a transform on it (table-fit).
     expect(card.style.visibility).toBe('');
     expect(card.style.transform).toBe('');
@@ -201,7 +202,7 @@ describe('playLanding / playEntry: stand-in alignment and the shove', () => {
     const { board, overlay, zone, cards } = boardWith(9, 4);
     const titan = cards[4]!;
     const before = [...zone.querySelectorAll('[data-board-card]')].map((el) => el.getAttribute('data-board-card'));
-    await playEntry({ board, overlay, card: titan, from: null, motion: 'cast', weight: entryWeight(12), key: 'k2' });
+    await playEntry({ board, card: titan, from: null, motion: 'cast', weight: entryWeight(12), key: 'k2' }, motionContext(overlay)).finished;
     const after = [...zone.querySelectorAll('[data-board-card]')].map((el) => el.getAttribute('data-board-card'));
     expect(after).toEqual(before);
     for (const c of cards) expect(c.style.visibility).toBe('');
@@ -210,8 +211,8 @@ describe('playLanding / playEntry: stand-in alignment and the shove', () => {
   it('a board taken down mid-arrival is drawn into no more, and its card is left shown', async () => {
     stubAnimate();
     for (const start of [
-      (b: ReturnType<typeof boardWith>) => playEntry({ board: b.board, overlay: b.overlay, card: b.cards[4]!, from: null, motion: 'cast', weight: entryWeight(12), key: 'gone' }),
-      (b: ReturnType<typeof boardWith>) => playLanding(b.board, b.overlay, b.cards[4]!, entryWeight(12), 'gone'),
+      (b: ReturnType<typeof boardWith>) => playEntry({ board: b.board, card: b.cards[4]!, from: null, motion: 'cast', weight: entryWeight(12), key: 'gone' }, motionContext(b.overlay)).finished,
+      (b: ReturnType<typeof boardWith>) => playLanding(b.board, b.cards[4]!, entryWeight(12), 'gone', motionContext(b.overlay)).finished,
     ]) {
       const b = boardWith(9, 4);
       const run = start(b);
@@ -228,7 +229,7 @@ describe('playLanding / playEntry: stand-in alignment and the shove', () => {
     stubAnimate();
     const { board, overlay, cards } = boardWith(1, 0);
     const card = cards[0]!;
-    await playLanding(board, overlay, card, entryWeight(8), 'k3');
+    await playLanding(board, card, entryWeight(8), 'k3', motionContext(overlay)).finished;
     expect(card.style.visibility).toBe('');
   });
 });
@@ -237,8 +238,8 @@ describe('playLanding / playEntry: stand-in alignment and the shove', () => {
 describe('an entry with Card motion off', () => {
   afterEach(() => setMotionChoices({}));
   /** How these cases call the recipes: what each drew is over once it settles. */
-  const enter = (run: EntryRun): Promise<unknown> => playEntry(run);
-  const land = (board: HTMLElement, overlay: HTMLElement, card: HTMLElement, weight: EntryWeight, key: string): Promise<unknown> => playLanding(board, overlay, card, weight, key);
+  const enter = ({ overlay, ...run }: EntryRun & { overlay: HTMLElement }): Promise<unknown> => playEntry(run, motionContext(overlay)).finished;
+  const land = (board: HTMLElement, overlay: HTMLElement, card: HTMLElement, weight: EntryWeight, key: string): Promise<unknown> => playLanding(board, card, weight, key, motionContext(overlay)).finished;
 
   it('an entry shows its row card again where it is, with no stand-in, debris or crack left', async () => {
     stubAnimate();

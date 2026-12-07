@@ -8,6 +8,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { stubBox } from '@hadoku/game-ui/fake-layout.testing.ts';
 import { setMotionChoices } from '@hadoku/ui-shell/motion';
+import { motionContext } from '@hadoku/ui-shell/effects';
 
 import { entryWeight, playLanding } from './entries.ts';
 import { QUAKE_ATTR, quake, type Anchor } from './quake.ts';
@@ -71,7 +72,7 @@ describe('quake', () => {
   it('a blow of 2 moves nothing: no shake, no cracks, nobody knocked', () => {
     const anims = stubAnimate();
     const { board, overlay, face } = table();
-    quake(board, overlay, atFace(face), entryWeight(2), 'q2');
+    quake(board, atFace(face), entryWeight(2), 'q2', null, motionContext(overlay));
     expect(anims.on).toEqual([]);
     expect(document.querySelector(`[${QUAKE_ATTR}]`)).toBeNull();
   });
@@ -79,7 +80,7 @@ describe('quake', () => {
   it('from 5 the table shakes, and nothing cracks yet', () => {
     const anims = stubAnimate();
     const { board, overlay, face } = table();
-    quake(board, overlay, atFace(face), entryWeight(5), 'q5');
+    quake(board, atFace(face), entryWeight(5), 'q5', null, motionContext(overlay));
     expect(anims.on).toEqual([board]);
     expect(document.querySelector('.board-entry__crackle')).toBeNull();
   });
@@ -87,14 +88,14 @@ describe('quake', () => {
   it('from 7 it cracks under the blow, marked as the quake it belongs to; from 8 the cards around it are knocked away, never one that is not drawn', () => {
     stubAnimate();
     const { board, overlay, zone, face, cards } = table();
-    quake(board, overlay, atFace(face), entryWeight(7), 'q7');
+    quake(board, atFace(face), entryWeight(7), 'q7', null, motionContext(overlay));
     expect(zone.querySelector('.board-entry__crackle')?.getAttribute(QUAKE_ATTR)).toBe('q7');
     expect(overlay.querySelector('.board-entry--shoved')).toBeNull();
 
     // A rammer's own card while its copy charges, and a dying card's kept gap: neither is drawn, so neither is copied.
     cards[1]!.setAttribute('data-ramming', '');
     cards[2]!.setAttribute('data-leaving-gap', '9');
-    quake(board, overlay, atFace(face), entryWeight(8), 'q8');
+    quake(board, atFace(face), entryWeight(8), 'q8', null, motionContext(overlay));
     const shoved = [...overlay.querySelectorAll<HTMLElement>(`.board-entry--shoved[${QUAKE_ATTR}="q8"]`)].map((el) => el.dataset.standIn);
     expect(shoved).toContain('3');
     expect(shoved).not.toContain('1');
@@ -104,10 +105,10 @@ describe('quake', () => {
   it('its cancel takes everything it drew off the table', async () => {
     const anims = stubAnimate();
     const { board, overlay, face } = table();
-    const q = quake(board, overlay, atFace(face), entryWeight(12), 'q12');
+    const q = quake(board, atFace(face), entryWeight(12), 'q12', null, motionContext(overlay));
     expect(document.querySelectorAll(`[${QUAKE_ATTR}]`).length).toBeGreaterThan(0);
     q.cancel();
-    await q.done;
+    await q.finished;
     expect(anims.cancelled).toContain(board);
     expect(document.querySelectorAll(`[${QUAKE_ATTR}]`)).toHaveLength(0);
   });
@@ -115,7 +116,7 @@ describe('quake', () => {
   it('a creature’s landing is the same quake', async () => {
     const anims = stubAnimate();
     const { board, overlay, cards } = table();
-    const landing = playLanding(board, overlay, cards[5]!, entryWeight(9), 'land');
+    const landing = playLanding(board, cards[5]!, entryWeight(9), 'land', motionContext(overlay)).finished;
     // The drop onto the table, then its weight.
     anims.finish();
     await vi.waitFor(() => expect(document.querySelector(`.board-entry__crackle[${QUAKE_ATTR}="land"]`)).not.toBeNull());
@@ -128,7 +129,7 @@ describe('quake', () => {
 describe('a quake with Card motion off', () => {
   afterEach(() => setMotionChoices({}));
   /** How these cases call the recipe: what it drew is over once this settles. */
-  const shakeTable = (board: HTMLElement, overlay: HTMLElement, at: Anchor, weight: EntryWeight, key: string): Promise<unknown> => quake(board, overlay, at, weight, key).done;
+  const shakeTable = (board: HTMLElement, overlay: HTMLElement, at: Anchor, weight: EntryWeight, key: string): Promise<unknown> => quake(board, at, weight, key, null, motionContext(overlay)).finished;
 
   it('cracks the table and knocks the cards around it, then takes every piece off and shows every card again', async () => {
     const anims = stubAnimate();

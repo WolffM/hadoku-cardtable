@@ -14,11 +14,11 @@
  * motion at all.
  */
 
-import { animate, centre, standIn as kitStandIn, type MotionContext, type Running } from '@hadoku/ui-shell/motion';
+import { animate, centre, standIn as kitStandIn, together, type MotionContext, type Running } from '@hadoku/ui-shell/motion';
 
 import { copyOfCard, LEAVING_GAP_ATTR } from './departures.ts';
 import type { CrackLook, EntryWeight } from './entries.ts';
-import { motionContext, seedOf, shake } from '@hadoku/ui-shell/effects';
+import { seedOf, shake } from '@hadoku/ui-shell/effects';
 import { RAMMING_ATTR } from './ram.ts';
 import './quake.css';
 
@@ -41,31 +41,15 @@ export function anchorOf(el: Element): Anchor {
 
 /**
  * A blow at `at` as heavy as `weight`: the table shakes, cracks and knocks the cards around it away,
- * each only past its own threshold. `self`, the card that landed, is never knocked. `done` settles
- * once everything it drew is gone; `cancel` takes it all off the table at once. At `tempo` (`./tempo.ts`).
+ * each only past its own threshold. `self`, the card that landed, is never knocked. It is over once
+ * everything it drew is gone; cancelling takes it all off the table at once. At `ctx.tempo` (`./tempo.ts`).
  */
-export function quake(
-  board: HTMLElement,
-  overlay: HTMLElement,
-  at: Anchor,
-  weight: EntryWeight,
-  key: string,
-  self: Element | null = null,
-  tempo = 1,
-): { done: Promise<unknown>; cancel: () => void } {
-  const anims: Running[] = [];
+export function quake(board: HTMLElement, at: Anchor, weight: EntryWeight, key: string, self: Element | null, ctx: MotionContext): Running {
+  const anims: Running[] = [shake(board, weight.shakePx, key, ctx)];
   const done: Promise<unknown>[] = [];
-  const ctx = motionContext(overlay, { tempo });
-  const still = shake(board, weight.shakePx, key, ctx);
   if (weight.cracks !== null) done.push(crackle(board, at, weight.cracks, key, anims, ctx));
   if (weight.shove.rings > 0) done.push(shove(board, at, self, weight, key, anims, ctx));
-  return {
-    done: Promise.all(done),
-    cancel: () => {
-      still.cancel();
-      for (const a of anims) a.cancel();
-    },
-  };
+  return { ...together(anims), finished: Promise.all(done).then(() => undefined) };
 }
 
 /** A row card a quake may copy and knock away: one drawn in its row right now — not a rammer's own card while its copy is out, a dying card's kept gap, a card waiting for its arrival or one another stand-in is drawing. */

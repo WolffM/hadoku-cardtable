@@ -1,8 +1,7 @@
 /*
  * A creature's power or toughness changing is drawn as an impact on its P/T badge (`Board.tsx`'s
- * `CreaturePT`), never as a silent re-ink (the operator, 2026-11-01: "whether it's a temporary -2/-2 from a
- * return to ravnica gatekeeper, or a battle-cry trigger from hero of bladehold, or a persistent effect it
- * needs to be visualized as 'impacting' the power/toughness of a creature").
+ * `CreaturePT`), never as a silent re-ink: a temporary -2/-2, a battle-cry trigger or a lasting effect is each
+ * seen impacting the creature's power and toughness.
  *
  * One mechanism, for every cause: {@link ptChanges} diffs each battlefield card's power and toughness
  * between two views, so a pump, a shrink, battle cry, an anthem coming or going, counters and an "until end
@@ -10,9 +9,8 @@
  * the damage marked on it is a separate field with its own hit (`numbers.ts`).
  *
  * `numbers.ts` draws each change at its resolution beat: a comet travels along the card's border ({@link glintCard}),
- * up from the bottom in the success colour for a gain, down from the top in the danger colour for a loss (the
- * operator, 2026-11-01: "an edge-glint on the card? bottom up for positive, top down for negative", then "comet
- * looks best"), and {@link impactBadge} rolls the numbers that moved
+ * up from the bottom in the success colour for a gain, down from the top in the danger colour for a loss, and
+ * {@link impactBadge} rolls the numbers that moved
  * in from below (up) or above (down), inside the badge's own box (`card.css`). The badge keeps its old numbers
  * until then (`./damage-hold.ts`'s `heldValues`). The glint is drawn in the board's overlay over the card's
  * face, never on the card itself, so nothing in a row moves (table-fit).
@@ -20,7 +18,8 @@
 
 import type { BoardCard, BoardView } from '../board-view.ts';
 import './pt-impact.css';
-import { markTempo, restartMark } from '@hadoku/ui-shell/motion';
+import { markTempo, restartMark, type MotionContext, type Running } from '@hadoku/ui-shell/motion';
+import { shownFor } from '@hadoku/ui-shell/effects';
 import { placeOver } from './departures.ts';
 
 /** A creature's two numbers, as Forge has them now (damage not taken off). */
@@ -101,23 +100,27 @@ export function ptBadge(root: ParentNode, cardId: number): HTMLElement | null {
 
 /**
  * The impact itself, on the badge as it is drawn now: restarted if one is already running, and cleared after
- * {@link PT_IMPACT_MS} at `tempo` (`./tempo.ts`), unless a newer impact has the badge by then. `after` runs on the
- * wall's clock.
+ * {@link PT_IMPACT_MS} at `ctx.tempo` (`./tempo.ts`), unless a newer impact has the badge by then; its reduced look
+ * under `ctx.reduced`. `after`, the layer's timer, runs on the wall's clock; cancelling clears the badge at once.
  */
-export function impactBadge(badge: HTMLElement, change: PTChange, reduced: boolean, after: (fn: () => void, ms: number) => void, tempo = 1): void {
-  markTempo(badge, tempo);
-  badge.toggleAttribute(PT_IMPACT_REDUCED_ATTR, reduced);
+export function impactBadge(badge: HTMLElement, change: PTChange, after: (fn: () => void, ms: number) => void, ctx: MotionContext): Running {
+  markTempo(badge, ctx.tempo);
+  badge.toggleAttribute(PT_IMPACT_REDUCED_ATTR, ctx.reduced);
   const moved = [change.from.power !== change.to.power ? 'power' : '', change.from.toughness !== change.to.toughness ? 'toughness' : ''].filter(Boolean);
   badge.setAttribute(PT_MOVED_ATTR, moved.join(' '));
-  restartMark(badge, PT_IMPACT_ATTR, {
+  let over = (): void => undefined;
+  const finished = new Promise<void>((done) => (over = done));
+  const stop = restartMark(badge, PT_IMPACT_ATTR, {
     value: ptDirection(change),
-    ms: PT_IMPACT_MS / tempo,
+    ms: PT_IMPACT_MS / ctx.tempo,
     after: (end, ms) =>
       after(() => {
         end();
         if (!badge.hasAttribute(PT_IMPACT_ATTR)) clearImpact(badge);
+        over();
       }, ms),
   });
+  return { finished, cancel: () => (stop(), over()), endsInMs: PT_IMPACT_MS / ctx.tempo };
 }
 
 /** The badge as it was before any impact: what a board being torn down calls on every badge still marked. */
@@ -129,17 +132,18 @@ export function clearImpact(badge: Element): void {
 
 /**
  * The comet: a short head of light with a tail, running along the card's border from the bottom up or the top down,
- * drawn in the board's overlay over `face` (its box and its corner radius) and gone after {@link PT_IMPACT_MS}, at `tempo`.
+ * drawn in `ctx`'s overlay over `face` (its box and its corner radius) and gone after {@link PT_IMPACT_MS}, at `ctx.tempo`.
  * Reduced motion: the border lights faintly and fades where it is, with nothing running along it.
  */
-export function glintCard(overlay: HTMLElement, face: Element, change: PTChange, reduced: boolean, after: (fn: () => void, ms: number) => void, tempo = 1): void {
+export function glintCard(face: Element, change: PTChange, ctx: MotionContext): Running {
+  const { overlay } = ctx;
   const box = overlay.getBoundingClientRect();
   const r = face.getBoundingClientRect();
   const el = overlay.ownerDocument.createElement('div');
   el.className = PT_GLINT_CLASS;
   el.setAttribute('aria-hidden', 'true');
   el.dataset.ptGlint = ptDirection(change);
-  if (reduced) el.dataset.ptGlintReduced = '';
+  if (ctx.reduced) el.dataset.ptGlintReduced = '';
   placeOver(el, r, box, { sized: true });
   const card = face.querySelector('.card') ?? face;
   el.style.borderRadius = getComputedStyle(card).borderRadius;
@@ -150,7 +154,7 @@ export function glintCard(overlay: HTMLElement, face: Element, change: PTChange,
   comet.className = 'pt-glint__comet';
   rim.append(comet);
   el.append(rim);
-  markTempo(el, tempo);
+  markTempo(el, ctx.tempo);
   overlay.append(el);
-  after(() => el.remove(), PT_IMPACT_MS / tempo);
+  return shownFor(el, PT_IMPACT_MS / ctx.tempo);
 }

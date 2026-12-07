@@ -25,6 +25,7 @@ import type { LiveMatch } from '../match.ts';
 import { handCardWidth, sizeAsCard } from '../../card-size.ts';
 import { GLIDE_MS } from '../../motion.ts';
 import { centre, prefersReducedMotion } from '@hadoku/ui-shell/motion';
+import { motionContext } from '@hadoku/ui-shell/effects';
 import { cardBox, overlayOf } from '../board-dom.ts';
 import { copyOfCard } from '../departures.ts';
 import { entryHeft, landingWeight, playEntry, type EntryWeight } from '../entries.ts';
@@ -143,8 +144,8 @@ function cancelReturnTimer(id: number): void {
  * draws it now (`card-size.ts`'s `handCardWidth`; `.board-card`'s own rule,
  * `card.css`, already draws off this property). A card being cast is a hand
  * card's size from the lift to the stack, and only its landing shrinks it into
- * its battlefield slot (the operator, 2026-10-15: "casting cards are just as
- * big as hand cards and shrink down to card size once they resolve") — out of
+ * its battlefield slot: a card being cast is as big as a hand card and shrinks
+ * to card size once it resolves. Out of
  * the hand's grid it would otherwise draw at the row's uncapped `--card-w`,
  * wider than a crowded hand's narrowed column. Set once, at the lift (not on
  * every move: the measure is a layout), so nothing changes size later — a `'parked'` or `'carried'` card
@@ -263,7 +264,7 @@ export function parkedGhost(root: ParentNode, id: number): HTMLElement | null {
 /**
  * How close a stand-in's centre is to its card's to count as already there (`landCastGhost`). The
  * other screen's back can be caught in the last few px of its glide into the gap when the card is
- * drawn there (w67-shaman's Grizzly Bears: 449,280 and 450,282 against 454,280).
+ * drawn there (a measured Grizzly Bears: 449,280 and 450,282 against 454,280).
  */
 const IN_PLACE_PX = 8;
 
@@ -314,7 +315,7 @@ export function castLandingWeight(view: BoardView | null, cardId: number | null)
  *
  * Anywhere else — a back going home to the other seat's hand when their cast is cancelled — it floats
  * there, shrinking to its slot's size. `tempo`: how fast the trip plays (`../tempo.ts`), for a card
- * travelling from its maker.
+ * travelling from its maker. Its gesture callers hand no context, so the landing's is built here from it.
  */
 export function landCastGhost(root: ParentNode, id: number | null, ghost: HTMLElement, from: Point, arrived: HTMLElement, weight: EntryWeight | null = null, tempo = 1): Landing {
   const box = arrived.getBoundingClientRect();
@@ -346,7 +347,7 @@ export function landCastGhost(root: ParentNode, id: number | null, ghost: HTMLEl
     arrived.removeAttribute(CAST_LANDING_ATTR);
     const board = (root.querySelector('.board') ?? root) as HTMLElement;
     const key = `cast:${id ?? arrived.getAttribute('data-board-card') ?? `${to.x}:${to.y}`}`;
-    void playEntry({ board, overlay, card: arrived, from: ghost, motion: 'cast', weight, key, tempo, onLanded: (card) => card.removeAttribute(CAST_LANDING_ATTR) });
+    void playEntry({ board, card: arrived, from: ghost, motion: 'cast', weight, key, onLanded: (card) => card.removeAttribute(CAST_LANDING_ATTR) }, motionContext(overlay, { tempo }));
     arrived.setAttribute(CAST_LANDING_ATTR, '');
     ghost.remove();
     return { how, ...landing };

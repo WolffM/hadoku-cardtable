@@ -6,6 +6,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { stubBox } from '@hadoku/game-ui/fake-layout.testing.ts';
+import { motionContext } from '@hadoku/ui-shell/effects';
 
 import { damagePower, powerEase } from '../motion.ts';
 import { entryWeight } from './entries.ts';
@@ -54,7 +55,7 @@ describe('ram', () => {
     const animate = vi.fn(() => ({ finished, cancel: () => undefined }) as unknown as Animation);
     HTMLElement.prototype.animate = animate;
     vi.useFakeTimers();
-    ram(root, card, from, { x: 138, y: 100, w: 78, h: 108 }, 'meet', 'bounce', 'k', 0, 0, 0);
+    ram(card, from, { x: 138, y: 100, w: 78, h: 108 }, 'meet', 'bounce', 'k', 0, 0, 0, { start: 0, at: null }, motionContext(root));
     expect(reads, 'no box read while the attack is drawn: each lays the page out again').not.toHaveBeenCalled();
     expect(rootReads).not.toHaveBeenCalled();
     const copy = root.querySelector<HTMLElement>('.board-ram')!;
@@ -216,7 +217,7 @@ describe('a charge’s wind-up and punch', () => {
     }) as unknown as typeof HTMLElement.prototype.animate;
     // Formed up exactly where it stands, 400px below where it strikes the avatar (less 0.4 of its own reach), on the curve `draw` picks.
     vi.spyOn(Math, 'random').mockReturnValue(draw);
-    ram(root, card, { x: 500, y: 900, w: 60, h: 84 }, { x: 500, y: 900 - 400 - 84 * 0.2, w: 40, h: 40 }, 'charge', 'charge', 'k', 0, damagePower(amount), 0, { start: 0, at: { x: 0, y: 0 }, weight: entryWeight(amount).power });
+    ram(card, { x: 500, y: 900, w: 60, h: 84 }, { x: 500, y: 900 - 400 - 84 * 0.2, w: 40, h: 40 }, 'charge', 'charge', 'k', 0, damagePower(amount), 0, { start: 0, at: { x: 0, y: 0 }, weight: entryWeight(amount).power }, motionContext(root));
     const launch = ALIGN_MS;
     const lands = contactMs('charge');
     // Every part between its turn to face the player and the blow, as a position at a given ms.
@@ -293,7 +294,7 @@ describe('a charge’s wind-up and punch', () => {
     froms.forEach((from, i) => {
       const card = document.createElement('li');
       document.body.append(card);
-      ram(root, card, from, player, 'charge', 'charge', `k${i}`, 0, damagePower(4), 0, { start: 0, at: spots[i]!, weight: entryWeight(4).power, side: sides[i] });
+      ram(card, from, player, 'charge', 'charge', `k${i}`, 0, damagePower(4), 0, { start: 0, at: spots[i]!, weight: entryWeight(4).power, side: sides[i] }, motionContext(root));
     });
     // Which way each bows off the straight line from where it winds up to the avatar: + its right, − its left.
     const bows = flights.map((frames) => {
@@ -349,7 +350,7 @@ describe('a charge’s way home', () => {
       return { finished: new Promise(() => undefined), cancel: () => undefined } as unknown as Animation;
     }) as unknown as typeof HTMLElement.prototype.animate;
     const weight = entryWeight(amount).power;
-    ram(root, card, { x: 500, y: 900, w: 60, h: 84 }, { x: 500, y: 480, w: 40, h: 40 }, 'charge', 'charge', 'k', 0, damagePower(amount), 0, { start: 0, at: { x: 0, y: 0 }, weight });
+    ram(card, { x: 500, y: 900, w: 60, h: 84 }, { x: 500, y: 480, w: 40, h: 40 }, 'charge', 'charge', 'k', 0, damagePower(amount), 0, { start: 0, at: { x: 0, y: 0 }, weight }, motionContext(root));
     const back = calls[calls.length - 1]!;
     return { hold: Number(back.delay) - contactMs('charge'), ms: Number(back.duration), ease: String(back.easing), ends: ramMs('charge', 'charge', weight) };
   };

@@ -13,7 +13,7 @@ import { readSheet, withoutComments } from '@hadoku/game-ui/css-source.testing.t
 
 import type { BoardCard, BoardPlayer, BoardView, StackEntry } from '../board-view.ts';
 import { ATTACK_BEAT_MS, boardStage, BOLT_STAGGER_MS, CUE, HIT_MS, damagePower, GLIDE_MS, REVEAL_BEAT_MS, type BoardSound } from '../motion.ts';
-import { damageSize } from '@hadoku/ui-shell/effects';
+import { damageSize, motionContext } from '@hadoku/ui-shell/effects';
 
 const boardSoundsAt = (seq: number): readonly BoardSound[] => stage.cueAt<readonly BoardSound[]>(CUE.sounds, seq) ?? [];
 const lifeImpactAt = (seq: number): number | null => stage.cueAt(CUE.life, seq);
@@ -1292,7 +1292,7 @@ describe('installNumbers: a charge on a player', () => {
     }) as unknown as typeof HTMLElement.prototype.animate;
     const face = document.createElement('div');
     face.append(Object.assign(document.createElement('span'), { className: RECOIL_ART.slice(1) }));
-    recoil(face, { x: 0, y: 0 }, { x: 0, y: 10 }, 5, 'stage-r');
+    recoil(face, { x: 0, y: 0 }, { x: 0, y: 10 }, 5, 'stage-r', motionContext(face));
     delete (HTMLElement.prototype as { animate?: unknown }).animate;
     expect(made.map((anim) => stage.isBeat(anim)), 'nothing waits for a recoil').toEqual([false]);
   });

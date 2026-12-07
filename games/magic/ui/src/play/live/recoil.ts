@@ -1,7 +1,6 @@
 /*
  * A struck player's avatar recoils from a creature's blow: pushed along the strike, away from the
- * attacker (the operator, 2026-11-01: "something i would have liked is the actual player avatar
- * moving a bit from the impact. currently it doesn't move at all"). As heavy as the rest of the blow, on the landing's own curve (`entries.ts`'s
+ * attacker, so the player is seen taking it. As heavy as the rest of the blow, on the landing's own curve (`entries.ts`'s
  * `entryPower`): a 1-damage poke barely nudges it, a blow of 15 or more shoves it a modest way, never
  * off its seat's bar.
  *
@@ -10,13 +9,13 @@
  *
  * Only the avatar's art moves (`.face__avatar`), by a transform the compositor runs: no box is read
  * here, the strike's direction is the ram's own, measured before any copy was drawn. It is not one of
- * the beats (no `stage` in its context): nothing waits for it (AF216). Every screen draws it
+ * the beats (no `stage` in its context): nothing waits for it. Every screen draws it
  * on its own copy of the face, and successive blows add up (`composite: 'add'`) rather than cut each
  * other off.
  */
 
 import { entryPower } from './entries.ts';
-import { animate } from '@hadoku/ui-shell/motion';
+import { animate, STILL, type MotionContext, type Running } from '@hadoku/ui-shell/motion';
 
 import { homeOf } from './ram.ts';
 
@@ -54,14 +53,14 @@ export function recoilFrames(dx: number, dy: number, r: ReturnType<typeof recoil
 
 /**
  * Recoil `face`'s avatar from a blow of `damage` struck from `from` to `to` (any shared coordinates:
- * only the direction counts). `key` names the animation `recoil:<key>`. Returns a cancel; does
- * nothing without the art.
+ * only the direction counts), at `ctx.tempo`. `key` names the animation `recoil:<key>`. Does nothing
+ * without the art.
  */
-export function recoil(face: Element, from: { x: number; y: number }, to: { x: number; y: number }, damage: number, key: string, tempo = 1): () => void {
+export function recoil(face: Element, from: { x: number; y: number }, to: { x: number; y: number }, damage: number, key: string, ctx: MotionContext): Running {
   const art = face.querySelector<HTMLElement>(RECOIL_ART);
-  if (art === null) return () => undefined;
+  if (art === null) return STILL;
   const d = Math.hypot(to.x - from.x, to.y - from.y);
   const [dx, dy] = d === 0 ? [0, -1] : [(to.x - from.x) / d, (to.y - from.y) / d];
   const r = recoilOf(damage);
-  return animate(art, recoilFrames(dx, dy, r), { id: `recoil:${key}`, duration: r.ms, composite: 'add' }, { tempo }).cancel;
+  return animate(art, recoilFrames(dx, dy, r), { id: `recoil:${key}`, duration: r.ms, composite: 'add' }, { tempo: ctx.tempo, reduced: ctx.reduced });
 }

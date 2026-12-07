@@ -30,10 +30,10 @@
  * have nowhere else to come from. `playLanding` is the landing alone, for Fast Mode: no travel.
  */
 
-import { animate, centre, markTempo, rel, type Box, type MotionContext } from '@hadoku/ui-shell/motion';
+import { animate, centre, markTempo, rel, type Box, type MotionContext, type Running } from '@hadoku/ui-shell/motion';
 
 import { powerEase, powerSize } from '../motion.ts';
-import { motionContext, seedOf } from '@hadoku/ui-shell/effects';
+import { seedOf } from '@hadoku/ui-shell/effects';
 import { anchorOf, quake, shadow, standIn } from './quake.ts';
 import './entries.css';
 
@@ -172,7 +172,6 @@ function hang(w: EntryWeight | null): { lift: number; scale: number; dropMs: num
 export interface EntryRun {
   /** The board's `.board` element: what shakes. */
   board: HTMLElement;
-  overlay: HTMLElement;
   /** The creature's row card, already rendered; hidden until the stand-in lands. */
   card: HTMLElement;
   /** Where it came from — a graveyard pile, a hand, or whatever draws the card when a `cast` starts (its stand-in, the stack's card, or the box it was last drawn in); null when it has nowhere to travel from (exile). Read once, as `playEntry` starts. */
@@ -183,9 +182,10 @@ export interface EntryRun {
   key: string;
   /** The stand-in has touched down and the row card (as drawn now) is shown in its place: the weight effects are still to run. */
   onLanded?: (card: HTMLElement) => void;
-  /** How fast it plays (`./tempo.ts`): 1 when not given. */
-  tempo?: number;
 }
+
+/** An entry's run as a motion `ms` long that runs to its end: its cancel does nothing, and a board taken down is drawn into no more. */
+const toEnd = (run: Promise<unknown>, ms: number): Running => ({ finished: run.then(() => undefined), cancel: () => undefined, endsInMs: ms });
 
 const DRAINED = 'grayscale(1) brightness(0.55) contrast(1.1)';
 
@@ -231,11 +231,12 @@ function trailShadow(a: { x: number; y: number }, b: { x: number; y: number }, k
   }
 }
 
-/** Play one entry — the climb to the hang point, by motion, then the landing; resolves when everything it drew is gone. */
-export async function playEntry(run: EntryRun): Promise<void> {
-  const { board, overlay, card, from, motion, weight, key } = run;
-  const ctx = motionContext(overlay, { tempo: run.tempo });
-  const { tempo } = ctx;
+/** Play one entry in `ctx`'s overlay — the climb to the hang point, by motion, then the landing; over when everything it drew is gone. */
+export const playEntry = (run: EntryRun, ctx: MotionContext): Running => toEnd(enter(run, ctx), entryDurationMs(run.motion, run.weight) / ctx.tempo);
+
+async function enter(run: EntryRun, ctx: MotionContext): Promise<void> {
+  const { board, card, from, motion, weight, key } = run;
+  const { overlay, tempo } = ctx;
   const { lift, scale } = hang(weight);
   const box = (): DOMRect => overlay.getBoundingClientRect();
 
@@ -340,7 +341,7 @@ async function landingDrop(wrap: HTMLElement, weight: EntryWeight, ctx: MotionCo
 
 /** The weight effects alone, anchored at `slot` (overlay-relative): the pressure ring and debris under the card, and the table's own quake (`quake.ts`: the shake, cracks and the shove). */
 function landingEffects(board: HTMLElement, card: HTMLElement, slot: Box, weight: EntryWeight, key: string, ctx: MotionContext): Promise<unknown> {
-  const done: Promise<unknown>[] = [quake(board, ctx.overlay, anchorOf(card), weight, key, card, ctx.tempo).done];
+  const done: Promise<unknown>[] = [quake(board, anchorOf(card), weight, key, card, ctx).finished];
   if (weight.debris > 0) done.push(debris(slot, weight.power, weight.debris, key, ctx));
   if (weight.thump) done.push(thump(slot, weight.power, ctx));
   return Promise.all(done);
@@ -351,8 +352,11 @@ function landingEffects(board: HTMLElement, card: HTMLElement, slot: Box, weight
  * on the row card itself (Fast Mode draws no travel, so it is never hidden), then the same weight
  * effects `playEntry` ends with.
  */
-export async function playLanding(board: HTMLElement, overlay: HTMLElement, card: HTMLElement, weight: EntryWeight, key: string, tempo = 1): Promise<void> {
-  const ctx = motionContext(overlay, { tempo });
+export const playLanding = (board: HTMLElement, card: HTMLElement, weight: EntryWeight, key: string, ctx: MotionContext): Running =>
+  toEnd(land(board, card, weight, key, ctx), hang(weight).dropMs / ctx.tempo);
+
+async function land(board: HTMLElement, card: HTMLElement, weight: EntryWeight, key: string, ctx: MotionContext): Promise<void> {
+  const { overlay } = ctx;
   await landingDrop(card, weight, ctx);
   // A board taken down while the card came down is drawn into no more.
   if (!overlay.isConnected) return;
