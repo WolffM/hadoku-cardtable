@@ -8,7 +8,7 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { stubBox } from '@hadoku/game-ui/fake-layout.testing.ts';
 import { createElement } from 'react';
-import { act, cleanup, fireEvent } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 
 import { cardStateKey, DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
 
@@ -20,6 +20,10 @@ import { toBoardView } from './adapter.ts';
 import type { BoardCard, BoardCardChoice, BoardCardState, BoardCardWaiting, BoardView } from './board-view.ts';
 import { keywordGlyph } from './card-words.ts';
 import { Board } from './Board.tsx';
+import { CardOnBoard } from './CardOnBoard.tsx';
+import { HoldsContext, type BoardHolds } from './CardBadges.tsx';
+import { heldValues } from './live/damage-hold.ts';
+import type { PT } from './live/pt-impact.ts';
 import type { BoardInteraction } from './interaction.ts';
 import { boardFromFixture, loadPackets } from './fixtures.ts';
 import { foldPackets } from './fold.ts';
@@ -113,6 +117,18 @@ describe('power and toughness on the board (#12, #18)', () => {
       of: ['power', 'toughness'],
       states: ['buffed', 'damaged'],
     });
+  });
+
+  it('draws a held creature with the held numbers, not Forge’s, until the hold is released', () => {
+    const entry = urchin(3, 4, 0, { power: 1, toughness: 2 }).players.find((p) => p.isViewer)!.battlefield.find((c) => c.id === 21)!;
+    const holds: BoardHolds = { damage: heldValues<number>(), pt: heldValues<PT>() };
+    holds.pt.hold(21, { power: 1, toughness: 2 });
+    const { container } = render(
+      createElement(HoldsContext.Provider, { value: holds }, createElement('ul', null, createElement(CardOnBoard, { entry, interaction: undefined, slot: 'front' }))),
+    );
+    expect(badge(container, 21)?.text, 'the numbers from before the hit still in the air').toBe('1/2');
+    act(() => holds.pt.release(21));
+    expect(badge(container, 21)?.text, 'Forge’s numbers, once the hit lands').toBe('3/4');
   });
 
   /**
