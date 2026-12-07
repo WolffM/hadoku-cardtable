@@ -5,9 +5,10 @@
  * `rebuild.jvm.test.ts` rebuilds real games against real Forge.
  */
 
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import type { ServerFrame } from '@hadoku/forge-wire';
 import { LIBRARY_CARD_COSTS } from '@hadoku/deck/library';
@@ -19,7 +20,7 @@ import type { BridgeCommand, BridgeLine } from '../bridge-protocol.js';
 import type { ForgeMatchSpec } from '../forge-spec.js';
 import { boardDigest } from './position.js';
 import { createMatchRecordingWriter } from '@hadoku/game-server/play/recording/writer';
-import { canRebuild, publicStreamPath, rebuild, type ActionCmdLine } from './rebuild.js';
+import { actionLogPath, canRebuild, canRebuildBoolean, publicStreamPath, readActionLog, rebuild, type ActionCmdLine } from './rebuild.js';
 
 const recordingsDir = process.env.CARDTABLE_RECORDINGS_DIR ?? join(tmpdir(), 'cardtable-rebuild-test');
 mkdirSync(recordingsDir, { recursive: true });
@@ -75,6 +76,21 @@ describe('canRebuild', () => {
 	it('allows two humans, this server\'s own pin and bridge, and a seed', () => {
 		const r = canRebuild({ pin: 'pin-1', bridge: 'bridge-1', spec: specWith(1, false) }, running);
 		expect(r).toEqual({ ok: true });
+	});
+});
+
+describe('an action log written before its header kept the game apart', () => {
+	// A `v:2` header, as the recorder wrote it then: the jar's pin and the bridge at the top. Such logs are kept a year.
+	const V2_HEADER = '{"t":"header","v":2,"matchId":"m-v2header01","roomId":null,"pin":"p","bridge":"b","server":"s","startedAt":"2026-11-01T00:00:00.000Z","spec":{"seed":7,"seats":[{"name":"Player 1","ai":false,"deck":null},{"name":"Player 2","ai":false,"deck":null}]}}';
+
+	it('is offered for rebuild on the pin and bridge it was played on, and refused on another pin', async () => {
+		const dir = join(recordingsDir, 'v2-header');
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(actionLogPath(dir, 'm-v2header01'), gzipSync(Buffer.from(`${V2_HEADER}\n{"t":"end","endedAt":"2026-11-01T00:10:00.000Z","reason":"game-over"}\n`, 'utf8')));
+		const [header] = await readActionLog(dir, 'm-v2header01');
+		if (header?.t !== 'header') throw new Error('no header line');
+		expect(canRebuildBoolean(header, { pin: 'p', bridge: 'b' })).toBe(true);
+		expect(canRebuildBoolean(header, { pin: 'q', bridge: 'b' })).toBe(false);
 	});
 });
 
