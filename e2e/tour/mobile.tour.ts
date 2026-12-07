@@ -6,7 +6,7 @@
 import { test, type Page } from '@playwright/test';
 
 import { PREFIX } from '../identities.ts';
-import { clickHandCard, enabledOk, enterMyGames, handCardNamed, litCard, offeredNamed, pressPaymentAuto, says, stackCount, twoLegalDecks } from '../play/board.ts';
+import { clickHandCard, enabledOk, enterMyGames, handCardNamed, litCard, MATCH_URL, matchIdOf, offeredNamed, pressPaymentAuto, says, stackCount, twoLegalDecks } from '../play/board.ts';
 import { answerPrompt, pressIfThere } from '../play/prompts.ts';
 import { keepBothHands, matchUrl, readScenario } from '../play/scenario.ts';
 import { signIn, type Friend } from '../play/browser.ts';
@@ -251,10 +251,9 @@ test('room: constructed room, a live match through the room, spectator, result, 
     await alice.page.waitForTimeout(800);
     await shot(alice.page, 'room-ready', { area: 'rooms', route: '#/room/<id>', state: 'deck chosen, ready' }, { full: true });
     await bob.page.getByTestId('ready-toggle').click();
-    const matchRe = /#\/match\/(m-[0-9a-f]{12})$/;
-    await alice.page.waitForURL(matchRe, { timeout: 120_000 });
-    await bob.page.waitForURL(matchRe, { timeout: 120_000 });
-    const matchId = matchRe.exec(alice.page.url())![1]!;
+    await alice.page.waitForURL(MATCH_URL, { timeout: 120_000 });
+    await bob.page.waitForURL(MATCH_URL, { timeout: 120_000 });
+    const matchId = matchIdOf(alice.page.url())!;
     for (const f of [alice, bob]) await f.page.locator('[aria-label="Game board"]').waitFor({ timeout: 60_000 });
 
     const seen = new Set<string>();
@@ -772,9 +771,8 @@ test('tournament: lobby, face-off, hub and bracket, standings', async ({ browser
       }
       await shot(alice.page, 'tourney2-lobby-deck', T('#/room/<id>', 'Classic tournament lobby, deck chosen'), { full: true });
       for (const f of [alice, bob]) await tapOn(f.page.getByTestId('ready-toggle'));
-      const matchRe = /#\/match\/m-[0-9a-f]{12}$/;
       // Paired: each stays on the room page, their table lit, and reaches its game by their own presses.
-      await enterMyGames([alice.page, bob.page], matchRe, 60_000);
+      await enterMyGames([alice.page, bob.page], MATCH_URL, 60_000);
       for (let game = 0; game < 2; game++) {
         await openActionMenuIfPresent(bob.page);
         await tapOn(bob.page.getByTestId('live-concede'));
@@ -791,7 +789,7 @@ test('tournament: lobby, face-off, hub and bracket, standings', async ({ browser
         // The next game exists once both are ready, and neither screen opens it: each enters it with a press.
         for (const f of [alice, bob]) await tapOn(f.page.getByTestId('game-result-enter'), { timeout: 60_000 });
         for (const f of [alice, bob]) {
-          await f.page.waitForURL((address) => matchRe.test(address.toString()) && address.toString() !== game1, { timeout: 60_000 });
+          await f.page.waitForURL((address) => MATCH_URL.test(address.toString()) && address.toString() !== game1, { timeout: 60_000 });
           await f.page.locator('[aria-label="Game board"]').waitFor({ timeout: 60_000 });
         }
       }

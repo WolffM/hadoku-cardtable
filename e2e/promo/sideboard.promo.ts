@@ -6,7 +6,7 @@
  */
 import { test, type Page } from '@playwright/test';
 
-import { says } from '../play/board.ts';
+import { MATCH_URL, matchIdOf, says } from '../play/board.ts';
 import { concede } from '../play/concede.ts';
 import { confirmYes } from '../play/confirm.ts';
 import { forgeAvailability, startPlayStack, type PlayStack } from '../play/harness.ts';
@@ -16,7 +16,6 @@ import { deliberateClick, humanRest, pressIfThere, until } from './drive.ts';
 import { HERO, openPromoFriend, RIVAL, startFilm } from './rig.ts';
 
 const PREFIX = '/cardtable';
-const MATCH_URL = /#\/match\/(m-[0-9a-f]{12})$/;
 const ERA = 'legacy-2025-06-30';
 
 const deckTile = (page: Page, name: RegExp) => page.getByTestId('deck-mine').locator('[data-deck-id]', { hasText: name }).first();
@@ -61,7 +60,7 @@ test('sideboard: between games, two cards in, two out', async ({ browser }) => {
     await hero.page.getByTestId('ready-toggle').click();
     await rival.page.getByTestId('ready-toggle').click();
     await hero.page.waitForURL(MATCH_URL, { timeout: 120_000 });
-    const game1 = MATCH_URL.exec(hero.page.url())?.[1];
+    const game1 = matchIdOf(hero.page.url());
     await keepBoth(hero.page, rival.page);
     await hero.page.waitForLoadState('networkidle').catch(() => undefined);
     await film.beat(1_000);
@@ -101,7 +100,7 @@ test('sideboard: between games, two cards in, two out', async ({ browser }) => {
     await deliberateClick(hero.page, hero.page.getByTestId('sideboard-ready'), { hover: 500 });
     film.mark('ready');
     await until('game 2 starts', async () => {
-      const id = MATCH_URL.exec(hero.page.url())?.[1];
+      const id = matchIdOf(hero.page.url());
       return id !== undefined && id !== game1;
     }, 120_000, 300, hero.page);
     await keepBoth(hero.page, rival.page);

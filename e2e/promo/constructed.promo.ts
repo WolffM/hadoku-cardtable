@@ -7,7 +7,7 @@ import { test, type Page } from '@playwright/test';
 
 import { forgeAvailability, startPlayStack, type PlayStack } from '../play/harness.ts';
 import { confirmYes } from '../play/confirm.ts';
-import { says } from '../play/board.ts';
+import { MATCH_URL, says } from '../play/board.ts';
 import { deliberateClick, dragYear, humanMove, humanRest, pressIfThere, until } from './drive.ts';
 import { HERO, openPromoFriend, RIVAL, startFilm } from './rig.ts';
 
@@ -71,7 +71,7 @@ test('constructed: historical decks with a friend', async ({ browser }) => {
     film.mark('ready');
     await deliberateClick(page, page.getByTestId('ready-toggle'), { hover: 400 });
     await rival.page.getByTestId('ready-toggle').click();
-    await page.waitForURL(/#\/match\/m-[0-9a-f]{12}$/, { timeout: 120_000 });
+    await page.waitForURL(MATCH_URL, { timeout: 120_000 });
     film.mark('match');
 
     // Keep both hands, the hero's at a viewer's pace.
