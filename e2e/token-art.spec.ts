@@ -5,7 +5,9 @@
  * a deck of Mountains and Dragon Fodder against the AI, play a Mountain on each of their first two
  * turns and cast Dragon Fodder on the second: both Goblins it makes are drawn as the printing picked.
  *
- * The opening hand is random, so the seat mulligans until it holds two Mountains and a Dragon Fodder.
+ * The opening hand is random, so the seat mulligans until it holds two Mountains and two Dragon Fodders.
+ * The bot's deck is random too: one that counters a player's first spell of the game unless they pay
+ * (Chancellor of the Annex) counters the first Fodder, and the second is cast on the next turn.
  *
  * Needs a Forge build (`CARDTABLE_FORGE_JAR` + `CARDTABLE_FORGE_RES`); without one the test SKIPS
  * and its title says why.
@@ -14,7 +16,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { ART_ROUTE } from './art.ts';
 import { PREFIX } from './identities.ts';
-import { castAndPassUntil, clickHandCard, grindPriority, makeTitled, offeredCard, ownNamed } from './play/board.ts';
+import { castAndPassUntil, clickHandCard, grindPriority, makeTitled, offeredCard, ownNamed, serverLog } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
 import { railAt } from './play/combat.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
@@ -95,17 +97,31 @@ forgeTest(titled('a picked token printing is what the board draws the tokens a c
   await expect(tile).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(async () => ((await (await api.get(`${stack.origin}${PREFIX}/api/me/art`)).json()) as { tokenPicks?: Record<string, string> }).tokenPicks?.[TOKEN]).toBe(picked);
 
-  // Mountains and Dragon Fodder, against the AI, to turn 1 with two Mountains and a Fodder in hand.
+  // Mountains and Dragon Fodder, against the AI, to turn 1 with two Mountains and two Fodders in hand.
   const name = `token art ${Date.now()}`;
   await playBuiltDeckVsBot(page, api, stack.origin, name, `[metadata]\nName=${name}\n[Main]\n30 ${LAND}\n30 ${MAKER}\n`);
-  await keepHandWith(page, { [LAND]: 2, [MAKER]: 1 });
+  await keepHandWith(page, { [LAND]: 2, [MAKER]: 2 });
 
-  // My first turn: a Mountain. My second: a Mountain and Dragon Fodder.
+  // Forge's word to my seat that a spell of mine went to the graveyard countered, not resolved: a
+  // resolved Fodder goes there too, so the graveyard's count cannot tell the two apart.
+  const countered = (): number => serverLog(stack).filter((r) => r.evt === 'wire-frame' && r.seat === 0 && r.message === 'Send countered spell to Graveyard').length;
+  /** Cast a Fodder and pass until its Goblins are on my battlefield or it is countered: whether it was. */
+  const castFodder = async (): Promise<boolean> => {
+    const before = countered();
+    await castAndPassUntil([page], stack, await offeredCard(page, MAKER, { zone: 'hand' }), [], async () => (await goblins(page)).length >= 2 || countered() > before);
+    return countered() > before;
+  };
+
+  // My first turn: a Mountain. My second: a Mountain and Dragon Fodder, and if it was countered, the other one on my third.
   const first = await myMainAfter(page, 0);
   await playLand(page);
-  await myMainAfter(page, first);
+  const second = await myMainAfter(page, first);
   await playLand(page);
-  await castAndPassUntil([page], stack, await offeredCard(page, MAKER, { zone: 'hand' }), [], async () => (await goblins(page)).length >= 2);
+  if (await castFodder()) {
+    console.log('[token-art] the first Dragon Fodder was countered; casting the second next turn');
+    await myMainAfter(page, second);
+    await castFodder();
+  }
 
   const drawn = await goblins(page);
   console.log(`[token-art] my Goblins draw: ${drawn.map((d) => `${d.name} ${d.src}`).join(', ')}`);
