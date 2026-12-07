@@ -1,7 +1,7 @@
 /**
- * The server's match slots, against REAL Forge (2026-10-11): a rematch was refused "already running
- * 2 matches". One slot was held by a frozen match both players had left — `seat-departing` for each
- * seat, then nothing, for ~2 h — and one by a match whose game had already ended.
+ * The server's match slots, against REAL Forge: a rematch must not be refused "already running
+ * 2 matches" because one slot is held by a frozen match both players have left — `seat-departing` for
+ * each seat, then nothing — and one by a match whose game has already ended.
  *
  *  1. Both seats leave a running match: it stops once the rejoin grace runs out, its JVM exits, and
  *     the slot takes a new match.
@@ -18,13 +18,12 @@
  */
 
 import { afterEach, expect, it, vi } from 'vitest';
-import type { Socket as ClientSocket } from 'socket.io-client';
 import { ClientFrameSchema } from '@hadoku/forge-wire';
 
 import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
 import { jvmHostConfig, liveJvmCount, type JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 import { forgeDescribe, waitUntil } from './scenario.js';
-import { boot, connect } from './socket-harness.testing.ts';
+import { boot, joinMatch, lastFrame, memniteDeck, type Frame } from './socket-harness.testing.ts';
 import { BRIDGE_SOURCE } from '../root.js';
 
 vi.hoisted(() => {
@@ -42,35 +41,6 @@ afterEach(async () => {
 	closeServer = null;
 });
 
-interface Frame {
-	kind: string;
-	method: string;
-	[k: string]: unknown;
-}
-
-interface Peer {
-	socket: ClientSocket;
-	frames: Frame[];
-}
-
-/** A seat joined to `matchId`: the frames its join answered with, then every one sent after. */
-async function peer(port: number, user: string, matchId: string): Promise<Peer> {
-	const p = await connect(port, edgeHeaders(user));
-	const ack = (await p.request('forge:join', { matchId }, 20_000)) as { frames: Frame[] };
-	return {
-		socket: p.socket,
-		get frames() {
-			return [...ack.frames, ...p.frames.map((e) => (e as { frame: Frame }).frame)];
-		},
-	};
-}
-
-function deck(name: string): string {
-	return `[metadata]\nName=${name}\n[main]\n30 Mountain\n30 Memnite\n`;
-}
-
-const last = (frames: Frame[], method: string): Frame | undefined => [...frames].reverse().find((f) => f.method === method);
-
 /** One server, one slot, real Forge behind it. */
 async function server(config: JvmHostConfig, options: { disconnectGraceMs: number; rejoinGraceMs: number }) {
 	const h = await boot(config, { startTimeoutMs: 120_000, joinWaitMs: 60_000, maxMatches: 1, ...options });
@@ -82,7 +52,7 @@ async function server(config: JvmHostConfig, options: { disconnectGraceMs: numbe
 		fetch(`http://127.0.0.1:${h.port}/api/play/matches`, {
 			method: 'POST',
 			headers: { ...edgeHeaders('alice'), 'content-type': 'application/json' },
-			body: JSON.stringify({ opponent: 'human', decks: [deck('R A'), deck('R B')] }),
+			body: JSON.stringify({ opponent: 'human', decks: [memniteDeck('R A'), memniteDeck('R B')] }),
 		});
 	return { port: h.port, handle: h.handle, logs: h.logs, start };
 }
@@ -95,8 +65,8 @@ forgeDescribe('match slots, against real Forge', (config) => {
 			const res = await s.start();
 			expect(res.status).toBe(201);
 			const matchId = ((await res.json()) as { matchId: string }).matchId;
-			const peers = [await peer(s.port, 'alice', matchId), await peer(s.port, 'bob', matchId)];
-			await waitUntil(() => peers.every((p) => last(p.frames, 'showPromptMessage') !== undefined), 'both seats to be prompted', 60_000);
+			const peers = [await joinMatch(s.port, 'alice', matchId), await joinMatch(s.port, 'bob', matchId)];
+			await waitUntil(() => peers.every((p) => lastFrame(p.frames, 'showPromptMessage') !== undefined), 'both seats to be prompted', 60_000);
 			const refused = await s.start();
 			console.log(`[bb-slots] occupied: second start answered ${refused.status} ${await refused.text()}`);
 			expect(refused.status).toBe(503);
@@ -123,7 +93,7 @@ forgeDescribe('match slots, against real Forge', (config) => {
 			const res = await s.start();
 			expect(res.status).toBe(201);
 			const matchId = ((await res.json()) as { matchId: string }).matchId;
-			const peers = [await peer(s.port, 'alice', matchId), await peer(s.port, 'bob', matchId)];
+			const peers = [await joinMatch(s.port, 'alice', matchId), await joinMatch(s.port, 'bob', matchId)];
 			const act = (seat: number, frame: Record<string, unknown>): void => {
 				peers[seat]!.socket.emit('forge:c2s', { matchId, frame: ClientFrameSchema.parse(frame) });
 			};
@@ -134,14 +104,14 @@ forgeDescribe('match slots, against real Forge', (config) => {
 				() => {
 					for (const seat of [0, 1]) {
 						const p = peers[seat]!;
-						const buttons = last(p.frames, 'updateButtons');
+						const buttons = lastFrame(p.frames, 'updateButtons');
 						const at = p.frames.lastIndexOf(buttons as Frame);
 						if (buttons?.enable1 === true && at !== pressed[seat]) {
 							pressed[seat] = at;
 							act(seat, { kind: 'act', method: 'selectButtonOk' });
 						}
 					}
-					return peers.some((p) => /^Priority:/.test(String(last(p.frames, 'showPromptMessage')?.message ?? '')));
+					return peers.some((p) => /^Priority:/.test(String(lastFrame(p.frames, 'showPromptMessage')?.message ?? '')));
 				},
 				'the game proper to start',
 				90_000,

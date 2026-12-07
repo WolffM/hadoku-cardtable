@@ -24,7 +24,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
 import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm';
 import { forgeDescribe, waitUntil } from './scenario.js';
-import { boot } from './socket-harness.testing.ts';
+import { boot, memniteDeck } from './socket-harness.testing.ts';
 import { BRIDGE_SOURCE } from '../root.js';
 
 vi.hoisted(() => {
@@ -44,10 +44,6 @@ afterEach(async () => {
 	await closeServer?.();
 	closeServer = null;
 });
-
-function deck(name: string): string {
-	return `[metadata]\nName=${name}\n[main]\n30 Mountain\n30 Memnite\n`;
-}
 
 type Entry = Record<string, unknown> & { at: number };
 
@@ -109,7 +105,7 @@ forgeDescribe('a burst of starts, against real Forge [nightly]', (config) => {
 				const res = await fetch(url('matches'), {
 					method: 'POST',
 					headers: { ...edgeHeaders(user), 'content-type': 'application/json' },
-					body: JSON.stringify({ opponent: 'ai', decks: [deck(`${user} A`), deck(`${user} B`)] }),
+					body: JSON.stringify({ opponent: 'ai', decks: [memniteDeck(`${user} A`), memniteDeck(`${user} B`)] }),
 				});
 				const body = (await res.json()) as { matchId?: string; error?: string };
 				answered.add(user);

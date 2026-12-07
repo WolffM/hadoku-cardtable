@@ -9,11 +9,12 @@ import { createServer } from 'node:http';
 import { Server as SocketIOServer } from 'socket.io';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { edgeProvenance, requireMinTier } from '@hadoku/game-server/edge-auth';
+import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
 import { closeListened, listenApp, testSocket } from '@hadoku/game-server/listen.testing';
 import type { JvmPoolOptions } from '@hadoku/game-server/play/host';
 import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 
-import { forgeJvmHostFactory, plainAnswer } from './scenario.ts';
+import { deck, forgeJvmHostFactory, plainAnswer } from './scenario.ts';
 import { attachPlay, type PlayDeps, type PlayHandle } from './socket.ts';
 
 export interface Harness {
@@ -94,6 +95,39 @@ export function connect(port: number, headers: Record<string, string>): Promise<
 		socket.on('connect_error', (err) => fail(err));
 	});
 }
+
+/** One frame a seat was sent, as its join's ack holds it and as `forge:s2c` carries it. */
+export interface Frame {
+	kind: string;
+	method: string;
+	[k: string]: unknown;
+}
+
+/** A seat joined to a match: the frames its join's ack carried (a rejoin's re-sent marks among them), then every one sent after. */
+export interface JoinedSeat {
+	socket: ClientSocket;
+	readonly frames: Frame[];
+	playerId: number;
+}
+
+/** `user`'s browser, connected with the edge's headers and joined to `matchId`. */
+export async function joinMatch(port: number, user: string, matchId: string): Promise<JoinedSeat> {
+	const peer = await connect(port, edgeHeaders(user));
+	const ack = (await peer.request('forge:join', { matchId }, 20_000)) as { playerId: number; frames: Frame[] };
+	return {
+		socket: peer.socket,
+		get frames() {
+			return [...ack.frames, ...peer.frames.map((e) => (e as { frame: Frame }).frame)];
+		},
+		playerId: ack.playerId,
+	};
+}
+
+/** Sixty cards, half Mountain and half Memnite: a game with nothing in it but land drops and free casts. */
+export const memniteDeck = (name: string): string => deck(name, ['30 Mountain', '30 Memnite']);
+
+/** The latest frame of `method`. */
+export const lastFrame = (frames: readonly Frame[], method: string): Frame | undefined => frames.findLast((f) => f.method === method);
 
 /**
  * Answer every ask this peer has not answered yet with `scenario.ts`'s `plainAnswer`, never a

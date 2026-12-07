@@ -1,11 +1,11 @@
 /**
- * Wave 31 §S, P10 — a reload with a SELECTION open is no longer a soft-lock,
- * proved over REAL sockets against a REAL Forge match.
+ * A reload with a SELECTION open is not a soft-lock, proved over REAL sockets
+ * against a REAL Forge match.
  *
- * The operator's second 2026-09-30 play test: the London bottom pick is a
- * decision Forge publishes as `setHighlighted` (`InputLondonMulligan`), and a
- * reload dropped it — the new page held the prompt and the OK/Auto bar but no
- * mark, and Forge was still waiting. `ForgeSession.resendAfterSnapshot` now re-sends
+ * The London bottom pick is a decision Forge publishes as `setHighlighted`
+ * (`InputLondonMulligan`), and a reload that dropped it left the new page
+ * holding the prompt and the OK/Auto bar but no mark, with Forge still
+ * waiting. `ForgeSession.resendAfterSnapshot` re-sends
  * the open selection, the marks and the actionable set; this drives the same
  * thing end to end: reach a step where Forge has an open input the seat has
  * already acted on, drop the socket, rejoin, and assert the new socket is sent
@@ -22,13 +22,12 @@
  */
 
 import { afterEach, expect, it, vi } from 'vitest';
-import type { Socket as ClientSocket } from 'socket.io-client';
 import { ClientFrameSchema, deltaKey, DELTA_TYPE } from '@hadoku/forge-wire';
 
 import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
 import { jvmHostConfig, liveJvmCount } from '@hadoku/game-server/play/local-jvm';
 import { forgeDescribe, waitUntil } from './scenario.js';
-import { boot, connect } from './socket-harness.testing.ts';
+import { boot, joinMatch, lastFrame, memniteDeck, type Frame, type JoinedSeat } from './socket-harness.testing.ts';
 import { foldFrames, type StateFrame } from './visibility.js';
 import { BRIDGE_SOURCE } from '../root.js';
 
@@ -47,42 +46,8 @@ afterEach(async () => {
 	closeServer = null;
 });
 
-interface Frame {
-	kind: string;
-	method: string;
-	[k: string]: unknown;
-}
-
-interface Peer {
-	socket: ClientSocket;
-	/** Every frame, in arrival order. */
-	frames: Frame[];
-	playerId: number;
-	ack: unknown;
-}
-
-/** A seat joined to `matchId`: the frames its join answered with, then every one sent after. */
-async function peer(port: number, user: string, matchId: string): Promise<Peer> {
-	const p = await connect(port, edgeHeaders(user));
-	const ack = (await p.request('forge:join', { matchId }, 20_000)) as { playerId: number; frames: Frame[] };
-	return {
-		socket: p.socket,
-		get frames() {
-			return [...ack.frames, ...p.frames.map((e) => (e as { frame: Frame }).frame)];
-		},
-		playerId: ack.playerId,
-		ack,
-	};
-}
-
-function deck(name: string): string {
-	return `[metadata]\nName=${name}\n[main]\n30 Mountain\n30 Memnite\n`;
-}
-
-const last = (frames: Frame[], method: string): Frame | undefined => [...frames].reverse().find((f) => f.method === method);
-
 /** The ids in this seat's hand, folded from the state frames it was sent. */
-function handOf(p: Peer): number[] {
+function handOf(p: JoinedSeat): number[] {
 	const state = foldFrames(
 		p.frames.filter((f) => f.kind === 'notify').filter((f) => ['setGameView', 'applyDelta', 'openView'].includes(f.method)) as unknown as StateFrame[],
 	);
@@ -104,11 +69,11 @@ forgeDescribe('a reload with a selection open, against real Forge', (config) => 
 			const res = await fetch(`http://127.0.0.1:${port}/api/play/matches`, {
 				method: 'POST',
 				headers: { ...edgeHeaders('alice'), 'content-type': 'application/json' },
-				body: JSON.stringify({ opponent: 'human', decks: [deck('R A'), deck('R B')] }),
+				body: JSON.stringify({ opponent: 'human', decks: [memniteDeck('R A'), memniteDeck('R B')] }),
 			});
 			expect(res.status).toBe(201);
 			const matchId = ((await res.json()) as { matchId: string }).matchId;
-			const peers = [await peer(port, 'alice', matchId), await peer(port, 'bob', matchId)];
+			const peers = [await joinMatch(port, 'alice', matchId), await joinMatch(port, 'bob', matchId)];
 			const act = (seat: number, frame: Record<string, unknown>): void => {
 				peers[seat]!.socket.emit('forge:c2s', { matchId, frame: ClientFrameSchema.parse(frame) });
 			};
@@ -121,8 +86,8 @@ forgeDescribe('a reload with a selection open, against real Forge', (config) => 
 			while (london < 0 && Date.now() < deadline) {
 				for (const seat of [0, 1]) {
 					const p = peers[seat]!;
-					const prompt = last(p.frames, 'showPromptMessage');
-					const buttons = last(p.frames, 'updateButtons');
+					const prompt = lastFrame(p.frames, 'showPromptMessage');
+					const buttons = lastFrame(p.frames, 'updateButtons');
 					const key = p.frames.indexOf(prompt as Frame);
 					if (prompt === undefined || key === handled[seat]) continue;
 					handled[seat] = key;
@@ -155,15 +120,15 @@ forgeDescribe('a reload with a selection open, against real Forge', (config) => 
 			// The reload: the old page goes, a new one joins and is handed a snapshot.
 			before.socket.disconnect();
 			await waitUntil(() => handle.matches.get(matchId)?.seats[london]?.departure != null, 'the old socket to leave', 5_000);
-			const after = await peer(port, london === 0 ? 'alice' : 'bob', matchId);
+			const after = await joinMatch(port, london === 0 ? 'alice' : 'bob', matchId);
 			await waitUntil(() => after.frames.some((f) => f.method === 'setHighlighted'), 'the marks to be re-sent on rejoin', 20_000);
 
-			const resent = last(after.frames.filter((f) => f.method === 'setHighlighted'), 'setHighlighted') as Frame;
+			const resent = lastFrame(after.frames.filter((f) => f.method === 'setHighlighted'), 'setHighlighted') as Frame;
 			expect(resent.on).toBe(true);
 			expect(resent.entities).toContainEqual({ kind: 'card', id: card });
 			// And what the page needs around it came too: Forge's prompt and bar.
-			expect(last(after.frames, 'showPromptMessage')).toBeDefined();
-			expect(last(after.frames, 'updateButtons')).toBeDefined();
+			expect(lastFrame(after.frames, 'showPromptMessage')).toBeDefined();
+			expect(lastFrame(after.frames, 'updateButtons')).toBeDefined();
 			// The seat was NOT left on a dead page: this is still its own input.
 			expect(handle.matches.get(matchId)?.status).toBe('running');
 		},
