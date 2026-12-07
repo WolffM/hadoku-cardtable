@@ -1,8 +1,8 @@
 /**
  * `/api/client-events` end to end through a real express app, the same harness shape as `trim.test.ts`:
  * a page's telemetry lands in the log as a `client` event keyed by page and user, a malformed one is
- * refused and named, and one user's flood is cut at the play socket's per-second limit without
- * silencing anyone else.
+ * refused and named, and one user's flood is cut at the play socket's per-second limit. That the cut
+ * is per user is the kernel's `attachClientEvents`, tested in its own suite.
  */
 import express from 'express';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -34,10 +34,10 @@ async function openApp(now: () => number = Date.now): Promise<string> {
 	return (await listenApp(app)).base;
 }
 
-async function post(base: string, body: unknown, user = 'u-1'): Promise<number> {
+async function post(base: string, body: unknown): Promise<number> {
 	const res = await fetch(`${base}/api/client-events`, {
 		method: 'POST',
-		headers: { 'x-edge-auth': TEST_EDGE_SECRET, 'x-hadoku-tier': 'friend', 'x-user-id': user, 'x-user-name': user, 'x-user-key': 'k', 'content-type': 'application/json' },
+		headers: { 'x-edge-auth': TEST_EDGE_SECRET, 'x-hadoku-tier': 'friend', 'x-user-id': 'u-1', 'x-user-name': 'u-1', 'x-user-key': 'k', 'content-type': 'application/json' },
 		body: JSON.stringify(body),
 	});
 	return res.status;
@@ -87,13 +87,5 @@ describe('/api/client-events', () => {
 		t += 1_000;
 		expect(await post(base, scroll)).toBe(204);
 		expect(logged).toHaveLength(21);
-	});
-
-	it("one viewer's flood does not silence another viewer's trouble in the same second", async () => {
-		const base = await openApp(() => 5_000);
-		const trouble = (error: string) => ({ page: 'replay', kind: 'trouble', data: { what: 'player-error', matchId: 'm-1', ui: '0.1.0', error } });
-		for (let i = 0; i < 31; i += 1) await post(base, trouble(`a${i}`), 'u-a');
-		await post(base, trouble('b'), 'u-b');
-		expect(logged.filter((e) => e.error === 'b'), "viewer B's report").toHaveLength(1);
 	});
 });

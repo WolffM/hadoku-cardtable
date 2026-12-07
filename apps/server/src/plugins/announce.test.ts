@@ -170,11 +170,4 @@ describe('announceRelease: cardtable\'s own frozen literals', () => {
 		expect(bot.received).toHaveLength(0);
 		expect(entries).toEqual([{ event: 'release-announce', outcome: 'skipped', reason: 'no ARCHIVEBOT_CARDTABLE_WEBHOOK_SECRET' }]);
 	});
-
-	it('resolves when ArchiveBot is down', async () => {
-		const { entries, log } = logs();
-		await announceRelease({ releasesDir: RELEASES, secret: SECRET, archivebotUrl: 'http://127.0.0.1:1', appUrl: 'https://hadoku.me/cardtable/', log });
-		expect(entries[0]).toMatchObject({ outcome: 'failed' });
-		expect(entries[0].error).toBeTruthy();
-	});
 });

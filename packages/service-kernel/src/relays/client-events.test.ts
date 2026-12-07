@@ -1,8 +1,8 @@
 /**
  * `attachClientEvents` end to end through a real express app: a page's telemetry lands in the
- * log as a `client` event keyed by page and user, a malformed one is refused and named, and a
- * flood is cut at the injected per-second cap. Schema, path and cap are all parameters here —
- * never `@hadoku/shared`, which this module does not import.
+ * log as a `client` event keyed by page and user, a malformed one is refused and named, and one
+ * user's flood is cut at the injected per-second cap without silencing another user. Schema, path
+ * and cap are all parameters here — never `@hadoku/shared`, which this module does not import.
  */
 import { createServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -40,7 +40,7 @@ async function openApp(now: () => number = Date.now, maxPerSecond = 20): Promise
 	const app = express();
 	const api = express.Router();
 	api.use(express.json({ limit: '1mb' }));
-	attachClientEvents(api, { schema, path: 'client-events', maxPerSecond, userIdOf: () => 'u-1', log: (entry) => logged.push(entry), now });
+	attachClientEvents(api, { schema, path: 'client-events', maxPerSecond, userIdOf: (req) => req.header('x-user-id') ?? 'u-1', log: (entry) => logged.push(entry), now });
 	app.use('/api', api);
 	const server = createServer(app);
 	await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -48,10 +48,10 @@ async function openApp(now: () => number = Date.now, maxPerSecond = 20): Promise
 	return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 
-async function post(base: string, body: unknown): Promise<number> {
+async function post(base: string, body: unknown, user = 'u-1'): Promise<number> {
 	const res = await fetch(`${base}/api/client-events`, {
 		method: 'POST',
-		headers: { 'content-type': 'application/json' },
+		headers: { 'content-type': 'application/json', 'x-user-id': user },
 		body: JSON.stringify(body),
 	});
 	return res.status;
@@ -80,6 +80,14 @@ describe('attachClientEvents', () => {
 		t += 1_000;
 		expect(await post(base, scroll)).toBe(204);
 		expect(logged).toHaveLength(21);
+	});
+
+	it("one user's flood does not silence another user in the same second", async () => {
+		const base = await openApp(() => 5_000, 3);
+		for (let i = 0; i < 5; i += 1) expect(await post(base, scroll, 'u-a')).toBe(204);
+		expect(await post(base, scroll, 'u-b')).toBe(204);
+		expect(logged.filter((e) => e.userId === 'u-a')).toHaveLength(3);
+		expect(logged.filter((e) => e.userId === 'u-b'), "user B's event").toHaveLength(1);
 	});
 });
 
