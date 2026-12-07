@@ -522,26 +522,33 @@ describe('a timeline: at, moment, hold, together', () => {
 });
 
 describe('lasting', () => {
-  it('is over after its length, and says so', async () => {
+  it('is over after its length, and says so; its end runs on that tick', async () => {
     fakeTimers();
-    const r = lasting(300);
+    const end = vi.fn();
+    const r = lasting(300, end);
     expect(r.endsInMs).toBe(300);
     let over = false;
     void r.finished.then(() => (over = true));
     await vi.advanceTimersByTimeAsync(299);
-    expect(over).toBe(false);
-    await vi.advanceTimersByTimeAsync(1);
+    expect([over, end.mock.calls.length]).toEqual([false, 0]);
+    vi.advanceTimersByTime(1);
+    expect(end).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(0);
     expect(over).toBe(true);
   });
 
-  it('cancelled, it is over at once', async () => {
+  it('cancelled, it is over at once, its end run once', async () => {
     fakeTimers();
-    const r = lasting(300);
+    const end = vi.fn();
+    const r = lasting(300, end);
     let over = false;
     void r.finished.then(() => (over = true));
     r.cancel();
+    r.cancel();
     await vi.advanceTimersByTimeAsync(0);
     expect(over).toBe(true);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(end).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -290,5 +290,6 @@ function explode(burst: HTMLElement, key: string, power: number, ctx: MotionCont
     );
   }
   root.append(burst);
+  // The falling embers are drawn inside the burst, up to 1300 ms past its blast: it stays until they have landed.
   return shownFor(burst, (life + 1300) / tempo);
 }

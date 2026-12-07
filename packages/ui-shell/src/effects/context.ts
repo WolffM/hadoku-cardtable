@@ -1,6 +1,6 @@
 /* What every effect is drawn with: its context on the board's stage, its seeded randomness and its size by weight. */
 
-import { everyFrame, particlePool, prefersReducedMotion, Stage, type MotionContext, type Running } from '../motion/index.ts';
+import { everyFrame, lasting, particlePool, prefersReducedMotion, Stage, type MotionContext, type Running } from '../motion/index.ts';
 
 /**
  * A view's context, built once where the view is drawn and handed to every recipe it plays: `overlay`'s particle
@@ -15,12 +15,7 @@ export function motionContext(overlay: HTMLElement, at: { tempo?: number; reduce
 }
 
 /** `el`, drawn, as a motion `ms` long on the wall's clock: it takes itself off then, or at once when cancelled. */
-export function shownFor(el: Element, ms: number): Running {
-  let over = (): void => undefined;
-  const finished = new Promise<void>((done) => (over = done));
-  const timer = setTimeout(() => (el.remove(), over()), ms);
-  return { finished, cancel: () => (clearTimeout(timer), el.remove(), over()), endsInMs: ms };
-}
+export const shownFor = (el: Element, ms: number): Running => lasting(ms, () => el.remove());
 
 /**
  * A small, stable hash of a hit's key: the same key always draws the same arc. FNV-1a alone barely

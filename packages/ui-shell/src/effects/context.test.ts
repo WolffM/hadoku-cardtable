@@ -2,12 +2,12 @@
 /*
  * What every effect is drawn with (`context.ts`): `seedOf` draws the same on both screens, now and as it did
  * before it moved here; a view's context is the overlay's stage and pool, reduced as the player's switch says; `damageSize` is the
- * one scale a damage effect grows by.
+ * one scale a damage effect grows by; `shownFor` takes its element off as it ends.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { setMotionChoices, Stage } from '../motion/index.ts';
-import { damageSize, motionContext, seedOf } from './context.ts';
+import { damageSize, motionContext, seedOf, shownFor } from './context.ts';
 
 describe('seedOf', () => {
   it('is pinned: three keys hash to what they did in Magic, so both screens and every replay draw the same', () => {
@@ -40,6 +40,28 @@ describe('motionContext', () => {
     }
     expect(motionContext(overlay).reduced, 'Card motion on').toBe(false);
     expect(motionContext(overlay, { reduced: true }).reduced, 'the caller’s word').toBe(true);
+  });
+});
+
+describe('shownFor', () => {
+  it('is over after its length with its element gone, on that tick; cancelled, gone at once', async () => {
+    vi.useFakeTimers();
+    try {
+      const root = document.createElement('div');
+      const el = root.appendChild(document.createElement('span'));
+      const shown = shownFor(el, 300);
+      expect(shown.endsInMs).toBe(300);
+      vi.advanceTimersByTime(299);
+      expect(el.parentNode, 'still drawn').toBe(root);
+      vi.advanceTimersByTime(1);
+      expect(el.parentNode, 'over: gone').toBeNull();
+      await shown.finished;
+      const cancelled = root.appendChild(document.createElement('span'));
+      shownFor(cancelled, 300).cancel();
+      expect(cancelled.parentNode, 'cancelled: gone at once').toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

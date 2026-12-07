@@ -119,12 +119,12 @@ export function at(ms: number, clip: Timed): Timed {
   }, { ms: ms + clip.ms });
 }
 
-/** The `Running` of a while a stage waits on that nothing draws: over after `ms`, or at once when cancelled. */
-export function lasting(ms: number): Running {
-  let timer: ReturnType<typeof setTimeout> | undefined;
+/** The `Running` of a while a stage waits on that nothing draws: over after `ms`, or at once when cancelled; `end` runs then, once, on that tick. */
+export function lasting(ms: number, end = (): void => undefined): Running {
   let over = (): void => undefined;
-  const finished = new Promise<void>((done) => ((over = done), (timer = setTimeout(done, ms))));
-  return { finished, cancel: () => (clearTimeout(timer), over()), endsInMs: ms };
+  const finished = new Promise<void>((done) => (over = () => ((over = () => undefined), clearTimeout(timer), end(), done())));
+  const timer = setTimeout(() => over(), ms);
+  return { finished, cancel: () => over(), endsInMs: ms };
 }
 
 /** Nothing, `ms` long: a part a timeline waits for that something else draws. */
