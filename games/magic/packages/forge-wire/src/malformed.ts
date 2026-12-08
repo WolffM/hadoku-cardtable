@@ -27,7 +27,7 @@
  * has no place in a bridge's runtime.
  */
 
-export interface Malformed {
+interface Malformed {
   /** Names the rule this input violates, for the test title. */
   readonly label: string;
   readonly input: unknown;

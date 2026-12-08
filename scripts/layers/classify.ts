@@ -26,7 +26,7 @@ export interface LayersMap {
 }
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-export const LAYERS_JSON_PATH = join(HERE, 'layers.json');
+const LAYERS_JSON_PATH = join(HERE, 'layers.json');
 export const BASELINE_JSON_PATH = join(HERE, 'baseline.json');
 export const REPO_ROOT = resolve(HERE, '../..');
 

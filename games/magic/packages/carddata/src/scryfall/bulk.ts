@@ -34,10 +34,10 @@ import { projectCard, type RawCard } from './project.ts';
  * printing (e.g. resolving a cube's `Name|SET|artIndex` to a specific one).
  */
 export const BULK_TYPES = ['oracle_cards', 'default_cards', 'unique_artwork', 'all_cards'] as const;
-export type BulkType = (typeof BULK_TYPES)[number];
+type BulkType = (typeof BULK_TYPES)[number];
 
 /** One entry of Scryfall's `/bulk-data` listing, narrowed to what we use. */
-export interface BulkDataEntry {
+interface BulkDataEntry {
   readonly type: string;
   readonly name: string;
   readonly updated_at: string;
@@ -47,7 +47,7 @@ export interface BulkDataEntry {
 }
 
 /** What a completed sync wrote, and what it was built from. */
-export interface SyncManifest {
+interface SyncManifest {
   readonly bulkType: string;
   /** Scryfall's own timestamp for the source file — the freshness key. */
   readonly sourceUpdatedAt: string;

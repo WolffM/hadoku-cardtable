@@ -20,7 +20,7 @@ export interface Change {
 const STATUS: Record<string, Change['status']> = { A: 'added', M: 'modified', D: 'removed', R: 'renamed', C: 'copied', T: 'changed' };
 
 /** `git diff --name-status -z` output as changes, without patches. */
-export function parseNameStatus(z: string): Change[] {
+function parseNameStatus(z: string): Change[] {
 	const parts = z.split('\0').filter((p) => p !== '');
 	const out: Change[] = [];
 	for (let i = 0; i < parts.length; ) {
@@ -34,7 +34,7 @@ export function parseNameStatus(z: string): Change[] {
 	return out;
 }
 
-export function changes(repo: string, base: string, head: string): Change[] {
+function changes(repo: string, base: string, head: string): Change[] {
 	const git = (...args: string[]) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
 	const range = `${base}...${head}`;
 	return parseNameStatus(git('diff', '--name-status', '-z', '-M', range)).map((c) => {

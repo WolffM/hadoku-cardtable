@@ -123,9 +123,8 @@ export type PickTimer = z.infer<typeof PickTimerSchema>;
 /** The speeds a panel offers for the pick timer. */
 const PICK_TIMER_SPEEDS = [0.5, 1, 2, 4] as const;
 
-export const DRAFT_BOTS = ['model', 'pick-order', 'split'] as const;
-export const DraftBotsSchema = z.enum(DRAFT_BOTS);
-export type DraftBots = z.infer<typeof DraftBotsSchema>;
+const DRAFT_BOTS = ['model', 'pick-order', 'split'] as const;
+export type DraftBots = (typeof DRAFT_BOTS)[number];
 
 /**
  * Magic's settings, declared the way any game declares its own (`@hadoku/platform-wire/room-settings`):

@@ -22,7 +22,7 @@ export { SEATS_OPEN_BEFORE_MS, seatsOpenAt } from '@hadoku/platform-wire/events'
  * - `rules`: the match rules (hand smoothing, the clock, the pick timer).
  */
 export const ROOM_LOCK_REASONS = ['draft-started', 'mode-locked', 'historical'] as const;
-export const RoomLockSchema = z.enum(ROOM_LOCK_REASONS).nullable();
+const RoomLockSchema = z.enum(ROOM_LOCK_REASONS).nullable();
 export const ROOM_CONTROLS = ['gameType', 'mode', 'event', 'format', 'rules'] as const;
 export type RoomControl = (typeof ROOM_CONTROLS)[number];
 export type RoomLocks = Record<RoomControl, z.infer<typeof RoomLockSchema>>;

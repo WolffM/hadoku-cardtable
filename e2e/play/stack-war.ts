@@ -8,7 +8,7 @@ import { dragHandCard, handCardNamed, pressPaymentAuto, says, stackCount } from 
 import { answerPrompt, pickTiles, pressIfThere, sheetTiles } from './prompts.ts';
 
 /** Release `name` over `seat`'s own battlefield, at the trailer's one point. */
-export async function release(seat: Page, name: string): Promise<void> {
+async function release(seat: Page, name: string): Promise<void> {
   const id = await handCardNamed(seat, name);
   expect(id, `${name} is in hand`).not.toBeUndefined();
   const field = (await seat.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox())!;

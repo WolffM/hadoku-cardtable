@@ -538,7 +538,7 @@ export type ManaFacts = z.infer<typeof ManaFactsSchema>;
  * Ours: the costs and rules of the mana ability the seat just chose, on the colour question Forge asks
  * next about it (`SeatGuiOffers.java`'s `pickedManaMarks`): City of Brass's 1 damage on each colour.
  */
-export const ManaMarksSchema = ManaFactsSchema.pick({ life: true, damage: true, cost: true, counter: true, sacrifice: true, tapType: true, spendOnly: true });
+const ManaMarksSchema = ManaFactsSchema.pick({ life: true, damage: true, cost: true, counter: true, sacrifice: true, tapType: true, spendOnly: true });
 
 /**
  * An ability as `getAbilityToPlay` carries it: the ref, plus the label Forge's
@@ -726,7 +726,7 @@ export const ConfirmReplySchema = z.boolean();
  * is the highest of them. The card that ends up next to the rest of the zone
  * is the highest one when they go to the bottom, the lowest when they go on top.
  */
-export const OrderDestinationSchema = z.strictObject({
+const OrderDestinationSchema = z.strictObject({
   zone: z.enum(['library', 'graveyard', 'hand', 'exile', 'battlefield']),
   /** Absent for a zone with no ends (a hand, exile, the battlefield). */
   end: z.enum(['top', 'bottom']).optional(),

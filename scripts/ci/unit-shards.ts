@@ -23,7 +23,7 @@ import { type Seconds, assign, loadSeconds } from './shards.ts';
  * files run in under a second. The table's median would be much the same; its mean, led by files of
  * 100 s and more, would not.
  */
-export const UNKNOWN_SECONDS = 1;
+const UNKNOWN_SECONDS = 1;
 
 /** Each file's measured seconds, {@link UNKNOWN_SECONDS} for one the table lacks. */
 export function unitWeights(files: string[]): Seconds {

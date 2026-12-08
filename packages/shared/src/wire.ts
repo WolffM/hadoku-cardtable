@@ -150,7 +150,7 @@ export const PickActionSchema = z.strictObject({
 });
 
 /** Answer a question a card asked this seat (`DraftAskView`): an option's `key`, or a card's `cardId`. */
-export const AnswerAskSchema = z.strictObject({
+const AnswerAskSchema = z.strictObject({
   type: z.literal('answer'),
   draftId: DraftIdSchema,
   askId: z.number().int().positive(),
@@ -158,7 +158,7 @@ export const AnswerAskSchema = z.strictObject({
 });
 
 /** Use one of the seat's own face-up cards now, outside a pick (`DraftUse` with `when: 'now'`). */
-export const UseCardSchema = z.strictObject({
+const UseCardSchema = z.strictObject({
   type: z.literal('use'),
   draftId: DraftIdSchema,
   with: z.string().min(1),

@@ -33,7 +33,7 @@ function median(xs: number[]): number {
 }
 
 /** Each file's seconds, a file missing from the table at the table's median; a repeated path counts once. */
-export function weigh(files: string[], seconds: Seconds): Map<string, number> {
+function weigh(files: string[], seconds: Seconds): Map<string, number> {
   const fallback = median(Object.values(seconds));
   return new Map([...new Set(files)].map((f) => [f, seconds[f] ?? fallback]));
 }

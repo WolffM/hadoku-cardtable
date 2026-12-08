@@ -245,7 +245,7 @@ export function tournamentDeckFileName(deck: CacheDeck): string {
  * `import.meta.main` convention `sync-cards.ts` states and `scripts/release/
  * collect.ts` uses.
  */
-export async function runImport(argv: readonly string[]): Promise<void> {
+async function runImport(argv: readonly string[]): Promise<void> {
   const { values: flags } = parseArgs({ args: [...argv], options: { tournament: { type: 'string' }, family: { type: 'string' } }, strict: false });
   const tournamentPath = typeof flags.tournament === 'string' ? flags.tournament : null;
   const family = (typeof flags.family === 'string' ? flags.family : null) as FormatFamily | null;
