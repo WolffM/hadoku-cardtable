@@ -477,7 +477,6 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
     const { s, m, hand, theirBattlefield } = await parkedOnTarget();
     fireEvent.pointerDown(theirBattlefield, { button: 0, pointerType: 'touch', pointerId: 7, clientX: 380, clientY: 300 });
     fireEvent.pointerCancel(theirBattlefield, { pointerType: 'touch', pointerId: 7, clientX: 380, clientY: 420 });
-    // eslint-disable-next-line no-restricted-syntax -- moved with `gestures.test.ts`'s waiver: a wait for nothing to happen, which no state marks.
     await new Promise((r) => setTimeout(r, 50));
     expect(await sent(s, m), 'only the cast, never a cancel').toEqual([['selectCard', hand[2]!]]);
   });
@@ -549,7 +548,6 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
     s.send(parseServerFrame(highlightFrame([theirs[0]!], true)));
     await untilMatch(m, () => expect(m.highlighted?.size).toBe(1));
     fireEvent.pointerDown(theirBattlefield, { button: 0, clientX: 999, clientY: 999 });
-    // eslint-disable-next-line no-restricted-syntax -- moved with `gestures.test.ts`'s waiver: a wait for nothing to happen, which no state marks.
     await new Promise((r) => setTimeout(r, 50));
     expect(await sent(s, m), 'the press on nothing sent nothing').toEqual([['selectCard', hand[2]!]]);
     fireEvent.pointerDown(theirBattlefield, { button: 2, clientX: 500, clientY: 50 });
@@ -572,7 +570,6 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
     fireEvent.pointerUp(theirBattlefield, { button: 0, pointerType: 'touch', pointerId: 9, clientX: 380, clientY: 300 });
     fireEvent.pointerDown(theirBattlefield, { button: 2, clientX: 500, clientY: 50 });
     fireEvent.keyDown(window, { key: 'Escape' });
-    // eslint-disable-next-line no-restricted-syntax -- moved with `gestures.test.ts`'s waiver: a wait for nothing to happen, which no state marks.
     await new Promise((r) => setTimeout(r, 50));
     expect(await sent(s, m), 'only the cast, never a cancel').toEqual([['selectCard', cast]]);
   });
