@@ -41,11 +41,18 @@ on:
 # through faster and have the tests run in parallel and then look at the
 # tests and fix them later").
 #
-# Queue, never cancel: GitHub keeps at most one PENDING run per group, so a
-# burst of pushes collapses to the newest and the one in progress finishes.
+# Main queues, never cancels: GitHub keeps at most one PENDING run per group,
+# so a burst of pushes collapses to the newest, whose sha carries every commit
+# it replaced, and the run in progress always finishes. A pull request cancels:
+# only its head's answer matters. (The fleet CI standard, 2026-12-08.)
+#
+# A dispatch is a land or prove proof on a `verify/*` branch (devkit's
+# land.sh / prove-and-land.sh), and an explicit request is never dropped: each
+# one is its own group, as forge.yml's dispatches are. In the per-ref group a
+# second proof of the same branch replaced the first while it was pending.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'workflow_dispatch' && format('ci-dispatch-{0}', github.run_id) || format('ci-{0}', github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -58,18 +65,14 @@ jobs:
     # Never on a fork's pull request: this job runs on the operator's self-hosted
     # runners, so a fork PR would run arbitrary code on the production host.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    # The fleet form. `vars.CI_RUNNER` holds the label set to schedule on:
-    # normally the self-hosted claws, and mgmt-api flips it to a hosted runner
-    # only while every claw is offline. Hardcoding `ubuntu-latest` pinned this
-    # repo onto billed minutes for no benefit.
-    #
-    # No `||` fallback: this repo is in hadoku_site's fleet-runner-coverage.json,
-    # so the variable is always set (verified 2026-09-16: it reads
-    # ["self-hosted","hadoku-builder"]). A literal default is a second copy of
-    # the label set that nothing keeps in step with the first, and it only ever
-    # takes effect in the one case where the fleet has deliberately said
-    # otherwise.
-    runs-on: ${{ contains(vars.CI_RUNNER, 'self-hosted') && fromJSON('["self-hosted","hadoku-builder","lane-ci"]') || fromJSON(vars.CI_RUNNER) }}
+    # The fleet's capability form (its CI standard, 2026-12-08): `vars.CI_RUNNER`
+    # (fleet-manager's ci-runner-fallback keeps it set; it reads
+    # ["self-hosted","hadoku-builder"]) plus `lane-ci`, the lane fleet-manager
+    # mints this repo's CI runners for, apart from the `lane-forge` claws. No
+    # hosted fallback: no hosted runner carries `lane-ci`, so while the fleet has
+    # flipped CI_RUNNER to a hosted one these jobs wait for a claw, where the old
+    # `contains(…) && … || …` form ran them hosted.
+    runs-on: ${{ fromJSON(format('["{0}","lane-ci"]', join(fromJSON(vars.CI_RUNNER), '","'))) }}
     # No TMPDIR override any more (dropped wave forge-claws, 2026-10-07). This
     # job used to pin `/tmp/cardtable-ci-tmp` because the fleet's warm claws ran
     # jobs under `/home/hadoku/.hadoku/warm/…`, a dot-segment path, and three
@@ -88,7 +91,11 @@ jobs:
     # segment and the three suites refused it (runs 37582769530 and
     # 37584876674, 2026-10-07 — main red, no deploy). So `unit` and `e2e` set their
     # own on-disk, dot-free TMPDIR, whatever the runner's environment says.
-    timeout-minutes: 10
+    #
+    # 15: at least twice the p95 of finished runs over 14 days, loaded claws
+    # included (2026-11-24..12-08). The 10 it had killed runs on loaded claws,
+    # and a killed `static` holds the deploy.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
 
@@ -198,7 +205,7 @@ jobs:
   unit:
     name: unit (${{ matrix.shard }}/4)
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ${{ contains(vars.CI_RUNNER, 'self-hosted') && fromJSON('["self-hosted","hadoku-builder","lane-ci"]') || fromJSON(vars.CI_RUNNER) }}
+    runs-on: ${{ fromJSON(format('["{0}","lane-ci"]', join(fromJSON(vars.CI_RUNNER), '","'))) }}
     # 25, not 15: a loaded runner has taken a shard past 15 min (run 42164074468); 25 still fails a hang.
     timeout-minutes: 25
     strategy:
@@ -256,7 +263,7 @@ jobs:
     name: check
     needs: [static, unit]
     if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-    runs-on: ${{ contains(vars.CI_RUNNER, 'self-hosted') && fromJSON('["self-hosted","hadoku-builder","lane-ci"]') || fromJSON(vars.CI_RUNNER) }}
+    runs-on: ${{ fromJSON(format('["{0}","lane-ci"]', join(fromJSON(vars.CI_RUNNER), '","'))) }}
     timeout-minutes: 2
     steps:
       - name: Every job is green

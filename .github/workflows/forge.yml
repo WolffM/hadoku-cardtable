@@ -97,7 +97,8 @@ on:
   schedule:
     - cron: '0 10 * * *'
 
-# Queue, never cancel. On a claw this is no longer about orphaned e2e servers
+# Main queues, never cancels; a pull request cancels, since only its head's
+# answer matters (the fleet CI standard, 2026-12-08). On a claw this is no longer about orphaned e2e servers
 # holding fixed ports — each job's own systemd unit reaps whatever it leaves
 # behind, and ports are chosen per run, so a cancelled job cannot block the
 # next one on a bind. What `cancel-in-progress: false` still buys: GitHub
@@ -116,7 +117,7 @@ on:
 # was cancelled at 17:10 with no job run, 42258029026).
 concurrency:
   group: ${{ github.event_name == 'workflow_dispatch' && format('forge-dispatch-{0}', github.run_id) || github.event_name == 'schedule' && 'forge-schedule-nightly' || format('forge-{0}', github.ref) }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -146,7 +147,7 @@ jobs:
     # Never on a fork's pull request: this job runs on the operator's self-hosted
     # runners, so a fork PR would run arbitrary code on the production host.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ${{ contains(vars.CI_RUNNER, 'self-hosted') && fromJSON('["self-hosted","hadoku-builder","lane-forge"]') || fromJSON(vars.CI_RUNNER) }}
+    runs-on: ${{ fromJSON(format('["{0}","lane-forge"]', join(fromJSON(vars.CI_RUNNER), '","'))) }}
     timeout-minutes: 5
     outputs:
       e2e: ${{ steps.pick.outputs.e2e }}
@@ -683,7 +684,7 @@ jobs:
     # Not on a dispatch that names its specs or suites: that run proves those, and the whole
     # browser suite beside it held every lane proof 20-45 min on a claw (2026-11-28).
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.changes.outputs.nightly == 'true' && !(github.event_name == 'workflow_dispatch' && (inputs.specs != '' || inputs.jvm != ''))
-    runs-on: ${{ contains(vars.CI_RUNNER, 'self-hosted') && fromJSON('["self-hosted","hadoku-builder","lane-forge"]') || fromJSON(vars.CI_RUNNER) }}
+    runs-on: ${{ fromJSON(format('["{0}","lane-forge"]', join(fromJSON(vars.CI_RUNNER), '","'))) }}
     # The draft e2e took 13-19 min as its own job in `ci.yml` (2026-11-24, 11
     # push runs) and the `[nightly]` tests fit the 20 this job had alone.
     timeout-minutes: 45
@@ -935,7 +936,7 @@ jobs:
     name: judge forge-jvm
     needs: [changes, forge-jvm]
     if: ${{ !cancelled() && needs.forge-jvm.result != 'skipped' }}
-    runs-on: ${{ contains(vars.CI_RUNNER, 'self-hosted') && fromJSON('["self-hosted","hadoku-builder","lane-forge"]') || fromJSON(vars.CI_RUNNER) }}
+    runs-on: ${{ fromJSON(format('["{0}","lane-forge"]', join(fromJSON(vars.CI_RUNNER), '","'))) }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
@@ -1005,7 +1006,7 @@ jobs:
       ${{ always() && github.ref == 'refs/heads/main'
       && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full && inputs.specs == '' && inputs.jvm == ''))
       && (needs.changes.result != 'success' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.jvm == 'true') }}
-    runs-on: ${{ contains(vars.CI_RUNNER, 'self-hosted') && fromJSON('["self-hosted","hadoku-builder","lane-forge"]') || fromJSON(vars.CI_RUNNER) }}
+    runs-on: ${{ fromJSON(format('["{0}","lane-forge"]', join(fromJSON(vars.CI_RUNNER), '","'))) }}
     timeout-minutes: 3
     # checks: a cancelled job says why it was cancelled only in its annotations.
     permissions:
@@ -1022,10 +1023,12 @@ jobs:
         # `cancelled`, so the result alone can't say which. Each cancelled job's
         # annotations can: "The job has exceeded the maximum execution time of
         # 45m0s" or "The run was canceled by @…". A timeout is red. A run
-        # cancelled by hand learned nothing, so it reports `cancelled`, which
+        # cancelled by hand learned nothing, so it reports `skipped`, which
         # report-job leaves unreported: the last report stands, as for a
-        # schedule that skipped everything. A cancel with neither note (a job
-        # cancelled because one it needs was) stays red, named as a cancel.
+        # schedule that skipped everything. Not `cancelled`: report-job reads a
+        # cancel this long after `started-at` (the run's start) as this job's
+        # own timeout. A cancel with neither note (a job cancelled because one
+        # it needs was) stays red, named as a cancel.
         run: |
           api() { curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GITHUB_REPOSITORY/$1"; }
           echo "jobs: $(jq -c 'with_entries(.value |= .result)' <<<"$NEEDS")"
@@ -1043,19 +1046,20 @@ jobs:
                 ($timedOut | select(length > 0) | "timed out: \(join(", "))"),
                 (names("cancelled") | select(length > 0 and ($byHand or ($timedOut | length > 0) | not)) | "cancelled: \(join(", "))")]) as $red
             | if ($red | length) > 0 then "failure \($red | join("; "))\(if $byHand then "; then cancelled by hand" else "" end)"
-              elif $byHand then "cancelled"
+              elif $byHand then "skipped"
               else "success" end')
           outcome=${verdict%% *}
           message=${verdict#"$outcome"}
           echo "outcome=$outcome" >> "$GITHUB_OUTPUT"
           case "$outcome" in
             failure) echo "message=Forge full run on main@${GITHUB_SHA::8}$message — $RUN_URL" >> "$GITHUB_OUTPUT" ;;
-            cancelled) echo "message=" >> "$GITHUB_OUTPUT"; echo "cancelled by hand before it finished, nothing failed or timed out: not reported, the last report stands" ;;
+            skipped) echo "message=" >> "$GITHUB_OUTPUT"; echo "cancelled by hand before it finished, nothing failed or timed out: not reported, the last report stands" ;;
             *) echo "message=" >> "$GITHUB_OUTPUT" ;;
           esac
       # `always()`, and this job's own status when the step above did not get
       # as far as an outcome: a report that cannot be worked out is a failure
-      # to report, never a silence.
+      # to report, never a silence. `timeout-minutes` is this job's, so the
+      # step above hitting it reports as a timeout, not as a quiet cancel.
       - name: Report it so a red main can't hide
         if: always()
         uses: WolffM/hadoku-actions/report-job@v1
@@ -1065,3 +1069,4 @@ jobs:
           outcome: ${{ steps.outcome.outputs.outcome || job.status }}
           started-at: ${{ steps.outcome.outputs.started }}
           error-message: ${{ steps.outcome.outputs.message }}
+          timeout-minutes: 3
