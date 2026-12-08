@@ -13,8 +13,6 @@ const tracked = execFileSync('git', ['ls-files', '*.test.ts', '*.test.tsx'], { c
   .split('\n')
   .filter((f) => f !== '' && !/^(e2e|forge)\//.test(f) && !JAR_SUITE.test(f));
 const seconds = (files: string[]) => Object.values(unitWeights(files)).reduce((a, b) => a + b, 0);
-const LIVE_BOARD = 'games/magic/ui/src/play/live/LiveBoard.test.ts';
-const GESTURES = 'games/magic/ui/src/play/live/gestures/gestures.test.ts';
 const CI = readFileSync(join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
 /** ci.yml's `unit` matrix, e.g. `[1, 2, 3, 4]`. */
 const MATRIX = JSON.parse(/^ {2}unit:\n(?: {4}.*\n|\n)*? {8}shard: (\[[\d, ]*\])$/m.exec(CI)![1]) as number[];
@@ -43,10 +41,11 @@ describe('unit-shards', () => {
     for (const i of MATRIX) expect((await shardOf(i)).sort()).toEqual(unitShard(tracked, i, COUNT));
   });
 
-  it('puts LiveBoard.test.ts and gestures.test.ts on different shards', () => {
-    expect(tracked).toEqual(expect.arrayContaining([LIVE_BOARD, GESTURES]));
+  it('puts the two heaviest files by the table on different shards', () => {
+    const weights = unitWeights(tracked);
+    const [heaviest, next] = [...tracked].sort((a, b) => weights[b] - weights[a]);
     const shardWith = (file: string) => MATRIX.find((i) => unitShard(tracked, i, COUNT).includes(file));
-    expect(shardWith(LIVE_BOARD)).not.toBe(shardWith(GESTURES));
+    expect(shardWith(heaviest)).not.toBe(shardWith(next));
   });
 
   it("holds every shard's measured seconds within 10 % of the heaviest", () => {
