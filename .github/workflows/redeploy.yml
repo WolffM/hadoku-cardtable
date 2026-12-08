@@ -113,6 +113,9 @@ jobs:
       deploy: ${{ steps.decide.outputs.deploy }}
       sha: ${{ steps.decide.outputs.sha }}
     steps:
+      - name: Mark the start, so the reported duration is real
+        run: echo "JOB_STARTED_AT=$(date -u +%s)" >> "$GITHUB_ENV"
+
       - name: Anything servable changed since the last dispatch?
         id: decide
         env:
@@ -167,6 +170,16 @@ jobs:
           else
             echo "docs-only since the last dispatch: not deploying"; echo deploy=false >> "$GITHUB_OUTPUT"
           fi
+
+      # A red decide deploys nothing and says so nowhere else.
+      - name: Report the outcome so a silent failure can't hide
+        if: always()
+        uses: WolffM/hadoku-actions/report-job@v1
+        with:
+          job-name: cardtable:redeploy-decide
+          service-key: ${{ secrets.KEY_SERVICE_CARDTABLE }}
+          started-at: ${{ env.JOB_STARTED_AT }}
+          timeout-minutes: 5
 
   dispatch-redeploy:
     name: dispatch redeploy
