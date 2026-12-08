@@ -37,8 +37,10 @@
  * WHOLE board top-to-bottom (the shared schema's header has the reason), not
  * by scaling inside whichever zone it names, and smoothed by a short CSS
  * transition. A seat heard nothing from for `PRESENCE_STALE_MS` is drawn no
- * more. Nothing they send lays this board out: their hidden hand is drawn by
- * this screen's own room for it (`zones.css`), like every other zone here.
+ * more, and none is once the game is over: its end takes them down, and this
+ * seat says no more either. Nothing they send lays this board out: their
+ * hidden hand is drawn by this screen's own room for it (`zones.css`), like
+ * every other zone here.
  *
  * ## The handoff
  *
@@ -219,6 +221,8 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
   const { canvas, host } = options;
   writeDurations(canvas, HOUSE_DURATIONS);
   let live = true;
+  /** Whether this seat has anything to say: mounted, seated, and in a game still being played. */
+  const speaks = (): boolean => live && host.seat !== null && host.over?.() !== true;
 
   /* ── sending ─────────────────────────────────────────────────────── */
 
@@ -234,7 +238,7 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
     restateMs: PARKED_RESTATE_MS,
     staleMs: PRESENCE_STALE_MS,
     transport: { send: (message) => host.transport.emit(PRESENCE_EVENT, message) },
-    compose: (pointer) => (!live || host.seat === null ? null : messageAt(pointer, { arranging: arrangingOf(canvas), handMove: null })),
+    compose: (pointer) => (speaks() ? messageAt(pointer, { arranging: arrangingOf(canvas), handMove: null }) : null),
     parked: (message) => message.placing !== null,
     takeDown: () => takeDown(),
   });
@@ -300,7 +304,7 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
    * the other seat's cursor and held-card state stay correct alongside it.
    */
   function sendHandMove(from: number, to: number): void {
-    if (!live || host.seat === null) return;
+    if (!speaks()) return;
     presence.say(messageAt(presence.pointer, { arranging: null, handMove: { from, to } }));
   }
 
@@ -321,7 +325,7 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
    * not wait.
    */
   function sendRelease(point: Point): void {
-    if (!live || host.seat === null) return;
+    if (!speaks()) return;
     const spot = spotOf(canvas, point);
     const anchor = anchorOf(canvas, point);
     const home = canvas.querySelector('[data-cast-lift="lifted"]')?.closest('[data-zone]') ?? null;
@@ -1116,7 +1120,7 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
   }
 
   function onEcho(payload: unknown): void {
-    if (!live) return;
+    if (!live || host.over?.() === true) return;
     const parsed = PresenceEchoSchema.safeParse(payload);
     if (!parsed.success || parsed.data.matchId !== host.matchId) return;
     // This seat's own echo never comes back (the server relays to the others), but a resync could; never draw oneself.
@@ -1139,7 +1143,11 @@ export function installPresence(options: { canvas: HTMLElement; host: PresenceHo
   const relays = installStackRelays({ canvas, host, isLive: () => live, drawnAtBottom, ownerOf });
   const unwatch =
     host.watch?.(() => {
-      if (host.over?.() === true) stopWaiting('game-over');
+      // The game is over: a card still awaited will not come, and their pointer has nothing left to point at.
+      if (host.over?.() === true) {
+        stopWaiting('game-over');
+        takeDown();
+      }
       dropIdlePointer();
       handoff();
     }) ?? null;
