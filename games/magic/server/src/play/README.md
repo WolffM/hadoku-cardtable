@@ -883,5 +883,5 @@ no `GameEvent` is refused.
 - `sideboard` when multi-game matches exist.
 - ~~UI: render `showErrorDialog` (the crash notice) in `LiveBoard`~~ — **done**:
   `games/magic/ui/src/play/live/match.ts` handles the `matchEnded` notice and
-  `LiveBoard.test.ts` covers it.
+  `LiveBoard.result.test.ts` covers it.
 - A liveness check for a JVM that hangs without exiting (see "Not verified").

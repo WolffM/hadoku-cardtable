@@ -2,7 +2,7 @@
 /*
  * Cardtable's own settings outside a match: the gear's popover carries the game
  * section too (the operator, 2026-10-10), on the saved preferences alone. A
- * match reads the same preferences on join (`play/live/LiveBoard.test.ts`
+ * match reads the same preferences on join (`play/live/LiveBoard.controls.test.ts`
  * proves that half), so a choice made here is the next match's.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';

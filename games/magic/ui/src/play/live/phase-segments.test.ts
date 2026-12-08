@@ -1,6 +1,6 @@
 /*
  * Wave 89 §B, red-first: the pure grouping behind the portrait phase bar.
- * `LiveBoard.test.ts` covers the rendered `.live__phases` markup; this file is
+ * `LiveBoard.controls.test.ts` covers the rendered `.live__phases` markup; this file is
  * the function alone, with no DOM and no view.
  */
 import { describe, expect, it } from 'vitest';

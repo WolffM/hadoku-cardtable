@@ -88,8 +88,8 @@
  *   4 + 4 padding + 1 + 1 border + (22 + 22 + 22 + 22) rows + 3 × 4 gaps = 110
  *
  * The rows are fixed tracks and the height is the token, so a button that comes
- * and goes moves nothing. That arithmetic is asserted in `LiveBoard.test.ts`,
- * off this file's own text.
+ * and goes moves nothing. That arithmetic is asserted in
+ * `LiveBoard.controls.test.ts`, off this file's own text.
  *
  * The other tokens are percentages, so the blocking holds at any window size:
  * the question's column starts 57% across and is 26.5% wide, so its right edge
@@ -760,7 +760,7 @@
  * What stays here is the one declaration that is about the TABLE rather than
  * about a gesture: a drag must not scroll or select. The table never scrolls,
  * so taking the touch gesture costs nothing — and this is one of the two
- * canvas-reaching selectors the guard in `LiveBoard.test.ts` allows.
+ * canvas-reaching selectors the guard in `LiveBoard.controls.test.ts` allows.
  */
 .live .board {
   touch-action: none;
@@ -793,7 +793,7 @@
  * the pointer to be dragged or wheeled. `:not([hidden])` is the one legal
  * moment for `auto` — a closed panel is `display: none` regardless (below)
  * and takes no events either way, so this never reaches the board under a
- * collapsed log. `LiveBoard.test.ts` reads both declarations.
+ * collapsed log. `LiveBoard.controls.test.ts` reads both declarations.
  *
  * **It opens to the full height of the match.** `top` and `bottom` are both
  * set, so the panel is the height of `.live` less its margins. That is a
@@ -845,7 +845,7 @@
  * Inside the logbook the status block does not scroll on its own: `.live__says`'s
  * 5.2em cap is four lines at 1.3, exactly the four Forge sends at priority, and
  * any rounding past it would draw a scrollbar a few pixels tall. The list below
- * it is the panel's one scroll owner (`LiveBoard.test.ts`).
+ * it is the panel's one scroll owner (`LiveBoard.controls.test.ts`).
  */
 .live__logbook > .live__says {
   max-height: none;

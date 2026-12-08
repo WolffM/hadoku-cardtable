@@ -462,7 +462,7 @@
  *
  * Settings stays reachable: `LiveBoard.tsx` puts a second `SettingsGear` in the menu with
  * `HostDrawsSettingsProvider` overridden off, opening the same `CardtableSettings` panel the header's
- * gear would (`LiveBoard.test.ts`).
+ * gear would (`LiveBoard.controls.test.ts`).
  */
 :root[data-layout='portrait'] .cardtable-chrome[data-shell='match'] > .app-header {
   display: none;

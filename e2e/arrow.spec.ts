@@ -2,7 +2,7 @@
  * The targeter arrow, measured in a browser that has boxes.
  *
  * jsdom has no layout: every `getBoundingClientRect()` there is zeroes, so
- * `games/magic/ui/src/play/live/LiveBoard.test.ts` can only check which element the
+ * `games/magic/ui/src/play/live/gestures/gestures.test.ts` can only check which element the
  * arrow SNAPPED to, read off the DOM. That is the right check under jsdom and
  * not the one that matters here, because **a wrong arrow still looks like an
  * arrow**: pointing at the pointer instead of the card, at the card's centre
