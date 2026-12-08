@@ -25,6 +25,13 @@ export const warmPlugin: CardtablePlugin = {
 		void state.library.warm().then((faults) => {
 			jsonLogger('cardtable')({ evt: 'library-warmed', formats: state.library.formats.length, ms: Math.round(performance.now() - warmedFrom), faults });
 		});
+		// The account erase answers from this index. Built here, the first erase after a boot does not
+		// unzip the whole archive inside the edge's time limit.
+		const indexedFrom = performance.now();
+		state.warmRecordingsIndex().then(
+			(files) => jsonLogger('cardtable')({ evt: 'recordings-indexed', files, ms: Math.round(performance.now() - indexedFrom) }),
+			(err: unknown) => jsonLogger('cardtable')({ evt: 'recordings-index-failed', reason: err instanceof Error ? err.message : String(err) }),
+		);
 		void state.runTestingRoomSeed();
 		state.runChallengeSeed();
 		console.log(`[cardtable] tier floor: ${CONFIG.minTier}`);

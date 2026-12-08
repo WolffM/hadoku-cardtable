@@ -23,6 +23,8 @@ export const erasePlugin: CardtablePlugin = {
 	name: 'erase',
 	phase: 'sockets',
 	setup({ state }) {
+		const recordings = recordingsStep(MAGIC_CONFIG.recordingsDir);
+		state.warmRecordingsIndex = () => recordings.warm();
 		return {
 			erase: [
 				...roomsEraseSteps<Match>({
@@ -39,7 +41,7 @@ export const erasePlugin: CardtablePlugin = {
 				},
 				{ what: 'tournaments', erase: (p) => state.tournaments.anonymise(p.ids, p.placeholder), merge: (m) => state.tournaments.merge(m) },
 				{ what: 'events', erase: (p) => state.events.anonymise(p.ids, p.placeholder), merge: (m) => state.events.merge(m) },
-				recordingsStep(MAGIC_CONFIG.recordingsDir),
+				recordings,
 				{ what: 'parked', erase: (p) => state.parked.forget(p.participantId), merge: (m) => state.parked.merge(m) },
 				{ what: 'presets', erase: (p) => state.presetStore.anonymise(p.ids, p.placeholder), merge: (m) => state.presetStore.merge(m.renames) },
 				{ what: 'cubes', erase: (p) => state.cubeStore.anonymise(p.ids, p.placeholder), merge: (m) => state.cubeStore.merge(m.renames) },

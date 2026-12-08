@@ -138,9 +138,9 @@ describe('account erase in the match recordings', () => {
 		expect(read(pub)).not.toContain('Alice');
 	});
 
-	it('parses only a recording whose text holds the userId, so the rest of the archive costs a substring search', async () => {
+	it('parses only end lines, so a file that is not JSON at all costs only its read', async () => {
 		const dir = temp();
-		// Not JSON at all: parsing it would throw. It does not hold the userId, so it is never parsed.
+		// Not JSON at all: parsing it would throw. It holds no end line, so it is never parsed.
 		writeFileSync(join(dir, 'm-000000000004.public.jsonl.gz'), gzipSync(Buffer.from('not json\n')));
 		const pub = join(dir, 'm-000000000005.public.jsonl.gz');
 		writeFileSync(pub, gz([{ t: 'header', players: ['Alice'] }, { t: 'end', seats: [{ seat: 0, userId: 'uid-alice' }] }]));

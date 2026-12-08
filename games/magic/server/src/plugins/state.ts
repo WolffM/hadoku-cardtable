@@ -97,6 +97,8 @@ export interface Cardtable extends SiteState {
 	clawHosts: Placement<BridgeLine, BridgeCommand> | null;
 	localHost: JvmHostFactory<BridgeLine, BridgeCommand> | null;
 	play: PlayHandle | null;
+	/** Read every recording's end line into the erase's index (`plugins/erase.ts`), after listen (`plugins/listen.ts`). Answers the files indexed. */
+	warmRecordingsIndex: () => Promise<number>;
 }
 
 export type CardtablePlugin = GamePlugin<CardtableEvents, Cardtable>;
