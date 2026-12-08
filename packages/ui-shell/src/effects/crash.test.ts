@@ -57,7 +57,9 @@ describe('crash', () => {
     expect([el.style.left, el.style.top]).toEqual(['120px', '80px']);
     expect(el.querySelectorAll('.effect-crash__ring')).toHaveLength(1);
     expect(el.querySelectorAll('.effect-crash__rock')).toHaveLength(rocks('c', 0.3).length);
-    vi.advanceTimersByTime(CRASH_MS + 50);
+    vi.advanceTimersByTime(CRASH_MS - 1);
+    expect(root.querySelector('.effect-crash'), 'drawn until its motion ends').toBe(el);
+    vi.advanceTimersByTime(1);
     expect(root.querySelector('.effect-crash')).toBeNull();
   });
 
@@ -115,7 +117,7 @@ describe('a crash with Card motion off', () => {
     expect([el!.style.left, el!.style.top]).toEqual(['40px', '60px']);
     expect(el!.querySelectorAll('.effect-crash__ring')).toHaveLength(1);
     expect(el!.querySelectorAll('.effect-crash__rock')).toHaveLength(rocks('off', 0.5).length);
-    vi.advanceTimersByTime(CRASH_MS + 50);
+    vi.advanceTimersByTime(CRASH_MS);
     expect(root.querySelector('.effect-crash')).toBeNull();
   });
 });

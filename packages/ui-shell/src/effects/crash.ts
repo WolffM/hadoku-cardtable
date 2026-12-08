@@ -97,7 +97,7 @@ export function crash(at: Point, power: number, key: string, share: number, ctx:
     );
   }
   root.append(el);
-  return shownFor(el, (CRASH_MS + 50) / tempo);
+  return shownFor(el, CRASH_MS / tempo);
 }
 
 /** How long a shake of `px` runs: longer the further it goes. */
