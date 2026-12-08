@@ -86,9 +86,15 @@ permissions: {}
 # cancelled CI's run skips every job, and in a shared group it took the pending
 # slot: on 2026-10-21 the run for d76469e5's cancelled CI replaced 7972ff9c's
 # green deploy, queued for a runner, and that commit never deployed.
+#
+# Never cancel a running deploy (the fleet CI standard, 2026-12-08): a dispatch
+# cancelled after its notify and before its `dispatched-<sha>` record deploys
+# with no record, so the next run's `decide` deploys the same range again. The
+# run in progress finishes; GitHub keeps one pending run per group, so a burst
+# of green CIs collapses to the newest, and the newest green sha wins.
 concurrency:
   group: ${{ (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success') && 'redeploy-cardtable' || format('redeploy-cardtable-skip-{0}', github.run_id) }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   decide:
@@ -204,3 +210,4 @@ jobs:
           job-name: cardtable:redeploy
           service-key: ${{ secrets.KEY_SERVICE_CARDTABLE }}
           started-at: ${{ env.JOB_STARTED_AT }}
+          timeout-minutes: 10

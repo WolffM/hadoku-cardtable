@@ -26,7 +26,8 @@ name: Forge monkey
 # is simpler.
 #
 # Gates nothing, and fleet-manager's ci-alerts watches it: the operator put it in
-# ci-watch's alsoWatch on 2026-12-01 (hadoku_site#695), so a red run pages and
+# ci-watch's alsoWatch on 2026-12-01 (hadoku_site#695). Each job also reports a
+# nightly's outcome to the fleet execution log (report-job). A red run pages and
 # every red run is investigated. A flag is a defect to fix or a quirk to prove; a
 # proven quirk stops being flagged in code, with its evidence (the sweep's
 # starved-host replay, `sweep/host.ts`, is one).
@@ -95,6 +96,9 @@ jobs:
     # the report is always written before this timeout.
     timeout-minutes: ${{ github.event_name == 'schedule' && 90 || 30 }}
     steps:
+      - name: Mark the start, so the reported duration is real
+        run: echo "JOB_STARTED_AT=$(date -u +%s)" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v6
 
       - id: nvmrc
@@ -181,6 +185,19 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+      # The nightly's outcome to the fleet execution log (report-job), like every unattended job.
+      # A dispatch is somebody's proof run, watched by whoever started it, so it reports
+      # `skipped`, which report-job leaves unreported: the nightly's last report stands.
+      - name: Report the outcome so a silent failure can't hide
+        if: always()
+        uses: WolffM/hadoku-actions/report-job@v1
+        with:
+          job-name: cardtable:forge-monkey
+          service-key: ${{ secrets.KEY_SERVICE_CARDTABLE }}
+          outcome: ${{ github.event_name == 'schedule' && job.status || 'skipped' }}
+          started-at: ${{ env.JOB_STARTED_AT }}
+          timeout-minutes: ${{ github.event_name == 'schedule' && 90 || 30 }}
+
   # The card sweep (`docs/MONKEY.md`, "The card sweep"): every scripted card of a set, cast on
   # purpose against real Forge and checked against what that set's cards are recorded to ask
   # (`games/magic/server/src/play/monkey/sweep/expected/<SET>.json`). Nightly it covers every set
@@ -193,6 +210,9 @@ jobs:
     runs-on: ${{ inputs.runs_on != '' && fromJSON(inputs.runs_on) || fromJSON('["self-hosted","hadoku-builder","jdk21","lane-forge"]') }}
     timeout-minutes: 90
     steps:
+      - name: Mark the start, so the reported duration is real
+        run: echo "JOB_STARTED_AT=$(date -u +%s)" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v6
 
       - id: nvmrc
@@ -249,6 +269,17 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+      # As forge-monkey reports: the nightly only.
+      - name: Report the outcome so a silent failure can't hide
+        if: always()
+        uses: WolffM/hadoku-actions/report-job@v1
+        with:
+          job-name: cardtable:forge-sweep
+          service-key: ${{ secrets.KEY_SERVICE_CARDTABLE }}
+          outcome: ${{ github.event_name == 'schedule' && job.status || 'skipped' }}
+          started-at: ${{ env.JOB_STARTED_AT }}
+          timeout-minutes: 90
+
   # Two monkey seats a match (`docs/MONKEY.md`, "Two seats"): a dispatch with pvp_args only. Gates nothing.
   forge-pvp:
     name: forge-pvp
@@ -256,6 +287,9 @@ jobs:
     runs-on: ${{ inputs.runs_on != '' && fromJSON(inputs.runs_on) || fromJSON('["self-hosted","hadoku-builder","jdk21","lane-forge"]') }}
     timeout-minutes: 90
     steps:
+      - name: Mark the start, so the reported duration is real
+        run: echo "JOB_STARTED_AT=$(date -u +%s)" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v6
 
       - id: nvmrc
@@ -304,3 +338,14 @@ jobs:
           path: ${{ runner.temp }}/pvp-report.json
           if-no-files-found: warn
           retention-days: 30
+
+      # As forge-monkey reports: the nightly only.
+      - name: Report the outcome so a silent failure can't hide
+        if: always()
+        uses: WolffM/hadoku-actions/report-job@v1
+        with:
+          job-name: cardtable:forge-pvp
+          service-key: ${{ secrets.KEY_SERVICE_CARDTABLE }}
+          outcome: ${{ github.event_name == 'schedule' && job.status || 'skipped' }}
+          started-at: ${{ env.JOB_STARTED_AT }}
+          timeout-minutes: 90

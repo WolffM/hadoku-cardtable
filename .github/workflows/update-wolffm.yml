@@ -112,3 +112,4 @@ jobs:
           job-name: 'cardtable:update-wolffm'
           service-key: ${{ secrets.KEY_SERVICE_CARDTABLE }}
           started-at: ${{ env.JOB_STARTED_AT }}
+          timeout-minutes: 10
