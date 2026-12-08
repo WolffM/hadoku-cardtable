@@ -15,6 +15,8 @@
  *   POST  /api/rooms/:id/pod/split         {} or no body         → 200 RoomBody | 404 | 409
  *   POST  /api/rooms/:id/pod/play          {} or no body         → 200 RoomBody | 403 | 404 | 409
  *   PUT   /api/rooms/:id/pod/plan          { plan }               → 200 RoomBody | 400 | 403 | 404 | 409 { verdict }
+ *   GET   /api/rooms/:id/scenarios                                → 200 { scenarios: ShippedScenario[] } | 404
+ *   PUT   /api/rooms/:id/scenario          { name }               → 200 RoomBody | 400 | 404 | 409
  *   PATCH /api/rooms/:id { format } | { settings } | { mode, modeOptions? } → 200 RoomBody | 403 | 404 | 409
  *
  * `format` is a frozen era's id or Free pick — never `draft:<podId>`. A drafted
@@ -53,6 +55,7 @@ import {
 	EmptyBodySchema,
 	JoinRoomBodySchema,
 	PatchRoomBodySchema,
+	PickScenarioBodySchema,
 	POD_SEATS,
 	ReadyBodySchema,
 	ROOM_ID_RE,
@@ -70,6 +73,7 @@ import { adminActs } from './table-actions.js';
 import type { Challenges } from '../room/challenge.js';
 import type { DraftRooms } from '../room/draftRooms.js';
 import type { Lobby, RoomView } from '../room/lobby.js';
+import { shippedScenarios, shippedScenarioText } from '../room/shipped-scenarios.js';
 import {
 	attachRoomCore,
 	badRequest,
@@ -218,6 +222,7 @@ const REFUSED = {
 	}),
 	play: refusalsOf({ 'not-drafter': [403, 'you did not draft in this pod'], 'game-started': [409, 'your match has already started: this deck plays from your next round'], 'deck-edits-off': [409, DECK_EDITS_OFF], '*': [409, 'your deck is not saved and legal yet'] }),
 	plan: refusalsOf({ 'not-leader': [403, 'only the room owner sets the draft pool'], 'not-draft': [409, 'this room does not have a pod'], '*': [409, 'the pod has already started — the pool is fixed'] }),
+	scenario: refusalsOf({ 'not-picker': [404, NO_MATCH.error], '*': [409, 'a game is under way at the table: finish it first'] }),
 };
 
 /** Who is asking a pod route, or null once refused: someone the edge did not name takes part in nothing. */
@@ -399,6 +404,30 @@ export function attachRooms(api: Router, deps: RoomsDeps): void {
 			if (result.reason === 'refused') return res.status(409).json({ verdict: result.verdict });
 			return REFUSED.plan(res, result.reason);
 		}
+		res.json(roomBody(result.room, caller.id));
+	});
+
+	/*
+	 * The scenario picker room's boards (`room/testing-rooms.ts`): every scenario the server ships,
+	 * and the one an admin picks, by name. Admin only as every testing room is, by the router's own
+	 * `:id` guard (`room-core.ts`'s `roomParam`), and the picker's alone: any other room is a 404.
+	 */
+	const isPicker = (id: string): boolean => lobby.get(id)?.game?.scenarioPicker === true;
+	rooms.get('/:id/scenarios', async (req: Request, res: Response) => {
+		if (!isPicker(String(req.params.id))) return noMatch(res);
+		res.json({ scenarios: await shippedScenarios() });
+	});
+	rooms.put('/:id/scenario', async (req: Request, res: Response) => {
+		const body = parseBody(PickScenarioBodySchema, req, res);
+		if (body === null) return;
+		const caller = roomCaller(req, res);
+		if (caller === null) return;
+		const id = String(req.params.id);
+		if (!isPicker(id)) return noMatch(res);
+		const text = await shippedScenarioText(body.name);
+		if (text === null) return badRequest(res, `no shipped scenario is called ${body.name}`);
+		const result = lobby.pickScenario(id, caller.id, { name: body.name, text });
+		if (!result.ok) return REFUSED.scenario(res, result.reason);
 		res.json(roomBody(result.room, caller.id));
 	});
 

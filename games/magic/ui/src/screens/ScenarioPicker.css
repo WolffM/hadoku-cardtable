@@ -1,0 +1,50 @@
+/* The scenario picker room's board chooser (`ScenarioPicker.tsx`): the search box, then the list. */
+
+.scenariopick {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.scenariopick__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+/* The sound sandbox's scenario button (`.sound-sandbox__scenario`), with a second line. */
+.scenariopick__option {
+  display: grid;
+  width: 100%;
+  text-align: left;
+  padding: 7px 10px;
+  margin-bottom: 4px;
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--hdk-radius);
+  background: var(--color-bg-alt);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.scenariopick__option:disabled {
+  cursor: default;
+}
+
+.scenariopick__name {
+  font-weight: 600;
+}
+
+.scenariopick__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+}
+
+.scenariopick__option[aria-pressed='true'] .scenariopick__title {
+  color: inherit;
+}

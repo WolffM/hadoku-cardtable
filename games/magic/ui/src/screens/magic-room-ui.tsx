@@ -125,6 +125,7 @@ import { resolveTable } from './tableActions.ts';
 import { RANDOM_DECK, isEra, newestFormat, type DeckRef, type RoomTable, type StartOutcome, type TableOutcome, type TablesClient } from './tables.ts';
 import { SettingsGear } from '@hadoku/game-ui/settings/Settings.tsx';
 import { DeckFilterBar } from './DeckFilterBar.tsx';
+import { ScenarioPicker } from './ScenarioPicker.tsx';
 import type { DeckRecords } from '../stats/deckOrder.ts';
 import { takeWarmRoom } from '../rooms/warm.ts';
 import { CloseRoom } from '../rooms/CloseRoom.tsx';
@@ -1137,7 +1138,12 @@ export function RoomTableScreen({ roomId, tableId, step, initial }: { roomId: st
             // was made on, straight into the next game with no screen between, and the start, its
             // refusal and the way back into a live game are the table's, above it, as in every mode.
             gauntlet !== null && gauntletBoard(gauntlet)
-          ) : spectating ? null : myDoorCard ? (
+          ) : spectating ? null : game?.scenarioPicker === true ? (
+            // The scenario picker room's board is the one picked here, which starts it against the AI.
+            <section className="lobby__card lobby__decks">
+              <ScenarioPicker roomId={roomId} rooms={rooms} current={game.scenarioName ?? null} disabled={underway} onPicked={startVsBot} />
+            </section>
+          ) : myDoorCard ? (
             // From a series' second game on, the room's table is its card (`TableCard.tsx`) and the table's one way on.
             <TableCard
               testId="room-table-card"

@@ -50,6 +50,8 @@ export function magicViewPart(room: RoomRecord, checks: GameHooks): MagicViewPar
 			draftStartedAt: room.game.draftStartedAt === null ? null : new Date(room.game.draftStartedAt).toISOString(),
 			pod: usesPod(room) ? podViewOf(room, checks) : null,
 			...(room.game.scenario === undefined ? {} : { scenario: room.game.scenario }),
+			...(room.game.scenarioPicker === true ? { scenarioPicker: true as const } : {}),
+			...(room.game.scenarioName === undefined ? {} : { scenarioName: room.game.scenarioName }),
 			ai: roomAi(room),
 		},
 		...(room.game.historical === true ? { historical: true } : {}),

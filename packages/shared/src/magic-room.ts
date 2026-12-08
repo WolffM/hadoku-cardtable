@@ -62,6 +62,16 @@ export const MAGIC_ROOM_STORED_KEYS = [
   'lockedDecks',
 ] as const;
 
+/** A shipped scenario as the picker lists it: its file name without `.state`, and its header comment's first line. */
+export const ShippedScenarioSchema = z.object({ name: z.string(), title: z.string() });
+export type ShippedScenario = z.infer<typeof ShippedScenarioSchema>;
+
+/** `GET /api/rooms/:id/scenarios`: every shipped scenario, by name. */
+export const ShippedScenariosBodySchema = z.object({ scenarios: z.array(ShippedScenarioSchema) });
+
+/** `PUT /api/rooms/:id/scenario`: a shipped scenario's name, never its text. */
+export const PickScenarioBodySchema = z.strictObject({ name: z.string().min(1).max(200) });
+
 /** A room AI's character: its name and the avatar it wears. */
 const AiPersonaSchema = z.object({ name: z.string(), avatarId: z.string().max(AVATAR_ID_MAX) });
 
@@ -88,12 +98,19 @@ export const magicRoomFields = {
   pod: RoomPodSchema.catch(null),
   /**
    * A board-state testing room's own Forge puzzle board (`room/lobby.ts`'s
-   * `RoomRecord.scenario`, set only by `room/testing-rooms.ts`). Absent for
+   * `RoomRecord.scenario`, set only by `room/testing-rooms.ts` and the scenario picker's pick). Absent for
    * every other room, and for a non-admin — `GET /api/rooms` omits a testing
    * room entirely for one, so this never reaches a client that could not
    * already see the room it belongs to.
    */
   scenario: z.string().optional(),
+  /**
+   * The scenario picker (`room/testing-rooms.ts`): a board-state testing room whose board is whichever
+   * shipped scenario an admin picks in it (`PUT /api/rooms/:id/scenario`). Absent for every other room.
+   */
+  scenarioPicker: z.literal(true).optional().catch(undefined),
+  /** The picker's current board: the shipped scenario's name, the file name without `.state`. Absent until one is picked. */
+  scenarioName: z.string().optional().catch(undefined),
   /** The room's AI, the character an AI seat plays as (`room/pods.ts`'s `roomAi`). */
   ai: AiPersonaSchema.optional().catch(undefined),
 };

@@ -286,7 +286,7 @@ export function attachTableStart(api: Router, ctx: TablesContext): void {
 
 		// A board-state testing room's own scenario (`RoomRecord.scenario`): never from
 		// this request's body, only from the room, which only `room/testing-rooms.ts`
-		// sets it on. Marked trusted on `res.locals` (never JSON, so no client can
+		// sets it on, or the scenario picker's pick of a shipped file (`Lobby.pickScenario`). Marked trusted on `res.locals` (never JSON, so no client can
 		// forge it) for `play/socket.ts`'s probe gate.
 		const scenario = gameOf(room).scenario;
 		if (scenario !== undefined) res.locals.trustedScenario = true;

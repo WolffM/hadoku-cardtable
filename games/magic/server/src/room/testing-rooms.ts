@@ -69,6 +69,8 @@ interface TestingRoomSpec {
 	mode?: RoomMode;
 	/** This room's own board, carried onto every match it starts (`CreateRoomInput.scenario`'s doc). */
 	scenario?: string;
+	/** The scenario picker: its board is whichever shipped scenario an admin picks in it (`CreateRoomInput.scenarioPicker`'s doc). */
+	scenarioPicker?: true;
 }
 
 /**
@@ -88,19 +90,26 @@ function scenarioText(name: string): string {
 /** A board-state room's own gameType/mode: Classic Constructed, no tournament — one admin starts it against the AI from its own table. */
 const BOARD_STATE_MODE: RoomMode = { mode: 'classic', modeOptions: {} };
 
-/** Every testing room but the set draft, which needs an async catalog lookup (`seedSetDraft`, below). */
+/**
+ * Every testing room but the set draft, which needs an async catalog lookup (`seedSetDraft`, below).
+ *
+ * A new board to review is a `.state` file under `play/scenarios/` and nothing else: the scenario
+ * picker room lists every shipped one (`room/shipped-scenarios.ts`) and an admin opens it there
+ * against the AI, on PPE once the file lands. A board gets an entry here only when it deserves a
+ * permanent named room of its own.
+ */
 const SPECS: readonly TestingRoomSpec[] = [
 	// The default plan every fresh draft room opens on is already "MTGO
 	// Vintage Cube 2025-04 × 3" (`draftRooms.ts`'s `DEFAULT_PLAN`) — nothing
 	// here has to set it.
 	{ name: 'Testing: Cube draft (MTGO Vintage Cube 2025-04)', gameType: 'draft' },
-	// The complex boards (operator, 2026-10-23 on), each a Classic 1v1 the admin
+	// The scenario picker (the operator, 2026-12-07: "make it much faster and easier for you to deploy testing rooms").
+	{ name: 'Testing: Board — pick a scenario', gameType: 'constructed-1v1', mode: BOARD_STATE_MODE, scenarioPicker: true },
+	// The named boards (operator, 2026-10-23 on), each a Classic 1v1 the admin
 	// starts vs the AI from its own table — the normal "add a bot" path
-	// (`http/table-start.ts`'s `startFromRoom`) carries the scenario through once
-	// `scripts/art/build-art-ids.ts` has an art row for every real card named
-	// in its `.state` file (`docs/planning/playtest-ledger.md`'s AF row has
-	// the exact run). `scenario-tr-board-states.jvm.test.ts` is each file's
-	// own proof against real Forge.
+	// (`http/table-start.ts`'s `startFromRoom`) carries the scenario through, with art for
+	// every card a `.state` file places (`scripts/art/build-art-ids.ts` gives each a row).
+	// `scenario-tr-board-states.jvm.test.ts` is each file's own proof against real Forge.
 	{ name: 'Testing: Board — Play test 11-16', gameType: 'constructed-1v1', mode: BOARD_STATE_MODE, scenario: scenarioText('tr-playtest-1116') },
 	// The operator, 2026-12-03: a dual with no effect, a dual whose effect is activatable, a dual whose
 	// effect is not, and a mono-coloured and a colourless land with several.
@@ -153,6 +162,7 @@ function seedOne(lobby: Lobby, spec: TestingRoomSpec, log: (entry: Record<string
 		mode: spec.mode,
 		testing: true,
 		...(spec.scenario === undefined ? {} : { scenario: spec.scenario }),
+		...(spec.scenarioPicker === true ? { scenarioPicker: true } : {}),
 	});
 	if (!result.ok) {
 		log({ event: 'testing-room-seed-failed', name: spec.name, reason: result.reason });

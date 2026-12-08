@@ -142,6 +142,10 @@ export interface MagicRoomGame {
 	gauntlets: Record<string, GauntletState>;
 	/** A board-state testing room's own scenario (`CreateRoomInput.scenario`'s doc). Absent for every room that is not one. */
 	scenario?: string;
+	/** The scenario picker room (`CreateRoomInput.scenarioPicker`'s doc). */
+	scenarioPicker?: boolean;
+	/** The picker's current board: the shipped scenario `scenario` was read from (`Lobby.pickScenario`). */
+	scenarioName?: string;
 	/** A testing room whose AI gives every game up at the start of its second turn (`CreateRoomInput.aiConcedes`'s doc). */
 	aiConcedes?: boolean;
 	/** A historical-tournament replay room (`CreateRoomInput.historical`'s doc). Born locked. */
@@ -209,6 +213,10 @@ interface StoredMagicGame {
 	gauntlets: Record<string, GauntletState>;
 	/** Absent for a room written before board-state testing rooms existed, or that is not one: every such room has no scenario. */
 	scenario?: string;
+	/** Absent for every room but the scenario picker (`RoomRecord.scenarioPicker`'s doc). */
+	scenarioPicker?: boolean;
+	/** Absent until the picker's first pick (`RoomRecord.scenarioName`'s doc). */
+	scenarioName?: string;
 	/** Absent for every room not seeded with it (`RoomRecord.aiConcedes`'s doc). */
 	aiConcedes?: boolean;
 	/** Absent for every room that is not a historical replay (`RoomRecord.historical`'s doc). */
@@ -330,6 +338,8 @@ function decodeMagicGame(g: Record<string, unknown>): Omit<StoredMagicGame, 'set
 	if (!isStoredLockedDecks(g.lockedDecks)) throw new Error('app.game.lockedDecks is invalid');
 	if (!isStoredGauntlets(g.gauntlets)) throw new Error('app.game.gauntlets is invalid');
 	if (g.scenario !== undefined && typeof g.scenario !== 'string') throw new Error('app.game.scenario is invalid');
+	if (g.scenarioPicker !== undefined && typeof g.scenarioPicker !== 'boolean') throw new Error('app.game.scenarioPicker is invalid');
+	if (g.scenarioName !== undefined && typeof g.scenarioName !== 'string') throw new Error('app.game.scenarioName is invalid');
 	if (g.aiConcedes !== undefined && typeof g.aiConcedes !== 'boolean') throw new Error('app.game.aiConcedes is invalid');
 	if (g.historical !== undefined && typeof g.historical !== 'boolean') throw new Error('app.game.historical is invalid');
 	if (
@@ -373,6 +383,8 @@ function decodeMagicGame(g: Record<string, unknown>): Omit<StoredMagicGame, 'set
 		lockedDecks: { ...(g.lockedDecks as Record<string, unknown>) },
 		gauntlets: { ...(g.gauntlets as Record<string, GauntletState>) },
 		...(g.scenario === undefined ? {} : { scenario: g.scenario as string }),
+		...(g.scenarioPicker === true ? { scenarioPicker: true } : {}),
+		...(g.scenarioName === undefined ? {} : { scenarioName: g.scenarioName as string }),
 		...(g.aiConcedes === true ? { aiConcedes: true } : {}),
 		...(g.historical === true ? { historical: true } : {}),
 		...(g.historicalStructure === undefined ? {} : { historicalStructure: { swiss: (g.historicalStructure as { swiss: number }).swiss, cut: (g.historicalStructure as { cut: number }).cut } }),

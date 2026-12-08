@@ -278,9 +278,10 @@ export function RoomList({ client: given, feed, onFeatured }: RoomListProps) {
 
   const beforeOpenRoom = useCallback(async (room: FrontRoom): Promise<boolean> => {
     // A board-state room (no pod: a tournament's board is its round's table) opens on its game, the
-    // one already running or a new one against the AI, rather than the room screen.
-    const { scenario, pod } = magicGame(room);
-    if (scenario !== undefined && pod === null) {
+    // one already running or a new one against the AI, rather than the room screen. The scenario
+    // picker opens on its room screen, where its board is picked.
+    const { scenario, scenarioPicker, pod } = magicGame(room);
+    if (scenario !== undefined && pod === null && scenarioPicker !== true) {
       const started = await tablesClient().startVsBot(room.id);
       if (started.ok) {
         enterMatch(started.matchId, { sound: true, via: 'room-list' });

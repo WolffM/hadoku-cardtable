@@ -143,6 +143,12 @@ interface CreateRoomInput extends RoomCreateInput {
 	 */
 	scenario?: string;
 	/**
+	 * The scenario picker (`room/testing-rooms.ts`): a board-state room with no board of its own,
+	 * whose board is the shipped scenario an admin picks in it (`pickScenario`). Set the way
+	 * `aiConcedes` is, by no client body, and kept only on a `testing` room.
+	 */
+	scenarioPicker?: boolean;
+	/**
 	 * A testing room whose AI opponent gives every game up at the start of its second turn
 	 * (`room/testing-rooms.ts`, so one person can walk a whole series and the rounds after it). Set
 	 * the way `scenario` is, by no client body, and kept only on a `testing` room: on any other
@@ -240,6 +246,8 @@ type SetPodPlanResult =
 	| { ok: true; room: MagicRoomView }
 	| { ok: false; reason: 'no-room' | 'not-member' | 'not-draft' | 'not-lobby' | 'not-leader' }
 	| { ok: false; reason: 'refused'; verdict: PoolVerdict };
+
+type PickScenarioResult = { ok: true; room: MagicRoomView } | { ok: false; reason: 'no-room' | 'not-member' | 'not-picker' | 'underway' };
 
 type PlayPodResult =
 	| { ok: true; room: MagicRoomView }
@@ -413,6 +421,8 @@ function storedMagicGame(room: LobbyRoom<MagicRoomGame>): StoredApp['game'] {
 		lockedDecks: { ...game.lockedDecks },
 		gauntlets: Object.fromEntries(Object.entries(game.gauntlets).map(([t, g]) => [t, gauntletWithoutNames(g)])),
 		...(game.scenario === undefined ? {} : { scenario: game.scenario }),
+		...(game.scenarioPicker === true ? { scenarioPicker: true } : {}),
+		...(game.scenarioName === undefined ? {} : { scenarioName: game.scenarioName }),
 		...(game.aiConcedes === true ? { aiConcedes: true } : {}),
 		...(game.historical === true ? { historical: true } : {}),
 		...(game.historicalStructure === undefined ? {} : { historicalStructure: { ...game.historicalStructure } }),
@@ -475,6 +485,8 @@ function restoredGame(game: StoredApp['game']): MagicRoomGame {
 		lockedDecks: game.lockedDecks,
 		gauntlets: game.gauntlets,
 		...(game.scenario === undefined ? {} : { scenario: game.scenario }),
+		...(game.scenarioPicker === true ? { scenarioPicker: true } : {}),
+		...(game.scenarioName === undefined ? {} : { scenarioName: game.scenarioName }),
 		...(game.aiConcedes === true ? { aiConcedes: true } : {}),
 		...(game.historical === true ? { historical: true } : {}),
 		...(game.historicalStructure === undefined ? {} : { historicalStructure: game.historicalStructure }),
@@ -885,6 +897,7 @@ export class FileLobby extends RoomLobby<RoomView, CreateRoomInput> {
 			lockedDecks: {},
 			gauntlets: {},
 			...(input.scenario === undefined ? {} : { scenario: input.scenario }),
+			...(input.testing === true && input.scenarioPicker === true ? { scenarioPicker: true } : {}),
 			...(input.testing === true && input.aiConcedes === true ? { aiConcedes: true } : {}),
 			...(input.historical === true
 				? {
@@ -2382,6 +2395,24 @@ export class FileLobby extends RoomLobby<RoomView, CreateRoomInput> {
 		room.game.planVerdict = verdict;
 		this.persist(room);
 		this.log({ event: 'pod-plan-set', roomId, memberId, planName: planDisplayName(plan, this.#hooks.roundNamesOf(plan)) });
+		return { ok: true, room: this.#view(room) };
+	}
+
+	/**
+	 * The scenario picker's board, picked by a member: `pick` is a shipped scenario, its name and its
+	 * file's text (`room/shipped-scenarios.ts`), which every game started here from now on is set up
+	 * from. Refused while a game is under way at the table: a start then answers that live game.
+	 */
+	pickScenario(roomId: string, memberId: string, pick: { name: string; text: string }): PickScenarioResult {
+		const room = this.#room(roomId);
+		if (room === undefined) return { ok: false, reason: 'no-room' };
+		if (!room.members.some((m) => m.id === memberId)) return { ok: false, reason: 'not-member' };
+		if (!room.testing || room.game.scenarioPicker !== true) return { ok: false, reason: 'not-picker' };
+		if (room.game.tables.some((t) => t.matchId !== null)) return { ok: false, reason: 'underway' };
+		room.game.scenario = pick.text;
+		room.game.scenarioName = pick.name;
+		this.persist(room);
+		this.log({ event: 'scenario-picked', roomId, memberId, scenario: pick.name });
 		return { ok: true, room: this.#view(room) };
 	}
 

@@ -43,6 +43,7 @@ import {
   DraftPresetSchema,
   PoolVerdictSchema,
   SetSummarySchema,
+  ShippedScenariosBodySchema,
   type ChallengeCreateBody,
   type ChallengeEvent,
   type ClientMode,
@@ -61,6 +62,7 @@ import {
   type RoomSettings,
   type Ruleset,
   type SetSummary,
+  type ShippedScenario,
 } from '@hadoku/shared';
 
 import { z } from 'zod';
@@ -235,6 +237,10 @@ export interface RoomsClient {
    * sentence, so it gets its own outcome type rather than `RoomOutcome`.
    */
   setPlan(roomId: string, plan: DraftPlan): Promise<SetPlanOutcome>;
+  /** The scenario picker room's boards: every scenario the server ships (`GET /api/rooms/:id/scenarios`). Throws a sentence when they cannot be read. */
+  scenarios(roomId: string): Promise<ShippedScenario[]>;
+  /** The scenario picker room's board, by a shipped scenario's name (`PUT /api/rooms/:id/scenario`). */
+  pickScenario(roomId: string, name: string): Promise<RoomOutcome>;
 }
 
 /**
@@ -343,6 +349,9 @@ export function roomsClient(
     setRoomMode: (roomId, mode) => core.write(room(roomId), mode, 'Could not change the room mode', 'PATCH'),
     setGameType: (roomId, gameType) => core.write(room(roomId), { gameType }, 'Could not change the game type', 'PATCH'),
     start: (roomId) => core.write(room(roomId, '/start'), {}, 'Could not start the draft'),
+    scenarios: async (roomId) =>
+      (await readJson(`${base}rooms${room(roomId, '/scenarios')}`, ShippedScenariosBodySchema, { failed: 'Could not load the scenarios', miss: 'The server sent something that is not a scenario list.' }, fetchImpl)).scenarios,
+    pickScenario: (roomId, name) => core.write(room(roomId, '/scenario'), { name }, 'Could not pick the scenario', 'PUT'),
 
     async setPlan(roomId, plan) {
       let res: Response;
