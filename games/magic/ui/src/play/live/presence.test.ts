@@ -1890,6 +1890,43 @@ describe('receiving', () => {
     forgetPendingPlacements();
   });
 
+  /*
+   * The game ended with their pointer on the board, a card in their hand: their cursor, the back
+   * following it and its arrow hung over the result until their silence ran the stale clock out.
+   */
+  it('a game’s end takes their cursor, its arrow and a back on their pointer off the board, and a pointer after it draws nothing', () => {
+    vi.useFakeTimers();
+    const { canvas, theirCard } = board();
+    document.elementFromPoint = (x: number, y: number) => (x >= 120 && x <= 180 && y >= 200 && y <= 284 ? theirCard.firstElementChild : null);
+    const t = fakeTransport();
+    let over = false;
+    let wake: (() => void) | null = null;
+    const handle = installPresence({ canvas, host: { ...host(t), over: () => over, watch: (cb) => ((wake = cb), () => undefined), cardsOf: () => [] } });
+    const overlay = canvas.querySelector<HTMLElement>('[data-board-overlay]')!;
+    const theirs = '.presence, .presence__back, .presence__arrow';
+    // Their pointer over their own card, a card held and aimed: the cursor, the back on it, its arrow and the hint under it.
+    const held = { matchId: 'm-1', type: 'presence', seat: 1, pointer: { zone: 'battlefield', x: 0.15, y: 0.6875 }, held: true, from: { zone: 'hand', x: 0.5, y: 0.875 }, arranging: null };
+    t.receive(held);
+    expect(overlay.querySelectorAll(theirs), 'their cursor, a back on their pointer and its arrow').toHaveLength(3);
+    expect(theirCard.hasAttribute('data-presence-hint'), 'and the hint under it').toBe(true);
+    canvas.dispatchEvent(new PointerEvent('pointermove', { clientX: 300, clientY: 500, bubbles: true }));
+    vi.advanceTimersByTime(PRESENCE_SEND_MS + 1);
+    expect(t.sent, 'this seat’s own pointer goes out while the game is on').toHaveLength(1);
+
+    over = true;
+    wake!();
+    // No clock has run since: the wake that finds the game over is what takes it down.
+    expect(overlay.querySelector(theirs), 'the game’s end takes all of it off the board at once').toBeNull();
+    expect(theirCard.hasAttribute('data-presence-hint'), 'the hint with it').toBe(false);
+    t.receive({ ...held, pointer: { zone: 'battlefield', x: 0.2, y: 0.6875 } });
+    expect(overlay.querySelector(theirs), 'a pointer after it draws nothing').toBeNull();
+    canvas.dispatchEvent(new PointerEvent('pointermove', { clientX: 320, clientY: 500, bubbles: true }));
+    vi.advanceTimersByTime(PRESENCE_SEND_MS + 1);
+    queueHandMove(0, 1);
+    expect(t.sent, 'and this seat says nothing after it: no move, no hand reorder').toHaveLength(1);
+    handle.dispose();
+  });
+
   it('a placement cancelled as Forge says it — the card back in their hand — flies the stand-in home and frees its column', async () => {
     const { canvas } = board();
     document.elementFromPoint = () => null;
