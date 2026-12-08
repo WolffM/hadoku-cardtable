@@ -108,11 +108,11 @@ const START: MatchStart = {
 };
 
 
-/** game-server's reporter, recording into `sent` with no network and no retry waits. */
-function reporterInto(sent: MatchReport[], log: (e: Record<string, unknown>) => void) {
+/** game-server's reporter, recording into `sent` with no network and no retry waits; with no `serviceKey` it sends nothing. */
+function reporterInto(sent: MatchReport[], log: (e: Record<string, unknown>) => void, serviceKey = 'k') {
 	return createStatsReporter({
 		gameId: 'cardtable',
-		serviceKey: 'k',
+		serviceKey,
 		record: async (_opts, r) => (sent.push(r), { matchId: r.matchId, duplicate: false, ratings: {} }),
 		log,
 		retryDelaysMs: [],
@@ -405,6 +405,52 @@ describe('who a report names', () => {
 		stats.gameOver(h.match);
 		expect(logs).toEqual([{ evt: 'stats-skipped', matchId: h.match.id, reason: 'no room started this match' }]);
 		expect(record).not.toHaveBeenCalled();
+	});
+
+	it('logs each match and each series it reports once, by its id, its pool and whether it is rated, with a stats key or without one', async () => {
+		const id = (who: string) => identityFromHeaders({ 'x-user-id': `user-${who}` }, 'unused');
+		for (const serviceKey of ['k', '']) {
+			const keyed = serviceKey !== '';
+			const book = createKeyBook();
+			for (const who of ['alice', 'bob']) book.remember(requestWith(`k-${who}`), {} as Response, () => undefined);
+			const sent: MatchReport[] = [];
+			const logs: Record<string, unknown>[] = [];
+			const h = harness();
+			const stats = createMatchStats({
+				keys: book,
+				log: (e) => logs.push(e),
+				reporter: reporterInto(sent, (e) => logs.push(e), serviceKey),
+				startOf: () => ({
+					mode: 'draft',
+					startedAt: 0,
+					attrs: {},
+					seats: [
+						{ ai: false, memberId: id('alice'), displayName: 'Alice', deck: null },
+						{ ai: false, memberId: id('bob'), displayName: 'Bob', deck: null },
+					],
+				}),
+			});
+			playOut(h);
+			h.host.push({ t: 'gameover', winner: 'Seat 1' });
+			stats.gameOver(h.match);
+			// Two signed-in people played the game, so it is rated; the series was one of them against the AI, so it is not.
+			stats.seriesEnd({
+				roomId: 'r-abcdefabcdef',
+				tableId: 't-00000001',
+				mode: 'draft',
+				bestOf: 1,
+				seats: [{ memberId: id('alice'), name: 'Alice' }, null],
+				wins: [1, 0],
+				games: [{ matchId: h.match.id, winner: 0 }],
+				winner: 0,
+			});
+			expect(logs.filter((e) => e.evt === 'stats-report'), keyed ? 'with a key' : 'with no key').toEqual([
+				{ evt: 'stats-report', matchId: h.match.id, mode: 'draft', rated: true },
+				{ evt: 'stats-report', matchId: `${h.match.id}-series`, roomId: 'r-abcdefabcdef', mode: 'draft-series', rated: false },
+			]);
+			await vi.waitFor(() => expect(sent.map((r) => r.matchId)).toEqual(keyed ? [h.match.id, `${h.match.id}-series`] : []));
+			expect(logs.filter((e) => e.evt === 'stats-disabled'), 'the reporter with no key says so once, and sends neither').toHaveLength(keyed ? 0 : 1);
+		}
 	});
 });
 

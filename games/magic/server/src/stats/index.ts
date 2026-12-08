@@ -12,6 +12,10 @@
  * A match no room started — the deck builder's AI game, the dev tooling — has
  * no players to report, and is skipped with a log line.
  *
+ * Every report built is logged as `stats-report` (its id, its pool, whether it is
+ * rated) as it is handed to the reporter, which says nothing per match when it
+ * holds no key: the log shows what was reported, sent or not.
+ *
  * The same moment stamps "last played" (`played`): each seat a person held with
  * a deck id (`draft:<podId>`, a library deck's id), or with the text of a deck
  * they built (`built:<uuid>`, found in their document), sets that deck's `lastPlayedAt` in the person's own document in the per-person store
@@ -106,6 +110,7 @@ export function createMatchStats(deps: {
 					deps.log({ evt: 'stats-skipped', matchId: match.id, reason: 'the result could not be read' });
 					return;
 				}
+				deps.log({ evt: 'stats-report', matchId: report.matchId, mode: report.mode, rated: report.rated });
 				void deps.reporter.report(report);
 			} catch (err) {
 				deps.log({ evt: 'stats-skipped', matchId: match.id, reason: (err as Error).message });
@@ -128,6 +133,7 @@ export function createMatchStats(deps: {
 				deps.log({ evt: 'stats-skipped', roomId: end.roomId, reason: 'the series has no game to key it' });
 				return;
 			}
+			deps.log({ evt: 'stats-report', matchId: report.matchId, roomId: end.roomId, mode: report.mode, rated: report.rated });
 			void deps.reporter.report(report);
 		},
 	};
