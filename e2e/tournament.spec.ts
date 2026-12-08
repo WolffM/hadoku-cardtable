@@ -33,7 +33,7 @@
 import { spectate } from './podSeats.ts';
 import { expect, test } from '@playwright/test';
 
-import type { PodView } from '../packages/shared/src/pod.ts';
+import type { PodView, Tournament } from '../packages/shared/src/pod.ts';
 
 import { PREFIX } from './identities.ts';
 import { makeTitled, MATCH_URL } from './play/board.ts';
@@ -41,7 +41,7 @@ import { type Friend as Player } from './play/browser.ts';
 import { concede } from './play/concede.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { openMyTable } from './play/rooms.ts';
-import { enterFromTablePage, enterMyGames, litCard, ROOM_PAGE, sideboardFromTablePage, toMyTable } from './play/board.ts';
+import { enterFromTablePage, enterMyGames, litCard, matchIdOf, ROOM_PAGE, serverLog, sideboardFromTablePage, toMyTable } from './play/board.ts';
 import { concedeToResult, enableTournament, openRoomWithLeader, pickDeck, ready, sit, sitPickReady } from './play/tournament.ts';
 
 const forge = forgeAvailability();
@@ -64,7 +64,7 @@ forgeTest(
     const opened = await openRoomWithLeader(browser, stack.origin, `e2e tournament ${Date.now()}`);
     alice = opened.alice;
     bob = opened.bob;
-    const { roomUrl } = opened;
+    const { roomUrl, roomId } = opened;
 
     /* ── the leader turns Tournament on, Classic stays, Decks stays Locked ── */
     await enableTournament(alice, bob, 'locked');
@@ -86,6 +86,8 @@ forgeTest(
     /* ── settle the round by concede, twice, the same winner — 2-0, no game 3 ── */
     const winner = alice;
     const loser = bob;
+    // Each game's own id, read off the address it is played at.
+    const games = [matchIdOf(winner.page.url())];
     await concedeToResult(loser, winner);
     for (const p of [winner, loser]) {
       await p.page.getByTestId('game-result-next').click({ timeout: UI_TIMEOUT });
@@ -103,6 +105,7 @@ forgeTest(
     }
     await loser.page.waitForURL(MATCH_URL, { timeout: UI_TIMEOUT });
     await expect(loser.page.locator('[aria-label="Game board"]'), 'game 2, back at the table').toBeVisible({ timeout: UI_TIMEOUT });
+    games.push(matchIdOf(loser.page.url()));
     await concedeToResult(loser, winner);
 
     /* ── the round settles; standings show ─────────────────────────── */
@@ -114,6 +117,36 @@ forgeTest(
     // state — just frozen (the plan's own "locked once seats lock", not hidden).
     await expect(winner.page.getByTestId('pod-lock-seats')).toHaveCount(0);
     await expect(winner.page.getByTestId('room-event-tournament')).toBeDisabled();
+
+    /*
+     * What a tournament keeps. Its games move the Constructed rating like any room's (two signed-in
+     * people, neither a test account: the server's own `stats-report` line says what it reported, on a
+     * stack with no stats key too), and the pod itself is kept as a tournament: its one round was the
+     * last, so it is recorded the moment the round settles, and the Tournaments page lists it.
+     */
+    await test.step('its result reaches the stats and the Tournaments page', async () => {
+      const reports = (): Record<string, unknown>[] => serverLog(stack).filter((r) => r.evt === 'stats-report');
+      expect(games, 'both games were played at an address of their own').toEqual([expect.stringMatching(/^m-/), expect.stringMatching(/^m-/)]);
+      // The stats.
+      await expect
+        .poll(() => reports().filter((r) => games.includes(r.matchId as string)).map((r) => [r.matchId, r.mode, r.rated]), { message: 'each game is reported once, rated, in the Constructed pool', timeout: UI_TIMEOUT })
+        .toEqual(games.map((id) => [id, 'constructed', true]));
+      await expect
+        .poll(() => reports().filter((r) => r.roomId === roomId).map((r) => [r.matchId, r.mode, r.rated]), { message: 'their series is reported once, beside them', timeout: UI_TIMEOUT })
+        .toEqual([[`${games[0]}-series`, 'constructed-series', true]]);
+      // The Tournaments page.
+      await expect
+        .poll(() => serverLog(stack).some((r) => r.event === 'tournament-recorded' && String(r.id).startsWith(`${roomId}-`)), { message: 'the finished pod is recorded as a tournament', timeout: UI_TIMEOUT })
+        .toBe(true);
+      const { tournaments } = (await (await winner.page.request.get(`${stack.origin}${PREFIX}/api/tournaments`)).json()) as { tournaments: Tournament[] };
+      const listed = tournaments.filter((t) => t.id.startsWith(`${roomId}-`));
+      expect(
+        listed.map((t) => ({ closed: t.closed, rounds: t.rounds, results: t.results.map((r) => [r.round, Math.max(r.gamesA, r.gamesB), Math.min(r.gamesA, r.gamesB)]), places: t.standings.map((s) => s.rank) })),
+        'the Tournaments page lists it once, played to its last round, with the round’s 2–0 and both places',
+      ).toEqual([{ closed: false, rounds: 1, results: [[1, 2, 0]], places: [1, 2] }]);
+      const [result] = listed[0]!.results;
+      expect(result!.gamesA > result!.gamesB ? result!.playerA : result!.playerB, 'whoever took the round is first').toBe(listed[0]!.standings[0]!.id);
+    });
   },
 );
 

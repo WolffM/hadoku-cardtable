@@ -22,8 +22,10 @@ import { trimMainDeck } from './deckBuilder.ts';
 import { arrangePod, draftUntilDone, readyPod } from './podSeats.ts';
 import { expect, test } from '@playwright/test';
 
+import type { Tournament } from '../packages/shared/src/pod.ts';
+
 import { PREFIX } from './identities.ts';
-import { enterMyGames, litCard, makeTitled, pressEnterGame, ROOM_PAGE, pressIntoGame2, roomIdFromAddress, sideboardFromTablePage, MATCH_URL } from './play/board.ts';
+import { enterMyGames, litCard, makeTitled, matchIdOf, pressEnterGame, ROOM_PAGE, pressIntoGame2, roomIdFromAddress, serverLog, sideboardFromTablePage, MATCH_URL } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { myTableThisRound, openHub, openMyTable, submitCreateRoom } from './play/rooms.ts';
@@ -153,7 +155,10 @@ forgeTest(
      */
     const winner = seated[0]!;
     const loser = seated[1]!;
+    // Each game's own id, read off the address it is played at.
+    const games: (string | undefined)[] = [];
     for (let game = 0; game < 2; game++) {
+      games.push(matchIdOf(winner.page.url()));
       await concede(loser.page);
       await expect(winner.page.getByTestId('game-result')).toBeVisible({ timeout: UI_TIMEOUT });
       if (game === 0) {
@@ -200,5 +205,32 @@ forgeTest(
       { timeout: UI_TIMEOUT, message: 'round 2’s tables are up' },
     ).toBeGreaterThan(0);
     await expect(bye!.page.locator('[data-testid="pod-tables-row"][data-phase="done"]'), 'round 1’s table is still on show, finished').toHaveCount(1);
+
+    /*
+     * What a draft room of three keeps. Its games move the Draft rating (two signed-in people, neither
+     * a test account: the server's own `stats-report` line says what it reported, on a stack with no
+     * stats key too). The pod is practice, under the four people that make a draft room a tournament:
+     * when the leader closes the room it is recorded, and the Tournaments page does not list it.
+     */
+    const leader = alice;
+    await test.step("a practice draft pod's result reaches the Draft rating, not the Tournaments page", async () => {
+      const reports = (): Record<string, unknown>[] => serverLog(stack).filter((r) => r.evt === 'stats-report');
+      expect(games, 'both games were played at an address of their own').toEqual([expect.stringMatching(/^m-/), expect.stringMatching(/^m-/)]);
+      // The Draft rating.
+      await expect
+        .poll(() => reports().filter((r) => games.includes(r.matchId as string)).map((r) => [r.matchId, r.mode, r.rated]), { message: 'each game is reported once, rated, in the Draft pool', timeout: UI_TIMEOUT })
+        .toEqual(games.map((id) => [id, 'draft', true]));
+      await expect
+        .poll(() => reports().filter((r) => r.roomId === roomId).map((r) => [r.matchId, r.mode, r.rated]), { message: 'their series is reported once, beside them', timeout: UI_TIMEOUT })
+        .toEqual([[`${games[0]}-series`, 'draft-series', true]]);
+      // Not the Tournaments page: the pod is kept once its room ends, and is not listed.
+      const closed = await leader.page.request.post(`${origin}${PREFIX}/api/rooms/${roomId}/close`, { data: {} });
+      expect(closed.status(), 'the leader closes the room').toBe(200);
+      await expect
+        .poll(() => serverLog(stack).some((r) => r.event === 'tournament-recorded' && String(r.id).startsWith(`${roomId}-`)), { message: 'the pod is recorded when its room ends', timeout: UI_TIMEOUT })
+        .toBe(true);
+      const { tournaments } = (await (await leader.page.request.get(`${origin}${PREFIX}/api/tournaments`)).json()) as { tournaments: Tournament[] };
+      expect(tournaments.filter((t) => t.id.startsWith(`${roomId}-`)), 'a pod of three people is practice: kept, and off the Tournaments page').toEqual([]);
+    });
   },
 );
