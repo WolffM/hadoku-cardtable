@@ -36,6 +36,7 @@ import { TIP_INSET } from '@hadoku/ui-shell/effects';
 import { MATCH_EVENTS } from '../transport.ts';
 import { heldManaPress, releaseHeldPress } from '../mana-press.ts';
 import { LONG_PRESS_MS, mountInspector } from '../../inspect/index.ts';
+import { drawn } from '@hadoku/game-ui/dom.testing.ts';
 import {
   attackingDelta,
   boxAt,
@@ -267,7 +268,7 @@ describe('dragging a card, and the targeter arrow', () => {
     fireEvent.pointerDown(cardEl(canvas, mine[0]!), { button: 0, clientX: 10, clientY: 10 });
     // Over nothing in particular: the arrow follows the pointer, unsnapped.
     fireEvent.pointerMove(cardEl(canvas, theirs[0]!), { clientX: 120, clientY: 90 });
-    const arrow = await waitFor(() => overlay.querySelector<SVGElement>('[data-testid="targeter"]')!);
+    const arrow = await waitFor(() => drawn(overlay.querySelector<SVGElement>('[data-testid="targeter"]')));
     expect(arrow.dataset.source).toBe(String(mine[0]));
     expect(arrow.dataset.mode).toBe('drag');
     expect(arrow.dataset.target).toBeUndefined();
@@ -1143,7 +1144,7 @@ describe('the arrow snaps only to a target the release would send', () => {
     const { s, m, canvas, overlay, attacker, other } = await attackers();
     fireEvent.pointerDown(cardEl(canvas, attacker), { button: 0, clientX: 140, clientY: 400 });
     fireEvent.pointerMove(cardEl(canvas, other), { clientX: 330, clientY: 350 });
-    const arrow = await waitFor(() => overlay.querySelector<SVGElement>('[data-testid="targeter"]')!);
+    const arrow = await waitFor(() => drawn(overlay.querySelector<SVGElement>('[data-testid="targeter"]')));
     expect(arrow.dataset.target).toBeUndefined();
     expect(arrow.dataset.snapped).toBeUndefined();
     expect(tipOf(overlay)).toEqual({ x: 330, y: 350 });
@@ -1222,7 +1223,7 @@ describe('§B.4 — the arrow follows the pointer for CLICK targeting', () => {
     const overlay = overlayOf(canvas);
     expect(overlay.querySelector('[data-testid="targeter"]')).toBeNull();
     fireEvent.pointerMove(canvas.querySelector('[data-zone="stack"]') ?? canvas, { clientX: 150, clientY: 120 });
-    const arrow = await waitFor(() => overlay.querySelector<SVGElement>('[data-testid="targeter"]')!);
+    const arrow = await waitFor(() => drawn(overlay.querySelector<SVGElement>('[data-testid="targeter"]')));
     expect(arrow.dataset.mode).toBe('click');
     expect(arrow.dataset.source).toBe(String(spell));
     expect(arrow.dataset.snapped).toBeUndefined();
@@ -1269,7 +1270,7 @@ describe('§B.4 — the arrow follows the pointer for CLICK targeting', () => {
     const theirSeat = canvas.querySelector<HTMLElement>(`[data-testid="player"][data-player-id="${them}"]`)!;
     const theirName = theirSeat.querySelector<HTMLElement>('.seat__name')!;
     fireEvent.pointerMove(theirName, { clientX: 150, clientY: 120 });
-    const loose = await waitFor(() => overlayOf(canvas).querySelector<SVGElement>('[data-testid="targeter"]')!);
+    const loose = await waitFor(() => drawn(overlayOf(canvas).querySelector<SVGElement>('[data-testid="targeter"]')));
     expect(loose.dataset.target, 'their name is inside their seat, but it is not their FACE').toBeUndefined();
     expect(loose.dataset.snapped).toBeUndefined();
 
@@ -1321,7 +1322,7 @@ describe('§B.4 — the arrow follows the pointer for CLICK targeting', () => {
     expect(origin).not.toBeNull();
 
     fireEvent.pointerMove(cardEl(canvas, theirs[0]!), { clientX: 220, clientY: 180 });
-    const arrow = await waitFor(() => overlayOf(canvas).querySelector<SVGElement>('[data-testid="targeter"]')!);
+    const arrow = await waitFor(() => drawn(overlayOf(canvas).querySelector<SVGElement>('[data-testid="targeter"]')));
     expect(arrow.dataset.mode).toBe('click');
     expect(arrow.dataset.source).toBe(String(origin));
     expect(await sent(s, m)).toEqual([]);
@@ -1351,7 +1352,7 @@ describe('§B.4 — the arrow follows the pointer for CLICK targeting', () => {
     await untilMatch(m, () => expect(m.view!.stack).toHaveLength(1));
     expect(m.view!.stack[0]!.sourceCardId, 'the synthetic stack item carries its source id').toBe(SOURCE_ID);
     expect(canvas.querySelector(`[data-board-card="${SOURCE_ID}"]`), 'the source has no board element').toBeNull();
-    const stackEl = await waitFor(() => canvas.querySelector<HTMLElement>(`[data-stack-id="${STACK_ID}"]`)!);
+    const stackEl = await waitFor(() => drawn(canvas.querySelector<HTMLElement>(`[data-stack-id="${STACK_ID}"]`)));
     boxAt(stackEl, 500, 10, 120, 40); // centre (560, 30) — jsdom has no layout otherwise.
 
     for (const f of notify([promptFrame('Choose a target'), selectablesFrame([theirs[0]!], 1, 1)])) s.send(f);
@@ -1359,7 +1360,7 @@ describe('§B.4 — the arrow follows the pointer for CLICK targeting', () => {
     expect(m.lastSelectedCard).toBeNull();
 
     fireEvent.pointerMove(cardEl(canvas, theirs[0]!), { clientX: 220, clientY: 180 });
-    const arrow = await waitFor(() => overlayOf(canvas).querySelector<SVGElement>('[data-testid="targeter"]')!);
+    const arrow = await waitFor(() => drawn(overlayOf(canvas).querySelector<SVGElement>('[data-testid="targeter"]')));
     expect(arrow.dataset.mode).toBe('click');
     expect(arrow.dataset.source).toBe(String(SOURCE_ID));
     // The tail sits at the stack item's own box centre — never (0,0), never
@@ -1394,7 +1395,7 @@ describe('§B.4 — the arrow follows the pointer for CLICK targeting', () => {
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
 
     fireEvent.pointerMove(cardEl(canvas, theirs[0]!), { clientX: 220, clientY: 180 });
-    const arrow = await waitFor(() => overlayOf(canvas).querySelector<SVGElement>('[data-testid="targeter"]')!);
+    const arrow = await waitFor(() => drawn(overlayOf(canvas).querySelector<SVGElement>('[data-testid="targeter"]')));
     expect(arrow.dataset.source).toBe(String(SPELL));
     expect(arrow.querySelector('path')!.getAttribute('d'), 'from the spell on the stack, not from the card clicked turns ago').toMatch(/^M 560 30 Q /);
   });
@@ -1448,7 +1449,7 @@ describe('§B.4 — the arrow follows the pointer for CLICK targeting', () => {
     for (const f of notify([selectablesFrame([mine, theirs], 1, 1), promptOf('Select target creature or planeswalker', { targets: true })])) s.send(f);
     await untilMatch(m, () => expect(m.promptSelection?.targets).toBe(true));
     fireEvent.pointerMove(cardEl(canvas, theirs), { clientX: 310, clientY: 70 });
-    const aiming = await waitFor(() => overlayOf(canvas).querySelector<SVGElement>('[data-testid="targeter"]')!);
+    const aiming = await waitFor(() => drawn(overlayOf(canvas).querySelector<SVGElement>('[data-testid="targeter"]')));
     expect(aiming.dataset.mode).toBe('click');
     expect(aiming.dataset.source).toBe(String(spell));
 
@@ -1617,7 +1618,7 @@ describe('Q7 — a "select target spell" question takes an arrow to the stack it
     const zone = canvas.querySelector<HTMLElement>('[data-zone="battlefield"]')!;
     fireEvent.pointerDown(zone, { button: 0, clientX: 40, clientY: 400 });
     fireEvent.pointerMove(items[wanted]!, { clientX: 320, clientY: 120 });
-    const arrow = await waitFor(() => overlayOf(canvas).querySelector<SVGElement>('[data-testid="targeter"]')!);
+    const arrow = await waitFor(() => drawn(overlayOf(canvas).querySelector<SVGElement>('[data-testid="targeter"]')));
     expect(arrow.dataset.target).toBe(`stack:${wanted}`);
     expect(arrow.dataset.snapped).toBe('true');
     fireEvent.pointerUp(items[wanted]!, { clientX: 320, clientY: 120 });

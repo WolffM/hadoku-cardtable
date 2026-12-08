@@ -28,6 +28,7 @@ import { GLIDE_MS } from '../../motion.ts';
 import { installGestures } from './index.ts';
 import { PARK_UNANSWERED_MS } from './park.ts';
 import { mountInspector } from '../../inspect/index.ts';
+import { drawn } from '@hadoku/game-ui/dom.testing.ts';
 import {
   boxAt,
   cardEl,
@@ -277,7 +278,7 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
 
     fireEvent.pointerMove(faceEl(canvas, 1), { clientX: 500, clientY: 50 });
-    const arrow = await waitFor(() => overlay.querySelector<SVGElement>('[data-testid="targeter"]')!);
+    const arrow = await waitFor(() => drawn(overlay.querySelector<SVGElement>('[data-testid="targeter"]')));
     expect(arrow.dataset.source).toBe(String(hand[2]));
     expect(arrow.dataset.target).toBe('player:1');
 
@@ -656,12 +657,12 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
     expect(ghost!.style.left).toBe('500px');
     expect(ghost!.hasAttribute('data-board-card'), 'the stand-in is never mistaken for the card').toBe(false);
 
-    const atRelease = await waitFor(() => overlayOf(canvas).querySelector<SVGElement>('[data-testid="targeter"]')!);
+    const atRelease = await waitFor(() => drawn(overlayOf(canvas).querySelector<SVGElement>('[data-testid="targeter"]')));
     expect(atRelease.dataset.source, 'the arrow is out from the release, before the pointer moves again').toBe(String(cast));
 
     const target = cardEl(canvas, theirsOf(m).battlefield[0]!.id);
     fireEvent.pointerMove(target, { clientX: 520, clientY: 60 });
-    const arrow = await waitFor(() => overlayOf(canvas).querySelector<SVGElement>('[data-testid="targeter"]')!);
+    const arrow = await waitFor(() => drawn(overlayOf(canvas).querySelector<SVGElement>('[data-testid="targeter"]')));
     expect(arrow.dataset.source).toBe(String(cast));
     expect(arrow.dataset.target).toBe(`card:${theirsOf(m).battlefield[0]!.id}`);
   });
@@ -678,7 +679,7 @@ describe('casting a hand card: nothing reaches Forge until the release', () => {
 
     const target = cardEl(canvas, theirsOf(m).battlefield[0]!.id);
     fireEvent.pointerMove(target, { clientX: 520, clientY: 60 });
-    const arrow = await waitFor(() => overlayOf(canvas).querySelector<SVGElement>('[data-testid="targeter"]')!);
+    const arrow = await waitFor(() => drawn(overlayOf(canvas).querySelector<SVGElement>('[data-testid="targeter"]')));
     expect(arrow.dataset.source).toBe(String(cast));
     expect(arrow.querySelector('path')!.getAttribute('d'), 'from the park point').toMatch(/^M 500 50 Q /);
   });
@@ -1069,7 +1070,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
       s.send(stackItem(9101, card));
       s.send(stackIs([9101]));
       await untilMatch(m, () => expect(m.view!.stack).toHaveLength(1));
-      const placed = await waitFor(() => canvas.querySelector<HTMLElement>('[data-placed-spell="9101"]')!);
+      const placed = await waitFor(() => drawn(canvas.querySelector<HTMLElement>('[data-placed-spell="9101"]')));
       expect(placed.style.getPropertyValue('--placed-x'), 'drawn where the stand-in comes to rest').toBe('530px');
       expect(placed.hasAttribute('data-placed-pending'), 'but hidden while the stand-in is still on its way').toBe(true);
       expect(ghost.isConnected, 'the stand-in is what is drawn meanwhile').toBe(true);
@@ -1121,7 +1122,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
     // (`gestures/install.ts`'s `syncParkedGhost`) — never both at once, pixel
     // for pixel — and `live/placed.ts` draws the SAME point from here.
     await waitFor(() => expect(canvas.querySelector(`[data-cast-ghost="${card}"]`)).toBeNull());
-    const placed = await waitFor(() => canvas.querySelector<HTMLElement>('[data-placed-spell="9101"]')!);
+    const placed = await waitFor(() => drawn(canvas.querySelector<HTMLElement>('[data-placed-spell="9101"]')));
     expect(placed.style.getPropertyValue('--placed-x'), 'the card is still where it was let go').toBe('400px');
     expect(placed.hasAttribute('data-mine')).toBe(true);
 
@@ -1172,14 +1173,14 @@ describe('a played card waits where it was let go until Forge has it on the batt
     s.send(stackItem(9101, card));
     s.send(stackIs([9101]));
     await untilMatch(m, () => expect(m.view!.stack).toHaveLength(1));
-    const placed = await waitFor(() => canvas.querySelector<HTMLElement>('[data-placed-spell="9101"]')!);
+    const placed = await waitFor(() => drawn(canvas.querySelector<HTMLElement>('[data-placed-spell="9101"]')));
     boxAt(placed, 370, 270, 60, 60); // centre (400, 300) — jsdom has no layout otherwise.
     for (const f of notify([promptFrame('Choose a target'), selectablesFrame([theirs[0]!], 1, 1)])) s.send(f);
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
     // The played card, waiting at its park point, is the spell — `live/placed.ts`'s own element now, not the ghost.
     expect(canvas.querySelector(`[data-cast-ghost="${card}"]`)).toBeNull();
     fireEvent.pointerMove(cardEl(canvas, theirs[0]!), { clientX: 220, clientY: 180 });
-    const arrow = await waitFor(() => overlayOf(canvas).querySelector<SVGElement>('[data-testid="targeter"]')!);
+    const arrow = await waitFor(() => drawn(overlayOf(canvas).querySelector<SVGElement>('[data-testid="targeter"]')));
     expect(arrow.dataset.source).toBe(String(card));
     expect(arrow.querySelector('path')!.getAttribute('d'), 'from where the card was let go').toMatch(/^M 400 300 Q /);
 
@@ -1197,7 +1198,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
     s.send(stackItem(9101, card));
     s.send(stackIs([9101]));
     await untilMatch(m, () => expect(m.view!.stack).toHaveLength(1));
-    const placed = await waitFor(() => canvas.querySelector<HTMLElement>('[data-placed-spell="9101"]')!);
+    const placed = await waitFor(() => drawn(canvas.querySelector<HTMLElement>('[data-placed-spell="9101"]')));
     boxAt(placed, 370, 270, 60, 60); // centre (400, 300)
     for (const f of notify([promptFrame('Choose a target'), selectablesFrame([theirs[0]!], 1, 1)])) s.send(f);
     await untilMatch(m, () => expect(m.selectables).not.toBeNull());
@@ -1210,7 +1211,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
       fireEvent.pointerMove(canvas, { clientX: x, clientY: y });
       expect(placed.style.getPropertyValue('--placed-x'), 'the card never follows the pointer').toBe('400px');
       expect(placed.style.getPropertyValue('--placed-y')).toBe('300px');
-      const arrow = await waitFor(() => overlayOf(canvas).querySelector<SVGElement>('[data-testid="targeter"]')!);
+      const arrow = await waitFor(() => drawn(overlayOf(canvas).querySelector<SVGElement>('[data-testid="targeter"]')));
       expect(arrow.querySelector('path')!.getAttribute('d'), 'the arrow tip is the one thing that follows').toMatch(new RegExp(`${x} ${y}$`));
     }
   });
@@ -1222,7 +1223,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
     // The fixture's own spell of Bob's (48) stays on the stack under it.
     s.send(stackIs([9101, 48]));
     await untilMatch(m, () => expect(m.view!.stack.map((i) => i.id)).toEqual([9101, 48]));
-    const placed = await waitFor(() => canvas.querySelector<HTMLElement>('[data-placed-spell="9101"]')!);
+    const placed = await waitFor(() => drawn(canvas.querySelector<HTMLElement>('[data-placed-spell="9101"]')));
     expect(placed.hasAttribute('data-mine'), 'the viewer’s own spell').toBe(true);
     const moved: Array<[number, { x: number; y: number }, string]> = [];
     const unsub = onSpellMoved((id, at, grip) => moved.push([id, at, grip]));
@@ -1279,7 +1280,7 @@ describe('a played card waits where it was let go until Forge has it on the batt
     s.send(stackItem(9101, card));
     s.send(stackIs([9101, 48]));
     await untilMatch(m, () => expect(m.view!.stack.map((i) => i.id)).toEqual([9101, 48]));
-    const theirItem = await waitFor(() => canvas.querySelector<HTMLElement>('[data-placed-spell="48"]')!);
+    const theirItem = await waitFor(() => drawn(canvas.querySelector<HTMLElement>('[data-placed-spell="48"]')));
     const before = (await sent(s, m)).length;
     const view = () => canvas.querySelector<HTMLElement>('[data-testid="card-view"]');
 
