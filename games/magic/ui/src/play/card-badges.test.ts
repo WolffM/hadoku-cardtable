@@ -12,7 +12,7 @@ import { act, cleanup, fireEvent, render } from '@testing-library/react';
 
 import { cardStateKey, DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
 
-import { readSheet, styled, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
+import { follows, readSheet, styled, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 import { HIT_MS, loopPhase, UNLOCK_BEAT_MS } from './motion.ts';
 import { forgetCardWidths } from './card-size.ts';
@@ -1078,7 +1078,8 @@ describe('choice tags: a permanent wears what was chosen for it', () => {
     expect(css(column, 'pointer-events')).toBe('none');
     expect(['top', 'right', 'bottom', 'left'].filter((side) => !/^(auto)?$/.test(css(column, side)))).toEqual(['right', 'bottom']);
     expect(css(column, 'flex-direction')).toBe('row-reverse');
-    expect(css(column, 'bottom'), 'above the badge’s own bottom, line and rule').toMatch(/var\(--credit-strip\).*var\(--pt-font, 10px\) \* 1\.5/);
+    // Above the badge's own bottom (the credit strip under it), its line and its rule: it moves with each.
+    for (const token of ['--credit-strip', '--pt-font']) expect(follows(css, column, 'bottom', token, ['10px', '20px']), `above the badge’s own bottom, line and rule: ${token}`).toBe(true);
   });
 
   it('a card with nothing chosen and no gained keyword (the common case) wears no column at all', () => {
@@ -1349,8 +1350,10 @@ describe('2026-10-17 — the other seat’s marks in danger, a raised number in 
       const whose = activeIsViewer ? 'the viewer’s turn' : 'the other seat’s turn';
       expect(seat(active.id).dataset.active, whose).toBe('true');
       expect(css(seat(active.id), '--turn-lit'), `${whose}: the active seat is lit`).toBe('1');
+      // The page's own tokens, resolved: which of them each one is.
+      const token = (name: string) => css(document.documentElement, name);
       expect([css(seat(active.id), '--turn-line'), css(seat(active.id), '--turn-glow')], `${whose}: the edge and its glow`).toEqual(
-        activeIsViewer ? ['var(--turn-edge)', 'var(--success)'] : ['var(--danger-ink)', 'var(--danger)'],
+        activeIsViewer ? [token('--turn-edge'), token('--success')] : [token('--danger-ink'), token('--danger')],
       );
       cleanup();
     }

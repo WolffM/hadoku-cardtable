@@ -1587,14 +1587,14 @@ describe('wave 32 §B — Q4b: the drag that is ours', () => {
     const gaps = [...container.querySelectorAll('.seat[data-viewer] [data-zone="battlefield"] li.zone__gap')];
     expect(gaps.length, 'columns drawn').toBeGreaterThan(0);
     for (const gap of gaps) {
-      expect(css(gap, 'outline'), 'a column is outlined').not.toMatch(/^(none)?$/);
+      expect(css(gap, 'outline-style'), 'a column is outlined').not.toBe('none');
       // A release over a column must hit the row, not a column the release itself takes down.
       expect(css(gap, 'pointer-events')).toBe('none');
       // An empty row's column is a card tall, not a line.
       expect(css(gap, 'aspect-ratio')).not.toBe('');
     }
     for (const row of container.querySelectorAll('.seat [data-zone="battlefield"] .zone__cards')) {
-      expect(css(row, 'outline'), 'never a whole row').toMatch(/^(none)?$/);
+      expect(css(row, 'outline-style'), 'never a whole row').toBe('none');
     }
     clearPlacementColumns(container);
   });

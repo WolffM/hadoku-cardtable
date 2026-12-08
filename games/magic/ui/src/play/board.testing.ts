@@ -23,6 +23,7 @@ import { forgetArrangements } from './arrangement-store.ts';
 import type { BoardInteraction } from './interaction.ts';
 import { boardFromFixture, loadPackets, PLAY_FIXTURES } from './fixtures.ts';
 import { foldPackets, type WireState } from './fold.ts';
+import { PAGE_CSS } from '../page-css.testing.ts';
 
 /** Each case starts from a fresh board: call once at a test file's top level. */
 export function useBoardTest(): void {
@@ -239,12 +240,13 @@ export const MANA_CSS = readSheet(import.meta.dirname ?? 'games/magic/ui/src/pla
 export const TILE_CSS = readSheet(import.meta.dirname ?? 'games/magic/ui/src/play', '../components/CardTile.css');
 
 /**
- * Every sheet a board card is drawn with, for `styled()`: the cascade on a RENDERED element. A test
- * here reads a keyword or compares two elements; it never pins a tuned value, so nudging a size needs
- * no test edit, and where a box lands is `e2e/table-fit.spec.ts`'s. Per test, not file-wide:
- * `card-size.ts` reads computed widths, and the rest of this suite runs with no stylesheet.
+ * Every sheet a board card is drawn with, on the page the app draws it on (`PAGE_CSS`), for
+ * `styled()`: the cascade on a RENDERED element. A test here reads a keyword or compares two elements;
+ * it never pins a tuned value, so nudging a size needs no test edit, and where a box lands is
+ * `e2e/table-fit.spec.ts`'s. Per test, not file-wide: `card-size.ts` reads computed widths, and the
+ * rest of this suite runs with no stylesheet.
  */
-export const CANVAS_CSS = `${TILE_CSS}\n${BOARD_CSS}\n${CARD_CSS}`;
+export const CANVAS_CSS = `${PAGE_CSS}\n${TILE_CSS}\n${BOARD_CSS}\n${CARD_CSS}`;
 
 /** The turn the cascade gives a card's own face — `rotate` or a `transform` carrying one. */
 export function turnOf(css: (el: Element, property: string) => string, boardCard: Element): string {

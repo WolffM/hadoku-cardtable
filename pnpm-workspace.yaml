@@ -37,9 +37,6 @@ minimumReleaseAgeExclude:
 #   engine.io    GHSA-v775-f652-7rv6, via socket.io (ours and rooms-server's)
 #   ws           GHSA-37g9-w4hg-h9qr, via engine.io and socket.io-adapter
 #   source-map-js GHSA-68fv-2mgg-jv7q, via jsdom's css-tree (tests only)
-#   undici       GHSA-xjj6-f33q-929c and six more, via jsdom (tests only). jsdom stays at 30.0.1:
-#                30.1 resolves var() inside shorthands and heading UA styles differently, and
-#                three Board/LiveBoard style tests read those.
 overrides:
   'zod@<4.6.6': '4.6.7'
   'body-parser@>=2.0.0 <2.4.0': '2.4.0'
@@ -47,4 +44,3 @@ overrides:
   'engine.io@<6.6.12': '6.6.13'
   'ws@>=8.0.0 <8.23.0': '8.23.0'
   'source-map-js@>=1.0.0 <1.2.2': '1.2.4'
-  'undici@>=8.0.0 <8.12.2': '8.13.1'

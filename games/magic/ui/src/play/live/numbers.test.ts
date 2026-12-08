@@ -408,8 +408,10 @@ describe('installNumbers: a resolution’s hits', () => {
     expect(mark?.dataset.hit, 'a hit leaves the source at once').toBe('player:1:40');
     expect(mark!.dataset.projectile, 'drawn as a bolt').toBe('bolt');
     expect(mark!.dataset.colour, 'an ability of a card the fixture gives no colour: colourless').toBe('C');
-    // No Web Animations in jsdom: the ball is put where it lands, the face's centre (130, 50).
-    expect(mark!.style.transform, 'aimed at the face, as big as a hit of 2').toBe(`translate(130.0px, 50.0px) translate(-50%, -50%) scale(${damageSize(damagePower(2)).toFixed(3)})`);
+    // No Web Animations in jsdom: the ball is put where it lands, the face's centre (130, 50), read as the page serializes it.
+    const landed = document.createElement('i');
+    landed.style.transform = `translate(130px, 50px) translate(-50%, -50%) scale(${damageSize(damagePower(2)).toFixed(3)})`;
+    expect(mark!.style.transform, 'aimed at the face, as big as a hit of 2').toBe(landed.style.transform);
     expect(overlay.querySelectorAll('.board-number'), 'no number before it lands').toHaveLength(0);
     expect(life.textContent, 'the counter still reads the old total').toBe('20');
 

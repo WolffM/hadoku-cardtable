@@ -30,6 +30,40 @@ export function declarations(css: string, selector: string): string {
   throw new Error(`no rule for ${selector}`);
 }
 
+/**
+ * A drawn element's `box-shadow` that draws nothing. jsdom (31) serializes the property's initial value
+ * as `currentcolor none` where a browser says `none`; a stylesheet's own `none` reads `none`.
+ */
+export const NO_SHADOW = /^((currentcolor )?none)?$/;
+
+/**
+ * What `read` gives `el`'s `property` with each custom property in `tokens` set to its value on `el` and
+ * every element above it (where a rule defines it, the inline value wins), then put back. A computed
+ * value has every `var()` resolved, as a browser's has, so which token a value is drawn from is read by
+ * moving the token, not by finding its name in the value.
+ */
+export function readWith(read: (el: Element, property: string) => string, el: Element, property: string, tokens: Record<string, string>): string {
+  const chain: CSSStyleDeclaration[] = [];
+  for (let at: Element | null = el; at !== null; at = at.parentElement) if ('style' in at) chain.push((at as HTMLElement).style);
+  const was = chain.map((style) => Object.keys(tokens).map((name) => [name, style.getPropertyValue(name)] as const));
+  for (const style of chain) for (const [name, value] of Object.entries(tokens)) style.setProperty(name, value);
+  try {
+    return read(el, property);
+  } finally {
+    chain.forEach((style, i) => {
+      for (const [name, value] of was[i]!) {
+        if (value === '') style.removeProperty(name);
+        else style.setProperty(name, value);
+      }
+    });
+  }
+}
+
+/** Whether `el`'s `property` is drawn from `token`: it reads differently with the token at each of two values (lengths, numbers or colours, as the token holds). */
+export function follows(read: (el: Element, property: string) => string, el: Element, property: string, token: string, [a, b]: readonly [string, string]): boolean {
+  return readWith(read, el, property, { [token]: a }) !== readWith(read, el, property, { [token]: b });
+}
+
 /** `css` on the document until this test ends, and a reader of what the cascade gives a rendered element for a property. */
 export function styled(css: string): (el: Element, property: string) => string {
   const sheet = document.createElement('style');

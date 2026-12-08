@@ -19,7 +19,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
  * changes, only the time each is allowed.
  */
 vi.setConfig({ testTimeout: 30_000 });
-import { declarations, readSheet, styled, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
+import { declarations, follows, readSheet, styled, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 import { createElement, Fragment, type ComponentType, type ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { parseServerFrame, type GameLogLine, DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
@@ -73,6 +73,7 @@ import { stubMatchTransport } from './transport.testing.ts';
 import { PHASE_SETTLE_MS } from './phase-sound.ts';
 import type { DeckRules, SeatChoice } from '../../screens/tables.ts';
 import { currentRoute } from '@hadoku/game-ui/screens/route.ts';
+import { PAGE_CSS } from '../../page-css.testing.ts';
 
 /** A constructed seat's rules, as the server sends them with every choice. */
 const CONSTRUCTED_RULES: DeckRules = { kind: 'standard', format: 'free' };
@@ -1408,8 +1409,9 @@ describe('Leave is deleted (item 5); Concede is the cluster’s only own control
  * The match's sheets as text, in the order `LiveBoard.tsx` imports them: `live.css`, the result screen,
  * the phase rail and the action bar. Shared by the rule assertions below and by the canvas guard above it.
  */
+/** The live board's own sheets, on the page the app draws them on. */
 const liveCss = (): string =>
-  ['live.css', 'series/result.css', 'phase-rail.css', 'action-bar.css'].map((f) => readSheet(import.meta.dirname ?? 'games/magic/ui/src/play/live', f)).join('\n');
+  [PAGE_CSS, ...['live.css', 'series/result.css', 'phase-rail.css', 'action-bar.css'].map((f) => readSheet(import.meta.dirname ?? 'games/magic/ui/src/play/live', f))].join('\n');
 
 /*
  * Wave 89 §B — the portrait action bar (Settled 7) and its menu. jsdom lays
@@ -3249,9 +3251,9 @@ describe('wave 32 lane L: chrome', () => {
     const { s, container, getByTestId } = await liveBoard();
     s.send(confirmAsk('c-layer', true));
     const question = await waitFor(() => getByTestId('live-prompt'));
-    expect(css(question, 'z-index')).toContain('--z-popover');
+    expect(follows(css, question, 'z-index', '--z-popover', ['37', '41']), 'the question is on the popover layer').toBe(true);
     for (const sel of ['.live__buttons', '.live__log-button', '.live__phases']) {
-      expect(css(container.querySelector(sel)!, 'z-index'), sel).toContain('--z-overlay');
+      expect(follows(css, container.querySelector(sel)!, 'z-index', '--z-overlay', ['37', '41']), sel).toBe(true);
     }
   });
 });
@@ -4642,14 +4644,23 @@ describe('T5 — the current phase’s highlight on the rail is stronger', () =>
   it('the current row is tinted and barred, in theme tokens, and not with a border every row would share', async () => {
     const css = styled(liveCss());
     const { container } = await liveBoard();
-    const current = container.querySelector('.live__step[data-current]')!;
-    const other = container.querySelector('.live__step:not([data-current])')!;
+    const current = container.querySelector<HTMLElement>('.live__step[data-current]')!;
+    // The same row without the mark: a phase's first row has its hairline (`data-group-start`) either way.
+    const unmarked = (prop: string): string => {
+      const was = current.getAttribute('data-current')!;
+      current.removeAttribute('data-current');
+      try {
+        return css(current, prop);
+      } finally {
+        current.setAttribute('data-current', was);
+      }
+    };
     for (const prop of ['background', 'box-shadow']) {
-      expect(css(current, prop), prop).not.toBe(css(other, prop));
+      expect(css(current, prop), prop).not.toBe(unmarked(prop));
       expect(css(current, prop), `${prop}: no raw colour`).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     }
     // A border would add to the box model every row shares (`--rail-row-h`).
-    expect(css(current, 'border-style')).toBe(css(other, 'border-style'));
+    expect(css(current, 'border-style')).toBe(unmarked('border-style'));
   });
 
   it('a real rendered rail still carries exactly one data-current row, for the highlight to land on', async () => {

@@ -335,7 +335,8 @@ describe('opening', () => {
     // The view's left has no room (125 px), so the view's RIGHT: 729 + GAP.
     expect(shown!.style.left).toBe('737px');
     // A taller panel than the card's own top allows: it rises to stay inside the overlay.
-    expect(parseFloat(shown!.style.top)).toBeCloseTo(800 - 8 - PREF_W * (680 / 488), 6);
+    // To a thousandth of a pixel: a length set in the style is serialized to three places, as a browser's is.
+    expect(parseFloat(shown!.style.top)).toBeCloseTo(800 - 8 - PREF_W * (680 / 488), 3);
     expect(shown!.style.width).toBe(`${PREF_W}px`);
   });
 

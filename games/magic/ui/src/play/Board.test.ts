@@ -13,7 +13,7 @@ import { cleanup, fireEvent, render, within } from '@testing-library/react';
 import { cardStateKey, DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
 import type { DraftCard } from '@hadoku/shared';
 
-import { styled, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
+import { NO_SHADOW, readWith, styled, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 import { createProjector, type StateFrame } from '../../../server/src/play/visibility.ts';
 import { cardImageUrl } from '../draft/cardImage.ts';
@@ -1532,7 +1532,9 @@ describe('the seat’s vertical bar (#9)', () => {
     // At 125% on a 1280x800 window the avatar block and a whole top card are taller than the column (main's run: the graveyard at 832 in 800).
     expect(css(library, 'flex-shrink'), 'the top card gives way when the column is short').not.toBe('0');
     expect(css(library, 'min-height')).toBe('0px');
-    expect(css(library.querySelector('.zone__cards')!, '--card-w'), 'drawn no taller than the box it is given').toMatch(/var\(--zone-h\)/);
+    // `zone-box.ts` writes the zone's box as `--zone-w`/`--zone-h`: in a wide column, its height decides the card.
+    const cardW = (h: string) => readWith(css, library.querySelector('.zone__cards')!, '--card-w', { '--zone-w': '1000px', '--zone-h': h });
+    expect(cardW('100px'), 'drawn no taller than the box it is given').not.toBe(cardW('200px'));
     const piles = library.parentElement!.querySelector('.seat__piles')!;
     expect(css(piles, 'min-height'), 'the graveyard is never squeezed to nothing').not.toMatch(/^(0px|0|auto|)$/);
   });
@@ -2187,7 +2189,7 @@ describe('wave 31 §A: the seat, the left column and the stack', () => {
     const { zone } = renderBoard();
     for (const id of [0, 1]) {
       expect(css(zone(id, 'battlefield'), 'border-style'), 'no border').toMatch(/^(none)?$/);
-      expect(css(zone(id, 'battlefield'), 'box-shadow'), 'no inset shadow').toMatch(/^(none)?$/);
+      expect(css(zone(id, 'battlefield'), 'box-shadow'), 'no inset shadow').toMatch(NO_SHADOW);
     }
     expect(BOARD_RULES.match(/#[0-9a-fA-F]{3,8}\b/g), 'every colour comes off a theme token').toBeNull();
   });
@@ -2258,15 +2260,15 @@ describe('wave 32 §B — the surface: Q2, Q13, Q1b, Q16, the stack', () => {
     }
     const ringOf = (id: number) => seat(id).querySelector('.seat__ring')!;
     const nameOf = (id: number) => seat(id).querySelector('.seat__name')!;
-    expect(css(ringOf(asked.id), 'box-shadow'), 'the asked seat’s ring is drawn').not.toMatch(/^(none)?$/);
-    expect(css(ringOf(active.id), 'box-shadow'), 'the active seat’s is not').toMatch(/^(none)?$/);
+    expect(css(ringOf(asked.id), 'box-shadow'), 'the asked seat’s ring is drawn').not.toMatch(NO_SHADOW);
+    expect(css(ringOf(active.id), 'box-shadow'), 'the active seat’s is not').toMatch(NO_SHADOW);
     // Whose turn it is is the seat's own light and shade (`board.css`), keyed off the section's `data-active`.
     expect(css(seat(active.id), '--turn-lit'), 'the active side wears the edge light').toBe('1');
     expect(css(seat(asked.id), '--turn-lit'), 'the other does not').toBe('0');
     expect(css(seat(asked.id), '--turn-shade'), 'the other side sits in the shade').toBe('1');
     expect(css(seat(active.id), '--turn-shade'), 'the active side does not').toBe('0');
     for (const p of parted.players) {
-      expect(css(nameOf(p.id), 'box-shadow'), `seat ${p.id}'s name carries no mark`).toMatch(/^(none)?$/);
+      expect(css(nameOf(p.id), 'box-shadow'), `seat ${p.id}'s name carries no mark`).toMatch(NO_SHADOW);
       expect(css(nameOf(p.id), 'font-weight'), `seat ${p.id}'s name is not bolded`).not.toBe('700');
     }
     // A 50% radius is a circle only on a square box (the operator saw an oval, 2026-10-03).
@@ -2280,12 +2282,11 @@ describe('wave 32 §B — the surface: Q2, Q13, Q1b, Q16, the stack', () => {
     const css = styled(CANVAS_CSS);
     const urchin = { ...view, players: view.players.map((p) => (!p.isViewer ? p : { ...p, battlefield: p.battlefield.map((c) => (c.id !== 21 ? c : { ...c, summoningSick: true, counters: [{ name: '+1/+1', count: 1 }] })) })) };
     const card = renderBoard(urchin).container.querySelector('[data-card-id="21"]')!;
-    const rungs = ['.board-card__marks', '.board-card__counters'].map((sel) => css(card.querySelector(`:scope > ${sel}`)!, 'z-index'));
-    expect(rungs[0], 'a badge is on the scale').toContain('--z-card-badge');
-    expect(new Set(rungs), 'and every badge on the same rung').toEqual(new Set([rungs[0]]));
-    const pt = css(card.querySelector(':scope > .board-card__pt')!, 'z-index');
-    expect(pt, 'save the P/T badge, one rung above them all').toContain('--z-card-badge');
-    expect(pt).toMatch(/\+ 1\)$/);
+    // The scale's rung moved to 37, so a badge drawn from it reads 37 and one drawn from a literal does not.
+    const rung = (sel: string) => readWith(css, card.querySelector(`:scope > ${sel}`)!, 'z-index', { '--z-card-badge': '37' });
+    const rungs = ['.board-card__marks', '.board-card__counters'].map(rung);
+    expect(rungs, 'every badge on the scale, on the same rung').toEqual(['37', '37']);
+    expect(rung('.board-card__pt'), 'save the P/T badge, one rung above them all').toBe('38');
     expect(css(card, 'isolation')).toBe('isolate');
     // No literal that outranks the scale survives in the card's own sheet.
     expect(withoutComments(CARD_CSS)).not.toMatch(/z-index:\s*(?:[2-9]|\d\d+)\s*;/);
@@ -2544,7 +2545,7 @@ describe('wave 36 §B / wave 46 X3 — the stack names who/what/target in aria-l
  * column of the mark and the life under it. So the claim is the cascade on the real markup: with
  * keyboard focus on your face the button overrides the browser's outline and the ring — a circle —
  * carries it, with a character and with the drawn mark, while you are asked (outside the lit ring) and not.
- * jsdom draws no browser defaults, so an outline no rule mentions reads as empty here, not `none`.
+ * Read as `outline-style`: jsdom (31) serializes the `outline` shorthand without its style.
  */
 describe('your own face stays a circle while it is a button', () => {
   for (const [who, avatarId] of [
@@ -2570,11 +2571,11 @@ describe('your own face stays a circle while it is a button', () => {
       for (const lit of [false, true]) {
         if (lit) seat.setAttribute('data-priority', '');
         else seat.removeAttribute('data-priority');
-        expect(css(button, 'outline'), 'the button (the mark and the life under it) draws no focus outline').toBe('none');
-        expect(css(ring, 'outline'), 'focus is drawn on the ring').toMatch(/\bsolid\b/);
+        expect(css(button, 'outline-style'), 'the button (the mark and the life under it) draws no focus outline').toBe('none');
+        expect(css(ring, 'outline-style'), 'focus is drawn on the ring').toBe('solid');
         expect(css(ring, 'border-radius'), 'and the ring is a circle').toBe('50%');
         for (const el of button.querySelectorAll('*')) {
-          if (el !== ring) expect(css(el, 'outline'), `${el.getAttribute('class') ?? el.tagName} draws no outline of its own`).not.toMatch(/solid|dashed|dotted|double/);
+          if (el !== ring) expect(css(el, 'outline-style'), `${el.getAttribute('class') ?? el.tagName} draws no outline of its own`).toBe('none');
         }
         offsets.push(Number.parseFloat(css(ring, 'outline-offset')));
       }
@@ -2633,9 +2634,10 @@ describe('one table (operator, 2026-10-27): the seam between the seats', () => {
     const css = styled(CANVAS_CSS);
     const { zone } = renderBoard();
     const mine = zone(0, 'battlefield');
-    const bg = css(mine, 'background-image');
-    const seamAt = bg.indexOf('--seam-field');
-    const washAt = bg.indexOf('--turn-wash');
+    // Each layer's colour moved to one no other layer has, so where each sits in the list is where it paints.
+    const bg = readWith(css, mine, 'background-image', { '--seam-field': 'rgb(1, 2, 3)', '--turn-wash': 'rgb(4, 5, 6)' });
+    const seamAt = bg.indexOf('rgb(1, 2, 3)');
+    const washAt = bg.indexOf('rgb(4, 5, 6)');
     expect(seamAt, 'the seam fade is drawn').toBeGreaterThanOrEqual(0);
     expect(washAt, 'over the viewer’s own turn wash').toBeGreaterThanOrEqual(0);
     expect(seamAt, 'the fade is the FIRST layer — background-image paints its first layer on top').toBeLessThan(washAt);

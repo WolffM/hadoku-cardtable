@@ -130,6 +130,7 @@ import { roomsClient, type ClientMode, type RoomView } from '../rooms/api.ts';
 import { takeWarmRoom, warmRoom } from '../rooms/warm.ts';
 import type { RoomFeed } from '@hadoku/game-ui/rooms/feed.ts';
 import { withMagicGame } from '../rooms/room-body.testing.ts';
+import { PAGE_CSS } from '../page-css.testing.ts';
 import {
   RANDOM_DECK,
   erasOf,
@@ -160,9 +161,9 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-/** The deck screens' sheets and `screens.css`, in the order the app's one stylesheet lays them out. */
-const SCREENS_CSS = ['DeckStyleTag.css', 'DeckPeek.css', 'deckChooser.css', 'DeckFilterBar.css', 'screens.css']
-  .map((sheet) => readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/screens', sheet), 'utf8'))
+/** The deck screens' sheets and `screens.css`, in the order the app's one stylesheet lays them out, on the page the app draws them on. */
+const SCREENS_CSS = [PAGE_CSS, ...['DeckStyleTag.css', 'DeckPeek.css', 'deckChooser.css', 'DeckFilterBar.css', 'screens.css']
+  .map((sheet) => readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/screens', sheet), 'utf8'))]
   .join('\n');
 /** The pill's own paint: game-ui's, with `StatusPill`. */
 const PILL_CSS = readFileSync(createRequire(import.meta.url).resolve('@hadoku/game-ui/components/StatusPill.css'), 'utf8');
@@ -4552,7 +4553,7 @@ describe('the deck chooser', () => {
       expect(css(name, 'white-space'), 'one line, the player on the next').toBe('nowrap');
     }
     // The player's row is a fixed height, drawn or not, so every art band is the same size.
-    expect(css(deckRow(UW_DELVER.id), 'grid-template')).toMatch(/'pilot pilot pilot' 22px/);
+    expect(css(deckRow(UW_DELVER.id), 'grid-template'), 'a computed area name is double-quoted').toMatch(/"pilot pilot pilot" 22px/);
 
     // The ellipsis hides the overflow visually; the full name is in the tile's accessible name, and a
     // mouse hover opens the peek, which names it — so no native `title` doubles the peek (operator, 2026-10-21).

@@ -10,7 +10,7 @@
  * `window.matchMedia('(prefers-color-scheme: dark)')` inside a `useEffect`.
  *
  * jsdom has never implemented `matchMedia` (verified against the pinned
- * jsdom 30.0.1: `typeof window.matchMedia === 'undefined'`), so the moment
+ * jsdom 31.0.1: `typeof window.matchMedia === 'undefined'`), so the moment
  * `AppChrome` mounted, every existing test that renders the real `App` —
  * `screens/lobby.test.ts` and `components/DraftScreen.test.ts`, 26 cases —
  * threw `window.matchMedia is not a function` in the passive-effect commit.

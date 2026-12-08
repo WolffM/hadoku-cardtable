@@ -29,6 +29,13 @@ class Resizes {
  * the `<html>` attribute directly. A static stand-in is enough here: nothing in this file needs the
  * query to CHANGE mid-test, only to already match (or not) when `QuestionHost` mounts.
  */
+/** `translate: <x> <y>` as the page serializes it, as a browser does: `-180px 0px` reads `-180px`. */
+function translate(x: number, y: number): string {
+  const probe = document.createElement('i');
+  probe.style.translate = `${x}px ${y}px`;
+  return probe.style.translate;
+}
+
 function stubPortraitMatchMedia(matches: boolean): void {
   vi.stubGlobal(
     'matchMedia',
@@ -88,7 +95,7 @@ describe('QuestionHost', () => {
     stubBoxes();
     const { container } = render(draw('a'));
     // The sheet is drawn at 600..760 of a 0..1000 board: its centre, 680, moves to 500.
-    expect(container.querySelector<HTMLElement>('.live__prompt')!.style.translate).toBe('-180px 0px');
+    expect(container.querySelector<HTMLElement>('.live__prompt')!.style.translate).toBe(translate(-180, 0));
   });
 
   it('a centred question stays centred as its sheet grows, reading its box before the one write', () => {
@@ -105,13 +112,13 @@ describe('QuestionHost', () => {
     });
     const { container } = render(draw('a'));
     const host = container.querySelector<HTMLElement>('.live__prompt')!;
-    expect(host.style.translate).toBe('-180px 0px');
+    expect(host.style.translate).toBe(translate(-180, 0));
     width = 400;
     reads.length = 0;
     grown!();
-    expect(reads, 'read with the offset it had, once').toEqual(['-180px 0px']);
+    expect(reads, 'read with the offset it had, once').toEqual([translate(-180, 0)]);
     // Drawn at rest 360..760: centre 560 → 500.
-    expect(host.style.translate).toBe('-60px 0px');
+    expect(host.style.translate).toBe(translate(-60, 0));
   });
 
   it('a question the player moved is no longer centred: it keeps the place they gave it', () => {
@@ -125,9 +132,9 @@ describe('QuestionHost', () => {
     fireEvent.pointerDown(sheet, { button: 0, pointerId: 1, clientX: 450, clientY: 350 });
     fireEvent.pointerMove(window, { pointerId: 1, clientX: 400, clientY: 350 });
     fireEvent.pointerUp(window, { pointerId: 1, clientX: 400, clientY: 350 });
-    expect(host.style.translate).toBe('-230px 0px');
+    expect(host.style.translate).toBe(translate(-230, 0));
     grown!();
-    expect(host.style.translate, 'held where it was put').toBe('-230px 0px');
+    expect(host.style.translate, 'held where it was put').toBe(translate(-230, 0));
     uninstall();
   });
 
@@ -166,9 +173,9 @@ describe('QuestionHost', () => {
       const host = container.querySelector<HTMLElement>('.live__prompt')!;
       expect(overlaps(sheetOf(container), spell), 'clear of the spell it asks about').toBe(false);
       // Nearest: under the spell (94 px down); beside it is 134 px, over it 154.
-      expect(host.style.translate).toBe('-180px 94px');
+      expect(host.style.translate).toBe(translate(-180, 94));
       grown!();
-      expect(host.style.translate, 'still clear once its sheet has grown').toBe('-180px 94px');
+      expect(host.style.translate, 'still clear once its sheet has grown').toBe(translate(-180, 94));
     });
 
     /*
@@ -204,10 +211,10 @@ describe('QuestionHost', () => {
       const rest = fakeRect({ left: 450, top: 350, width: 100, height: 140 });
       expect(overlaps(sheetOf(container), rest), 'clear of where the spell comes to rest').toBe(false);
       // Nearest: over the spell (54 px up); beside it is 134 px, under it 194.
-      expect(host.style.translate).toBe('-180px -54px');
+      expect(host.style.translate).toBe(translate(-180, -54));
       others['[data-placed-spell]'] = rest;
       grown!();
-      expect(host.style.translate, 'the slide is over and nothing it keeps clear of moved: it stays put').toBe('-180px -54px');
+      expect(host.style.translate, 'the slide is over and nothing it keeps clear of moved: it stays put').toBe(translate(-180, -54));
     });
 
     it('steps off a pile view opened while it stands centred', async () => {
@@ -218,13 +225,13 @@ describe('QuestionHost', () => {
       const board = container.querySelector<HTMLElement>('.live')!;
       const uninstall = installDialogMover(board);
       const host = container.querySelector<HTMLElement>('.live__prompt')!;
-      expect(host.style.translate, 'centred while nothing is open').toBe('-180px 0px');
+      expect(host.style.translate, 'centred while nothing is open').toBe(translate(-180, 0));
       const view = document.createElement('section');
       view.dataset.testid = 'pile-view';
       board.append(view);
       await vi.waitFor(() => expect(overlaps(sheetOf(container), pile), 'clear of the pile it would have covered').toBe(false));
       // Nearest: under the view (154 px down); over it is 204, beside it 284.
-      expect(host.style.translate).toBe('-180px 154px');
+      expect(host.style.translate).toBe(translate(-180, 154));
       uninstall();
     });
   });
@@ -235,11 +242,11 @@ describe('QuestionHost', () => {
     const { reads } = stubBoxes();
     const { container, rerender } = render(draw('a'));
     const host = container.querySelector<HTMLElement>('.live__prompt')!;
-    expect(host.style.translate).toBe('-400px 100px');
+    expect(host.style.translate).toBe(translate(-400, 100));
     reads.length = 0;
     rerender(draw('b'));
-    expect(reads, 'every read with the offset it had').toEqual(['-400px 100px']);
-    expect(host.style.translate, 'the same spot').toBe('-400px 100px');
+    expect(reads, 'every read with the offset it had').toEqual([translate(-400, 100)]);
+    expect(host.style.translate, 'the same spot').toBe(translate(-400, 100));
   });
 });
 
