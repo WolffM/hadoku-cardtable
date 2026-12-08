@@ -45,6 +45,8 @@ const titled = makeTitled(forge);
 test.use(PHONE);
 
 const LANE_IDS = ['lane-their-lands', 'lane-their-permanents', 'lane-my-permanents', 'lane-my-lands'] as const;
+/** A read that follows a scroll, a pinch or a tap is polled until it says what is asserted: the page answers in its own time. */
+const softly = expect.configure({ soft: true });
 
 forgeTest(titled('promo-valakut in portrait: chips, four lanes, card width, no sideways scroll, edge chevrons, pinch zoom'), async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
@@ -156,10 +158,8 @@ forgeTest(titled('promo-valakut in portrait: chips, four lanes, card width, no s
   await myHand.evaluate((el) => {
     el.scrollLeft = el.scrollWidth;
   });
-  await page.waitForTimeout(150);
-  const handAfter = await laneCues(myHand);
-  expect.soft(handAfter.right, 'scrolled all the way, nothing more to the right of the hand').toBeNull();
-  expect.soft(handAfter.left?.glyph, 'scrolled all the way, a ‹ on the left of the hand').toBe('‹');
+  await softly.poll(async () => (await laneCues(myHand)).right, { message: 'scrolled all the way, nothing more to the right of the hand' }).toBeNull();
+  await softly.poll(async () => (await laneCues(myHand)).left?.glyph, { message: 'scrolled all the way, a ‹ on the left of the hand' }).toBe('‹');
 
   // The page body never scrolls sideways (Settled 3).
   await noSideways(page);
@@ -179,23 +179,20 @@ forgeTest(titled('promo-valakut in portrait: chips, four lanes, card width, no s
   await myLands.evaluate((el, by) => {
     el.scrollLeft = by;
   }, nudge);
-  await page.waitForTimeout(150);
-  expect.soft((await laneCues(myLands)).left?.glyph, 'scrolled a little, a ‹ appears on the left').toBe('‹');
+  await softly.poll(async () => (await laneCues(myLands)).left?.glyph, { message: 'scrolled a little, a ‹ appears on the left' }).toBe('‹');
   expect.soft((await firstLand.boundingBox())!.x, 'the left chevron appearing moves no card: only the scroll does').toBeCloseTo(firstLeftBefore - nudge, 0);
   expect.soft(await myLands.evaluate((el) => el.scrollWidth), 'the chevrons add no width to the lane').toBe(scrollWidthBefore);
   await myLands.evaluate((el) => {
     el.scrollLeft = el.scrollWidth;
   });
-  await page.waitForTimeout(150);
-  const after = await laneCues(myLands);
-  expect.soft(after.left?.glyph, 'scrolled to the end, a ‹ on the left').toBe('‹');
-  expect.soft(after.right, 'scrolled all the way, nothing more to the right').toBeNull();
+  await softly.poll(async () => (await laneCues(myLands)).left?.glyph, { message: 'scrolled to the end, a ‹ on the left' }).toBe('‹');
+  await softly.poll(async () => (await laneCues(myLands)).right, { message: 'scrolled all the way, nothing more to the right' }).toBeNull();
 
   // Reset scroll for the zoom gesture below.
   await myLands.evaluate((el) => {
     el.scrollLeft = 0;
   });
-  await page.waitForTimeout(150);
+  await softly.poll(() => myLands.evaluate((el) => el.scrollLeft), { message: 'my-lands is back at its start' }).toBe(0);
 
   // A pinch raises card width, through the cardtable:zoom contract — on a SECOND context, opened
   // in PHONE's own shape from the start (see the file doc for why resizing the desktop one cannot
@@ -221,25 +218,24 @@ forgeTest(titled('promo-valakut in portrait: chips, four lanes, card width, no s
       (window as unknown as { __w89aZoom: number[] }).__w89aZoom = seen;
       window.addEventListener('cardtable:zoom', (ev) => seen.push((ev as CustomEvent<{ zoom: number }>).detail.zoom));
     });
+    const zooms = (): Promise<number[]> => phonePage.evaluate(() => (window as unknown as { __w89aZoom: number[] }).__w89aZoom ?? []);
     const board = phonePage.locator('.board').first();
     const boardBox = await board.boundingBox();
     await pinch(phonePage, { at: { x: boardBox!.x + boardBox!.width / 2, y: boardBox!.y + boardBox!.height / 2 }, scale: 1.6 });
-    await phonePage.waitForTimeout(200);
-    const afterZoomEvents = await phonePage.evaluate(() => (window as unknown as { __w89aZoom: number[] }).__w89aZoom ?? []);
-    expect.soft(afterZoomEvents.length, 'cardtable:zoom fired at least once').toBeGreaterThan(0);
-    expect.soft(afterZoomEvents.at(-1), 'the dispatched zoom is above 1').toBeGreaterThan(1);
-    const widthAfter = await phoneMyLands.locator(':scope > li.board-card').first().evaluate((el) => (el as HTMLElement).getBoundingClientRect().width);
-    expect.soft(widthAfter, 'pinch raised the card width').toBeGreaterThan(widthBefore);
+    await softly.poll(async () => (await zooms()).length, { message: 'cardtable:zoom fired at least once' }).toBeGreaterThan(0);
+    await softly.poll(async () => (await zooms()).at(-1), { message: 'the dispatched zoom is above 1' }).toBeGreaterThan(1);
+    const firstLandWidth = (): Promise<number> => phoneMyLands.locator(':scope > li.board-card').first().evaluate((el) => (el as HTMLElement).getBoundingClientRect().width);
+    await softly.poll(firstLandWidth, { message: 'pinch raised the card width' }).toBeGreaterThan(widthBefore);
 
     // The zoom pill (B's) returns it to 1x — pending B's own land, per the manager's note.
     const pill = await inMore(phonePage, 'zoom-pill');
     if ((await pill.count()) === 0) {
       console.log('[w89a] zoom-pill not present yet (pending B) — skipping the "pill returns zoom to 1x" assertion');
     } else {
+      const sent = (await zooms()).length;
       await pill.click();
-      await phonePage.waitForTimeout(200);
-      const afterPill = await phonePage.evaluate(() => (window as unknown as { __w89aZoom: number[] }).__w89aZoom ?? []);
-      expect.soft(afterPill.at(-1), 'the zoom pill returned zoom to 1').toBe(1);
+      await softly.poll(async () => (await zooms()).length, { message: 'the zoom pill dispatched a zoom' }).toBeGreaterThan(sent);
+      expect.soft((await zooms()).at(-1), 'the zoom pill returned zoom to 1').toBe(1);
     }
   } finally {
     await phoneContext.close();
