@@ -45,7 +45,7 @@ import { seedTestingRooms, TESTING_FIRST_GAME_NAME, TESTING_SIDEBOARDING_NAME, T
 import { packOf, pick } from '@hadoku/draft';
 import { seatOf } from '@wolffm/rooms-protocol';
 import { createSeatPresence, SEAT_RELEASE_MS } from '../room/socket.js';
-import { REPO_ROOT } from '../root.ts';
+import { REPO_ROOT, SCENARIOS_DIR } from '../root.ts';
 import { magicView } from '../room/magic-view.js';
 import * as roomsMod from './rooms.ts';
 import * as routesMod from './routes.ts';
@@ -2637,6 +2637,7 @@ describe('testing rooms (admin only, seeded)', () => {
 		expect(testingRooms.map((r) => r.name).sort()).toEqual(
 			[
 				'Testing: Cube draft (MTGO Vintage Cube 2025-04)',
+				'Testing: Board — pick a scenario',
 				'Testing: Board — Play test 11-16',
 				'Testing: Board — Nonbasic lands',
 				'Testing: Board — Exiled-card chips',
@@ -2695,6 +2696,54 @@ describe('testing rooms (admin only, seeded)', () => {
 			expect(res.status, res.text).toBe(400);
 			expect((res.body as { error: string }).error).toMatch(/unknown field/);
 		}
+	});
+
+	it('the scenario picker lists every shipped scenario and takes the one an admin picks by name; a friend, a name no shipped file has and any other room are refused', async () => {
+		const h = await openFullApp(await tempDir());
+		await seedTestingRooms({ lobby: h.lobby, log: () => {} });
+		const admin = { headers: { 'x-hadoku-tier': 'admin' } };
+		const listed = (await call(h, 'GET', '/api/rooms', admin)).body as { rooms: { id: string; name: string }[] };
+		const picker = listed.rooms.find((r) => r.name === 'Testing: Board — pick a scenario')!;
+		const named = listed.rooms.find((r) => r.name === 'Testing: Board — Nonbasic lands')!;
+		expect(h.lobby.get(picker.id)?.game?.scenario, 'no board until one is picked').toBeUndefined();
+
+		// Every shipped file, by name, each with its header's first line to search by.
+		const shipped = readdirSync(SCENARIOS_DIR).filter((f) => f.endsWith('.state')).map((f) => f.slice(0, -'.state'.length)).sort();
+		const offered = await call(h, 'GET', `/api/rooms/${picker.id}/scenarios`, admin);
+		expect(offered.status, offered.text).toBe(200);
+		const scenarios = (offered.body as { scenarios: { name: string; title: string }[] }).scenarios;
+		expect(scenarios.map((s) => s.name)).toEqual(shipped);
+		expect(scenarios.find((s) => s.name === 'tr-lands')?.title).toContain('Nonbasic lands');
+
+		// A friend: as if the room did not exist.
+		expect((await call(h, 'GET', `/api/rooms/${picker.id}/scenarios`)).status).toBe(404);
+		expect((await call(h, 'PUT', `/api/rooms/${picker.id}/scenario`, { body: { name: 'tr-lands' } })).status).toBe(404);
+
+		expect((await call(h, 'POST', `/api/rooms/${picker.id}/join`, admin)).status).toBe(200);
+		// A shipped file's name and nothing else: never a path, never a board's text.
+		for (const name of ['../scenarios/tr-lands', 'tr-lands.state', 'no-such-scenario', 'README']) {
+			const refused = await call(h, 'PUT', `/api/rooms/${picker.id}/scenario`, { ...admin, body: { name } });
+			expect(refused.status, `${name}: ${refused.text}`).toBe(400);
+		}
+		expect((await call(h, 'PUT', `/api/rooms/${picker.id}/scenario`, { ...admin, body: { name: 'tr-lands', text: 'turn=1' } })).status).toBe(400);
+		expect(h.lobby.get(picker.id)?.game?.scenario).toBeUndefined();
+
+		const picked = await call(h, 'PUT', `/api/rooms/${picker.id}/scenario`, { ...admin, body: { name: 'af744-exile-chips' } });
+		expect(picked.status, picked.text).toBe(200);
+		expect(magicGame(RoomBodySchema.parse(picked.body)).scenarioName).toBe('af744-exile-chips');
+		expect(h.lobby.get(picker.id)?.game?.scenario).toBe(readFileSync(join(SCENARIOS_DIR, 'af744-exile-chips.state'), 'utf8'));
+
+		// Not while a game of it is under way: a start then answers that game, on the board it began with.
+		const tableId = h.lobby.get(picker.id)!.tables![0]!.id;
+		expect(h.lobby.setTableMatch(picker.id, tableId, 'm-picker')).toBe(true);
+		expect((await call(h, 'PUT', `/api/rooms/${picker.id}/scenario`, { ...admin, body: { name: 'tr-lands' } })).status).toBe(409);
+		expect(h.lobby.get(picker.id)?.game?.scenarioName).toBe('af744-exile-chips');
+
+		// A named board room keeps its own board.
+		expect((await call(h, 'POST', `/api/rooms/${named.id}/join`, admin)).status).toBe(200);
+		expect((await call(h, 'PUT', `/api/rooms/${named.id}/scenario`, { ...admin, body: { name: 'af744-exile-chips' } })).status).toBe(404);
+		expect((await call(h, 'GET', `/api/rooms/${named.id}/scenarios`, admin)).status).toBe(404);
+		expect(h.lobby.get(named.id)?.game?.scenario).toContain('Castle Locthwain');
 	});
 
 	it('a "your series" room hands its seat, deck and lead to the first admin in; a watching room keeps its player', async () => {

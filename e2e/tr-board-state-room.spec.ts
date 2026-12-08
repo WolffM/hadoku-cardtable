@@ -100,3 +100,33 @@ for (const board of OTHER_BOARDS) {
     await expect(confirmYes(admin.page), 'no mulligan').toHaveCount(0);
   });
 }
+
+/**
+ * The scenario picker room: any board the server ships, opened against the AI with no room of its own.
+ * Searched by words of its header's first line, picked, and the match opens on that board.
+ */
+forgeTest(forge.ok ? 'an admin picks a shipped scenario in the scenario picker room and lands on its board' : `SKIPPED: ${forge.reason}`, async ({ browser, stack }) => {
+  test.setTimeout(2 * 60_000);
+  const admin = await openFriend(browser, 'admin');
+  await admin.page.goto(`${stack.origin}${PREFIX}/`);
+  const row = admin.page.getByTestId('room-row').filter({ has: admin.page.getByTestId('room-name').getByText('Testing: Board — pick a scenario', { exact: true }) });
+  await expect(row, 'the Testing section lists the picker for an admin').toBeVisible({ timeout: 15_000 });
+  await row.getByTestId('room-enter').click();
+  await admin.page.waitForURL(/\/room\/r-[0-9a-f]{12}$/, { timeout: 15_000 });
+
+  const options = admin.page.getByTestId('scenario-option');
+  await expect(options.first(), 'the picker lists the shipped scenarios').toBeVisible({ timeout: 15_000 });
+  const listed = await options.count();
+  // af744-exile-chips.state's header: "… permanents beside the cards exiled with them."
+  await admin.page.getByTestId('scenario-search').fill('exiled with them');
+  await expect.poll(() => options.count(), 'the search narrows the list').toBeLessThan(listed);
+  await admin.page.locator('[data-testid="scenario-option"][data-scenario="af744-exile-chips"]').click();
+
+  await admin.page.waitForURL((url) => matchIdOf(url.href) !== undefined, { timeout: 60_000 });
+  await expect(admin.page.locator('[aria-label="Game board"]'), 'the match board is up').toBeVisible({ timeout: 30_000 });
+  for (const name of ['Food Chain', 'Banisher Priest', 'Mosswort Bridge', 'Grizzly Bears']) {
+    await expect.poll(() => ownNamed(admin.page, name).then((ids) => ids.length), `the scripted ${name} is on the board`).toBe(1);
+  }
+  await expect(admin.page.getByTestId('live-play-or-draw-play'), 'no coin toss').toHaveCount(0);
+  await expect(confirmYes(admin.page), 'no mulligan').toHaveCount(0);
+});
