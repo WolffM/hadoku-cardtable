@@ -199,7 +199,7 @@ describe('installDepartures', () => {
     document.body.append(canvas);
     const order: string[] = [];
     const overlay = canvas.querySelector<HTMLElement>('[data-board-overlay]')!;
-    overlay.getBoundingClientRect = () => (order.push('read'), fakeRect({ left: 0, top: 0, width: 1000, height: 800 }));
+    vi.spyOn(overlay, 'getBoundingClientRect').mockImplementation(() => (order.push('read'), fakeRect({ left: 0, top: 0, width: 1000, height: 800 })));
     const append = overlay.append.bind(overlay);
     overlay.append = (...nodes) => (order.push('write'), append(...nodes));
     const handle = installDepartures(canvas, { onDone: () => undefined });
@@ -207,7 +207,7 @@ describe('installDepartures', () => {
     for (const [id, left] of [[7, 300], [8, 380]] as const) {
       const gap = document.createElement('li');
       gap.setAttribute(LEAVING_GAP_ATTR, String(id));
-      gap.getBoundingClientRect = () => (order.push('read'), fakeRect({ left, top: 400, width: 60, height: 84 }));
+      vi.spyOn(gap, 'getBoundingClientRect').mockImplementation(() => (order.push('read'), fakeRect({ left, top: 400, width: 60, height: 84 })));
       canvas.querySelector(`[data-board-card="${id}"]`)!.replaceWith(gap);
     }
     handle.leave([
@@ -257,8 +257,7 @@ describe('installDepartures', () => {
   it('a commit with no departure to draw reads no card’s box: only one that draws departures does, before its writes', () => {
     const canvas = board();
     const card = canvas.querySelector<HTMLElement>('[data-board-card="7"]')!;
-    const read = vi.fn(() => fakeRect({ left: 300, top: 380, width: 60, height: 84 }));
-    card.getBoundingClientRect = read;
+    const read = vi.spyOn(card, 'getBoundingClientRect').mockReturnValue(fakeRect({ left: 300, top: 380, width: 60, height: 84 }));
     const handle = installDepartures(canvas, { onDone: () => undefined });
     handle.snapshot();
     handle.snapshot();

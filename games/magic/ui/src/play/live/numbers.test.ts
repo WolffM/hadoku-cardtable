@@ -626,8 +626,7 @@ describe('installNumbers: a resolution’s hits', () => {
     canvas.querySelector('[data-board-card="9"]')!.remove();
     canvas.querySelector('[data-zone="battlefield"][data-owner="you"]')!.insertAdjacentHTML('beforeend', '<li class="board-card" data-board-card="9" data-card-id="9"></li>');
     const inHand = canvas.querySelector<HTMLElement>('[data-board-card="9"]')!;
-    const inHandBox = vi.fn(() => fakeRect({ left: 200, top: 650, width: 60, height: 84 }));
-    inHand.getBoundingClientRect = inHandBox;
+    const inHandBox = vi.spyOn(inHand, 'getBoundingClientRect').mockReturnValue(fakeRect({ left: 200, top: 650, width: 60, height: 84 }));
     handle.notify(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)] }), player(1, 18)]), revealed);
 
     expect(overlay.querySelector('.effect-hit')?.getAttribute('data-hit'), 'the beat is over: the hit goes at once').toBe('player:1:40');
@@ -684,8 +683,7 @@ describe('installNumbers: a resolution’s hits', () => {
     // The card the spell revealed, drawn in its own zone — distinct from card 8 (both items' source).
     canvas.querySelector('.board')!.insertAdjacentHTML('beforeend', '<li class="board-card" data-board-card="9" data-card-id="9"></li>');
     const card9 = canvas.querySelector<HTMLElement>('[data-board-card="9"]')!;
-    const card9Box = vi.fn(() => fakeRect({ left: 50, top: 50, width: 60, height: 84 }));
-    card9.getBoundingClientRect = card9Box;
+    const card9Box = vi.spyOn(card9, 'getBoundingClientRect').mockReturnValue(fakeRect({ left: 50, top: 50, width: 60, height: 84 }));
     const handle = installNumbers(canvas, { fastMode: () => false });
     const revealed = { cardIds: [9], at: Date.now() };
     // The spell (stack id 40, source 8) resolves with the reveal and nothing else — 0 hits of its own.
@@ -853,17 +851,13 @@ describe('installNumbers: a sweeper (the operator’s Slagstorm, 2026-10-15)', (
 
   it('a commit that resolves nothing reads no spell box: every read of one forces the browser to lay out the commit', () => {
     const { canvas, overlay } = sweeperBoard();
-    let reads = 0;
-    overlay.querySelector<HTMLElement>('[data-placed-spell="40"]')!.getBoundingClientRect = () => {
-      reads += 1;
-      return fakeRect({ left: 450, top: 350, width: 96, height: 134 });
-    };
+    const reads = vi.spyOn(overlay.querySelector<HTMLElement>('[data-placed-spell="40"]')!, 'getBoundingClientRect').mockReturnValue(fakeRect({ left: 450, top: 350, width: 96, height: 134 }));
     const handle = installNumbers(canvas, { fastMode: () => false });
     handle.notify(before);
     for (let i = 0; i < 3; i += 1) handle.noteStack(before);
-    expect(reads, 'Slagstorm waits on the stack through four commits').toBe(0);
+    expect(reads, 'Slagstorm waits on the stack through four commits').toHaveBeenCalledTimes(0);
     handle.notify(after);
-    expect(reads, 'it resolves: its box is where its fireballs leave from').toBe(1);
+    expect(reads, 'it resolves: its box is where its fireballs leave from').toHaveBeenCalledTimes(1);
     handle.dispose();
   });
 

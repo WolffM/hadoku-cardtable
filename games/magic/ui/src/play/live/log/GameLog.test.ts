@@ -6,7 +6,7 @@
 import { createElement } from 'react';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fakeRect } from '@hadoku/game-ui/fake-layout.testing.ts';
+import { fakeRect, stubBox } from '@hadoku/game-ui/fake-layout.testing.ts';
 
 import { parseServerFrame, type GameLogLine, type ServerFrame } from '@hadoku/forge-wire';
 
@@ -65,9 +65,9 @@ describe('a turn opened in the log is scrolled into view', () => {
   function laidOut(container: HTMLElement, at: (open: boolean) => { top: number; bottom: number }): HTMLElement {
     const scroll = container.querySelector<HTMLElement>('[data-testid="live-log"]')!;
     const rect = (r: { top: number; bottom: number }): DOMRect => fakeRect({ left: 0, top: r.top, width: 0, height: r.bottom - r.top });
-    scroll.getBoundingClientRect = () => rect({ top: 100, bottom: 300 });
+    stubBox(scroll, { left: 0, top: 100, width: 0, height: 200 });
     for (const turn of container.querySelectorAll<HTMLElement>('[data-testid="log-turn"]')) {
-      turn.getBoundingClientRect = () => rect(at(turn.hasAttribute('data-open')));
+      vi.spyOn(turn, 'getBoundingClientRect').mockImplementation(() => rect(at(turn.hasAttribute('data-open'))));
     }
     scroll.scrollTop = 500;
     return scroll;

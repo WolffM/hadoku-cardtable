@@ -10,6 +10,7 @@
  * `gestures.test.ts`'s replay-server harness.
  */
 import { afterEach, describe, expect, it } from 'vitest';
+import { stubBox } from '@hadoku/game-ui/fake-layout.testing.ts';
 
 import { combatArrows } from './auto-targets.ts';
 import { newArrow } from '@hadoku/ui-shell/effects';
@@ -169,7 +170,7 @@ describe('combatArrows', () => {
     document.documentElement.dataset.layout = 'portrait';
     try {
       const board = el({ class: 'board' });
-      board.getBoundingClientRect = () => new DOMRect(0, 0, 390, 844);
+      stubBox(board, { left: 0, top: 0, width: 390, height: 844 });
       el({ 'data-board-card': '10' });
       el({ 'data-board-card': '20' });
       el({ 'data-player-face': '', 'data-player-id': '1' });

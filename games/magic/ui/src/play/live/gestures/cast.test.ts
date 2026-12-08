@@ -4,7 +4,7 @@
  * and the trip it does not make when it is already there.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fakeRect } from '@hadoku/game-ui/fake-layout.testing.ts';
+import { stubBox, type Box } from '@hadoku/game-ui/fake-layout.testing.ts';
 import { TEMPO_PROPERTY } from '@hadoku/ui-shell/motion';
 import { motionContext } from '@hadoku/ui-shell/effects';
 
@@ -48,7 +48,7 @@ describe('castLandingWeight', () => {
 });
 
 /** A box `width`×`height` centred on `x`,`y`. */
-const rect = (x: number, y: number, width: number, height: number): DOMRect => fakeRect({ left: x - width / 2, top: y - height / 2, width, height });
+const centred = (x: number, y: number, width: number, height: number): Box => ({ left: x - width / 2, top: y - height / 2, width, height });
 
 /** A card drawn at `x`,`y` in a board with an overlay: on a battlefield, or (`zone`) somewhere else. */
 function arrivedAt(x: number, y: number, zone = 'battlefield'): HTMLElement {
@@ -60,7 +60,7 @@ function arrivedAt(x: number, y: number, zone = 'battlefield'): HTMLElement {
   row.setAttribute('data-zone', zone);
   const li = document.createElement('li');
   li.setAttribute('data-board-card', '7');
-  li.getBoundingClientRect = () => rect(x, y, 60, 84);
+  stubBox(li, centred(x, y, 60, 84));
   row.append(li);
   board.append(row, overlay);
   document.body.append(board);
@@ -70,7 +70,7 @@ function arrivedAt(x: number, y: number, zone = 'battlefield'): HTMLElement {
 /** A stand-in drawn at `x`,`y`, `width` wide. */
 function ghostAt(x: number, y: number, width = 60): HTMLElement {
   const ghost = document.createElement('div');
-  ghost.getBoundingClientRect = () => rect(x, y, width, width * 1.4);
+  stubBox(ghost, centred(x, y, width, width * 1.4));
   document.body.append(ghost);
   return ghost;
 }

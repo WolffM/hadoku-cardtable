@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { stubBox } from '@hadoku/game-ui/fake-layout.testing.ts';
 import { createElement } from 'react';
 import { act, cleanup, render, screen } from '@testing-library/react';
 
@@ -38,8 +39,8 @@ function screenWithLayer(): { pack: HTMLElement; layer: HTMLElement } {
   layer.setAttribute('data-board-zoom', '');
   root.append(pack, layer);
   document.body.append(root);
-  pack.getBoundingClientRect = () => new DOMRect(100, 50, 900, 400);
-  layer.getBoundingClientRect = () => new DOMRect(10, 5, 1270, 795);
+  stubBox(pack, { left: 100, top: 50, width: 900, height: 400 });
+  stubBox(layer, { left: 10, top: 5, width: 1270, height: 795 });
   return { pack, layer };
 }
 

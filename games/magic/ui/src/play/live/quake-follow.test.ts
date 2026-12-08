@@ -37,10 +37,10 @@ describe('standIn: following its row card', () => {
     const wraps: HTMLElement[] = [];
     const lefts: string[][] = [];
     for (const [i, card] of cards.slice(0, 3).entries()) {
-      card.getBoundingClientRect = () => {
+      vi.spyOn(card, 'getBoundingClientRect').mockImplementation(() => {
         lefts.push(wraps.map((w) => w.style.left));
         return fakeRect({ left: 100 * i + frame * 10, top: 120, width: 78, height: 108 });
-      };
+      });
       const s = standIn(overlay, card, 'board-entry');
       s.mount();
       wraps.push(s.wrap);

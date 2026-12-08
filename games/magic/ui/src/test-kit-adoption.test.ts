@@ -1,8 +1,8 @@
 /*
  * A UI test reads a stylesheet and fakes a box one way: through game-ui's two kits
  * (`css-source.testing.ts`, `fake-layout.testing.ts`). A suite that writes its own comment strip,
- * DOMRect literal or `styled()` is a copy that drifts from the others the first time one is fixed,
- * so none is written outside the kits but the exceptions named here.
+ * DOMRect literal, `styled()` or box assigned by hand is a copy that drifts from the others the first
+ * time one is fixed, so none is written outside the kits but the exceptions named here.
  *
  * A live-board test boots a replay and stubs a socket one way too: through the live kit
  * (`play/live/replay-server.ts`'s `connectReplay`, `play/live/transport.testing.ts`'s
@@ -19,12 +19,14 @@ const COPIES: Readonly<Record<string, string>> = {
   'a comment strip (withoutComments)': [String.raw`/\/\*`, String.raw`[\s\S]*?\*\//`].join(''),
   'a DOMRect literal (fakeRect)': ['toJSON:', '() =>'].join(' '),
   'a styled() (styled)': ['function', 'styled('].join(' '),
+  'a hand box (stubBox)': ['.getBoundingClientRect', '= '].join(' '),
 };
 
 /** Files that may keep a copy, each with why. */
 const EXCEPTIONS: Readonly<Record<string, string>> = {
   'packages/game-ui/src/css-source.testing.ts': 'the CSS kit itself',
   'packages/game-ui/src/fake-layout.testing.ts': 'the layout kit itself',
+  'games/magic/ui/src/play/inspect/index.test.ts': "reserved for the tracker's inspect pass",
 };
 /** ui-shell sits below game-ui and cannot import it: its suites keep their own. */
 const BELOW_GAME_UI = 'packages/ui-shell/';

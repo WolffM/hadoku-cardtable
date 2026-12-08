@@ -982,7 +982,7 @@ describe('installPlaced: drawing', () => {
     });
     for (const el of canvas.querySelectorAll<HTMLElement>('*')) {
       const own = el.getBoundingClientRect;
-      if (own !== read) el.getBoundingClientRect = () => (log.push('read'), own.call(el));
+      if (Object.hasOwn(el, 'getBoundingClientRect')) vi.spyOn(el, 'getBoundingClientRect').mockImplementation(() => (log.push('read'), own.call(el)));
     }
     Object.defineProperty(styles, 'left', {
       ...left,
@@ -1340,8 +1340,9 @@ describe('installPlaced: arrows (item 2, item 8’s other mutation point)', () =
     // stub reads those live rather than a box snapshot, the same way the
     // production element behaves once `placed.ts` repositions it.
     const el = canvas.querySelector<HTMLElement>('[data-placed-spell="9"]')!;
-    el.getBoundingClientRect = () =>
-      fakeRect({ left: Number.parseFloat(el.style.getPropertyValue('--placed-x')) - 40, top: Number.parseFloat(el.style.getPropertyValue('--placed-y')) - 55, width: 80, height: 110 });
+    vi.spyOn(el, 'getBoundingClientRect').mockImplementation(() =>
+      fakeRect({ left: Number.parseFloat(el.style.getPropertyValue('--placed-x')) - 40, top: Number.parseFloat(el.style.getPropertyValue('--placed-y')) - 55, width: 80, height: 110 }),
+    );
     const before = overlay.querySelector('.placed__arrow[data-for="9"] path')!.getAttribute('d');
 
     gripStackItem(9, 'you', { x: 150, y: 150 }, 'grab', 'you');
@@ -1983,20 +1984,10 @@ describe('installPlaced: layout reads per commit', () => {
   /** Every box and computed style read from here on: the element stubs `board()` set, and every other element's. */
   function countReads(canvas: HTMLElement): { total: () => number; overlay: () => number } {
     const overlay = canvas.querySelector<HTMLElement>('[data-board-overlay]')!;
-    let own = 0;
-    let overlayReads = 0;
-    for (const el of canvas.querySelectorAll<HTMLElement>('*')) {
-      if (!Object.hasOwn(el, 'getBoundingClientRect')) continue;
-      const stub = el.getBoundingClientRect.bind(el);
-      el.getBoundingClientRect = () => {
-        own += 1;
-        if (el === overlay) overlayReads += 1;
-        return stub();
-      };
-    }
-    const boxes = vi.spyOn(Element.prototype, 'getBoundingClientRect');
-    const styles = vi.spyOn(window, 'getComputedStyle');
-    return { total: () => own + boxes.mock.calls.length + styles.mock.calls.length, overlay: () => overlayReads };
+    const stubbed = [...canvas.querySelectorAll<HTMLElement>('*')].filter((el) => Object.hasOwn(el, 'getBoundingClientRect'));
+    const own = new Map(stubbed.map((el) => [el, vi.spyOn(el, 'getBoundingClientRect')]));
+    const spies = [...own.values(), vi.spyOn(Element.prototype, 'getBoundingClientRect'), vi.spyOn(window, 'getComputedStyle')];
+    return { total: () => spies.reduce((n, spy) => n + spy.mock.calls.length, 0), overlay: () => own.get(overlay)?.mock.calls.length ?? 0 };
   }
 
   afterEach(() => {

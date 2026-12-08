@@ -16,6 +16,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readSheet, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
+import { stubBox } from '@hadoku/game-ui/fake-layout.testing.ts';
 import { createElement, Fragment, useMemo, useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
@@ -319,7 +320,7 @@ describe('the draft screen, on committed fixtures', () => {
     await withAnimations(async (asked) => {
       mount();
       // The pack slot as the screen would lay it out; the pool tile is the zero rect jsdom gives everything.
-      packCards()[4]!.getBoundingClientRect = () => new DOMRect(40, 60, 100, 140);
+      stubBox(packCards()[4]!, { left: 40, top: 60, width: 100, height: 140 });
       fireEvent.doubleClick(packCards()[4]);
 
       const tile = poolCards()[0].closest('.pool__tile') as HTMLElement | null;
@@ -351,7 +352,7 @@ describe('the draft screen, on committed fixtures', () => {
     try {
       await withAnimations((asked) => {
         mount();
-        packCards()[4]!.getBoundingClientRect = () => new DOMRect(40, 60, 100, 140);
+        stubBox(packCards()[4]!, { left: 40, top: 60, width: 100, height: 140 });
         fireEvent.doubleClick(packCards()[4]);
         expect(poolCards()[0].closest('.pool__tile')?.classList.contains('pool__tile--enter')).toBe(true);
 

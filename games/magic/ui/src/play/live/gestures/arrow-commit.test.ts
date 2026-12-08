@@ -271,8 +271,8 @@ describe('one arrow per target', () => {
  */
 describe('the target brackets: only while a target is being chosen', () => {
   it('stand at the four corners of the target the aim is snapped to, outside it', () => {
-    overlay.getBoundingClientRect = () => ({ left: 10, top: 20 }) as DOMRect;
-    target.getBoundingClientRect = () => ({ left: 110, top: 220, right: 170, bottom: 304, width: 60, height: 84 }) as DOMRect;
+    stubBox(overlay, { left: 10, top: 20, width: 0, height: 0 });
+    stubBox(target, { left: 110, top: 220, width: 60, height: 84 });
     const svg = aim();
     const paths = svg.querySelectorAll('.arrow__mark path');
     expect(paths).toHaveLength(2);
