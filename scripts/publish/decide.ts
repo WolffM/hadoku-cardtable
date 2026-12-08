@@ -14,6 +14,10 @@
 // publishes bumped cardtable back. The manifest keeps the newest's floors while the code is unchanged
 // (manifest.ts), so such a bump has nothing to ship.
 //
+// A green commit older than a package's newest (a dispatch published main's head while this run
+// waited in the queue) has nothing new for it: publishing it would ship older code as a newer
+// version. GitHub's compare API says which is older, since the checkout is one commit deep.
+//
 // Writes `publish=true|false` to $GITHUB_OUTPUT and prints why.
 import { spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
@@ -50,12 +54,26 @@ export function reasons(name: string, changed: readonly string[], diffOf: (file:
 const git = (...args: string[]): { status: number | null; stdout: string; stderr: string } =>
 	spawnSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
-/** Why `name` publishes from HEAD, or [] when it has nothing new. Anything that cannot be read publishes. */
-function why(name: string): string[] {
+/** `base...head` by GitHub's compare API: 'ahead', 'behind', 'identical' or 'diverged'. */
+async function compareStatus(base: string, head: string): Promise<string> {
+	const url = `https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/compare/${base}...${head}?per_page=1`;
+	const res = await fetch(url, { headers: { Authorization: `Bearer ${process.env.GH_TOKEN}`, Accept: 'application/vnd.github+json' } });
+	if (!res.ok) throw new Error(`${url}: HTTP ${res.status} ${await res.text()}`);
+	return ((await res.json()) as { status: string }).status;
+}
+
+/**
+ * Why `name` publishes from HEAD, or [] when it has nothing new. A newest that cannot be read or
+ * fetched publishes; a compare that cannot be read fails the job, since guessing either way could
+ * ship older code.
+ */
+async function why(name: string, head: string): Promise<string[]> {
 	const newest = newestManifest(`@hadoku/${name}`);
 	if (newest === null) return ['npmjs has no version of it yet'];
 	if (newest.gitHead === null) return ["npmjs's newest names no commit"];
 	const commit = newest.gitHead;
+	const status = await compareStatus(commit, head);
+	if (status === 'identical' || status === 'behind') return [];
 	if (git('cat-file', '-e', `${commit}^{commit}`).status !== 0) {
 		const fetched = git('fetch', '--no-tags', '--depth=1', 'origin', commit);
 		if (fetched.status !== 0) return [`its newest's commit ${commit} cannot be fetched: ${fetched.stderr.trim()}`];
@@ -67,10 +85,11 @@ function why(name: string): string[] {
 }
 
 if (import.meta.main) {
+	const head = git('rev-parse', 'HEAD').stdout.trim();
 	let publish = false;
 	for (const name of PUBLISHED) {
-		const r = why(name);
-		console.log(r.length === 0 ? `${name}: nothing new since npmjs's newest` : `${name}: ${r.slice(0, 5).join('; ')}${r.length > 5 ? `; and ${r.length - 5} more` : ''}`);
+		const r = await why(name, head);
+		console.log(r.length === 0 ? `${name}: nothing new since npmjs's newest, or this commit is older than it` : `${name}: ${r.slice(0, 5).join('; ')}${r.length > 5 ? `; and ${r.length - 5} more` : ''}`);
 		publish ||= r.length > 0;
 	}
 	console.log(publish ? 'publish: yes' : 'publish: no, nothing any package ships changed');

@@ -84,11 +84,13 @@ jobs:
         with:
           node-version-file: .nvmrc
 
-      # Node built-ins only, so no install. It fetches each package's newest commit itself.
+      # Node built-ins only, so no install. It fetches each package's newest commit itself, and
+      # asks the compare API (this run's token) whether the green commit is older than it.
       - name: Anything a package ships changed since npmjs's newest?
         id: decide
         env:
           EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ "$EVENT" = workflow_dispatch ]; then
             echo "manual dispatch: publishing ${GITHUB_SHA} with no decision"
