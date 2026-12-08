@@ -86,8 +86,3 @@ export function fuseFadeKeyframes(power: number = ROPE_CURVE_POWER): Keyframe[] 
     return { offset, opacity: fuseLeft(1 - offset, power).toFixed(4) };
   });
 }
-
-/** Where the fuse's burn animation is at `now`, in ms of its `burnMs` (negative before it starts). */
-export function burnElapsedAt(clock: RopeClock, now: number): number {
-  return burnMs(clock) - (clock.endsAt - now);
-}

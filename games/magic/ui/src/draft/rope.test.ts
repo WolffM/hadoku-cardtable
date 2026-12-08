@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { burnElapsedAt, burnMs, fuseKeyframes, fuseLeft, ROPE_URGENT_MS, ropeClock, ropeState } from './rope.ts';
+import { burnMs, fuseKeyframes, fuseLeft, ROPE_URGENT_MS, ropeClock, ropeState } from './rope.ts';
 
 describe('the rope clock', () => {
   it('anchors the deadline on the arrival of the envelope, not on anything earlier', () => {
@@ -28,14 +28,6 @@ describe('the rope clock', () => {
     const clock = ropeClock({ totalMs: 1_250, msLeft: 1_250 }, 0);
     expect(ropeState(clock, 0)).toBe('waiting');
     expect(ropeState(clock, 1_250 - burnMs(clock))).toBe('urgent');
-  });
-
-  it('seeks the burn so it ends exactly at the deadline', () => {
-    const clock = ropeClock({ totalMs: 30_000, msLeft: 18_000 }, 12_000);
-    // The burn's own time at the deadline is its whole length: empty then, not before.
-    expect(burnElapsedAt(clock, clock.endsAt)).toBe(burnMs(clock));
-    expect(burnElapsedAt(clock, 20_000)).toBe(0);
-    expect(burnElapsedAt(clock, 12_000)).toBe(-8_000);
   });
 });
 
