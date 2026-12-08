@@ -34,7 +34,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 
 import ts from 'typescript';
 
-import { packPublished } from './published.ts';
+import { isBreakingBump, packPublished } from './published.ts';
 
 export interface Break {
 	entry: string;
@@ -209,14 +209,6 @@ export function breaks(beforeRoot: string, afterRoot: string, resolveFrom: strin
 	} finally {
 		rmSync(probeDir, { recursive: true, force: true });
 	}
-}
-
-/** Does `next` over `prev` move the digit a caret holds still (the minor pre-1.0, else the major)? */
-export function isBreakingBump(prev: string, next: string): boolean {
-	const [pM, pm] = prev.split('.').map(Number) as [number, number];
-	const [nM, nm] = next.split('.').map(Number) as [number, number];
-	if (nM !== pM) return nM > pM;
-	return pM === 0 && nm > pm;
 }
 
 /** npmjs's newest version of `name`, unpacked into a temporary directory, or null when it has none. */

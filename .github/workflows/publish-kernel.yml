@@ -19,35 +19,100 @@ name: Publish platform packages
 # names this one; renaming it would break that package's npmjs publish. Every other package here
 # is trusted on the same file when its first publish is done.
 
+# ## Only a green CI publishes, and only what changed (the fleet CI standard, 2026-12-08)
+#
+# This ran on a push to main touching the packages' paths, in parallel with CI, so a red commit
+# published as fast as a green one, and a dependency bump (which edits the packages' package.json)
+# republished all seven: 18 of cardtable's 20 bump commits in the week to 12-07 did, and every
+# publish bumped the fleet's consumers, whose own publishes bumped cardtable back. It now runs when
+# CI finishes on main, like redeploy.yml, and `decide` publishes only a green commit that changed
+# something a package ships since npmjs's newest of it (scripts/publish/decide.ts; a package.json
+# change that only moves @wolffm/* versions is not one). A red or docs-only commit publishes
+# nothing; the next green one carries everything since. `workflow_dispatch` is the escape hatch: it
+# publishes main's head with no decision, and publish-gate always ships a dispatch.
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'packages/platform-wire/**'
-      - 'packages/host-wire/**'
-      - 'packages/room-ask/**'
-      - 'packages/service-kernel/**'
-      - 'packages/ui-shell/**'
-      - 'packages/game-server/**'
-      - 'packages/game-ui/**'
-      - 'scripts/publish/**'
-      - '.github/workflows/publish-kernel.yml'
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
   packages: write
 
-# Each run computes "one patch above the registry's newest", so two at once
-# race for the same version. Queue, never cancel.
+# Each run computes "one patch above the registry's newest", so two at once race for the same
+# version. Queue, never cancel. Only a run that can publish (a green CI, a dispatch) joins the
+# group: a red CI's run skips every job, and in a shared group it would take the one pending slot
+# from a green one (redeploy.yml lost a deploy that way on 2026-10-21).
 concurrency:
-  group: publish-kernel-${{ github.ref }}
+  group: ${{ (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success') && 'publish-kernel' || format('publish-kernel-skip-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
-  publish:
+  decide:
+    name: decide
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ${{ fromJSON(vars.CI_RUNNER) }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      publish: ${{ steps.decide.outputs.publish }}
+      sha: ${{ steps.sha.outputs.sha }}
+    steps:
+      - name: Mark the start, so the reported duration is real
+        run: echo "JOB_STARTED_AT=$(date -u +%s)" >> "$GITHUB_ENV"
+
+      # The commit CI passed, never github.sha: on workflow_run that is main's head, which may have
+      # moved on since, and CI has not passed it yet.
+      - name: The commit to publish
+        id: sha
+        env:
+          GREEN_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: echo "sha=${GREEN_SHA:-$GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ steps.sha.outputs.sha }}
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+
+      # Node built-ins only, so no install. It fetches each package's newest commit itself.
+      - name: Anything a package ships changed since npmjs's newest?
+        id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = workflow_dispatch ]; then
+            echo "manual dispatch: publishing ${GITHUB_SHA} with no decision"
+            echo publish=true >> "$GITHUB_OUTPUT"
+          else
+            node scripts/publish/decide.ts
+          fi
+
+      - name: Report the outcome so a silent failure can't hide
+        if: always()
+        uses: WolffM/hadoku-actions/report-job@v1
+        with:
+          job-name: cardtable:publish-kernel-decide
+          service-key: ${{ secrets.KEY_SERVICE_CARDTABLE }}
+          started-at: ${{ env.JOB_STARTED_AT }}
+          timeout-minutes: 5
+
+  publish:
+    needs: decide
+    if: needs.decide.outputs.publish == 'true'
+    runs-on: ${{ fromJSON(vars.CI_RUNNER) }}
+    # Sized at twice the slowest leg of 14 days (8.0 min on a loaded claw; p95 1.0 min): a hung
+    # registry call no longer holds a runner for GitHub's six hours.
+    timeout-minutes: 15
     # One package at a time, in this order: a package after every sibling it depends on, because
     # its manifest names each sibling at the version the registry has for it NOW (manifest.ts).
     # A failure stops the rest, so no dependent publishes against a sibling that did not.
@@ -70,6 +135,8 @@ jobs:
         run: echo "JOB_STARTED_AT=$(date -u +%s)" >> "$GITHUB_ENV"
 
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.decide.outputs.sha }}
 
       - id: nvmrc
         run: echo "version=$(cat .nvmrc)" >> "$GITHUB_OUTPUT"
@@ -146,15 +213,16 @@ jobs:
       # notice. The publish here is split across jobs: this leg STAGES the
       # tarball and `github-packages` publishes whatever was staged. So the
       # GitHub Packages stage and the npmjs stage read `ships`, and nothing
-      # else does (hadoku_site's check:repo-policy enforces it). Before
-      # enforce: a skip leaves package.json at the newest, but the version
-      # handed to dependents is still next-version's, so that hand-off must
-      # read this gate's `version` first.
+      # else does (hadoku_site's check:repo-policy enforces it). The version
+      # handed to dependents is this gate's `version`, which after an enforced
+      # skip is the newest's, so a dependent names a version that exists.
+      # `sha` is the commit CI passed, the one stamped into the build.
       - name: Gate ${{ matrix.package }}'s publish
         id: gate
         uses: WolffM/hadoku-actions/publish-gate@v1
         with:
           package-dirs: ${{ env.DIR }}
+          sha: ${{ needs.decide.outputs.sha }}
         env:
           NODE_AUTH_TOKEN: ${{ steps.pnpm.outputs.npm-token }}
 
@@ -166,7 +234,7 @@ jobs:
         env:
           INDEX: ${{ strategy.job-index }}
           PUBLISHED: ${{ steps.version.outputs.published }}
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ steps.gate.outputs.version }}
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/ghpkg"
@@ -227,6 +295,7 @@ jobs:
           job-name: cardtable:publish-${{ matrix.package == 'service-kernel' && 'kernel' || matrix.package }}
           service-key: ${{ secrets.KEY_SERVICE_CARDTABLE }}
           started-at: ${{ env.JOB_STARTED_AT }}
+          timeout-minutes: 15
 
   # Trusted publishing refuses self-hosted runners: the job above staged the
   # gated tarballs, and this hosted job (no checkout, no secret) hands them to
@@ -275,6 +344,7 @@ jobs:
           outcome: ${{ needs.npmjs.result }}
           service-key: ${{ secrets.KEY_SERVICE_CARDTABLE }}
           started-at: ${{ env.JOB_STARTED_AT }}
+          timeout-minutes: 10
 
   # Last, so a version is on npmjs before GitHub Packages has it: GitHub Packages
   # is what dispatches the children's update-wolffm, and their wait for npmjs is
@@ -328,3 +398,4 @@ jobs:
           job-name: cardtable:publish-github-packages
           service-key: ${{ secrets.KEY_SERVICE_CARDTABLE }}
           started-at: ${{ env.JOB_STARTED_AT }}
+          timeout-minutes: 10

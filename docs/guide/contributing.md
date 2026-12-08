@@ -149,6 +149,13 @@ the exact steps. The one exception is the shared layer above: a change
 to the header, settings or themes reaches production with hadoku.me's own
 deploy, with no release here.
 
+The MIT platform packages (`packages/platform-wire`, `service-kernel`,
+`game-server`, `game-ui` and the rest that other hadoku games build on) are
+published to npmjs the same way: after a green CI on `main`, and only when
+something a package ships changed since its last version. A dependency bump
+alone publishes nothing. Each names its `@wolffm/*` dependencies as caret
+ranges, and a range's floor moves only when the package's own code changes.
+
 ## Bring your own game
 
 A room can run a game that isn't cardtable's: one ES module, built and

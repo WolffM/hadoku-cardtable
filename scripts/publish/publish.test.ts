@@ -5,10 +5,11 @@ import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { plan, renameSiblings, repointDeclaration } from './build.ts';
-import { PUBLISHED, publishManifest, publishedName, siblingVersion, type Manifest } from './manifest.ts';
-import { packPublished, type Exec } from './published.ts';
+import { reasons, relevant, versionsOnly } from './decide.ts';
+import { PUBLISHED, publishManifest, publishedName, rangeFor, siblingVersion, type Manifest } from './manifest.ts';
+import { caretHolds, isBreakingBump, newestManifest, packPublished, type Exec } from './published.ts';
 import { lost } from './shipped.ts';
-import { breaks, isBreakingBump } from './surface.ts';
+import { breaks } from './surface.ts';
 
 const REPO = join(import.meta.dirname, '..', '..');
 const read = (name: string): Manifest => JSON.parse(readFileSync(join(REPO, 'packages', name, 'package.json'), 'utf8')) as Manifest;
@@ -27,11 +28,13 @@ describe('the published manifest', () => {
 		// The workflow builds from this manifest, after writing it: the build's leave-out list rides along.
 		expect(pkg.publishLeaveOut).toEqual(workspace.publishLeaveOut);
 		expect(pkg.publishConfig).toEqual({ registry: 'https://npm.pkg.github.com', access: 'public' });
-		// Nothing a registry cannot resolve, and every sibling at the exact version this run gave it.
+		// Nothing a registry cannot resolve, every sibling a caret on the version this run gave it, and
+		// no exact pin on any fleet package.
 		const deps = { ...pkg.dependencies, ...pkg.peerDependencies };
 		expect(Object.values(deps).filter((s) => /^(npm|workspace|file|link):/.test(s))).toEqual([]);
 		for (const [dep, spec] of Object.entries(deps)) {
-			if (publishedName(dep.replace('@wolffm/', '@hadoku/')) !== null) expect(spec).toBe(versions(dep));
+			if (publishedName(dep.replace('@wolffm/', '@hadoku/')) !== null) expect(spec).toBe(`^${versions(dep)}`);
+			if (dep.startsWith('@wolffm/')) expect(spec, dep).not.toMatch(/^\d/);
 		}
 		expect(Object.keys(deps).filter((d) => d.startsWith('@hadoku/'))).toEqual([]);
 	});
@@ -78,8 +81,32 @@ describe('the published manifest', () => {
 
 	it('names game-server\'s siblings under their published names', () => {
 		const deps = publishManifest(read('game-server'), versions).dependencies!;
-		expect(deps['@wolffm/service-kernel']).toBe(versions('@wolffm/service-kernel'));
-		expect(deps['@wolffm/platform-wire']).toBe(versions('@wolffm/platform-wire'));
+		expect(deps['@wolffm/service-kernel']).toBe(`^${versions('@wolffm/service-kernel')}`);
+		expect(deps['@wolffm/platform-wire']).toBe(`^${versions('@wolffm/platform-wire')}`);
+	});
+
+	// The fleet CI standard (2026-12-08): a floor moves only when the code may need more. Exact pins
+	// moved on every run, so every consumer bumped for every kernel package.
+	it("keeps npmjs's newest's floors while the code is the one it was built from, and moves them once it is not", () => {
+		const ui = (spec: Manifest['dependencies']): Manifest => ({ ...read('ui-shell'), dependencies: spec });
+		const src = ui({ '@hadoku/platform-wire': 'workspace:*', '@wolffm/themes': 'npm:@hadoku/themes@5.14.30', zod: '^4.6.7' });
+		const at = (v: string) => () => v;
+		const ranges = { '@wolffm/platform-wire': 'npm:@hadoku/platform-wire@^0.1.300', '@wolffm/themes': 'npm:@hadoku/themes@^5.14.26', zod: '^4.6.7' };
+		// A bump moved themes and a republish moved platform-wire; the code did not move: nothing does.
+		expect(publishManifest(src, at('0.1.314'), { ranges, sameCode: true }).dependencies).toEqual({ '@wolffm/platform-wire': '^0.1.300', '@wolffm/themes': '^5.14.26', zod: '^4.6.7' });
+		// The code changed: every floor is what it was built and tested against now.
+		expect(publishManifest(src, at('0.1.314'), { ranges, sameCode: false }).dependencies).toEqual({ '@wolffm/platform-wire': '^0.1.314', '@wolffm/themes': '^5.14.30', zod: '^4.6.7' });
+		// No newest on npmjs: the same.
+		expect(publishManifest(src, at('0.1.314')).dependencies).toEqual({ '@wolffm/platform-wire': '^0.1.314', '@wolffm/themes': '^5.14.30', zod: '^4.6.7' });
+	});
+
+	it('moves a floor its newest range no longer admits, and one the newest pinned exactly', () => {
+		const same = (ranges: Record<string, string>) => ({ ranges, sameCode: true });
+		expect(rangeFor('@wolffm/platform-wire', '0.2.0', same({ '@wolffm/platform-wire': 'npm:@hadoku/platform-wire@^0.1.300' }))).toBe('^0.2.0');
+		expect(rangeFor('@wolffm/platform-wire', '0.1.314', same({ '@wolffm/platform-wire': 'npm:@hadoku/platform-wire@0.1.314' }))).toBe('^0.1.314');
+		expect(rangeFor('@wolffm/themes', '6.0.0', same({ '@wolffm/themes': '^5.14.26' }))).toBe('^6.0.0');
+		expect(rangeFor('@wolffm/themes', '5.20.1', same({ '@wolffm/themes': '^5.14.26' }))).toBe('^5.14.26');
+		expect(rangeFor('@wolffm/themes', '5.14.30', same({}))).toBe('^5.14.30');
 	});
 
 	it('refuses an alias whose key and target disagree, a non-source export, and an unpublished sibling', () => {
@@ -108,6 +135,50 @@ describe('the published manifest', () => {
 				if (spec.startsWith('workspace:')) expect(PUBLISHED.indexOf(dep.replace('@hadoku/', '') as (typeof PUBLISHED)[number]), `${name} → ${dep}`).toBeLessThan(i);
 			}
 		}
+	});
+});
+
+describe('what a green commit publishes', () => {
+	const bump = `diff --git a/packages/game-ui/package.json b/packages/game-ui/package.json
+index 1..2 100644
+--- a/packages/game-ui/package.json
++++ b/packages/game-ui/package.json
+@@ -21,2 +21,2 @@
+-    "@wolffm/task-ui-components": "npm:@hadoku/task-ui-components@4.23.55",
+-    "@wolffm/themes": "npm:@hadoku/themes@5.14.25",
++    "@wolffm/task-ui-components": "npm:@hadoku/task-ui-components@4.23.56",
++    "@wolffm/themes": "npm:@hadoku/themes@5.14.26",
+`;
+
+	it("is a package's own files, the publish scripts and the workflow, and nothing else", () => {
+		expect(relevant('game-ui', 'packages/game-ui/src/front/RoomFront.tsx')).toBe(true);
+		expect(relevant('game-ui', 'scripts/publish/build.ts')).toBe(true);
+		expect(relevant('game-ui', '.github/workflows/publish-kernel.yml')).toBe(true);
+		expect(relevant('game-ui', 'packages/ui-shell/src/index.ts')).toBe(false);
+		expect(relevant('game-ui', 'packages/game-ui-extra/x.ts')).toBe(false);
+		expect(relevant('game-ui', 'pnpm-lock.yaml')).toBe(false);
+		expect(relevant('game-ui', '.github/workflows/ci.yml')).toBe(false);
+	});
+
+	// 8794b02ac, a dependency bump: it edited two packages' manifests inside the old `paths` filter
+	// and republished all seven.
+	it('is nothing for a dependency bump, which moves only @wolffm/* versions in package.json and the lockfile', () => {
+		expect(versionsOnly(bump)).toBe(true);
+		const changed = ['apps/ui/package.json', 'packages/game-ui/package.json', 'packages/ui-shell/package.json', 'pnpm-lock.yaml'];
+		expect(reasons('game-ui', changed, () => bump)).toEqual([]);
+	});
+
+	it('is a package.json change that does anything else: an export, a dependency outside the fleet, a sibling', () => {
+		const also = (line: string) => `${bump}+${line}
+`;
+		expect(versionsOnly(also('    "./front/New": "./src/front/New.tsx",'))).toBe(false);
+		expect(versionsOnly(also('    "zod": "^4.7.0",'))).toBe(false);
+		expect(versionsOnly(also('    "@hadoku/ui-shell": "workspace:*",'))).toBe(false);
+		expect(versionsOnly('')).toBe(false);
+		expect(reasons('game-ui', ['packages/game-ui/package.json', 'packages/game-ui/src/http.ts'], () => also('    "zod": "^4.7.0",'))).toEqual([
+			'packages/game-ui/package.json',
+			'packages/game-ui/src/http.ts',
+		]);
 	});
 });
 
@@ -270,6 +341,17 @@ describe('the published package', () => {
 	it('throws any other failure: a registry that cannot be read is no proof there is nothing to keep', () => {
 		const { exec } = npm(failed('npm error code ETIMEDOUT'));
 		expect(() => packPublished('@hadoku/x', '/tmp/into', exec)).toThrow('Command failed: npm view');
+		expect(() => newestManifest('@hadoku/x', exec)).toThrow('Command failed: npm view');
+	});
+
+	it("is the commit npmjs's newest was packed from and every range it declared, or null when npmjs has none", () => {
+		const viewed = JSON.stringify({ name: '@hadoku/x', gitHead: 'abc123', dependencies: { '@wolffm/themes': 'npm:@hadoku/themes@^5.14.26' }, peerDependencies: { react: '^19.2.8' } });
+		const { calls, exec } = npm(viewed);
+		expect(newestManifest('@hadoku/x', exec)).toEqual({ gitHead: 'abc123', ranges: { '@wolffm/themes': 'npm:@hadoku/themes@^5.14.26', react: '^19.2.8' } });
+		expect(calls).toEqual([['npm', 'view', '@hadoku/x', 'name', 'gitHead', 'dependencies', 'peerDependencies', '--json', '--registry=https://registry.npmjs.org']]);
+		// A version with nothing but its name: npm prints the bare value.
+		expect(newestManifest('@hadoku/x', npm('"@hadoku/x"').exec)).toEqual({ gitHead: null, ranges: {} });
+		expect(newestManifest('@hadoku/x', npm(failed('npm error code E404')).exec)).toBeNull();
 	});
 });
 
@@ -307,6 +389,18 @@ describe('what a consumer compiled against', { timeout: 60_000 }, () => {
 			'export interface EraseStep { what: string; erase(id: string): number; merge?(from: string): number }\nexport declare function register(step: EraseStep): void;\nexport declare function count(scope?: string): number;\nexport declare const gone: number;\nexport declare const added: string;\nexport interface Box<T> { value: T; label?: string }\nexport declare class Lobby { #private; private store; private other; protected seats: number; constructor(n: number); open(): void; close(): void }\n',
 		);
 		expect(breaks(before, after, root)).toEqual([]);
+	});
+
+	it('admits a version into a caret range only on the digits a caret holds still, from the floor up', () => {
+		expect(caretHolds('^0.1.300', '0.1.300')).toBe(true);
+		expect(caretHolds('^0.1.300', '0.1.314')).toBe(true);
+		expect(caretHolds('^0.1.300', '0.1.299')).toBe(false);
+		expect(caretHolds('^0.1.300', '0.2.0')).toBe(false);
+		expect(caretHolds('^5.14.26', '5.20.0')).toBe(true);
+		expect(caretHolds('^5.14.26', '5.14.25')).toBe(false);
+		expect(caretHolds('^5.14.26', '6.0.0')).toBe(false);
+		expect(caretHolds('0.1.300', '0.1.300')).toBe(false);
+		expect(caretHolds('>=0.45.0', '0.45.1')).toBe(false);
 	});
 
 	it('lets a break through only on the digit a caret holds still', () => {
