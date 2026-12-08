@@ -438,7 +438,7 @@ describe('dragging a card, and the targeter arrow', () => {
 /* ── the partition with lane A's arrange gesture ─────────────────────── */
 
 /**
- * The arrange gesture (`Board.tsx`'s `useArrangeDrag`) and this layer both start on a press. The
+ * The arrange gesture (`useArrangeDrag.ts`'s `useArrangeDrag`) and this layer both start on a press. The
  * partition, checked here from both sides:
  *
  *  - a card `boardInteraction` OFFERED is this layer's, arrangeable or not;
@@ -1880,7 +1880,7 @@ describe('wave 89 §D — a touch tap reads a hand card and acts on a permanent;
  * On Abzan Devotee: a mana ability must not pop up while the card is dragged, or there is no way
  * to drag cards. A mana source's ring opens only on a release that crossed no drag,
  * retiring the old press-drag-release outright. A press claims nothing, so an arrangeable
- * permanent's own reorder-drag (`Board.tsx`'s `useArrangeDrag`) is free to start on it exactly as
+ * permanent's own reorder-drag (`useArrangeDrag.ts`'s `useArrangeDrag`) is free to start on it exactly as
  * it would on a card with no ring at all.
  */
 describe('a mana source’s ring opens only on a release that crossed no drag (AF626)', () => {

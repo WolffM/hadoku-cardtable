@@ -5,7 +5,7 @@
  *
  * Before this, a hand card Forge offered started `install.ts`'s cast gesture
  * on the very first press, so a reorder was reachable only on a card Forge
- * was not offering (`Board.tsx`'s `useArrangeDrag`, which now never arranges
+ * was not offering (`useArrangeDrag.ts`'s `useArrangeDrag`, which now never arranges
  * a hand card at all, so the press always reaches here first). Now EVERY press on
  * the viewer's own hand card, offered or not, is this gesture, and
  * `install.ts` keeps reusing its own existing `drag`/`resolveLift` machinery

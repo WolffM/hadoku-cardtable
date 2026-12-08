@@ -59,7 +59,7 @@
  *   - `data-placed-leaving` — an item that just left `view.stack` for
  *     anywhere but a battlefield (decision c): fades 250ms, then its element
  *     is gone. An item that left FOR a battlefield is removed at once — the
- *     AC8 reservation (`Board.tsx`'s `notePlayedTo`/`expectPlacement`) is
+ *     AC8 reservation (`placement.ts`'s `notePlayedTo`/`expectPlacement`) is
  *     already drawing its arrival there, and drawing it twice is the bug
  *     this wave exists to retire.
  *   - A counter or a fizzle: the WIRE says which departed stack items
@@ -148,7 +148,7 @@ export const COUNTER_HOLD_MS = 1000;
 export const STACK_MOVE_MS = 360;
 /** A placed card easing to the opacity its state draws it at. */
 const FADE_MS = 250;
-/** One turn of the sheen round a card whose ability resolved with nobody stopping it (`card.css`'s `--shimmer-ms`). */
+/** One turn of the sheen round a card whose ability resolved with nobody stopping it (`card-badges.css`'s `--shimmer-ms`). */
 const SHIMMER_TURN_MS = 1_000;
 /** When a shimmer's mark goes if its sheen never ran to its end (a card not shown): a little past one turn. */
 export const SHIMMER_MS = SHIMMER_TURN_MS + 100;
@@ -597,7 +597,7 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
     // Their spell stays a back until it is public AND its art is decoded — a click-cast of theirs too,
     // which has no placement record: no card is ever shown without its art.
     // An ability is never a back: it hides no card, so their first drag of it (which registers it here
-    // face-down, `presence.ts`'s `onPlaced`) must not turn it over and rebuild it mid-move.
+    // face-down, `stack-relays.ts`'s `onPlaced`) must not turn it over and rebuild it mid-move.
     const theirs = !item.isAbility && (record !== undefined ? record.side === 'them' : item.controllerName !== viewerName());
     const wantBack = theirs && !artReady(cardImageUrl(item.sourceCard?.scryfallId), requestRepaint);
     if (d === undefined) {
@@ -760,9 +760,9 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
    * `spot` (the stack chip, now — `defaultSpot`'s own doc) whatever it is. In portrait that spot is
    * one point shared by EVERY unplaced spell at once; this instead reads the lane the item's own
    * card would settle into — its controller's (`viewerName`) and its type's (`sourceCard.typeLine`,
-   * the same land/other split `Board.tsx`'s `laneTestId` draws the lane from) — and aims at that
+   * the same land/other split `zones.tsx`'s `laneTestId` draws the lane from) — and aims at that
    * lane's own leading edge, where an arriving permanent actually lands. `null` wherever no such
-   * lane exists (every desktop board: `Board.tsx` only sets `data-testid="lane-…"` in portrait), so
+   * lane exists (every desktop board: `zones.tsx` only sets `data-testid="lane-…"` in portrait), so
    * `positionOf` falls back to the shared `spot` there exactly as before.
    */
   function laneEndSpot(item: StackEntry): Point | null {

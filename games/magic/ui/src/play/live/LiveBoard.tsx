@@ -132,7 +132,7 @@
  * On the OTHER seat's turn the End Turn slot is repurposed — Auto Yield /
  * Cancel Yield, a standing preference (`setAutoYield`, `isAutoYieldOn`)
  * rather than an answer to Forge's bar, pressable from the instant the other
- * seat's turn starts. The server acts on it (`match.ts`'s `maybeAutoPass`).
+ * seat's turn starts. The server acts on it (the server's `match/autopilot.ts`, `maybeAutoPass`).
  *
  * **Concede is in it**, BELOW End Turn with Full control and the take-back
  * buttons between them, in a single column. Neither is an answer to Forge, and
@@ -368,7 +368,7 @@ function useSame<T>(value: T): T {
 
 /**
  * Who the avatar ring says Forge is waiting on (`Board.tsx`'s `data-priority`,
- * `card.css`'s `.seat__ring`).
+ * `face.css`'s `.seat__ring`).
  *
  * Not Forge's raw per-frame `HasPriority`: that ping-pongs through every
  * auto-passed priority exchange (untap, upkeep, draw) whether or not either seat
@@ -777,7 +777,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   // What is DRAWN offered: Forge's offer, held through the silence after a click (`./offer-hold.ts`).
   // The callbacks below send through `boardInteraction`, Forge's real state, whatever is drawn.
   const offered = acts ? drawnOffer(match) : INERT_CLICKABLES;
-  // Stable across commits, so a card that changed nothing does not draw again (`Board.tsx`'s `sameCardProps`).
+  // Stable across commits, so a card that changed nothing does not draw again (`CardOnBoard.tsx`'s `sameCardProps`).
   const onSelectCard = useCallback(
     (cardId: number) => {
       if (acts) clickCard(match, cardId);
@@ -805,7 +805,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   /*
    * The last commit's own object while this one says the same: most envelopes change nothing in it (a bar, a
    * prompt line, a clock), and a new one would tell the board's placed-cards layer the whole view again and have
-   * every card compare its facts (`Board.tsx`'s `sameCardProps`).
+   * every card compare its facts (`CardOnBoard.tsx`'s `sameCardProps`).
    */
   const interaction = useSame<BoardInteraction>({
     /*

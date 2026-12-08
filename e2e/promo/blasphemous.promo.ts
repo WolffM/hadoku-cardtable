@@ -7,7 +7,7 @@ import { test, type Page } from '@playwright/test';
 import { pressPaymentAuto, stackCount } from '../play/board.ts';
 import { cast, okEnabled, pressIfThere, restCursor, shootScenario, until, wrap, type Shoot } from './drive.ts';
 
-/** Every creature on either battlefield: the ones that carry a power/toughness box (`Board.tsx`'s `board-card__pt`). */
+/** Every creature on either battlefield: the ones that carry a power/toughness box (`CardBadges.tsx`'s `board-card__pt`). */
 const creatures = (page: Page) => page.locator('[data-zone="battlefield"] [data-board-card]:has(.board-card__pt[data-pt=""])');
 
 test('blasphemous: thirteen creatures die at once', async ({ browser }) => {

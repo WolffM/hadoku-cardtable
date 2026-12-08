@@ -1,5 +1,5 @@
 /**
- * AF413 creature entries: the real-Forge half of a graveyard arrival. `live/numbers.ts`'s `diffViews`
+ * AF413 creature entries: the real-Forge half of a graveyard arrival. `live/view-diff.ts`'s `diffViews`
  * tells a `rise` (`live/entries.ts`'s `entryMotionFor('graveyard')`) from nothing at all by one fact
  * alone — a permanent that WAS in a graveyard and now sits on a battlefield — read here straight off
  * a real Forge match rather than a hand-built view, so the one real-Forge risk in that diff (does

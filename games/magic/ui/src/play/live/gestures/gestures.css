@@ -45,7 +45,7 @@
  * attacking is the signal, and it is the one the player reads anyway.
  *
  * The VALUE stays on the wire and on the element — `attackIntents` answers
- * `refused`, `intent.ts` writes it, and `gestures.test.ts` asserts it. It is a true statement about a disagreement between the player and the
+ * `refused`, `intent.ts` writes it, and `gestures-combat.test.ts` asserts it. It is a true statement about a disagreement between the player and the
  * engine, readable in the DOM and by a test; it just does not paint.
  */
 

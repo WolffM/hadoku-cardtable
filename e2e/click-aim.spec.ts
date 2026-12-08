@@ -5,7 +5,7 @@
  * and click to 'assign attacker/blocker'"*. A click on this seat's own attacker or blocker sends
  * nothing: it takes the creature up, the same arrow a drag draws follows the pointer, and the next
  * click is where the drag would have let go (`gestures/install.ts`'s `aim`, `gestures/commit.ts`'s
- * `commitAim`). `gestures.test.ts` pins the wire order under jsdom; this is the real-Forge proof that
+ * `commitAim`). `gestures-combat.test.ts` pins the wire order under jsdom; this is the real-Forge proof that
  * Forge declares and blocks what the second click names.
  *
  * Scenario `click-aim`: alice clicks Memnite, then Jace (it attacks Jace), and the Bears, then bob's

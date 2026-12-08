@@ -166,7 +166,7 @@ export const onTopPoint = (b: Box): { x: number; y: number } => ({ x: b.x + b.wi
  * **`indicator` excludes `[hidden]`, found diagnosing a real e2e red** (the
  * manager's own request, logged every `[data-arrange-indicator]`'s
  * outerHTML at the midway point): wave 35 R9 gave the Arena-cast gesture its
- * OWN reusable preview indicator (`Board.tsx`'s `previewPlayedTo` — "the
+ * OWN reusable preview indicator (`placement.ts`'s `previewPlayedTo` — "the
  * element is created once and reused (hidden between calls)"), a SEPARATE
  * singleton from the pre-existing arrange-REORDER drag's own indicator,
  * both drawn with the identical `data-arrange-indicator` attribute. Once a

@@ -182,7 +182,7 @@ forgeTest(
       const handPt = centre(handBox!);
       await page.mouse.move(handPt.x, handPt.y);
       // Since wave 60 §H a lifted card over its own hand is a REORDER in progress, not a cancel:
-      // the old cancel cue (`data-cancel-hint`) is not drawn there any more (`gestures.test.ts`
+      // the old cancel cue (`data-cancel-hint`) is not drawn there any more (`gestures-casting.test.ts`
       // pins it, and `hand.test.ts` owns the reorder preview), and the release commits the card
       // wherever it landed — a same-spot release is a no-op commit, nothing floats back.
       await expect(page.locator('.seat[data-viewer] [data-zone="hand"]'), 'no cancel cue over the hand any more').not.toHaveAttribute(

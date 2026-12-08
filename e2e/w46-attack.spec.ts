@@ -11,7 +11,7 @@
  * the defenders, so the drop fell back to `selectCard(attacker)`, which
  * attacks Forge's current defender (the player). `combat.ts`'s
  * `attackDefenders`/`attackAssignment` and `commit.ts`'s defender-first send
- * fix it; `gestures.test.ts`'s "X1/W14" block proves the wire order under
+ * fix it; `gestures-combat.test.ts`'s "X1/W14" block proves the wire order under
  * jsdom. This is the real-Forge proof, on a scenario modelled on the one W14
  * itself names (`scenarios/w46-b-planeswalker.state` — see its own header:
  * `w41-planeswalker.state`, read-only per the brief, has no

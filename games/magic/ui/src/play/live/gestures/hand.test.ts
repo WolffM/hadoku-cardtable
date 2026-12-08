@@ -2,10 +2,10 @@
 /*
  * `./hand.ts`'s own geometry, sizing, indicator and commit — in isolation
  * from `install.ts`'s state machine (that seam is proven end to end by
- * `gestures.test.ts`'s own hand-press cases and `e2e/drag.spec.ts`).
+ * `gestures-casting.test.ts`'s own hand-press cases and `e2e/drag.spec.ts`).
  * jsdom lays nothing out, so every box here is a stubbed
  * `getBoundingClientRect`, the same technique `presence.test.ts` and
- * `Board.test.ts`'s own drag suite already use.
+ * `board-arrange.test.ts`'s own drag suite already use.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { stubBox, stubLayout } from '@hadoku/game-ui/fake-layout.testing.ts';

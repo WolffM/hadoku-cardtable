@@ -3343,7 +3343,7 @@ describe('combat, off the state channel: the intent mark and the block target', 
  * `attackAssignment`'s own verdict) offers opponents' planeswalkers and
  * battles, and `boardInteraction`'s own player branch offers every opponent
  * while attackers are being declared. `attackAssignment` is what `commit.ts`
- * reads to decide the DEFENDER-FIRST order — `gestures/gestures.test.ts`'s
+ * reads to decide the DEFENDER-FIRST order — `gestures/gestures-combat.test.ts`'s
  * "X1/W14" block proves the two-frame drag end to end; this proves the
  * decision it is built on.
  */

@@ -11,7 +11,7 @@
  * than one defender, the box holds its creatures (`data-attack-pending`), an
  * arrow leaves them, and the next press on a defender sends the defender's
  * click first and then every creature's (`gestures/commit.ts`'s `attackWith`).
- * `gestures.test.ts` pins the wire order under jsdom; this is the real-Forge
+ * `gestures-combat.test.ts` pins the wire order under jsdom; this is the real-Forge
  * proof that Forge declares every creature against the defender pressed.
  *
  * Which defender Forge declared is read the way `w46-attack.spec.ts` reads it:

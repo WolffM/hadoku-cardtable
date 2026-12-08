@@ -150,9 +150,9 @@ forgeDescribe('targets on the wire, set up by a scenario, against real Forge', (
 					JSON.stringify({ stackItem, sourceCardId, dragonId: dragon.id, dragonTapped: s.zone(0, 'Battlefield').find((c) => c.id === dragon.id)?.tapped }, null, 2),
 				);
 				// The claim: the stack item's source IS the permanent, and that
-				// permanent is STILL on the battlefield — this is what makes
-				// `Board.tsx`'s `selectable = interaction.selectable.has(item.sourceCardId)`
-				// a card-selection path rather than Stifle-like ability targeting.
+				// permanent is STILL on the battlefield — so offering an ability's source
+				// selects that permanent (`live/placed.ts` marks only a spell's stack item
+				// selectable by its source card), not Stifle-like ability targeting.
 				expect(sourceCardId, 'the stack item carries no source card at all').not.toBeNull();
 				expect(s.zone(0, 'Battlefield').some((c) => c.id === sourceCardId), 'the source left the battlefield — this would be a spell, not an ability').toBe(true);
 			} finally {

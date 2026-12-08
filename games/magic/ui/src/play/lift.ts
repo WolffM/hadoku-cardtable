@@ -1,6 +1,6 @@
 /*
  * The phantom: what every drag that MOVES a thing within a row of things
- * shares — the board's own rearrange (`Board.tsx`'s `useArrangeDrag`), the
+ * shares — the board's own rearrange (`useArrangeDrag.ts`'s `useArrangeDrag`), the
  * hand's reorder (`live/gestures/hand.ts`) and every prompt that asks for an
  * order (`prompts/row-drag.ts`). When the order changes, each of them slides
  * what moved with the motion kit's `flip`, on `HOUSE_CURVE`.

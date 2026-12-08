@@ -7,7 +7,7 @@
  * sends nothing and answers no ask, so these are about what gets DRAWN from a
  * `BoardView`'s own `view.combat`, and from the DOM `Board.tsx` renders for it.
  * These build a `LiveMatch`-shaped stub by hand rather than driving one through
- * `gestures.test.ts`'s replay-server harness.
+ * `gestures.testing.ts`'s replay-server harness.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { stubBox } from '@hadoku/game-ui/fake-layout.testing.ts';

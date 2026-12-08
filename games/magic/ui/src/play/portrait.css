@@ -71,7 +71,7 @@
  *
  * The result, top to bottom, needs no reordering: the opponent's own tiers
  * are drawn `[back (lands), front (permanents)]` and the viewer's
- * `[front (permanents), back (lands)]` (`Board.tsx`'s `tiers` array, the
+ * `[front (permanents), back (lands)]` (`zones.tsx`'s `tiers` array, the
  * same on desktop) — exactly "their lands, their permanents, my permanents,
  * my lands" once both seats' battlefields are flattened into one column.
  */
@@ -144,7 +144,7 @@
 
 /*
  * One lane: `[data-testid]` is present on exactly these FIVE `<ul>`s in portrait — the four board
- * lanes (`Board.tsx`'s `laneTestId`) and the hand (`lane-my-hand`, `Zone`, below, a carousel so its
+ * lanes (`zones.tsx`'s `laneTestId`) and the hand (`lane-my-hand`, `Zone`, below, a carousel so its
  * cards draw as big as a board lane's) — and raises this rule's specificity past `zones.css`'s own
  * `--card-w`/sizing rules for the same elements, so it wins without depending on import order.
  *

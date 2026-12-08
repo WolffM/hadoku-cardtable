@@ -1067,7 +1067,7 @@ test(TITLE, async ({ browser }) => {
       //    not sufficient: once (1) was fixed, the count read 3, not 2 —
       //    `play/w32.ts`'s `DRAG_HOOKS.indicator` matched TWO separate
       //    `[data-arrange-indicator]` elements, R9's own reusable cast-preview
-      //    singleton (`Board.tsx`'s `previewPlayedTo`, left behind `hidden`
+      //    singleton (`placement.ts`'s `previewPlayedTo`, left behind `hidden`
       //    from an earlier bot-driven cast) and the arrange-reorder drag's own
       //    live one — both share the identical attribute. Confirmed directly
       //    (manager's own diagnostic request: logged every indicator's
