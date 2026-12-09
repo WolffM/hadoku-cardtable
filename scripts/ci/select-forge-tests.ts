@@ -36,7 +36,6 @@
  *            by name; a server module's route callers.
  *
  * The rules, in order, per changed file:
- *   a package.json whose only edit is "version"         nothing
  *   an edit to comments or whitespace only              nothing
  *   docs, *.md, .claude, scripts/sfx, other workflows,
  *   the lint config                                     nothing (`check` runs eslint)
@@ -158,13 +157,6 @@ const EVERYTHING: RegExp[] = [
 ];
 
 const isSource = (f: string): boolean => /\.(tsx?|css)$/.test(f) && !/\.test\.tsx?$/.test(f);
-
-/** A package.json whose only edit is its `"version"` line, which no build reads: a build's version comes from the tree. */
-export function versionBumpOnly(c: Change): boolean {
-  if (!/(^|\/)package\.json$/.test(c.filename) || c.status !== 'modified' || !c.patch) return false;
-  const edits = c.patch.split('\n').filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---) /.test(l));
-  return edits.length > 0 && edits.every((l) => /^[+-]\s*"version"\s*:/.test(l));
-}
 
 /** The file before `patch`, rebuilt from the file after it. */
 export function beforePatch(after: string, patch: string): string {
@@ -366,10 +358,6 @@ export function select(repo: Repo, changes: Change[], { deferFull = false, fullS
 
   for (const c of changes) {
     const f = c.filename;
-    if (versionBumpOnly(c)) {
-      reasons.push(`${f}: a version bump`);
-      continue;
-    }
     if (commentsOnly(repo, c)) {
       reasons.push(`${f}: comments only`);
       continue;

@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { type Change, PUSH_BUDGET, SMOKE, beforePatch, code, outputs, select, versionBumpOnly } from './select-forge-tests.ts';
+import { type Change, PUSH_BUDGET, SMOKE, beforePatch, code, outputs, select } from './select-forge-tests.ts';
 import { type Land, Repo, changedLines, changedSelectors, declarations, landsFromLog } from './selector/graph.ts';
 import { GUARDS, type Guard } from './selector/guards.ts';
 import { universe } from './selector/reach.ts';
@@ -190,9 +190,8 @@ const diff = (start: number, minus: string[], plus: string[], context: string[] 
 const guarded = { guards: FIXTURE_GUARDS };
 
 describe('the per-file rules', () => {
-  it('a version bump, docs, a unit test, a sound script, the lint config and the timing tables select nothing', () => {
+  it('docs, a unit test, a sound script, the lint config and the timing tables select nothing', () => {
     const sel = select(fixtureRepo(), [
-      modified('apps/ui/package.json', diff(3, ['  "version": "0.32.1",'], ['  "version": "0.32.2",'])),
       modified('docs/planning/playtest-ledger.md'),
       modified('apps/ui/src/play/live/coin.test.ts'),
       modified('scripts/sfx/finish.py'),
@@ -202,11 +201,6 @@ describe('the per-file rules', () => {
       modified('scripts/motion/baseline.json'),
     ]);
     expect(sel).toMatchObject({ e2e: false, jvm: false, specs: [], jvmFiles: [] });
-  });
-
-  it('a dependency edit in package.json is not a version bump', () => {
-    expect(versionBumpOnly(modified('apps/ui/package.json', diff(9, ['    "@wolffm/themes": "1.0.0",'], ['    "@wolffm/themes": "1.0.1",'])))).toBe(false);
-    expect(select(fixtureRepo(), [modified('apps/ui/package.json', diff(9, ['  "x": "1"'], ['  "x": "2"']))]).specs).toBeNull();
   });
 
   it("the engine pin and a package's manifest run everything", () => {
@@ -638,7 +632,8 @@ describe('real landed ranges', { timeout: SLOW_TIMEOUT }, () => {
     if (!ranges.has(name)) ranges.set(name, JSON.parse(readFileSync(join(ROOT, 'scripts/ci/fixtures', `${name}.json`), 'utf8')) as { range: string; files: Change[] });
     return ranges.get(name)!;
   };
-  const fixture = (name: string): Change[] => todayChanges(read(name).files);
+  /** The ranges were cut when every commit bumped the apps' `"version"`, which no commit does now; a replay leaves those edits out. */
+  const fixture = (name: string): Change[] => todayChanges(read(name).files).filter((c) => !(c.filename.endsWith('package.json') && /^[+-]\s*"version"\s*:/m.test(c.patch ?? '')));
   /** The tree as it stood at the end of the named range, for the files that range changed. */
   const treeOf = (name: string): Tree => new Tree(NO_HISTORY, fixtureSha(read(name)));
 
@@ -664,7 +659,7 @@ describe('real landed ranges', { timeout: SLOW_TIMEOUT }, () => {
     const sel = select(treeOf('prompt-sheet'), fixture('prompt-sheet'));
     expect(sel.specs).not.toBeNull();
     expect(sel.specs).toEqual(expect.arrayContaining(['prompt-bar.spec.ts', ...SMOKE]));
-    expect(sel.reasons).toEqual(expect.arrayContaining(['apps/ui/package.json: a version bump', 'games/magic/ui/src/play/live/live.css: comments only']));
+    expect(sel.reasons).toContain('games/magic/ui/src/play/live/live.css: comments only');
   });
 
   it('the chat divider in chrome.css (124b096b): the smoke set and the specs drawn through the chrome', () => {
