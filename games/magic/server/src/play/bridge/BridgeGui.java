@@ -494,8 +494,7 @@ final class BridgeGui extends GuiDesktop {
      * as {@code modes} ({@link SeatGui#modesOf}), and the server asks the seat once,
      * a spell that may pick one mode again ({@code CanRepeatModes}) included: it is
      * recorded with {@code allowRepeat}, and the seat counts each mode rather than ticks it.
-     * The private {@code macros} field is set by reflection, as
-     * {@link #refreshActionable} does; no Forge file changes.
+     * It is set with {@code PlayerControllerHuman.setMacros}.
      */
     static final class ModeCounts implements forge.interfaces.IMacroSystem {
         private final forge.interfaces.IMacroSystem forge;
@@ -511,13 +510,7 @@ final class BridgeGui extends GuiDesktop {
         static void install(final Game game, final Map<Integer, int[]> pending) {
             for (final var player : game.getPlayers()) {
                 if (!(player.getController() instanceof PlayerControllerHuman human) || human.macros() instanceof ModeCounts) { continue; }
-                try {
-                    final java.lang.reflect.Field macros = PlayerControllerHuman.class.getDeclaredField("macros");
-                    macros.setAccessible(true);
-                    macros.set(human, new ModeCounts(human.macros(), player.getId(), pending));
-                } catch (final ReflectiveOperationException e) {
-                    System.err.println("[bridge] ModeCounts: macros reflection failed (" + e + "); modes are asked one at a time");
-                }
+                human.setMacros(new ModeCounts(human.macros(), player.getId(), pending));
             }
         }
 
@@ -600,25 +593,14 @@ final class BridgeGui extends GuiDesktop {
     }
 
     /**
-     * Empty each human seat's {@code cachedActionableCards} (by reflection on Forge's
-     * {@code private} field; no Forge file changes), so the first priority window's scan
+     * Empty each human seat's cached actionable set, so the first priority window's scan
      * ({@code getActionableCards}) reads the scenario's scripted zones instead of reusing the
      * UNTAP step's empty set. See {@link #hostMatch}'s doc. It sends nothing.
      */
     private static void refreshActionable(final Game game) {
         if (game == null) { return; }
         for (final var player : game.getPlayers()) {
-            if (player.getController() instanceof PlayerControllerHuman human) {
-                try {
-                    final java.lang.reflect.Field cache = PlayerControllerHuman.class.getDeclaredField("cachedActionableCards");
-                    cache.setAccessible(true);
-                    cache.set(human, null);
-                } catch (final ReflectiveOperationException e) {
-                    // Forge's own field renamed under us: the first window reuses
-                    // whatever's cached rather than fail the match over a highlight.
-                    System.err.println("[bridge] refreshActionable: cachedActionableCards reflection failed: " + e);
-                }
-            }
+            if (player.getController() instanceof PlayerControllerHuman human) { human.clearActionableCache(); }
         }
     }
     @Override public void showSpellShop() { }

@@ -415,7 +415,7 @@ final class SeatController extends PlayerControllerHuman {
      * The hand cards held back by their cost alone, and the input they were read for — for
      * {@code unaffordable} on that input's {@code setWeaklySelectable} ({@link SeatGui#unaffordable}).
      * A card is one when the fork's scan of this window offers nothing on it and one of its
-     * playable spells fails the fork's {@code AvailableActions.canAfford}: "I don't have enough mana for that" is then
+     * playable spells fails the fork's {@code AvailableActions.affordable}: "I don't have enough mana for that" is then
      * true of it, whatever else may also stand in its way. A spell its timing forbids is not
      * playable ({@code getAllPossibleAbilities(…, true)}), so a sorcery out of turn is never one.
      */
@@ -504,31 +504,13 @@ final class SeatController extends PlayerControllerHuman {
         final java.util.Set<Integer> offered = new java.util.HashSet<>();
         for (final CardView cv : scan.actionable()) { offered.add(cv.getId()); }
         try {
-            final java.lang.reflect.Method canAfford = forge.ai.AvailableActions.class.getDeclaredMethod("canAfford", SpellAbility.class, forge.game.player.Player.class);
-            canAfford.setAccessible(true);
-            final java.util.Map<forge.game.card.Card, List<SpellAbility>> spells = new java.util.LinkedHashMap<>();
             for (final forge.game.card.Card c : me.getCardsIn(ZoneType.Hand).threadSafeIterable()) {
-                final List<SpellAbility> playable = new ArrayList<>();
+                if (offered.contains(c.getId())) { continue; }
                 for (final SpellAbility sa : c.getAllPossibleAbilities(me, true)) {
-                    if (!sa.isManaAbility() && !sa.isLandAbility()) { playable.add(sa); }
+                    if (!sa.isManaAbility() && !sa.isLandAbility() && !forge.ai.AvailableActions.affordable(sa, me)) { out.add(c.getId()); break; }
                 }
-                if (!playable.isEmpty() && !offered.contains(c.getId())) { spells.put(c, playable); }
             }
-            if (spells.isEmpty()) { return out; }
-            final RuntimeException[] failed = { null };
-            me.runWithController(() -> {
-                try {
-                    for (final var e : spells.entrySet()) {
-                        for (final SpellAbility sa : e.getValue()) {
-                            if (!(boolean) canAfford.invoke(null, sa, me)) { out.add(e.getKey().getId()); break; }
-                        }
-                    }
-                } catch (final ReflectiveOperationException ex) {
-                    failed[0] = new IllegalStateException(ex);
-                }
-            }, new forge.ai.PlayerControllerAi(me.getGame(), me, me.getOriginalLobbyPlayer()));
-            if (failed[0] != null) { throw failed[0]; }
-        } catch (final ReflectiveOperationException | RuntimeException e) {
+        } catch (final RuntimeException e) {
             System.err.println("[bridge] unaffordable: could not read the hand's costs (" + e + "); none named");
             return java.util.Set.of();
         }
