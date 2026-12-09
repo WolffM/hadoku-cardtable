@@ -1018,19 +1018,16 @@ final class SeatGui extends SeatGuiOffers {
             final JsonObject land = new JsonObject();
             land.addProperty("zone", host.getZone().getZoneType().name());
             f.add("hostLand", land);
-        } catch (final ReflectiveOperationException | RuntimeException ex) {
+        } catch (final RuntimeException ex) {
             System.err.println("[bridge] landFacts: could not read the offer (" + ex + ")");
         }
     }
 
     /** The map Forge built for this very offer ({@code PlayerControllerHuman.spellViewCache}) from views to its abilities, or null. */
-    @SuppressWarnings("unchecked")
-    private Map<SpellAbilityView, SpellAbility> offerCache(final Game game, final List<SpellAbilityView> abilities) throws ReflectiveOperationException {
-        final java.lang.reflect.Field cache = PlayerControllerHuman.class.getDeclaredField("spellViewCache");
-        cache.setAccessible(true);
+    private Map<SpellAbilityView, SpellAbility> offerCache(final Game game, final List<SpellAbilityView> abilities) {
         for (final forge.game.player.Player p : game.getPlayers()) {
             if (!(p.getController() instanceof PlayerControllerHuman human)) { continue; }
-            final Map<SpellAbilityView, SpellAbility> own = (Map<SpellAbilityView, SpellAbility>) cache.get(human);
+            final Map<SpellAbilityView, SpellAbility> own = human.getSpellViewCache();
             if (own != null && own.keySet().containsAll(abilities)) { return own; }
         }
         return null;
@@ -1061,13 +1058,7 @@ final class SeatGui extends SeatGuiOffers {
     private void manaFacts(final List<SpellAbilityView> abilities, final JsonArray offered) {
         final Game game = liveGame();
         if (game == null) { return; }
-        final Map<SpellAbilityView, SpellAbility> cache;
-        try {
-            cache = offerCache(game, abilities);
-        } catch (final ReflectiveOperationException | RuntimeException ex) {
-            System.err.println("[bridge] manaFacts: could not read the offer (" + ex + ")");
-            return;
-        }
+        final Map<SpellAbilityView, SpellAbility> cache = offerCache(game, abilities);
         if (cache == null) { return; }
         final List<SpellAbility> sas = new ArrayList<>();
         for (final SpellAbilityView v : abilities) { sas.add(cache.get(v)); }
@@ -1086,13 +1077,7 @@ final class SeatGui extends SeatGuiOffers {
     private void spellCosts(final List<SpellAbilityView> abilities, final JsonArray offered) {
         final Game game = liveGame();
         if (game == null) { return; }
-        final Map<SpellAbilityView, SpellAbility> cache;
-        try {
-            cache = offerCache(game, abilities);
-        } catch (final ReflectiveOperationException | RuntimeException ex) {
-            System.err.println("[bridge] spellCosts: could not read the offer (" + ex + ")");
-            return;
-        }
+        final Map<SpellAbilityView, SpellAbility> cache = offerCache(game, abilities);
         if (cache == null) { return; }
         for (int i = 0; i < abilities.size(); i++) {
             final SpellAbility sa = cache.get(abilities.get(i));

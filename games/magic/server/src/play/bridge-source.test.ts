@@ -4,7 +4,7 @@
  * top-level classes each in a file of its own name under the notice PoolService.java carries,
  * every javadoc sits on the declaration it describes, each static helper is declared once, it
  * carries what forge-wire models, a comment anywhere that names a bridge file's member names
- * the file that member is in, and it reads no private Forge member by reflection but the ones it lists.
+ * the file that member is in, and it reads no private Forge member by reflection.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
@@ -92,24 +92,9 @@ const KEPT = [
 	'games/magic/server/src/play/scenarios/w136a-land-choices.state: withheld is not in PlayBridge.java',
 ];
 
-/** A reflective read of a member Forge does not make public: the bridge calls the fork's accessor instead. */
+/** A reflective read of a member Forge does not make public: the bridge calls the fork's accessor instead, and a member with none gets one in the fork. */
 const REFLECTS = /\b(?:setAccessible|getDeclaredField|getDeclaredMethod)\(/;
 
-/**
- * The reflective reads that stay, each as the guard prints it (the file, then the line): members of
- * `PlayerControllerHuman` and `AvailableActions` with no public accessor in the pinned jar yet. The list only
- * shrinks: a site here that is gone fails as surely as a new one.
- */
-const REFLECTION_KEPT = [
-	'BridgeGui.java: cache.setAccessible(true);',
-	'BridgeGui.java: final java.lang.reflect.Field cache = PlayerControllerHuman.class.getDeclaredField("cachedActionableCards");',
-	'BridgeGui.java: final java.lang.reflect.Field macros = PlayerControllerHuman.class.getDeclaredField("macros");',
-	'BridgeGui.java: macros.setAccessible(true);',
-	'SeatController.java: canAfford.setAccessible(true);',
-	'SeatController.java: final java.lang.reflect.Method canAfford = forge.ai.AvailableActions.class.getDeclaredMethod("canAfford", SpellAbility.class, forge.game.player.Player.class);',
-	'SeatGui.java: cache.setAccessible(true);',
-	'SeatGui.java: final java.lang.reflect.Field cache = PlayerControllerHuman.class.getDeclaredField("spellViewCache");',
-];
 
 const TOP_LEVEL = /^(?:(?:public|final|abstract|sealed|non-sealed|strictfp)\s+)*(?:class|interface|record|enum)\s+(\w+)/gm;
 
@@ -207,14 +192,14 @@ describe('the bridge source', () => {
 		expect(stale.sort()).toEqual(KEPT);
 	});
 
-	it('reads no private Forge member by reflection but the kept list: a new site reds, and so does a kept one that is gone', () => {
+	it('reads no private Forge member by reflection: a new site reds, named by its file and line', () => {
 		const sites = [...SOURCES].flatMap(([name, text]) =>
 			text
 				.split('\n')
 				.filter((line) => REFLECTS.test(line))
 				.map((line) => `${name}: ${line.trim()}`),
 		);
-		expect(sites.sort()).toEqual(REFLECTION_KEPT);
+		expect(sites.sort()).toEqual([]);
 	});
 
 	it('carries what forge-wire models: the act switch is its client acts, and every server method is sent', () => {
