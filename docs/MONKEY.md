@@ -51,7 +51,7 @@ here is testing one card's specific behaviour.
 | `click-refused` | the server (Forge's `flashIncorrectAction`) or this client's own guard refused an answer — not the server's `cause: 'unpayable'` flash, which is it cancelling a cost nothing can pay (e2d49c260), a handled case (`isRefusal`) | the wire tap on `forge:s2c`, and `selectCard`/`selectPlayer`/`pressButton`/`answerAsk`'s own return value |
 | `loop` | a DECLINED optional ask came back with the same method and the same offered shape three times running, AT THE SAME turn and phase, with no act of this seat's own in between (a click on the same card again opens a new question, not the old one coming back; a `tempShowZones` that recurs every cleanup step by design is excluded outright) | `declineStreak` in `seat-driver.ts` |
 | `server-unclassified` | the server logged `ask-unclassified` for this match — a question `answerability` has no rule for. Not `ask-unanswerable`: that is the server answering, by its own rule (7f343ec90), a question no seat could (`serverFlagsOf`) | the running stack's own JSON log file, tailed per match |
-| `no-finish` | the match never started (`POST /api/play/matches` refused it for a reason other than a 503), the connection broke (`report`'s `disconnected`, `snapshot-failed`, `no-snapshot` or `stale-build-reload`; a `slow-connect` or one `connect-error` is a board noting its connect while it keeps trying, and ends nothing), one turn went on past `--turn-stall-ms` (default 300000), the server ended the match itself (its `ended` notice, as `Match.fail` sends when Forge stops: the flag quotes it, and the match's outcome is `crashed`), or the match ran past `--match-timeout-ms` (a backstop, default 30 s per turn of the turn cap). Reaching `--turn-cap` (default 60) ends a match as `turn-capped` and a run's `--budget-ms` running out ends one as `cut-short`; neither is flagged, since a long game is not a finding | `run-match.ts` |
+| `no-finish` | the match never started (`POST /api/play/matches` refused it for a reason other than a 503), the connection broke (`report`'s `disconnected`, `snapshot-failed`, `no-snapshot` or `stale-build-reload`; a `slow-connect` or one `connect-error` is a board noting its connect while it keeps trying, and ends nothing), one turn went on past `--turn-stall-ms` (default 300000), or the match ran past `--match-timeout-ms` (a backstop, default 30 s per turn of the turn cap). Reaching `--turn-cap` (default 60) ends a match as `turn-capped` and a run's `--budget-ms` running out ends one as `cut-short`; neither is flagged, since a long game is not a finding. A match the server ended itself is no flag either ("Reading a report") | `run-match.ts` |
 
 ### Reading a report
 
@@ -61,6 +61,25 @@ names, `outcome`, how many decisions this seat made, and that match's own
 `flags`), and a top-level `flagged` list with every flag from every match. The
 human summary (printed to stdout, and the last thing a run prints) is the
 same data as one line per flag plus an outcome tally.
+
+**A match the server ended itself** (its `ended` notice, as `Match.fail` sends
+when Forge stops) is `crashed`, and is no flag: its `serverEnded` is the
+notice's words (`reason`) and whether the game had finished before it
+(`afterGameOver`), read by `serverEndedDetail`, the one reading the pvp and
+sweep runners share. The summary prints `crashed: N`, then each distinct
+reason with its count: the notice, `start refused: …` for a start the server
+refused, or the flag of a broken connection, the server's path cut off.
+
+**The JVM a crash was on.** A match the server ended reads its JVM's run dir
+(`workDir/<hostId>`, from the `match-placed` row), and a start refused with
+"the JVM exited" the run dir its reason names. The server keeps a crashed
+JVM's dir (`CRASH_RECORD_FILES`); `exitedJvm` reads its `crash.json` and the
+last 60 lines of `bridge.stderr.txt` within 8 KB (`STDERR_TAIL`: an
+`OutOfMemoryError` and Forge's last lines before it, where the whole file is
+megabytes). `exitedJvms` lists each such JVM once: `hostId`, `code`, `signal`,
+`at` (nulls where the dir holds no `crash.json`: the JVM had not exited) and
+`stderr`. Each crash names its JVM in `jvm`, so two crashes at one instant on
+one host are one JVM exit. The unstarted match's flag carries the same tail.
 
 A **503** from `POST /api/play/matches` (the server at its match ceiling,
 draining, or without Forge or a JVM) is not a flag: it stops the run. No
@@ -90,9 +109,14 @@ apps/server/node_modules/.bin/tsx games/magic/server/src/play/monkey/cli.ts \
 
 The per-match seed is derived from the top-level seed and the deck id, so
 naming the same deck under the same top-level seed reproduces the same
-per-match seed and therefore the same run — moves, draws, AI, the lot
-(the monkey's `rng.ts` (`makeRng`, over `@hadoku/draft`'s `mulberry32`) is deterministic). The opponent deck is
-also picked by that per-match RNG, so it is reproduced too.
+per-match seed, and with it what the monkey decides: the two decks (the
+opponent is picked by that per-match RNG) and the random stream the seat's
+own choices are drawn from (`rng.ts`'s `makeRng`, over `@hadoku/draft`'s
+`mulberry32`). It does not reproduce Forge's game: no seed reaches Forge
+(`startAiMatch` posts the decks and nothing else), so the shuffle, the draws
+and the AI's play differ on every run, and the same stream picks among other
+options from the first draw that differs. A replay plays the same matchup
+with the same chooser, not the same game.
 
 ## The card sweep
 
@@ -140,7 +164,8 @@ and variant.
 | `asks` | every question the seat was asked, in order: the ask's method, its own words and bounds and its first options, whether the seat declined it, and whether it came `during` the card's own `play` or the turns that `follow`. `method: "bar"` is a yes/no on Forge's two buttons; `"selection"` is a pick Forge opened on the board (a target, a cost) |
 | `server` | what the server answered for the seat (`ask-auto-answered`, `auto-picked`, `auto-confirmed`, `ask-unanswerable`), with its reason |
 | `board` | the board when the run ended, by card name: the difference from `board.ts` is what the card did |
-| `flags` | the monkey's flags, plus `no-finish` when the card was not played and followed inside `--timeout-ms` |
+| `flags` | the monkey's flags, plus `no-finish` when the card was not played and followed inside `--timeout-ms` or its connection broke |
+| `ended`, `serverEnded` | `done`, `game-over`, `timed-out`, or `crashed`: a broken connection (flagged) or the server ending the match (`serverEnded`, no flag) |
 | `host` | the share of the match's wall during which some task on the host waited for a CPU (`cpuSome`) or for memory (`memorySome`), from the kernel's `/proc/pressure` totals (`host.ts`); `null` where the kernel keeps none |
 
 **A flag the host explains is played again.** `no-finish` and `stuck` are measured on the wall clock,
@@ -234,7 +259,7 @@ apps/server/node_modules/.bin/tsx games/magic/server/src/play/monkey/pvp/cli.ts 
 A finding (`findings.ts`, exit 1) is a driver flag, a restored turn that differs, an allowed restart
 that never restored, a take-back the server refused (`restart-refused`, not `rate-limited`), or a
 watcher that is not one or shows another turn or other lives than the seats. A lossy turn is not a
-finding. CI: `forge-monkey.yml` with `pvp_args` (`gh workflow run forge-monkey.yml -f pvp_args="--set
+finding, nor is a match the server ended: it is `crashed`, with the notice in `serverEnded`. CI: `forge-monkey.yml` with `pvp_args` (`gh workflow run forge-monkey.yml -f pvp_args="--set
 BLB --pods 2 --seed 7"`) runs the `forge-pvp` job instead of the monkey; its report is the
 `pvp-report` artifact.
 
@@ -317,6 +342,8 @@ behind the new slot.
 - A flag carries the lines of the match's `bridge.stderr.txt` that name it or
   say concede, exception, error or timed out (`jvmStderrLines`; a highlight scan
   out of budget is `AvailableActions: heuristic timed out`), not the whole file.
+  A crash the server ended, or a start a JVM's exit refused, also carries that
+  JVM's last lines in `exitedJvms` ("Reading a report").
   The JVM's stdout, where Forge reports an AI decision cut short at its deadline,
   is the bridge's frame pipe and is not attached.
 - `makeLogTail` re-reads its WHOLE file from byte 0 on construction (once per
