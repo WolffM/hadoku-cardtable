@@ -1221,11 +1221,8 @@
   transform: translate(-50%, -50%) var(--card-turn-drawn) scale(calc(680 / 488));
 }
 
-/*
- * The turn: `--card-turn` eases 0 ↔ 90deg on the `<li>`, the layout above changing at once: the art turns in the landscape box,
- * the face turns back in the portrait one (upright art is never transformed), scaled so the drawn width stays the face's (w·cos θ
- * + h·sin θ = w), its height in the row's place (`e2e/table-fit.spec.ts`), the overlays on its edges. Motion off, portrait lands: a snap.
- */
+/* The turn: `--card-turn` eases 0 ↔ 90deg on the `<li>`; the art turns in the landscape box, the face back in the portrait one (upright
+ * art is never transformed), scaled to the face's width and the row's height (table-fit), overlays on its edges. Motion off: a snap. */
 @property --card-turn {
   syntax: '<angle>';
   inherits: true;
