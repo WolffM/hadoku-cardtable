@@ -356,6 +356,11 @@ export interface SeatState extends ShellSeat {
 	 * taken for a copy of the first, was never answered.
 	 */
 	answeredWindow: { input: number | null; key: string } | null;
+	/**
+	 * The prompt of the last window the server answered for this seat, until a window frame of an input
+	 * comes (`WindowPairing.echoes`); a cleared mark or selection does not end it, as it does {@link answeredWindow}.
+	 */
+	answeredPrompt: PromptFrame | null;
 	/** How many times this seat's Forge input queue has opened or closed one (the bridge's `input` lines). */
 	inputMoves: number;
 	/** A window the server withheld, until Forge moves past it; see {@link armStuckWindow}. */
@@ -492,6 +497,7 @@ export function newSeat(seat: number, s: SeatSpecWithIdentity, art: ArtIds, poli
 		lookHold: null,
 		wireButtonsLive: false,
 		answeredWindow: null,
+		answeredPrompt: null,
 		inputMoves: 0,
 		stuckWindow: null,
 		unparsed: new Map(),

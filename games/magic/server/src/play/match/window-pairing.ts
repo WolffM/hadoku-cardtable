@@ -58,6 +58,12 @@ export class WindowPairing {
 	 * Whenever both halves go out, they go out as one ({@link sendWindow}).
 	 */
 	holdPromptWindow(s: SeatState, frame: PromptFrame | ButtonsFrame): void {
+		// A frame of an input is Forge opening one since the last answer; a frame of none may be that answer's window again.
+		if (this.session.inputOf(frame) !== null) s.answeredPrompt = null;
+		else if (this.echoes(s, frame)) {
+			this.withholdEcho(s, frame);
+			return;
+		}
 		if (frame.method === 'showPromptMessage') {
 			const shape = promptShape(frame);
 			this.flushPendingPrompt(s);
@@ -119,6 +125,29 @@ export class WindowPairing {
 		if (this.autopilot.yieldsNotice(s, read.facts) && this.autopilot.maybeAutoPass(s, read)) return;
 		this.releaseOffer(s, this.session.inputOf(frame));
 		this.session.send(s, frame);
+	}
+
+	/**
+	 * A prompt with no input that asks what the server last answered for this seat, or the bar after
+	 * it, is that answered window shown again (a storm copy's target, after "Same target for all"):
+	 * Forge has no input open for it, so a press on it lands on whatever input opens next. A wait, a
+	 * yield or an empty notice asks something else, and also comes with no input open, so what the
+	 * prompt asks decides it, not the bridge's `input` line.
+	 */
+	private echoes(s: SeatState, frame: PromptFrame | ButtonsFrame): boolean {
+		const answered = s.answeredPrompt;
+		const prompt = frame.method === 'showPromptMessage' ? frame : s.prompt;
+		if (answered === null || prompt?.method !== 'showPromptMessage' || this.session.inputOf(prompt) !== null || promptShape(prompt) !== null) return false;
+		return prompt.message === answered.message && prompt.card?.id === answered.card?.id;
+	}
+
+	/** An answered window shown again ({@link echoes}) is withheld; a live bar on the seat's screen goes dead. */
+	private withholdEcho(s: SeatState, frame: PromptFrame | ButtonsFrame): void {
+		const bar = frame.method === 'updateButtons' ? frame : null;
+		if (bar !== null && s.wireButtonsLive) this.session.send(s, this.session.disabledBar(bar));
+		const kind = readPromptFacts(this.autopilot.notesOf(s)).window;
+		this.session.deps.log({ evt: 'prompt-withheld', matchId: this.session.id, seat: s.seat, kind, why: 'echo', method: frame.method });
+		this.session.recordWindow(s, 'withheld', kind, 'echo', frame.method === 'showPromptMessage' ? frame : null, bar);
 	}
 
 	private armPendingTimer(s: SeatState): void {
@@ -185,6 +214,7 @@ export class WindowPairing {
 		// A pressed window goes to the seat as it came: its screen keeps the window it answered until Forge moves on.
 		const answered = why !== 'kept' && why !== 'pressed';
 		s.answeredWindow = answered ? { input, key } : null;
+		s.answeredPrompt = answered ? prompt : null;
 		const kind = read.facts.window;
 		if (answered) {
 			// The seat is never offered cards for a window it is not shown: a click on them would be

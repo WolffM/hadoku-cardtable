@@ -4284,6 +4284,21 @@ describe('hold-decide-forward', () => {
 			}
 		});
 
+		it('after a copy answered by "same target for all", Forge\'s "Waiting for Bob..." with no input still reaches the seat', () => {
+			const h = harness({}, { open: true });
+			closeDanglingBar(h, SEAT1_ID);
+			const answered = answerTwoCopies(h);
+			push(h, SEAT1_ID, promptFrame('Valakut, the Molten Pinnacle - Select any target', { player: 1, card: VALAKUT }));
+			push(h, SEAT1_ID, buttonsFrame({ owner: 1, enable1: false, enable2: true }));
+			push(h, SEAT1_ID, promptFrame('Waiting for Bob...', { player: 1 }));
+			push(h, SEAT1_ID, buttonsFrame({ owner: 1, enable1: false, enable2: false }));
+			const prompts = envelopesFor(h, SEAT1_ID)
+				.slice(answered)
+				.flatMap((e) => (e.frame.method === 'showPromptMessage' ? [e.frame.message] : []));
+			expect(prompts).toEqual(['Waiting for Bob...']);
+			expect(h.logs.filter((e) => e.evt === 'prompt-withheld' && e.why === 'echo').map((e) => e.method)).toEqual(['showPromptMessage', 'updateButtons']);
+		});
+
 		it('the confirm of a trigger the server already answered is never put to the seat when its own window arrives late (w70-valakut, run 41176951792)', () => {
 			const h = harness({}, { open: true });
 			closeDanglingBar(h, SEAT1_ID);

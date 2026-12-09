@@ -35,6 +35,7 @@ const libraryOf = async (page: Page): Promise<number> =>
 
 forgeTest(titled("Brain Freeze's storm copies: one pick with \"Same target for all\" covers every copy"), async ({ browser, stack, seat }) => {
   test.setTimeout(5 * 60_000);
+  const fromStart = serverLog(stack).length;
   const seated = seat(await startScenarioMatch(browser, stack, 'af62-brain-freeze'));
   const { alice, bob } = seated;
   const bobFace = alice.page.locator('[data-player-face]:not([data-viewer])');
@@ -107,7 +108,14 @@ forgeTest(titled("Brain Freeze's storm copies: one pick with \"Same target for a
   const log = serverLog(stack).slice(fromCast);
   const answered = log.filter((r) => r.evt === 'same-target' && r.seat === 0);
   console.log(`[af62] target questions drawn ${questions.length} ${JSON.stringify(questions)}; wired ${wiredTargets()}; answered by same-target ${answered.length}`);
+  // Forge's prompts with no input behind them, by what they say, against those withheld as an answered window shown again.
+  const match = serverLog(stack).slice(fromStart);
+  const inputless = match.filter((r) => r.evt === 'forge-frame' && r.method === 'showPromptMessage' && r.input === undefined).map((r) => String(r.message ?? ''));
+  const echoes = match.filter((r) => r.evt === 'prompt-withheld' && r.why === 'echo' && r.method === 'showPromptMessage').length;
+  const count = (re: RegExp) => inputless.filter((m) => re.test(m)).length;
+  console.log(`[af62] input-less prompts ${inputless.length}: "Waiting for …" ${count(/^Waiting for/)} / "Yielding …" ${count(/^Yielding/)} / "" ${count(/^$/)} / other ${count(/^(?!Waiting for|Yielding|$)/)}; withheld as echo ${echoes}`);
   expect.soft(questions.some((q) => q.offered), 'a copy\'s target question offers "Same target for all"').toBe(true);
   expect.soft(questions.length, "two clicks in all: the spell's own target and the first copy's").toBe(2);
+  expect(wiredTargets(), 'the wire carried two target questions').toBe(2);
   expect.soft(answered.length, 'the other copies took the same target').toBe(STORM - 1);
 });
