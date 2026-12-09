@@ -1,8 +1,8 @@
 /*
  * `createSound`, against a synthetic registry — no real role name needed.
  * Cardtable's own wiring (`games/magic/ui/src/sound/sound.test.ts`) proves the same
- * mechanics through its actual registry and server client, plus the
- * CardTile and SoundSettings wiring, which are Magic's.
+ * mechanics through its actual registry and server client, plus Magic's CardTile wiring
+ * and game-ui's `SoundSettings` (`packages/game-ui/src/settings/SoundSettings.tsx`) drawn over it.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 

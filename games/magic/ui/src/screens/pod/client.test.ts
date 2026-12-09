@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /*
- * The pod's own HTTP calls, against a mocked `fetch` — the same approach
- * `RoomShell.test.ts` already uses for a raw endpoint nobody has wrapped a
- * typed client around yet.
+ * The pod's own HTTP calls (`./client.ts`), each against a spied `fetch`: the
+ * request it sends, and what it makes of the server's answer, a refusal or no
+ * answer at all.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 

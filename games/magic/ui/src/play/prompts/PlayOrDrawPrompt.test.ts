@@ -16,6 +16,7 @@
 import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/react';
+import { readSheet, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 import { ConfirmPrompt, DRAW_LABEL, PLAY_LABEL, isPlayOrDrawPrompt, playOrDrawMessage } from './ConfirmPrompt.tsx';
 import type { LiveButtons } from '../live/match.ts';
@@ -102,7 +103,7 @@ describe('ConfirmPrompt — the play/draw shape (coin, fixed testids), as LiveBo
     expect((getByTestId('live-play-or-draw-draw') as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('draws the coin — `prompts.css` is what turns it off under prefers-reduced-motion, not a JS gate', () => {
+  it('draws the coin — `ConfirmPrompt.css` is what turns it off under prefers-reduced-motion, not a JS gate', () => {
     const { getByTestId } = render(
       createElement(ConfirmPrompt, {
         testId: 'live-play-or-draw',
@@ -113,6 +114,13 @@ describe('ConfirmPrompt — the play/draw shape (coin, fixed testids), as LiveBo
       }),
     );
     expect(getByTestId('live-play-or-draw-coin')).toBeTruthy();
+  });
+
+  it('`ConfirmPrompt.css` drops the coin outright under prefers-reduced-motion, so card motion off draws none', () => {
+    const sheet = withoutComments(readSheet(import.meta.dirname ?? 'games/magic/ui/src/play/prompts', 'ConfirmPrompt.css'));
+    const reduced = /@media \(prefers-reduced-motion: reduce\) \{\s*\.confirm__coin \{([^}]*)\}/.exec(sheet);
+    expect(reduced?.[1], 'the reduced-motion block names the coin').toBeDefined();
+    expect(reduced![1]).toMatch(/(^|;)\s*display: none;/);
   });
 
   it('draws no coin at all for the bar-driven shape, which never passes `coin`', () => {

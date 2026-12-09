@@ -57,7 +57,7 @@ const MATCH_GONE_REFUSAL = 'unknown-match';
  * the server's own sentence (`MATCH_GONE_WORDS`, `games/magic/server/src/play/socket.ts`,
  * sent as `message` on the `match-gone` ack).
  *
- * It is held here and not read off the ack because `match.ts` folds a refused ack
+ * It is held here and not read off the ack because `fetchSnapshot` (`./match-connection.ts`) folds a refused ack
  * into `lastError` as the refusal CODE alone and keeps nothing else of it; until
  * it keeps `message`, this is the same string the server sends, and it is only
  * ever drawn for `unknown-match`, which is the one refusal that carries it.
@@ -71,7 +71,7 @@ const REFUSAL = /\bwas refused: (.+)$/;
 /**
  * The refusal a `forge:join` / `forge:resync` ack carried, or null.
  *
- * `match.ts` folds a refused ack into one sentence — the event, then the
+ * `fetchSnapshot` (`./match-connection.ts`) folds a refused ack into one sentence — the event, then the
  * server's own word — and this is the ONE place the client reads that word back
  * out. Every other `lastError` (an unanswered ack, a snapshot that did not
  * parse, a prompt that would not draw) is not a refusal and does not come back

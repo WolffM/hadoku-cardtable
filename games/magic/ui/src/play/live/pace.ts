@@ -73,7 +73,7 @@
  * The server tells every seat the game is over (`finishGame`) the moment the bridge says so, and the
  * bridge says so BEFORE the frame that shows it — the last attacker's damage, the bolt that took the
  * last life (`PlayBridge.maybeEmitGameOverFirst`). Every frame here carries the server's cursor, and
- * `match.ts` reads one out of order as a gap and resyncs: the view is rebuilt, and the board draws the
+ * `sequence` (`./match-connection.ts`) reads one out of order as a gap and resyncs: the view is rebuilt, and the board draws the
  * killing blow a second time beside the first (`e2e/cp-lethal-blow.spec.ts`, the operator, 2026-10-17:
  * "a duplicate copy of the tapped attacking creatures"). So the end goes out in its place like any
  * frame, and it is the result screen that waits for the frame that shows the end
@@ -188,9 +188,9 @@
  * `pace.test.ts`'s "a snapshot jumps the queue"). A snapshot can therefore
  * never be stuck behind a queue of stale deltas, because it never enters
  * this queue at all. The only cost of a delta sitting in THIS queue while a
- * resync is in flight elsewhere is that `match.ts`'s own `awaitingSnapshot`
- * buffering (its module header: "hand it frames in any order and the driver
- * has to behave") sees that delta a little later than it otherwise would —
+ * resync is in flight elsewhere is that `./match-connection.ts`'s `sequence`,
+ * which buffers every frame while `awaitingSnapshot` and replays the buffer
+ * through the same rules once the snapshot lands, sees that delta a little later than it otherwise would —
  * and `classifySeq`/`needsResync` are already built to treat an arbitrarily
  * late, duplicate, or now-stale frame as exactly that, never as a correctness
  * bug. Holding a stale delta an extra few hundred ms is slower, not wrong.
@@ -638,7 +638,7 @@ export function pacedMatchTransport(inner: MatchTransport, options: PaceOptions 
 
   let fast = options.initialFast ?? false;
   let endingTurn = false;
-  /** Each payload with its class, read on arrival — in arrival order, which is what `memory` needs and the cursor `match.ts` checks. */
+  /** Each payload with its class, read on arrival — in arrival order, which is what `memory` needs and the cursor `sequence` (`./match-connection.ts`) checks. */
   let queue: Entry[] = [];
   const memory: PaceMemory = { stackDepth: null };
   const acts = actMemory();
