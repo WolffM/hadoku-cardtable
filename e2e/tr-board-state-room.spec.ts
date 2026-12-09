@@ -25,7 +25,7 @@ import { forgeAvailability, forgeTest } from './play/harness.ts';
 const forge = forgeAvailability();
 const ROOM_NAME = 'Testing: Board — Nonbasic lands';
 
-forgeTest(forge.ok ? 'an admin starts a board-state testing room vs the AI and lands on the scripted board' : `SKIPPED: ${forge.reason}`, async ({ browser, stack }) => {
+forgeTest(forge.ok ? 'an admin starts a board-state testing room vs the AI and lands on the scripted board' : `an admin starts a board-state testing room — SKIPPED: ${forge.reason}`, async ({ browser, stack }) => {
   test.setTimeout(3 * 60_000);
 
   const admin = await openFriend(browser, 'admin');
@@ -84,7 +84,7 @@ const OTHER_BOARDS: readonly { name: string; own: Record<string, number> }[] = [
 ];
 
 for (const board of OTHER_BOARDS) {
-  forgeTest(forge.ok ? `an admin starts "${board.name}" vs the AI and lands on its board` : `SKIPPED: ${forge.reason}`, async ({ browser, stack }) => {
+  forgeTest(forge.ok ? `an admin starts "${board.name}" vs the AI and lands on its board` : `an admin starts "${board.name}" — SKIPPED: ${forge.reason}`, async ({ browser, stack }) => {
     test.setTimeout(2 * 60_000);
     const admin = await openFriend(browser, 'admin');
     await admin.page.goto(`${stack.origin}${PREFIX}/`);
@@ -105,7 +105,7 @@ for (const board of OTHER_BOARDS) {
  * The scenario picker room: any board the server ships, opened against the AI with no room of its own.
  * Searched by words of its header's first line, picked, and the match opens on that board.
  */
-forgeTest(forge.ok ? 'an admin picks a shipped scenario in the scenario picker room and lands on its board' : `SKIPPED: ${forge.reason}`, async ({ browser, stack }) => {
+forgeTest(forge.ok ? 'an admin picks a shipped scenario in the scenario picker room and lands on its board' : `an admin picks a shipped scenario — SKIPPED: ${forge.reason}`, async ({ browser, stack }) => {
   test.setTimeout(2 * 60_000);
   const admin = await openFriend(browser, 'admin');
   await admin.page.goto(`${stack.origin}${PREFIX}/`);
