@@ -25,7 +25,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Icon } from '@wolffm/themes';
 import type { DraftCard } from '@hadoku/shared';
 import { uiLength } from '@hadoku/ui-shell/settings';
-import { messageOf } from '@hadoku/game-ui/load.ts';
+import { messageOf, useLoad } from '@hadoku/game-ui/load.ts';
 
 import { CardTile } from '../components/CardTile.tsx';
 import { cardImageUrl } from '../draft/cardImage.ts';
@@ -78,25 +78,16 @@ export function LibraryCards({ art: givenArt, search: givenSearch, lookup: given
   const art = useMemo(() => givenArt ?? artClient(), [givenArt]);
   const search = useMemo(() => givenSearch ?? cardSearch(), [givenSearch]);
   const lookup = useMemo(() => givenLookup ?? cardLookup(), [givenLookup]);
-  const [rules, setRules] = useState<ArtRules | null>(null);
+  const stored = useLoad(() => art.getArt(), [art]);
+  // A press draws its rules at once, over what the server answered.
+  const [pressed, setPressed] = useState<ArtRules | null>(null);
+  const rules = pressed ?? stored.value;
   const [query, setQuery] = useState('');
   const [cards, setCards] = useState<readonly DraftCard[]>([]);
   const [open, setOpen] = useState<DraftCard | null>(null);
-  const [printings, setPrintings] = useState<readonly CardPrinting[] | null>(null);
   const [printingText, setPrintingText] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [fault, setFault] = useState<string | null>(null);
   useNamedArt();
-
-  useEffect(() => {
-    let live = true;
-    art.getArt().then(
-      (r) => live && setRules(r),
-      (err: unknown) => live && setError(messageOf(err)),
-    );
-    return () => {
-      live = false;
-    };
-  }, [art]);
 
   // The box's answer; empty, the first page of the cards you have picked art for.
   const pickedNames = rules === null ? null : Object.keys(rules.picks).sort().slice(0, SEARCH_LIMIT).join('\n');
@@ -109,7 +100,7 @@ export function LibraryCards({ art: givenArt, search: givenSearch, lookup: given
       () =>
         ask().then(
           (found) => live && setCards(found),
-          (err: unknown) => live && setError(messageOf(err)),
+          (err: unknown) => live && setFault(messageOf(err)),
         ),
       q === '' ? 0 : SEARCH_DELAY_MS,
     );
@@ -120,34 +111,20 @@ export function LibraryCards({ art: givenArt, search: givenSearch, lookup: given
   }, [query, pickedNames, search, lookup]);
 
   const openKey = open === null ? null : artKey(open);
-  useEffect(() => {
-    if (openKey === null) return;
-    let live = true;
-    setPrintings(null);
-    setPrintingText('');
-    art.printings(openKey).then(
-      (p) => live && setPrintings(p),
-      (err: unknown) => live && setError(messageOf(err)),
-    );
-    return () => {
-      live = false;
-    };
-  }, [art, openKey]);
+  const opened = useLoad(openKey === null ? null : () => art.printings(openKey), [art, openKey]);
+  const printings = opened.value;
+  useEffect(() => setPrintingText(''), [openKey]);
+  const error = fault ?? stored.error ?? opened.error;
 
   const choose = useCallback((cardId: string) => setOpen(cards.find((c) => c.cardId === cardId) ?? null), [cards]);
 
   const pick = (key: string, scryfallId: string | null): void => {
     if (rules === null) return;
     const before = rules;
-    setRules(withPick(rules, key, scryfallId));
+    setPressed(withPick(rules, key, scryfallId));
     void changeArt(art, (r) => withPick(r, key, scryfallId)).then((r) => {
-      if (r.ok) {
-        setRules(r.rules);
-        setError(null);
-      } else {
-        setRules(before);
-        setError(r.message);
-      }
+      setPressed(r.ok ? r.rules : before);
+      setFault(r.ok ? null : r.message);
     });
   };
 

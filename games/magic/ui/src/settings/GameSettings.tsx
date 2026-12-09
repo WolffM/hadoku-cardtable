@@ -27,10 +27,11 @@
  * explanatory text (operator, twice): one plain control each.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Icon } from '@wolffm/themes';
 import { usePrefs } from '@wolffm/prefs-client/react';
 import { choiceInput } from '@hadoku/game-ui/components/choice.ts';
+import { useLoad } from '@hadoku/game-ui/load.ts';
 
 import { artClient, changeArt, type ArtClient } from '../deck/artRules.ts';
 import type { BoardLayout } from '../play/arrangement.ts';
@@ -125,17 +126,20 @@ export function GameSettings() {
 /** "Always use oldest art": read from the server, written back whole (`changeArt`); off and still until it has answered. */
 export function OldestArtToggle({ client: given }: { client?: ArtClient }) {
   const client = useMemo(() => given ?? artClient(), [given]);
-  const [oldest, setOldest] = useState<boolean | null>(null);
-  useEffect(() => {
-    let live = true;
-    client.getArt().then(
-      (rules) => live && setOldest(rules.oldest),
-      (err: unknown) => console.warn('[cardtable] art rules are unavailable', err),
-    );
-    return () => {
-      live = false;
-    };
-  }, [client]);
+  const stored = useLoad(
+    () =>
+      client.getArt().then(
+        (rules) => rules.oldest,
+        (err: unknown) => {
+          console.warn('[cardtable] art rules are unavailable', err);
+          return null;
+        },
+      ),
+    [client],
+  ).value;
+  // A press draws its answer at once, over what the server answered.
+  const [pressed, setOldest] = useState<boolean | null>(null);
+  const oldest = pressed ?? stored;
   const change = (on: boolean): void => {
     const before = oldest;
     setOldest(on);

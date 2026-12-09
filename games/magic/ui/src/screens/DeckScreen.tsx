@@ -165,20 +165,22 @@ function PodDeckScreen({
 
   /** The standalone head's deck — its name, and whether it may be renamed — once the Decks list has answered. */
   const decksClient = useMemo(() => givenDecks ?? myDecksClient(), [givenDecks]);
-  const [myDeck, setMyDeck] = useState<MyDeck | null>(null);
-  useEffect(() => {
-    if (!standalone) return;
-    let live = true;
-    decksClient.list().then(
-      (all) => {
-        if (live) setMyDeck(all.find((d) => d.id === draftId) ?? null);
-      },
-      (err: unknown) => console.warn('[cardtable] the deck’s name is unavailable; the editor still opens', err),
-    );
-    return () => {
-      live = false;
-    };
-  }, [standalone, decksClient, draftId]);
+  const listed = useLoad(
+    standalone
+      ? () =>
+          decksClient.list().then(
+            (all) => all.find((d) => d.id === draftId) ?? null,
+            (err: unknown) => {
+              console.warn('[cardtable] the deck’s name is unavailable; the editor still opens', err);
+              return null;
+            },
+          )
+      : null,
+    [standalone, decksClient, draftId],
+  ).value;
+  // A rename draws at once, over what the list answered.
+  const [renamed, setRenamed] = useState<MyDeck | null>(null);
+  const myDeck = renamed?.id === draftId ? renamed : listed;
 
   const [playError, setPlayError] = useState<string | null>(null);
   // The build as it stands is saved first: the editor's own save is debounced,
@@ -214,7 +216,7 @@ function PodDeckScreen({
         <nav className="shell__head">
           <BackLink to={{ kind: 'decks' }} label="Decks" testId="back-to-decks" />
           {myDeck !== null && (
-            <DeckManage deck={myDeck} client={decksClient} onRenamed={setMyDeck} onDeleted={() => navigate({ kind: 'decks' })} />
+            <DeckManage deck={myDeck} client={decksClient} onRenamed={setRenamed} onDeleted={() => navigate({ kind: 'decks' })} />
           )}
         </nav>
       )}

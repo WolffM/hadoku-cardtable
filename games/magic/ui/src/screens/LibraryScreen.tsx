@@ -196,24 +196,15 @@ export function LibraryScreen({ tab, cube, decks: givenDecks, deckRecords = fetc
   const shellRef = useChromeShell('fit');
   const decksClient = useMemo(() => givenDecks ?? myDecksClient(), [givenDecks]);
   const libraryClient = useMemo(() => givenLibrary ?? favouritesClient(), [givenLibrary]);
-  const [decks, setDecks] = useState<MyDeck[] | null>(null);
-  const [library, setLibrary] = useState<MyLibrary | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let live = true;
-    decksClient
-      .list()
-      .then((d) => live && setDecks(d))
-      .catch((err: unknown) => live && setError(messageOf(err)));
-    libraryClient
-      .library()
-      .then((l) => live && setLibrary(l))
-      .catch((err: unknown) => live && setError(messageOf(err)));
-    return () => {
-      live = false;
-    };
-  }, [decksClient, libraryClient]);
+  const listed = useLoad(() => decksClient.list(), [decksClient]);
+  const stored = useLoad(() => libraryClient.library(), [libraryClient]);
+  // A delete or a star draws at once, over what the reads answered.
+  const [editedDecks, setDecks] = useState<MyDeck[] | null>(null);
+  const [editedLibrary, setLibrary] = useState<MyLibrary | null>(null);
+  const [fault, setFault] = useState<string | null>(null);
+  const decks = editedDecks ?? listed.value;
+  const library = editedLibrary ?? stored.value;
+  const error = fault ?? listed.error ?? stored.error;
   const records = useLoad(
     () =>
       deckRecords().catch((err: unknown): DeckRecords => {
@@ -258,9 +249,10 @@ export function LibraryScreen({ tab, cube, decks: givenDecks, deckRecords = fetc
             cube={cube}
             decksClient={decksClient}
             libraryClient={libraryClient}
-            onDeleted={(id) => setDecks((held) => held?.filter((d) => d.id !== id) ?? null)}
+            onDeleted={(id) => setDecks((held) => (held ?? listed.value)?.filter((d) => d.id !== id) ?? null)}
             onStarred={(deckId, on) =>
-              setLibrary((held) => {
+              setLibrary((edited) => {
+                const held = edited ?? stored.value;
                 if (held === null) return held;
                 const favourites = new Set(held.favourites);
                 if (on) favourites.add(deckId);
@@ -268,7 +260,7 @@ export function LibraryScreen({ tab, cube, decks: givenDecks, deckRecords = fetc
                 return { ...held, favourites };
               })
             }
-            onFault={setError}
+            onFault={setFault}
           />
         )}
         {tab === 'cubes' && <CubesTab pools={pools} decks={decks} stars={library === null ? null : (library.poolFavourites ?? NO_STARS)} />}
