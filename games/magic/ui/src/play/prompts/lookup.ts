@@ -228,27 +228,27 @@ const PROMPT_REWRITES: readonly (readonly [RegExp, string])[] = [
  *
  * `Venser, Shaper Savant, forge-gui/res/cardsfolder/v/venser_shaper_savant.txt:7`:
  * `SVar:VensersBounce:DB$ ChangeZone | ValidTgts$ Permanent,Card.inZoneStack |
- * TgtZone$ Stack,Battlefield | …` — and, unlike nearly every other card that
- * targets the stack this way, carries neither a `TgtPrompt$` nor a
+ * TgtZone$ Stack,Battlefield | …` — and, like nine other cards that
+ * target the stack this way, carries neither a `TgtPrompt$` nor a
  * `ValidTgtsDesc$` override. So Forge falls through to its own default:
  *
- *   `TargetRestrictions.java:141`: `validTgtsDesc =
+ *   `TargetRestrictions.java:150`: `validTgtsDesc =
  *     Lang.getInstance().buildValidDesc(Arrays.asList(validTgts), …)`
- *   `TargetRestrictions.java:149`: `uiPrompt = "Select target " + validTgtsDesc`
- *   `Lang.java:226-242`: `buildValidDesc` lowercases a token only when it is
- *     one of five bare words (`Player`, `Opponent`, `Card`, `Spell`,
- *     `Permanent`) or `CardType.isACardType` says so (a CORE type —
- *     `Creature`/`Artifact`/`Land`/`Enchantment`/`Planeswalker`/`Instant`/
- *     `Sorcery`/`Battle`/`Tribal` — never a subtype). Anything else — every
- *     `Type.Qualifier[+Qualifier]` expression `CardProperty`'s `.`/`+` grammar
- *     can build — is appended VERBATIM. `Card.inZoneStack` (a Card object
- *     whose zone is the stack — i.e. a spell) is exactly such an expression,
- *     so Venser's own `uiPrompt` reaches the wire as
- *     `"Select target permanent or Card.inZoneStack"`, unfixed.
+ *   `TargetRestrictions.java:158`: `uiPrompt = "Select target " + validTgtsDesc`
+ *   `Lang.formatValidDesc` words each token: a core type or one of five bare
+ *     words (`Player`, `Opponent`, `Card`, `Spell`, `Permanent`) lowercased,
+ *     the qualifiers it knows as words, any other qualifier left out, and
+ *     `inZoneStack` as "spell" (`Card.inZoneStack` → "spell",
+ *     `Card.inZoneStack+Creature` → "creature spell"). So Venser's own
+ *     `uiPrompt` reaches the wire as `"Select target permanent or spell"`, and
+ *     no raw token reaches it from `buildValidDesc` but a string `formatValidDesc`
+ *     cannot parse, which it hands back verbatim. Before it, every token went out
+ *     verbatim, the operator's complaint; the translation below stays for any raw
+ *     token another prompt carries (a script's own text, a choice label).
  *
- * Venser is not an isolated case; it is the only one with NO override. Dozens
- * of other cards share the identical shape and route around the same bug by
- * hand (`grep -rl 'ValidTgts\$.*inZoneStack' forge-gui/res/cardsfolder`):
+ * Venser is not an isolated case: ten cards target the stack with no override
+ * (Bilbo's Gambit, Divide by Zero, Reprieve, …), and many more share the
+ * identical shape and route around it by hand (`grep -rl 'ValidTgts\$.*inZoneStack' forge-gui/res/cardsfolder`):
  *
  *   `futurist_spellthief.txt`:   `Card.inZoneStack`            → `TgtPrompt$ Select target spell`
  *   `jeskai_revelation.txt`:     `Permanent,Card.inZoneStack`  → `TgtPrompt$ Select target spell or permanent`
