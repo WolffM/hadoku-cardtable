@@ -31,7 +31,7 @@ const PHONE_SPEC = /\.phone\.spec\.ts$/;
  * (`deck-tile-row`), and the front page's room list dropped frames scrolling there (`front-scroll-perf`,
  * the operator, 2026-10-28).
  */
-const FIREFOX_SPECS = ['bl-ui-scale-click.spec.ts', 'deck-tile-row.spec.ts', 'fly-jump.spec.ts', 'front-scroll-perf.spec.ts', 'w131d-overlay-follows-face.spec.ts'];
+const FIREFOX_SPECS = ['bl-ui-scale-click.spec.ts', 'w185d-frames-probe.spec.ts', 'deck-tile-row.spec.ts', 'fly-jump.spec.ts', 'front-scroll-perf.spec.ts', 'w131d-overlay-follows-face.spec.ts'];
 
 /**
  * Of `FIREFOX_SPECS`, the ones proven in Chromium too (not excluded from that project's own
@@ -40,7 +40,7 @@ const FIREFOX_SPECS = ['bl-ui-scale-click.spec.ts', 'deck-tile-row.spec.ts', 'fl
  * even though the jump bug `fly-jump.spec.ts` exists for was Firefox-only; and the room list's scroll,
  * where Chromium is the reference Firefox is measured against.
  */
-const ALSO_CHROMIUM = ['fly-jump.spec.ts', 'front-scroll-perf.spec.ts', 'w131d-overlay-follows-face.spec.ts'];
+const ALSO_CHROMIUM = ['fly-jump.spec.ts', 'w185d-frames-probe.spec.ts', 'front-scroll-perf.spec.ts', 'w131d-overlay-follows-face.spec.ts'];
 
 /**
  * Wave 89 triage: the existing suite's own proof that the phone driver path (tap-to-read/choose, a
