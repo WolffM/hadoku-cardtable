@@ -12,6 +12,7 @@
 import { expect, test } from '@playwright/test';
 
 import { PREFIX } from './identities.ts';
+import { makeTitled } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
 import { MATCH_URL } from './play/enter.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
@@ -19,11 +20,12 @@ import { submitCreateRoom } from './play/rooms.ts';
 import { pressIntoTurnOne } from './play/turn.ts';
 
 const forge = forgeAvailability();
+const titled = makeTitled(forge);
 /** A one-mana creature in the fixture catalog (`e2e/fixtures/sets-catalog.json`). */
 const CARD = 'Goblin Mountaineer';
 const DECK_NAME = `w125 goblins ${Date.now()}`;
 
-forgeTest(forge.ok ? 'a deck built from search is saved, offered under My decks, and played against the AI to turn 1' : `SKIPPED: ${forge.reason}`, async ({ browser, stack }) => {
+forgeTest(titled('a deck built from search is saved, offered under My decks, and played against the AI to turn 1'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
 
   const alice = await openFriend(browser, 'alice');

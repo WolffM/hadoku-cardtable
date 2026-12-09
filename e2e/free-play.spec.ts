@@ -10,6 +10,7 @@
 import { expect, test } from '@playwright/test';
 
 import { PREFIX } from './identities.ts';
+import { makeTitled } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
 import { MATCH_URL } from './play/enter.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
@@ -17,8 +18,9 @@ import { submitCreateRoom } from './play/rooms.ts';
 import { pressIntoTurnOne } from './play/turn.ts';
 
 const forge = forgeAvailability();
+const titled = makeTitled(forge);
 
-forgeTest(forge.ok ? 'a Free play room: search the library by player and by card, narrow it to a format, pick the deck, and play it against the AI to turn 1' : `SKIPPED: ${forge.reason}`, async ({ browser, stack }) => {
+forgeTest(titled('a Free play room: search the library by player and by card, narrow it to a format, pick the deck, and play it against the AI to turn 1'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
 
   const alice = await openFriend(browser, 'alice');

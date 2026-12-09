@@ -20,12 +20,14 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { ART_ROUTE } from './art.ts';
 import { PREFIX } from './identities.ts';
+import { makeTitled } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { handTiles, keepHandWith, playBuiltDeckVsBot } from './play/vs-bot.ts';
 import { closeSettings, openSettings } from './play/w32.ts';
 
 const forge = forgeAvailability();
+const titled = makeTitled(forge);
 const CARD = 'Mountain';
 /** Candidates for the card nobody picks: the first whose oldest printing is not its default, so "oldest" is told apart. */
 const UNPICKED_CANDIDATES = ['Forest', 'Island', 'Swamp', 'Plains'];
@@ -51,7 +53,7 @@ async function openPrintings(page: Page, origin: string): Promise<string[]> {
   return strip.evaluateAll((els) => els.map((el) => el.getAttribute('data-scryfall-id') ?? ''));
 }
 
-forgeTest(forge.ok ? 'a picked printing survives a reload and beats "always use oldest"; an unpicked card draws its oldest printing' : `SKIPPED: ${forge.reason}`, async ({ browser, stack }) => {
+forgeTest(titled('a picked printing survives a reload and beats "always use oldest"; an unpicked card draws its oldest printing'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
 
   const alice = await openFriend(browser, 'alice');
