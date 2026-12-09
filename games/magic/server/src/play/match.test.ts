@@ -4229,6 +4229,39 @@ describe('hold-decide-forward', () => {
 			expect(resent, 'the window the wire carries').toEqual(wire);
 		});
 
+		/** The first copy picked with the box, its selection closed, and the next copy's set and mark held for its prompt. */
+		const holdNextCopy = (h: Harness): number => {
+			ask(h, 101, 2);
+			h.match.session.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: BOB }, triggerEvent: null, sameTarget: true }));
+			push(h, SEAT1_ID, { kind: 'notify', method: 'clearSelectables' });
+			const picked = envelopesFor(h, SEAT1_ID).length;
+			pushFrames(h, [SEAT1_ID, selectables], [SEAT1_ID, highlightFrame([BOB], true, 'player')]);
+			return picked;
+		};
+		const resentSelection = (h: Harness): string[] => {
+			const from = envelopesFor(h, SEAT1_ID).length;
+			h.match.session.resendAfterSnapshot(SEAT1_ID);
+			return methodsSent(h, SEAT1_ID, from).filter((m) => m === 'setSelectables' || m === 'setHighlighted');
+		};
+
+		it('a screen that reconnects while the server takes a copy\'s pick for the seat is shown no selection and no marks', () => {
+			const h = harness({}, { open: true });
+			closeDanglingBar(h, SEAT1_ID);
+			const picked = holdNextCopy(h);
+			pushFrames(h, [SEAT1_ID, targetPrompt(102, 1)], [SEAT1_ID, targetBar], [SEAT1_ID, highlightFrame([BOB], true, 'player')]);
+			expect(picks(h), 'the server took the second pick').toHaveLength(2);
+			expect(methodsSent(h, SEAT1_ID, picked), 'the wire never carried it').not.toContain('setSelectables');
+			expect(resentSelection(h)).toEqual([]);
+		});
+
+		it('a screen that reconnects while a selection is held for its prompt is shown no selection and no marks', () => {
+			const h = harness({}, { open: true });
+			closeDanglingBar(h, SEAT1_ID);
+			const picked = holdNextCopy(h);
+			expect(methodsSent(h, SEAT1_ID, picked), 'held off the wire').not.toContain('setSelectables');
+			expect(resentSelection(h)).toEqual([]);
+		});
+
 		it('the confirm of a trigger the server already answered is never put to the seat when its own window arrives late (w70-valakut, run 41176951792)', () => {
 			const h = harness({}, { open: true });
 			closeDanglingBar(h, SEAT1_ID);
