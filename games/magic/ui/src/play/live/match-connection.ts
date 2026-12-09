@@ -4,16 +4,17 @@
  * retries, the resync and its guard, the reload for a newer server).
  *
  * It never loads the driver (`./match.ts`, which loads it): what it needs of the driver is the
- * {@link MatchDriver} the driver hands it once per board ({@link driveMatch}).
+ * {@link MatchDriver} the driver hands it once per board ({@link connectMatch}).
  */
 
-import type { Placement } from '@hadoku/shared';
+import { ServerBuildSchema, type Placement } from '@hadoku/shared';
 import { CHECKED_ACTS, type ClientAbort } from '@hadoku/forge-wire';
+import { trackConnection } from '@hadoku/game-ui/track-connection.ts';
 import { withSettledTabId } from '@hadoku/game-ui/room/tab-id.ts';
-import { unreadableMeansStale } from '@hadoku/game-ui/stale-build.ts';
+import { serverReleaseIsNewer, unreadableMeansStale } from '@hadoku/game-ui/stale-build.ts';
 import { abortFrame, MATCH_EVENTS, parseMatchAck, type ClientEnvelope, type MatchRequest, type MatchSnapshot, type TransportIssue } from './transport.ts';
-import { connectionFacts, invalidFacts, reporters, reportRejoin } from './match-reports.ts';
-import type { LiveMatch, StaleBuildReload } from './match-types.ts';
+import { connectionFacts, drops, invalidFacts, reportConnecting, reporters, reportRejoin } from './match-reports.ts';
+import type { LiveMatch, LiveMatchOptions, StaleBuildReload } from './match-types.ts';
 
 /** What the connection asks of the driver: the board's own reactions to what the stream did. */
 export interface MatchDriver {
@@ -25,18 +26,61 @@ export interface MatchDriver {
 /** Boards `closeMatch` has closed: a join still on its way to one is not sent, and its answer, or its timeout, changes nothing. */
 export const closedMatches = new WeakSet<LiveMatch>();
 /** Each standalone board's way to reload for a newer server. */
-export const staleBuilds = new WeakMap<LiveMatch, StaleBuildReload>();
+const staleBuilds = new WeakMap<LiveMatch, StaleBuildReload>();
 
-/** Each board's driver, handed over once ({@link driveMatch}). */
+/** Each board's driver, handed over once ({@link connectMatch}). */
 const drivers = new WeakMap<LiveMatch, MatchDriver>();
 const notify = (match: LiveMatch): void => drivers.get(match)!.notify(match);
 const refuseInput = (match: LiveMatch, errors: TransportIssue[]): void => drivers.get(match)!.refuseInput(match, errors);
 const adoptSnapshot = (match: LiveMatch, snapshot: MatchSnapshot): void => drivers.get(match)!.adoptSnapshot(match, snapshot);
 
-/** `match` is driven by `driver`, and reloads for a newer server through `staleBuild`, when it has one. */
-export function driveMatch(match: LiveMatch, driver: MatchDriver, staleBuild: StaleBuildReload | undefined): void {
+/**
+ * `match`'s connection, driven by `driver`: the server's build heard, the socket tracked, the trouble
+ * before a first snapshot reported, and the join sent.
+ *
+ * The join goes out at once (socket.io buffers an emit made before the
+ * handshake) and again on every RE-connect, which is what returns a refreshed
+ * browser to its seat. The first `connect` is not a re-join — joining twice
+ * would fetch two snapshots for nothing. Same rule as the draft's driver.
+ */
+export function connectMatch(match: LiveMatch, options: LiveMatchOptions, driver: MatchDriver): void {
   drivers.set(match, driver);
-  if (staleBuild !== undefined) staleBuilds.set(match, staleBuild);
+  if (options.staleBuild !== undefined) staleBuilds.set(match, options.staleBuild);
+  match.transport.on(MATCH_EVENTS.build, (payload) => {
+    const parsed = ServerBuildSchema.safeParse(payload);
+    if (!parsed.success) return;
+    match.serverBuild = parsed.data.build;
+    const stale = staleBuilds.get(match);
+    if (stale !== undefined && serverReleaseIsNewer(stale.page, parsed.data.build)) reloadForServer(match, 'newer-release');
+  });
+
+  const connection = trackConnection(match.transport, {
+    // A planned restart's drop ended by the socket coming back: the rejoin reads as updating until it is answered.
+    onRejoin: () => {
+      if (!match.awaitingSnapshot) match.rejoin = { updating: connection.backFromRestart };
+      else if (match.rejoin !== null && connection.backFromRestart) match.rejoin.updating = true;
+    },
+  });
+  let wasConnected = false;
+  connection.subscribe(() => {
+    const back = connection.connected && !wasConnected;
+    const lost = wasConnected && !connection.connected;
+    wasConnected = connection.connected;
+    Object.assign(match, { connected: connection.connected, everConnected: connection.everConnected, serverUpdating: connection.serverUpdating });
+    const drop = drops.get(match);
+    if (back && drop !== undefined && drop.back === null) drop.back = Date.now();
+    // A reconnect re-joins, and so does a first connect whose first join timed out before it.
+    if (back && (connection.joins > 1 || match.stats.snapshots === 0)) fetchSnapshot(match, 'join');
+    if (lost) {
+      drops.set(match, { reason: connection.dropReason ?? '', at: Date.now(), back: null });
+      if (match.stats.snapshots === 0) options.report?.('disconnected', { reason: connection.dropReason, ...connectionFacts(match) });
+    }
+    notify(match);
+  });
+
+  if (options.report !== undefined) reportConnecting(match, options.report);
+
+  fetchSnapshot(match, 'join');
 }
 
 export function send(match: LiveMatch, frame: ClientEnvelope['frame'], placement?: Placement): void {
@@ -178,7 +222,7 @@ export function snapshotFailed(match: LiveMatch, why: string): void {
  * to the server first over HTTP, which outlives the page. False when this board has no way to reload
  * or the tab already reloaded for that build, and the caller goes on as it would have.
  */
-export function reloadForServer(match: LiveMatch, cause: 'newer-release' | 'unreadable'): boolean {
+function reloadForServer(match: LiveMatch, cause: 'newer-release' | 'unreadable'): boolean {
   if (match.reloading) return true;
   const stale = staleBuilds.get(match);
   const target = match.serverBuild ?? 'unknown';

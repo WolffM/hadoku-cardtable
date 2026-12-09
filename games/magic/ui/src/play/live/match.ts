@@ -212,7 +212,7 @@
 
 import { POOL_COLORS } from '@hadoku/deck';
 import type { Look, Placement, RestartAct, TakeBackKind } from '@hadoku/shared';
-import { ART_EVENT, asSeqCursor, DECK_COLORS_EVENT, DeckColorsSchema, lookOrNone, RestartStateSchema, restartTurnFrame, selfAnswer, ServerBuildSchema } from '@hadoku/shared';
+import { ART_EVENT, asSeqCursor, DECK_COLORS_EVENT, DeckColorsSchema, lookOrNone, RestartStateSchema, restartTurnFrame, selfAnswer } from '@hadoku/shared';
 import {
   REPLY_SCHEMAS,
   safeParseServerFrame,
@@ -228,7 +228,6 @@ import {
   strOf,
 } from '@hadoku/forge-wire';
 import { classifySeq, needsResync } from '@wolffm/rooms-protocol';
-import { trackConnection } from '@hadoku/game-ui/track-connection.ts';
 
 import { normalizeAvatarId } from '@hadoku/game-ui/room/avatar.ts';
 import { keepUnchangedCards, manaCostTokens, toBoardView } from '../adapter.ts';
@@ -243,7 +242,6 @@ import { SELF_ANSWERING } from '../prompts/answer-table.ts';
 import { applyPacket, emptyFold, foldPackets, sideTables, type Fold, type FoldablePacket, type WireState } from '../fold.ts';
 import { expectWirePackets } from '../wire.ts';
 import { timed } from './work-meter.ts';
-import { serverReleaseIsNewer } from '@hadoku/game-ui/stale-build.ts';
 import {
   autoYieldFrame,
   FullControlSchema,
@@ -265,8 +263,8 @@ import {
   socketIoMatchTransport,
   type TransportIssue,
 } from './transport.ts';
-import { connectionFacts, drops, hiddenWatches, reportAskTiming, reportClient, reportConnecting, startAskClock, watchdogs } from './match-reports.ts';
-import { closedMatches, driveMatch, fetchSnapshot, reloadForServer, reloadIfUnreadable, send, sendAbort, snapshotFailed, staleBuilds, type MatchDriver } from './match-connection.ts';
+import { hiddenWatches, reportAskTiming, reportClient, startAskClock, watchdogs } from './match-reports.ts';
+import { closedMatches, connectMatch, fetchSnapshot, reloadIfUnreadable, send, sendAbort, snapshotFailed, type MatchDriver } from './match-connection.ts';
 import { lifePayer, payingMana, poolPays } from './payment.ts';
 import { attackDefenders, attackersLeft, attackInputLive, blockTargets, declaredAttackers, declaredBlockers, declaringCombat, noteAttackIntent } from './combat.ts';
 import type { HeldChange, HeldFrame, LiveAsk, LiveButtons, LiveClickables, LiveMatch, LiveMatchOptions, MatchStats, MatchTransport } from './match-types.ts';
@@ -413,12 +411,7 @@ function newMatch(options: LiveMatchOptions): LiveMatch {
 const DRIVER: MatchDriver = { notify, refuseInput, adoptSnapshot };
 
 /**
- * Connect, join, listen.
- *
- * The join goes out at once (socket.io buffers an emit made before the
- * handshake) and again on every RE-connect, which is what returns a refreshed
- * browser to its seat. The first `connect` is not a re-join — joining twice
- * would fetch two snapshots for nothing. Same rule as the draft's driver.
+ * Connect, join, listen: the game's own events are heard here, the connection is `./match-connection.ts`'s.
  */
 export function startMatch(options: LiveMatchOptions): LiveMatch {
   const match = newMatch(options);
@@ -471,42 +464,7 @@ export function startMatch(options: LiveMatchOptions): LiveMatch {
     preloadMatchArt(match.matchId, payload);
   });
 
-  driveMatch(match, DRIVER, options.staleBuild);
-  match.transport.on(MATCH_EVENTS.build, (payload) => {
-    const parsed = ServerBuildSchema.safeParse(payload);
-    if (!parsed.success) return;
-    match.serverBuild = parsed.data.build;
-    const stale = staleBuilds.get(match);
-    if (stale !== undefined && serverReleaseIsNewer(stale.page, parsed.data.build)) reloadForServer(match, 'newer-release');
-  });
-
-  const connection = trackConnection(match.transport, {
-    // A planned restart's drop ended by the socket coming back: the rejoin reads as updating until it is answered.
-    onRejoin: () => {
-      if (!match.awaitingSnapshot) match.rejoin = { updating: connection.backFromRestart };
-      else if (match.rejoin !== null && connection.backFromRestart) match.rejoin.updating = true;
-    },
-  });
-  let wasConnected = false;
-  connection.subscribe(() => {
-    const back = connection.connected && !wasConnected;
-    const lost = wasConnected && !connection.connected;
-    wasConnected = connection.connected;
-    Object.assign(match, { connected: connection.connected, everConnected: connection.everConnected, serverUpdating: connection.serverUpdating });
-    const drop = drops.get(match);
-    if (back && drop !== undefined && drop.back === null) drop.back = Date.now();
-    // A reconnect re-joins, and so does a first connect whose first join timed out before it.
-    if (back && (connection.joins > 1 || match.stats.snapshots === 0)) fetchSnapshot(match, 'join');
-    if (lost) {
-      drops.set(match, { reason: connection.dropReason ?? '', at: Date.now(), back: null });
-      if (match.stats.snapshots === 0) options.report?.('disconnected', { reason: connection.dropReason, ...connectionFacts(match) });
-    }
-    notify(match);
-  });
-
-  if (options.report !== undefined) reportConnecting(match, options.report);
-
-  fetchSnapshot(match, 'join');
+  connectMatch(match, options, DRIVER);
   return match;
 }
 
