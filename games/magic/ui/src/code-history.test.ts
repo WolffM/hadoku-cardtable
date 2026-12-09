@@ -13,7 +13,7 @@
 // @reads packages/game-server/src/play/recording/writer.ts
 // @reads games/magic/server/src/http/routes.ts games/magic/server/src/http/table-state.ts games/magic/server/src/http/table-library.ts
 // @reads games/magic/server/src/http/table-hooks.ts games/magic/server/src/http/table-start.ts
-// @reads games/magic/ui/src/play/live/match-types.ts games/magic/ui/src/play/live/match-reports.ts
+// @reads games/magic/ui/src/play/live/match-types.ts games/magic/ui/src/play/live/match-reports.ts games/magic/ui/src/play/live/match-connection.ts
 // @reads games/magic/ui/src/play/live/combat.ts games/magic/ui/src/play/live/payment.ts games/magic/ui/src/play/live/presence-anchor.ts
 // @reads games/magic/ui/src/screens/magic-room-ui.tsx games/magic/ui/src/screens/room-table/useRoomDeckOptions.ts
 // @reads games/magic/ui/src/screens/room-table/useGauntletRoom.ts games/magic/ui/src/screens/room-table/useTournamentTable.ts
@@ -58,6 +58,7 @@ const FILES = [
   'games/magic/ui/src/play/live/match.ts',
   'games/magic/ui/src/play/live/match-types.ts',
   'games/magic/ui/src/play/live/match-reports.ts',
+  'games/magic/ui/src/play/live/match-connection.ts',
   'games/magic/ui/src/play/live/combat.ts',
   'games/magic/ui/src/play/live/payment.ts',
   'games/magic/ui/src/play/live/presence-anchor.ts',

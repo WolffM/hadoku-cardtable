@@ -43,7 +43,6 @@ import {
   inputSpent,
   openInputDefaults,
   isAutoYieldOn,
-  MAX_RESYNCS_WITHOUT_PROGRESS,
   nothingToDecide,
   pressButton,
   REFUSED_MS,
@@ -68,6 +67,7 @@ import { combatAimer, undoManaChoice } from './presses.ts';
 import { attackAssignment, attackIntents, declaringAttackers, defenderChoices, blockFocusOf, combatCandidates, declaringBlockers, pickedOf, declaringCombat, isBlockAssignment, attackersLeft } from './combat.ts';
 import { lifePayable, lifePerPress, lifePayer, payingMana, undoableManaSource, poolChoice, poolPays } from './payment.ts';
 import { NO_SNAPSHOT_REPORT_MS, reportSwallowedClick, SLOW_CONNECT_REPORT_MS } from './match-reports.ts';
+import { MAX_RESYNCS_WITHOUT_PROGRESS } from './match-connection.ts';
 import { confirmAsk, connectReplay, deliver, fixtureFrames, startReplayServer, until, untilMatch, type ReplayServer } from './replay-server.ts';
 import { HOLD_MAX_MS } from './timed-hold.ts';
 import { diffViews, planRams } from './view-diff.ts';

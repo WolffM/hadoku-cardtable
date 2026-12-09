@@ -14,7 +14,8 @@ import { safeParseServerFrame } from '@hadoku/forge-wire';
 
 import { claimReload } from '@hadoku/game-ui/stale-build.ts';
 import { fixtureFrames } from './replay-server.ts';
-import { closeMatch, MAX_RESYNCS_WITHOUT_PROGRESS, startMatch, type LiveMatch, type MatchTrouble } from './match.ts';
+import { closeMatch, startMatch, type LiveMatch, type MatchTrouble } from './match.ts';
+import { MAX_RESYNCS_WITHOUT_PROGRESS } from './match-connection.ts';
 import { MATCH_EVENTS } from './transport.ts';
 import { stubMatchTransport, type StubMatchTransport } from './transport.testing.ts';
 

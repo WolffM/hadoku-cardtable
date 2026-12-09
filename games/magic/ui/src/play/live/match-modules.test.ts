@@ -4,12 +4,12 @@
  * imports never imports it back at run time, nor imports a module that does. A type import is erased
  * before anything runs, so it is exempt.
  */
-// @reads games/magic/ui/src/play/live/match.ts games/magic/ui/src/play/live/match-types.ts games/magic/ui/src/play/live/transport.ts games/magic/ui/src/play/live/match-reports.ts games/magic/ui/src/play/live/payment.ts games/magic/ui/src/play/live/combat.ts games/magic/ui/src/play/live/presses.ts
+// @reads games/magic/ui/src/play/live/match.ts games/magic/ui/src/play/live/match-types.ts games/magic/ui/src/play/live/transport.ts games/magic/ui/src/play/live/match-reports.ts games/magic/ui/src/play/live/payment.ts games/magic/ui/src/play/live/combat.ts games/magic/ui/src/play/live/presses.ts games/magic/ui/src/play/live/match-connection.ts
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 /** The driver and every module cut from it. */
-const MODULES = ['match.ts', 'match-types.ts', 'transport.ts', 'match-reports.ts', 'payment.ts', 'combat.ts', 'presses.ts'];
+const MODULES = ['match.ts', 'match-types.ts', 'transport.ts', 'match-reports.ts', 'payment.ts', 'combat.ts', 'presses.ts', 'match-connection.ts'];
 /** The modules above the driver: they import it, so it never loads them. */
 const ABOVE = ['presses.ts'];
 

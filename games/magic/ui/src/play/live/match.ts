@@ -214,7 +214,6 @@ import { POOL_COLORS } from '@hadoku/deck';
 import type { Look, Placement, RestartAct, TakeBackKind } from '@hadoku/shared';
 import { ART_EVENT, asSeqCursor, DECK_COLORS_EVENT, DeckColorsSchema, lookOrNone, RestartStateSchema, restartTurnFrame, selfAnswer, ServerBuildSchema } from '@hadoku/shared';
 import {
-  CHECKED_ACTS,
   REPLY_SCHEMAS,
   safeParseServerFrame,
   type BlockingMethod,
@@ -244,15 +243,12 @@ import { SELF_ANSWERING } from '../prompts/answer-table.ts';
 import { applyPacket, emptyFold, foldPackets, sideTables, type Fold, type FoldablePacket, type WireState } from '../fold.ts';
 import { expectWirePackets } from '../wire.ts';
 import { timed } from './work-meter.ts';
-import { withSettledTabId } from '@hadoku/game-ui/room/tab-id.ts';
-import { serverReleaseIsNewer, unreadableMeansStale } from '@hadoku/game-ui/stale-build.ts';
+import { serverReleaseIsNewer } from '@hadoku/game-ui/stale-build.ts';
 import {
-  abortFrame,
   autoYieldFrame,
   FullControlSchema,
   fullControlFrame,
   MATCH_EVENTS,
-  parseMatchAck,
   parseMatchRole,
   parseMatchSeats,
   parseServerEnvelope,
@@ -263,17 +259,17 @@ import {
   triggerDecisionFrame,
   TriggerDecisionsSchema,
   type ClientEnvelope,
-  type MatchRequest,
   type MatchSnapshot,
   type StopPhase,
   receivedAt,
   socketIoMatchTransport,
   type TransportIssue,
 } from './transport.ts';
-import { connectionFacts, drops, hiddenWatches, invalidFacts, reportAskTiming, reportClient, reportConnecting, reporters, reportRejoin, startAskClock, watchdogs } from './match-reports.ts';
+import { connectionFacts, drops, hiddenWatches, reportAskTiming, reportClient, reportConnecting, startAskClock, watchdogs } from './match-reports.ts';
+import { closedMatches, driveMatch, fetchSnapshot, reloadForServer, reloadIfUnreadable, send, sendAbort, snapshotFailed, staleBuilds, type MatchDriver } from './match-connection.ts';
 import { lifePayer, payingMana, poolPays } from './payment.ts';
 import { attackDefenders, attackersLeft, attackInputLive, blockTargets, declaredAttackers, declaredBlockers, declaringCombat, noteAttackIntent } from './combat.ts';
-import type { HeldChange, HeldFrame, LiveAsk, LiveButtons, LiveClickables, LiveMatch, LiveMatchOptions, MatchStats, MatchTransport, StaleBuildReload } from './match-types.ts';
+import type { HeldChange, HeldFrame, LiveAsk, LiveButtons, LiveClickables, LiveMatch, LiveMatchOptions, MatchStats, MatchTransport } from './match-types.ts';
 
 export type { AskClock, CastForbidden, ConfirmAsk, HeldChange, KeywordGrant, LiveAsk, LiveButtons, LiveClickables, LiveMatch, LiveMatchOptions, LiveSelectables, MatchStats, MatchTransport, MatchTrouble, MulliganSoFar, RevealAsk, Say, StaleBuildReload } from './match-types.ts';
 
@@ -294,11 +290,6 @@ export type { AskClock, CastForbidden, ConfirmAsk, HeldChange, KeywordGrant, Liv
 export const SAYS_KEPT = 2000;
 /** The rolls, and the flips, a match keeps for the table to draw: more than one view can bring at once. */
 export const ROLLS_KEPT = 8;
-
-/** Boards {@link closeMatch} has closed: a join still on its way to one is not sent, and its answer, or its timeout, changes nothing. */
-const closedMatches = new WeakSet<LiveMatch>();
-/** Each standalone board's way to reload for a newer server. */
-const staleBuilds = new WeakMap<LiveMatch, StaleBuildReload>();
 
 function emptyStats(): MatchStats {
   return {
@@ -342,27 +333,6 @@ export function subscribe(match: LiveMatch, listener: () => void): () => void {
   };
 }
 
-function send(match: LiveMatch, frame: ClientEnvelope['frame'], placement?: Placement): void {
-  // A reply or an abort settles its ask: one answer per callId leaves this client.
-  if (frame.kind !== 'act') match.settled.add(frame.callId);
-  // An act names the input of the window it was made on: one Forge has moved past is dropped, never applied to the next.
-  const input = frame.kind === 'act' && CHECKED_ACTS.has(frame.method) && match.inputId !== null ? { input: match.inputId } : {};
-  const envelope: ClientEnvelope = { matchId: match.matchId, frame, ...(placement === undefined ? {} : { placement }), ...input };
-  if (frame.kind === 'act' && !match.connected) {
-    match.heldActs.push(envelope);
-    return;
-  }
-  match.transport.emit(MATCH_EVENTS.clientToServer, envelope);
-}
-
-/** The acts held while the socket was down ({@link LiveMatch.heldActs}), now that the seat is joined again. */
-function sendHeldActs(match: LiveMatch): void {
-  const held = match.heldActs;
-  match.heldActs = [];
-  for (const envelope of held) match.transport.emit(MATCH_EVENTS.clientToServer, envelope);
-}
-
-/** A board with nothing in it yet, on `options`' transport. */
 function newMatch(options: LiveMatchOptions): LiveMatch {
   const { seq: forgeSeq, ...folded } = foldPackets([]);
   return {
@@ -439,6 +409,9 @@ function newMatch(options: LiveMatchOptions): LiveMatch {
   };
 }
 
+/** What the connection (`./match-connection.ts`) asks of this driver. */
+const DRIVER: MatchDriver = { notify, refuseInput, adoptSnapshot };
+
 /**
  * Connect, join, listen.
  *
@@ -498,7 +471,7 @@ export function startMatch(options: LiveMatchOptions): LiveMatch {
     preloadMatchArt(match.matchId, payload);
   });
 
-  if (options.staleBuild !== undefined) staleBuilds.set(match, options.staleBuild);
+  driveMatch(match, DRIVER, options.staleBuild);
   match.transport.on(MATCH_EVENTS.build, (payload) => {
     const parsed = ServerBuildSchema.safeParse(payload);
     if (!parsed.success) return;
@@ -1644,144 +1617,7 @@ export function closeMatch(match: LiveMatch): void {
   notify(match);
 }
 
-function sendAbort(match: LiveMatch, callId: string, reason: ClientAbort['reason'], detail: string): void {
-  send(match, abortFrame(callId, reason, detail));
-  match.stats.aborts += 1;
-}
-
-/* ── Snapshots ───────────────────────────────────────────────────────── */
-
-/**
- * How many resyncs in a row may go by with no frame applied between them.
- *
- * A healthy server needs one: the snapshot re-baselines the cursor and the
- * next frame is `ok`. A server whose snapshot cursor lags its own stream would
- * answer every resync with a state that the very next frame gaps from again —
- * a loop paced by round trips that never ends and never shows the player
- * anything. This stops it after a few, and says why on screen.
- */
-export const MAX_RESYNCS_WITHOUT_PROGRESS = 3;
-/** Joins sent again on a live socket after one went unanswered: a minute, at the default ack timeout. */
-const MAX_JOIN_RETRIES = 5;
-/** What the server answers a resync from a socket that has not joined (`games/magic/server/src/play/socket.ts` `snapshotFor`). */
-const NOT_JOINED = 'not-joined';
-
-/**
- * `forge:join` or `forge:resync`, at most one in flight.
- *
- * The in-flight guard is the second line of defence behind the duplicate rule:
- * a long gap produces several out-of-order frames in a row, and one snapshot
- * answers all of them.
- */
-function fetchSnapshot(match: LiveMatch, kind: 'join' | 'resync'): void {
-  if (match.awaitingSnapshot || match.reloading || closedMatches.has(match)) return;
-  if (kind === 'join' && match.tabId === null) {
-    withSettledTabId((tabId) => {
-      match.tabId = tabId;
-      fetchSnapshot(match, 'join');
-    });
-    return;
-  }
-  if (kind === 'resync') {
-    if (match.resyncsWithoutProgress >= MAX_RESYNCS_WITHOUT_PROGRESS) {
-      // Every resync since the last snapshot was refused unread, or each one landed and the stream gapped from it again.
-      match.lastError =
-        match.lastInvalid !== null
-          ? `stopped after ${MAX_RESYNCS_WITHOUT_PROGRESS} resyncs in a row: this page could not read what the server (${match.serverBuild ?? 'build unknown'}) sent`
-          : `stopped after ${MAX_RESYNCS_WITHOUT_PROGRESS} resyncs in a row that did not catch up — the server's snapshot cursor is behind its own stream`;
-      return;
-    }
-    match.resyncsWithoutProgress += 1;
-    match.stats.resyncsRequested += 1;
-  } else {
-    // A join starts over, so it also clears a tripped resync guard.
-    match.resyncsWithoutProgress = 0;
-    match.stats.joins += 1;
-  }
-  match.awaitingSnapshot = true;
-
-  const event = kind === 'join' ? MATCH_EVENTS.join : MATCH_EVENTS.resync;
-  const request: MatchRequest = kind === 'join' && match.tabId !== null ? { matchId: match.matchId, tabId: match.tabId } : { matchId: match.matchId };
-  match.transport.request(event, request, (err, response) => {
-    match.awaitingSnapshot = false;
-    if (closedMatches.has(match)) return;
-    const rejoin = kind === 'join' ? match.rejoin : null;
-    if (kind === 'join') match.rejoin = null;
-    if (err !== null) {
-      // Unanswered on a live socket: a restarted server holds a join until it has adopted the match,
-      // and a request sent on a socket since dropped is lost. Nothing else asks again — a connect
-      // that found this one waiting sent none — so this does. A socket that is down asks on connect.
-      if (match.connected && match.joinRetries < MAX_JOIN_RETRIES) {
-        match.joinRetries += 1;
-        match.rejoin = rejoin;
-        fetchSnapshot(match, 'join');
-        return;
-      }
-      snapshotFailed(match, `${event} was not answered: ${err.message}`);
-      return;
-    }
-    match.joinRetries = 0;
-    const ack = parseMatchAck(response);
-    if (!ack.ok) {
-      refuseInput(match, ack.errors);
-      if (reloadIfUnreadable(match)) return;
-      snapshotFailed(match, `${event} was answered with something that is not a snapshot`);
-      return;
-    }
-    if ('error' in ack.value) {
-      // A resync carried by a reconnect's new socket, which has not joined yet: it joins.
-      if (kind === 'resync' && ack.value.error === NOT_JOINED && match.connected) {
-        fetchSnapshot(match, 'join');
-        return;
-      }
-      snapshotFailed(match, `${event} was refused: ${ack.value.error}`);
-      return;
-    }
-    if (kind === 'join') {
-      match.settled.clear();
-      reportRejoin(match);
-    }
-    adoptSnapshot(match, ack.value);
-    if (kind === 'join') sendHeldActs(match);
-  });
-}
-
-/**
- * A failed snapshot drops the buffer rather than replaying it: replaying would
- * re-trigger the resync that just failed, in a loop paced by the server's own
- * errors. The next live frame is what tries again.
- */
-function snapshotFailed(match: LiveMatch, why: string): void {
-  reporters.get(match)?.('snapshot-failed', { why, ...connectionFacts(match), ...invalidFacts(match) });
-  match.lastError = why;
-  match.buffer = [];
-  notify(match);
-}
-
-/**
- * The page reloads for the server's build: once per build per tab (`StaleBuildReload.claim`), told
- * to the server first over HTTP, which outlives the page. False when this board has no way to reload
- * or the tab already reloaded for that build, and the caller goes on as it would have.
- */
-function reloadForServer(match: LiveMatch, cause: 'newer-release' | 'unreadable'): boolean {
-  if (match.reloading) return true;
-  const stale = staleBuilds.get(match);
-  const target = match.serverBuild ?? 'unknown';
-  if (stale === undefined || !stale.claim(target)) return false;
-  match.reloading = true;
-  match.buffer = [];
-  reporters.get(match)?.('stale-build-reload', { page: stale.page, server: target, cause, ...connectionFacts(match), ...invalidFacts(match) });
-  stale.reload();
-  notify(match);
-  return true;
-}
-
-/** A frame or ack this page could not read: a reload, when the server's build may be one this page predates. */
-function reloadIfUnreadable(match: LiveMatch): boolean {
-  const stale = staleBuilds.get(match);
-  return stale !== undefined && unreadableMeansStale(stale.page, match.serverBuild) && reloadForServer(match, 'unreadable');
-}
-
+/** A snapshot the join or a resync brought (`./match-connection.ts`'s `fetchSnapshot`): the board drawn again from it. */
 function adoptSnapshot(match: LiveMatch, snapshot: MatchSnapshot): void {
   if (snapshot.matchId !== match.matchId) {
     snapshotFailed(match, `asked for match ${match.matchId}, was sent a snapshot of ${snapshot.matchId}`);
