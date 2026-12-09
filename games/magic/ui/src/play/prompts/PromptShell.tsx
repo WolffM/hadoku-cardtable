@@ -17,7 +17,7 @@
 import { Children, createContext, useContext, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 
 import { CardTile } from '../../components/CardTile.tsx';
-import { PlayerMark } from '../marks.tsx';
+import { PlayerMark } from '@hadoku/game-ui/components/PlayerMark.tsx';
 import type { DraftCard } from '@hadoku/shared';
 import type { AskSource } from '@hadoku/forge-wire';
 import type { BoardCopy } from '../board-view.ts';

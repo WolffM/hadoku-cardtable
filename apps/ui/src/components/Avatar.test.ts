@@ -35,6 +35,11 @@ describe('Avatar', () => {
     expect(render(createElement(Avatar, { id: null, fallback: 'none' })).container.innerHTML).toBe('');
   });
 
+  it('draws game-ui’s own mark, in the fallback’s class, for a game that registers none', () => {
+    const { container } = render(createElement(Avatar, { id: null, fallback: 'mark', fallbackClassName: 'seat__mark' }));
+    expect(container.querySelector('svg.seat__mark.player-mark')).not.toBeNull();
+  });
+
   /* One avatar, everywhere (the operator, 2026-11-05): the picture they chose, then their character. */
   const PICTURE = 'https://cdn.discordapp.com/avatars/1/a.png';
 

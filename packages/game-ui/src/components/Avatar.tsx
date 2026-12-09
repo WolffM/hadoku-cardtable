@@ -14,8 +14,9 @@ import type { Look } from '@hadoku/platform-wire/look';
 import { avatarSquareUrl } from '../room/avatar.ts';
 import { FaceDecor } from '../room/look.tsx';
 import { registered } from '../registered.ts';
-/** The game's own silhouette for a face with no image (`fallback="mark"`). */
-const playerMark = registered<ComponentType<{ className?: string | undefined }>>('player mark');
+import { PlayerMark } from './PlayerMark.tsx';
+/** The silhouette for a face with no image (`fallback="mark"`): `PlayerMark`, unless the game registers its own. */
+const playerMark = registered<ComponentType<{ className?: string | undefined }>>('player mark', () => PlayerMark);
 export const registerPlayerMark = playerMark.set;
 
 /** Everything a face is drawn from: spread it into `<Avatar>` (`<Avatar {...face} … />`). */
@@ -77,10 +78,10 @@ export function Avatar({ id, look, fallback, fallbackClassName, name = '', ...im
     );
   }
   if (fallback === 'mark') {
-    const PlayerMark = playerMark.get();
+    const Mark = playerMark.get();
     return (
       <>
-        <PlayerMark className={fallbackClassName ?? img.className} />
+        <Mark className={fallbackClassName ?? img.className} />
         {decor}
       </>
     );
