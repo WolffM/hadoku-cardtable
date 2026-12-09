@@ -845,6 +845,27 @@ describe('installPlaced: drawing', () => {
       handle.dispose();
     });
 
+    it('each chip says what its paint kept it clear of: whether it yields, and the clickable cards it avoided', () => {
+      setMotionChoices({ cardMotion: false });
+      const { canvas } = laidOut();
+      setChainHalted(true);
+      const handle = installPlaced(canvas);
+      const field = [{ id: 201 }, { id: 202 }];
+      const trigger = stackItem(9, { isAbility: true, sourceCardId: 201 });
+      setPeerClickable(1, [202, 999]);
+      handle.notify(view([trigger], field), clickableNow([]));
+      handle.notify(view([trigger], field), clickableNow([]));
+      const el = canvas.querySelector<HTMLElement>('[data-placed-spell="9"]')!;
+      expect(el.hasAttribute('data-placed-yields'), 'nobody put it anywhere: it yields').toBe(true);
+      expect(el.getAttribute('data-placed-avoid'), 'the clickable card with a box, never one off the board').toBe('202');
+      gripStackItem(9, 'seat:1', { x: 600, y: 200 }, 'drop', 'them');
+      handle.notify(view([trigger], field), clickableNow([]));
+      expect(el.hasAttribute('data-placed-yields'), 'a player put it somewhere: it stays there').toBe(false);
+      expect(el.getAttribute('data-placed-avoid'), 'and nothing on the stack yields, so nothing was avoided').toBe('');
+      setPeerClickable(1, []);
+      handle.dispose();
+    });
+
     it('a chip whose slide to its room would clip the corner of a card the other seat can click is drawn there at once', () => {
       setMotionChoices({ cardMotion: false });
       // A claw run's frame, relative to where the chip stood: a 117 px chip at 346,357 slid to 538,320 and clipped a

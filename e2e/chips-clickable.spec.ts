@@ -43,13 +43,15 @@ interface Sampled {
   peak: number;
   /** Every chip's and battlefield card's box, each time it changed (diagnostic, #72). */
   moves: { at: number; who: string; box: string }[];
+  /** Each chip's latest `data-placed-yields`/`data-placed-avoid`, as its trajectory prints them. */
+  marks: Record<string, string>;
 }
 
 /** Every frame until `window.__chipsStop`. */
 async function startSampler(page: Page): Promise<void> {
   await page.evaluate(() => {
     const w = window as unknown as { __chips: Sampled; __chipsStop: boolean };
-    w.__chips = { covers: [], clickable: [], over: [], frames: 0, peak: 0, moves: [] };
+    w.__chips = { covers: [], clickable: [], over: [], frames: 0, peak: 0, moves: [], marks: {} };
     const lastBox = new Map<string, string>();
     w.__chipsStop = false;
     let clickableKey = '';
@@ -94,7 +96,13 @@ async function startSampler(page: Page): Promise<void> {
         }
       }
       const note = (who: string, el: HTMLElement): void => {
-        const box = `${fmt(el.getBoundingClientRect())} ${['data-placed-held', 'data-placed-pending', 'data-placed-leaving'].filter((m) => el.closest('.placed')?.hasAttribute(m) === true).map((m) => m.slice(12)).join(',')}`;
+        // A chip's paint says what it kept clear of (`placed.ts`): whether it yields, and the clickable cards it avoided.
+        const placed = el.closest('.placed');
+        const avoid = placed?.getAttribute('data-placed-avoid') ?? null;
+        const why = [placed?.hasAttribute('data-placed-yields') === true ? 'yields' : '', avoid === null ? '' : `avoid=${avoid}`].filter((m) => m !== '').join(' ');
+        if (why !== '') w.__chips.marks[who] = why;
+        const held = ['data-placed-held', 'data-placed-pending', 'data-placed-leaving'].filter((m) => placed?.hasAttribute(m) === true).map((m) => m.slice(12)).join(',');
+        const box = [fmt(el.getBoundingClientRect()), held, why].filter((m) => m !== '').join(' ');
         if (lastBox.get(who) === box) return;
         lastBox.set(who, box);
         w.__chips.moves.push({ at, who, box });
@@ -120,7 +128,8 @@ const sampled = (page: Page): Promise<Sampled> => page.evaluate(() => (window as
 /** The frames so far where a chip covered a card this page's own board drew clickable (the first few). */
 async function ownCovers(page: Page, who: string, when: string): Promise<string[]> {
   const s = await sampled(page);
-  console.log(`[chips] ${who}, ${when}: ${s.frames} frames, up to ${s.peak} chips, ${s.covers.length} covering its own clickable cards`);
+  const marks = Object.entries(s.marks).map(([chip, why]) => `${chip} ${why}`);
+  console.log(`[chips] ${who}, ${when}: ${s.frames} frames, up to ${s.peak} chips, ${s.covers.length} covering its own clickable cards; ${marks.join(' | ')}`);
   return s.covers.slice(0, 8).map((c) => `${c.chip} ${c.box} over ${c.card} (${c.px} px²) at ${c.at % 100_000}`);
 }
 

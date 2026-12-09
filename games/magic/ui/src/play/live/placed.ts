@@ -1285,10 +1285,13 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
   /**
    * The boxes of this turn's clickable cards still on a battlefield, and of every player's face: a face is
    * what a target question is answered on, and it is in the same place on both screens whoever is asked.
+   * `ids`: the cards among them, which a chip names as what it kept clear of (`data-placed-avoid`).
    */
-  function clickableBoxes(): Rect[] {
-    const cards = [...clickable.ids].flatMap((id) => battlefieldCard(canvas, id) ?? []);
-    return [...cards, ...canvas.querySelectorAll<HTMLElement>('[data-player-face]')].map(rectOf).filter((r) => r.right > r.left && r.bottom > r.top);
+  function clickableBoxes(): { ids: number[]; boxes: Rect[] } {
+    const drawnBox = (r: Rect): boolean => r.right > r.left && r.bottom > r.top;
+    const cards = [...clickable.ids].flatMap((id) => [battlefieldCard(canvas, id)].flatMap((el) => (el === null ? [] : [{ id, box: rectOf(el) }]))).filter((c) => drawnBox(c.box));
+    const faces = [...canvas.querySelectorAll<HTMLElement>('[data-player-face]')].map(rectOf).filter(drawnBox);
+    return { ids: cards.map((c) => c.id), boxes: [...cards.map((c) => c.box), ...faces] };
   }
 
   /** Where the stack may stand: across the board, from the top of their battlefield to the foot of this seat's. */
@@ -1323,7 +1326,7 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
     });
     const bounds = tableBounds(overlayBox);
     const keepOut = wants.some((w) => w?.settles === true) ? controlBoxes() : [];
-    const avoid = wants.some((w) => w?.settles === true && w.yields) ? clickableBoxes() : [];
+    const { ids: avoidIds, boxes: avoid } = wants.some((w) => w?.settles === true && w.yields) ? clickableBoxes() : { ids: [], boxes: [] };
     for (const w of wants) if (w !== null && w.settles) w.at = clearOfClickable({ want: w.at, ...w.size, seed: w.seed, yields: w.yields }, bounds, keepOut, avoid);
     // Top first, as `settleStack` reads it: a trigger still waiting to go on the stack is newer than anything on it.
     const settling = wants.flatMap((w, n) => (w !== null && w.settles ? [n] : [])).sort((a, b) => Number(shown[b]!.item.pending === true) - Number(shown[a]!.item.pending === true) || a - b);
@@ -1352,6 +1355,11 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
       d.point = at;
       const p = overlayPoint(at, overlayBox);
       d.el.toggleAttribute('data-placed-held', inPlace);
+      // What this paint kept a chip clear of, for a sampler to print beside its box: whether it yields, and the clickable cards.
+      if (d.isAbility) {
+        d.el.toggleAttribute('data-placed-yields', want.yields);
+        if (d.el.getAttribute('data-placed-avoid') !== avoidIds.join(',')) d.el.setAttribute('data-placed-avoid', avoidIds.join(','));
+      }
       placeAt(d.el, p);
       const w = want.size.width / 2;
       const h = want.size.height / 2;
