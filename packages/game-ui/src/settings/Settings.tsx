@@ -20,12 +20,13 @@
  * Every value is a preference in the fleet's service (`../play/live/prefs.ts`,
  * `../sound/mute.ts`), so whichever host draws a control, the board reads the change from the
  * service and applies it. Only "This match" is not a preference: the board publishes it
- * (`./liveMatch.ts`). The Gameplay and Sound tabs' sections are the game's own, handed in by `../composition.tsx`;
+ * (`./liveMatch.ts`). The Gameplay tab's sections are the game's own, handed in by its composition root, and
+ * a game with none has no Gameplay tab; the Sound tab's is `./SoundSettings.tsx` unless the game hands in its own.
  * Display (the UI scale and the motion switches) is drawn here, for every game, and so are the keys of a game
  * that hands in a key map (`./keybinds.ts`), under its Gameplay.
  */
 
-import { createContext, createElement, Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
+import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
 import { Icon } from '@wolffm/themes';
 import type { AppSettingsTab } from '@wolffm/task-ui-components';
 
@@ -38,6 +39,7 @@ import { applyMotion, clearMotion, motionState, rememberedMotion, rememberMotion
 import { Popover, usePopover } from '../components/Popover.tsx';
 import { registered } from '../registered.ts';
 import { chordOf, keyMapOf, rebind, type KeyAction } from './keybinds.ts';
+import { SoundSettings } from './SoundSettings.tsx';
 import './settings.css';
 
 /**
@@ -54,10 +56,15 @@ export interface DisplayPrefs extends MotionChoices {
   keys?: Record<string, readonly string[]>;
 }
 
-/** The game's own sections, its key map's actions (none: no keys to choose), where its UI scale is saved (and the scale before anything is), and what a new scale makes stale. */
+/**
+ * The game's own sections (no `Game`: no Gameplay tab; no `Sound`: `SoundSettings`, its tracks named by `trackName`, else as
+ * they are), its key map's actions (none: no keys to choose), where its UI scale is saved (and the scale before anything is),
+ * and what a new scale makes stale.
+ */
 export interface SettingsParts {
-  Game: ComponentType;
-  Sound: ComponentType;
+  Game?: ComponentType;
+  Sound?: ComponentType;
+  trackName?: (name: string) => string;
   keys?: readonly KeyAction[];
   prefs: () => PrefsClient<DisplayPrefs>;
   defaultScale: number;
@@ -76,7 +83,7 @@ export const CARDTABLE_SETTINGS_TABS: AppSettingsTab[] = [
     label: 'Gameplay',
     render: () => (
       <div className="ct-settings__tab">
-        {createElement(parts.get().Game)}
+        <GameSections />
         <KeySettings />
       </div>
     ),
@@ -91,14 +98,27 @@ export const CARDTABLE_SETTINGS_TABS: AppSettingsTab[] = [
       </div>
     ),
   },
-  { id: 'sound', label: 'Sound', render: () => <div className="ct-settings__tab">{createElement(parts.get().Sound)}</div> },
+  { id: 'sound', label: 'Sound', render: () => <div className="ct-settings__tab"><SoundSection /></div> },
 ];
+
+/** The tabs the registered game has: Gameplay only when it hands in its sections. */
+export const settingsTabs = (): AppSettingsTab[] => CARDTABLE_SETTINGS_TABS.filter((tab) => tab.id !== 'game' || parts.get().Game !== undefined);
+
+function GameSections() {
+  const { Game } = parts.get();
+  return Game === undefined ? null : <Game />;
+}
+
+function SoundSection() {
+  const { Sound, trackName } = parts.get();
+  return Sound === undefined ? <SoundSettings trackName={trackName} /> : <Sound />;
+}
 
 /** Every tab's sections one under another, for a popout with no tabs of its own. */
 export function CardtableSettings() {
   return (
     <>
-      {CARDTABLE_SETTINGS_TABS.map((tab) => (
+      {settingsTabs().map((tab) => (
         <Fragment key={tab.id}>{tab.render()}</Fragment>
       ))}
     </>

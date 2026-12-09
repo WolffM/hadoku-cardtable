@@ -1,8 +1,8 @@
 /*
- * The sound section of cardtable's settings (`./Settings.tsx`): mute, overall
+ * The Sound tab's section (`./Settings.tsx`), unless a game hands in its own: mute, overall
  * volume, the music's level under everything else, and the track the music
- * plays: its name, and a choice among the role's tracks when it has more than
- * one (the operator, 2026-10-20). The values live in `../sound/mute.ts`;
+ * plays: its name, as the game shows it (`trackName`), and a choice among the role's tracks when it has more than
+ * one (the operator, 2026-10-20). The values live in `@hadoku/ui-shell/sound`;
  * `../sound/index.ts` applies a change to the mixer at once, music included,
  * so a slider is heard as it moves and a new track crossfades in.
  */
@@ -10,13 +10,14 @@
 import { useSyncExternalStore } from 'react';
 import { Icon } from '@wolffm/themes';
 
-import { getMusicTrack, playRole, subscribeMusicTrack } from '@hadoku/game-ui/sound/index.ts';
+import { getMusicTrack, playRole, subscribeMusicTrack } from '../sound/index.ts';
 import { LEVEL_DEFAULTS, getLevel, isMuted, setLevel, setMusicPick, setMuted, subscribeSound, type LevelName } from '@hadoku/ui-shell/sound';
-import { trackName } from '../sound/match-music.ts';
 import { uiLength } from '@hadoku/ui-shell/settings';
-import { choiceInput } from '@hadoku/game-ui/components/choice.ts';
+import { choiceInput } from '../components/choice.ts';
 
-function MusicTrackPicker({ disabled }: { disabled: boolean }) {
+type TrackName = (name: string) => string;
+
+function MusicTrackPicker({ disabled, trackName }: { disabled: boolean; trackName: TrackName }) {
   const now = useSyncExternalStore(subscribeMusicTrack, getMusicTrack, () => null);
   if (now === null) return null;
   const current = now.tracks.find((t) => t.file === now.file)?.name ?? now.file;
@@ -65,7 +66,7 @@ function LevelSlider({ name, label, disabled }: { name: LevelName; label: string
   );
 }
 
-export function SoundSettings() {
+export function SoundSettings({ trackName = (name) => name }: { trackName?: TrackName | undefined }) {
   const muted = useSyncExternalStore(subscribeSound, isMuted, () => false);
   return (
     <fieldset className="ct-settings__section" data-testid="settings-sound">
@@ -87,7 +88,7 @@ export function SoundSettings() {
       </label>
       <LevelSlider name="volume" label="Volume" disabled={muted} />
       <LevelSlider name="music" label="Music" disabled={muted} />
-      <MusicTrackPicker disabled={muted} />
+      <MusicTrackPicker disabled={muted} trackName={trackName} />
     </fieldset>
   );
 }

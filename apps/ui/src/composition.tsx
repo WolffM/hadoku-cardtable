@@ -12,15 +12,15 @@ import { getPlayPrefsClient, PLAY_PREFS_DEFAULTS } from '@hadoku/magic-ui/play/l
 import { registerEmbedAddress } from '@hadoku/game-ui/screens/route.ts';
 import { ExperimentalSettings, GameSettings, MatchSettings } from '@hadoku/magic-ui/settings/GameSettings.tsx';
 import { registerSettings } from '@hadoku/game-ui/settings/Settings.tsx';
-import { SoundSettings } from '@hadoku/magic-ui/settings/SoundSettings.tsx';
 import { soundsClient, type SoundsClient } from '@hadoku/magic-ui/sound/builderClient.ts';
 import { registerSound } from '@hadoku/game-ui/sound/index.ts';
 import { SOUND_REGISTRY } from '@hadoku/magic-ui/sound/registry.ts';
+import { trackName } from '@hadoku/magic-ui/sound/match-music.ts';
 
 const GameTab = () => (<><GameSettings /><MatchSettings /><ExperimentalSettings /></>);
 
 export function composeGame(): void {
-  registerSettings({ Game: GameTab, Sound: SoundSettings, keys: BOARD_KEYS, prefs: getPlayPrefsClient, defaultScale: PLAY_PREFS_DEFAULTS.uiScale, onScaled: forgetCardWidths });
+  registerSettings({ Game: GameTab, trackName, keys: BOARD_KEYS, prefs: getPlayPrefsClient, defaultScale: PLAY_PREFS_DEFAULTS.uiScale, onScaled: forgetCardWidths });
   registerEmbedAddress((catalogue, view) => RallyCatalogueSchema.safeParse(catalogue).success && RallyViewSchema.safeParse(view).success);
   // Built on first play, like the mixer itself. `ui.*` roles logged one by one as they sound stay out of the interface tally.
   let client: SoundsClient | undefined;

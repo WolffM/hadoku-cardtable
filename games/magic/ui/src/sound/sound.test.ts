@@ -18,7 +18,8 @@ import { cleanup, fireEvent, render, renderHook, screen } from '@testing-library
 
 import { CardTile } from '../components/CardTile.tsx';
 import type { DraftCard } from '../draft/types.ts';
-import { SoundSettings } from '../settings/SoundSettings.tsx';
+import { settingsTabs } from '@hadoku/game-ui/settings/Settings.tsx';
+import { SoundSettings } from '@hadoku/game-ui/settings/SoundSettings.tsx';
 import {
   connectSoundPrefs,
   getLevel,
@@ -394,10 +395,13 @@ describe('the sound settings', () => {
       setTrackNames({ 'music-a/take-1.ogg': 'UB · deep current', 'music-b/take-1.ogg': 'Cipher in the Fog' });
     }
 
+    /** The Sound tab as the app registers it (`apps/ui/src/composition.tsx`): its tracks named by Magic's `trackName`. */
+    const soundTab = () => createElement(() => settingsTabs().find((t) => t.id === 'sound')!.render());
+
     it('names the one track a role holds, without its slot code', () => {
       playing('music.match.U', ['music-a/take-1.ogg']);
       setScreenMusic('music.lobby');
-      render(createElement(SoundSettings));
+      render(soundTab());
       const track = screen.getByTestId('settings-music-track');
       expect(track.tagName).toBe('OUTPUT');
       expect(track.textContent).toBe('Deep current');
@@ -407,7 +411,7 @@ describe('the sound settings', () => {
       await connectSoundPrefs().ready;
       playing('music.match.UB', ['music-a/take-1.ogg', 'music-b/take-1.ogg']);
       setScreenMusic('music.lobby');
-      render(createElement(SoundSettings));
+      render(soundTab());
       const select = screen.getByTestId('settings-music-track') as HTMLSelectElement;
       expect([...select.options].map((o) => o.textContent)).toEqual(['Deep current', 'Cipher in the Fog']);
       expect(select.value).toBe('music-a/take-1.ogg');
