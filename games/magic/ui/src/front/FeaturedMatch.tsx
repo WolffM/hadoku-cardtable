@@ -123,6 +123,8 @@ function useCamera(viewportRef: RefObject<HTMLDivElement | null>, frameRef: RefO
     const viewport = viewportRef.current;
     const frame = frameRef.current;
     if (paused || viewport === null || frame === null || match === null || typeof requestAnimationFrame === 'undefined') return undefined;
+    const probe = (globalThis as { __w185dCamera?: string }).__w185dCamera;
+    if (probe === 'off') return undefined;
     let camera = initialCamera(performance.now(), viewerPlayerIdOf(match), config);
     let stop: (() => void) | null = null;
     const step = (): (() => void) => {
@@ -131,7 +133,7 @@ function useCamera(viewportRef: RefObject<HTMLDivElement | null>, frameRef: RefO
       const cursor = tip === null ? null : { x: (tip.left - box.left) / scale, y: (tip.top - box.top) / scale };
       camera = stepCamera(camera, performance.now(), cursor, viewerPlayerIdOf(match), config);
       const target = camera.region === 'default' ? defaultRegion(config) : cursor === null ? camera.at : temporaryRegion(cursor, config);
-      const rest = camera.since === null && Math.hypot(camera.at.x - target.x, camera.at.y - target.y) < REST_PX && Math.hypot(camera.vel.x, camera.vel.y) * 1000 < REST_PX;
+      const rest = probe !== 'old' && camera.since === null && Math.hypot(camera.at.x - target.x, camera.at.y - target.y) < REST_PX && Math.hypot(camera.vel.x, camera.vel.y) * 1000 < REST_PX;
       return () => {
         frame.style.transform = placed(camera.at, scale);
         viewport.dataset.captureRegion = camera.region;
