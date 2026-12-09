@@ -266,6 +266,22 @@ describe('the Library’s Decks tab', () => {
     expect(screen.getByTestId('deck-none').textContent).toBe('No decks');
   });
 
+  it('a drafted deck whose tournament has not concluded is locked: it says In tournament and offers no Delete', async () => {
+    const { client } = stub([deck('running', live), deck('starred', live), deck('done')]);
+    render(decksTab(client, records([]), doc({ favourites: new Set(['draft:starred']), built: [built('b')] }).client));
+    await waitFor(() => expect(screen.getAllByTestId('deck-option')).toHaveLength(4));
+    const cellOf = (id: string) => tile(id).closest('.deckpick__cell')!;
+    const locked = (id: string) => cellOf(id).querySelector('[data-testid="library-tile-locked"]')?.textContent ?? null;
+    const deletable = (id: string) => cellOf(id).querySelector('[data-testid="decks-tile-delete"]') !== null;
+    // A star moves it to Favourites; it is still the tournament's.
+    expect(['running', 'starred', 'done', 'built:b'].map((id) => [locked(id), deletable(id)])).toEqual([
+      ['In tournament', false],
+      ['In tournament', false],
+      [null, true],
+      [null, false],
+    ]);
+  });
+
   it('deletes a finished deck from its tile after a second press', async () => {
     globalThis.location.hash = '#/library';
     const { calls, client } = stub([deck('a'), deck('b', live)]);
