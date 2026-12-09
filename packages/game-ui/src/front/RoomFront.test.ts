@@ -6,7 +6,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 
 // RoomFront's own `playRole('ui.select')` on Create-room-open/submit/deny needs a registered
 // `Sound` instance (`../composition.tsx`'s own job in a real app); this file tests RoomFront in
@@ -32,7 +32,7 @@ const feedPings = vi.hoisted(() => {
 });
 vi.mock('../rooms/feed.ts', () => ({ roomFeed: () => feedPings.feed }));
 
-import { RoomFront, type RoomFrontClient, type RoomFrontRoom } from './RoomFront.tsx';
+import { RoomFront, type RoomFrontClient, type RoomFrontGameType, type RoomFrontRoom } from './RoomFront.tsx';
 
 afterEach(cleanup);
 
@@ -116,6 +116,75 @@ describe('the create form’s game type', () => {
     ]);
     expect(screen.getByTestId('room-create-type-toy')).toBeTruthy();
     expect(screen.getByTestId('room-create-type-other')).toBeTruthy();
+  });
+});
+
+describe('the site’s hosted games', () => {
+  const KINDS = [
+    { id: 'toy', label: 'Toy' },
+    { id: 'other', label: 'Other' },
+  ];
+  const HOSTED: readonly RoomFrontGameType[] = [{ id: 'relay-toy', label: 'Relay Toy' }];
+  const hostedRoom: ToyRoom = {
+    id: 'r-h',
+    name: 'Hosted',
+    gameType: 'relay-toy',
+    locked: false,
+    members: [],
+    you: { id: 'me' },
+    view: { seatsFilled: 0, seatsCapacity: 2, state: { key: 'lobby', label: 'Lobby', detail: null }, primaryAction: 'Join', extraWatch: false },
+  };
+  /** A read the test answers by hand; a card is named from what it answered, as a game's own cards are. */
+  function heldRead() {
+    const named = new Map<string, string>();
+    const read = { calls: 0, land: (): void => undefined };
+    const load = (): Promise<readonly RoomFrontGameType[]> => {
+      read.calls += 1;
+      return new Promise((resolve) => {
+        read.land = () => {
+          for (const g of HOSTED) named.set(g.id, g.label);
+          resolve(HOSTED);
+        };
+      });
+    };
+    const rowExtras = (room: ToyRoom) => ({ modeChip: createElement('span', { 'data-testid': 'mode' }, named.get(room.gameType) ?? room.gameType) });
+    return { read, load, rowExtras };
+  }
+  const kindsOffered = (): (string | null)[] => [...document.querySelectorAll('[data-testid^="room-create-type-"]')].map((el) => el.getAttribute('data-testid'));
+  async function openCreate(): Promise<void> {
+    screen.getByTestId('room-create-open').click();
+    await waitFor(() => expect(screen.getByTestId('room-create')).toBeTruthy());
+  }
+
+  it('with `offer`: the radio lists the caller’s kinds and then the list’s, and a hosted room’s card is named once the list lands', async () => {
+    const { read, load, rowExtras } = heldRead();
+    render(createElement(RoomFront<ToyRoom>, { rooms: toyClient([hostedRoom]), gameTypes: KINDS, onOpenRoom: () => undefined, rowExtras, hostedGames: { offer: true, load } }));
+    expect((await screen.findByTestId('mode')).textContent).toBe('relay-toy');
+    await act(async () => read.land());
+    expect(screen.getByTestId('mode').textContent).toBe('Relay Toy');
+    await openCreate();
+    expect(kindsOffered()).toEqual(['room-create-type-toy', 'room-create-type-other', 'room-create-type-relay-toy']);
+  });
+
+  it('without `offer`, none: the list is read for the cards alone', async () => {
+    const { read, load, rowExtras } = heldRead();
+    render(createElement(RoomFront<ToyRoom>, { rooms: toyClient([hostedRoom]), gameTypes: KINDS, onOpenRoom: () => undefined, rowExtras, hostedGames: { offer: false, load } }));
+    await screen.findByTestId('mode');
+    await act(async () => read.land());
+    expect(screen.getByTestId('mode').textContent).toBe('Relay Toy');
+    await openCreate();
+    expect(kindsOffered()).toEqual(['room-create-type-toy', 'room-create-type-other']);
+    expect(read.calls).toBe(1);
+  });
+
+  it('absent, nothing is read', async () => {
+    const fetched = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no network in this test'));
+    render(createElement(RoomFront<ToyRoom>, { rooms: toyClient(), gameTypes: KINDS, onOpenRoom: () => undefined }));
+    await waitFor(() => expect(screen.getByTestId('rooms-empty')).toBeTruthy());
+    await openCreate();
+    expect(kindsOffered()).toEqual(['room-create-type-toy', 'room-create-type-other']);
+    expect(fetched.mock.calls.filter(([url]) => String(url).includes('external-games'))).toEqual([]);
+    fetched.mockRestore();
   });
 });
 

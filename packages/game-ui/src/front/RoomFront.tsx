@@ -34,6 +34,8 @@ import { ConstructedIcon, LockIcon, PersonIcon } from './icons.tsx';
 import { useWhoami } from '../room/whoami.ts';
 import { playRole } from '../sound/index.ts';
 import { roomFeed, type RoomFeed } from '../rooms/feed.ts';
+import { loadHostedGames } from '../rooms/hosted-games.ts';
+import { useLoad } from '../load.ts';
 import type { Look } from '@hadoku/platform-wire/look';
 import './RoomFront.css';
 
@@ -195,6 +197,8 @@ export interface RoomFrontProps<V extends RoomFrontRoom> {
    * is still recognised as a real class list, the same as a bare `className=` is.
    */
   createPanelClassName?: string;
+  /** The site's hosted games: given, read once (`loadHostedGames`, or `load`) and the rows drawn again as they land, since a card is named from them; with `offer`, Create room lists them after `gameTypes`. */
+  hostedGames?: { offer: boolean; load?: () => Promise<readonly RoomFrontGameType[]> };
 }
 
 type ListState<V> =
@@ -234,6 +238,7 @@ export function RoomFront<V extends RoomFrontRoom>({
   defaultName,
   onSectionRef,
   createPanelClassName,
+  hostedGames,
 }: RoomFrontProps<V>) {
   const [state, setState] = useState<ListState<V>>({ kind: 'loading' });
   const [creating, setCreating] = useState(false);
@@ -272,6 +277,10 @@ export function RoomFront<V extends RoomFrontRoom>({
       stop();
     };
   }, [refresh, feed]);
+
+  // After the list's own read, which goes first.
+  const hosted = useLoad<readonly RoomFrontGameType[]>(hostedGames === undefined ? null : (hostedGames.load ?? loadHostedGames), []).value ?? [];
+  const kinds = hostedGames?.offer === true ? [...gameTypes, ...hosted] : gameTypes;
 
   const retry = (): void => {
     playRole('ui.select');
@@ -378,7 +387,7 @@ export function RoomFront<V extends RoomFrontRoom>({
       {creating && (
         <CreateRoomDialog
           client={client}
-          gameTypes={gameTypes}
+          gameTypes={kinds}
           createFields={createFields}
           onClose={() => setCreating(false)}
           onOpenRoom={onOpenRoom}
