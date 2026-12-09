@@ -4,11 +4,11 @@
  *
  *   node scripts/ci/unit-seconds.ts <run-id>...    writes the table, prints each shard's rate
  *
- * A file weighs its `✓ <file> (N tests) <ms>ms` time plus its shard's per-file overhead (the
- * `Duration` line's transform, setup, collect, environment and prepare over the shard's files). A jar
- * suite (`*.jvm.test.ts`) in an older run's log gets no row: the `unit` job no longer collects one. The
- * claws are fitted and the unit is claw-4 seconds, as in `e2e-seconds.ts`, so at least one run needs a
- * claw-4 shard.
+ * A file weighs its `✓ <file> (N tests) <ms>ms` time plus its shard's per-file overhead (every field
+ * of the `Duration` line but `tests`, over the shard's files: vitest 4 names transform, setup, import
+ * and environment). A jar suite (`*.jvm.test.ts`) in an older run's log gets no row: the `unit` job
+ * no longer collects one. The claws are fitted and the unit is claw-4 seconds, as in `e2e-seconds.ts`,
+ * so at least one run needs a claw-4 shard.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -19,15 +19,16 @@ import { stripVTControlCharacters } from 'node:util';
 import { type Observation, fit } from './e2e-seconds.ts';
 
 const FILE = /^ *([✓↓×]) (\S+\.test\.tsx?) \((\d+) tests?[^)]*\)(?: (\d+)ms)?$/;
-const OVERHEAD = /Duration .*\(transform ([\d.]+)s, setup ([\d.]+)s, collect ([\d.]+)s, tests [\d.]+s, environment ([\d.]+)s, prepare ([\d.]+)s\)/;
+const DURATION = /Duration .*\((.*)\)/;
 
 /** One unit job's log: each file's seconds, its share of the shard's overhead included. */
 export function parseLog(job: string, host: string, log: string): Observation[] {
   const lines = stripVTControlCharacters(log).split('\n').map((l) => l.replace(/^\S+Z /, ''));
   const files = lines.map((l) => FILE.exec(l)).filter((m) => m !== null);
-  const d = lines.map((l) => OVERHEAD.exec(l)).find((m) => m !== null);
+  const d = lines.map((l) => DURATION.exec(l)).find((m) => m !== null);
   if (!d || files.length === 0) throw new Error(`job ${job}: no Duration line or no file lines`);
-  const overhead = d.slice(1).reduce((a, s) => a + Number(s), 0) / files.length;
+  const fields = [...d[1].matchAll(/(\w+) ([\d.]+)s/g)].filter(([, field]) => field !== 'tests');
+  const overhead = fields.reduce((a, [, , s]) => a + Number(s), 0) / files.length;
   return files.filter(([, , file]) => !file.endsWith('.jvm.test.ts')).map(([, mark, file, n, ms]) => {
     const tests = Number(n);
     return { job, host, key: `${file}|unit`, seconds: Number(ms ?? 0) / 1000 + overhead, tests, passed: mark === '×' ? 0 : tests, truncated: false };
