@@ -1474,3 +1474,68 @@ the player had to make the mana first. **Fixed by fork `1d7be7d96b4`, pinned at 
   `amount <= 0` skip is unchanged, so Auto stays greyed in that payment and the AI pays as before; the
   player clicks Food Chain. `cost-scaled-mana.jvm.test.ts` casts both creatures through it; `auto.test.ts`
   holds the rule.
+
+## A spell lit after a mana undo is refused on the click — 2026-12-09
+
+The forge-monkey's `click-refused` (5 of 5 flags in two matches): seat 0 taps a land for mana, clicks it again (the
+undo), then clicks a spell the highlight after the undo lights, and Forge refuses the click. All facts at pin `bf4bce787`.
+
+- **VERIFIED (read)** — the refusal is the click's own price. A click on an untapped card reaches
+  `InputPassPriority.onCardSelected` (`forge-gui/src/main/java/forge/gamemodes/match/input/InputPassPriority.java:350-366`),
+  which keeps `AvailableActions.offered` (`forge-ai/src/main/java/forge/ai/AvailableActions.java:116-125`) and flashes
+  `flashIncorrectAction` when nothing is left (`:361-364`). `offered` is `canTake` (`:260-262`), whose `canAfford`
+  (`:467-492`) asks the AI payer, `ComputerUtilMana.canPayManaCost` (`:483`), under a swapped-in AI controller.
+- **VERIFIED (read)** — the highlight after the undo is not a scan. A click on a tapped land is taken first by
+  `InputBase.selectCard` → `PlayerControllerHuman.tryUndo` (`forge-gui/.../match/input/InputBase.java:173`,
+  `forge-gui/src/main/java/forge/player/PlayerControllerHuman.java:3061-3068`); `afterUndo` (`:3069-3080`) adds the
+  untapped permanent to `cachedActionableCards` and keeps the rest, and `getActionableCards` reuses that cache (`:1771`).
+  The cache is the scan of the window before the undo (`chooseSpellAbilityToPlay`, `:1866-1869`), taken with the land's
+  mana floating, so a spell that mana made affordable stays lit after the mana is gone.
+- **VERIFIED (read)** — the bridge adds nothing to either: `SeatController.getActionableCards` returns
+  `super.getActionableCards` (`games/magic/server/src/play/bridge/SeatController.java:458-459`), and
+  `SeatGuiOffers.syncActionable` sends that set as `setWeaklySelectable` (`SeatGuiOffers.java:1436-1446`). The click
+  goes to Forge's input unfiltered.
+- **VERIFIED (run 48305130993, `undo-then-cast.jvm.test.ts` on `verify/w182-a-red`)** — four boards, seat 0's main,
+  tap a land, (play a land), click the tapped land to untap it, click the spell:
+  - two Wastes, Mind Stone: lit before, lit after the undo, the click answered (green);
+  - Ancient Tomb at 20 life, Mishra's Factory played after the tap, Trinisphere: dark before (two mana), lit with the
+    mana floating and after the undo, answered (green);
+  - the same at **3 life**: lit after the undo, **refused** (`undo-then-cast.jvm.test.ts:171`, "lit means castable:
+    expected 'refused' not to be 'refused'");
+  - Urborg, Tomb of Yawgmoth and Cascading Cataracts (a tapped Grim Monolith beside them), Sorcerous Spyglass: **dark
+    before the tap**, lit with Urborg's {B} floating and after the undo, **refused** (`:186`, the same message).
+  In both refused cases the spell was then cast from the same lands tapped by hand (`byHand: true`). So the spell is
+  castable: the highlight after the undo is right by accident, and the click's price (and the priority scan's, which
+  read the same untapped board as dark before the tap) is wrong. This is h2, not a stale highlight hiding an uncastable
+  spell.
+- **VERIFIED (run 48306762572, a scratch board census)** — on an untapped board, Mind Stone ({2}) is dark beside an
+  Ancient Tomb at 5, 4, 3 or 2 life and lit at 6 (run 48313237929) and 20; Trinisphere is dark beside an Ancient Tomb
+  and a Wastes at 3 life.
+  **VERIFIED (read)** that this is the AI's own fear of the Tomb's damage: the payer drops a mana ability whose
+  sub-ability the AI would not play (`ComputerUtilMana.getAvailableManaSources` `:2466`,
+  `groupSourcesByManaColor` `:2560`, `chkDrawbackWithSubs(ai, sub).willingToPlay()`), and Ancient Tomb's
+  `DBPain` (`DealDamage | Defined$ You`) is refused by `DamageDealAi.damageChooseNontargeted`
+  (`forge-ai/src/main/java/forge/ai/ability/DamageDealAi.java:865`, `restDamage + 3 >= p.getLife()`: "from this spell
+  will kill me"). A human may tap it at any life.
+- **VERIFIED (runs 48306762572, 48313237929)** — a land with a second mana ability that costs {5} prices a spell dark
+  when the board has exactly enough sources for it: Mind Stone ({2}) beside Cascading Cataracts ("{T}: Add {C}",
+  "{5}, {T}: Add five mana in any combination of colors") and one Wastes, Swamp or Urborg is dark, in either order,
+  and so is Mind Stone beside Crystal Quarry ("{5}, {T}: Add {W}{U}{B}{R}{G}") and a Wastes, and Trinisphere beside
+  Cataracts and two Wastes. With a source to spare it is lit (Mind Stone beside Cataracts and two Wastes; Trinisphere
+  beside two Cataracts and a Wastes; Sol Ring, {1}, beside Cataracts alone), and so are two Cataracts for Mind Stone (an exception the
+  assumption below does not explain). A
+  filter that costs {1} is fine (Shimmering Grotto and a Wastes: lit). **ASSUMED (not traced)**: the AI payer's test
+  payment (`ComputerUtilMana.payManaCost`, test mode, `:891-1087`) spends a source on the {5} ability, which adds {5} it
+  cannot pay (`:1053-1054`), and does not try the plain {T} instead; which line drops it was not found.
+- **The class**: the offer and the click price a human's spell with the AI payer (which sources the AI is willing to
+  use, and how far its one-pass search goes), not with what the payment input lets a human tap. Every source the payer
+  declines or misses makes a castable spell dark and refuses its click; the undo is only how the monkey saw it, because the floating mana
+  sidesteps the payer's source choice and `afterUndo` keeps that answer. The bridge's own "not enough mana" mark on a
+  dark hand card reads the same `canAfford` (`SeatController.heldBackByCost`, `SeatController.java:507,523`), so it
+  agrees with the wrong price; it is fixed by the same fork change.
+- **Where it is fixed (the jar wave, no bridge workaround)**: in the fork. `AvailableActions.canAfford` should price
+  with the sources a human may tap (not the AI's drawback and life checks: price the payer with those checks off, or
+  count the declined sources itself), and `afterUndo` should not keep a set computed with mana that no longer floats
+  (drop the spells from the widened set, or mark the cache stale so the next game-thread walk replaces it). The first
+  alone fixes the monkey's five flags (the spell becomes lit and castable before and after the undo); the second alone
+  would only turn them dark. The case is `undo-then-cast.jvm.test.ts` (saved off `verify/w182-a-red`).
