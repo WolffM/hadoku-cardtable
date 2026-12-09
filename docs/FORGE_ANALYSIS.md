@@ -1524,18 +1524,152 @@ undo), then clicks a spell the highlight after the undo lights, and Forge refuse
   Cataracts and two Wastes. With a source to spare it is lit (Mind Stone beside Cataracts and two Wastes; Trinisphere
   beside two Cataracts and a Wastes; Sol Ring, {1}, beside Cataracts alone), and so are two Cataracts for Mind Stone (an exception the
   assumption below does not explain). A
-  filter that costs {1} is fine (Shimmering Grotto and a Wastes: lit). **ASSUMED (not traced)**: the AI payer's test
-  payment (`ComputerUtilMana.payManaCost`, test mode, `:891-1087`) spends a source on the {5} ability, which adds {5} it
-  cannot pay (`:1053-1054`), and does not try the plain {T} instead; which line drops it was not found.
+  filter that costs {1} is fine (Shimmering Grotto and a Wastes: lit).
+  **VERIFIED (read; it predicts every board above, the exceptions included)**: the payer leads with the {5} ability
+  as a source "needed either way". `requiredSourcesFirst` (`ComputerUtilMana.java:1153-1190`, called for a generic
+  shard at `:948`) puts first any ability making 2 or more whose card the rest of the sources could not do without
+  (`:1176`: their total minus its card's best < the cost), and it counts the {5} ability's gross five, not the none it
+  nets. On an exact board that is true, so the test payment takes it, adds its {5} to the cost (`:1054`), and drops
+  the land from the sources (`:1058`); what is left cannot pay five. With a source to spare the test at `:1176` is
+  false (two Cataracts: 10 - 5 = 5; Cataracts and two Wastes: 7 - 5 = 2) and the plain {T} pays; a {1} cost never
+  reaches it (`:1155`, generic < 2), nor does a {1} filter (it makes one). Led with, such an ability always fails:
+  the rest is short of the cost by its own premise and now owes five more.
+- **VERIFIED (read)** — `ai.isAI()` is false for a human under `withAiController`'s swap: `Player.isAI` reads the view
+  (`forge-game/.../player/Player.java:3049-3051`), which only `dangerouslySetController` sets (`:2692`);
+  `runWithController` → `addController` (`:2633-2640`) leaves it. So the payer's `isAI()`-gated preferences
+  (`sacrificePunished` at `ComputerUtilMana.java:2358`, Black Lotus at `:963`, the Command-zone combo reserve, Lion's
+  Eye Diamond, the manland and equip checks, `AILifeThreshold`) never applied to a human's price. What applied are the
+  ungated ones: the sub-ability willingness (`:2466`, `:2560`), the life floor (`:2551-2554`, the same floor of 1 that
+  `canPayTestLifeCost` keeps for a human) and the lead in `requiredSourcesFirst`.
 - **The class**: the offer and the click price a human's spell with the AI payer (which sources the AI is willing to
   use, and how far its one-pass search goes), not with what the payment input lets a human tap. Every source the payer
   declines or misses makes a castable spell dark and refuses its click; the undo is only how the monkey saw it, because the floating mana
   sidesteps the payer's source choice and `afterUndo` keeps that answer. The bridge's own "not enough mana" mark on a
   dark hand card reads the same `canAfford` (`SeatController.heldBackByCost`, `SeatController.java:507,523`), so it
   agrees with the wrong price; it is fixed by the same fork change.
-- **Where it is fixed (the jar wave, no bridge workaround)**: in the fork. `AvailableActions.canAfford` should price
-  with the sources a human may tap (not the AI's drawback and life checks: price the payer with those checks off, or
-  count the declined sources itself), and `afterUndo` should not keep a set computed with mana that no longer floats
-  (drop the spells from the widened set, or mark the cache stale so the next game-thread walk replaces it). The first
-  alone fixes the monkey's five flags (the spell becomes lit and castable before and after the undo); the second alone
-  would only turn them dark. The case is `undo-then-cast.jvm.test.ts` (saved off `verify/w182-a-red`).
+- **Fixed by fork `1a55fbb899b`** (w183, `cardtable/w183`; the accessors the bridge reads instead of reflection are `524828d561c`): `ComputerUtilMana.pricingForAPlayer` runs a body with the
+  willingness left unasked and an ability that costs as much mana as it makes counted as making none in
+  `requiredSourcesFirst`; `AvailableActions.withAiController` runs every sweep under it (the scan, `offered`,
+  `compute`), so the AI's own payments never see it (`AvailableActionsHumanPriceTest`: the AI at 3 life still declines
+  its own Ancient Tomb, before and after a player's price). The bridge's mark reads it through
+  `AvailableActions.affordable(sa, player)` (its own controller swap) instead of `canAfford` by reflection. The life
+  floor stays: a human paying their last life would light a click that loses the game, and the payer's two floors
+  agree. No per-kind fallback is made dead: each covers a limit of the one-pass search, not a preference
+  (`canAffordWithManaRocks` the one-filter chain, `canAffordWithLife` mana-first Phyrexian shards, `canAffordWithLifeMana`
+  a Command-zone source used more than once, `canAffordWithCostScaledMana` an amount read off its own cost).
+  `afterUndo` stays: with the price fixed, the set lit after an undo is the fresh scan's set on every board of
+  `undo-then-cast.jvm.test.ts` (asserted where no land was played), because the mana that floated was the undone
+  source's own and the source is untapped again.
+
+## The jar wave w183: a restore's totals, Forge's "spell", the eval draw, the bridge's accessors — 2026-12-09
+
+Lanes B, C and D of w183, each on its own topic of `cardtable/w183` (pin `524828d561c`); F = the fork.
+
+### A game's text puts each life total on as written (w183 B)
+
+**Cause (VERIFIED, real Forge and the fork's Test build):** `GameState.setupPlayerState` runs once per player in seat
+order (F `forge-game/src/main/java/forge/game/GameState.java:1434`), and wrote the total with `p.setLife(state.life, null)`
+(`:2068` at the pin) after the players before it had their battlefields made. `Player.setLife` is a gain or a loss
+(`Player.java:425-434` at the pin): `gainLife` returns at once while any `CantGainLife` static is out (`canGainLife`,
+`Player.java:519-522` at the pin), so seat 1's 30 under seat 0's Sunspine Lynx came back 20 (forge-pvp seed 367487951,
+restart of turn 30; and `restore.jvm`'s Lynx case, RED on `bf4bce787`). The same path bumped `lifeGainedThisTurn` /
+`lifeLostThisTurn` and their "times" counts, fired `GameEventPlayerLivesChanged`, ran a `GainLife`/`LifeReduced`
+replacement on a scenario start (replacements are suppressed only on a restore, `:1431`) and queued LifeGained/LifeLost
+triggers (suppressed only until `:1452`): the trailing `life <= 0` loop (`:1495-1501`) runs after both suppressions end,
+so a negative total put on a game at 20 was 22 life lost to every LifeLost trigger on the board (Exquisite Blood).
+**Fix:** `Player.setLifeFromState` (F `Player.java:441`) writes the total and the view for every player of the shared
+team (CR 810.9) with no event, no per-turn count, no trigger, no static or replacement; `GameState.java:2068` and `:1499`
+call it, on restores and scenario starts alike. The trailing loop keeps running after the state-based check (a puzzle may
+start at 0 or below, PS_NEO4).
+
+**The other totals `setupPlayerState` writes (census):**
+- Lands played: `setLandsPlayedThisTurn` (`Player.java:2343`) is a direct write. VERIFIED by reading.
+- The Ring: `setNumRingTemptedYou` (`Player.java:3541`) direct; `setRingLevel` (`Player.java:3487`) builds the Ring's
+  statics and triggers directly, no static consulted. VERIFIED by reading.
+- Speed: `setSpeed` (`Player.java:1996`) direct; `createSpeedEffect` (`:2001`) reads only `noSpeed()` (`:1990`, the field
+  `speed == 0`), no static. VERIFIED by reading.
+- Player counters and poison: `applyCountersToGameEntity` (`GameState.java:2126`) → `Player.addCounterInternal`
+  (`Player.java:902`), which checks no "can't get counters" static (that is `addCounter`'s) and runs CounterAdded
+  triggers, suppressed until `GameState.java:1452`. VERIFIED by reading; not run.
+- Mana pool: `updateManaPool` (`GameState.java:2120-2121`) calls `AbilityManaPart.produceMana(null)`
+  (`AbilityManaPart.java:152`), whose ProduceMana replacement runs only when the ability has a root
+  (`AbilityManaPart.java:175-190`, `root == null` here), so no replacement applies on a restore or a scenario start (the
+  draft's "suppressed only on a restore" does not hold: none runs); its ManaAdded trigger is suppressed. VERIFIED by
+  reading; not run.
+- Battlefield cards: `moveToPlay` (`GameState.java:2106`) is a zone change whose Moved replacements are suppressed on a
+  restore only (`:1431`); no static refuses entering in `GameAction.moveTo`. Tapped, sickness and counters are written
+  back after the move (`:2109-2111`), so "enters tapped" or "enters with counters" changes nothing. ASSUMED, not run: on
+  a **scenario start** a Moved replacement on an earlier seat's board (Containment Priest: a creature that "wasn't cast"
+  is exiled instead) changes a later seat's battlefield. Not a one-line direct write (turning replacements off for
+  every scenario start changes Forge's puzzles too): queued, failing case idea: a scenario with Containment Priest on
+  seat 0's battlefield and Grizzly Bears on seat 1's starts with the Bears in exile.
+- Same class outside this file, queued: `GameSnapshot.assignPlayerState` (`GameSnapshot.java:180`, the experimental
+  whole-game rollback, `Game.restoreGameState`, off unless `EXPERIMENTAL_RESTORE_SNAPSHOT`, ASSUMED off for us) puts the
+  total back with `setLife` into the live game, where a Lynx on the board refuses the gain and LifeLost triggers run;
+  `GameCopier` (`GameCopier.java:121`, AI simulation) does too, but on a new game with no cards yet and rewrites the
+  per-turn counts after, so nothing refuses it (ASSUMED by reading).
+
+### Forge's words for a stack target, and the Soul Spike roll's shift (w183 C, 2026-12-09)
+
+**Verified.** A target restriction with no `TgtPrompt$`/`ValidTgtsDesc$` is worded by Forge itself:
+`TargetRestrictions` builds `validTgtsDesc` with `Lang.buildValidDesc` (F `forge-game/src/main/java/forge/game/spellability/TargetRestrictions.java:150`)
+and asks `"Select target " + validTgtsDesc` (`:158`). `Lang.formatValidDesc` left the `inZoneStack` qualifier out, so
+Venser read "Select target permanent or card". On `cardtable/w183-c` it marks the qualifier
+(F `forge-core/src/main/java/forge/util/Lang.java:343-347`) and makes the noun a spell after the loop (`:414-417`):
+`Card.inZoneStack` → "spell", `Card.inZoneStack+Creature` → "creature spell", `Card.inZoneStack+OppCtrl` → "spell an
+opponent controls"; a noun that is neither `card` nor a core type is left as it was. Forge's own hand-written prompts for
+the shape say "spell" (`subtlety.txt`, `jeskai_revelation.txt`, `commit_memory.txt`). 11 script lines in 10 cards (+1
+rebalanced) reach the default (git grep `ValidTgts\$[^|]*inZoneStack` without `TgtPrompt\$|ValidTgtsDesc\$` over
+`forge-gui/res/cardsfolder`): Bilbo's Gambit, Brutal Expulsion, Divide by Zero (+A-), Fatehold Charm, Press the Enemy,
+Reprieve, Sink into Stupor, Spellscorn Coven, Unsubstantiate, Venser. Pinned by `LangValidDescTest.anObjectOnTheStackIsASpell`
+(F `forge-gui-desktop/src/test/java/forge/util/LangValidDescTest.java:51-55`): red on the base (48329271178, 48330987294),
+green with the fix (48329371002, Java 17 and 21); the "only when the noun is card" mutation reds the `+Creature` case
+(48329416439). Real Forge: Venser's title is "Select target permanent or spell" (`e2e/w53-prompt-words.spec.ts`, C-1).
+
+**Verified, the Soul Spike roll.** The "one extra draw on the AI's eval thread" the 12-04 sync queued does not exist.
+The eval thread's `ComputerUtilCombat.lifeInDanger` draw (F `forge-ai/src/main/java/forge/ai/ComputerUtilCombat.java:486`)
+before `ComputerUtilCard.useRemovalNow`'s roll (F `forge-ai/src/main/java/forge/ai/ComputerUtilCard.java:1557`) is
+upstream's too (upstream trace 47434341324). In `AiReportScenarioTest` the test's thread is bound to no game
+(`MyRandom.getBound() == null`, printed `bound=false`), so the eval thread (`MyRandom.propagate`, F
+`forge-ai/src/main/java/forge/ai/AiController.java:3491`) draws the test's own seeded stream, after `Match.<init>`'s
+`nextLong` (F `forge-game/src/main/java/forge/game/Match.java:57`, commit `044b338ca2e`), which `java.util.Random` serves
+as two `next(32)`. Replaying `java.util.Random` (`nextLong`, `nextInt(80)`, two `nextFloat`) gives both of our rolls for
+seeds 0-7 to the printed digit and upstream's three traced rolls likewise; the second roll decides (OK on seeds 1, 4, 5,
+as run 47431309254). Scratch run 48330979159 (`cardtable/w183-c-draw-1`) printed exactly the predicted values. So the
+whole shift is `044b338ca2e`'s deliberate `nextLong`; `b1f1ec505a2`/`c91709b3eb7` add no draw. No fix.
+
+**Assumed, not traced.** That a live match's game thread is bound (so in production the eval thread draws the match's own
+random, not a thread stream): read from `044b338ca2e`'s message and `MyRandom`'s doc (F
+`forge-core/src/main/java/forge/util/MyRandom.java:34-40`), not measured in a match here. Why the first of the two eval
+rolls does not decide the scenario (seed 0's first roll is 0.027 and it still fails) was not traced.
+
+### The bridge's reflective reads become fork accessors (w183 D, fork `cardtable/w183-d` 696e163a0a9)
+
+**Verified (read at the base pin `bf4bce787`, and the accessor commit is additive: `git diff bf4bce787 696e163a0a9 --shortstat` = 15 files, +64, -0).**
+The bridge read 30 (class, member) pairs of Forge it could not call: 44 `field(...)` reads through
+`SeatGuiFrames.field` and 11 direct reflective sites (the ledger's count, re-taken by
+`grep -nE "\bfield\(|getDeclared|getMethod\(|setAccessible" bridge/*.java` on 9f50066ac). Four were already
+public at the pin and needed no fork change: `TriggerHandler.getDelayedTriggers()` and
+`getPlayerDefinedDelayedTriggers()` (`forge-game/.../trigger/TriggerHandler.java:69,73`, read-only views),
+`InputPayMana.isActivatingManaAbility()` (the `locked` flag, `forge-gui/.../match/input/InputPayMana.java:520` at the
+pin's `:514`), `InputSelectEntitiesFromList.getValidChoices()` (`InputSelectEntitiesFromList.java:105`), and
+`PlayerControllerHuman.getAnnouncing()` (`PlayerControllerHuman.java:384`). The rest gained a public getter named
+for the member, or a public wrapper of the non-public method (no member widened): `InputAttack.java:70`
+(`getCombat`, `getRejectionReason`), `InputBlock.java:54` (`getCombat`, `getDefender`), `InputConfirm.java:52`
+(`getMessage`, `getYesButtonText`, `getNoButtonText`, `getSa`, `getAffectedCards` read-only),
+`InputConfirmMulligan.java:53` (`getStartingPlayer`), `InputSelectTargets.java:47` (`getSa`, `getChoices`
+read-only, `getFilter`, `isMustTargetFiltered`), `InputSelectManyBase.java:29` (`getSa`, `getMin`, `getMax`),
+`InputPayMana.java:55` (`getPhyLifeToLose`, `getPlayer`, `getManaCost`, `getSaPaidFor`), `InputBase.java:63`
+(`hasFinished`, since `isFinished()` is protected final at `:62` and stays so), `InputSelectCardsForConvokeOrImprovise.java:36`
+(`getAvailableCards`, `getMaxSelectable`), `MagicStack.java:71` (`getSimultaneousStackEntryList`,
+`getActivePlayerSAs`, read-only), `ReplacementHandler.java:59` (`getHasRun`, read-only), `Card.java:4119`
+(`getChangedCardTypesCharacterDefining`, a copy of the values, as `getChangedCardTypes` at `:4105` copies),
+`CardTraitBase.java:301` (`setMapParams`, the one setter: the bridge swaps in a recording map on a COPY of a
+static to see which keys a check reads; `commonRequirementsMet` wraps the protected `meetsCommonRequirements`),
+`StaticAbility.java:134` (`layersOfParams` wraps the private `generateLayer`), `CostAdjustment.java:528`
+(`isRequirementMet`, `applyRaiseCost`, `applyReduceCost`, `applySetCost` wrap the four private static steps).
+No new method has a caller inside Forge.
+**Kept by reflection (assumed to move when lane A's `PlayerControllerHuman`/`AvailableActions` accessors join the
+pin, not checked by D):** `PlayerControllerHuman.macros` and `.cachedActionableCards` (`BridgeGui`),
+`AvailableActions.canAfford` (`SeatController`), and `PlayerControllerHuman.spellViewCache` (`SeatGui.offerCache`),
+the eight lines `bridge-source.test.ts`'s `REFLECTION_KEPT` lists.
