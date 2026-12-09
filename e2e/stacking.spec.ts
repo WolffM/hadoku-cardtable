@@ -244,7 +244,9 @@ forgeTest(titled('a card piled behind a tapped card is drawn upright: only its o
   await expect(card(a!), 'the base is tapped').toHaveAttribute('data-tapped', 'true', { timeout: 10_000 });
   await expect(card(b!), 'the card behind it is not').not.toHaveAttribute('data-tapped');
   const turned = (id: string) =>
-    page.evaluate((cid) => {
+    page.evaluate(async (cid) => {
+      // Read at the end of the card's turn (`card-badges.css` eases it), never mid-way.
+      await Promise.all(document.querySelector(`li.board-card[data-card-id="${cid}"]`)!.getAnimations().map((a) => a.finished));
       const face = document.querySelector(`li.board-card[data-card-id="${cid}"] > .board-card__face > .card`)!;
       const t = getComputedStyle(face).transform;
       // A quarter turn: the matrix's a and d are ~0, b and c are ±1. Upright: none, or the identity.
@@ -304,11 +306,17 @@ forgeTest(titled('a box drawn over four lands taps those four and no others, and
   for (const id of lands.slice(0, 4)) {
     await expect.poll(() => tappedOrPending(id), { message: `land ${id} is drawn tapped (really or optimistically) within one frame of the release`, timeout: 1_000 }).toBe(true);
   }
+  // And the fourth act had not yet reached the wire when all four were already drawn tapped (read before their turns end).
+  const selectCardActs = () =>
+    messages(alice).filter((m) => m.kind === 'c2s' && typeof m.msg === 'object' && m.msg !== null && (m.msg as { method?: string }).method === 'selectCard').length;
+  expect(selectCardActs(), 'not every boxed land’s own selectCard has reached the wire yet').toBeLessThan(4);
   // Not only the attribute: `card.css`'s own `data-tapped-pending` selector draws the SAME
   // quarter turn `data-tapped` does — read the computed transform, the way the piled-card test
   // above reads it, so the visual turn is proven, not just the state that is supposed to cause it.
   const turnedNow = (id: string) =>
-    page.evaluate((cid) => {
+    page.evaluate(async (cid) => {
+      // Each one's turn started at the release (`card-badges.css` eases it): read where it ends.
+      await Promise.all(document.querySelector(`li.board-card[data-card-id="${cid}"]`)?.getAnimations().map((a) => a.finished) ?? []);
       const face = document.querySelector(`li.board-card[data-card-id="${cid}"] > .board-card__face > .card`);
       if (face === null) return false;
       const t = getComputedStyle(face).transform;
@@ -321,10 +329,6 @@ forgeTest(titled('a box drawn over four lands taps those four and no others, and
   for (const id of lands.slice(0, 4)) {
     expect(await turnedNow(id), `land ${id} is drawn visually turned (quarter rotation) at the same moment, not only flagged`).toBe(true);
   }
-  // And the fourth act had not yet reached the wire when all four were already drawn tapped.
-  const selectCardActs = () =>
-    messages(alice).filter((m) => m.kind === 'c2s' && typeof m.msg === 'object' && m.msg !== null && (m.msg as { method?: string }).method === 'selectCard').length;
-  expect(selectCardActs(), 'not every boxed land’s own selectCard has reached the wire yet').toBeLessThan(4);
 
   for (const id of lands.slice(0, 4)) await expect(card(id), `land ${id} is tapped`).toHaveAttribute('data-tapped', 'true', { timeout: 20_000 });
   // Long enough for a fifth tap to have landed if the sweep had run on.

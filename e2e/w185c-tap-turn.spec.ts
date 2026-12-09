@@ -64,7 +64,13 @@ async function watchTurns(page: Page, id: number): Promise<void> {
             if (next >= end) a.finish();
             else a.currentTime = next;
           }
-          const drawn = art.getBoundingClientRect();
+          // Less the art's own lift under the pointer (its `translate`, the hover's and the ring's, not the turn's), turned with the face.
+          const [lx, ly] = getComputedStyle(art).translate.split(' ').map((n) => parseFloat(n) || 0);
+          const faceTurn = getComputedStyle(art.parentElement!).transform;
+          const m = faceTurn === 'none' ? new DOMMatrix() : new DOMMatrix(faceTurn);
+          const drawn = DOMRect.fromRect(art.getBoundingClientRect());
+          drawn.x -= m.a * (lx ?? 0) + m.c * (ly ?? 0);
+          drawn.y -= m.b * (lx ?? 0) + m.d * (ly ?? 0);
           const own = li.getBoundingClientRect();
           const style = getComputedStyle(li);
           const place = { left: own.left, right: own.right, top: own.top - parseFloat(style.marginTop), bottom: own.bottom + parseFloat(style.marginBottom) };
