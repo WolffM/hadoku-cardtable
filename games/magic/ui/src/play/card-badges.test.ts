@@ -650,7 +650,7 @@ describe('§A.15 — a card’s state is drawn', () => {
 
     const css = styled(CANVAS_CSS);
     const r = 488 / 680;
-    const scaleOf = (transform: string): number => Number(/scale\(([-\d.e]+)\)/.exec(transform)?.[1]);
+    const scaleOf = (transform: string): number => [...transform.matchAll(/scale\(([-\d.e]+)\)/g)].reduce((at, m) => at * Number(m[1]), 1);
     const marginOf = (value: string): number => Number(/(-?[\d.e+-]+)%/.exec(value)?.[1] ?? 0) / 100;
     for (const tapped of [true, false]) {
       const li = card(renderBoard(withState({ tapped, summoningSick: true })).container);

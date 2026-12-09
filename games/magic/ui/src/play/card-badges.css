@@ -1218,13 +1218,13 @@
   top: 50%;
   left: 50%;
   width: calc(100% * 488 / 680);
-  transform: translate(-50%, -50%) rotate(var(--card-turn)) scale(calc(680 / (488 * cos(var(--card-turn)) + 680 * sin(var(--card-turn)))));
+  transform: translate(-50%, -50%) var(--card-turn-drawn) scale(calc(680 / 488));
 }
 
 /*
- * The turn: `--card-turn` eases 0 ↔ 90deg on the `<li>`, the layout above changing at once. The art turns in the landscape
- * box, the face turns back in the portrait one (upright art is never transformed), scaled so the drawn width stays the face's
- * (w·cos θ + h·sin θ = w) and its height in the row's place (`e2e/table-fit.spec.ts`); the overlays ride its edges. Motion off: a snap.
+ * The turn: `--card-turn` eases 0 ↔ 90deg on the `<li>`, the layout above changing at once: the art turns in the landscape box,
+ * the face turns back in the portrait one (upright art is never transformed), scaled so the drawn width stays the face's (w·cos θ
+ * + h·sin θ = w), its height in the row's place (`e2e/table-fit.spec.ts`), the overlays on its edges. Motion off, portrait lands: a snap.
  */
 @property --card-turn {
   syntax: '<angle>';
@@ -1235,11 +1235,12 @@
 .board-card {
   --card-turn: 0deg;
   --card-box: calc(680 / 488);
+  --card-turn-drawn: rotate(var(--card-turn)) scale(calc(488 / (488 * cos(var(--card-turn)) + 680 * sin(var(--card-turn)))));
   transition: --card-turn 220ms var(--ease-house, ease-out);
 }
 
 .board-card > .board-card__face {
-  transform: translate(0, var(--turn-pivot, 0%)) rotate(var(--card-turn)) scale(calc(488 / (488 * cos(var(--card-turn)) + 680 * sin(var(--card-turn))))) translate(0, calc(-1 * var(--turn-pivot, 0%)));
+  transform: translate(0, var(--turn-pivot, 0%)) var(--card-turn-drawn) translate(0, calc(-1 * var(--turn-pivot, 0%)));
 }
 
 .board-card > :is(.board-card__marks, .board-card__counters, .board-card__tags, .board-card__relations, .board-card__pt, .board-card__picked, .board-card__type-pill) {
@@ -1252,7 +1253,6 @@
   }
 }
 
-/* Portrait's land strip tilts a tapped land rather than turning it (`portrait.css`): nothing to ease. */
 :root[data-layout='portrait'] [data-testid$='-lands'] > .board-card {
   transition: none;
 }
