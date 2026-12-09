@@ -208,18 +208,21 @@ jobs:
       # always ships. After the manifest, the version and the build, so it
       # packs what this leg would publish, the same way the pack below does.
       #
-      # REPORT MODE: `ships` is always 'true' and the would-be verdict is a
-      # notice. The publish here is split across jobs: this leg STAGES the
-      # tarball and `github-packages` publishes whatever was staged. So the
-      # GitHub Packages stage and the npmjs stage read `ships`, and nothing
-      # else does (hadoku_site's check:repo-policy enforces it). The version
-      # handed to dependents is this gate's `version`, which after an enforced
-      # skip is the newest's, so a dependent names a version that exists.
-      # `sha` is the commit CI passed, the one stamped into the build.
+      # ENFORCED since 2026-12-09, after the fleet's shadow review (hadoku_site
+      # docs/planning/publish-gate-2026-11-25.md, "Step 6 result"): a skip sets
+      # `ships` to 'false' and puts package.json back to the newest version.
+      # The publish here is split across jobs: this leg STAGES the tarball and
+      # `github-packages` publishes whatever was staged. So the GitHub Packages
+      # stage and the npmjs stage read `ships`, and nothing else does
+      # (hadoku_site's check:repo-policy enforces it). The version handed to
+      # dependents is this gate's `version`, which after a skip is the newest's,
+      # so a dependent names a version that exists. `sha` is the commit CI
+      # passed, the one stamped into the build.
       - name: Gate ${{ matrix.package }}'s publish
         id: gate
         uses: WolffM/hadoku-actions/publish-gate@v1
         with:
+          mode: enforce
           package-dirs: ${{ env.DIR }}
           sha: ${{ needs.decide.outputs.sha }}
         env:
