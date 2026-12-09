@@ -200,6 +200,8 @@ public final class PlayBridge {
      * {@code life-throw}: every read of {@link SeatGui#lifePaying} throws, as one did when the game thread
      * took a mind-control controller off a player between Forge's own isEmpty and lastEntry.
      * {@code act-throw}: a seat's OK press throws as Forge's server runs it, as an engine bug in an act would.
+     * {@code late-finish}: 1 s after a match says {@code stopped}, each of its seats is told {@code finishGame},
+     * as Forge's client does when its game's end reaches the seat only after the bridge has let the match go.
      */
     static final String FAULT = System.getProperty("cardtable.fault", "");
 
@@ -751,6 +753,12 @@ public final class PlayBridge {
                 MATCHES.remove(match.matchId);
                 GAME_THREADS.values().removeIf(owner -> owner == match);
                 match.emit(line("stopped"));
+                if ("late-finish".equals(FAULT)) {
+                    CompletableFuture.runAsync(() -> {
+                        System.err.println("[bridge] cardtable.fault=late-finish: match " + match.matchId + "'s seats told finishGame after its stop");
+                        match.seatGuis.values().forEach(SeatGui::finishGame);
+                    }, CompletableFuture.delayedExecutor(1, TimeUnit.SECONDS)).exceptionally(e -> { e.printStackTrace(System.err); return null; });
+                }
             }
         }, "bridge-match-" + match.matchId);
         t.setDaemon(true);
