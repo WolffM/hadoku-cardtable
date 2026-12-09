@@ -1009,7 +1009,8 @@ The rooms' hand smoothing setting (`MatchSpec.handSmoothing`) is Forge's own
 - **VERIFIED (read)** — a human player reaches that payer at every priority window: the fork's
   `AvailableActions.scan` prices each spell in hand with `ComputerUtilMana.canPayManaCost` under a
   swapped-in AI controller (`forge-ai/.../AvailableActions.java:318-326`), and the bridge's X bound
-  does the same (`PlayBridge.java`'s `affordableX`).
+  does the same (`SeatGui.java`'s `affordableX`). The scan's half is fixed by fork `1a55fbb899b`; the X
+  bound's is still open (see "A spell lit after a mana undo is refused on the click", its last bullet).
 - **VERIFIED (production, m-305dcd0165f1)** — with Mind Stone-and-up spells in hand, tapping Black
   Lotus sent no `getChoices` after the sacrifice confirm and floated {W}{W}{W}. Fork commit
   `6e71db52` snapshots every candidate's express choice when a payment starts and puts it back at
@@ -1560,6 +1561,15 @@ undo), then clicks a spell the highlight after the undo lights, and Forge refuse
   `afterUndo` stays: with the price fixed, the set lit after an undo is the fresh scan's set on every board of
   `undo-then-cast.jvm.test.ts` (asserted where no land was played), because the mana that floated was the undone
   source's own and the source is untapped again.
+- **Open, found by reading at the pin `524828d56` (w184 C, 2026-12-09): the X picker's bound is still the AI's
+  price.** `SeatGui.affordableX` (`games/magic/server/src/play/bridge/SeatGui.java:300-311`) tries each X with
+  `ComputerUtilMana.canPayManaCost` under a bare `PlayerControllerAi` (`payer.runWithController`), outside
+  `pricingForAPlayer`, so the willingness check (`aiDeclines`, F `ComputerUtilMana.java:81-82`, read by
+  `getAvailableManaSources` `:2496` and `groupSourcesByManaColor` `:2590`) and the `{5},{T}` lead (`:1187`) are the AI's:
+  an X spell's highest X leaves out Ancient Tomb or a painland at low life while the offer counts them. The bridge
+  cannot run it under the player's price: `pricingForAPlayer` is package-private (F `ComputerUtilMana.java:70`). Queued
+  for the next jar wave: a public entry in the fork (an `AvailableActions` method that prices one X, or a public
+  `pricingForAPlayer`), then `affordableX` calls it. Not measured in a match.
 
 ## The jar wave w183: a restore's totals, Forge's "spell", the eval draw, the bridge's accessors — 2026-12-09
 
@@ -1638,10 +1648,22 @@ seeds 0-7 to the printed digit and upstream's three traced rolls likewise; the s
 as run 47431309254). Scratch run 48330979159 (`cardtable/w183-c-draw-1`) printed exactly the predicted values. So the
 whole shift is `044b338ca2e`'s deliberate `nextLong`; `b1f1ec505a2`/`c91709b3eb7` add no draw. No fix.
 
-**Assumed, not traced.** That a live match's game thread is bound (so in production the eval thread draws the match's own
-random, not a thread stream): read from `044b338ca2e`'s message and `MyRandom`'s doc (F
-`forge-core/src/main/java/forge/util/MyRandom.java:34-40`), not measured in a match here. Why the first of the two eval
-rolls does not decide the scenario (seed 0's first roll is 0.027 and it still fails) was not traced.
+**Verified by reading at the pin `524828d56` (w184 C, 2026-12-09): a live match's threads draw its own random.** A
+thread is bound by `MyRandom.bind` for a scope and a task carries its submitter's binding with `propagate`/`bindTo`
+(F `forge-core/src/main/java/forge/util/MyRandom.java:178-218`); `getRandom` answers the bound random, else the thread's
+own stream (`:154-157`, `random` an `InheritableThreadLocal` of its own, `BOUND` a plain `ThreadLocal`, `:87`, `:137`), so
+an unbound thread never draws another match's random. The bridge binds its start thread to the match's random while it
+builds the players and starts the match (`PlayBridge.play`, `games/magic/server/src/play/bridge/PlayBridge.java:1094-1100`),
+so `Match.<init>` adopts it (F `forge-game/src/main/java/forge/game/Match.java:56-57`). `HostedMatch` starts the game
+through `GameAction.invoke` (F `forge-gui/src/main/java/forge/gamemodes/match/HostedMatch.java:323,339`), which binds
+every task handed to the game thread to the game's random, "the caller may be a UI thread, or another game's thread"
+(F `forge-game/src/main/java/forge/game/GameAction.java:2572-2580`), and `Match.startGame` binds `game.getRandom()` around
+`playGame` (F `Match.java:106-110`). The eval thread is made with `new Thread(MyRandom.propagate(future), "Game AI Eval")`
+(F `forge-ai/src/main/java/forge/ai/AiController.java:3490-3491`), and the attack pool's tasks are propagated at
+submission (F `forge-ai/src/main/java/forge/ai/AiAttackController.java:1134-1135`), so both draw the deciding game's
+random. Not traced: whether any draw happens on a thread outside these (a net channel thread, the bridge's own reads);
+such a draw would take that thread's own stream, never another match's. Still not traced: why the first of the two
+eval rolls does not decide the scenario above (seed 0's first roll is 0.027 and it still fails).
 
 ### The bridge's reflective reads become fork accessors (w183 D, fork `cardtable/w183-d` 696e163a0a9)
 

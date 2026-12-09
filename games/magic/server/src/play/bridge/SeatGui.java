@@ -292,10 +292,10 @@ final class SeatGui extends SeatGuiOffers {
 
     /**
      * The most X this seat can pay for {@code sa}, or null when {@code sa} has no X in its mana cost.
-     * Its mana cost is tried at each X the way the actionable highlight tries a play
-     * ({@code AvailableActions.canAfford}: Forge's own payer, {@code ComputerUtilMana.canPayManaCost},
-     * under an AI controller so nothing prompts), so the sources its other costs use (Kessig Wolf
-     * Run's own tap) are left out. Forge's game thread is parked on this ask while it runs.
+     * Its mana cost is tried at each X by Forge's AI payer ({@code ComputerUtilMana.canPayManaCost}) under an AI controller
+     * so nothing prompts, leaving out the sources its other costs use (Kessig Wolf Run's own tap). That is the AI's price,
+     * not the player's the offer uses ({@code AvailableActions.affordable}): Ancient Tomb or a painland at low life is left
+     * out, as {@code ComputerUtilMana.pricingForAPlayer} is package-private in the fork. The game thread waits meanwhile.
      */
     private Integer affordableX(final SpellAbility sa) {
         if (sa == null || sa.getPayCosts() == null) { return null; }

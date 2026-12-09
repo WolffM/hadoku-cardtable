@@ -134,8 +134,8 @@ abstract class SeatGuiFrames extends NetworkGuiGame {
         final JsonArray out = new JsonArray();
         if (game == null) { lifeHeld.clear(); return out; }
         for (final forge.game.player.Player p : game.getPlayers()) {
-            // Read once: the game thread swaps in an AI controller while it prices the highlight
-            // (AvailableActions.canAfford), so a second read can find it gone mid-check.
+            // Read once: an AI controller is swapped in while a play is priced (the fork's AvailableActions.withAiController,
+            // around its scan, affordable and offered; affordableX's own), so a second read can find it gone mid-check.
             final PlayerControllerHuman hc = p.getController() instanceof PlayerControllerHuman c ? c : null;
             final boolean human = hc != null;
             final Object open = human ? hc.getInputQueue().getInput() : null;
