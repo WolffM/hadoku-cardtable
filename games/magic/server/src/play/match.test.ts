@@ -30,7 +30,7 @@ import type { HostEvents, MatchRecord, MatchHost, MatchHostFactory, TurnSnapshot
 import type { ForgeMatchSpec } from './forge-spec.js';
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
 import { createMatchRegistry, NEW_GAME_CLOCK_GRACE_MS, type Match, type MatchSpecWithIdentity } from './match.js';
-import { AFTER_PROBE, castOwn, envelopesFor, harness, OPENING, OWN_CARD, PROBE_ASK, PROBE_AT, push, TWO_HUMANS, type Harness } from './match.testing.js';
+import { AFTER_PROBE, castOwn, envelopesFor, harness, OPENING, OWN_CARD, PROBE_ASK, PROBE_AT, push, pushFrames, TWO_HUMANS, type FrameArgs, type Harness } from './match.testing.js';
 import { frameGist, MATCH_ENDED_TITLE, PENDING_REVEAL_CHOICE_MS, SAYS_KEPT } from './match/forge-frames.js';
 import { ANSWER_SILENCE_MS } from './match/forge-frames.js';
 import { ACT_SILENCE_MS, WATCHER_SEAT } from './match/forge-session.js';
@@ -309,16 +309,12 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 
 	describe("the seat's own click's one-ability offer, which its browser answers by itself", () => {
 		const offer = (callId: string, hostCard: number) => ({
-			t: 'frame' as const,
-			seat: 0,
-			frame: {
-				kind: 'ask' as const,
-				callId,
-				method: 'getAbilityToPlay' as const,
-				hostCard: { kind: 'card' as const, id: hostCard },
-				abilities: [{ kind: 'spellAbility' as const, id: 255, label: 'Play land' }],
-				triggerEvent: null,
-			},
+			kind: 'ask' as const,
+			callId,
+			method: 'getAbilityToPlay' as const,
+			hostCard: { kind: 'card' as const, id: hostCard },
+			abilities: [{ kind: 'spellAbility' as const, id: 255, label: 'Play land' }],
+			triggerEvent: null,
 		});
 		const click = (h: Harness, card: number) =>
 			h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: card }, otherCardViewsToSelect: [], triggerEvent: null }));
@@ -333,7 +329,7 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 			vi.advanceTimersByTime(200);
 			const before = h.told.length;
 			click(h, 121);
-			h.host.push(offer('land-1', 121));
+			push(h, 0, offer('land-1', 121));
 			expect(h.sent.some((s) => s.envelope.frame.kind === 'ask' && (s.envelope.frame as { callId: string }).callId === 'land-1'), 'the browser is asked').toBe(true);
 			vi.advanceTimersByTime(400);
 			expect(h.match.session.seatIdentities()[0]).not.toHaveProperty('waitingOn');
@@ -349,19 +345,15 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 			h.match.session.fromClient(1, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
 			vi.advanceTimersByTime(200);
 			const before = h.told.length;
-			h.host.push({
-				t: 'frame',
-				seat: 0,
-				frame: {
-					kind: 'ask',
-					callId: 'leak-1',
-					method: 'getChoices',
-					message: 'Select target spell',
-					min: 0,
-					max: 1,
-					choices: [{ key: 'c0', label: 'Memnite', ref: { kind: 'stackItem', id: 7 } }],
-					selected: [],
-				},
+			push(h, 0, {
+				kind: 'ask',
+				callId: 'leak-1',
+				method: 'getChoices',
+				message: 'Select target spell',
+				min: 0,
+				max: 1,
+				choices: [{ key: 'c0', label: 'Memnite', ref: { kind: 'stackItem', id: 7 } }],
+				selected: [],
 			});
 			expect(h.sent.some((s) => s.envelope.frame.kind === 'ask' && (s.envelope.frame as { callId: string }).callId === 'leak-1'), 'the browser is asked').toBe(true);
 			vi.advanceTimersByTime(400);
@@ -378,7 +370,7 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 			vi.advanceTimersByTime(200);
 			const before = h.told.length;
 			click(h, 121);
-			h.host.push(offer('land-2', 121));
+			push(h, 0, offer('land-2', 121));
 			vi.advanceTimersByTime(400);
 			expect(h.match.session.seatIdentities()[0]).not.toHaveProperty('waitingOn');
 			expect(h.told.slice(before).some((seats) => seats[0]?.waitingOn !== undefined), 'never told').toBe(false);
@@ -457,17 +449,19 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 			};
 		}
 		function openGame(h: Harness, table: Record<string, unknown>): void {
-			h.host.push(
-				{ t: 'frame', seat: 1, frame: { kind: 'notify', method: 'setGameView', payload: { gameView: table, sequenceNumber: -1 } } },
-				{ t: 'frame', seat: 0, frame: { kind: 'notify', method: 'setGameView', payload: { gameView: table, sequenceNumber: -1 } } },
-				{ t: 'frame', seat: 1, frame: { kind: 'notify', method: 'openView', payload: { myPlayers: [1] } } },
-				{ t: 'frame', seat: 0, frame: { kind: 'notify', method: 'openView', payload: { myPlayers: [0] } } },
+			pushFrames(
+				h,
+				[1, { kind: 'notify', method: 'setGameView', payload: { gameView: table, sequenceNumber: -1 } }],
+				[0, { kind: 'notify', method: 'setGameView', payload: { gameView: table, sequenceNumber: -1 } }],
+				[1, { kind: 'notify', method: 'openView', payload: { myPlayers: [1] } }],
+				[0, { kind: 'notify', method: 'openView', payload: { myPlayers: [0] } }],
 			);
 		}
 		function askAbout(h: Harness, cardId: number): void {
-			h.host.push(
-				{ t: 'frame', seat: 0, frame: promptFrame('deciding', { card: cardId }) },
-				{ t: 'frame', seat: 0, frame: { kind: 'ask', callId: 'w60-ask', method: 'showConfirmDialog', message: 'm', title: 't', yesButtonText: 'Yes', noButtonText: 'No', defaultYes: false } },
+			pushFrames(
+				h,
+				[0, promptFrame('deciding', { card: cardId })],
+				[0, { kind: 'ask', callId: 'w60-ask', method: 'showConfirmDialog', message: 'm', title: 't', yesButtonText: 'Yes', noButtonText: 'No', defaultYes: false }],
 			);
 		}
 
@@ -508,21 +502,18 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 			};
 		}
 		function openGame(h: Harness, table: Record<string, unknown>): void {
-			h.host.push(
-				{ t: 'frame', seat: 1, frame: { kind: 'notify', method: 'setGameView', payload: { gameView: table, sequenceNumber: -1 } } },
-				{ t: 'frame', seat: 0, frame: { kind: 'notify', method: 'setGameView', payload: { gameView: table, sequenceNumber: -1 } } },
-				{ t: 'frame', seat: 1, frame: { kind: 'notify', method: 'openView', payload: { myPlayers: [1] } } },
-				{ t: 'frame', seat: 0, frame: { kind: 'notify', method: 'openView', payload: { myPlayers: [0] } } },
+			pushFrames(
+				h,
+				[1, { kind: 'notify', method: 'setGameView', payload: { gameView: table, sequenceNumber: -1 } }],
+				[0, { kind: 'notify', method: 'setGameView', payload: { gameView: table, sequenceNumber: -1 } }],
+				[1, { kind: 'notify', method: 'openView', payload: { myPlayers: [1] } }],
+				[0, { kind: 'notify', method: 'openView', payload: { myPlayers: [0] } }],
 				// The priority prompt that precedes the resolve — card: null, exactly as measured.
-				{ t: 'frame', seat: 0, frame: promptFrame('Priority: Seat 1\nStack: 1 to Resolve.') },
+				[0, promptFrame('Priority: Seat 1\nStack: 1 to Resolve.')],
 			);
 		}
 		function openSelection(h: Harness, min: number, max: number, cardIds: number[]): void {
-			h.host.push({
-				t: 'frame',
-				seat: 0,
-				frame: { kind: 'notify', method: 'setSelectables', cards: cardIds.map((id) => ({ kind: 'card', id })), min, max, players: [] },
-			});
+			push(h, 0, { kind: 'notify', method: 'setSelectables', cards: cardIds.map((id) => ({ kind: 'card', id })), min, max, players: [] });
 		}
 
 		it('min === max === 1 reuses chooseSingleEntityForEffect’s own verb slot', () => {
@@ -546,28 +537,20 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 			const h = waitingHarness();
 			openGame(h, { ...gameViewWithStack(81, 'Force of Will'), ...card(87, 'Spell Pierce') });
 			h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: 87 }, otherCardViewsToSelect: [], triggerEvent: null }));
-			h.host.push({
-				t: 'frame',
-				seat: 0,
-				frame: { kind: 'ask', callId: 'pierce-1', method: 'getAbilityToPlay', hostCard: { kind: 'card', id: 87 }, abilities: [{ kind: 'spellAbility', id: 301, label: 'Spell Pierce' }], triggerEvent: null },
-			});
+			push(h, 0, { kind: 'ask', callId: 'pierce-1', method: 'getAbilityToPlay', hostCard: { kind: 'card', id: 87 }, abilities: [{ kind: 'spellAbility', id: 301, label: 'Spell Pierce' }], triggerEvent: null });
 			h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'reply', callId: 'pierce-1', method: 'getAbilityToPlay', result: { kind: 'spellAbility', id: 301, label: 'Spell Pierce' } }));
-			h.host.push({
-				t: 'frame',
-				seat: 0,
-				frame: {
-					kind: 'ask',
-					callId: 'pierce-2',
-					method: 'getChoices',
-					message: 'Select target noncreature spell',
-					min: 1,
-					max: 1,
-					choices: [
-						{ key: 'c0', label: 'Force of Will', ref: { kind: 'stackItem', id: 900 } },
-						{ key: 'c1', label: 'Counterspell', ref: { kind: 'stackItem', id: 901 } },
-					],
-					selected: [],
-				},
+			push(h, 0, {
+				kind: 'ask',
+				callId: 'pierce-2',
+				method: 'getChoices',
+				message: 'Select target noncreature spell',
+				min: 1,
+				max: 1,
+				choices: [
+					{ key: 'c0', label: 'Force of Will', ref: { kind: 'stackItem', id: 900 } },
+					{ key: 'c1', label: 'Counterspell', ref: { kind: 'stackItem', id: 901 } },
+				],
+				selected: [],
 			});
 			expect(h.match.session.seatIdentities()[0]).toMatchObject({ waitingOn: { method: 'target', hostCard: 'Spell Pierce' } });
 		});
@@ -578,17 +561,9 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 			const seat0 = String(deltaKeyOf(DELTA_TYPE.player, 0));
 			openGame(h, { ...table, [seat0]: { ...(table[seat0] as object), Hand: list(87) }, ...card(87, 'Spell Pierce') });
 			h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: 87 }, otherCardViewsToSelect: [], triggerEvent: null }));
-			h.host.push({
-				t: 'frame',
-				seat: 0,
-				frame: { kind: 'ask', callId: 'pierce-1', method: 'getAbilityToPlay', hostCard: { kind: 'card', id: 87 }, abilities: [{ kind: 'spellAbility', id: 301, label: 'Spell Pierce' }], triggerEvent: null },
-			});
+			push(h, 0, { kind: 'ask', callId: 'pierce-1', method: 'getAbilityToPlay', hostCard: { kind: 'card', id: 87 }, abilities: [{ kind: 'spellAbility', id: 301, label: 'Spell Pierce' }], triggerEvent: null });
 			h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'reply', callId: 'pierce-1', method: 'getAbilityToPlay', result: { kind: 'spellAbility', id: 301, label: 'Spell Pierce' } }));
-			h.host.push({
-				t: 'frame',
-				seat: 0,
-				frame: { kind: 'ask', callId: 'pierce-2', method: 'getChoices', message: 'Select target noncreature spell', min: 1, max: 1, choices: [{ key: 'c0', label: 'Force of Will', ref: { kind: 'stackItem', id: 900 } }, { key: 'c1', label: 'Counterspell', ref: { kind: 'stackItem', id: 901 } }], selected: [] },
-			});
+			push(h, 0, { kind: 'ask', callId: 'pierce-2', method: 'getChoices', message: 'Select target noncreature spell', min: 1, max: 1, choices: [{ key: 'c0', label: 'Force of Will', ref: { kind: 'stackItem', id: 900 } }, { key: 'c1', label: 'Counterspell', ref: { kind: 'stackItem', id: 901 } }], selected: [] });
 			expect(h.match.session.seatIdentities()[0]).toMatchObject({ waitingOn: { method: 'target', hostCard: null } });
 		});
 
@@ -628,24 +603,20 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 	 * priority included, off the viewer's OWN bar.
 	 */
 	describe('an answer bar (coin toss, opening Keep/Mulligan, or ordinary priority) counts too', () => {
-		function barFrame(seat: number, label1: string, label2: string, enable1: boolean, enable2: boolean) {
-			return {
-				t: 'frame' as const,
-				seat,
-				frame: { kind: 'notify', method: 'updateButtons', owner: { kind: 'player', id: seat }, label1, label2, enable1, enable2, focus1: enable1 },
-			};
+		function barFrame(seat: number, label1: string, label2: string, enable1: boolean, enable2: boolean): FrameArgs {
+			return [seat, { kind: 'notify', method: 'updateButtons', owner: { kind: 'player', id: seat }, label1, label2, enable1, enable2, focus1: enable1 }];
 		}
 
 		it('the coin toss’s own Play/Draw bar', () => {
 			const h = waitingHarness();
-			h.host.push(barFrame(0, 'Play', 'Draw', true, true));
+			pushFrames(h, barFrame(0, 'Play', 'Draw', true, true));
 			expect(h.match.session.seatIdentities()[0]).toMatchObject({ waitingOn: { method: 'confirm', hostCard: null } });
 		});
 
 		// A series' next game: the previous loser chooses, and nothing was tossed.
 		it('shows no coin when the match names who chooses — the previous game’s loser', () => {
 			const h = waitingHarness(1);
-			h.host.push(barFrame(1, 'Play', 'Draw', true, true));
+			pushFrames(h, barFrame(1, 'Play', 'Draw', true, true));
 			for (const identity of h.match.session.seatIdentities()) expect(identity).not.toHaveProperty('coinToss');
 			expect(h.match.session.seatIdentities()[1]).toMatchObject({ waitingOn: { method: 'confirm', hostCard: null } });
 		});
@@ -656,7 +627,7 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 			const h = waitingHarness();
 			for (const identity of h.match.session.seatIdentities()) expect(identity).not.toHaveProperty('coinToss');
 			const before = h.told.length;
-			h.host.push(barFrame(1, 'Play', 'Draw', true, true));
+			pushFrames(h, barFrame(1, 'Play', 'Draw', true, true));
 			const ids = h.match.session.seatIdentities();
 			expect(ids[0]).toMatchObject({ coinToss: { winner: 1 } });
 			expect(ids[1]).toMatchObject({ coinToss: { winner: 1 } });
@@ -664,18 +635,18 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 			expect(h.told.length, 'told at once — a coin toss is never a flash').toBe(before + 1);
 			expect(h.told.at(-1)![0]).toMatchObject({ coinToss: { winner: 1 } });
 			// The loser's own bar changing is not the answer.
-			h.host.push(barFrame(0, 'OK', 'End Turn', false, false));
+			pushFrames(h, barFrame(0, 'OK', 'End Turn', false, false));
 			expect(h.match.session.seatIdentities()[0]).toMatchObject({ coinToss: { winner: 1 } });
 			// The winner's bar moving on IS the answer: withdrawn, both told.
 			const toldBefore = h.told.length;
-			h.host.push(barFrame(1, 'Keep', 'Mulligan', true, true));
+			pushFrames(h, barFrame(1, 'Keep', 'Mulligan', true, true));
 			for (const identity of h.match.session.seatIdentities()) expect(identity).not.toHaveProperty('coinToss');
 			expect(h.told.length).toBe(toldBefore + 1);
 		});
 
 		it('the opening hand’s own Keep/Mulligan bar', () => {
 			const h = waitingHarness();
-			h.host.push(barFrame(0, 'Keep', 'Mulligan', true, true));
+			pushFrames(h, barFrame(0, 'Keep', 'Mulligan', true, true));
 			expect(h.match.session.seatIdentities()[0]).toMatchObject({ waitingOn: { method: 'confirm', hostCard: null } });
 		});
 
@@ -684,31 +655,25 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 			// make: "it still shows 'Waiting for Bella to decide…' as if i needed to make a choice there."
 			// Holding priority is a wait, not a decision: the client draws it with no verb.
 			const h = waitingHarness();
-			h.host.push(
-				{ t: 'frame', seat: 0, frame: promptFrame('Priority: Seat 1\nTurn: 1 (Seat 1)\nPhase: Main phase, precombat\nStack: Empty') },
-				barFrame(0, 'OK', 'End Turn', true, true),
-			);
+			pushFrames(h, [0, promptFrame('Priority: Seat 1\nTurn: 1 (Seat 1)\nPhase: Main phase, precombat\nStack: Empty')], barFrame(0, 'OK', 'End Turn', true, true));
 			expect(h.match.session.seatIdentities()[0]).toMatchObject({ waitingOn: { method: 'priority', hostCard: null } });
 		});
 
 		it('a bar alone with no "Priority:" prompt (the pregame shape) stays `confirm`', () => {
 			const h = waitingHarness();
-			h.host.push(barFrame(0, 'OK', 'End Turn', true, true));
+			pushFrames(h, barFrame(0, 'OK', 'End Turn', true, true));
 			expect(h.match.session.seatIdentities()[0]).toMatchObject({ waitingOn: { method: 'confirm', hostCard: null } });
 		});
 
 		it('a disabled bar of any shape carries nothing — Forge has not actually left this seat a live button', () => {
 			const h = waitingHarness();
-			h.host.push(barFrame(0, 'OK', 'End Turn', false, false));
+			pushFrames(h, barFrame(0, 'OK', 'End Turn', false, false));
 			expect(h.match.session.seatIdentities()[0]).not.toHaveProperty('waitingOn');
 		});
 
 		it('a real payment reports `pay`, not the generic bar fallback, even though its own Auto bar is also live', () => {
 			const h = waitingHarness();
-			h.host.push(
-				{ t: 'frame', seat: 0, frame: promptFrame('Pay Mana Cost: {1}') },
-				barFrame(0, 'Auto', 'Cancel', true, true),
-			);
+			pushFrames(h, [0, promptFrame('Pay Mana Cost: {1}')], barFrame(0, 'Auto', 'Cancel', true, true));
 			expect(h.match.session.seatIdentities()[0]).toMatchObject({ waitingOn: { method: 'pay', hostCard: null } });
 		});
 
@@ -716,21 +681,15 @@ describe("a seat's open ask or payment, for the other seat's banner", () => {
 			// The operator, 2026-10-11, with full control on the other seat: "i see 'Waiting for Hadoku to
 			// decide…' but on Hadoku's side, there is nothing since they clicked end turn".
 			const h = waitingHarness();
-			h.host.push(
-				{ t: 'frame', seat: 0, frame: promptFrame('Yielding until end of turn.\nYou may cancel this yield to take an action.') },
-				barFrame(0, 'OK', 'Cancel', false, true),
-			);
+			pushFrames(h, [0, promptFrame('Yielding until end of turn.\nYou may cancel this yield to take an action.')], barFrame(0, 'OK', 'Cancel', false, true));
 			expect(h.match.session.seatIdentities()[0]).not.toHaveProperty('waitingOn');
 		});
 
 		it('clears the instant the seat presses, the same as a real browser click', () => {
 			const h = waitingHarness();
 			// `fromClient` only acts once the match is running — both seats open.
-			h.host.push(
-				{ t: 'frame', seat: 0, frame: { kind: 'notify', method: 'openView', payload: { myPlayers: [0] } } },
-				{ t: 'frame', seat: 1, frame: { kind: 'notify', method: 'openView', payload: { myPlayers: [1] } } },
-			);
-			h.host.push(barFrame(0, 'Play', 'Draw', true, true));
+			pushFrames(h, [0, { kind: 'notify', method: 'openView', payload: { myPlayers: [0] } }], [1, { kind: 'notify', method: 'openView', payload: { myPlayers: [1] } }]);
+			pushFrames(h, barFrame(0, 'Play', 'Draw', true, true));
 			expect(h.match.session.seatIdentities()[0]).toHaveProperty('waitingOn');
 			expect(h.match.session.fromClient(0, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }))).toEqual({ ok: true });
 			expect(h.match.session.seatIdentities()[0]).not.toHaveProperty('waitingOn');
@@ -2195,10 +2154,7 @@ describe('a match that outlives its server', () => {
 		h.host.push({ t: 'gameover', winner: 'Seat 0', losers: [1], lost: [{ player: 1, reason: 'Conceded' }] });
 		const mark = h.sent.length;
 		// Forge's game thread was already on its way to the opening toss (early-end, m-ae9553e0b926).
-		h.host.push(
-			{ t: 'frame', seat: 0, frame: buttonsFrame({ label1: 'Play', label2: 'Draw' }) },
-			{ t: 'frame', seat: 0, frame: promptFrame('Seat 0, you have won the coin toss.\n\nWould you like to play or draw?') },
-		);
+		pushFrames(h, [0, buttonsFrame({ label1: 'Play', label2: 'Draw' })], [0, promptFrame('Seat 0, you have won the coin toss.\n\nWould you like to play or draw?')]);
 		vi.advanceTimersByTime(1_000);
 		expect(h.sent.slice(mark).map((s) => s.envelope.frame.method)).toEqual([]);
 		// A reload is told the result, and nothing to answer under it.
@@ -2228,8 +2184,6 @@ describe('a match that outlives its server', () => {
 describe('wave 31 §S: the open selection survives a reload (P10)', () => {
 	const CARD_A = { kind: 'card', id: 101 };
 	const CARD_B = { kind: 'card', id: 102 };
-	const frameLine = (seat: number, frame: Record<string, unknown>): BridgeLine => ({ t: 'frame', seat, frame }) as BridgeLine;
-
 	function opened(): Harness {
 		const h = harness();
 		h.match.claim(ALICE);
@@ -2247,10 +2201,11 @@ describe('wave 31 §S: the open selection survives a reload (P10)', () => {
 
 	it('re-sends the selection, the marks and the actionable set after a snapshot, to that seat only', () => {
 		const h = opened();
-		h.host.push(
-			frameLine(0, { kind: 'notify', method: 'setSelectables', cards: [CARD_A, CARD_B], min: 1, max: 2 }),
-			frameLine(0, { kind: 'notify', method: 'setHighlighted', entities: [CARD_A, { kind: 'player', id: 1 }], on: true }),
-			frameLine(0, { kind: 'notify', method: 'setWeaklySelectable', cards: [CARD_A] }),
+		pushFrames(
+			h,
+			[0, { kind: 'notify', method: 'setSelectables', cards: [CARD_A, CARD_B], min: 1, max: 2 }],
+			[0, { kind: 'notify', method: 'setHighlighted', entities: [CARD_A, { kind: 'player', id: 1 }], on: true }],
+			[0, { kind: 'notify', method: 'setWeaklySelectable', cards: [CARD_A] }],
 		);
 		const mark = envelopesFor(h, 0).length;
 		const otherMark = envelopesFor(h, 1).length;
@@ -2276,10 +2231,11 @@ describe('wave 31 §S: the open selection survives a reload (P10)', () => {
 
 	it('folds incremental marks, and forgets all of it when Forge clears the selection', () => {
 		const h = opened();
-		h.host.push(
-			frameLine(0, { kind: 'notify', method: 'setSelectables', cards: [CARD_A, CARD_B], min: 1, max: 2 }),
-			frameLine(0, { kind: 'notify', method: 'setHighlighted', entities: [CARD_A, CARD_B], on: true }),
-			frameLine(0, { kind: 'notify', method: 'setHighlighted', entities: [CARD_A], on: false }),
+		pushFrames(
+			h,
+			[0, { kind: 'notify', method: 'setSelectables', cards: [CARD_A, CARD_B], min: 1, max: 2 }],
+			[0, { kind: 'notify', method: 'setHighlighted', entities: [CARD_A, CARD_B], on: true }],
+			[0, { kind: 'notify', method: 'setHighlighted', entities: [CARD_A], on: false }],
 		);
 		let mark = envelopesFor(h, 0).length;
 		h.match.session.resendAfterSnapshot(0);
@@ -2289,7 +2245,7 @@ describe('wave 31 §S: the open selection survives a reload (P10)', () => {
 			.find((f) => f.method === 'setHighlighted');
 		expect(marks?.entities).toEqual([CARD_B]);
 
-		h.host.push(frameLine(0, { kind: 'notify', method: 'clearSelectables' }));
+		push(h, 0, { kind: 'notify', method: 'clearSelectables' });
 		mark = envelopesFor(h, 0).length;
 		h.match.session.resendAfterSnapshot(0);
 		expect(methodsSince(h, 0, mark)).not.toContain('setSelectables');
@@ -2298,10 +2254,7 @@ describe('wave 31 §S: the open selection survives a reload (P10)', () => {
 
 	it('forgets the actionable set on clearWeaklySelectable', () => {
 		const h = opened();
-		h.host.push(
-			frameLine(0, { kind: 'notify', method: 'setWeaklySelectable', cards: [CARD_A] }),
-			frameLine(0, { kind: 'notify', method: 'clearWeaklySelectable' }),
-		);
+		pushFrames(h, [0, { kind: 'notify', method: 'setWeaklySelectable', cards: [CARD_A] }], [0, { kind: 'notify', method: 'clearWeaklySelectable' }]);
 		const mark = envelopesFor(h, 0).length;
 		h.match.session.resendAfterSnapshot(0);
 		expect(methodsSince(h, 0, mark)).not.toContain('setWeaklySelectable');
@@ -2426,19 +2379,15 @@ describe('wave 35 §S, R4: a reveal the fold does not claim is never swallowed',
 				{ seat: 1, ai: false, deck: 'Islands', removed: [] },
 			],
 		});
-		h.host.push({
-			t: 'frame',
-			seat: 0,
-			frame: {
-				kind: 'ask',
-				callId: 'x-removed',
-				method: 'getChoices',
-				message: 'Removed from your  Deck',
-				min: -1,
-				max: -1,
-				choices: [{ key: 'c0', label: 'Etali, Primal Conqueror // Stomp', ref: null }],
-				selected: [],
-			},
+		push(h, 0, {
+			kind: 'ask',
+			callId: 'x-removed',
+			method: 'getChoices',
+			message: 'Removed from your  Deck',
+			min: -1,
+			max: -1,
+			choices: [{ key: 'c0', label: 'Etali, Primal Conqueror // Stomp', ref: null }],
+			selected: [],
 		});
 		vi.advanceTimersByTime(1000);
 		expect(h.logs.filter((l) => l.evt === 'deck-cards-removed')).toEqual([
@@ -2682,19 +2631,15 @@ describe('an ask in which nothing may be chosen is a reveal, whatever its shape'
 	it('chooseEntitiesForEffect with max 0: answered [] at once, shown as the getChoices reveal of every card it names', () => {
 		vi.useFakeTimers();
 		const h = harness({}, { open: true });
-		h.host.push({
-			t: 'frame',
-			seat: 0,
-			frame: {
-				kind: 'ask',
-				callId: 'x-zero-2',
-				method: 'chooseEntitiesForEffect',
-				title: "Looking at cards in B's library",
-				optionList: [{ kind: 'card', id: 950 }],
-				min: 0,
-				max: 0,
-				delayedReveal: { cards: [{ kind: 'card', id: 950 }, { kind: 'card', id: 951 }], zones: ['Library'], owner: { kind: 'player', id: 1 }, messagePrefix: 'Revealed' },
-			},
+		push(h, 0, {
+			kind: 'ask',
+			callId: 'x-zero-2',
+			method: 'chooseEntitiesForEffect',
+			title: "Looking at cards in B's library",
+			optionList: [{ kind: 'card', id: 950 }],
+			min: 0,
+			max: 0,
+			delayedReveal: { cards: [{ kind: 'card', id: 950 }, { kind: 'card', id: 951 }], zones: ['Library'], owner: { kind: 'player', id: 1 }, messagePrefix: 'Revealed' },
 		});
 		expect(h.host.commands).toEqual([{ t: 'reply', seat: 0, callId: 'x-zero-2', result: [] }]);
 		vi.advanceTimersByTime(1000);
@@ -2871,10 +2816,11 @@ describe('hold-decide-forward', () => {
 		const before = envelopesFor(h, SEAT1_ID).length;
 		const logsBefore = h.logs.length;
 		// `InputPayMana`'s order: a disabled Auto bar, the enabled one, then the prompt.
-		h.host.push(
-			{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, label1: 'Auto', enable1: false }) },
-			{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, label1: 'Auto' }) },
-			{ t: 'frame', seat: SEAT1_ID, frame: promptFrame('Pay Mana Cost: {U}', { player: 1, card: OWN_CARD }) },
+		pushFrames(
+			h,
+			[SEAT1_ID, buttonsFrame({ owner: 1, label1: 'Auto', enable1: false })],
+			[SEAT1_ID, buttonsFrame({ owner: 1, label1: 'Auto' })],
+			[SEAT1_ID, promptFrame('Pay Mana Cost: {U}', { player: 1, card: OWN_CARD })],
 		);
 		expect(methodsSent(h, SEAT1_ID, before)).toEqual([]);
 		const since = h.logs.slice(logsBefore);
@@ -2898,10 +2844,7 @@ describe('hold-decide-forward', () => {
 		const click = (h: Harness) =>
 			h.match.session.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: SIGNET }, otherCardViewsToSelect: [], triggerEvent: null }));
 		const payment = (h: Harness) =>
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, label1: 'Auto' }) },
-				{ t: 'frame', seat: SEAT1_ID, frame: promptFrame('Pay Mana Cost: {1}', { player: 1, card: SIGNET }) },
-			);
+			pushFrames(h, [SEAT1_ID, buttonsFrame({ owner: 1, label1: 'Auto' })], [SEAT1_ID, promptFrame('Pay Mana Cost: {1}', { player: 1, card: SIGNET })]);
 		const h = harness({}, { open: true });
 		closeDanglingBar(h, SEAT1_ID);
 		// The first click: the browser answers the offer its click opened, and the payment is auto-paid.
@@ -2909,10 +2852,7 @@ describe('hold-decide-forward', () => {
 		push(h, SEAT1_ID, offer('s1-1'));
 		expect(h.match.session.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'reply', callId: 's1-1', method: 'getAbilityToPlay', result: { kind: 'spellAbility', id: 9100 } }))).toEqual({ ok: true });
 		payment(h);
-		h.host.push(
-			{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(PRIORITY_MAIN, { player: 1 }) },
-			{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, label2: 'End Turn', enable2: false }) },
-		);
+		pushFrames(h, [SEAT1_ID, promptFrame(PRIORITY_MAIN, { player: 1 })], [SEAT1_ID, buttonsFrame({ owner: 1, label2: 'End Turn', enable2: false })]);
 		// The second click, in a later priority window: the server answers the same one ability.
 		const logsBefore = h.logs.length;
 		click(h);
@@ -2932,10 +2872,7 @@ describe('hold-decide-forward', () => {
 		const before = envelopesFor(h, SEAT1_ID).length;
 		const logsBefore = h.logs.length;
 		const message = 'Priority: Seat 2\nTurn: 1 (Seat 2)\nPhase: Upkeep step\nStack: Empty';
-		h.host.push(
-			{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(message, { player: 1 }) },
-			{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, enable2: false }) },
-		);
+		pushFrames(h, [SEAT1_ID, promptFrame(message, { player: 1 })], [SEAT1_ID, buttonsFrame({ owner: 1, enable2: false })]);
 		expect(methodsSent(h, SEAT1_ID, before)).toEqual([]);
 		expect(h.logs.slice(logsBefore).filter((l) => l.evt === 'prompt-withheld')).toEqual([
 			{ evt: 'prompt-withheld', matchId: h.match.id, seat: SEAT1_ID, kind: 'priority', why: 'auto-pass' },
@@ -2954,12 +2891,7 @@ describe('hold-decide-forward', () => {
 		const offer = { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 46 }] } as const;
 		const clear = { kind: 'notify', method: 'clearWeaklySelectable' } as const;
 		const priority = (h: Harness, message: string) =>
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: clear },
-				{ t: 'frame', seat: SEAT1_ID, frame: offer },
-				{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(message, { player: 1 }) },
-				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, enable2: false }) },
-			);
+			pushFrames(h, [SEAT1_ID, clear], [SEAT1_ID, offer], [SEAT1_ID, promptFrame(message, { player: 1 })], [SEAT1_ID, buttonsFrame({ owner: 1, enable2: false })]);
 
 		it('never reaches the seat when the server answers the window', () => {
 			const h = harness({}, { open: true });
@@ -2980,11 +2912,12 @@ describe('hold-decide-forward', () => {
 			const h = harness({}, { open: true });
 			h.match.session.setStopPolicy(SEAT1_ID, STRICT_PAYMENT_POLICY);
 			const before = envelopesFor(h, SEAT1_ID).length;
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: clear },
-				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, label1: 'Auto' }) },
-				{ t: 'frame', seat: SEAT1_ID, frame: offer },
-				{ t: 'frame', seat: SEAT1_ID, frame: promptFrame('Pay Mana Cost: {U}', { player: 1, card: OWN_CARD }) },
+			pushFrames(
+				h,
+				[SEAT1_ID, clear],
+				[SEAT1_ID, buttonsFrame({ owner: 1, label1: 'Auto' })],
+				[SEAT1_ID, offer],
+				[SEAT1_ID, promptFrame('Pay Mana Cost: {U}', { player: 1, card: OWN_CARD })],
 			);
 			expect(methodsSent(h, SEAT1_ID, before)).toEqual(['clearWeaklySelectable', 'setWeaklySelectable', 'updateButtons', 'showPromptMessage']);
 		});
@@ -3006,33 +2939,19 @@ describe('hold-decide-forward', () => {
 		it('of the next input never reaches the seat when the server answers its window, though the last window was shown', () => {
 			const h = harness({}, { open: true });
 			closeDanglingBar(h, SEAT1_ID);
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: clear },
-				{ t: 'frame', seat: SEAT1_ID, input: 4, frame: offer },
-				{ t: 'frame', seat: SEAT1_ID, input: 4, frame: promptFrame(MAIN, { player: 1 }) },
-				{ t: 'frame', seat: SEAT1_ID, input: 4, frame: buttonsFrame({ owner: 1, enable2: false }) },
-			);
+			pushFrames(h, [SEAT1_ID, clear], [SEAT1_ID, offer, 4], [SEAT1_ID, promptFrame(MAIN, { player: 1 }), 4], [SEAT1_ID, buttonsFrame({ owner: 1, enable2: false }), 4]);
 			expect(h.logs.filter((l) => l.evt === 'prompt-forwarded').at(-1)).toMatchObject({ why: 'kept', input: 4 });
 			push(h, SEAT1_ID, { ...offer, cards: [] }, 4);
 			push(h, SEAT1_ID, promptFrame('Waiting for Seat 1...', { player: 1 }));
 			const before = envelopesFor(h, SEAT1_ID).length;
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, input: 5, frame: offer },
-				{ t: 'frame', seat: SEAT1_ID, input: 5, frame: promptFrame(UPKEEP, { player: 1 }) },
-				{ t: 'frame', seat: SEAT1_ID, input: 5, frame: buttonsFrame({ owner: 1, enable2: false }) },
-			);
+			pushFrames(h, [SEAT1_ID, offer, 5], [SEAT1_ID, promptFrame(UPKEEP, { player: 1 }), 5], [SEAT1_ID, buttonsFrame({ owner: 1, enable2: false }), 5]);
 			expect(h.logs.filter((l) => l.evt === 'prompt-withheld').at(-1)).toMatchObject({ why: 'auto-pass', input: 5 });
 			expect(methodsSent(h, SEAT1_ID, before)).not.toContain('setWeaklySelectable');
 		});
 
 		it('refreshes at once only for the input whose window was shown: an offer of no input after it waits', () => {
 			const h = harness({}, { open: true });
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: clear },
-				{ t: 'frame', seat: SEAT1_ID, input: 4, frame: offer },
-				{ t: 'frame', seat: SEAT1_ID, input: 4, frame: promptFrame(MAIN, { player: 1 }) },
-				{ t: 'frame', seat: SEAT1_ID, input: 4, frame: buttonsFrame({ owner: 1, enable2: false }) },
-			);
+			pushFrames(h, [SEAT1_ID, clear], [SEAT1_ID, offer, 4], [SEAT1_ID, promptFrame(MAIN, { player: 1 }), 4], [SEAT1_ID, buttonsFrame({ owner: 1, enable2: false }), 4]);
 			const before = envelopesFor(h, SEAT1_ID).length;
 			push(h, SEAT1_ID, { ...offer, cards: [] }, 4);
 			expect(methodsSent(h, SEAT1_ID, before)).toEqual(['setWeaklySelectable']);
@@ -3052,21 +2971,14 @@ describe('hold-decide-forward', () => {
 			const h = harness({}, { open: true });
 			closeDanglingBar(h, SEAT1_ID);
 			castOwn(h, SEAT1_ID);
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: clear },
-				{
-					t: 'frame',
-					seat: SEAT1_ID,
-					// Forge's own repeat of the ability just chosen (`castOwn`'s 9001): the server answers it.
-					frame: { kind: 'ask', callId: 'between-1', method: 'getAbilityToPlay', hostCard: { kind: 'card', id: OWN_CARD }, abilities: [{ kind: 'spellAbility', id: 9001 }], triggerEvent: null },
-				},
+			pushFrames(
+				h,
+				[SEAT1_ID, clear],
+				// Forge's own repeat of the ability just chosen (`castOwn`'s 9001): the server answers it.
+				[SEAT1_ID, { kind: 'ask', callId: 'between-1', method: 'getAbilityToPlay', hostCard: { kind: 'card', id: OWN_CARD }, abilities: [{ kind: 'spellAbility', id: 9001 }], triggerEvent: null }],
 			);
 			const afterAsk = envelopesFor(h, SEAT1_ID).length;
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: offer },
-				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, label1: 'Auto' }) },
-				{ t: 'frame', seat: SEAT1_ID, frame: promptFrame('Pay Mana Cost: {U}', { player: 1, card: OWN_CARD }) },
-			);
+			pushFrames(h, [SEAT1_ID, offer], [SEAT1_ID, buttonsFrame({ owner: 1, label1: 'Auto' })], [SEAT1_ID, promptFrame('Pay Mana Cost: {U}', { player: 1, card: OWN_CARD })]);
 			expect(h.logs.some((l) => l.evt === 'ask-auto-answered' && l.callId === 'between-1')).toBe(true);
 			expect(h.logs.some((l) => l.evt === 'auto-paid')).toBe(true);
 			expect(methodsSent(h, SEAT1_ID, afterAsk)).not.toContain('setWeaklySelectable');
@@ -3100,10 +3012,7 @@ describe('hold-decide-forward', () => {
 		const before = envelopesFor(h, SEAT1_ID).length;
 		const logsBefore = h.logs.length;
 		const message = 'Priority: Seat 2\nTurn: 1 (Seat 2)\nPhase: Main phase, precombat\nStack: Empty';
-		h.host.push(
-			{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(message, { player: 1 }) },
-			{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, enable2: false }) },
-		);
+		pushFrames(h, [SEAT1_ID, promptFrame(message, { player: 1 })], [SEAT1_ID, buttonsFrame({ owner: 1, enable2: false })]);
 		expect(methodsSent(h, SEAT1_ID, before)).toEqual(['showPromptMessage', 'updateButtons']);
 		expect(envelopesFor(h, SEAT1_ID).at(-1)?.frame).toEqual(buttonsFrame({ owner: 1, enable2: false }));
 		expect(h.logs.slice(logsBefore).filter((l) => l.evt === 'prompt-forwarded')).toEqual([
@@ -3118,12 +3027,13 @@ describe('hold-decide-forward', () => {
 		// test is the ORDER, not the decision.
 		h.match.session.setStopPolicy(SEAT1_ID, STRICT_PAYMENT_POLICY);
 		const before = envelopesFor(h, SEAT1_ID).length;
-		h.host.push(
+		pushFrames(
+			h,
 			// `InputPayMana`'s own documented order: Forge's `Auto` buttons
 			// arrive before the message that names the cost — the one
 			// buttons-first shape `buttonsCouldBeAnswered` holds for.
-			{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, label1: 'Auto', enable2: false }) },
-			{ t: 'frame', seat: SEAT1_ID, frame: promptFrame('Pay Mana Cost: {U}', { player: 1 }) },
+			[SEAT1_ID, buttonsFrame({ owner: 1, label1: 'Auto', enable2: false })],
+			[SEAT1_ID, promptFrame('Pay Mana Cost: {U}', { player: 1 })],
 		);
 		expect(methodsSent(h, SEAT1_ID, before)).toEqual(['updateButtons', 'showPromptMessage']);
 	});
@@ -3138,29 +3048,24 @@ describe('hold-decide-forward', () => {
 		h.match.session.setStopPolicy(SEAT1_ID, STRICT_PAYMENT_POLICY);
 		const marks = (from: number) => envelopesFor(h, SEAT1_ID).slice(from).map((e) => [e.frame.method, e.pairsWithNext ?? null]);
 		let before = envelopesFor(h, SEAT1_ID).length;
-		h.host.push(
-			{ t: 'frame', seat: SEAT1_ID, frame: promptFrame('Priority: Seat 2\nTurn: 1 (Seat 2)\nPhase: Main phase, precombat\nStack: Empty', { player: 1 }) },
-			{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, enable2: false }) },
+		pushFrames(
+			h,
+			[SEAT1_ID, promptFrame('Priority: Seat 2\nTurn: 1 (Seat 2)\nPhase: Main phase, precombat\nStack: Empty', { player: 1 })],
+			[SEAT1_ID, buttonsFrame({ owner: 1, enable2: false })],
 		);
 		expect(marks(before)).toEqual([
 			['showPromptMessage', true],
 			['updateButtons', null],
 		]);
 		before = envelopesFor(h, SEAT1_ID).length;
-		h.host.push(
-			{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, label1: 'Auto', enable2: false }) },
-			{ t: 'frame', seat: SEAT1_ID, frame: promptFrame('Pay Mana Cost: {U}', { player: 1 }) },
-		);
+		pushFrames(h, [SEAT1_ID, buttonsFrame({ owner: 1, label1: 'Auto', enable2: false })], [SEAT1_ID, promptFrame('Pay Mana Cost: {U}', { player: 1 })]);
 		expect(marks(before)).toEqual([
 			['updateButtons', true],
 			['showPromptMessage', null],
 		]);
 		// A confirm no decider reads (no `confirmAbility`): its Yes/No, parked, goes out with its question.
 		before = envelopesFor(h, SEAT1_ID).length;
-		h.host.push(
-			{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, label1: 'Yes', label2: 'No' }) },
-			{ t: 'frame', seat: SEAT1_ID, frame: promptFrame('Cancel Search?', { player: 1 }) },
-		);
+		pushFrames(h, [SEAT1_ID, buttonsFrame({ owner: 1, label1: 'Yes', label2: 'No' })], [SEAT1_ID, promptFrame('Cancel Search?', { player: 1 })]);
 		expect(marks(before)).toEqual([
 			['updateButtons', true],
 			['showPromptMessage', null],
@@ -3213,10 +3118,7 @@ describe('hold-decide-forward', () => {
 			closeDanglingBar(h, SEAT1_ID);
 			const top = libraryTop();
 			const before = envelopesFor(h, SEAT1_ID).length;
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: lookAt(top, [SEAT1_ID]) },
-				{ t: 'frame', seat: SEAT1_ID, input: 8, frame: buttonsFrame({ owner: 1, label1: 'Top', label2: 'Bottom' }) },
-			);
+			pushFrames(h, [SEAT1_ID, lookAt(top, [SEAT1_ID])], [SEAT1_ID, buttonsFrame({ owner: 1, label1: 'Top', label2: 'Bottom' }), 8]);
 			expect(marks(h, before)).toEqual([]);
 			push(h, SEAT1_ID, promptFrame('Put it on the top or bottom of your library?', { player: 1, card: top }), 8);
 			expect(marks(h, before)).toEqual([
@@ -3239,11 +3141,12 @@ describe('hold-decide-forward', () => {
 			closeDanglingBar(h, SEAT1_ID);
 			const top = libraryTop();
 			const before = envelopesFor(h, SEAT1_ID).length;
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: lookAt(top, [SEAT1_ID]) },
-				{ t: 'frame', seat: SEAT1_ID, frame: promptFrame('Waiting for Seat 2...', { player: 1 }) },
-				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, enable1: false, enable2: false }) },
-				{ t: 'frame', seat: SEAT1_ID, input: 8, frame: buttonsFrame({ owner: 1, label1: 'Top', label2: 'Bottom' }) },
+			pushFrames(
+				h,
+				[SEAT1_ID, lookAt(top, [SEAT1_ID])],
+				[SEAT1_ID, promptFrame('Waiting for Seat 2...', { player: 1 })],
+				[SEAT1_ID, buttonsFrame({ owner: 1, enable1: false, enable2: false })],
+				[SEAT1_ID, buttonsFrame({ owner: 1, label1: 'Top', label2: 'Bottom' }), 8],
 			);
 			expect(marks(h, before)).toEqual([]);
 			push(h, SEAT1_ID, promptFrame('Put it on the top or bottom of your library?', { player: 1, card: top }), 8);
@@ -3300,9 +3203,10 @@ describe('hold-decide-forward', () => {
 	it('an ask for the seat flushes a parked half at once, rather than waiting out the hold window', () => {
 		const h = harness({}, { open: true });
 		const before = envelopesFor(h, SEAT1_ID).length;
-		h.host.push(
-			{ t: 'frame', seat: SEAT1_ID, frame: promptFrame('Priority: Seat 2\nTurn: 1 (Seat 2)\nPhase: Upkeep step\nStack: Empty', { player: 1 }) },
-			{ t: 'frame', seat: SEAT1_ID, frame: { kind: 'ask', callId: 'ask-1', method: 'showConfirmDialog', message: 'Mulligan?', title: 'Mulligan', yesButtonText: 'Yes', noButtonText: 'No', defaultYes: true } },
+		pushFrames(
+			h,
+			[SEAT1_ID, promptFrame('Priority: Seat 2\nTurn: 1 (Seat 2)\nPhase: Upkeep step\nStack: Empty', { player: 1 })],
+			[SEAT1_ID, { kind: 'ask', callId: 'ask-1', method: 'showConfirmDialog', message: 'Mulligan?', title: 'Mulligan', yesButtonText: 'Yes', noButtonText: 'No', defaultYes: true }],
 		);
 		expect(methodsSent(h, SEAT1_ID, before)).toEqual(['showPromptMessage', 'showConfirmDialog']);
 	});
@@ -3322,10 +3226,7 @@ describe('hold-decide-forward', () => {
 		closeDanglingBar(h, SEAT1_ID);
 		castOwn(h, SEAT1_ID);
 		const before = envelopesFor(h, SEAT1_ID).length;
-		h.host.push(
-			{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, label1: 'Auto', enable2: false }) },
-			{ t: 'frame', seat: SEAT1_ID, frame: weaklyFrame([1]) },
-		);
+		pushFrames(h, [SEAT1_ID, buttonsFrame({ owner: 1, label1: 'Auto', enable2: false })], [SEAT1_ID, weaklyFrame([1])]);
 		// The offer is held with the parked half, and does not flush it.
 		expect(methodsSent(h, SEAT1_ID, before)).toEqual([]);
 		push(h, SEAT1_ID, promptFrame('Pay Mana Cost: {U}', { player: 1, card: OWN_CARD }));
@@ -3374,17 +3275,19 @@ describe('hold-decide-forward', () => {
 		// A real, forwarded, UNANSWERED stop: own main phase, bar enabled. No
 		// act from this seat follows — the opponent's own move is what moves
 		// Forge on, not a click from seat 1.
-		h.host.push(
-			{ t: 'frame', seat: SEAT1_ID, frame: promptFrame('Priority: Seat 2\nTurn: 1 (Seat 2)\nPhase: Main phase, precombat\nStack: Empty', { player: 1 }) },
-			{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, enable2: false }) },
+		pushFrames(
+			h,
+			[SEAT1_ID, promptFrame('Priority: Seat 2\nTurn: 1 (Seat 2)\nPhase: Main phase, precombat\nStack: Empty', { player: 1 })],
+			[SEAT1_ID, buttonsFrame({ owner: 1, enable2: false })],
 		);
 		expect(h.match.seats[SEAT1_ID]?.wireButtonsLive).toBe(true);
 		const before = envelopesFor(h, SEAT1_ID).length;
 		// Forge re-opens the SAME seat's priority — idle, outside the stop set —
 		// without a single click from seat 1 in between.
-		h.host.push(
-			{ t: 'frame', seat: SEAT1_ID, frame: promptFrame('Priority: Seat 2\nTurn: 1 (Seat 2)\nPhase: Upkeep step\nStack: Empty', { player: 1 }) },
-			{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, enable2: false }) },
+		pushFrames(
+			h,
+			[SEAT1_ID, promptFrame('Priority: Seat 2\nTurn: 1 (Seat 2)\nPhase: Upkeep step\nStack: Empty', { player: 1 })],
+			[SEAT1_ID, buttonsFrame({ owner: 1, enable2: false })],
 		);
 		// Not nothing: the stale live bar is corrected, once, disabled — and
 		// nothing ever reads as a question (no `showPromptMessage`).
@@ -3411,8 +3314,9 @@ describe('hold-decide-forward', () => {
 		const h = harness({}, { open: true });
 		closeDanglingBar(h, SEAT1_ID);
 		const before = envelopesFor(h, SEAT1_ID).length;
-		h.host.push(
-			{ t: 'frame', seat: SEAT1_ID, frame: promptFrame('Priority: Seat 2\nTurn: 1 (Seat 2)\nPhase: Main phase, precombat\nStack: 1 to Resolve', { player: 1 }) },
+		pushFrames(
+			h,
+			[SEAT1_ID, promptFrame('Priority: Seat 2\nTurn: 1 (Seat 2)\nPhase: Main phase, precombat\nStack: 1 to Resolve', { player: 1 })],
 			// The SAME seat's buttons for THIS window never arrive — Forge moves
 			// straight to a second, unrelated prompt instead (full control: the
 			// first prompt's own buttons would never have been auto-answered
@@ -3421,7 +3325,7 @@ describe('hold-decide-forward', () => {
 			// `confirmAbility`, no `Priority: `/`Pay Mana Cost: ` text), so it
 			// is sent at once — the narrowed hold (§S's own follow-up) never
 			// touches it either.
-			{ t: 'frame', seat: SEAT1_ID, frame: promptFrame('Do you want to shuffle the library?', { player: 1 }) },
+			[SEAT1_ID, promptFrame('Do you want to shuffle the library?', { player: 1 })],
 		);
 		const sent = envelopesFor(h, SEAT1_ID).slice(before);
 		// The FIRST prompt text is still there — not overwritten into oblivion —
@@ -3436,9 +3340,10 @@ describe('hold-decide-forward', () => {
 		closeDanglingBar(h, SEAT1_ID);
 		const before = envelopesFor(h, SEAT1_ID).length;
 		const logsBefore = h.logs.length;
-		h.host.push(
-			{ t: 'frame', seat: SEAT1_ID, frame: promptFrame('Priority: Seat 2\nTurn: 1 (Seat 2)\nPhase: Main phase, precombat\nStack: 1 to Resolve', { player: 1 }) },
-			{ t: 'frame', seat: SEAT1_ID, frame: promptFrame('Priority: Seat 2\nTurn: 1 (Seat 2)\nPhase: Main phase, precombat\nStack: Empty', { player: 1 }) },
+		pushFrames(
+			h,
+			[SEAT1_ID, promptFrame('Priority: Seat 2\nTurn: 1 (Seat 2)\nPhase: Main phase, precombat\nStack: 1 to Resolve', { player: 1 })],
+			[SEAT1_ID, promptFrame('Priority: Seat 2\nTurn: 1 (Seat 2)\nPhase: Main phase, precombat\nStack: Empty', { player: 1 })],
 		);
 		const sent = envelopesFor(h, SEAT1_ID).slice(before);
 		expect(sent.map((e) => e.frame.method)).toEqual(['showPromptMessage']);
@@ -3454,11 +3359,12 @@ describe('hold-decide-forward', () => {
 		closeDanglingBar(h, SEAT1_ID);
 		const before = envelopesFor(h, SEAT1_ID).length;
 		const logsBefore = h.logs.length;
-		h.host.push(
+		pushFrames(
+			h,
 			// `InputPayMana`'s refresh after a payment completes: a bar, no prompt.
-			{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, label1: 'Auto', enable1: false }) },
-			{ t: 'frame', seat: SEAT1_ID, frame: promptFrame('Priority: Seat 2\nTurn: 1 (Seat 2)\nPhase: Upkeep step\nStack: Empty', { player: 1 }) },
-			{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, label2: 'End Turn' }) },
+			[SEAT1_ID, buttonsFrame({ owner: 1, label1: 'Auto', enable1: false })],
+			[SEAT1_ID, promptFrame('Priority: Seat 2\nTurn: 1 (Seat 2)\nPhase: Upkeep step\nStack: Empty', { player: 1 })],
+			[SEAT1_ID, buttonsFrame({ owner: 1, label2: 'End Turn' })],
 		);
 		expect(methodsSent(h, SEAT1_ID, before)).toEqual([]);
 		expect(h.logs.slice(logsBefore).filter((l) => l.evt === 'prompt-withheld')).toEqual([
@@ -3471,10 +3377,11 @@ describe('hold-decide-forward', () => {
 		closeDanglingBar(h, SEAT1_ID);
 		const before = envelopesFor(h, SEAT1_ID).length;
 		const actsBefore = h.host.commands.filter((c) => c.t === 'act').length;
-		h.host.push(
-			{ t: 'frame', seat: SEAT1_ID, frame: promptFrame('Priority: Seat 2\nTurn: 1 (Seat 2)\nPhase: Upkeep step\nStack: Empty', { player: 1 }) },
-			{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, label1: 'Yes', label2: 'No' }) },
-			{ t: 'frame', seat: SEAT1_ID, frame: promptFrame("Use Mirri's Guile's ability?", { player: 1 }) },
+		pushFrames(
+			h,
+			[SEAT1_ID, promptFrame('Priority: Seat 2\nTurn: 1 (Seat 2)\nPhase: Upkeep step\nStack: Empty', { player: 1 })],
+			[SEAT1_ID, buttonsFrame({ owner: 1, label1: 'Yes', label2: 'No' })],
+			[SEAT1_ID, promptFrame("Use Mirri's Guile's ability?", { player: 1 })],
 		);
 		// No press reached Forge: an auto-pass here would have answered the confirm Yes.
 		expect(h.host.commands.filter((c) => c.t === 'act').length).toBe(actsBefore);
@@ -3486,10 +3393,11 @@ describe('hold-decide-forward', () => {
 		const h = harness({}, { open: true });
 		h.match.session.setStopPolicy(SEAT1_ID, STRICT_PAYMENT_POLICY);
 		const before = envelopesFor(h, SEAT1_ID).length;
-		h.host.push(
-			{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, label1: 'Auto', enable1: false }) },
-			{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, label1: 'Auto' }) },
-			{ t: 'frame', seat: SEAT1_ID, frame: promptFrame('Pay Mana Cost: {U}', { player: 1 }) },
+		pushFrames(
+			h,
+			[SEAT1_ID, buttonsFrame({ owner: 1, label1: 'Auto', enable1: false })],
+			[SEAT1_ID, buttonsFrame({ owner: 1, label1: 'Auto' })],
+			[SEAT1_ID, promptFrame('Pay Mana Cost: {U}', { player: 1 })],
 		);
 		const sent = envelopesFor(h, SEAT1_ID).slice(before);
 		expect(sent.map((e) => e.frame.method)).toEqual(['updateButtons', 'showPromptMessage']);
@@ -3504,9 +3412,10 @@ describe('hold-decide-forward', () => {
 		h.match.seatConnected(1);
 		const before = envelopesFor(h, SEAT1_ID).length;
 		const attack = (label2: string) => buttonsFrame({ owner: 1, label2 });
-		h.host.push(
-			{ t: 'frame', seat: SEAT1_ID, frame: promptFrame('Select creatures to attack Seat 1 or select another attacker to declare blockers for.', { player: 1 }) },
-			{ t: 'frame', seat: SEAT1_ID, frame: attack('Alpha Strike') },
+		pushFrames(
+			h,
+			[SEAT1_ID, promptFrame('Select creatures to attack Seat 1 or select another attacker to declare blockers for.', { player: 1 })],
+			[SEAT1_ID, attack('Alpha Strike')],
 		);
 		expect(methodsSent(h, SEAT1_ID, before)).toEqual(['showPromptMessage', 'updateButtons']);
 		// One refresh per toggled attacker, no new prompt with any of them.
@@ -3552,10 +3461,11 @@ describe('hold-decide-forward', () => {
 		const actsSent = (h: Harness) => h.host.commands.filter((c) => c.t === 'act').length;
 		/** Seat 2's priority window in `phase` on `turn`, whoever's turn it is. */
 		function windowAt(h: Harness, turn: number, owner: 'Seat 1' | 'Seat 2', label: string, phase: string) {
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: gameFrame(turn, phase) },
-				{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(`Priority: Seat 2\nTurn: ${turn} (${owner})\nPhase: ${label}\nStack: Empty`, { player: 1 }) },
-				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, label2: 'End Turn' }) },
+			pushFrames(
+				h,
+				[SEAT1_ID, gameFrame(turn, phase)],
+				[SEAT1_ID, promptFrame(`Priority: Seat 2\nTurn: ${turn} (${owner})\nPhase: ${label}\nStack: Empty`, { player: 1 })],
+				[SEAT1_ID, buttonsFrame({ owner: 1, label2: 'End Turn' })],
 			);
 		}
 		const stopLogs = (h: Harness) => h.logs.filter((l) => typeof l.evt === 'string' && ['stop-set', 'stop-fired', 'stop-cleared'].includes(l.evt));
@@ -3732,10 +3642,7 @@ describe('hold-decide-forward', () => {
 			const before = envelopesFor(h, SEAT1_ID).length;
 			const logsBefore = h.logs.length;
 			const actsBefore = actsSent(h);
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(theirTurnResponseWindow, { player: 1 }) },
-				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, enable2: false }) },
-			);
+			pushFrames(h, [SEAT1_ID, promptFrame(theirTurnResponseWindow, { player: 1 })], [SEAT1_ID, buttonsFrame({ owner: 1, enable2: false })]);
 			expect(methodsSent(h, SEAT1_ID, before)).toEqual([]);
 			expect(actsSent(h)).toBe(actsBefore + 1);
 			expect(h.logs.slice(logsBefore).filter((l) => l.evt === 'auto-passed')).toEqual([
@@ -3756,16 +3663,10 @@ describe('hold-decide-forward', () => {
 			const theirEmptyStack = 'Priority: Seat 2\nTurn: 5 (Seat 1)\nPhase: End step\nStack: Empty';
 			const actsBefore = actsSent(h);
 			const logsBefore = h.logs.length;
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(theirEmptyStack, { player: 1 }) },
-				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, label2: 'Undo (1)', manaLost: 1 }) },
-			);
+			pushFrames(h, [SEAT1_ID, promptFrame(theirEmptyStack, { player: 1 })], [SEAT1_ID, buttonsFrame({ owner: 1, label2: 'Undo (1)', manaLost: 1 })]);
 			expect(actsSent(h), 'the floating mana holds the pass').toBe(actsBefore);
 			expect(h.logs.slice(logsBefore).filter((l) => l.evt === 'auto-passed')).toEqual([]);
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(theirEmptyStack, { player: 1 }) },
-				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, label2: 'End Turn' }) },
-			);
+			pushFrames(h, [SEAT1_ID, promptFrame(theirEmptyStack, { player: 1 })], [SEAT1_ID, buttonsFrame({ owner: 1, label2: 'End Turn' })]);
 			expect(actsSent(h), 'nothing would be lost: the yield passes').toBe(actsBefore + 1);
 		});
 
@@ -3794,11 +3695,7 @@ describe('hold-decide-forward', () => {
 				return h;
 			}
 			const show = (h: Harness, message: string, offered: number[]) =>
-				h.host.push(
-					{ t: 'frame', seat: SEAT1_ID, frame: offer(offered) },
-					{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(message, { player: 1 }) },
-					{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, label2: 'End Turn' }) },
-				);
+				pushFrames(h, [SEAT1_ID, offer(offered)], [SEAT1_ID, promptFrame(message, { player: 1 })], [SEAT1_ID, buttonsFrame({ owner: 1, label2: 'End Turn' })]);
 
 			it('the very next window: same turn and phase, the passed item gone, the card offered: the click goes to Forge', () => {
 				const h = heldOverAPass();
@@ -3869,10 +3766,7 @@ describe('hold-decide-forward', () => {
 			closeDanglingBar(h, SEAT1_ID);
 			push(h, SEAT1_ID, turnFrame(5));
 			// The window is open and LIVE on the seat's own wire before the toggle comes on.
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(theirTurnResponseWindow, { player: 1 }) },
-				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, enable2: false }) },
-			);
+			pushFrames(h, [SEAT1_ID, promptFrame(theirTurnResponseWindow, { player: 1 })], [SEAT1_ID, buttonsFrame({ owner: 1, enable2: false })]);
 			const before = envelopesFor(h, SEAT1_ID).length;
 			expect(methodsSent(h, SEAT1_ID, before - 2)).toEqual(['showPromptMessage', 'updateButtons']);
 			const logsBefore = h.logs.length;
@@ -3898,10 +3792,7 @@ describe('hold-decide-forward', () => {
 			push(h, SEAT1_ID, turnFrame(6));
 			const before = envelopesFor(h, SEAT1_ID).length;
 			const actsBefore = actsSent(h);
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(theirTurnResponseWindow.replace('Turn: 5', 'Turn: 6'), { player: 1 }) },
-				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, enable2: false }) },
-			);
+			pushFrames(h, [SEAT1_ID, promptFrame(theirTurnResponseWindow.replace('Turn: 5', 'Turn: 6'), { player: 1 })], [SEAT1_ID, buttonsFrame({ owner: 1, enable2: false })]);
 			expect(actsSent(h)).toBe(actsBefore); // not auto-passed: it is kept, and asks
 			expect(methodsSent(h, SEAT1_ID, before)).toEqual(['showPromptMessage', 'updateButtons']);
 		});
@@ -3913,10 +3804,7 @@ describe('hold-decide-forward', () => {
 			h.match.session.setAutoYield(SEAT1_ID, true);
 			h.match.session.setAutoYield(SEAT1_ID, false);
 			const before = envelopesFor(h, SEAT1_ID).length;
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(theirTurnResponseWindow, { player: 1 }) },
-				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, enable2: false }) },
-			);
+			pushFrames(h, [SEAT1_ID, promptFrame(theirTurnResponseWindow, { player: 1 })], [SEAT1_ID, buttonsFrame({ owner: 1, enable2: false })]);
 			expect(methodsSent(h, SEAT1_ID, before)).toEqual(['showPromptMessage', 'updateButtons']);
 		});
 
@@ -3925,19 +3813,13 @@ describe('hold-decide-forward', () => {
 			closeDanglingBar(h, SEAT1_ID);
 			push(h, SEAT1_ID, turnFrame(5));
 			h.match.session.setFullControl(SEAT1_ID, true);
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(theirTurnResponseWindow, { player: 1 }) },
-				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, enable2: false }) },
-			);
+			pushFrames(h, [SEAT1_ID, promptFrame(theirTurnResponseWindow, { player: 1 })], [SEAT1_ID, buttonsFrame({ owner: 1, enable2: false })]);
 			const actsBefore = actsSent(h);
 			const logsBefore = h.logs.length;
 			h.match.session.setAutoYield(SEAT1_ID, true);
 			expect(actsSent(h)).toBe(actsBefore + 1);
 			const before = envelopesFor(h, SEAT1_ID).length;
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(theirTurnResponseWindow, { player: 1 }) },
-				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, enable2: false }) },
-			);
+			pushFrames(h, [SEAT1_ID, promptFrame(theirTurnResponseWindow, { player: 1 })], [SEAT1_ID, buttonsFrame({ owner: 1, enable2: false })]);
 			expect(methodsSent(h, SEAT1_ID, before)).toEqual([]);
 			expect(actsSent(h)).toBe(actsBefore + 2);
 			expect(h.logs.slice(logsBefore).filter((l) => l.evt === 'auto-passed').map((l) => l.why)).toEqual(['auto-yield', 'auto-yield']);
@@ -3954,10 +3836,7 @@ describe('hold-decide-forward', () => {
 			// A notice on the other player's turn (a resolving effect's word to the seat): OK live, Cancel dead, nothing to pick.
 			const notice = 'Seat 1 looks at the top card of your library.';
 			const noticeWindow = (h: Harness, message = notice) =>
-				h.host.push(
-					{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(message, { player: 1 }) },
-					{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, enable2: false }) },
-				);
+				pushFrames(h, [SEAT1_ID, promptFrame(message, { player: 1 })], [SEAT1_ID, buttonsFrame({ owner: 1, enable2: false })]);
 			const okPresses = (h: Harness) => h.host.commands.filter((c) => c.t === 'act' && c.frame.method === 'selectButtonOk').length;
 			const notices = (h: Harness) => h.logs.filter((l) => l.evt === 'auto-passed' && l.phase === 'notice').map((l) => l.message);
 
@@ -3997,16 +3876,10 @@ describe('hold-decide-forward', () => {
 				closeDanglingBar(h, SEAT1_ID);
 				push(h, SEAT1_ID, activeFrame(5, 0));
 				h.match.session.setAutoYield(SEAT1_ID, true);
-				h.host.push(
-					{ t: 'frame', seat: SEAT1_ID, frame: promptFrame('Waiting for Seat 1...') },
-					{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, enable1: false, enable2: false }) },
-				);
+				pushFrames(h, [SEAT1_ID, promptFrame('Waiting for Seat 1...')], [SEAT1_ID, buttonsFrame({ owner: 1, enable1: false, enable2: false })]);
 				const before = envelopesFor(h, SEAT1_ID).length;
 				const presses = okPresses(h);
-				h.host.push(
-					{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, enable2: false }) },
-					{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(notice, { player: 1 }) },
-				);
+				pushFrames(h, [SEAT1_ID, buttonsFrame({ owner: 1, enable2: false })], [SEAT1_ID, promptFrame(notice, { player: 1 })]);
 				expect(okPresses(h), 'the notice answered for the seat').toBe(presses + 1);
 				const bars = envelopesFor(h, SEAT1_ID)
 					.slice(before)
@@ -4021,10 +3894,7 @@ describe('hold-decide-forward', () => {
 				const h = harness({}, { open: true });
 				closeDanglingBar(h, SEAT1_ID);
 				push(h, SEAT1_ID, activeFrame(5, 0));
-				h.host.push(
-					{ t: 'frame', seat: SEAT1_ID, input: 11, frame: buttonsFrame({ owner: 1, enable2: false }) },
-					{ t: 'frame', seat: SEAT1_ID, input: 11, frame: promptFrame(notice, { player: 1 }) },
-				);
+				pushFrames(h, [SEAT1_ID, buttonsFrame({ owner: 1, enable2: false }), 11], [SEAT1_ID, promptFrame(notice, { player: 1 }), 11]);
 				const presses = okPresses(h);
 				h.match.session.setAutoYield(SEAT1_ID, true);
 				expect(okPresses(h), 'the notice answered').toBe(presses + 1);
@@ -4047,15 +3917,13 @@ describe('hold-decide-forward', () => {
 				};
 				const theirs = (h: Harness) => push(h, SEAT1_ID, activeFrame(5, 0));
 				const yesNo = (h: Harness) =>
-					h.host.push(
-						{ t: 'frame', seat: SEAT1_ID, frame: promptFrame('Do you want to pay {1}?', { player: 1 }) },
-						{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, label1: 'Yes', label2: 'No' }) },
-					);
+					pushFrames(h, [SEAT1_ID, promptFrame('Do you want to pay {1}?', { player: 1 })], [SEAT1_ID, buttonsFrame({ owner: 1, label1: 'Yes', label2: 'No' })]);
 				const pick = (h: Harness) =>
-					h.host.push(
-						{ t: 'frame', seat: SEAT1_ID, frame: { kind: 'notify', method: 'setSelectables', cards: [{ kind: 'card', id: 77 }], min: 0, max: 1 } },
-						{ t: 'frame', seat: SEAT1_ID, frame: promptFrame('Choose up to one card to return', { player: 1 }) },
-						{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, enable2: false }) },
+					pushFrames(
+						h,
+						[SEAT1_ID, { kind: 'notify', method: 'setSelectables', cards: [{ kind: 'card', id: 77 }], min: 0, max: 1 }],
+						[SEAT1_ID, promptFrame('Choose up to one card to return', { player: 1 })],
+						[SEAT1_ID, buttonsFrame({ owner: 1, enable2: false })],
 					);
 				expect(asked(theirs, yesNo), 'a Yes/No').toBe(true);
 				expect(asked(theirs, pick), 'a pick').toBe(true);
@@ -4091,9 +3959,10 @@ describe('hold-decide-forward', () => {
 			h.match.session.setFullControl(SEAT1_ID, true);
 			h.match.session.setAutoYield(SEAT1_ID, true);
 			const before = envelopesFor(h, SEAT1_ID).length;
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(theirTurnResponseWindow.replace('Turn: 5 (Seat 1)', 'Turn: 5 (Seat 2)'), { player: 1 }) },
-				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, enable2: false }) },
+			pushFrames(
+				h,
+				[SEAT1_ID, promptFrame(theirTurnResponseWindow.replace('Turn: 5 (Seat 1)', 'Turn: 5 (Seat 2)'), { player: 1 })],
+				[SEAT1_ID, buttonsFrame({ owner: 1, enable2: false })],
 			);
 			expect(methodsSent(h, SEAT1_ID, before)).toEqual(['showPromptMessage', 'updateButtons']);
 		});
@@ -4108,11 +3977,7 @@ describe('hold-decide-forward', () => {
 		});
 		const bar = buttonsFrame({ owner: 1, enable1: false });
 		const pick = (h: Harness, offered: number[], n: number, named: number[] | null = offered) =>
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: selectablesFrame(offered, n, n) },
-				{ t: 'frame', seat: SEAT1_ID, frame: prompt(named, n) },
-				{ t: 'frame', seat: SEAT1_ID, frame: bar },
-			);
+			pushFrames(h, [SEAT1_ID, selectablesFrame(offered, n, n)], [SEAT1_ID, prompt(named, n)], [SEAT1_ID, bar]);
 		const selects = (h: Harness) => h.host.commands.flatMap((c) => (c.t === 'act' && c.frame.method === 'selectCard' ? [c.frame] : []));
 		const liveBars = (h: Harness, from: number) =>
 			envelopesFor(h, SEAT1_ID)
@@ -4160,10 +4025,11 @@ describe('hold-decide-forward', () => {
 			const h = harness({}, { open: true });
 			closeDanglingBar(h, SEAT1_ID);
 			const before = envelopesFor(h, SEAT1_ID).length;
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: { ...selectablesFrame([77], 1, 1), min: 0, players: [] } },
-				{ t: 'frame', seat: SEAT1_ID, frame: { ...promptFrame('Choose artifacts to tap for Improvise', { player: 1 }), selection: { targets: false } } },
-				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1 }) },
+			pushFrames(
+				h,
+				[SEAT1_ID, { ...selectablesFrame([77], 1, 1), min: 0, players: [] }],
+				[SEAT1_ID, { ...promptFrame('Choose artifacts to tap for Improvise', { player: 1 }), selection: { targets: false } }],
+				[SEAT1_ID, buttonsFrame({ owner: 1 })],
 			);
 			expect(selects(h)).toEqual([]);
 			expect(methodsSent(h, SEAT1_ID, before).filter((m) => m !== 'updateButtons')).toEqual(['setSelectables', 'showPromptMessage']);
@@ -4182,11 +4048,7 @@ describe('hold-decide-forward', () => {
 			const h = harness({}, { open: true });
 			closeDanglingBar(h, SEAT1_ID);
 			const before = envelopesFor(h, SEAT1_ID).length;
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: selectablesFrame([77], 1, 1) },
-				{ t: 'frame', seat: SEAT1_ID, frame: prompt(null, 1) },
-				{ t: 'frame', seat: SEAT1_ID, frame: bar },
-			);
+			pushFrames(h, [SEAT1_ID, selectablesFrame([77], 1, 1)], [SEAT1_ID, prompt(null, 1)], [SEAT1_ID, bar]);
 			expect(selects(h)).toEqual([]);
 			expect(methodsSent(h, SEAT1_ID, before).filter((m) => m !== 'updateButtons')).toEqual(['setSelectables', 'showPromptMessage']);
 			expect(liveBars(h, before)).toHaveLength(1);
@@ -4205,11 +4067,12 @@ describe('hold-decide-forward', () => {
 			closeDanglingBar(h, SEAT1_ID);
 			pick(h, [77], 1);
 			const before = envelopesFor(h, SEAT1_ID).length;
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: { kind: 'notify', method: 'clearSelectables' } },
-				{ t: 'frame', seat: SEAT1_ID, frame: selectablesFrame([77, 78], 1, 1) },
-				{ t: 'frame', seat: SEAT1_ID, frame: prompt([77, 78], 1) },
-				{ t: 'frame', seat: SEAT1_ID, frame: bar },
+			pushFrames(
+				h,
+				[SEAT1_ID, { kind: 'notify', method: 'clearSelectables' }],
+				[SEAT1_ID, selectablesFrame([77, 78], 1, 1)],
+				[SEAT1_ID, prompt([77, 78], 1)],
+				[SEAT1_ID, bar],
 			);
 			expect(liveBars(h, before)).toHaveLength(1);
 		});
@@ -4226,14 +4089,10 @@ describe('hold-decide-forward', () => {
 		});
 		const targetBar = buttonsFrame({ owner: 1, enable1: false, enable2: false });
 		const ask = (h: Harness, abilityId: number, more: number) =>
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: selectables },
-				{ t: 'frame', seat: SEAT1_ID, frame: targetPrompt(abilityId, more) },
-				{ t: 'frame', seat: SEAT1_ID, frame: targetBar },
-			);
-		const dealConfirm = (abilityId: number) => [
-			{ t: 'frame' as const, seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, label1: 'Yes', label2: 'No' }) },
-			{ t: 'frame' as const, seat: SEAT1_ID, frame: { ...promptFrame('Do you want to deal 3 damage to Bob?', { player: 1 }), confirmAbility: { hostCard: { kind: 'card' as const, id: VALAKUT }, abilityId } } },
+			pushFrames(h, [SEAT1_ID, selectables], [SEAT1_ID, targetPrompt(abilityId, more)], [SEAT1_ID, targetBar]);
+		const dealConfirm = (abilityId: number): FrameArgs[] => [
+			[SEAT1_ID, buttonsFrame({ owner: 1, label1: 'Yes', label2: 'No' })],
+			[SEAT1_ID, { ...promptFrame('Do you want to deal 3 damage to Bob?', { player: 1 }), confirmAbility: { hostCard: { kind: 'card' as const, id: VALAKUT }, abilityId } }],
 		];
 		const picks = (h: Harness) => h.host.commands.filter((c) => c.t === 'act' && c.frame.method === 'selectPlayer').map((c) => (c.t === 'act' ? c.frame : null));
 		const oks = (h: Harness) => h.host.commands.filter((c) => c.t === 'act' && c.frame.method === 'selectButtonOk').length;
@@ -4304,18 +4163,20 @@ describe('hold-decide-forward', () => {
 			closeDanglingBar(h, SEAT1_ID);
 			ask(h, 101, 0);
 			h.match.session.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: BOB }, triggerEvent: null }));
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: promptFrame('Priority: Seat 2\nTurn: 1 (Seat 2)\nPhase: Main phase, precombat\nStack: 1 to Resolve.', { player: 1 }) },
-				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, label2: 'End Turn' }) },
+			pushFrames(
+				h,
+				[SEAT1_ID, promptFrame('Priority: Seat 2\nTurn: 1 (Seat 2)\nPhase: Main phase, precombat\nStack: 1 to Resolve.', { player: 1 })],
+				[SEAT1_ID, buttonsFrame({ owner: 1, label2: 'End Turn' })],
 			);
 			const before = envelopesFor(h, SEAT1_ID).length;
 			const okBefore = oks(h);
 			// Forge's "Waiting for Bob..." goes out with the confirm already open (the bridge reads the
 			// live input, and tags the frame with it), and the confirm's own Yes/No window follows it.
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: { ...promptFrame('Waiting for Bob...', { player: 1, card: VALAKUT }), confirmAbility: { hostCard: { kind: 'card' as const, id: VALAKUT }, abilityId: 101 } }, input: 9 },
-				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, enable1: false, enable2: false }), input: 9 },
-				...dealConfirm(101).map((line) => ({ ...line, input: 9 })),
+			pushFrames(
+				h,
+				[SEAT1_ID, { ...promptFrame('Waiting for Bob...', { player: 1, card: VALAKUT }), confirmAbility: { hostCard: { kind: 'card' as const, id: VALAKUT }, abilityId: 101 } }, 9],
+				[SEAT1_ID, buttonsFrame({ owner: 1, enable1: false, enable2: false }), 9],
+				...dealConfirm(101).map(([seat, frame]): FrameArgs => [seat, frame, 9]),
 			);
 			expect(oks(h) - okBefore, 'answered Yes once').toBe(1);
 			const prompts = envelopesFor(h, SEAT1_ID)
@@ -4336,11 +4197,7 @@ describe('hold-decide-forward', () => {
 			ask(h, 101, 1);
 			h.match.session.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: BOB }, triggerEvent: null, sameTarget: true }));
 			const before = envelopesFor(h, SEAT1_ID).length;
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: selectables },
-				{ t: 'frame', seat: SEAT1_ID, frame: targetPrompt(102, 0, []) },
-				{ t: 'frame', seat: SEAT1_ID, frame: targetBar },
-			);
+			pushFrames(h, [SEAT1_ID, selectables], [SEAT1_ID, targetPrompt(102, 0, [])], [SEAT1_ID, targetBar]);
 			expect(picks(h)).toHaveLength(1);
 			expect(methodsSent(h, SEAT1_ID, before)).toContain('showPromptMessage');
 		});
@@ -4363,11 +4220,11 @@ describe('hold-decide-forward', () => {
 			h.match.session.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: BOB }, triggerEvent: null }));
 			const before = envelopesFor(h, SEAT1_ID).length;
 			const okBefore = oks(h);
-			h.host.push(...dealConfirm(101));
+			pushFrames(h, ...dealConfirm(101));
 			expect(oks(h) - okBefore, 'answered Yes').toBe(1);
 			expect(methodsSent(h, SEAT1_ID, before).filter((m) => m === 'showPromptMessage')).toEqual([]);
 			expect(h.logs).toContainEqual(expect.objectContaining({ evt: 'auto-confirmed', why: 'the seat chose its target' }));
-			h.host.push(...dealConfirm(999));
+			pushFrames(h, ...dealConfirm(999));
 			expect(oks(h) - okBefore, 'a confirm for an ability it targeted nothing for').toBe(1);
 			expect(methodsSent(h, SEAT1_ID, before)).toContain('showPromptMessage');
 		});
@@ -4379,7 +4236,7 @@ describe('hold-decide-forward', () => {
 			ask(h, 101, 0);
 			h.match.session.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: BOB }, triggerEvent: null }));
 			const okBefore = oks(h);
-			h.host.push(...dealConfirm(101));
+			pushFrames(h, ...dealConfirm(101));
 			expect(oks(h) - okBefore, 'answered Yes').toBe(1);
 		});
 	});
@@ -4449,10 +4306,7 @@ describe('hold-decide-forward', () => {
 			const h = harness({}, { open: true });
 			closeDanglingBar(h, SEAT1_ID);
 			h.match.session.setFullControl(SEAT1_ID, true);
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(PRIORITY, { player: 1 }) },
-				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, label2: 'End Turn' }) },
-			);
+			pushFrames(h, [SEAT1_ID, promptFrame(PRIORITY, { player: 1 })], [SEAT1_ID, buttonsFrame({ owner: 1, label2: 'End Turn' })]);
 			const from = envelopesFor(h, SEAT1_ID).length;
 			h.match.session.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: 960 }, otherCardViewsToSelect: [], triggerEvent: null }));
 			push(h, SEAT1_ID, offer('s1-22'));
@@ -4491,10 +4345,7 @@ describe('hold-decide-forward', () => {
 			const h = harness({}, { open: true });
 			closeDanglingBar(h, SEAT1_ID);
 			h.match.session.setFullControl(SEAT1_ID, true);
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(PRIORITY, { player: 1 }) },
-				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, label2: 'End Turn' }) },
-			);
+			pushFrames(h, [SEAT1_ID, promptFrame(PRIORITY, { player: 1 })], [SEAT1_ID, buttonsFrame({ owner: 1, label2: 'End Turn' })]);
 			const from = envelopesFor(h, SEAT1_ID).length;
 			h.match.session.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: 960 }, otherCardViewsToSelect: [], triggerEvent: null }));
 			vi.advanceTimersByTime(ACT_SILENCE_MS);
@@ -4510,10 +4361,7 @@ describe('hold-decide-forward', () => {
 				closeDanglingBar(h, SEAT1_ID);
 				h.match.session.setFullControl(SEAT1_ID, true);
 				const from = envelopesFor(h, SEAT1_ID).length;
-				h.host.push(
-					{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(PRIORITY, { player: 1 }), input },
-					{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, label2: 'End Turn' }), input },
-				);
+				pushFrames(h, [SEAT1_ID, promptFrame(PRIORITY, { player: 1 }), input], [SEAT1_ID, buttonsFrame({ owner: 1, label2: 'End Turn' }), input]);
 				return { h, from };
 			}
 			const click = ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: 960 }, otherCardViewsToSelect: [], triggerEvent: null });
@@ -4569,10 +4417,7 @@ describe('hold-decide-forward', () => {
 			const h = harness({}, { open: true });
 			closeDanglingBar(h, SEAT1_ID);
 			h.match.session.setFullControl(SEAT1_ID, true);
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(PRIORITY, { player: 1 }) },
-				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, label2: 'End Turn' }) },
-			);
+			pushFrames(h, [SEAT1_ID, promptFrame(PRIORITY, { player: 1 })], [SEAT1_ID, buttonsFrame({ owner: 1, label2: 'End Turn' })]);
 			const from = envelopesFor(h, SEAT1_ID).length;
 			h.match.session.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: 960 }, otherCardViewsToSelect: [], triggerEvent: null }));
 			push(h, SEAT1_ID, { kind: 'notify', method: 'flashIncorrectAction' });
@@ -4632,10 +4477,7 @@ describe('hold-decide-forward', () => {
 			const h = harness({}, { open: true });
 			closeDanglingBar(h, SEAT1_ID);
 			h.match.session.setFullControl(SEAT1_ID, true);
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, label1: 'Auto', enable1: false }) },
-				{ t: 'frame', seat: SEAT1_ID, frame: pay('{3}{4}') },
-			);
+			pushFrames(h, [SEAT1_ID, buttonsFrame({ owner: 1, label1: 'Auto', enable1: false })], [SEAT1_ID, pay('{3}{4}')]);
 			const from = envelopesFor(h, SEAT1_ID).length;
 			h.match.session.fromClient(SEAT1_ID, tap);
 			push(h, SEAT1_ID, mana);
@@ -4656,10 +4498,7 @@ describe('hold-decide-forward', () => {
 
 		it('Forge sends the payment a bar of its own: that bar, never the old one', () => {
 			const { h, from } = tapped();
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, label1: 'Auto' }) },
-				{ t: 'frame', seat: SEAT1_ID, frame: pay('{3}{3}') },
-			);
+			pushFrames(h, [SEAT1_ID, buttonsFrame({ owner: 1, label1: 'Auto' })], [SEAT1_ID, pay('{3}{3}')]);
 			expect(bars(h, from)).toEqual(['Auto:false/Cancel:false', 'Auto:true/Cancel:true']);
 			expect(h.logs.filter((l) => l.evt === 'bar-kept')).toEqual([]);
 		});
@@ -4685,20 +4524,14 @@ describe('hold-decide-forward', () => {
 			const h = harness({}, { open: true });
 			closeDanglingBar(h, SEAT1_ID);
 			h.match.session.setFullControl(SEAT1_ID, true);
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: promptFrame(PRIORITY, { player: 1 }) },
-				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, label2: 'End Turn', ...bar }) },
-			);
+			pushFrames(h, [SEAT1_ID, promptFrame(PRIORITY, { player: 1 })], [SEAT1_ID, buttonsFrame({ owner: 1, label2: 'End Turn', ...bar })]);
 			h.host.commands.length = 0;
 			expect(h.match.session.fromClient(SEAT1_ID, click)).toEqual({ ok: true });
 			return h;
 		}
 		/** Forge's answer to the click: the spell's target prompt and its bar. */
 		const targetWindow = (h: Harness) =>
-			h.host.push(
-				{ t: 'frame', seat: SEAT1_ID, frame: promptFrame('Select targets for Murder', { player: 1 }) },
-				{ t: 'frame', seat: SEAT1_ID, frame: buttonsFrame({ owner: 1, enable1: false }) },
-			);
+			pushFrames(h, [SEAT1_ID, promptFrame('Select targets for Murder', { player: 1 })], [SEAT1_ID, buttonsFrame({ owner: 1, enable1: false })]);
 
 		it('a card click, then OK before Forge answers: refused, nothing forwarded', () => {
 			const h = clicked();
@@ -4754,11 +4587,12 @@ describe('telemetry (match-frames)', () => {
 	it('logs the ring once, on match end — both decisions, each seat', () => {
 		const h = harness({}, { open: true });
 		castOwn(h, 1);
-		h.host.push(
-			{ t: 'frame', seat: 1, frame: buttonsFrame({ owner: 1, label1: 'Auto', enable2: false }) },
-			{ t: 'frame', seat: 1, frame: promptFrame('Pay Mana Cost: {U}', { player: 1, card: OWN_CARD }) },
-			{ t: 'frame', seat: 0, frame: promptFrame(PRIORITY_MAIN) },
-			{ t: 'frame', seat: 0, frame: buttonsFrame({ enable2: false }) },
+		pushFrames(
+			h,
+			[1, buttonsFrame({ owner: 1, label1: 'Auto', enable2: false })],
+			[1, promptFrame('Pay Mana Cost: {U}', { player: 1, card: OWN_CARD })],
+			[0, promptFrame(PRIORITY_MAIN)],
+			[0, buttonsFrame({ enable2: false })],
 		);
 		expect(ringOf(h)).toEqual([]);
 		h.match.stop();
@@ -4779,10 +4613,7 @@ describe('telemetry (match-frames)', () => {
 
 	it('logs exactly once when a natural game-over is followed by an explicit stop()', () => {
 		const h = harness({}, { open: true });
-		h.host.push(
-			{ t: 'frame', seat: 0, frame: promptFrame(PRIORITY_MAIN) },
-			{ t: 'frame', seat: 0, frame: buttonsFrame({ enable2: false }) },
-		);
+		pushFrames(h, [0, promptFrame(PRIORITY_MAIN)], [0, buttonsFrame({ enable2: false })]);
 		h.host.push({ t: 'gameover', winner: '0' });
 		expect(ringOf(h)).toHaveLength(1);
 		h.match.stop();
@@ -4830,20 +4661,16 @@ describe('a card-name ask', () => {
 			{ formatNames: (id) => (id === 'legacy-2005' ? new Set(['Grizzly Bears', 'Llanowar Elves']) : null) },
 			{ open: true, spec: { seats: [{ ...TWO_HUMANS.seats[0] }, { ...TWO_HUMANS.seats[1], deck: DECK }], ...(format === undefined ? {} : { format }) } },
 		);
-		h.host.push({
-			t: 'frame',
-			seat: 0,
-			frame: {
-				kind: 'ask',
-				callId: 'x-name-1',
-				method: 'getChoices',
-				message: 'Choose a nonland card name.',
-				min: 1,
-				max: 1,
-				choices: [],
-				selected: [],
-				names: ['Ach! Hans, Run!', 'Goblin Guide', 'Grizzly Bears', 'Llanowar Elves'],
-			},
+		push(h, 0, {
+			kind: 'ask',
+			callId: 'x-name-1',
+			method: 'getChoices',
+			message: 'Choose a nonland card name.',
+			min: 1,
+			max: 1,
+			choices: [],
+			selected: [],
+			names: ['Ach! Hans, Run!', 'Goblin Guide', 'Grizzly Bears', 'Llanowar Elves'],
 		});
 		const shown = h.sent.find((s) => s.envelope.frame.kind === 'ask' && (s.envelope.frame as { callId: string }).callId === 'x-name-1');
 		return { h, names: (shown?.envelope.frame as { names?: string[] } | undefined)?.names };
@@ -5129,11 +4956,10 @@ describe('a per-type pick is one prompt', () => {
  */
 describe('telemetry (offered, click)', () => {
 	const PRIORITY_MAIN = 'Priority: Seat 1\nTurn: 1 (Seat 1)\nPhase: Main phase, precombat\nStack: Empty';
-	const frameLine = (seat: number, frame: Record<string, unknown>): BridgeLine => ({ t: 'frame', seat, frame }) as BridgeLine;
-	const priorityWindow = (cards: number[]): BridgeLine[] => [
-		frameLine(0, { kind: 'notify', method: 'setWeaklySelectable', cards: cards.map((id) => ({ kind: 'card', id })) }),
-		frameLine(0, { kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message: PRIORITY_MAIN, card: null }),
-		frameLine(0, { kind: 'notify', method: 'updateButtons', owner: { kind: 'player', id: 0 }, label1: 'OK', label2: 'End Turn', enable1: true, enable2: true, focus1: true }),
+	const priorityWindow = (cards: number[]): FrameArgs[] => [
+		[0, { kind: 'notify', method: 'setWeaklySelectable', cards: cards.map((id) => ({ kind: 'card', id })) }],
+		[0, { kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message: PRIORITY_MAIN, card: null }],
+		[0, { kind: 'notify', method: 'updateButtons', owner: { kind: 'player', id: 0 }, label1: 'OK', label2: 'End Turn', enable1: true, enable2: true, focus1: true }],
 	];
 	const offered = (h: Harness) => h.logs.filter((l) => l.evt === 'offered');
 	const clicks = (h: Harness) => h.logs.filter((l) => l.evt === 'click');
@@ -5142,11 +4968,11 @@ describe('telemetry (offered, click)', () => {
 	it('logs the offered cards of a forwarded priority window, sorted, and again only when the set changes', () => {
 		const h = harness({}, { open: true });
 		const before = offered(h).length;
-		h.host.push(...priorityWindow([7, 3]));
+		pushFrames(h, ...priorityWindow([7, 3]));
 		expect(offered(h).slice(before)).toEqual([{ evt: 'offered', matchId: h.match.id, seat: 0, kind: 'priority', cards: [3, 7] }]);
-		h.host.push(...priorityWindow([3, 7]));
+		pushFrames(h, ...priorityWindow([3, 7]));
 		expect(offered(h).slice(before)).toHaveLength(1);
-		h.host.push(...priorityWindow([3]));
+		pushFrames(h, ...priorityWindow([3]));
 		expect(offered(h).slice(before).map((l) => l.cards)).toEqual([[3, 7], [3]]);
 	});
 
@@ -5154,9 +4980,9 @@ describe('telemetry (offered, click)', () => {
 		const h = harness({}, { open: true });
 		h.match.session.fromClient(0, click(42));
 		expect(clicks(h)).toEqual([]);
-		h.host.push(frameLine(1, { kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 1 }, message: PRIORITY_MAIN, card: null }));
+		push(h, 1, { kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 1 }, message: PRIORITY_MAIN, card: null });
 		expect(clicks(h)).toEqual([]);
-		h.host.push(frameLine(0, { kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message: 'Pay Mana Cost: {2}', card: null }));
+		push(h, 0, { kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message: 'Pay Mana Cost: {2}', card: null });
 		expect(clicks(h)).toEqual([expect.objectContaining({ seat: 0, card: 42, outcome: 'answered', by: 'showPromptMessage', ms: expect.any(Number) })]);
 	});
 
@@ -5809,11 +5635,7 @@ describe('take back: restart turn and undo', () => {
 		if (opts.ai === true) {
 			const game = String(((DELTA_TYPE.game << 28) | 1) >>> 0);
 			const player = match.seats[0]!.playerId;
-			host.push({
-				t: 'frame',
-				seat: 0,
-				frame: { kind: 'notify', method: 'applyDelta', payload: { packet: { seq: 990, checksum: 0, checksumProperties: [], newObjects: {}, objectDeltas: { [game]: { _type: DELTA_TYPE.game, _id: 1, PlayerTurn: { t: 'int', v: player } } }, events: [] } } },
-			} as BridgeLine);
+			pushFrames({ host }, [0, { kind: 'notify', method: 'applyDelta', payload: { packet: { seq: 990, checksum: 0, checksumProperties: [], newObjects: {}, objectDeltas: { [game]: { _type: DELTA_TYPE.game, _id: 1, PlayerTurn: { t: 'int', v: player } } }, events: [] } } }]);
 		}
 		const turn = match.restartState().turn;
 		const active = match.session.activeSeat()?.seat;

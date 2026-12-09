@@ -80,7 +80,15 @@ export function framesFor(h: Harness, seat: number): ServerFrame[] {
 
 /** One bridge frame line; `input` is the id of the Forge input it was shown for, as `PlayBridge.java`'s `frame` tags it. */
 export function push(h: Harness, seat: number, frame: ServerFrame | Record<string, unknown>, input?: number): void {
-	h.host.push({ t: 'frame', seat, frame, ...(input === undefined ? {} : { input }) } as never);
+	pushFrames(h, [seat, frame, input]);
+}
+
+/** A frame line as {@link pushFrames} takes it: its seat, the frame, and the input it was shown for, if Forge named one. */
+export type FrameArgs = readonly [seat: number, frame: ServerFrame | Record<string, unknown>, input?: number];
+
+/** Several bridge frame lines as one batch (one `host.push`, in order), each written as {@link push} writes it. */
+export function pushFrames(h: Pick<Harness, 'host'>, ...frames: FrameArgs[]): void {
+	h.host.push(...frames.map(([seat, frame, input]) => ({ t: 'frame', seat, frame, ...(input === undefined ? {} : { input }) }) as never));
 }
 
 /** The card {@link castOwn} casts; a payment prompt naming it after the cast is the seat's own. */

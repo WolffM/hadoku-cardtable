@@ -11,7 +11,7 @@ import { ClientFrameSchema } from '@hadoku/forge-wire';
 import { readPromptFacts } from '../prompt-facts.js';
 import { replayFactory } from '../fixtures/transcript.js';
 import { createMatchRegistry } from '../match.js';
-import { OPENING } from '../match.testing.js';
+import { OPENING, pushFrames } from '../match.testing.js';
 
 vi.mock('../prompt-facts.js', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('../prompt-facts.js')>();
@@ -43,17 +43,14 @@ function opened() {
 	match.session.fromClient(SEAT, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
 	/** One priority window as Forge sends it (its offer, its prompt, its bar); returns how many times the facts were read while it was decided. */
 	const priorityWindow = (message: string): number => {
-		host.push(
-			{ t: 'frame', seat: SEAT, frame: { kind: 'notify', method: 'clearWeaklySelectable' } },
-			{ t: 'frame', seat: SEAT, frame: { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 46 }] } },
-			{ t: 'frame', seat: SEAT, frame: { kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: SEAT }, message, card: null } },
+		pushFrames(
+			{ host },
+			[SEAT, { kind: 'notify', method: 'clearWeaklySelectable' }],
+			[SEAT, { kind: 'notify', method: 'setWeaklySelectable', cards: [{ kind: 'card', id: 46 }] }],
+			[SEAT, { kind: 'notify', method: 'showPromptMessage', player: { kind: 'player', id: SEAT }, message, card: null }],
 		);
 		reads.mockClear();
-		host.push({
-			t: 'frame',
-			seat: SEAT,
-			frame: { kind: 'notify', method: 'updateButtons', owner: { kind: 'player', id: SEAT }, label1: 'OK', label2: 'Cancel', enable1: true, enable2: false, focus1: true },
-		});
+		pushFrames({ host }, [SEAT, { kind: 'notify', method: 'updateButtons', owner: { kind: 'player', id: SEAT }, label1: 'OK', label2: 'Cancel', enable1: true, enable2: false, focus1: true }]);
 		return reads.mock.calls.length;
 	};
 	const decisions = (): unknown[] =>
