@@ -25,7 +25,7 @@
  * server's answer is still the one that counts.
  */
 
-import { asSeqCursor, cursorOf, meetsNeed, type PickNeed } from '@hadoku/shared';
+import { asSeqCursor, cursorOf, meetsNeed, type DraftStepView, type PickNeed } from '@hadoku/shared';
 import { classifySeq, needsResync, type SeqVerdict } from '@wolffm/rooms-protocol';
 
 import type { DraftCard, DraftView } from './types.ts';
@@ -84,9 +84,6 @@ export function nextTable(prev: TableState | null, view: DraftView): TableState 
     ...(prev.pendingBurn === true ? { pendingBurn: true } : {}),
   };
 }
-
-/** A format's step, as the view carries it: keep or burn `n`, `done` of them made. */
-export type DraftStepView = NonNullable<Extract<DraftView['viewer'], { kind: 'seat' }>['step']>;
 
 /** The step the pack in front of the seat in view is at (the seat's own, or the watched one's); undefined on a round with no steps. */
 export function stepOf(view: DraftView): DraftStepView | undefined {

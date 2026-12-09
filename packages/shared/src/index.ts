@@ -62,6 +62,7 @@ export {
   type PickNeed,
   type DraftAskView,
   type DraftSeen,
+  type DraftStepView,
   type ViewerView,
   type PassDirection,
   type DraftView,
