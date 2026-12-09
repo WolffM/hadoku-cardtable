@@ -1185,7 +1185,7 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
                         }
                     }
                 }
-                PromptFacts.onceCast(c, sa, mine, onStack, grants);
+                PromptFacts.onceCast(c, sa, onStack, grants);
                 if (!grants.isEmpty()) { o.add("grants", grants); }
                 if (o.size() == 0) { continue; }
                 o.add("card", BridgeJson.ref("card", c.getId()));
@@ -1598,9 +1598,9 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
 
     /** {@link SeatGui#manaFacts} for abilities already in hand: {@code offered.get(i)} is {@code sas.get(i)}'s ref. */
     void manaFactsOf(final List<SpellAbility> sas, final JsonArray offered) {
-        final String owed = owedInPayment();
         final forge.game.mana.ManaCostBeingPaid paying = paymentCost();
         final forge.game.player.Player payer = paying == null ? null : paymentPayer();
+        final String owed = owedInPayment(paying, payer);
         for (int i = 0; i < sas.size(); i++) {
             final SpellAbility sa = sas.get(i);
             if (sa == null || !sa.isManaAbility() || sa.getManaPart() == null) { continue; }
@@ -1625,45 +1625,39 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
     }
 
     /**
-     * The mana types the open payment still needs, as letters, the way {@code InputPayMana.activateManaAbility}
-     * computes its {@code colorNeeded}: Forge then fills a chosen ability's colour from these without
-     * asking (probed: City of Brass, Adarkar Wastes paying {U}). Empty outside a payment, or when only
-     * generic mana is left.
+     * The mana types {@code cost} still needs from {@code payer}, as letters, the way
+     * {@code InputPayMana.activateManaAbility} computes its {@code colorNeeded}: Forge then fills a chosen
+     * ability's colour from these without asking (probed: City of Brass, Adarkar Wastes paying {U}). Empty
+     * outside a payment, or when only generic mana is left.
      */
-    private String owedInPayment() {
-        final InputPayMana pay = payInput();
-        if (pay == null) { return ""; }
+    private static String owedInPayment(final forge.game.mana.ManaCostBeingPaid cost, final forge.game.player.Player payer) {
+        if (cost == null || payer == null) { return ""; }
         try {
-            final forge.game.mana.ManaCostBeingPaid cost = (forge.game.mana.ManaCostBeingPaid) field(pay, InputPayMana.class, "manaCost");
-            final forge.game.player.Player payer = (forge.game.player.Player) field(pay, InputPayMana.class, "player");
             final StringBuilder out = new StringBuilder();
             for (int i = 0; i < forge.card.mana.ManaAtom.MANATYPES.length; i++) {
                 if (cost.needsColor(forge.card.mana.ManaAtom.MANATYPES[i], payer.getManaPool())) { out.append(PromptFacts.poolLetter(i)); }
             }
             return out.toString();
-        } catch (final ReflectiveOperationException | RuntimeException ex) {
+        } catch (final RuntimeException ex) {
             System.err.println("[bridge] owedInPayment: could not read the payment (" + ex + ")");
             return "";
         }
     }
 
     /** The open payment's cost, or null outside a payment. */
-    private forge.game.mana.ManaCostBeingPaid paymentCost() {
-        final InputPayMana pay = payInput();
-        if (pay == null) { return null; }
-        try {
-            return (forge.game.mana.ManaCostBeingPaid) field(pay, InputPayMana.class, "manaCost");
-        } catch (final ReflectiveOperationException | RuntimeException ex) {
-            return null;
-        }
-    }
+    private forge.game.mana.ManaCostBeingPaid paymentCost() { return (forge.game.mana.ManaCostBeingPaid) paymentField("manaCost"); }
 
-    private forge.game.player.Player paymentPayer() {
+    /** The open payment's payer, or null outside a payment. */
+    private forge.game.player.Player paymentPayer() { return (forge.game.player.Player) paymentField("player"); }
+
+    /** The open payment's field {@code name}: null outside a payment, and null, said on stderr, when Forge's field cannot be read. */
+    private Object paymentField(final String name) {
         final InputPayMana pay = payInput();
         if (pay == null) { return null; }
         try {
-            return (forge.game.player.Player) field(pay, InputPayMana.class, "player");
+            return field(pay, InputPayMana.class, name);
         } catch (final ReflectiveOperationException | RuntimeException ex) {
+            System.err.println("[bridge] owedInPayment: could not read the payment (" + ex + ")");
             return null;
         }
     }

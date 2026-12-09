@@ -227,7 +227,7 @@ final class PromptFacts {
      * hand by this seat ({@code wasCastByYou}, {@code YouCtrl}). A keyword the card already has is
      * not a change and is left out.
      */
-    static void onceCast(final forge.game.card.Card c, final SpellAbility sa, final forge.game.player.Player mine,
+    static void onceCast(final forge.game.card.Card c, final SpellAbility sa,
                                  final List<forge.game.staticability.StaticAbility> onStack, final JsonArray grants) {
         if (onStack.isEmpty()) { return; }
         final forge.game.card.Card cast = forge.game.card.CardCopyService.getLKICopy(c);
@@ -617,7 +617,7 @@ final class PromptFacts {
         return letters.isEmpty();
     }
 
-    /** {@code owed}: {@link SeatGui#owedInPayment}; an ability that can make some of it offers just those colours, as Forge will. */
+    /** {@code owed}: {@link SeatGuiOffers#owedInPayment}; an ability that can make some of it offers just those colours, as Forge will. */
     static JsonObject manaOf(final SpellAbility sa, final String owed) {
         final forge.game.spellability.AbilityManaPart mp = sa.getManaPart();
         final forge.game.card.Card host = sa.getHostCard();

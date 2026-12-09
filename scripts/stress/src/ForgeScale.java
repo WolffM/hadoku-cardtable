@@ -257,7 +257,7 @@ public final class ForgeScale {
                     final long s0 = System.nanoTime();
                     live.put(game, s0);
                     started.incrementAndGet();
-                    final Thread capper = capper(game, s0);
+                    final Thread capper = capper(game);
                     try {
                         if (heavy) {
                             final forge.game.GameState board = heavyBoard();
@@ -471,7 +471,7 @@ public final class ForgeScale {
     }
 
     /** Ends a match that outlives the per-match cap, so one stuck game cannot hold a slot. */
-    private static Thread capper(final Game game, final long s0) {
+    private static Thread capper(final Game game) {
         final Thread t = new Thread(() -> {
             try {
                 Thread.sleep(MATCH_CAP_S * 1000L);
