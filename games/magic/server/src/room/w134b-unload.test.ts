@@ -24,6 +24,8 @@ const DECK = '[metadata]\nName=Alice\n[Main]\n1 Island\n';
 
 let pool: CubePool;
 const dirs: string[] = [];
+/** The rooms' clock: a draft read back is held for a minute of it before any unload takes it. */
+let clock = 1_700_000_000_000;
 
 beforeAll(() => {
 	const load = loadPool(BUNDLED_POOL_FIXTURE);
@@ -43,7 +45,7 @@ async function rooms(persist = true): Promise<DraftRooms> {
 	if (dir !== null) dirs.push(dir);
 	return createDraftRooms({
 		...singlePoolResolver(pool),
-		now: () => 1_700_000_000_000,
+		now: () => clock,
 		storeDir: dir,
 		writer: snapshotWriter(),
 		presence: createSeatPresence({ seatReleaseMs: SEAT_RELEASE_MS, draftGraceOf: () => 0 }),
@@ -81,6 +83,7 @@ describe('PF-9: unloading a finished draft', () => {
 		const back = r.find('pod-done');
 		expect(back === undefined ? null : stateOf(back).pools).toEqual(pools);
 		expect(back === undefined ? null : builtDeckOf(back, ALICE)).toBe(DECK);
+		clock += 60_000;
 		expect(await r.unloadIdleOf(['pod-done'])).toBe(1);
 		// `open` reads the file back too, never deals the draft again.
 		expect(stateOf(r.open('pod-done')).pools).toEqual(pools);
@@ -117,7 +120,8 @@ describe('PF-9: unloading a finished draft', () => {
 		};
 		expect(await r.merge(move, (id) => id === 'pod-erased')).toEqual({ decks: 1, pods: 1 });
 		expect(builtDeckOf(r.find('pod-merged')!, BOB)).toBe(DECK);
-		// The merge read the other pod back too (it names Alice): out again before the erase.
+		// The merge read the other pod back too (it names Alice): out again before the erase, its hold over.
+		clock += 60_000;
 		expect(await r.unloadIdle()).toBe(2);
 		expect(await r.erase(ALICE, new Set([ALICE, 'uid-alice']), 'erased:0a1b2c3d')).toEqual({ decks: 1, pods: 1 });
 		expect(builtDeckOf(r.find('pod-erased')!, ALICE)).toBeNull();
