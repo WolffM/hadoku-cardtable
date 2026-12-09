@@ -22,11 +22,12 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const REPO = 'WolffM/hadoku-cardtable';
 const UNIT = 'claw-4';
+const onDisk = (file: string): boolean => existsSync(join(import.meta.dirname, '..', '..', 'e2e', file));
 
 export interface Observation {
   job: string;
@@ -100,8 +101,8 @@ export interface Fit {
   rates: Map<string, number>;
 }
 
-/** `observations` oldest job first, so a file's newest test count is its last. */
-export function fit(observations: Observation[]): Fit {
+/** `observations` oldest job first, so a file's newest test count is its last. A file no longer under `e2e/` still fits the claws but gets no row. */
+export function fit(observations: Observation[], exists = onDisk): Fit {
   const latest = new Map(observations.map((o) => [o.key, o.tests]));
   const good = observations
     .filter((o) => o.passed === o.tests && !o.truncated && o.seconds > 0)
@@ -123,6 +124,7 @@ export function fit(observations: Observation[]): Fit {
   for (const [k, v] of each) sums[k.split('|')[0]] = (sums[k.split('|')[0]] ?? 0) + v;
   const table = Object.fromEntries(
     Object.entries(sums)
+      .filter(([f]) => exists(f))
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([f, s]) => [f, Math.round(s * 10) / 10]),
   );

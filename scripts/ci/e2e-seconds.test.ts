@@ -51,8 +51,14 @@ describe('e2e-seconds', () => {
       o('3', 'claw-9', 'b.spec.ts|chromium', 15),
       o('4', 'claw-4', 'c.spec.ts|chromium', 20),
       o('4', 'claw-4', 'd.spec.ts|chromium', 10),
-    ]);
+    ], () => true);
     expect(hosts.get('claw-9')).toBeCloseTo(1.5);
     expect(table).toEqual({ 'a.spec.ts': 150, 'b.spec.ts': 10, 'c.spec.ts': 20, 'd.spec.ts': 10 });
+  });
+
+  it('keeps no row for a spec that is no longer under e2e/', () => {
+    const o = (key: string, seconds: number): Observation => ({ job: '1', host: 'claw-4', key, seconds, tests: 1, passed: 1, truncated: false });
+    const { table } = fit([o('w32.spec.ts|chromium', 80), o('tr-tourney-round2.spec.ts|chromium', 25)]);
+    expect(table).toEqual({ 'w32.spec.ts': 80 });
   });
 });
