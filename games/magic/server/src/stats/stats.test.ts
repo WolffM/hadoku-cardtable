@@ -3,11 +3,11 @@
  * played through a real `Match`, then carried past turn 1 by hand-written
  * deltas in the transcript's own shape: what a finished match is read as
  * (`facts.ts`), what is reported (`report.ts`), how the report is sent
- * (game-server's `stats/reporter`), and who it names (`keys.ts`, `index.ts`).
+ * (game-server's `stats/reporter`), and who it names (`index.ts`, from game-server's key book).
  */
 
 
-import express, { type NextFunction, type Request, type Response } from 'express';
+import express, { type Request, type Response } from 'express';
 import { describe, expect, it, vi } from 'vitest';
 import type { ClientFrame } from '@hadoku/forge-wire';
 import { STAT_LIMITS, type MatchReport } from '@wolffm/prefs-client/games';
@@ -337,24 +337,6 @@ describe('who a report names', () => {
 		// The edge stamps the key beside the userId it signs in; `user-<name>` for `k-<name>`.
 		return { headers: key === undefined ? {} : { 'x-user-key': key, 'x-user-id': `user-${key.slice(2)}` } } as unknown as Request;
 	}
-
-	it('remembers a caller’s key under the id the room knows them by, bounded', () => {
-		const book = createKeyBook(2);
-		const next = vi.fn() as NextFunction;
-		for (const key of ['k-alice', 'k-bob', 'k-carol']) book.remember(requestWith(key), {} as Response, next);
-		book.remember(requestWith(undefined), {} as Response, next);
-		expect(next).toHaveBeenCalledTimes(4);
-		const id = (key: string) => identityFromHeaders({ 'x-user-id': `user-${key.slice(2)}` }, 'unused');
-		expect(book.keyOf(id('k-alice'))).toBeNull();
-		expect(book.keyOf(id('k-bob'))).toBe('k-bob');
-		expect(book.keyOf(id('k-carol'))).toBe('k-carol');
-	});
-
-	it('files no key the edge stamped without a userId: that id is the socket’s, and names nobody', () => {
-		const book = createKeyBook();
-		book.remember({ headers: { 'x-user-key': 'k-dave' } } as unknown as Request, {} as Response, () => undefined);
-		expect(book.keyOf(identityFromHeaders({}, ''))).toBeNull();
-	});
 
 	it('reports a room member with a key as a user, one without as a guest, the AI as a bot', async () => {
 		const book = createKeyBook();

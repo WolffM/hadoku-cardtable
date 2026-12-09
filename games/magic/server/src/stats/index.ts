@@ -26,12 +26,12 @@
 import type { Match } from '../play/match.js';
 import type { SeriesEnd } from '../room/pods.js';
 import { matchFacts } from './facts.js';
-import type { KeyBook } from './keys.js';
+import type { KeyBook } from '@hadoku/game-server/stats/keys';
 import { buildMatchReport, buildSeriesReport, type MatchStart, type SeatStart, type SeriesSeatStart } from './report.js';
 import type { StatsReporter } from '@hadoku/game-server/stats/reporter';
 import { BUILT_ID_PREFIX, type MagicUserDoc, type MagicUserStore } from '../users/index.js';
 
-export { createKeyBook, type KeyBook } from './keys.js';
+export { createKeyBook, type KeyBook } from '@hadoku/game-server/stats/keys';
 export { statsPoolOf, summarizeDeck, type DeckSummary, type MatchStart } from './report.js';
 
 /** A seat as the room knows it: Forge's AI, or the member holding it (whose key the book holds), and the `.dck` it played, which is never reported. */

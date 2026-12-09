@@ -30,7 +30,7 @@ import type { ParticipantId } from '@wolffm/rooms-protocol';
 import { CONFIG } from '@hadoku/game-server/config';
 import { MAGIC_CONFIG } from '../config.js';
 import { gateSocketIo } from '@hadoku/game-server/gate';
-import type { KeyBook } from '../stats/keys.js';
+import type { KeyBook } from '@hadoku/game-server/stats/keys';
 import { LIBRARY_CARD_COSTS } from '@hadoku/deck/library';
 import { artOf } from './art.js';
 import type { ArtCatalog } from './art-ids.js';
