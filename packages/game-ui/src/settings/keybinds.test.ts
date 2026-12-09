@@ -11,7 +11,7 @@ vi.mock('@wolffm/prefs-client/react', () => import('./prefs-stub.testing.ts'));
 
 import { prefsStub } from './prefs-stub.testing.ts';
 import { actionOf, chordOf, defaultKeys, keyMapOf, rebind, type KeyAction } from './keybinds.ts';
-import { CARDTABLE_SETTINGS_TABS, registerSettings, type SettingsParts } from './Settings.tsx';
+import { registerSettings, settingsTabs, type SettingsParts } from './Settings.tsx';
 
 const ACTIONS: readonly KeyAction<'go' | 'back' | 'undo'>[] = [
   { id: 'go', label: 'Go', keys: ['Space', 'Enter'] },
@@ -65,7 +65,7 @@ describe('the Gameplay tab’s keys', () => {
   function drawGameplay(keys?: readonly KeyAction[]): void {
     const parts: SettingsParts = { Game: () => null, Sound: () => null, prefs: () => ({}) as never, defaultScale: 1, onScaled: () => undefined, ...(keys === undefined ? {} : { keys }) };
     registerSettings(parts);
-    render(createElement(() => CARDTABLE_SETTINGS_TABS.find((t) => t.id === 'game')!.render()));
+    render(createElement(() => settingsTabs().find((t) => t.id === 'game')!.render()));
   }
 
   it('a game with no key map draws no keys', () => {

@@ -6,7 +6,7 @@
  * as possible … we can utilize the generic 'site settings' section that already exists in that
  * settings modal and shove everything in there."* So:
  *
- *   - **Standalone**, `CARDTABLE_SETTINGS_TABS` are the `appTabs` of the fleet's `AppHeader`: tabs
+ *   - **Standalone**, `settingsTabs()` are the `appTabs` of the fleet's `AppHeader`: tabs
  *     of their own after the site's Profile, Content and Account, in the one gear at the top of
  *     every screen, a match included (`../App.tsx`). `HostDrawsSettings` tells the screens so, and
  *     their own gear draws nothing.
@@ -77,7 +77,7 @@ export const registerSettings = parts.set;
  * The settings as tabs, in the order a player looks for them (operator, 2026-11-21): how the game plays,
  * how the page looks and moves, then sound.
  */
-export const CARDTABLE_SETTINGS_TABS: AppSettingsTab[] = [
+const CARDTABLE_SETTINGS_TABS: AppSettingsTab[] = [
   {
     id: 'game',
     label: 'Gameplay',

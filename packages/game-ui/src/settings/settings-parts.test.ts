@@ -9,6 +9,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 
 vi.mock('@wolffm/prefs-client/react', () => import('./prefs-stub.testing.ts'));
 
+import { PAGE_TOOLBAR } from '../chrome/pageToolbar.tsx';
 import { setRolePlayer, setScreenMusic, setTrackNames } from '../sound/index.ts';
 import { prefsStub } from './prefs-stub.testing.ts';
 import { CardtableSettings, registerSettings, settingsTabs, type SettingsParts } from './Settings.tsx';
@@ -42,5 +43,15 @@ describe('a game that hands in no Gameplay and no Sound section', () => {
     registerSettings({ ...BARE, trackName: (name) => name.replace(/^UB · /, '') });
     render(soundTab());
     expect(screen.getByTestId('settings-music-track').textContent).toBe('deep current');
+  });
+});
+
+describe('the page toolbar’s settings', () => {
+  it('are `settingsTabs()`’s once a game registers: Gameplay when it hands in `Game`, none when not', () => {
+    const tabs = () => (typeof PAGE_TOOLBAR.settings === 'object' ? PAGE_TOOLBAR.settings.appTabs : undefined)?.map((tab) => tab.id);
+    registerSettings({ ...BARE, Game: () => null });
+    expect(tabs()).toEqual(['game', 'display', 'sound']);
+    registerSettings(BARE);
+    expect(tabs()).toEqual(['display', 'sound']);
   });
 });

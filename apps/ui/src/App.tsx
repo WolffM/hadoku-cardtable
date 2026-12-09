@@ -46,7 +46,7 @@ import { SessionPrompt, sessionBlocks, useRoomSession } from '@hadoku/game-ui/ro
 import { GameHeader } from '@hadoku/game-ui/app/GameAppShell.tsx';
 import { knownRoomOfMatch, roomOfMatch } from '@hadoku/magic-ui/play/live/matchStart.ts';
 import { useJoined } from '@hadoku/magic-ui/rooms/joined.ts';
-import { CARDTABLE_SETTINGS_TABS, HostDrawsSettingsProvider, useMotion, useUiScale } from '@hadoku/game-ui/settings/Settings.tsx';
+import { HostDrawsSettingsProvider, settingsTabs, useMotion, useUiScale } from '@hadoku/game-ui/settings/Settings.tsx';
 import { useTrim } from '@hadoku/game-ui/settings/siteTrim.ts';
 import { useSoundPrefs } from '@hadoku/ui-shell/sound';
 import { composeGame } from './composition.tsx';
@@ -233,7 +233,7 @@ export function App({ transport }: AppProps) {
       // `whoami()` shares one in-flight promise per page), so the popout does not re-resolve it.
       // The game's settings as the popout's own tabs, after the site's (the operator, 2026-10-30):
       // the one gear at the top of every screen, a match included. `settings/Settings.tsx`.
-      appTabs={CARDTABLE_SETTINGS_TABS}
+      appTabs={settingsTabs()}
     />
   );
 
