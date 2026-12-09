@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { CONCEDE_ANSWER_MS } from '@hadoku/game-server/play/match/shell';
 import { concede, type LiveMatch } from '../../../../ui/src/play/live/match.ts';
 
-import type { Flag, MatchResult } from './report.ts';
+import type { Flag, MatchResult, ServerEnded } from './report.ts';
 import type { Rng } from './rng.ts';
 import { driveSeat } from './seat-driver.ts';
 import { joinSeat, type SeatCrash } from './wire-transport.ts';
@@ -169,9 +169,13 @@ export function jvmStderrLines(serverLogFile: string, workDir: string, matchId: 
     .map((line) => `stderr: ${line.slice(0, 400)}`);
 }
 
-/** What a `no-finish` flag says of a match the server ended itself: its `ended` notice, or null for none. */
-export function serverEndedDetail(ended: { title: string; message: string } | null): string | null {
-  return ended === null ? null : `the server ended the match: ${ended.title}: ${ended.message}`;
+/**
+ * How the server ended a match itself, or null when it did not: its `ended` notice in its own words, and
+ * whether the game had finished before it came. The client sets `over` with `ended`, so this, not `over`,
+ * tells a match the server ended from one that was played out. A runner records it and raises no flag.
+ */
+export function serverEndedDetail(match: Pick<LiveMatch, 'ended' | 'finished'>): ServerEnded | null {
+  return match.ended === null ? null : { reason: match.ended.message, afterGameOver: match.finished };
 }
 
 /** How many of the seat's last socket frames a flag carries. */
@@ -353,16 +357,7 @@ export async function runMatch(opts: RunMatchOptions): Promise<MatchResult> {
   }
   if (crashed !== null) extra.push(noFinishFlag(`${troubleDetail(crashed)}${notEnded}`, evidence));
   // The server ended the match itself, as it does when Forge stops (`Match.fail`): its notice says why.
-  const serverEnd = crashed === null && !match.over ? serverEndedDetail(match.ended) : null;
-  if (serverEnd !== null) {
-    extra.push(
-      noFinishFlag(serverEnd, [
-        ...lastServerRows(opts.serverLogFile, matchId, logStart),
-        ...jvmStderrLines(opts.serverLogFile, opts.workDir, matchId, logStart),
-        ...wire.map((w) => `wire: ${w}`),
-      ]),
-    );
-  }
+  const serverEnded = serverEndedDetail(match);
   // A long game or the run's own budget is no finding, but a concede that did not end it still is.
   if (crashed === null && unfinished && !timedOut && !ended) extra.push(noFinishFlag(`stopped (${reason})${notEnded}`, evidence));
 
@@ -372,7 +367,7 @@ export async function runMatch(opts: RunMatchOptions): Promise<MatchResult> {
   else if (timedOut) outcome = 'timed-out';
   else if (unfinished && reason === 'turn-cap') outcome = 'turn-capped';
   else if (unfinished && reason === 'budget') outcome = 'cut-short';
-  else if (match.ended !== null) outcome = 'crashed';
+  else if (serverEnded !== null) outcome = 'crashed';
   else if (match.over) {
     const myId = match.playerId;
     const losers = match.losers ?? new Set<number>();
@@ -391,6 +386,7 @@ export async function runMatch(opts: RunMatchOptions): Promise<MatchResult> {
     ended: new Date().toISOString(),
     turns,
     outcome,
+    ...(serverEnded === null ? {} : { serverEnded }),
     decisions,
     flags: [...flags, ...extra],
   };

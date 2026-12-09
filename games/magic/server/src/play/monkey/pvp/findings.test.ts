@@ -46,6 +46,11 @@ describe('findingsOf', () => {
     expect(findingsOf(result({ restarts: { asked: [8], allowed: [8], unavailable: [] }, report: { restores: [], lossy: [], refused: [{ turn: 9, act: 'allow', error: 'no-ask' }] } }))).toEqual([]);
   });
 
+  it('finds nothing of its own in a match the server ended: a crash with its notice, and a restart it cut off is not a lost one', () => {
+    const serverEnded = { reason: 'Forge stopped, and this match cannot continue: the JVM exited (code 3, signal null).', afterGameOver: false };
+    expect(findingsOf(result({ outcome: 'crashed', serverEnded, restarts: { asked: [6], allowed: [6], unavailable: [] } }))).toEqual([]);
+  });
+
   it('finds a watcher that is not one, or that shows another game than the seats', () => {
     expect(findingsOf(result({ watcher: { isWatcher: false, turn: 9, lives: [0, 7], seatTurn: 9, seatLives: [0, 7] } }))).toEqual(['the third account was not made the watcher']);
     expect(findingsOf(result({ watcher: { isWatcher: true, turn: 8, lives: [3, 7], seatTurn: 9, seatLives: [0, 7] } }))).toHaveLength(1);

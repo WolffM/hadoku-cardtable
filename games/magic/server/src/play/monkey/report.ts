@@ -39,8 +39,16 @@ export interface MatchResult {
   outcome: 'won' | 'lost' | 'drawn' | 'conceded' | 'timed-out' | 'turn-capped' | 'cut-short' | 'crashed' | 'refused' | 'unknown';
   /** The server's answer when it would not start this match. */
   refused?: { status: number; error: string };
+  /** The server ended this match itself (its `ended` notice): the match is `crashed`, and this is no flag. */
+  serverEnded?: ServerEnded;
   decisions: number;
   flags: Flag[];
+}
+
+/** The server's ending notice in its own words (`serverEndedDetail`), and whether the game had finished before it came. */
+export interface ServerEnded {
+  reason: string;
+  afterGameOver: boolean;
 }
 
 export interface MonkeyReport {
@@ -122,8 +130,17 @@ export function summaryText(report: MonkeyReport): string {
     lines.push(`  [${f.kind}] match ${f.matchId} seat ${f.seat ?? '-'} turn ${f.turn ?? '-'} ${f.phase ?? '-'}: ${f.detail}`);
     if (CONTEXT_PRINTED.has(f.kind)) for (const row of f.context) lines.push(`      ${row}`);
   }
-  const outcomes = new Map<string, number>();
-  for (const m of report.matches) outcomes.set(m.outcome, (outcomes.get(m.outcome) ?? 0) + 1);
-  lines.push(`outcomes: ${[...outcomes].map(([k, v]) => `${k}=${v}`).join(', ')}`);
+  const crashed = report.matches.filter((m) => m.outcome === 'crashed');
+  if (crashed.length > 0) lines.push(`crashed: ${crashed.length}`, ...countEach(crashed.map(crashReason)).map(([why, n]) => `  ${n}x ${why}`));
+  lines.push(`outcomes: ${countEach(report.matches.map((m) => m.outcome)).map(([k, v]) => `${k}=${v}`).join(', ')}`);
   return lines.join('\n');
+}
+
+/** Each distinct key with how many times it came, in the order each first came. */
+const countEach = (keys: string[]): [string, number][] => [...keys.reduce((n, k) => n.set(k, (n.get(k) ?? 0) + 1), new Map<string, number>())];
+
+/** Why a crashed match crashed: the server's ending notice, its refusal to start it, or the flag that ended it; a server path cut off, as the seat's notice cuts it. */
+function crashReason(m: MatchResult): string {
+  const why = m.serverEnded?.reason ?? (m.refused === undefined ? m.flags.find((f) => f.kind === 'no-finish')?.detail : `start refused: ${m.refused.error}`) ?? 'no reason recorded';
+  return why.split('; see ')[0]!;
 }

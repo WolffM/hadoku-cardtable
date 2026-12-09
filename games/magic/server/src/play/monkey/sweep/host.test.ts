@@ -96,6 +96,11 @@ describe('hostExplains', () => {
     expect(hostExplains(result({ ended: 'crashed', host: STARVED_CPU }))).toBe(false);
   });
 
+  it('not a match the server ended, however starved the host: it is a crash, with no flag of its own', () => {
+    const serverEnded = { reason: 'Forge stopped, and this match cannot continue: the JVM exited (code 3, signal null).', afterGameOver: false };
+    expect(hostExplains(result({ ended: 'crashed', serverEnded, flags: [flag('stuck')], host: STARVED_CPU }))).toBe(false);
+  });
+
   it('not a match that also flagged something a clock cannot cause', () => {
     expect(hostExplains(result({ flags: [flag('no-finish'), flag('click-refused')], host: STARVED_CPU }))).toBe(false);
     expect(hostExplains(result({ ended: 'done', flags: [flag('loop')], host: STARVED_CPU }))).toBe(false);

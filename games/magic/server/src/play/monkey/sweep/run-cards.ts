@@ -8,9 +8,9 @@
  */
 import type { LiveMatch } from '../../../../../ui/src/play/live/match.ts';
 
-import type { Flag } from '../report.ts';
+import type { Flag, ServerEnded } from '../report.ts';
 import type { Rng } from '../rng.ts';
-import { giveUp, jvmStderrLines, lastServerRows, logEnd, makeLogTail, serverFlagsOf } from '../run-match.ts';
+import { giveUp, jvmStderrLines, lastServerRows, logEnd, makeLogTail, serverEndedDetail, serverFlagsOf } from '../run-match.ts';
 import { driveSeat } from '../seat-driver.ts';
 import { joinSeat } from '../wire-transport.ts';
 
@@ -61,8 +61,10 @@ export interface CardResult {
   server: ServerDecision[];
   turns: number | null;
   decisions: number;
-  /** Why the match ended: the plan finished, the game ended, the wall, or a broken connection. */
+  /** Why the match ended: the plan finished, the game ended, the wall, or a broken connection or the server ending it. */
   ended: 'done' | 'game-over' | 'timed-out' | 'crashed' | 'unstarted';
+  /** The server ended the match itself: `crashed`, with its notice, and no flag. */
+  serverEnded?: ServerEnded;
   ms: number;
   flags: Flag[];
   /** How starved the host was over the match's wall (`./host.ts`); null where it could not be read. */
@@ -122,7 +124,7 @@ export async function runCards(opts: RunCardsOptions): Promise<CardResult[]> {
     context,
     at: new Date().toISOString(),
   });
-  const results = (matchId: string, match: LiveMatch | null, rest: Pick<CardResult, 'turns' | 'decisions' | 'ended' | 'flags'>): CardResult[] => {
+  const results = (matchId: string, match: LiveMatch | null, rest: Pick<CardResult, 'turns' | 'decisions' | 'ended' | 'flags' | 'serverEnded'>): CardResult[] => {
     const host = pressureSince(pressureAtStart, pressureMark());
     return opts.cards.map((card, i) => ({
       card: card.name,
@@ -192,11 +194,12 @@ export async function runCards(opts: RunCardsOptions): Promise<CardResult[]> {
   );
 
   const lost = joined.crashed();
-  const ended: CardResult['ended'] = lost !== null || (match.ended !== null && !match.over) ? 'crashed' : seat.done() ? 'done' : match.over ? 'game-over' : 'timed-out';
+  const serverEnded = serverEndedDetail(match);
+  const ended: CardResult['ended'] = lost !== null || serverEnded !== null ? 'crashed' : seat.done() ? 'done' : match.over ? 'game-over' : 'timed-out';
   const extra: Flag[] = [];
-  if (ended === 'crashed') extra.push(flagOf(matchId, lost !== null ? `connection trouble: ${lost.what} ${JSON.stringify(lost.detail)}` : `the server ended the match: ${JSON.stringify(match.ended)}`, serverRows(), match));
+  if (lost !== null) extra.push(flagOf(matchId, `connection trouble: ${lost.what} ${JSON.stringify(lost.detail)}`, serverRows(), match));
   if (ended === 'timed-out') extra.push(flagOf(matchId, `${names.map((n, i) => `"${n}" (${traces[i]!.cast})`).join(', ')} not played and followed within ${opts.timeoutMs} ms`, serverRows(), match));
-  const out = results(matchId, match, { turns: match.view?.turn ?? null, decisions, ended, flags: [...flags, ...extra] });
+  const out = results(matchId, match, { turns: match.view?.turn ?? null, decisions, ended, flags: [...flags, ...extra], ...(serverEnded === null ? {} : { serverEnded }) });
   if (!match.over && match.ended === null) await giveUp(match);
   joined.close();
   return out;

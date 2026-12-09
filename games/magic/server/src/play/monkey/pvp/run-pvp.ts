@@ -11,9 +11,9 @@
  */
 import { restartTurn, type LiveMatch } from '../../../../../ui/src/play/live/match.ts';
 
-import type { Flag } from '../report.ts';
+import type { Flag, ServerEnded } from '../report.ts';
 import type { Rng } from '../rng.ts';
-import { giveUp, jvmStderrLines, lastServerRows, logEnd, makeLogTail, serverFlagsOf, stopFor, type StopFor } from '../run-match.ts';
+import { giveUp, jvmStderrLines, lastServerRows, logEnd, makeLogTail, serverEndedDetail, serverFlagsOf, stopFor, type StopFor } from '../run-match.ts';
 import { driveSeat } from '../seat-driver.ts';
 import { joinSeat, type Seat, type SeatCrash } from '../wire-transport.ts';
 import { restartReport, type RestartReport, type Row } from './restarts.ts';
@@ -48,6 +48,8 @@ export interface PvpResult {
   seed: number;
   turns: number | null;
   outcome: 'over' | 'turn-capped' | 'cut-short' | 'timed-out' | 'crashed' | 'unstarted';
+  /** The server ended the match itself: `crashed`, with its notice, and no flag. */
+  serverEnded?: ServerEnded;
   decisions: [number, number];
   flags: Flag[];
   /** Restarts pressed, and the turns a press found Restart turn unavailable. */
@@ -182,7 +184,6 @@ export async function runPvp(opts: RunPvpOptions): Promise<PvpResult> {
   const flags: Flag[] = [...r0.flags, ...r1.flags];
   const lost = crashed();
   if (lost !== null) flags.push(flag(matchId, null, `connection trouble: ${lost.what} ${JSON.stringify(lost.detail)}`, serverRows()));
-  if (a.match.ended !== null && !a.match.over) flags.push(flag(matchId, null, `the server ended the match: ${JSON.stringify(a.match.ended)}`, serverRows()));
   const reason = stopped as StopFor | null;
   const timedOut = lost === null && !a.match.over && (reason === 'turn-stall' || reason === 'wall');
   if (timedOut) flags.push(flag(matchId, null, `${reason} at turn ${a.match.view?.turn ?? '?'} (${r0.decisions}+${r1.decisions} decisions)`, [...r0.repeated, ...r1.repeated].map((r) => `repeated: ${r}`).concat(serverRows())));
@@ -191,10 +192,11 @@ export async function runPvp(opts: RunPvpOptions): Promise<PvpResult> {
   await until(() => w.match.view?.turn === a.match.view?.turn && JSON.stringify(lives(w.match)) === JSON.stringify(lives(a.match)), 5_000);
   const watcher = { isWatcher: w.match.role === 'watcher', turn: w.match.view?.turn ?? null, lives: lives(w.match), seatTurn: a.match.view?.turn ?? null, seatLives: lives(a.match) };
   const turns = a.match.view?.turn ?? null;
-  const outcome: PvpResult['outcome'] = lost !== null ? 'crashed' : a.match.over ? 'over' : timedOut ? 'timed-out' : reason === 'turn-cap' ? 'turn-capped' : reason === 'budget' ? 'cut-short' : 'crashed';
+  const serverEnded = serverEndedDetail(a.match);
+  const outcome: PvpResult['outcome'] = lost !== null || serverEnded !== null ? 'crashed' : a.match.over ? 'over' : timedOut ? 'timed-out' : reason === 'turn-cap' ? 'turn-capped' : reason === 'budget' ? 'cut-short' : 'crashed';
   if (!a.match.over && a.match.ended === null) await giveUp(a.match);
   for (const s of [a, b, w]) s.close();
   drain();
   const report = restartReport(kept, matchId);
-  return { matchId, deck: opts.decks, seed: opts.seed, turns, outcome, decisions: [r0.decisions, r1.decisions], flags, restarts, report, watcher, ms: Date.now() - startedAt };
+  return { matchId, deck: opts.decks, seed: opts.seed, turns, outcome, ...(serverEnded === null ? {} : { serverEnded }), decisions: [r0.decisions, r1.decisions], flags, restarts, report, watcher, ms: Date.now() - startedAt };
 }

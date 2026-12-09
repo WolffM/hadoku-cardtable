@@ -3,11 +3,12 @@ import { createServer } from 'node:http';
 import { Server } from 'socket.io';
 import { describe, expect, it } from 'vitest';
 
-import { MATCH_REPORT_KINDS } from '@hadoku/shared';
+import { MATCH_EVENTS, MATCH_REPORT_KINDS } from '@hadoku/shared';
 import { socketPath } from '@hadoku/game-ui/room/socket-options.ts';
 import { closeMatch, type MatchTrouble } from '../../../../ui/src/play/live/match.ts';
 
-import { serverEndedDetail, stopFor } from './run-match.ts';
+import { makeRng } from './rng.ts';
+import { runMatch, serverEndedDetail, stopFor } from './run-match.ts';
 import { joinSeat, troubleEndsMatch } from './wire-transport.ts';
 import { listenApp } from '@hadoku/game-server/listen.testing';
 
@@ -76,11 +77,53 @@ describe('stopFor', () => {
   });
 });
 
+/** The server's ending notice as `Match.endNotice` sends it when the JVM a match was on exits. */
+const ENDED = { kind: 'notify', method: 'showErrorDialog', title: 'Match ended', message: 'Forge stopped, and this match cannot continue: the JVM exited (code 3, signal null).', matchEnded: true };
+
 describe('serverEndedDetail', () => {
   it('a match the server ended carries its notice, so a crash is never reported without a reason', () => {
-    expect(serverEndedDetail({ title: 'Match ended', message: 'Forge stopped, and this match cannot continue: the JVM exited.' })).toBe(
-      'the server ended the match: Match ended: Forge stopped, and this match cannot continue: the JVM exited.',
-    );
-    expect(serverEndedDetail(null)).toBeNull();
+    expect(serverEndedDetail({ ended: { title: ENDED.title, message: ENDED.message }, finished: false })).toEqual({ reason: ENDED.message, afterGameOver: false });
+    expect(serverEndedDetail({ ended: { title: ENDED.title, message: ENDED.message }, finished: true })?.afterGameOver).toBe(true);
+    expect(serverEndedDetail({ ended: null, finished: true })).toBeNull();
+  });
+});
+
+describe('runMatch', () => {
+  it('a match the server ended is crashed, with the notice in its words, and raises no flag', async () => {
+    const http = createServer((_req, res) => {
+      res.writeHead(201, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ matchId: 'm-1' }));
+    });
+    const io = new Server(http, { path: socketPath('/cardtable') });
+    io.on('connection', (socket) => {
+      socket.on(MATCH_EVENTS.join, (_payload: unknown, ack: (snapshot: unknown) => void) => {
+        ack({ matchId: 'm-1', seat: 0, playerId: 0, cursor: { epoch: 'e', seq: 1 }, frames: [] });
+        socket.emit(MATCH_EVENTS.serverToClient, { matchId: 'm-1', cursor: { epoch: 'e', seq: 2 }, frame: ENDED });
+      });
+    });
+    const { base } = await listenApp(http);
+    try {
+      const result = await runMatch({
+        origin: base,
+        prefix: '/cardtable',
+        cookie: 'SESSION_COOKIE=monkey',
+        seed: 1,
+        rng: makeRng(1),
+        decks: { seat0: 'A', seat1: 'B' },
+        deckRefs: { seat0: { id: 'a', era: 'modern' }, seat1: { id: 'b', era: 'modern' } },
+        stuckMs: 20_000,
+        matchTimeoutMs: 20_000,
+        turnCap: 60,
+        turnStallMs: 20_000,
+        stopAt: Infinity,
+        serverLogFile: '/nonexistent',
+        workDir: '/nonexistent',
+      });
+      expect(result.outcome).toBe('crashed');
+      expect(result.serverEnded).toEqual({ reason: ENDED.message, afterGameOver: false });
+      expect(result.flags).toEqual([]);
+    } finally {
+      await io.close();
+    }
   });
 });
