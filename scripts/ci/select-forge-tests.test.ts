@@ -14,9 +14,10 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { type Change, PUSH_BUDGET, SMOKE, beforePatch, code, outputs, select, universe, versionBumpOnly } from './select-forge-tests.ts';
+import { type Change, PUSH_BUDGET, SMOKE, beforePatch, code, outputs, select, versionBumpOnly } from './select-forge-tests.ts';
 import { type Land, Repo, changedLines, changedSelectors, declarations, landsFromLog } from './selector/graph.ts';
 import { GUARDS, type Guard } from './selector/guards.ts';
+import { universe } from './selector/reach.ts';
 import { fixtureSha, snapshotPath } from './snapshot-fixtures.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');

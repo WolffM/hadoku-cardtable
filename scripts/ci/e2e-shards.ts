@@ -6,7 +6,7 @@
  *   node scripts/ci/e2e-shards.ts pick <i> <n> [specs...] shard i of n's files, one per line
  *
  * `specs` are paths under `e2e/` (`play.spec.ts`, `perf/draft.spec.ts`), as `changes` selects them;
- * none means every Forge-gated spec (`universe` in `select-forge-tests.ts`). `pick` prints exact
+ * none means every Forge-gated spec (`universe` in `selector/reach.ts`). `pick` prints exact
  * paths, which the job hands Playwright as a `--test-list`: a positional argument is a regex over
  * the whole path, so `play.spec.ts` also ran `free-play`, `fp-replay` and `w81-replay`, and
  * `draft.spec.ts` ran `perf/draft.spec.ts`, which `e2e-nightly` runs anyway.
@@ -30,8 +30,8 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { universe } from './select-forge-tests.ts';
 import { Repo } from './selector/graph.ts';
+import { universe } from './selector/reach.ts';
 import { type Budget, type Seconds, loadSeconds, shardCli } from './shards.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..');
