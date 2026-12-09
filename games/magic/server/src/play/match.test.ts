@@ -2809,6 +2809,22 @@ describe('hold-decide-forward', () => {
 			.map((e) => e.frame.method);
 	}
 
+	/** The prompt and the bar the seat's wire last carried: what a screen that reconnects must be shown again. */
+	function wireWindow(h: Harness, seat: number): ServerFrame[] {
+		const frames = envelopesFor(h, seat).map((e) => e.frame);
+		return ['showPromptMessage', 'updateButtons'].flatMap((method) => frames.findLast((f) => f.method === method) ?? []);
+	}
+
+	/** A screen that reconnects: the prompt and bar `resendAfterSnapshot` sends it. */
+	function reconnect(h: Harness, seat: number): ServerFrame[] {
+		const from = envelopesFor(h, seat).length;
+		h.match.session.resendAfterSnapshot(seat);
+		return envelopesFor(h, seat)
+			.slice(from)
+			.map((e) => e.frame)
+			.filter((f) => f.method === 'showPromptMessage' || f.method === 'updateButtons');
+	}
+
 	it('a payment for the seat’s own cast, which Forge auto-pays (DEFAULT_STOP_POLICY is forgeAuto): nothing sent', () => {
 		const h = harness({}, { open: true });
 		closeDanglingBar(h, SEAT1_ID);
@@ -2877,6 +2893,39 @@ describe('hold-decide-forward', () => {
 		expect(h.logs.slice(logsBefore).filter((l) => l.evt === 'prompt-withheld')).toEqual([
 			{ evt: 'prompt-withheld', matchId: h.match.id, seat: SEAT1_ID, kind: 'priority', why: 'auto-pass' },
 		]);
+	});
+
+	describe('a screen that reconnects is shown the window its wire carries, never one the server withheld', () => {
+		it('after an auto-passed priority window', () => {
+			const h = harness({}, { open: true });
+			closeDanglingBar(h, SEAT1_ID);
+			pushFrames(h, [SEAT1_ID, promptFrame('Priority: Seat 2\nTurn: 1 (Seat 2)\nPhase: Upkeep step\nStack: Empty', { player: 1 })], [SEAT1_ID, buttonsFrame({ owner: 1, enable2: false })]);
+			const wire = wireWindow(h, SEAT1_ID);
+			expect(reconnect(h, SEAT1_ID)).toEqual(wire);
+		});
+
+		it('after an auto-paid payment, whose bar came first', () => {
+			const h = harness({}, { open: true });
+			closeDanglingBar(h, SEAT1_ID);
+			castOwn(h, SEAT1_ID);
+			pushFrames(
+				h,
+				[SEAT1_ID, buttonsFrame({ owner: 1, label1: 'Auto', enable1: false })],
+				[SEAT1_ID, buttonsFrame({ owner: 1, label1: 'Auto' })],
+				[SEAT1_ID, promptFrame('Pay Mana Cost: {U}', { player: 1, card: OWN_CARD })],
+			);
+			expect(h.logs).toContainEqual(expect.objectContaining({ evt: 'prompt-withheld', why: 'auto-pay' }));
+			const wire = wireWindow(h, SEAT1_ID);
+			expect(reconnect(h, SEAT1_ID)).toEqual(wire);
+		});
+
+		it('while a priority prompt waits for its bar', () => {
+			const h = harness({}, { open: true });
+			closeDanglingBar(h, SEAT1_ID);
+			push(h, SEAT1_ID, promptFrame('Priority: Seat 2\nTurn: 1 (Seat 2)\nPhase: Main phase, precombat\nStack: Empty', { player: 1 }));
+			const wire = wireWindow(h, SEAT1_ID);
+			expect(reconnect(h, SEAT1_ID)).toEqual(wire);
+		});
 	});
 
 	/*
@@ -3997,6 +4046,14 @@ describe('hold-decide-forward', () => {
 			expect(h.logs).toContainEqual(expect.objectContaining({ evt: 'auto-picked', seat: SEAT1_ID, why: 'the only legal sacrifice', cards: [{ id: 77, name: null }] }));
 		});
 
+		it('a screen that reconnects after the sacrifice is taken is shown the window its wire carries, not the question or its bar', () => {
+			const h = harness({}, { open: true });
+			closeDanglingBar(h, SEAT1_ID);
+			pick(h, [77], 1);
+			const wire = wireWindow(h, SEAT1_ID);
+			expect(reconnect(h, SEAT1_ID)).toEqual(wire);
+		});
+
 		it('two to sacrifice of exactly two: both are taken in one pick', () => {
 			const h = harness({}, { open: true });
 			closeDanglingBar(h, SEAT1_ID);
@@ -4156,6 +4213,20 @@ describe('hold-decide-forward', () => {
 				.flatMap((e) => (e.frame.method === 'showPromptMessage' ? [e.frame.message] : []));
 			expect(prompts).toEqual(['Waiting for Bob...']);
 			expect(h.logs.filter((e) => e.evt === 'prompt-withheld' && e.why === 'echo').map((e) => e.method)).toEqual(['showPromptMessage', 'updateButtons']);
+		});
+
+		it('a screen that reconnects after a copy answered by "same target for all" is not asked the echo again', () => {
+			const echo = promptFrame('Valakut, the Molten Pinnacle - Select any target', { player: 1, card: VALAKUT });
+			const h = harness({}, { open: true });
+			closeDanglingBar(h, SEAT1_ID);
+			answerTwoCopies(h);
+			push(h, SEAT1_ID, echo);
+			push(h, SEAT1_ID, buttonsFrame({ owner: 1, enable1: false, enable2: true }));
+			const wire = wireWindow(h, SEAT1_ID);
+			const resent = reconnect(h, SEAT1_ID);
+			expect(resent, 'the echo is not asked again').not.toContainEqual(echo);
+			expect(resent.filter((f) => f.method === 'updateButtons' && (f.enable1 || f.enable2)), 'no live bar for it').toEqual([]);
+			expect(resent, 'the window the wire carries').toEqual(wire);
 		});
 
 		it('the confirm of a trigger the server already answered is never put to the seat when its own window arrives late (w70-valakut, run 41176951792)', () => {
