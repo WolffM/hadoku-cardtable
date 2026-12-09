@@ -6,7 +6,8 @@
  * (`PageEventSchema`), logged with the page it names and the user.
  *
  * `turn` and `phase` are the page's own clock and state, as a match's turn and phase are: a summary every few
- * turns, and the frames split by phase. A draft passes its pick count and whether a pack is waiting.
+ * turns, and the frames split by phase. A draft passes its pick count and whether a pack is waiting; a page
+ * that passes no turn (the front) is summarised every few minutes it is watched.
  */
 import { useEffect, useRef } from 'react';
 
