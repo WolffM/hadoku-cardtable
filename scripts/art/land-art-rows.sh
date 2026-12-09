@@ -14,9 +14,14 @@ ART_CACHE="${CARDTABLE_SCRYFALL_DIR:-$HOME/.local/share/cardtable/scryfall}"
 if [ -f "$ART_CACHE/cards.jsonl" ]; then
   PATH="$NODE_BIN:$PATH" node --max-old-space-size=6144 scripts/art/build-art-ids.ts --no-tokens --cache="$ART_CACHE" > "$LAND_LOG.log" 2>&1 \
     || { tail -20 "$LAND_LOG.log"; echo "land: art rows FAILED — nothing pushed (log $LAND_LOG.log)" >&2; exit 5; }
-  if ! git diff --quiet -- games/magic/server/src/play/art-ids.json; then
-    git commit -qm "art: rows for the cards this land's scenarios and decks place" -- games/magic/server/src/play/art-ids.json
+  # A rebuild stamps its note with the cache's date: a changed note and no changed row is no commit.
+  ART_IDS=games/magic/server/src/play/art-ids.json
+  ROWS=$(git diff -U0 -- "$ART_IDS" | grep -E '^[+-] ' | grep -cv '^[+-]  "note": ' || true)
+  if [ "$ROWS" -gt 0 ]; then
+    git commit -qm "art: rows for the cards this land's scenarios and decks place" -- "$ART_IDS"
     echo "land: art rows — $(grep -oE 'added [0-9]+ new' "$LAND_LOG.log")"
+  else
+    git checkout -q -- "$ART_IDS"
   fi
 else
   echo "land: no Scryfall cache at $ART_CACHE — art rows not derived; the coverage suite still runs"
