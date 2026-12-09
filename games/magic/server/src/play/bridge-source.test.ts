@@ -4,7 +4,8 @@
  * top-level classes each in a file of its own name under the notice PoolService.java carries,
  * every javadoc sits on the declaration it describes, each static helper is declared once, it
  * carries what forge-wire models, a comment anywhere that names a bridge file's member names
- * the file that member is in, and it reads no private Forge member by reflection.
+ * the file that member is in, it reads no private Forge member by reflection, and a line about a match
+ * goes out only through that match's `MatchContext`.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
@@ -95,6 +96,21 @@ const KEPT = [
 /** A reflective read of a member Forge does not make public: the bridge calls the fork's accessor instead, and a member with none gets one in the fork. */
 const REFLECTS = /\b(?:setAccessible|getDeclaredField|getDeclaredMethod)\(/;
 
+
+/**
+ * The first argument of the call whose `(` `rest` follows, or null when the call takes one argument.
+ * A call that runs past its line ends its first argument there.
+ */
+function firstArgument(rest: string): string | null {
+	let depth = 0;
+	for (let i = 0; i < rest.length; i++) {
+		const c = rest[i];
+		if (c === '(') depth += 1;
+		else if (c === ')' && depth-- === 0) return null;
+		else if (c === ',' && depth === 0) return rest.slice(0, i).trim();
+	}
+	return rest.trim();
+}
 
 const TOP_LEVEL = /^(?:(?:public|final|abstract|sealed|non-sealed|strictfp)\s+)*(?:class|interface|record|enum)\s+(\w+)/gm;
 
@@ -200,6 +216,23 @@ describe('the bridge source', () => {
 				.map((line) => `${name}: ${line.trim()}`),
 		);
 		expect(sites.sort()).toEqual([]);
+	});
+
+	it("speaks for a match only through MatchContext.emit, which is silent after the match's stop: a line given a match's id anywhere else reds, named by its file and line", () => {
+		// What else may name the line's owner: the host's own id, and `PlayBridge.fatal`'s `match`, a
+		// String the JVM halts after.
+		const sites = [...SOURCES].flatMap(([name, text]) =>
+			name === 'MatchContext.java'
+				? []
+				: text.split('\n').flatMap((line, i) =>
+						[...line.matchAll(/(?:\bPlayBridge\.|(?<![\w.]))emit\(/g)]
+							.filter((m) => !/\bvoid\s+$/.test(line.slice(0, m.index)))
+							.map((m) => firstArgument(line.slice(m.index + m[0].length)))
+							.filter((first) => first !== null && first !== 'processId' && first !== 'match')
+							.map(() => `${name}:${i + 1}: ${line.trim()}`),
+					),
+		);
+		expect(sites).toEqual([]);
 	});
 
 	it('carries what forge-wire models: the act switch is its client acts, and every server method is sent', () => {
