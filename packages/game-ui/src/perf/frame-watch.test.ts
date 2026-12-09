@@ -12,6 +12,7 @@ import {
   QUIET_MS,
   RECOVER_MS,
   REPORT_EVERY_MS,
+  SUMMARY_EVERY_MS,
   SUMMARY_EVERY_TURNS,
   animationTop,
   envFacts,
@@ -432,11 +433,11 @@ describe('watchFrames', () => {
   it('summarises a page with no turns every few minutes of watched time: one tab left open is never one summary of the whole day', () => {
     const t = tab();
     const watch = watchFrames(t.host);
-    t.frames((20 * 60_000) / 16, 16); // a front page drawn for 20 minutes, no turn ever noted
+    t.frames((4 * SUMMARY_EVERY_MS) / 16, 16); // a front page drawn for 20 minutes, no turn ever noted
     watch.dispose();
     const summaries = t.of('summary');
     expect(summaries.length, 'a summary every five minutes of watched time, not one at close').toBeGreaterThanOrEqual(4);
-    for (const s of summaries) expect(s.watchedMs).toBeLessThanOrEqual(5 * 60_000 + 16);
+    for (const s of summaries) expect(s.watchedMs).toBeLessThanOrEqual(SUMMARY_EVERY_MS + 16);
     expect(summaries[0]).toMatchObject({ why: 'time', fromTurn: -1, turn: -1 });
   });
 
@@ -444,9 +445,9 @@ describe('watchFrames', () => {
     const t = tab();
     const watch = watchFrames(t.host);
     watch.noteTurn(1);
-    t.frames((20 * 60_000) / 16, 16);
+    t.frames((4 * SUMMARY_EVERY_MS) / 16, 16);
     watch.dispose();
-    expect(t.of('summary')).toEqual([expect.objectContaining({ why: 'end', fromTurn: 1, frames: (20 * 60_000) / 16 - 1 })]); // the first frame has no gap of its own
+    expect(t.of('summary')).toEqual([expect.objectContaining({ why: 'end', fromTurn: 1, frames: (4 * SUMMARY_EVERY_MS) / 16 - 1 })]); // the first frame has no gap of its own
   });
 
   it('sends the machine and the browser once, beside the first summary — never again, even across several', () => {

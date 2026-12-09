@@ -11,8 +11,9 @@
  *   time split between script, the render phase's callbacks and style and layout, and the scripts that ran.
  * - `what: 'work'` — where a reported stretch's time went, in any browser: the game's own hot paths by
  *   label (the host's `work`), and what was left, the browser's style, layout, paint and compositing.
- * - `what: 'summary'` — every frame since the last summary, every {@link SUMMARY_EVERY_TURNS} turns, as
- *   the game ends and as the board or the tab closes: a baseline even when nothing went bad.
+ * - `what: 'summary'` — every frame since the last summary, every {@link SUMMARY_EVERY_TURNS} turns (a page
+ *   with no turns: every {@link SUMMARY_EVERY_MS} watched), as the game ends and as the board or the tab
+ *   closes: a baseline even when nothing went bad.
  * - `what: 'phases'` — the same frames by the phase they were drawn in, beside each summary: one phase
  *   against another, whether or not anything went bad in either.
  * - `what: 'env'` — once, beside the first summary: the machine and the browser a bad number might be,
@@ -77,6 +78,8 @@ export const QUIET_MS = 1_000;
 export const HEARTBEAT_MS = 100;
 /** A summary every this many turns, beside the one as the game closes. */
 export const SUMMARY_EVERY_TURNS = 4;
+/** A page that notes no turns is summarised this often of watched time, the rollup's window: one tab left open is never one summary of a day. */
+export const SUMMARY_EVERY_MS = 5 * 60_000;
 
 /** The last gaps, for what came before a stretch was recognised: a second at up to 512 fps. */
 const RING = 512;
@@ -362,7 +365,7 @@ export function watchFrames(host: FrameWatchHost): FrameWatch {
   let suppressedTotal = 0;
   let summaryTurn = -1;
   let lastTurn = -1;
-  // `env` fires once, beside whichever summary is first (`turns`, `over` or `end`).
+  // `env` fires once, beside whichever summary is first (`turns`, `time`, `over` or `end`).
   let envSent = false;
 
   // The open stretch: everything up to its last slow gap, and the frames since it (dropped if it recovers).
@@ -551,6 +554,7 @@ export function watchFrames(host: FrameWatchHost): FrameWatch {
       selfMs += now() - began;
       selfFrames += 1;
     }
+    if (lastTurn < 0 && watchedMs >= SUMMARY_EVERY_MS) summary('time');
   }
 
   function startLoop(): void {
@@ -614,7 +618,7 @@ export function watchFrames(host: FrameWatchHost): FrameWatch {
     } else startLoop();
   }
 
-  function summary(why: 'turns' | 'over' | 'end'): void {
+  function summary(why: 'turns' | 'time' | 'over' | 'end'): void {
     if (frames === 0) return;
     const p50 = percentile(histogram, frames, 0.5);
     if (!envSent) {
