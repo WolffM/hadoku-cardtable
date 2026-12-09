@@ -20,10 +20,10 @@
  *
  * `e2e-seconds.json` is each file's seconds on claw-4, summed over its projects, each test read off
  * the job log's clock, its fixtures included (`e2e-seconds.ts` rebuilds it; last from the full runs
- * 47136824110 and 47683469369–47857128558, 12-05 to 12-07). Each file ran on the same shard every
- * run, so a shard's slowdown cannot be read against the other shards' files: claw-8 at 0.54×
- * claw-4 and claw-9 at 1.04× are fitted first, then each shard is divided by its median slowdown
- * against that, as `jvm-shards.ts` does. A file missing from it weighs the table's median, and
+ * 47136824110, 47683469369–47857128558, 48199124066, 48221856610 and 48239698554). Each file ran
+ * on the same shard every run, so a shard's slowdown cannot be read against the other shards'
+ * files: claw-8 at 0.52× claw-4 and claw-9 at 1.01× are fitted first, then each shard is divided
+ * by its median slowdown against that, as `jvm-shards.ts` does. A file missing from it weighs the table's median, and
  * every file still lands in exactly one shard either way. Refresh it when the split drifts.
  */
 
@@ -53,7 +53,7 @@ export const SHARD_SECONDS = 2200;
 export const ONE_SHARD_SECONDS = 1200;
 
 /**
- * The 393 files measure 23 139 s: eleven shards of ~2104 s. Twelve leaves room for the suite to grow
+ * The 392 files measure 23 450 s: eleven shards of ~2132 s. Twelve leaves room for the suite to grow
  * by a shard before this cap, not the budget, decides; past it the table's test fails.
  */
 export const MAX_SHARDS = 12;
