@@ -29,8 +29,7 @@ budget fixed up front.
 - **The next tournament:** date not set here yet. Prep: the next `/cutrelease` (prod is 128 commits and 12
   pending notes behind main, and the Forge pin moves to 524828d56), then one full Forge run and a fire
   drill on the release sha.
-- **Waves:** w184 closed 12-09 (the last of the old queue). Next: the tournament prep wave, from the
-  queue below.
+- **Waves:** w184 closed 12-09. **w185 dispatched 12-09**, tournament prep, all P (`docs/planning/wave185-2026-12-09.md`): A a finished pod's draft re-read in a loop and its tab retrying a gone room (+ one drafter's socket churn, cut first) · B a restarted match's earlier replay lost to a late line, and one name for chat/roster/board · C a card turns when it taps · D the frame rate on tournament days, probe first (long pole). Re-classed by its draft: L-M27, L-M35, L-AF15 → W; B-M4 → record.
 - **Awaiting the operator's ✅:** 1020 landed rows of `docs/planning/playtest-ledger.md` and the Draft
   Major #1 list. They are on main; the ✅ is the operator's.
 
@@ -50,12 +49,9 @@ budget fixed up front.
 | --- | --- | --- | --- | --- | --- |
 | B-Q61 | one drafter's connection churn during Major #1 | old board | UNSURE | M | no |
 | B-M4 | prod 502/530 bursts players hit | old board | UNSURE | S | no |
-| L-M27 | Can't hover cards on the stack: not reproduced; likely the old decision window covering the stack | ledger | UNSURE | S | no |
 | L-M31 | Firefox 140 rendering: chat unstyled via watchparty @scope; own top card unreproduced | ledger | UNSURE | M | no |
-| L-M35 | Browser Back from a spectated match lands on the front page: not reproduced, guard spec only | ledger | UNSURE | S | no |
 | L-W13 | smooth tap/untap animation | ledger | VERIFIED-OPEN | M | no |
 | L-AE11 | chat vs board name: one source of truth | ledger | UNSURE | S | no |
-| L-AF15 | Clue not clickable until lands tapped | ledger | UNSURE | S | no |
 | L-AF638 | low frame rate mid-combat on one machine | ledger | UNSURE | M | no |
 | X-L2 | 10-min outage 12-08 evening: tunnel and every claw unreachable at once, recovered on its own | prod logs / telemetry | record: the gateway reset (fleet-manager, 12-09: host-stall kind:network, hokon pressure ok) → the operator's gateway reservation row | - | no |
 | X-L3 | Two 5-minute outages: a boot blocked on the vault, and a host stall that dropped 3 claw matches | prod logs / telemetry | record: hokon's 11-28 root-LV write storm and pm2 MemoryHigh, both fixed (fleet-manager 3d2bd0c, #183) | - | no |
@@ -107,6 +103,9 @@ budget fixed up front.
 
 | id | what | from | expires |
 | --- | --- | --- | --- |
+| L-AF15 | Clue not clickable until lands tapped | ledger | ledger (re-classed w185: not reproduced) | 2027-01-08 |
+| L-M35 | Browser Back from a spectated match lands on the front page: not reproduced, guard spec only | ledger | ledger (re-classed w185: not reproduced) | 2027-01-08 |
+| L-M27 | Can't hover cards on the stack: not reproduced; likely the old decision window covering the stack | ledger | ledger (re-classed w185: not reproduced) | 2027-01-08 |
 | B-Q5 | claw-9 memory pressure / claw-8 hangs under concurrent forge jobs | old board | 2027-01-08 |
 | B-Q7 | recording: possible false refusal on a name that is a card word | old board | 2027-01-08 |
 | B-Q9 | match.test 'never hands a frame for one seat to the other' 22 vs 20 once | old board | 2027-01-08 |
