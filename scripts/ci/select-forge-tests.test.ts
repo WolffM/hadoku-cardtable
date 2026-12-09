@@ -14,23 +14,8 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import {
-  type Change,
-  type Land,
-  PUSH_BUDGET,
-  Repo,
-  SMOKE,
-  beforePatch,
-  changedLines,
-  changedSelectors,
-  code,
-  declarations,
-  landsFromLog,
-  outputs,
-  select,
-  universe,
-  versionBumpOnly,
-} from './select-forge-tests.ts';
+import { type Change, PUSH_BUDGET, SMOKE, beforePatch, code, outputs, select, universe, versionBumpOnly } from './select-forge-tests.ts';
+import { type Land, Repo, changedLines, changedSelectors, declarations, landsFromLog } from './selector/graph.ts';
 import { GUARDS, type Guard } from './selector/guards.ts';
 import { fixtureSha, snapshotPath } from './snapshot-fixtures.ts';
 

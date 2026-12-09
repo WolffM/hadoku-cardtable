@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { MAX_RERUN, type PwReport, describeTarget, fileArg, isolationSpecs, judge, locationArg, plan, selfSkipSpecs, serialSpecs, skipCalls } from './e2e-rerun.ts';
-import { Repo } from './select-forge-tests.ts';
+import { Repo } from './selector/graph.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 

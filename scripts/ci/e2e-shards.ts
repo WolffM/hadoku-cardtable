@@ -30,7 +30,8 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { Repo, universe } from './select-forge-tests.ts';
+import { universe } from './select-forge-tests.ts';
+import { Repo } from './selector/graph.ts';
 import { type Budget, type Seconds, loadSeconds, shardCli } from './shards.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..');

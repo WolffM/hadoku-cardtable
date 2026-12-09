@@ -58,7 +58,7 @@ import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, read
 import { join } from 'node:path';
 import { parseArgs, stripVTControlCharacters } from 'node:util';
 
-import { Repo, importsOf } from './select-forge-tests.ts';
+import { Repo, importsOf } from './selector/graph.ts';
 
 /** More failed tests than this in one shard is a regression: none is re-run. */
 export const MAX_RERUN = 5;

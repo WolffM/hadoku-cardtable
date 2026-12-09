@@ -2,7 +2,7 @@
  * A workspace package's `exports` map, read the way Node resolves a subpath: the exact key, else a
  * single-`*` pattern with `*` filled in. Shared by the layer ratchet (`scan.ts`, which classifies the
  * file an `@hadoku/<pkg>/<sub>` import names) and the Forge test selector
- * (`scripts/ci/select-forge-tests.ts`, which follows the same import to the module it changes).
+ * (`scripts/ci/selector/graph.ts`, which follows the same import to the module it changes).
  */
 
 /** What an `exports` map gives for `key` (`.`, `./platform`, `./room/session`): the exact entry, else a `./*` pattern's, with `*` filled in. */

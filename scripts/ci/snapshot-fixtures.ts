@@ -20,7 +20,8 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { type Change, Repo, select } from './select-forge-tests.ts';
+import { type Change, select } from './select-forge-tests.ts';
+import { Repo } from './selector/graph.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const FIXTURES = join(ROOT, 'scripts/ci/fixtures');
