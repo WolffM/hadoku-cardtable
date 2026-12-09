@@ -816,9 +816,9 @@ cleanup discard's `tempShowZones` reached seat 0 and was answered (3 ms); the
 probe to seat 0 answered `{"answer":true,"ms":4.42}`; `GET` showed
 `running`, both seats claimed. Every process stopped afterwards.
 
-## The 13 asks and the 28 frames
+## The 13 asks and the 27 frames
 
-The bridge encodes every server frame forge-wire carries (10 Tier A, 15 Tier B,
+The bridge encodes every server frame forge-wire carries (9 Tier A, 15 Tier B,
 3 Tier C; 13 of them asks) and answers `sideboard` with `null` (keep the deck):
 a one-game match never asks it. A browser's acts reach it only as forge-wire's
 six: `selectCard`, `selectPlayer`, `useMana`, `selectButtonOk`,
