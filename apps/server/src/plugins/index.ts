@@ -12,7 +12,7 @@ import { listenPlugin, warmPlugin } from '@hadoku/magic-server/plugins/listen';
 import { playPlugin } from '@hadoku/magic-server/plugins/play';
 import { poolsPlugin } from '@hadoku/magic-server/plugins/pools';
 import { recordingsPlugin } from '@hadoku/magic-server/plugins/recordings';
-import { relayPlugin } from '@hadoku/magic-server/plugins/relay';
+import { relayPlugin } from './relay.js';
 import { roomPlugin } from '@hadoku/magic-server/plugins/room';
 import { roomsPlugin } from '@hadoku/magic-server/plugins/rooms';
 import { routesPlugin } from '@hadoku/magic-server/plugins/routes';

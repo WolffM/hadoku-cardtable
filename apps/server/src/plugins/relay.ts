@@ -1,12 +1,9 @@
 /**
- * The relay runtime's socket route. Thin by design — the logic lives in
- * `play/relay-socket.ts`, which `play/relay-rooms.ts` wires to the running
- * server's own `io` and to `ctx.state.lobby`'s relay rooms, here at boot —
- * `room/lobby.ts` calls the hook but never imports `relay-match.ts` itself,
- * which would close an import cycle back to `match.ts`'s `HostedMatch` (see
- * `Lobby.onRelayRoomOpened`'s own doc for the full cycle). `roomsPlugin` (which builds `state.lobby`) runs
- * well before this plugin in the site's `PLUGINS` order (`apps/server/src/plugins/index.ts`), so
- * the hook is always set before any room can be created.
+ * The relay runtime's socket route. Thin by design: game-server's `wireRelayRooms` wires its relay
+ * socket to the running server's own `io` and to `ctx.state.lobby`'s relay rooms, here at boot. The
+ * lobby calls the hook but never imports the relay match itself (see `Lobby.onRelayRoomOpened`'s own
+ * doc for the cycle that would close). The plugin that builds `state.lobby` runs well before this one
+ * in `PLUGINS` (`index.ts`), so the hook is always set before any room can be created.
  *
  * A relay match the leader ends (`{ t: 'over', winners }`) is reported to the game-stats store under
  * the ROOM's game type (Bomberman's rooms post as `bomberman`, an outside game's as its own id), with
@@ -21,9 +18,9 @@ import { gateSocketIo } from '@hadoku/game-server/gate';
 import { leaderSeatOf, wireRelayRooms } from '@hadoku/game-server/play/relay-rooms';
 import { relayOutcomeReport } from '@hadoku/game-server/stats/relay-results';
 import { statsReporterFor, type StatsReporter } from '@hadoku/game-server/stats/reporter';
-import type { CardtablePlugin } from './state.js';
+import type { SitePlugin } from '@hadoku/game-server/room-site';
 
-export const relayPlugin: CardtablePlugin = {
+export const relayPlugin: SitePlugin = {
 	name: 'relay',
 	phase: 'sockets',
 	setup(ctx) {
@@ -41,7 +38,7 @@ export const relayPlugin: CardtablePlugin = {
 		};
 		const relay = wireRelayRooms(lobby, ctx.io, {
 			minTier: CONFIG.minTier,
-			// This app's own gate (`../gate.ts`), never `attachRelay`'s generic default, which reads no
+			// This app's own gate (game-server's `gateSocketIo`), never `attachRelay`'s generic default, which reads no
 			// app's env: cardtable's bare-local hatch (`CARDTABLE_INSECURE_NO_EDGE_AUTH`) is in it.
 			gate: { gateSocketIo },
 			log,

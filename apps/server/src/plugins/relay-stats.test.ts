@@ -3,8 +3,10 @@
  * under the ROOM's game type. `attachRelay` and the reporter are captured here, so this proves the
  * wiring alone; the report's own shape is `stats/relay-results.ts`'s (`stats.test.ts`).
  */
-import type { MatchReport } from '@wolffm/prefs-client/games';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { StatsReporter } from '@hadoku/game-server/stats/reporter';
+
+type MatchReport = Parameters<StatsReporter['report']>[0];
 
 const captured = vi.hoisted(() => ({
 	onEnded: undefined as undefined | ((matchId: string, outcome: { winners: readonly number[] } | null) => void),
