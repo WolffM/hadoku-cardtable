@@ -719,6 +719,49 @@ forgeDescribe(`${title}: restart turn`, (config) => {
 	);
 
 	it(
+		"a life total comes through a restart as it was, whatever stops life gain on the board: seat 1 at 30 under seat 0's Sunspine Lynx",
+		async () => {
+			// forge-pvp seed 367487951: a restart of turn 30 brought a player back at 20 from 30, with a Sunspine Lynx
+			// ("Players can't gain life") on the other battlefield. The restore puts seat 0's board out before seat 1's
+			// total, and a total put on as a gain of 10 is refused by the Lynx. Seat 1 starts at 30 with no Lynx out;
+			// seat 0's Lynx comes from the stack on turn 3, and turn 4 is restarted.
+			const scenario = [
+				'turn=3',
+				'activeplayer=human',
+				'activephase=MAIN1',
+				'humanlife=20',
+				'ailife=30',
+				'humanbattlefield=Forest',
+				'humanhand=Sunspine Lynx|Id:501',
+				'humanputonstack=501',
+				'humanlibrary=' + Array.from({ length: 20 }, () => 'Forest').join(';'),
+				'aibattlefield=Mountain',
+				'ailibrary=' + Array.from({ length: 20 }, () => 'Mountain').join(';'),
+			].join('\n');
+			const s = await startScenario(config, { seed: 3, decks: decks(), scenario, skipOpening: true });
+			try {
+				await passUntil(s, noAttacks(s, () => snapshots(s).some((l) => l.turn === 4) && inOwnMain(s, 1, 4)), 'turn 4, its first main', 120_000);
+				const from = snapshots(s).find((l) => l.turn === 4)!;
+				expect(from.lossy).toBeUndefined();
+				expect(zoneNames(from.state, 'p0battlefield'), "seat 0's Lynx is out").toContain('Sunspine Lynx');
+				expect(normalized(from.state).p1life).toEqual(['30']);
+
+				const lines = s.lines.length;
+				expect(s.match.restartAct(1, 'ask')).toEqual({ ok: true });
+				expect(s.match.restartAct(0, 'allow')).toEqual({ ok: true });
+				await waitUntil(() => s.lines.slice(lines).some((l) => l.t === 'snapshot'), "the restarted turn's own snapshot", 120_000, s);
+				const again = s.lines.slice(lines).find((l): l is Snapshot & { hostT: number } => l.t === 'snapshot')!;
+				expect(normalized(again.state).p1life, "seat 1's total after the restart").toEqual(['30']);
+				expect(normalized(again.state)).toEqual(normalized(from.state));
+				await waitUntil(() => s.life(1) === 30, 'seat 1 at 30 on the wire', 20_000, s);
+			} finally {
+				await s.stop();
+			}
+		},
+		300_000,
+	);
+
+	it(
 		'a card exiled until its exiler leaves comes through a restart and still comes back: Banisher Priest, then a Lightning Bolt',
 		async () => {
 			// Seat 0's Banisher Priest exiles seat 1's Grizzly Bears until the Priest leaves the battlefield, as the
