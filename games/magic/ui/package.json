@@ -21,7 +21,7 @@
     "@wolffm/game-stats-ui": "npm:@hadoku/game-stats-ui@0.1.23",
     "@wolffm/prefs-client": "npm:@hadoku/prefs-client@1.2.6",
     "@wolffm/rooms-protocol": "npm:@hadoku/rooms-protocol@0.45.171",
-    "@wolffm/themes": "npm:@hadoku/themes@5.14.26",
+    "@wolffm/themes": "npm:@hadoku/themes@5.14.27",
     "@wolffm/watchparty-ui": "npm:@hadoku/watchparty-ui@0.45.171",
     "react": "19.2.8",
     "react-dom": "19.2.8",

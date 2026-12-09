@@ -20,8 +20,8 @@
     "@wolffm/game-stats-ui": "npm:@hadoku/game-stats-ui@0.1.23",
     "@wolffm/prefs-client": "npm:@hadoku/prefs-client@1.2.6",
     "@wolffm/rooms-protocol": "npm:@hadoku/rooms-protocol@0.45.171",
-    "@wolffm/task-ui-components": "npm:@hadoku/task-ui-components@4.23.56",
-    "@wolffm/themes": "npm:@hadoku/themes@5.14.26",
+    "@wolffm/task-ui-components": "npm:@hadoku/task-ui-components@4.23.57",
+    "@wolffm/themes": "npm:@hadoku/themes@5.14.27",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "zod": "^4.6.7"
