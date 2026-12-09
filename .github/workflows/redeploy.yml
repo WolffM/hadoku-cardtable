@@ -65,8 +65,8 @@ name: Redeploy on hadoku_site
 # recorded a dispatch for (`dispatched-<sha>`, written by `deploy-decide/record`
 # after the notify), never against its parent, and deploys when a path its
 # `ignore` list does not name changed in between. Neither the server nor the
-# bundle reads anything under e2e/ or named *.test.ts(x), so those deploy
-# nothing either.
+# bundle reads anything under e2e/, named *.test.ts(x) or in the CI tooling
+# under scripts/ci/, so those deploy nothing either.
 #
 # `workflow_dispatch` is the operator's override: it deploys main's head to PPE
 # with no gate.
@@ -127,6 +127,7 @@ jobs:
             .claude/**
             .github/**
             e2e/**
+            scripts/ci/**
             **/*.test.ts
             **/*.test.tsx
 

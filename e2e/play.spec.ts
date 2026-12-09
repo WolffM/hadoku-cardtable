@@ -1098,7 +1098,7 @@ test(LIVE_TITLE, async ({ browser }) => {
      * stop is the ONE window in which Forge offers this hand anything — so
      * pressing the moment the bar lights up passes the window before the board
      * has drawn what is in it. **Wave 28 made that more true, not less**: with
-     * `DEFAULT_STOP_POLICY` on Arena's stop set (`auto.ts`, item 5) the server
+     * `DEFAULT_STOP_POLICY` on Arena's stop set (`stop-policy.ts`) the server
      * passes every phase outside the stop sets regardless of what the seat could
      * do there, so the main phases and declare-attackers are now the whole of
      * this seat's own turn as far as this loop can see it. This loop used to press on the
@@ -1256,7 +1256,7 @@ test(LIVE_TITLE, async ({ browser }) => {
      * The operator, on a creature sitting on the stack while the opponent had no
      * response: *"ridiculous. just resolve it"*. What resolves it is the server
      * passing a priority window Forge itself said the seat can do nothing in
-     * (`games/magic/server/src/play/auto.ts`, `autoPassReason`).
+     * (`games/magic/server/src/play/auto.ts`, `judgeStop`'s `nothing-to-do`).
      *
      * It runs HERE, before `connectHands`, on purpose: the two browsers are the
      * only things in the world that can act at this point, so the ONLY presses
@@ -1532,7 +1532,7 @@ test(LIVE_TITLE, async ({ browser }) => {
       // guarantees** (`s7-play-spec-still-failing.md`, S's own diagnosis,
       // confirmed against real Forge facts, a bisection back to pre-wave
       // code AND a pre-R15 jar, and two new real-Forge tests proving the
-      // mechanism sound): `games/magic/server/src/play/auto.ts`'s `decideStop`
+      // mechanism sound): `games/magic/server/src/play/auto.ts`'s `judgeStop`
       // correctly auto-passes the CASTER's own priority once her lands are
       // excluded from `facts.sources` — but bob's deck ("UB Faeries") holds
       // genuine instant-speed responses (Spellstutter Sprite, Slaughter
