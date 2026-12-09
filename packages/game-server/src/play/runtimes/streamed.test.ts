@@ -194,12 +194,12 @@ describe('streamedEngineConfig', () => {
 
 	it('names the reason when nothing is set', () => {
 		const result = streamedEngineConfig({});
-		expect(result).toEqual({ ok: false, reason: 'neither CARDTABLE_STREAM_FORGE_JAR nor CARDTABLE_FORGE_JAR is set' });
+		expect(result).toEqual({ ok: false, reason: 'CARDTABLE_STREAM_FORGE_JAR/CARDTABLE_FORGE_JAR is not set' });
 	});
 
 	it("names the reason when the jar does not exist", () => {
 		const result = streamedEngineConfig({ CARDTABLE_STREAM_FORGE_JAR: '/nope.jar', CARDTABLE_STREAM_FORGE_RES: '/nope' });
-		expect(result).toEqual({ ok: false, reason: 'no Forge jar for the streamed desktop at /nope.jar' });
+		expect(result).toEqual({ ok: false, reason: 'CARDTABLE_STREAM_FORGE_JAR/CARDTABLE_FORGE_JAR does not exist: /nope.jar' });
 	});
 
 	it("names the reason when res has no cardsfolder", () => {

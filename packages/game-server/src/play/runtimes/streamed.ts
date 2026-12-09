@@ -12,8 +12,8 @@
  * (`CARDTABLE_STREAM_FORGE_JAR`, falling back through `CARDTABLE_FORGE_RES`) — a Magic-specific
  * concern baked into the one script every container goes through, and invisible to anything that
  * does not read the script. {@link streamedEngineConfig} resolves and validates the same two paths
- * in TypeScript instead, mirroring `local-jvm.ts`'s `jvmHostConfig`; `plugins/stream.ts` hands the
- * result to `scriptRunner` as explicit `env`, so the jar/res a log line can name is what every `up`
+ * in TypeScript instead, with the JVM pool's own test (`../forge-presence.ts`); `plugins/stream.ts`
+ * hands the result to `scriptRunner` as explicit `env`, so the jar/res a log line can name is what every `up`
  * call actually mounts, never a different one the script's own bash default happened to find.
  * `stream/alloc.ts` and `stream/index.ts` — the platform allocator — import neither this file's
  * env names nor any Forge path; only this file and `plugins/stream.ts` (the composition point) do.
@@ -30,10 +30,10 @@
  * so every ending reaches this file's vocabulary, not only an explicit `stop()`.
  */
 
-import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import type { RoomStreams } from '../../stream/alloc.js';
+import { forgePresence } from '../forge-presence.js';
 
 /** The two Magic-specific paths a streamed desktop's container mounts. See the module header. */
 export interface StreamedMagicConfig {
@@ -44,23 +44,17 @@ export interface StreamedMagicConfig {
 export type StreamedAvailability = { ok: true; config: StreamedMagicConfig } | { ok: false; reason: string };
 
 /**
- * Resolve the streamed desktop's Magic config from the environment, validated the way
- * `jvmHostConfig` (`../local-jvm.ts`) validates the JVM pool's: a missing or malformed jar/res is a
- * reason, not a guess. `CARDTABLE_STREAM_FORGE_JAR`/`_RES` name the container's own copy, falling
+ * Resolve the streamed desktop's Magic config from the environment, validated by the JVM pool's own
+ * test (`../forge-presence.ts`): a missing or malformed jar/res is a reason, not a guess.
+ * `CARDTABLE_STREAM_FORGE_JAR`/`_RES` name the container's own copy, falling
  * back to the pool's `CARDTABLE_FORGE_JAR`/`_RES` when the container has none of its own — exactly
  * the fallback chain `scripts/stream/container.sh`'s bash already encodes, so this and the script
  * can never resolve a different jar from the same environment.
  */
 export function streamedEngineConfig(env: NodeJS.ProcessEnv = process.env): StreamedAvailability {
-	const jar = env.CARDTABLE_STREAM_FORGE_JAR ?? env.CARDTABLE_FORGE_JAR ?? '';
-	const res = env.CARDTABLE_STREAM_FORGE_RES ?? env.CARDTABLE_FORGE_RES ?? '';
-	if (jar === '') return { ok: false, reason: 'neither CARDTABLE_STREAM_FORGE_JAR nor CARDTABLE_FORGE_JAR is set' };
-	if (!existsSync(jar)) return { ok: false, reason: `no Forge jar for the streamed desktop at ${jar}` };
-	if (res === '') return { ok: false, reason: 'neither CARDTABLE_STREAM_FORGE_RES nor CARDTABLE_FORGE_RES is set' };
-	if (!existsSync(resolve(res, 'cardsfolder'))) {
-		return { ok: false, reason: `CARDTABLE_STREAM_FORGE_RES/CARDTABLE_FORGE_RES is not Forge's res/ (no cardsfolder): ${res}` };
-	}
-	return { ok: true, config: { forgeJar: resolve(jar), forgeRes: resolve(res) } };
+	const forge = forgePresence(env, ['CARDTABLE_STREAM_FORGE_JAR', 'CARDTABLE_FORGE_JAR'], ['CARDTABLE_STREAM_FORGE_RES', 'CARDTABLE_FORGE_RES']);
+	if (!forge.ok) return forge;
+	return { ok: true, config: { forgeJar: resolve(forge.jar), forgeRes: resolve(forge.res) } };
 }
 
 /**

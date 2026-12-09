@@ -121,6 +121,7 @@ import {
 	type JvmIo,
 	type SweepResult,
 } from './engine-runtime.js';
+import { forgePresence } from './forge-presence.js';
 import type { JvmLauncher, JvmTransport } from './jvm-transport.js';
 
 /**
@@ -243,21 +244,15 @@ export function playWorkDir(env: NodeJS.ProcessEnv = process.env): string {
  * own bridge (Magic's is `@hadoku/magic-server/root`'s `BRIDGE_SOURCE`): the platform knows no game's tree.
  */
 export function jvmHostConfig(bridgeSource: string, env: NodeJS.ProcessEnv = process.env): JvmAvailability {
-	const jar = env.CARDTABLE_FORGE_JAR ?? '';
-	const res = env.CARDTABLE_FORGE_RES ?? '';
-	if (jar === '') return { ok: false, reason: 'CARDTABLE_FORGE_JAR is not set' };
-	if (!existsSync(jar)) return { ok: false, reason: `CARDTABLE_FORGE_JAR does not exist: ${jar}` };
-	if (res === '') return { ok: false, reason: 'CARDTABLE_FORGE_RES is not set' };
-	if (!existsSync(join(res, 'cardsfolder'))) {
-		return { ok: false, reason: `CARDTABLE_FORGE_RES is not Forge's res/ (no cardsfolder): ${res}` };
-	}
+	const forge = forgePresence(env);
+	if (!forge.ok) return forge;
 	if (!existsSync(bridgeSource)) return { ok: false, reason: `bridge source not found: ${bridgeSource}` };
 	return {
 		ok: true,
 		config: {
 			java: env.CARDTABLE_JAVA ?? defaultJava(env),
-			jar: resolve(jar),
-			res: resolve(res),
+			jar: resolve(forge.jar),
+			res: resolve(forge.res),
 			workDir: playWorkDir(env),
 			jvmOpts: (env.CARDTABLE_PLAY_JVM_OPTS ?? '').split(/\s+/).filter((s) => s !== ''),
 			bridgeSource,

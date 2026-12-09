@@ -110,6 +110,7 @@ import { PREFS_MOUNT, startEdge } from '../edge.ts';
 import { FRIENDS } from '../identities.ts';
 import { PLAY_EDGE_PORT, PLAY_SERVER_PORT } from '../ports.ts';
 import { createPrefsRowsStandIn } from '../../games/magic/server/src/http/prefsRowsStandIn.ts';
+import { forgePresence as forgeAvailability, type ForgePresence as ForgeAvailability } from '../../packages/game-server/src/play/forge-presence.ts';
 import { PLAY_SEED } from '../playSeed.ts';
 import { startClaws } from './claws.ts';
 import { closeStaleFriends } from './open-friends.ts';
@@ -298,18 +299,8 @@ export function matchStreams(workDir: string): string[] {
   return files.sort((a, b) => statSync(a).mtimeMs - statSync(b).mtimeMs);
 }
 
-export type ForgeAvailability = { ok: true; jar: string; res: string } | { ok: false; reason: string };
-
-/** The same test the server's `jvmHostConfig` makes, so the skip says the same thing. */
-export function forgeAvailability(env: NodeJS.ProcessEnv = process.env): ForgeAvailability {
-  const jar = env.CARDTABLE_FORGE_JAR ?? '';
-  const res = env.CARDTABLE_FORGE_RES ?? '';
-  if (jar === '') return { ok: false, reason: 'CARDTABLE_FORGE_JAR is not set' };
-  if (!existsSync(jar)) return { ok: false, reason: `CARDTABLE_FORGE_JAR does not exist: ${jar}` };
-  if (res === '') return { ok: false, reason: 'CARDTABLE_FORGE_RES is not set' };
-  if (!existsSync(join(res, 'cardsfolder'))) return { ok: false, reason: `CARDTABLE_FORGE_RES has no cardsfolder: ${res}` };
-  return { ok: true, jar, res };
-}
+/** The server's own presence test (`jvmHostConfig` makes it), so the skip says the same thing. */
+export { forgeAvailability, type ForgeAvailability };
 
 /* ── Reaping this stack's JVMs, and nobody else's ─────────────────────────── */
 
