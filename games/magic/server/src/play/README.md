@@ -28,7 +28,7 @@ marked **(game-server)** are there; the rest, Magic's, are here.
 | file | what |
 | --- | --- |
 | `index.ts` | the exports `src/index.ts` needs: `attachPlay`, `jvmHostConfig`, `jvmHostFactory` (plus `MAX_CONCURRENT_MATCHES`) |
-| `socket.ts` | `attachPlay(io, api, deps)`: the Forge layer on `match-socket.ts` — the start body and seat names, the stop-policy hatch, the deck and probe routes, every `forge:*` preference, the presence, placement, arrangement and offered echoes kept for a joiner, client telemetry, and what a fresh page is sent after its snapshot |
+| `socket.ts` | `attachPlay(io, api, deps)`: the Forge layer on `match-socket.ts` — the start body and seat names, the deck and probe routes, every `forge:*` preference, the presence, placement, arrangement and offered echoes kept for a joiner, client telemetry, and what a fresh page is sent after its snapshot |
 | `match-socket.ts` **(game-server)** | `attachMatchSocket(io, api, deps)`: the gate, identity, join and resync (`snapshotFor`, the `match-gone` refusal), watchers, one driving socket per seat (`seat-control.ts`), per-recipient emit, disconnect, the take-back asks, `POST /play/matches` with its queue and ceiling, `/queue`, `/hosts`, `/matches/:id`, adoption and the hand-over, for any game whose rules run on the server |
 | `per-match.ts` **(game-server)** | `matchKeyedMaps`: what a match socket keeps per match, one entry each, reset by a new epoch and dropped with the match |
 | `match.ts` | one match, socket-free: seat binding, per-seat projector/cursor/history, asks, lifecycle |
@@ -343,30 +343,19 @@ The leak oracle (`fixtures/transcript.ts`, `secretsFor`) is defined from zones
 saw — independently of `visibility.ts`. Each leak test also asserts the raw
 stream contains every secret, so it cannot pass vacuously.
 
-### Choosing a seat's `StopPolicy` from outside the process
+### Starting a seat on another `StopPolicy`
 
-`CARDTABLE_PLAY_STOP_POLICY` names the policy a NEW match's seats start on. It
-is the selector for the per-seat `StopPolicy` Wave 26 built and nothing could
-reach; unset — as in production — every seat starts on `DEFAULT_STOP_POLICY`,
-which `socket.test.ts` asserts the way it already asserts *"production must not
-be seeded"* for `CARDTABLE_PLAY_SEED`. The four names are `default`,
-`strictPayment`, `arena` and `fullControl` (`NAMED_STOP_POLICIES` in `auto.ts`,
-a `Map` and not an object literal, so `…=toString` cannot hand a seat
-`Object.prototype.toString` as its policy — `auto.test.ts` pins that).
+Every seat starts on `DEFAULT_STOP_POLICY`, and `socket.test.ts` asserts it.
+Under it the server presses Forge's own Auto on a payment
+(`unambiguousPayment: 'forgeAuto'`), so a browser is never asked one. A suite
+that needs the payment to be the player's has two ways to say so, both on the
+seat's own policy:
 
-A name it does not know is **loud, not a fallback**: `attachPlay` logs
-`stop-policy-unknown` with the four valid names and leaves the seats on the
-default, so a typo cannot masquerade as a working hatch. A recognised name logs
-`stop-policy-selected` with the policy it resolved. Check for one of those two
-lines before believing the hatch took.
-
-This exists so a spec or a screenshot can see a payment a browser is asked to
-make: with `unambiguousPayment: 'forgeAuto'` as the default, the server answers
-every payment before a browser sees it. **`pnpm e2e` cannot pass it through** —
-`e2e/play/harness.ts` spawns the play server with a closed env allow-list
-rather than spreading `process.env`, so the variable would set on Playwright and
-never reach the process that starts the match. Until that file forwards it, use
-it on a hand-run server (`pnpm --filter @hadoku/server exec tsx src/index.ts`).
+- **`startScenario`'s `policy`** (`scenario.ts`) starts every seat of a jvm
+  scenario on it (`MatchDeps.stopPolicy`), e.g. `STRICT_PAYMENT_POLICY`.
+- **`ForgeSession.setStopPolicy(seat, policy)`** moves one seat of a running
+  match and leaves the other alone; the settings' End step checkbox moves a
+  seat the same way.
 
 ### The red JVM run the manager hit: an oracle false positive, not a leak
 

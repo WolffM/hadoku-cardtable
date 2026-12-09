@@ -161,10 +161,10 @@ precedes it. Two ways around that, neither requiring a scenario change:
   waits for an explicit click after EACH cast — cast the first 0-cost
   creature, wait for the stack-1 priority window, cast the second, THEN seat
   0 sees `Stack: 2 to Resolve`.
-- **A stricter stop policy** (`CARDTABLE_PLAY_STOP_POLICY`, `auto.ts`'s
-  `STRICT_PAYMENT_POLICY`/a custom one) that does not auto-pass on an empty
-  actionable set — less surgical than full control, since it affects every
-  window for that seat, not just this one.
+- **A stricter stop policy** (`STRICT_PAYMENT_POLICY` or a custom one, set with
+  `startScenario`'s `policy` or `ForgeSession.setStopPolicy`) that does not
+  auto-pass on an empty actionable set — less surgical than full control, since
+  it affects every window for that seat, not just this one.
 
 Either way, seat 0's Mana Leak then answers `getChoices` with BOTH stack
 items as choices (`min: 0, max: 1`, same shape as `lone-spell.state`'s ask but

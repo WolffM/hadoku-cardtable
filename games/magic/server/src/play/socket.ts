@@ -3,10 +3,10 @@
  * (`@hadoku/game-server/play/match-socket`) carries join and resync, watchers,
  * the driving socket per seat, emit, disconnect, the take-back asks, the start
  * route, adoption and the hand-over. This file is the Forge layer on it: the
- * start body and its seat names, the stop-policy hatch, the deck and probe
- * routes, every `forge:*` preference, presence, placement, arrangement and
- * offered echoes, client telemetry, and what a fresh page is sent after its
- * snapshot. `attachPlay` is the only export `src/index.ts` needs.
+ * start body and its seat names, the deck and probe routes, every `forge:*`
+ * preference, presence, placement, arrangement and offered echoes, client
+ * telemetry, and what a fresh page is sent after its snapshot. `attachPlay` is
+ * the only export `src/index.ts` needs.
  *
  * The gate is cardtable's `gateSocketIo`, the same one the draft socket uses,
  * installed again by the match socket rather than relied on from whichever
@@ -35,7 +35,7 @@ import { LIBRARY_CARD_COSTS } from '@hadoku/deck/library';
 import { artOf } from './art.js';
 import type { ArtCatalog } from './art-ids.js';
 import { deckListOf, seatDeckColors, type DeckCosts } from './deck-colors.js';
-import { namedStopPolicy, STOP_POLICY_NAMES, withEndStepStop, type StopPolicy } from './auto.js';
+import { withEndStepStop } from './auto.js';
 import type { MatchHostFactory, ReapResult } from '@hadoku/game-server/play/match-host';
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
 import { COLD_STARTS, queueColdStarts } from '@hadoku/game-server/play/start-queue';
@@ -340,28 +340,6 @@ export function parseStartBody(body: unknown): { ok: true; spec: ForgeMatchSpec 
 	return { ok: true, spec };
 }
 
-/** The variable naming the {@link StopPolicy} a new match's seats start on: a test hatch like `CARDTABLE_PLAY_SEED`, unset in production. */
-export const STOP_POLICY_ENV = 'CARDTABLE_PLAY_STOP_POLICY';
-
-/**
- * What `CARDTABLE_PLAY_STOP_POLICY` selects, or null when the hatch is shut. Without it no spec or
- * screenshot could catch a mana payment: the default policy presses Forge's own Auto at once.
- *
- *  - **unset or empty** → `null`: production. Seats start on `DEFAULT_STOP_POLICY`.
- *  - **a known name** → that policy (`strictPayment`: a payment is the player's to click).
- *  - **an unknown name** → `{ name, policy: null }`, so `attachPlay` LOGS the typo rather than
- *    silently play the whole match under the default.
- *
- * `everyPriority` and `fullControl` do not resolve here: full control is the seat's own over the
- * wire, and the suites that pin `EVERY_PRIORITY_POLICY` import it directly.
- */
-export function parseStopPolicyEnv(env: NodeJS.ProcessEnv = process.env): { name: string; policy: StopPolicy | null } | null {
-	const raw = env[STOP_POLICY_ENV];
-	if (raw === undefined || raw.trim() === '') return null;
-	const name = raw.trim();
-	return { name, policy: namedStopPolicy(name) };
-}
-
 export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): PlayHandle {
 	const log = deps.log ?? jsonLogger('cardtable-play');
 	// Every start reaches Forge through this one factory, so every start is queued here.
@@ -372,22 +350,6 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 		log({ evt: 'dev-identity-refused', reason: 'the insecure edge hatch is not open' });
 	}
 
-	// The stop-policy hatch, read once at attach and logged either way, because a silent one is worth
-	// nothing: a run under a policy nobody asked for looks identical to a run under the one they did.
-	const selected = parseStopPolicyEnv();
-	if (selected !== null && selected.policy === null) {
-		log({ evt: 'stop-policy-unknown', env: STOP_POLICY_ENV, name: selected.name, known: STOP_POLICY_NAMES });
-	} else if (selected !== null && selected.policy !== null) {
-		log({
-			evt: 'stop-policy-selected',
-			env: STOP_POLICY_ENV,
-			name: selected.name,
-			unambiguousPayment: selected.policy.unambiguousPayment,
-			unpayableCost: selected.policy.unpayableCost,
-			skipNonStopPhases: selected.policy.skipNonStopPhases,
-		});
-	}
-	const startingStopPolicy = selected?.policy ?? null;
 
 	/**
 	 * What is kept per match for its joiners, let go of with the match. A restore starts a new epoch,
@@ -527,7 +489,6 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 					return host(id, spec, events);
 				},
 				...(attach === undefined ? {} : { attach: (record, events) => attach(record, events) }),
-				...(startingStopPolicy === null ? {} : { stopPolicy: startingStopPolicy }),
 				...(deps.maxMatches === undefined ? {} : { maxMatches: deps.maxMatches }),
 				rejoinGraceMs: deps.rejoinGraceMs ?? DEFAULT_REJOIN_GRACE_MS,
 				ownerOnline: ctx.online,
@@ -671,8 +632,8 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 		});
 
 		// The settings' End step checkbox, moved through the seat's `StopPolicy` rather than a second
-		// mechanism. It toggles `END_OF_TURN` on the CURRENT policy (`withEndStepStop`), so any other
-		// preference already on the seat (a name from `CARDTABLE_PLAY_STOP_POLICY`) survives.
+		// mechanism. It toggles `END_OF_TURN` on the CURRENT policy (`withEndStepStop`), so every other
+		// field of the policy the seat is already on survives.
 		onSeated(MATCH_EVENTS.stopPreference, byParser(parseStopPreference), { name: 'stop-preference', input: 'stop-preference' }, (match, seat, value) => {
 			const current = match.session.stopPolicy(seat);
 			const next = withEndStepStop(current, value.stopAtEndStep, value.alwaysAtEndStep === true);

@@ -494,51 +494,6 @@ function toggled(phases: readonly PhaseType[], phase: PhaseType, on: boolean): r
 	return on ? [...rest, phase] : rest;
 }
 
-/**
- * The policies a NAME can select, resolved by {@link namedStopPolicy}: what
- * `socket.ts`'s `CARDTABLE_PLAY_STOP_POLICY` hatch carries, so a match can be
- * started on a policy that is otherwise only a module constant (a screenshot of a
- * live payment needs {@link STRICT_PAYMENT_POLICY}: under {@link DEFAULT_STOP_POLICY}
- * Forge's own Auto answers the payment before a browser is shown it). A selector
- * and nothing else: every value in it is defined above.
- *
- * A `Map` and not an object literal, and that is not a style choice: a
- * plain-object registry looked up with `reg[name]` answers `'toString'` and
- * `'constructor'` with `Object.prototype`'s own members, so a typo'd
- * environment variable could hand a FUNCTION to a seat as its policy. A `Map`
- * has no prototype chain to walk.
- *
- * `'arena'` names {@link DEFAULT_STOP_POLICY}: the default IS Arena's stop set,
- * and a wire name keeps answering to a name it once did.
- *
- * Full control is not here: `SeatState.fullControl` is the per-seat escape hatch,
- * set over the wire by the player and checked ahead of a seat's policy on every
- * gate, and an environment name would be a second route to the same place. Nor is
- * {@link EVERY_PRIORITY_POLICY}: the suites that want it import it. An unknown name
- * is loud (`stop-policy-unknown`).
- */
-export const NAMED_STOP_POLICIES: ReadonlyMap<string, StopPolicy> = new Map<string, StopPolicy>([
-	['default', DEFAULT_STOP_POLICY],
-	['strictPayment', STRICT_PAYMENT_POLICY],
-	['arena', DEFAULT_STOP_POLICY],
-]);
-
-/** The names {@link namedStopPolicy} answers to, for a refusal that can say so. */
-export const STOP_POLICY_NAMES: readonly string[] = [...NAMED_STOP_POLICIES.keys()];
-
-/**
- * The policy this name selects, or null when it names none.
- *
- * Null rather than a throw and rather than a silent fall back to the default:
- * the caller is a hatch read off an environment, and an environment with a
- * typo in it must be able to SAY so (`socket.ts` logs `stop-policy-unknown`)
- * rather than quietly playing under the default it was meant to move off.
- */
-export function namedStopPolicy(name: string | undefined | null): StopPolicy | null {
-	if (name === undefined || name === null) return null;
-	return NAMED_STOP_POLICIES.get(name.trim()) ?? null;
-}
-
 /* ── Asks Forge left one legal reply to ──────────────────────────────── */
 
 /**

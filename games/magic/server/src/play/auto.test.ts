@@ -22,10 +22,8 @@ import {
 	DEFAULT_STOP_POLICY,
 	EVERY_PRIORITY_POLICY,
 	FULL_CONTROL_POLICY,
-	STOP_POLICY_NAMES,
 	STRICT_PAYMENT_POLICY,
 	PHASE_BY_UI_NAME,
-	namedStopPolicy,
 	chosenCostConfirm,
 	forcedSet,
 	onlySacrifice,
@@ -1193,7 +1191,7 @@ describe('a Match with the shortcuts on (the default)', () => {
 
 	/*
 	 * The log is Forge's own game log: the bridge words each entry once per player
-	 * (`PlayBridge.GameLogForward`, which settles what each may see) and the match
+	 * (`GameLogForward`, which settles what each may see) and the match
 	 * hands each seat the copy for its own player, nothing else.
 	 */
 	it("hands each seat Forge's log line in its own player's words, with the cards it may see", () => {
@@ -1568,60 +1566,17 @@ describe('a seat owns its stop policy', () => {
 });
 
 /*
- * ── And something can now SELECT one (wave 27 §C) ─────────────────────
+ * ── A match can start its seats on a policy ───────────────────────────
  *
- * Wave 26 §E's policy was per-seat and unreachable: the values above are module
- * constants, so `setStopPolicy(0, STRICT_PAYMENT_POLICY)` is a line only a unit
- * test can write. `NAMED_STOP_POLICIES` puts a NAME on each, and
- * `MatchDeps.stopPolicy` is where a named one lands — which is what
- * `socket.ts`'s `CARDTABLE_PLAY_STOP_POLICY` fills in.
- *
- * Nothing about the mechanism moved. These cases hold two things apart: the name
- * resolving to the right VALUE, and that value being what a new match's seats
- * actually decide against.
+ * `MatchDeps.stopPolicy` is where a NEW match's seats begin (a scenario's start
+ * option fills it). It is a starting value, not a second mechanism: these cases
+ * hold apart the value a seat starts on and the seat's own policy moving after.
  */
-describe('a stop policy can be named from outside', () => {
-	it('resolves each name to the value it names, and nothing else', () => {
-		expect(namedStopPolicy('default')).toEqual(DEFAULT_STOP_POLICY);
-		expect(namedStopPolicy('strictPayment')).toEqual(STRICT_PAYMENT_POLICY);
-		// `arena` still answers, and it now names the default (S1, wave 64) — wave 28
-		// adopted the value, and a hatch that stops answering to a name it once
-		// answered to is worse than an alias. No separate `ARENA_STOP_POLICY` export
-		// exists any more: the map's `'arena'` entry points at `DEFAULT_STOP_POLICY`
-		// directly.
-		expect(namedStopPolicy('arena')).toEqual(DEFAULT_STOP_POLICY);
-		// The names it advertises are exactly the names it answers to — a refusal
-		// that lists `known` must not list one that then resolves to null.
-		expect([...STOP_POLICY_NAMES].sort()).toEqual(['arena', 'default', 'strictPayment']);
-		for (const name of STOP_POLICY_NAMES) expect(namedStopPolicy(name)).not.toBeNull();
-	});
-
-	it('S3, wave 64: the env hatch no longer answers to `everyPriority` or `fullControl` — neither had a documented reason to be chosen from an environment rather than imported, and `fullControl` duplicates the wire flag', () => {
-		expect(namedStopPolicy('everyPriority')).toBeNull();
-		expect(namedStopPolicy('fullControl')).toBeNull();
-		// The values themselves are untouched and still directly importable — only
-		// the env NAME is gone.
-		expect(EVERY_PRIORITY_POLICY.skipNonStopPhases).toBe('never');
-		expect(FULL_CONTROL_POLICY.stopOnMyTurn).toEqual(PHASE_TYPES);
-	});
-
-	it('names nothing for a name it does not have, including a prototype one', () => {
-		expect(namedStopPolicy('strict-payment')).toBeNull();
-		expect(namedStopPolicy('STRICTPAYMENT')).toBeNull();
-		expect(namedStopPolicy('')).toBeNull();
-		expect(namedStopPolicy(undefined)).toBeNull();
-		expect(namedStopPolicy(null)).toBeNull();
-		// The registry is looked up by key, so `Object.prototype`'s own names must
-		// not answer as policies.
-		expect(namedStopPolicy('toString')).toBeNull();
-		expect(namedStopPolicy('constructor')).toBeNull();
-	});
-
+describe('a match can start its seats on a stop policy', () => {
 	/*
-	 * The behavioural half, and the one §B needs: the SAME two-source payment
-	 * window that the default seat has Forge's Auto pressed for is left alone on
-	 * every seat of a match started strict — with nobody having called
-	 * `setStopPolicy`. That is the ask reaching a browser.
+	 * The SAME two-source payment window that the default seat has Forge's Auto
+	 * pressed for is left alone on every seat of a match started strict — with
+	 * nobody having called `setStopPolicy`. That is the ask reaching a browser.
 	 */
 	it('starts every seat of a new match on the named policy, so the payment is still the player’s', () => {
 		const h = harness({ stopPolicy: STRICT_PAYMENT_POLICY }, { open: true });
@@ -1764,7 +1719,7 @@ describe('the adapter is the ONLY prose reader', () => {
 	 * The guard §0b asks for, as behaviour: the decisions are functions of the
 	 * facts alone. `phaseLabel` is the one piece of Forge's prose a fact carries
 	 * (for display); scrambling it, in every window, phase, turn and stack state,
-	 * must not change whether any decision acts, under any named policy.
+	 * must not change whether any decision acts, under the default or the strict policy.
 	 */
 	it('no decision reads the prose a fact was read from', () => {
 		let checked = 0;
@@ -1774,8 +1729,7 @@ describe('the adapter is the ONLY prose reader', () => {
 					for (const stackEmpty of [true, false]) {
 						const read = facts({ window, phase, myTurn, stackEmpty, cost: window === 'payment' ? '{U}' : null, sources: [67] });
 						const scrambled = { ...read, phaseLabel: 'Main phase, precombat — Auto' };
-						for (const name of STOP_POLICY_NAMES) {
-							const policy = namedStopPolicy(name)!;
+						for (const [name, policy] of Object.entries({ DEFAULT_STOP_POLICY, STRICT_PAYMENT_POLICY })) {
 							for (const decide of [decideStop, decidePay]) {
 								// Whether it acts; the reason it returns may quote the label back for display.
 								expect(decide(scrambled, policy) === null, `${decide.name} ${window} ${phase} ${name}`).toBe(decide(read, policy) === null);

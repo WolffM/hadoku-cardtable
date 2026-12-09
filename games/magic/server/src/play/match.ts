@@ -214,15 +214,13 @@ export interface MatchDeps extends HostedMatchDeps<BridgeLine, BridgeCommand> {
 	 * production — means {@link DEFAULT_STOP_POLICY}, and `socket.test.ts` holds
 	 * that assertion.
 	 *
-	 * This is the SELECTOR half of wave 26 §E's per-seat policy, and it is
-	 * deliberately a starting value rather than a second mechanism: a seat still
-	 * owns its own policy and {@link ForgeSession.setStopPolicy} still moves one seat
+	 * It is a starting value rather than a second mechanism: a seat still owns its
+	 * own policy and {@link ForgeSession.setStopPolicy} still moves one seat
 	 * without touching the other. What this changes is only where seat 0 and
 	 * seat 1 begin.
 	 *
-	 * `attachPlay` fills it from `CARDTABLE_PLAY_STOP_POLICY`
-	 * (`socket.ts`'s `parseStopPolicyEnv`) — the hatch that lets a spec, or a
-	 * screenshot, catch a payment the default would have had Forge answer.
+	 * A scenario's start option fills it (`scenario.ts`'s `policy`), so a suite can
+	 * catch a payment the default would have had Forge answer.
 	 */
 	stopPolicy?: StopPolicy;
 	/**
