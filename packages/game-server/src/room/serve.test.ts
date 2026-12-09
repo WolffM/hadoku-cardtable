@@ -395,6 +395,34 @@ describe('attachServedRoom', () => {
 		}
 	});
 
+	it('a rename the account lookup writes onto a member (`applyPerson`) is the one name: the lobby row, the served room’s name for them and their next chat line', async () => {
+		const h = await boot();
+		try {
+			const aliceId = participantIdFor('alice');
+			h.lobby.join(h.roomId, { id: aliceId, name: 'header-alice', userId: 'user-alice' });
+			h.lobby.join(h.roomId, { id: participantIdFor('carol'), name: 'carol', userId: 'user-carol' });
+			h.names.set('user-alice', 'Ari');
+			const key = `${APP_ID}-${h.roomId}`;
+			const alice = await joinRoom(h.port, edgeHeaders('alice'), key);
+			const carol = await joinRoom(h.port, edgeHeaders('carol'), key);
+			const rowOfAlice = (): string | undefined => h.lobby.get(h.roomId)?.members.find((m) => m.id === aliceId)?.name;
+			await vi.waitFor(() => expect([rowOfAlice(), h.served.member(alice.socket.id!)?.name]).toEqual(['Ari', 'Ari']));
+
+			// Renamed in the fleet and written onto her row by the account lookup (`attachPeople`'s path), with no word from her screen.
+			h.names.set('user-alice', 'Ariadne');
+			const person = (await h.people.resolve(['user-alice'], { fresh: true })).get('user-alice')!;
+			peopleMod.applyPerson(h.lobby, h.roomId, aliceId, person);
+			// The lobby row: the room list's roster, and the seat (Magic's `playersOf` hands this row to `seated` verbatim).
+			expect.soft(rowOfAlice(), 'the lobby row').toBe('Ariadne');
+			expect.soft(h.served.member(alice.socket.id!)?.name, 'the served room’s member').toBe('Ariadne');
+			alice.socket.emit('chat_send', { text: 'renamed' });
+			await vi.waitFor(() => expect(carol.broadcasts.some((b) => b.text === 'renamed')).toBe(true));
+			expect(carol.broadcasts.find((b) => b.text === 'renamed')?.name, 'her next chat line').toBe('Ariadne');
+		} finally {
+			await h.close();
+		}
+	});
+
 	it('history names an author and a reactor who have left by their accounts, not "Someone"', async () => {
 		const h = await boot();
 		try {
