@@ -866,10 +866,14 @@ describe('installPlaced: drawing', () => {
       handle.dispose();
     });
 
-    it('a chip whose slide to its room would clip the corner of a card the other seat can click is drawn there at once', () => {
+    /**
+     * A claw run's glide, relative to where the chip stood: a 117 px chip at 346,357 slid to its room at 538,320 and
+     * clipped a 97×136 card at 334,211, which the other seat's board drew clickable, by 3 × 15 px on its way. The chip
+     * stands at its first spot (`from`); `move` stands the card where that frame had it against the chip and moves the
+     * chip's source, and so its room, as its slide did, without a paint.
+     */
+    function glide(): { handle: ReturnType<typeof installPlaced>; el: HTMLElement; at: () => { x: number; y: number }; from: { x: number; y: number }; move: () => void; paint: () => void } {
       setMotionChoices({ cardMotion: false });
-      // A claw run's frame, relative to where the chip stood: a 117 px chip at 346,357 slid to 538,320 and clipped a
-      // 97×136 card at 334,211, which the other seat's board drew clickable, by 3 × 15 px on its way.
       const { canvas } = board();
       const you = canvas.querySelector('[data-zone="battlefield"][data-owner="you"]')!;
       you.insertAdjacentHTML('beforeend', '<li class="board-card" data-board-card="130" data-card-id="130"></li>');
@@ -882,23 +886,72 @@ describe('installPlaced: drawing', () => {
         return this.hasAttribute('data-placed-spell') ? 117 : 0;
       });
       setChainHalted(true);
-      setPeerClickable(0, [130]);
       const handle = installPlaced(canvas);
       const field = [{ id: 201 }, { id: 130 }];
       const trigger = stackItem(9, { isAbility: true, sourceCardId: 201 });
-      handle.notify(view([trigger], field), clickableNow([]));
-      handle.notify(view([trigger], field), clickableNow([]));
+      const paint = (): void => handle.notify(view([trigger], field), clickableNow([]));
+      paint();
+      paint();
       const el = canvas.querySelector<HTMLElement>('[data-placed-spell="9"]')!;
       const at = (): { x: number; y: number } => ({ x: Number.parseFloat(el.style.getPropertyValue('--placed-x')), y: Number.parseFloat(el.style.getPropertyValue('--placed-y')) });
       const from = at();
-      // The card stands where that frame had it against the chip, and the chip's room moves as its slide did.
-      stubBox(card130, { left: from.x - 117 / 2 - 12, top: from.y - 117 / 2 - 146, width: 97, height: 136 });
-      stubBox(canvas.querySelector<HTMLElement>('[data-card-id="201"]')!, { left: 100 + 192, top: 500 - 37, width: 80, height: 110 });
-      handle.notify(view([trigger], field), clickableNow([]));
+      const move = (): void => {
+        stubBox(card130, { left: from.x - 117 / 2 - 12, top: from.y - 117 / 2 - 146, width: 97, height: 136 });
+        stubBox(canvas.querySelector<HTMLElement>('[data-card-id="201"]')!, { left: 100 + 192, top: 500 - 37, width: 80, height: 110 });
+      };
+      return { handle, el, at, from, move, paint };
+    }
+
+    it('a chip whose slide to its room would clip the corner of a card the other seat can click is drawn there at once', () => {
+      setPeerClickable(0, [130]);
+      const { handle, el, at, from, move, paint } = glide();
+      move();
+      paint();
       expect(at(), 'at its new room').toEqual({ x: from.x + 192, y: from.y - 37 });
       expect(el.hasAttribute('data-placed-held'), 'drawn there at once, never slid across the corner').toBe(true);
       setPeerClickable(0, []);
       handle.dispose();
+    });
+
+    describe('the glide, under each input that could have let it through', () => {
+      it('a chip a player placed stays where they put it: it never glides from there to a room of its own', () => {
+        gripStackItem(9, 'seat:0', { x: 400, y: 420 }, 'drop', 'them');
+        const { handle, el, at, move, paint } = glide();
+        expect(at(), 'drawn where it was put').toEqual({ x: 400, y: 420 });
+        move();
+        paint();
+        expect(at(), 'and still there once its source moves').toEqual({ x: 400, y: 420 });
+        expect(el.hasAttribute('data-placed-yields'), 'placed: it does not yield').toBe(false);
+        handle.dispose();
+      });
+
+      it('the card only the other seat can click, its relay landing after the chip stood and before the paint that would slide it: drawn at its room at once', () => {
+        const { handle, el, at, from, move, paint } = glide();
+        setPeerClickable(0, [130]);
+        expect(at(), 'the relay alone moves nothing').toEqual(from);
+        move();
+        paint();
+        expect(at(), 'at its new room').toEqual({ x: from.x + 192, y: from.y - 37 });
+        expect(el.hasAttribute('data-placed-held'), 'drawn there at once, never slid across the corner').toBe(true);
+        expect(el.getAttribute('data-placed-avoid'), 'and it says what it kept clear of').toBe('130');
+        setPeerClickable(0, []);
+        handle.dispose();
+      });
+
+      it('the card only the other seat can click, its relay landing while the chip slides across it: the slide is cut, the chip drawn at its room', () => {
+        // The slide's own clock: it is still running when the relay lands.
+        vi.useFakeTimers({ toFake: ['Date'] });
+        const { handle, el, at, from, move, paint } = glide();
+        move();
+        paint();
+        expect(at(), 'sliding to its new room').toEqual({ x: from.x + 192, y: from.y - 37 });
+        expect(el.hasAttribute('data-placed-held'), 'nothing clickable in its way yet: it slides').toBe(false);
+        setPeerClickable(0, [130]);
+        expect(at(), 'still its room').toEqual({ x: from.x + 192, y: from.y - 37 });
+        expect(el.hasAttribute('data-placed-held'), 'the card it is crossing is clickable now: drawn at its room at once').toBe(true);
+        setPeerClickable(0, []);
+        handle.dispose();
+      });
     });
 
     it('a card that stops being clickable keeps the chips off it for the rest of the turn; a new turn forgets it', () => {
