@@ -39,7 +39,7 @@ export class GameLog {
 
 	/**
 	 * One entry of Forge's own game log (`GameLog`, the panel of its desktop client), to every seat, in
-	 * the words the bridge chose for that seat's player (`BridgeGui.GameLogForward`).
+	 * the words the bridge chose for that seat's player (`GameLogForward.java`).
 	 *
 	 * **Hidden information is settled in the bridge, not here**: it holds the live game, checks every
 	 * card a line names against Forge's own `canBeShownTo` for each player as the line is written, and

@@ -64,7 +64,7 @@
  *     this wave exists to retire.
  *   - A counter or a fizzle: the WIRE says which departed stack items
  *     left this way, never resolving cleanly (`BoardView.counteredStackItems`,
- *     `BridgeGui.java`'s `EffectJournal` — a direct counter has no
+ *     `EffectJournal.java` — a direct counter has no
  *     `GameEventSpellResolved` of its own; a fizzle has one with
  *     `hasFizzled`). Every such item cracks and fades in place
  *     (`data-placed-countered`), never the house glide `data-placed-leaving`

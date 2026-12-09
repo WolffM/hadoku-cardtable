@@ -271,7 +271,7 @@ export interface AdaptOptions extends Partial<Omit<SideTables, 'canBlock'>> {
   deathCauses?: ReadonlyMap<number, DeathCause>;
   /**
    * Stack item ids that left the stack lately NOT by resolving cleanly: a direct counter or a
-   * fizzle, journaled the same way as `deathCauses` (`BridgeGui.java`'s `EffectJournal`,
+   * fizzle, journaled the same way as `deathCauses` (`EffectJournal.java`,
    * `live/match.ts`'s `counteredStackItems`), carried onto `BoardView.counteredStackItems` as they
    * are. `live/placed.ts` is the one reader: it decides the crack-and-fade from this set, never from
    * guessing at a drawn pairing alone.

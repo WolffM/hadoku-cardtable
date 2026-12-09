@@ -10,7 +10,7 @@
  * (`CounterEffect.removeFromStack`) instead calls `game.getStack().remove(si)` on its TARGET
  * directly, which never fires a resolved event for that target at all — only
  * `GameEventSpellRemovedFromStack` (`forge-game/.../ability/effects/CounterEffect.java`). So
- * `BridgeGui.java`'s `EffectJournal` tells the two apart the same way: `resolved` marks a
+ * the journal in `EffectJournal.java` tells the two apart the same way: `resolved` marks a
  * SpellAbility id as having resolved (fizzled or not); `removed` journals `counteredStackItems` only
  * when NO resolved event marked that id first — covering a direct counter. A FIZZLE is journaled
  * straight off `resolved`'s own `hasFizzled` flag, in the same `countered` list, since the client's
@@ -116,7 +116,7 @@ forgeDescribe('a fizzled spell (its own target gone when it resolves) is journal
 				const unsummonItem = items.find((o) => ((o['Description'] as { v?: string } | undefined)?.v ?? '').includes('Unsummon'));
 				expect(unsummonItem, 'Unsummon’s own stack item').toBeDefined();
 
-				// `counteredStackItems` is `BridgeGui.java`'s `EffectJournal`, a sibling of `applyDelta`'s own
+				// `counteredStackItems` (`EffectJournal.java`) is a sibling of `applyDelta`'s own
 				// `packet` exactly like `deaths`/`damage` — union it across every frame this seat was sent
 				// (`effectsSince` only sends what is new since the LAST frame, so the fizzle's own entry rides
 				// whichever delta the server built once resolution settled).

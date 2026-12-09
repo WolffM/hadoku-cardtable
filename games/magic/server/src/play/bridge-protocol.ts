@@ -62,7 +62,7 @@ export type BridgeLine =
 	 */
 	| { t: 'gameover'; winner: string | null; losers?: number[]; lost?: Loss[]; seat?: number | null; ms?: number }
 	/**
-	 * One entry of Forge's own game log (`BridgeGui.GameLogForward`), worded once
+	 * One entry of Forge's own game log (`GameLogForward.java`), worded once
 	 * per player: `text` is null when the line names a card that player may not
 	 * see in a way the bridge could not reword; `cards` are the ones they may.
 	 * `meta` is the line's public half, the same for every player (`GameLogMeta`).

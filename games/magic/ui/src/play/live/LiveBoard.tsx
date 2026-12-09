@@ -69,7 +69,7 @@
  * The log is Forge's own game log: every entry Forge writes (a cast and its
  * target, a trigger, damage, life, combat, a land, a discard, a mill, a card
  * dying or exiled, a scry, the mana that paid, a turn), worded for this seat by
- * the bridge (`BridgeGui.GameLogForward`, which keeps a card this seat may not
+ * the bridge (`GameLogForward.java`, which keeps a card this seat may not
  * see out of it). They arrive as Tier-A `message` notifies carrying a `log`
  * (`GameLogLineSchema`, with each line's public half: who, which stack item,
  * what it answered or came of, the mana, the life); `match.says` holds them

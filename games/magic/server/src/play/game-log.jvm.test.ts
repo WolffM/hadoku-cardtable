@@ -5,7 +5,7 @@
  * decisions … some things like what was targeted or damage dealt or what a
  * resolution did is not visible."* The log panel now groups a game into turns,
  * nests a response under what it answered, and puts what a resolution did under
- * the spell that did it. All of that rides on fields `PlayBridge.GameLogForward`
+ * the spell that did it. All of that rides on fields `GameLogForward.java`
  * sends beside each line's words, and this suite reads them off the bridge's own
  * lines.
  *

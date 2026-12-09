@@ -847,7 +847,7 @@ export type ConditionMet = z.infer<typeof ConditionMetSchema>;
 
 /**
  * The bridge's sixth addition beside the packet: the damage dealt to cards since the seat's last
- * state frame (`BridgeGui.java`'s `EffectJournal`, Forge's own `GameEventCardDamaged`), oldest
+ * state frame (`EffectJournal.java`, Forge's own `GameEventCardDamaged`), oldest
  * first, as `[targetId, sourceId, amount]` — `sourceId` -1 when Forge names none. An event list, not
  * a snapshot, on a state frame drawn mid-game ({@link EffectsShape}): a creature killed by it is in its graveyard, its damage
  * wiped, by the time the frame is built, so the view alone never says it was hit.
@@ -863,7 +863,7 @@ export type DeathCause = z.infer<typeof DeathCauseSchema>;
 
 /**
  * The bridge's seventh addition beside the packet: why each permanent that went to its graveyard
- * since the seat's last state frame went there (`BridgeGui.java`'s `EffectJournal`, the fork's
+ * since the seat's last state frame went there (`EffectJournal.java`, the fork's
  * `GameEventCardDied`), oldest first, as `[cardId, cause]`. An event list ({@link EffectsShape}).
  */
 export const DeathsSchema = z.array(z.tuple([JavaInt, DeathCauseSchema]));
@@ -872,7 +872,7 @@ export type Deaths = z.infer<typeof DeathsSchema>;
 
 /**
  * The bridge's eighth addition beside the packet: the damage dealt to players since the seat's last
- * state frame (`BridgeGui.java`'s `EffectJournal`, Forge's own `GameEventPlayerDamaged`), oldest
+ * state frame (`EffectJournal.java`, Forge's own `GameEventPlayerDamaged`), oldest
  * first, as `[playerId, sourceId, amount, combat]` — `sourceId` -1 when Forge names none. The life
  * total says how much was lost; this says who dealt it. An event list ({@link EffectsShape}).
  */
@@ -882,8 +882,8 @@ export type FaceDamage = z.infer<typeof FaceDamageSchema>;
 
 /**
  * AE27 — the bridge's ninth addition beside `applyDelta`'s packet: the stack item ids that left the
- * stack since the seat's last state frame NOT by resolving cleanly (`BridgeGui.java`'s
- * `EffectJournal`) — a direct counter (`GameEventSpellRemovedFromStack` with no
+ * stack since the seat's last state frame NOT by resolving cleanly
+ * (`EffectJournal.java`) — a direct counter (`GameEventSpellRemovedFromStack` with no
  * `GameEventSpellResolved` of its own ever having fired for that id: `CounterEffect.
  * removeFromStack` removes its TARGET from the stack directly, mid-resolution of the countering
  * spell) or a fizzle (`GameEventSpellResolved`'s own `hasFizzled`: its target was gone when its

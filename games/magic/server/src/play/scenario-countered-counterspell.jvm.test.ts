@@ -7,7 +7,7 @@
  * from the stack directly (`game.getStack().remove(si)`), mid-resolution of the countering spell —
  * the target's own `SpellAbility.resolve()` never runs, so Forge never fires a
  * `GameEventSpellResolved` for it at all, only `GameEventSpellRemovedFromStack`.
- * `BridgeGui.java`'s `EffectJournal.removed` journals exactly that case onto
+ * `EffectJournal.java`'s `removed` journals exactly that case onto
  * `counteredStackItems`; `EffectJournal.resolved` marks Counterspell's OWN id as having resolved
  * cleanly first, so Counterspell's own later `GameEventSpellRemovedFromStack` (once IT finishes
  * resolving) is never mistaken for a second counter.

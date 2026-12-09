@@ -1507,7 +1507,7 @@ describe('§A.6 / item 16 — Forge’s second button is refused for the whole o
 
 /**
  * The render half of the log. The lines are Forge's own game log, worded per
- * player by the bridge (`BridgeGui.GameLogForward`); this is what they LOOK like.
+ * player by the bridge (`GameLogForward.java`); this is what they LOOK like.
  */
 describe('§A.11 — the log marks what happened and whose it was, and its card names reveal the card', () => {
   const says = (text: string) => parseServerFrame({ kind: 'notify', method: 'message', message: text, title: '' });

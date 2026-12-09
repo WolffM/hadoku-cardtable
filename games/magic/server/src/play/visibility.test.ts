@@ -323,7 +323,7 @@ describe('stackTargetSpells (wave 49 §A)', () => {
 });
 
 /**
- * AE27 — `counteredStackItems`, `BridgeGui.java`'s `EffectJournal` addition. Passed through
+ * AE27 — `counteredStackItems`, `EffectJournal.java`'s addition. Passed through
  * UNREDACTED, the same reasoning as `stackTargetSpells` above: stack item ids, and the Stack zone
  * is public. An event, like `damage`/`deaths`, on `applyDelta` and on a `setGameView` mid-game.
  */
