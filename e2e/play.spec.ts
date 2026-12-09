@@ -125,7 +125,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from '@
 
 import { toBoardView } from '../games/magic/ui/src/play/adapter.ts';
 import type { WireObject } from '../games/magic/ui/src/play/wire.ts';
-import { boardCard, E2E_ERA, createRoom, enabledCancel, enabledOk, says, serverLog, MATCH_URL, matchIdOf } from './play/board.ts';
+import { boardCard, E2E_ERA, createRoom, enabledCancel, enabledOk, makeTitled, says, serverLog, MATCH_URL, matchIdOf } from './play/board.ts';
 import { messages, openFriend, type Friend } from './play/browser.ts';
 import { answerConfirm, confirmYes } from './play/confirm.ts';
 import { isSnapshot, matchTraffic, type Frame, type PlayMessage, type ServerEnvelope } from './play/frames.ts';
@@ -160,9 +160,9 @@ const MIN_TURN = 5;
 const PROBE_TEXT = 'e2e probe';
 
 const forge = forgeAvailability();
-const LIVE_TITLE = forge.ok
-  ? 'two friends play one Forge match: seats, prompts from both sides, a refresh with a question open, the board agrees with the server, isolation per envelope'
-  : `two friends play one Forge match — SKIPPED: ${forge.reason}`;
+const LIVE_TITLE = makeTitled(forge)(
+  'two friends play one Forge match: seats, prompts from both sides, a refresh with a question open, the board agrees with the server, isolation per envelope',
+);
 
 /* ── reading the captures ────────────────────────────────────────────── */
 

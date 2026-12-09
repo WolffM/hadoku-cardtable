@@ -18,10 +18,7 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const COPY = /forge\.ok\s*\?\s*(?!'' : forge\.reason)['"`]/g;
 
 /** Files that may keep a copy, each with why. */
-const EXCEPTIONS: Readonly<Record<string, string>> = {
-	'e2e/play.spec.ts': 'its title is a constant built before its test, not adopted yet',
-	'e2e/table-fit.spec.ts': 'its titles are constants built before their tests, not adopted yet',
-};
+const EXCEPTIONS: Readonly<Record<string, string>> = {};
 
 /** Every spec under `e2e/`, by its path from the repo root. */
 function specs(): Map<string, string> {

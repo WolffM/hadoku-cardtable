@@ -128,7 +128,7 @@ import { resolve } from 'node:path';
 
 import { expect, test } from '@playwright/test';
 
-import { enabledCancel, enabledOk as enabledButtonOne, nextPhaseLive, offered, resizeWindow, MATCH_URL, matchIdOf } from './play/board.ts';
+import { enabledCancel, enabledOk as enabledButtonOne, makeTitled, nextPhaseLive, offered, resizeWindow, MATCH_URL, matchIdOf } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { confirmYes } from './play/confirm.ts';
 import { seatBoth } from './play/enter.ts';
@@ -161,12 +161,11 @@ const SIZES = { alice: { width: 1280, height: 800 }, bob: { width: 1366, height:
 const SHOTS = process.env.CARDTABLE_E2E_TABLE_SHOTS ?? '';
 
 const forge = forgeAvailability();
-const TITLE = forge.ok
-  ? 'a live match fits 1280×800 and 1366×768 in every frame: no page scroll, the button bar always home, a prompt inside the window'
-  : `a live match fits 1280×800 and 1366×768 in every frame — SKIPPED: ${forge.reason}`;
-const CROWD_TITLE = forge.ok
-  ? 'the canvas is static as the stack fills, a crowded table fits too (8, 11, 16 and 20 permanents a side and a hand of 10, at 1280×800 and 1366×768, with no zone scrolling), and a 12-card question fits its column'
-  : `the canvas is static, a crowded table fits and a question fits its column — SKIPPED: ${forge.reason}`;
+const titled = makeTitled(forge);
+const TITLE = titled('a live match fits 1280×800 and 1366×768 in every frame: no page scroll, the button bar always home, a prompt inside the window');
+const CROWD_TITLE = titled(
+  'the canvas is static as the stack fills, a crowded table fits too (8, 11, 16 and 20 permanents a side and a hand of 10, at 1280×800 and 1366×768, with no zone scrolling), and a 12-card question fits its column',
+);
 
 /* ── the sampler, which runs inside each page ────────────────────────── */
 
@@ -2414,15 +2413,9 @@ test(CROWD_TITLE, async ({ browser }) => {
  * (`games/magic/server/src/play/scenarios/`).
  */
 
-const W6_TITLE = forge.ok
-  ? 'W6 — stacking a pile to 2, 3, 4 and 8 cards never puts a scroll bar on the board'
-  : `W6 — stacking never scrolls the board — SKIPPED: ${forge.reason}`;
-const W15_TITLE = forge.ok
-  ? 'W15 — a planeswalker’s loyalty updates on the board, the way a creature’s P/T does'
-  : `W15 — a planeswalker’s loyalty updates on the board — SKIPPED: ${forge.reason}`;
-const W19_TITLE = forge.ok
-  ? 'W19 — the active ring has its full 6px of room inside the seat bar’s clip, both seats, 1280×800'
-  : `W19 — the active ring has its full room inside the clip — SKIPPED: ${forge.reason}`;
+const W6_TITLE = titled('W6 — stacking a pile to 2, 3, 4 and 8 cards never puts a scroll bar on the board');
+const W15_TITLE = titled('W15 — a planeswalker’s loyalty updates on the board, the way a creature’s P/T does');
+const W19_TITLE = titled('W19 — the active ring has its full 6px of room inside the seat bar’s clip, both seats, 1280×800');
 
 /**
  * Every element under `.board` that actually SHOWS a scroll bar — content
