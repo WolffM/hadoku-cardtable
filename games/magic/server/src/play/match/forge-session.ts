@@ -739,6 +739,11 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand>, Ros
 
 	/* ── Forge → browser ────────────────────────────────────────────── */
 
+	/** The autopilot's one line to a seat ({@link Autopilot.maybeCancelUnpayable}): a synthesised Forge frame, as {@link GameLog.say}. */
+	say(s: SeatState, message: string): void {
+		this.gameLog.say(s, message);
+	}
+
 	send(s: SeatState, frame: ServerFrame, mark: 'displayOnly' | 'pairsWithNext' | null = null, extra?: { forceNotice: true }): void {
 		if (frame.method === 'updateButtons') {
 			s.wireButtonsLive = frame.enable1 === true || frame.enable2 === true;

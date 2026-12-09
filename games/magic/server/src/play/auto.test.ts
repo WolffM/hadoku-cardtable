@@ -15,7 +15,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ClientFrameSchema, PHASE_TYPES, REPLY_SCHEMAS, parseServerFrame, type PhaseType, type ServerFrame } from '@hadoku/forge-wire';
+import { ClientFrameSchema, DELTA_TYPE, PHASE_TYPES, REPLY_SCHEMAS, deltaKey, parseServerFrame, strOf, type PhaseType, type ServerFrame } from '@hadoku/forge-wire';
 import { buttonsFrame, deltaFrame, promptFrame, weaklyFrame } from '../../../packages/forge-wire/src/frames.testing.ts';
 
 import {
@@ -607,6 +607,14 @@ describe('the payment prompt', () => {
 });
 
 /* ── The whole thing, through a Match ────────────────────────────────── */
+
+/** The seat's player's name as its own board state holds it (Forge's own `Name`), the way a log line names them. */
+function playerName(h: Harness, seat: number): string {
+	const s = h.match.seats[seat]!;
+	const name = strOf(s.history.board.get(deltaKey(DELTA_TYPE.player, s.playerId ?? -1)), 'Name');
+	if (name === null) throw new Error(`seat ${seat}'s board names no player`);
+	return name;
+}
 
 function says(h: Harness, seat: number): string[] {
 	return framesFor(h, seat)
@@ -2523,6 +2531,8 @@ describe('answerability — every ask', () => {
 });
 
 describe('a Match with an unpayable cost in front of it (item 7)', () => {
+	/** The permanent whose ward is asked about: a card id no library of the opening transcript holds. */
+	const WARDEN = 900;
 	/** A press on Forge: an act, or the bridge's scoped Cancel. */
 	const pressed = (c: { t: string }): boolean => c.t === 'act' || c.t === 'cancel-payment';
 
@@ -2555,7 +2565,7 @@ describe('a Match with an unpayable cost in front of it (item 7)', () => {
 		expect(framesFor(h, 1).filter((f) => f.method === 'flashIncorrectAction')).toEqual([]);
 	});
 
-	it('presses Forge’s own Cancel on a cost another player’s spell asks, exactly once for that cost, and says nothing: the seat tried nothing', () => {
+	it('presses Forge’s own Cancel on a cost another player’s spell asks, exactly once for that cost, and says why once to both seats: no refusal, since the seat tried nothing', () => {
 		const h = harness({}, { open: true });
 		unpayable(h, 0);
 		// Never a plain `selectButtonCancel`: one that lands after the payment ended presses the
@@ -2569,13 +2579,37 @@ describe('a Match with an unpayable cost in front of it (item 7)', () => {
 		push(h, 0, autoBar(false, playerOf(h, 0)), 1);
 		push(h, 0, prompt('Mana Leak - counter target spell.\n\nPay Mana Cost: {1}{U}', playerOf(h, 0)), 1);
 		expect(h.host.commands.filter(pressed)).toHaveLength(1);
-		// The cast never happened, so there is nothing to account for: no line.
-		expect(says(h, 0)).toEqual([]);
+		// The cost was never the seat's to choose, so its answer is what happens next — and the one fact the log
+		// lacks without it is said once, to each seat: who could not pay what. The prompt named no card, so none is named.
+		expect(says(h, 0)).toEqual([`${playerName(h, 0)} cannot pay {1}{U}.`]);
+		expect(says(h, 1)).toEqual([`${playerName(h, 0)} cannot pay {1}{U}.`]);
 		// The window was answered, so it never reached the seat: Forge asks it nothing more
 		// after the Cancel, and a forwarded one stayed on screen until the seat pressed Cancel too.
 		expect(framesFor(h, 0).filter((f) => f.method === 'showPromptMessage' && /Pay Mana Cost/.test(f.message))).toEqual([]);
 		expect(h.logs.filter((l) => l.evt === 'prompt-withheld' && l.seat === 0).map((l) => l.why)).toContain('auto-cancel');
 		// No play of the seat's was turned away (the operator's Mana Tithe): neither seat sees a refusal.
+		expect(framesFor(h, 0).filter((f) => f.method === 'flashIncorrectAction')).toEqual([]);
+		expect(framesFor(h, 1).filter((f) => f.method === 'flashIncorrectAction')).toEqual([]);
+	});
+
+	it('a ward’s cost the seat cannot pay is said with the permanent that wears it, once, and no refusal is shown', () => {
+		// A player's report: "when I cast a spell that targets a creature with ward and I can't afford the ward cost,
+		// the spell just resolves and the effect fails because ward was not paid" — the log shows the trigger, then
+		// "Send countered spell to Graveyard", then the ward's reminder text: nothing says the seat could not pay.
+		const h = harness({}, { open: true });
+		const me = playerOf(h, 0);
+		// A named permanent on the payer's battlefield, through the state channel Forge uses; the name is read off the
+		// seat's own state, as every permanent's is. A card id no library of the opening holds (95 is in one: hidden).
+		putCard(h, 0, WARDEN, 'Battlefield', 'Aboleth Spawn', ['Creature']);
+		push(h, 0, weaklyFrame([]), 1);
+		push(h, 0, autoBar(false, me), 1);
+		// Forge's own prompt for the ward's {2} (`InputPayMana`, the trigger's description blank): the card is named.
+		push(h, 0, prompt(`Aboleth Spawn (${WARDEN})\n\nAboleth Spawn (${WARDEN}) - \n\nPay Mana Cost: {2}`, me, WARDEN), 1);
+		expect(h.host.commands.filter(pressed)).toEqual([{ t: 'cancel-payment', seat: 0 }]);
+		expect(h.logs.filter((l) => l.evt === 'auto-cancelled')).toEqual([{ evt: 'auto-cancelled', matchId: h.match.id, seat: 0, cost: '{2}', own: false }]);
+		const line = `${playerName(h, 0)} cannot pay {2} for Aboleth Spawn.`;
+		expect(says(h, 0)).toEqual([line]);
+		expect(says(h, 1)).toEqual([line]);
 		expect(framesFor(h, 0).filter((f) => f.method === 'flashIncorrectAction')).toEqual([]);
 		expect(framesFor(h, 1).filter((f) => f.method === 'flashIncorrectAction')).toEqual([]);
 	});
