@@ -341,6 +341,7 @@ describe('watchFrames', () => {
   it('stops reporting at the per-match cap', () => {
     const t = tab();
     const watch = watchFrames(t.host);
+    watch.noteTurn(1); // a match: its summaries go by turns, so the whole match is one summary here
     t.frames(5, 16);
     for (let i = 0; i < MAX_REPORTS + 5; i += 1) {
       t.frame(300);
