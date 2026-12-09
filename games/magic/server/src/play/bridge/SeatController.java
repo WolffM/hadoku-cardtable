@@ -108,7 +108,7 @@ final class SeatController extends PlayerControllerHuman {
             o.addProperty("skipPhaseDelay", skip);
             o.addProperty("turn", ph.getTurn());
             o.addProperty("phase", String.valueOf(ph.getPhase()));
-            PlayBridge.emit(match.matchId, o);
+            match.emit(o);
         }
         return super.chooseSpellAbilityToPlay();
     }
@@ -137,7 +137,7 @@ final class SeatController extends PlayerControllerHuman {
         o.addProperty("seat", seat);
         o.addProperty("open", open);
         if (open) { o.addProperty("input", actual.getClass().getSimpleName()); }
-        PlayBridge.emit(match.matchId, o);
+        match.emit(o);
         final boolean atPriority = open && actual instanceof forge.gamemodes.match.input.InputPassPriority;
         final var log = match.logForward;
         if (atPriority && log != null) { log.mark(); }
@@ -171,7 +171,7 @@ final class SeatController extends PlayerControllerHuman {
         o.addProperty("can", can);
         o.addProperty("version", version);
         o.addProperty("bytes", game.getUndoManager().retainedBytes());
-        PlayBridge.emit(match.matchId, o);
+        match.emit(o);
     }
 
     /**
@@ -464,7 +464,7 @@ final class SeatController extends PlayerControllerHuman {
             final JsonObject o = PlayBridge.line("scan-overtaken");
             o.addProperty("seat", seat);
             o.addProperty("input", shown.getClass().getSimpleName());
-            PlayBridge.emit(match.matchId, o);
+            match.emit(o);
         }
         return actionable;
     }
@@ -548,7 +548,7 @@ final class SeatController extends PlayerControllerHuman {
         o.addProperty("seq", match.appliedSeq.incrementAndGet());
         o.addProperty("input", input);
         o.add("act", act);
-        PlayBridge.emit(match.matchId, o);
+        match.emit(o);
     }
 
     /** {@code act.kind}/{@code act.method}: the two fields every {@code ClientAction} (`forge-wire`'s `envelope.ts`) has. */

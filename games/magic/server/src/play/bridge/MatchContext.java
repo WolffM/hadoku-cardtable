@@ -342,8 +342,35 @@ final class MatchContext {
         return null;
     }
 
+    /**
+     * Set by {@link #closeWith} under {@link PlayBridge#emit}'s lock: the match has said {@code stopped}, and a
+     * line its threads still deliver (Forge's client hands a seat its {@code finishGame} after the match let it
+     * go) is refused. The JVM's lines are routed by id alone, and a restore of this id may already run here.
+     */
+    private boolean closed;
+    /** Lines refused since stderr last counted them, and when it did. */
+    private int refused;
+    private long refusedSaidAt;
+
+    /** Every line about this match goes out here, and none after its {@code stopped}. */
     void emit(final JsonObject line) {
-        PlayBridge.emit(matchId, line);
+        synchronized (PlayBridge.class) {
+            if (!closed) { PlayBridge.emit(matchId, line); return; }
+            refused++;
+            final long now = System.currentTimeMillis();
+            if (now - refusedSaidAt < 1000) { return; }
+            System.err.println("[bridge] match " + matchId + ": " + refused + " line(s) after its stop, not sent (the last a " + line.get("t") + " on " + Thread.currentThread().getName() + ")");
+            refusedSaidAt = now;
+            refused = 0;
+        }
+    }
+
+    /** Says {@code line}, this match's last: nothing is sent for it after ({@link #closed}). */
+    void closeWith(final JsonObject line) {
+        synchronized (PlayBridge.class) {
+            PlayBridge.emit(matchId, line);
+            closed = true;
+        }
     }
 
     /** Set once by {@link #fail}: a match is failed at most once, whoever notices first. */

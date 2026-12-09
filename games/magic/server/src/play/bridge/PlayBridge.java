@@ -347,7 +347,7 @@ public final class PlayBridge {
         o.addProperty("method", method);
         o.addProperty("card", card);
         o.addProperty("why", why);
-        emit(match.matchId, o);
+        match.emit(o);
     }
 
     static JsonObject line(final String type) {
@@ -752,7 +752,7 @@ public final class PlayBridge {
             } finally {
                 MATCHES.remove(match.matchId);
                 GAME_THREADS.values().removeIf(owner -> owner == match);
-                match.emit(line("stopped"));
+                match.closeWith(line("stopped"));
                 if ("late-finish".equals(FAULT)) {
                     CompletableFuture.runAsync(() -> {
                         System.err.println("[bridge] cardtable.fault=late-finish: match " + match.matchId + "'s seats told finishGame after its stop");
@@ -1269,7 +1269,7 @@ public final class PlayBridge {
                 o.addProperty("ability", String.valueOf(sa));
                 o.addProperty("controller", p.getController().getClass().getSimpleName());
                 o.addProperty("thread", Thread.currentThread().getName());
-                emit(match.matchId, o);
+                match.emit(o);
                 System.err.println("[bridge] the AI put " + sa + " on the stack for seat " + e.getKey() + " (controller " + p.getController().getClass().getSimpleName() + ")");
                 return;
             }
@@ -1376,7 +1376,7 @@ public final class PlayBridge {
         final JsonObject o = line("rejected");
         o.addProperty("message", e.toString());
         o.addProperty("command", raw.length() > 200 ? raw.substring(0, 200) : raw);
-        emit(about == null ? processId : about.matchId, o);
+        if (about == null) { emit(processId, o); } else { about.emit(o); }
     }
 
     /** The hosted match {@code cmd} names, or {@code null}. */
