@@ -107,7 +107,7 @@ import {
 	type TableGameLive,
 } from '@hadoku/shared';
 
-import { type StopPolicy } from './auto.js';
+import { type StopPolicy } from './stop-policy.js';
 import { type ArtCatalog } from './art-ids.js';
 import type { TurnSnapshot } from '@hadoku/game-server/play/match-host';
 import { createHostedRegistry, type HostedRegistry } from '@hadoku/game-server/play/match-registry';
@@ -202,7 +202,7 @@ export interface MatchDeps extends HostedMatchDeps<BridgeLine, BridgeCommand> {
 	/**
 	 * A card name's spell-copying abilities, off Forge's own scripts (`spell-copiers.ts`),
 	 * or undefined for a card that copies none. Absent: nothing copies, and a seat's own
-	 * spell is passed as `own-spell` always (`auto.ts`'s `holdForSpellCopy`).
+	 * spell is passed as `own-spell` always (`stop-policy.ts`'s `holdForSpellCopy`).
 	 */
 	spellCopiers?(name: string): readonly SpellCopy[] | undefined;
 	/** Deliver one envelope to every connection bound to this seat. */

@@ -16,7 +16,7 @@
 
 import { expect, it } from 'vitest';
 
-import { DEFAULT_STOP_POLICY } from './auto.js';
+import { DEFAULT_STOP_POLICY } from './stop-policy.js';
 import { deck, forgeDescribe, scenarioText, stackEmpty, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
 import type { JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 

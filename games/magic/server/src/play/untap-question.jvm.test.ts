@@ -15,7 +15,7 @@
 
 import { expect, it } from 'vitest';
 
-import { STRICT_PAYMENT_POLICY } from './auto.js';
+import { STRICT_PAYMENT_POLICY } from './stop-policy.js';
 import { deck, finishMulligan, forgeDescribe, inOwnMain, offeredTo, startScenario, timeline, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Mountains', ['40 Mountain']), deck('Islands', ['40 Island'])];

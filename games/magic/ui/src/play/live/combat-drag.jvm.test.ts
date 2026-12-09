@@ -108,7 +108,7 @@ import { afterAll, expect, it } from 'vitest';
 import type { ClientFrame } from '@hadoku/forge-wire';
 
 import type { BoardCard, BoardPlayer, BoardView } from '../board-view.ts';
-import { EVERY_PRIORITY_POLICY } from '../../../../server/src/play/auto.ts';
+import { EVERY_PRIORITY_POLICY } from '../../../../server/src/play/stop-policy.ts';
 import { liveJvmCount, startLiveScenario, waitUntil, type LiveHarness, type SeatClient } from './jvm-harness.ts';
 import { LiveBoard } from './LiveBoard.tsx';
 import { boardInteraction, currentAsk, liveBar } from './match.ts';

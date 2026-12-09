@@ -25,7 +25,7 @@ import {
 	type ServerEnvelope,
 } from '@hadoku/shared';
 
-import { STRICT_PAYMENT_POLICY } from './auto.js';
+import { STRICT_PAYMENT_POLICY } from './stop-policy.js';
 import type { HostEvents, MatchRecord, MatchHost, MatchHostFactory, TurnSnapshot } from '@hadoku/game-server/play/match-host';
 import type { ForgeMatchSpec } from './forge-spec.js';
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';

@@ -40,7 +40,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { expect, it } from 'vitest';
 
-import { DEFAULT_STOP_POLICY } from './auto.js';
+import { DEFAULT_STOP_POLICY } from './stop-policy.js';
 import { deck, finishMulligan, forgeDescribe, forgeFrames, inOwnMain, scenarioText, stackEmpty, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 /** Evidence files land under the harness's own run directory, never a literal `/tmp`. */

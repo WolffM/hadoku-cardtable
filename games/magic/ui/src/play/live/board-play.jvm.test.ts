@@ -119,7 +119,7 @@ import { afterAll, expect, it } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { createElement } from 'react';
 
-import { STRICT_PAYMENT_POLICY } from '../../../../server/src/play/auto.ts';
+import { STRICT_PAYMENT_POLICY } from '../../../../server/src/play/stop-policy.ts';
 import type { BoardCard, BoardPlayer } from '../board-view.ts';
 import { liveJvmCount, startLiveMatch, waitUntil, type LiveHarness, type SeatClient } from './jvm-harness.ts';
 import { LiveBoard } from './LiveBoard.tsx';

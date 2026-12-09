@@ -14,7 +14,6 @@ import {
 	answerability,
 	chosenCostConfirm,
 	decidePay,
-	FULL_CONTROL_POLICY,
 	freeSearchConfirm,
 	judgeStop,
 	ONLY_SACRIFICE,
@@ -27,9 +26,9 @@ import {
 	repeatedAbilityToPlay,
 	type PromptFacts,
 	type SeatNotes,
-	type StopPolicy,
 	type StopWindow,
 } from '../auto.js';
+import { FULL_CONTROL_POLICY, type StopPolicy } from '../stop-policy.js';
 import { arrangeAsk, digAsk, exileOrder, sameCardsOrder } from '../arrange.js';
 import { matchCards } from '../art.js';
 import type { BridgeCommand, BridgeLine } from '../bridge-protocol.js';
@@ -152,7 +151,7 @@ export class Autopilot {
 	/**
 	 * Give ONE seat its own stop preferences.
 	 *
-	 * A policy is a value (`auto.ts`), so this is an assignment and nothing more —
+	 * A policy is a value (`stop-policy.ts`), so this is an assignment and nothing more —
 	 * the decisions read {@link SeatState.policy} at the moment the window opens,
 	 * so a policy set mid-match applies to the next window and never retracts a
 	 * press already made. Nothing is `say`-ed: a preference is not something Forge

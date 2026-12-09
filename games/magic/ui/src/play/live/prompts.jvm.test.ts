@@ -109,7 +109,7 @@ import { cleanup } from '@testing-library/react';
 
 import type { ChoiceOption } from '@hadoku/forge-wire';
 
-import { EVERY_PRIORITY_POLICY } from '../../../../server/src/play/auto.ts';
+import { EVERY_PRIORITY_POLICY } from '../../../../server/src/play/stop-policy.ts';
 import { leaked, rawStatesOf, secretsFor, shownByAsks } from '../../../../server/src/play/fixtures/transcript.ts';
 import { cardImageUrl } from '../../draft/cardImage.ts';
 import { lookupFromState, type PromptCardFacts } from '../prompts/lookup.ts';

@@ -35,7 +35,7 @@ import { LIBRARY_CARD_COSTS } from '@hadoku/deck/library';
 import { artOf } from './art.js';
 import type { ArtCatalog } from './art-ids.js';
 import { deckListOf, seatDeckColors, type DeckCosts } from './deck-colors.js';
-import { withEndStepStop } from './auto.js';
+import { withEndStepStop } from './stop-policy.js';
 import type { MatchHostFactory, ReapResult } from '@hadoku/game-server/play/match-host';
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
 import { COLD_STARTS, queueColdStarts } from '@hadoku/game-server/play/start-queue';

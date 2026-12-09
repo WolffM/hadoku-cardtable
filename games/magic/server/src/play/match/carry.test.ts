@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MatchHost } from '@hadoku/game-server/play/match-host';
 
-import { DEFAULT_STOP_POLICY, FULL_CONTROL_POLICY } from '../auto.js';
+import { DEFAULT_STOP_POLICY, FULL_CONTROL_POLICY } from '../stop-policy.js';
 import type { BridgeCommand } from '../bridge-protocol.js';
 import type { ForgeMatchSpec } from '../forge-spec.js';
 import { replayFactory } from '../fixtures/transcript.js';

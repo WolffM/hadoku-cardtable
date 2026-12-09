@@ -8,7 +8,8 @@ import { cardName, isPriorityPrompt, type ClientFrame, type PhaseType, type Serv
 import { selfAnswer, type RememberedTrigger, type SeatIdentity, type StopPhase } from '@hadoku/shared';
 import type { MatchShell, ShellSeat } from '@hadoku/game-server/play/match/shell';
 
-import type { Owed, Payment, StopJudgement, StopPolicy } from '../auto.js';
+import type { Owed, Payment, StopJudgement } from '../auto.js';
+import type { StopPolicy } from '../stop-policy.js';
 import type { ArtIds } from '../art-ids.js';
 import type { BridgeCommand, BridgeLine } from '../bridge-protocol.js';
 import type { ForgeMatchSpec } from '../forge-spec.js';
@@ -118,7 +119,7 @@ export interface SeatState extends ShellSeat {
 	 *
 	 * Every shortcut decision for this seat is asked of THIS value: `onlyAnswer`,
 	 * `judgeStop`, `decidePay` and `decideCancel` each take a `StopPolicy` and
-	 * each got `auto.ts`'s module default until now. It starts as
+	 * each got `stop-policy.ts`'s module default until now. It starts as
 	 * `DEFAULT_STOP_POLICY` and {@link setStopPolicy} moves it, so one seat
 	 * can be strict about payments while the other takes Forge's Auto — which is
 	 * what `board-play.jvm.test.ts` needs to prove that clicking a land pays for a

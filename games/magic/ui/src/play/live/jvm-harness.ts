@@ -59,7 +59,7 @@ export type HarnessMatchSpec = Omit<MatchSpec, 'seats'> & {
   chooser?: 0 | 1;
 };
 import type { BridgeLine } from '../../../../server/src/play/bridge-protocol.ts';
-import { withEndStepStop } from '../../../../server/src/play/auto.ts';
+import { withEndStepStop } from '../../../../server/src/play/stop-policy.ts';
 import { createMatchRegistry, type Match } from '../../../../server/src/play/match.ts';
 import { WATCHER_SEAT, type ForgeSession } from '../../../../server/src/play/match/forge-session.ts';
 import { available, dumpTimeoutReport, forgeJvmHostFactory, scenarioText, summarizeFrame, waitUntil as scenarioWaitUntil } from '../../../../server/src/play/scenario.ts';

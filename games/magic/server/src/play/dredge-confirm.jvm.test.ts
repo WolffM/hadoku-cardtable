@@ -15,7 +15,7 @@
 
 import { expect, it } from 'vitest';
 
-import { DEFAULT_STOP_POLICY } from './auto.js';
+import { DEFAULT_STOP_POLICY } from './stop-policy.js';
 import { deck, finishMulligan, forgeDescribe, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 
 const DECKS: [string, string] = [deck('Any A', ['40 Swamp']), deck('Any B', ['40 Island'])];

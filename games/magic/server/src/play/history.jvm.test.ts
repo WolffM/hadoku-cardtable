@@ -22,7 +22,7 @@ import { jvmHostFactory, type JvmHostFactory } from '@hadoku/game-server/play/ho
 import { liveJvmCount } from '@hadoku/game-server/play/local-jvm';
 
 import { matchFacts } from '../stats/facts.js';
-import { DEFAULT_STOP_POLICY, type StopPolicy } from './auto.js';
+import { DEFAULT_STOP_POLICY, type StopPolicy } from './stop-policy.js';
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
 import type { ForgeMatchSpec } from './forge-spec.js';
 import { createMatchRegistry, type Match } from './match.js';

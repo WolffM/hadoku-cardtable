@@ -36,7 +36,7 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
-import { DEFAULT_STOP_POLICY } from '../../games/magic/server/src/play/auto.js';
+import { DEFAULT_STOP_POLICY } from '../../games/magic/server/src/play/stop-policy.js';
 import { jvmHostConfig } from '../../packages/game-server/src/play/local-jvm.js';
 import type { ForgeMatchSpec } from '../../games/magic/server/src/play/forge-spec.js';
 import { createMatchRegistry, type Match } from '../../games/magic/server/src/play/match.js';

@@ -27,7 +27,8 @@ import {
 	idsOf,
 } from '@hadoku/forge-wire';
 import { type RememberedTrigger, type StopPhase, type MatchSnapshot, type SeatIdentity, type TableGameLive, type WireCursor } from '@hadoku/shared';
-import { answerability, DEFAULT_STOP_POLICY, forcedSet, owing, type StopPolicy, type StopWindow } from '../auto.js';
+import { answerability, forcedSet, owing, type StopWindow } from '../auto.js';
+import { DEFAULT_STOP_POLICY, type StopPolicy } from '../stop-policy.js';
 import { answerPending, digAnswer, pendingOrders, restOrder } from '../arrange.js';
 import { firstEachType, nextEachType } from '../each-type.js';
 import { firstMode, nextMode } from '../modes.js';

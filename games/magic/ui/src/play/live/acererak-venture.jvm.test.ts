@@ -15,7 +15,7 @@
 
 import { expect, it } from 'vitest';
 
-import { DEFAULT_STOP_POLICY } from '../../../../server/src/play/auto.ts';
+import { DEFAULT_STOP_POLICY } from '../../../../server/src/play/stop-policy.ts';
 import { deck, everySeat, finishMulligan, forgeDescribe, inOwnMain, scenarioText, stackEmpty, startScenario, waitUntil, type Scenario } from '../../../../server/src/play/scenario.ts';
 import { toBoardView } from '../adapter.ts';
 

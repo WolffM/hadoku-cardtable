@@ -19,7 +19,7 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import * as transportMod from '@hadoku/shared';
 import * as socketMod from './socket.ts';
 import { parseStartBody } from './socket.ts';
-import { DEFAULT_STOP_POLICY, STRICT_PAYMENT_POLICY } from './auto.ts';
+import { DEFAULT_STOP_POLICY, STRICT_PAYMENT_POLICY } from './stop-policy.ts';
 import { MAX_CONCURRENT_MATCHES } from '@hadoku/game-server/play/host';
 import type { HostEvents, MatchRecord, MatchHostFactory, MatchSpec } from '@hadoku/game-server/play/match-host';
 import type { BotGameInput } from './botgames.js';

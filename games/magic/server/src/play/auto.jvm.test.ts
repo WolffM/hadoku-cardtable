@@ -70,15 +70,13 @@ import { expect, it } from 'vitest';
 import { cardName, ClientFrameSchema, currentFace, type ServerFrame, deltaKey, DELTA_TYPE, WINDOW_FRAMES } from '@hadoku/forge-wire';
 
 import {
-	DEFAULT_STOP_POLICY,
-	FULL_CONTROL_POLICY,
-	STRICT_PAYMENT_POLICY,
 	answerability,
 	decidePay,
 	readPromptFacts,
 	type PromptFacts,
 	type SeatNotes,
 } from './auto.js';
+import { DEFAULT_STOP_POLICY, FULL_CONTROL_POLICY, STRICT_PAYMENT_POLICY } from './stop-policy.js';
 import { decideStop, isOwnMainPhaseEntry } from './auto.testing.js';
 import { liveJvmCount } from '@hadoku/game-server/play/local-jvm';
 import type { BridgeLine } from './bridge-protocol.js';

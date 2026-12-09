@@ -13,7 +13,7 @@
 import { expect, it } from 'vitest';
 import type { ServerFrame } from '@hadoku/forge-wire';
 
-import { DEFAULT_STOP_POLICY, type StopPolicy } from './auto.js';
+import { DEFAULT_STOP_POLICY, type StopPolicy } from './stop-policy.js';
 import type { BridgeLine } from './bridge-protocol.js';
 import { RESTART_ASK_MS } from '@hadoku/game-server/play/match/shell';
 import { deck, forgeDescribe, inOwnMain, stackEmpty, startScenario, waitUntil, type Scenario } from './scenario.js';

@@ -19,10 +19,6 @@ import { ClientFrameSchema, PHASE_TYPES, REPLY_SCHEMAS, parseServerFrame, type P
 import { buttonsFrame, deltaFrame, promptFrame, weaklyFrame } from '../../../packages/forge-wire/src/frames.testing.ts';
 
 import {
-	DEFAULT_STOP_POLICY,
-	EVERY_PRIORITY_POLICY,
-	FULL_CONTROL_POLICY,
-	STRICT_PAYMENT_POLICY,
 	PHASE_BY_UI_NAME,
 	chosenCostConfirm,
 	forcedSet,
@@ -36,10 +32,16 @@ import {
 	onlyAnswer,
 	paymentCost,
 	readPromptFacts,
-	withEndStepStop,
 	type SeatNotes,
-	type StopPolicy,
 } from './auto.js';
+import {
+	DEFAULT_STOP_POLICY,
+	EVERY_PRIORITY_POLICY,
+	FULL_CONTROL_POLICY,
+	STRICT_PAYMENT_POLICY,
+	withEndStepStop,
+	type StopPolicy,
+} from './stop-policy.js';
 import { decideStop, isOwnMainPhaseEntry } from './auto.testing.js';
 import { FORGE_PREFERENCES } from '@hadoku/game-server/play/local-jvm';
 import { copyTargets, parseCardScript, type SpellCopy } from './spell-copiers.js';
@@ -525,7 +527,7 @@ const PAYING = {
 };
 
 /*
- * The strict payment policy is a NAMED EXPORT of `auto.ts` now
+ * The strict payment policy is a NAMED EXPORT of `stop-policy.ts` now
  * (`STRICT_PAYMENT_POLICY`), because two callers need exactly it: every case
  * below that used to ride on the default, and `board-play.jvm.test.ts`, whose
  * seats run it so that clicking a land to pay is still a thing that happens.
@@ -1466,7 +1468,7 @@ describe('full control — the escape hatch, off by default', () => {
  * ── A seat owns its stop policy (wave 26 §E) ──────────────────────────
  *
  * Every decision `match.ts` makes for a seat is asked of THAT seat's
- * `StopPolicy` rather than of `auto.ts`'s module default. That is what lets
+ * `StopPolicy` rather than of `stop-policy.ts`'s module default. That is what lets
  * `board-play.jvm.test.ts` run its seats strict — so a payment with two
  * untapped Mountains is still the player's to click — while the default stays
  * `'forgeAuto'` for everyone else (item 6).
@@ -1867,7 +1869,7 @@ describe('a stop preference is a VALUE — the next request is not a branch', ()
 
 	/*
 	 * Item 5, as the operator described it, and the lane's mutation target: revert
-	 * `DEFAULT_STOP_POLICY`'s three fields in `auto.ts` and this case goes red.
+	 * `DEFAULT_STOP_POLICY`'s three fields in `stop-policy.ts` and this case goes red.
 	 *
 	 * *"the game auto-stopped on my upkeep because i have tragic slip avaliable
 	 * and i could use it on my own minion … it reveals information about whats in
