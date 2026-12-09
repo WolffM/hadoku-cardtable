@@ -361,7 +361,7 @@ export function phaseStopFrame(matchId: string, phase: StopPhase | null): PhaseS
  * stop if something can be used. on by default"* (the operator, 2026-10-13;
  * wave 30's unconditional, default-off stop before it). This is that one
  * preference, travelling from the settings panel to the seat's own
- * `StopPolicy` (`games/magic/server/src/play/auto.ts`) through the ALREADY-EXISTING
+ * `StopPolicy` (`games/magic/server/src/play/stop-policy.ts`) through the ALREADY-EXISTING
  * per-seat setter, `ForgeSession.setStopPolicy` (wave 26 §E) — nothing here is a
  * second mechanism.
  *

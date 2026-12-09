@@ -527,7 +527,7 @@ export interface SeatProjector {
 	/**
 	 * How many creatures this seat's own battlefield holds, or null when the seat
 	 * has no player yet or the state does not know it. The fact behind
-	 * *"no creatures, no block"* (`auto.ts`'s `skipEmptyBlockStop`).
+	 * *"no creatures, no block"* (`stop-policy.ts`'s `skipEmptyBlockStop`).
 	 *
 	 * Public information by construction: a battlefield is on the table, and every
 	 * card counted here is one this seat is already sent. A card whose face is not
@@ -537,13 +537,13 @@ export interface SeatProjector {
 	/**
 	 * The mana floating in this seat's own pool (`PlayerView.Mana`), by colour, or null when the seat
 	 * has no player yet or the state does not know it. Public, as a life total is: a pool is on the
-	 * table. The fact behind a payment the pool can finish (`auto.ts`'s `PromptFacts.noWayToPay`).
+	 * table. The fact behind a payment the pool can finish (`prompt-facts.ts`'s `PromptFacts.noWayToPay`).
 	 */
 	floatingMana(): ReturnType<typeof manaPoolOf> | null;
 	/**
 	 * The Forge player id that activated the item on top of the stack, or null when
 	 * the stack is empty or the state does not say. The fact behind
-	 * "this is my own spell, resolving" (`auto.ts`'s `passOwnSpell`). The stack is on
+	 * "this is my own spell, resolving" (`stop-policy.ts`'s `passOwnSpell`). The stack is on
 	 * the table for everyone to read, so this is public by construction.
 	 */
 	stackTopActivator(): number | null;

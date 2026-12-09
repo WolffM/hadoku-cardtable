@@ -15,7 +15,7 @@
  * genuine `order` ask (`showRememberCheckbox: true`, two `sourceChoices`) the
  * moment both triggers are queued.
  *
- * The claim under test is `auto.ts`'s `orderSimultaneous` policy
+ * The claim under test is `stop-policy.ts`'s `orderSimultaneous` policy
  * (`DEFAULT_STOP_POLICY: 'forge'`, `FULL_CONTROL_POLICY: 'ask'`): under the
  * default policy this ask is answered server-side with Forge's own offered
  * order (`onlyAnswer`'s `order` case) and never reaches the client at all;

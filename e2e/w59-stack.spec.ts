@@ -12,7 +12,7 @@
  *
  * Measured directly (a throwaway jvm-only script, never committed): with full control off, once alice casts Remand
  * neither seat has anything left to do (both hands and all lands are spent),
- * so the server's own auto-pass (`auto.ts`'s `decideStop`, `passOwnSpell` and
+ * so the server's own auto-pass (`auto.testing.ts`'s `decideStop`, `stop-policy.ts`'s `passOwnSpell` and
  * `passWhenNothingToDo`) drains BOTH players' priority and Forge resolves the
  * entire three-item stack — Remand, then Keiga — before a human ever reads
  * "Stack: 3 to Resolve.": the very next prompt read "Stack: Empty". Full

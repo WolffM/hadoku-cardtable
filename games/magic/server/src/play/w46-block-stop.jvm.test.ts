@@ -17,7 +17,7 @@
  * defender with nothing to play (the idle variant below); a defender holding a
  * play is held there (see the reactive variant).
  *
- * The fix is `StopPolicy.blockStopIsTheDeclaration` (`auto.ts`), the
+ * The fix is `StopPolicy.blockStopIsTheDeclaration` (`stop-policy.ts`), the
  * non-active seat's mirror of `attackStopIsTheDeclaration`: the block-select
  * input itself is UNTOUCHED and never passed (it is a `getChoices`-shaped
  * `other` window, not a `Priority:` one — `decideStop`'s own `window !==

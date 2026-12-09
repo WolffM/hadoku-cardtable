@@ -22,7 +22,7 @@
  * resolving), the seat holds no cards and no abilities, and the only thing
  * Forge calls "actionable" is the seat's own untapped lands. `decideStop`'s
  * stack-non-empty path falls through to the same `nonManaSources` check once
- * `policy.passOwnSpell && stackTopMine` does not apply (`auto.ts:1025-1031`)
+ * `policy.passOwnSpell && stackTopMine` does not apply (`auto.ts`'s `judgeStop`)
  * — i.e. for the NON-casting seat watching the other seat's spell resolve,
  * which is exactly "a spell resolves unattended".
  *
