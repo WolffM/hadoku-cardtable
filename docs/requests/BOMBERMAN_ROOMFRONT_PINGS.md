@@ -1,8 +1,8 @@
 # Request to `hadoku-bomberman`: mock the room list's pings, not its feed (`@wolffm/game-ui`)
 
 **From:** hadoku-cardtable
-**Status:** asked, not agreed. Nothing on cardtable's side waits on it; it is due at bomberman's next
-`@wolffm/game-ui` bump.
+**Status:** done 2026-12-09. hadoku-bomberman ff5cde1 bumped every `@wolffm/*` package to latest and mocks
+`roomPings` as a `PingSource` beside the real exports (option (a) below), after reproducing the 10/10 red first.
 
 ## What changed in game-ui
 
