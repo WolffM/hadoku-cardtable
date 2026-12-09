@@ -941,9 +941,10 @@
  * A highlight alone also means other things, so while this seat declares attackers or blockers, the creatures
  * Forge says can do it grow and rise off the table. Grown from the bottom edge
  * and lifted, so the extra size goes up and to the sides, never down out of
- * the battlefield.
+ * the battlefield. The turn (below) still pivots on the card's centre.
  */
 .board-card[data-combat-ready] > .board-card__face {
+  --turn-pivot: -50%;
   scale: 1.06;
   translate: 0 -4px;
   transform-origin: 50% 100%;
@@ -1170,6 +1171,7 @@
  */
 .board-card:is([data-tapped]:not([data-untapped-pending]), [data-tapped-pending], [data-attacking]:not([data-vigilant])) > .board-card__face {
   aspect-ratio: 680 / 488;
+  transform: none;
 }
 
 /*
@@ -1192,6 +1194,8 @@
  * 11px.
  */
 .board-card:is([data-tapped]:not([data-untapped-pending]), [data-tapped-pending], [data-attacking]:not([data-vigilant])) {
+  --card-turn: 90deg;
+  --card-box: calc(488 / 680);
   margin-block: calc((680 / 488 - 488 / 680) / 2 * (100% - var(--pile-fan)));
 }
 
@@ -1214,7 +1218,43 @@
   top: 50%;
   left: 50%;
   width: calc(100% * 488 / 680);
-  transform: translate(-50%, -50%) rotate(90deg);
+  transform: translate(-50%, -50%) rotate(var(--card-turn)) scale(calc(680 / (488 * cos(var(--card-turn)) + 680 * sin(var(--card-turn)))));
+}
+
+/*
+ * The turn: `--card-turn` eases 0 ↔ 90deg on the `<li>`, the layout above changing at once. The art turns in the landscape
+ * box, the face turns back in the portrait one (upright art is never transformed), scaled so the drawn width stays the face's
+ * (w·cos θ + h·sin θ = w) and its height in the row's place (`e2e/table-fit.spec.ts`); the overlays ride its edges. Motion off: a snap.
+ */
+@property --card-turn {
+  syntax: '<angle>';
+  inherits: true;
+  initial-value: 0deg;
+}
+
+.board-card {
+  --card-turn: 0deg;
+  --card-box: calc(680 / 488);
+  transition: --card-turn 220ms var(--ease-house, ease-out);
+}
+
+.board-card > .board-card__face {
+  transform: translate(0, var(--turn-pivot, 0%)) rotate(var(--card-turn)) scale(calc(488 / (488 * cos(var(--card-turn)) + 680 * sin(var(--card-turn))))) translate(0, calc(-1 * var(--turn-pivot, 0%)));
+}
+
+.board-card > :is(.board-card__marks, .board-card__counters, .board-card__tags, .board-card__relations, .board-card__pt, .board-card__picked, .board-card__type-pill) {
+  margin-block: calc((var(--card-box) - (680 * cos(var(--card-turn)) + 488 * sin(var(--card-turn))) / (488 * cos(var(--card-turn)) + 680 * sin(var(--card-turn)))) / 2 * (100% - var(--pile-fan)));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-card {
+    transition: none;
+  }
+}
+
+/* Portrait's land strip tilts a tapped land rather than turning it (`portrait.css`): nothing to ease. */
+:root[data-layout='portrait'] [data-testid$='-lands'] > .board-card {
+  transition: none;
 }
 
 /* ── an ability that resolved with nobody stopping it ───────────────── */

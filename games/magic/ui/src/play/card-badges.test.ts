@@ -12,7 +12,7 @@ import { act, cleanup, fireEvent, render } from '@testing-library/react';
 
 import { cardStateKey, DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
 
-import { follows, readSheet, styled, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
+import { follows, readSheet, readWith, styled, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 import { HIT_MS, loopPhase, UNLOCK_BEAT_MS } from './motion.ts';
 import { forgetCardWidths } from './card-size.ts';
@@ -634,6 +634,43 @@ describe('§A.15 — a card’s state is drawn', () => {
     expect(turnOf(css, card(container)), 'a vigilant attacker stands').not.toContain('90deg');
     const tapped = renderBoard(withState({ attacking: true, tapped: true, keywords: ['Vigilance'] })).container;
     expect(turnOf(css, card(tapped)), 'a tapped one turns, vigilance or not').toContain('90deg');
+  });
+
+  /*
+   * The operator asked twice for tapping to turn the card instead of snapping it. One angle eases on the `<li>`
+   * (`--card-turn`) while the layout changes at once, so at every angle the drawn card has to fit the place the row
+   * already gave it: as wide as its face, no taller than a portrait card. A turn without its scale is 1.2× as wide
+   * at 45°, the overflow that took the first attempt off main. jsdom runs no transition, so each angle is set and read.
+   */
+  it('turns through every angle inside its own place, and the overlays ride the drawn edges', () => {
+    const sheet = withoutComments(CARD_CSS);
+    expect(sheet, 'one angle, inherited by the face, the art and the overlays').toMatch(/@property --card-turn \{\s*syntax: '<angle>';\s*inherits: true;/);
+    expect(sheet, 'eased on the <li>').toMatch(/\.board-card \{[^}]*transition: --card-turn \d+ms/);
+    expect(sheet, 'card motion off: the snap').toMatch(/prefers-reduced-motion: reduce\) \{\s*\.board-card \{\s*transition: none;/);
+
+    const css = styled(CANVAS_CSS);
+    const r = 488 / 680;
+    const scaleOf = (transform: string): number => Number(/scale\(([-\d.e]+)\)/.exec(transform)?.[1]);
+    const marginOf = (value: string): number => Number(/(-?[\d.e+-]+)%/.exec(value)?.[1] ?? 0) / 100;
+    for (const tapped of [true, false]) {
+      const li = card(renderBoard(withState({ tapped, summoningSick: true })).container);
+      const face = li.querySelector(':scope > .board-card__face')!;
+      const art = face.querySelector(':scope > .card')!;
+      const marks = li.querySelector(':scope > .board-card__marks')!;
+      if (!tapped) expect(css(art, 'transform'), 'upright, the art itself is never transformed').toMatch(/^(none)?$/);
+      for (let deg = 0; deg <= 90; deg += 5) {
+        const at = { '--card-turn': `${deg}deg` };
+        const [c, s] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+        // The drawn card, in face widths: turned, the art is laid out r wide and 1 tall; upright, the face is 1 wide and 1/r tall.
+        const scale = tapped ? scaleOf(readWith(css, art, 'transform', at)) * r : scaleOf(readWith(css, face, 'transform', at));
+        const [wide, tall] = [scale * (c + s / r), scale * (s + c / r)];
+        const where = `${tapped ? 'tapping' : 'untapping'} at ${deg}°`;
+        expect(wide, `${where}: as wide as the face`).toBeCloseTo(1, 4);
+        expect(tall, `${where}: no taller than a portrait card`).toBeLessThanOrEqual(1 / r + 1e-4);
+        expect(marginOf(readWith(css, marks, 'margin-top', at)), `${where}: the marks on the drawn top edge`).toBeCloseTo(((tapped ? r : 1 / r) - tall) / 2, 4);
+      }
+      cleanup();
+    }
   });
 
   /**
