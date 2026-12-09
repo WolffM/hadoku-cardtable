@@ -1,11 +1,10 @@
 /**
  * The relay's socket path: joins a seat's or a watcher's connection to a
  * match's `RelaySession` (`runtimes/relay.ts`), and fans each relayed
- * message out to the right live sockets. A real roster
- * (`runtimes/relay-match.ts`'s `RelayMatch`, registered from a room's seats
- * by `room/lobby.ts`'s one hook and read back by `plugins/relay.ts`'s
- * `rosterOf`) now backs it — before that this file was proven only with a
- * directly-injected test roster, refusing every join for lack of one.
+ * message out to the right live sockets. Its roster is a room's
+ * `RelayMatch` (`runtimes/relay-match.ts`), registered from the room's seats
+ * on `room/lobby.ts`'s one hook by `relay-rooms.ts`'s `wireRelayRooms`, which
+ * hands `attachRelay` the `rosterOf` that reads it back.
  *
  * ## The gate is the play socket's, re-applied
  *

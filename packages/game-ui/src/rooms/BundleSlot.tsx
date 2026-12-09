@@ -23,7 +23,7 @@
  *
  * As soon as `view` and the viewer's identity have both resolved — there is no server-side
  * "start" for a pod game type outside Magic's own draft deal, and the lobby's start route refuses
- * one (`games/magic/server/src/room/lobby.ts`, nobody's this wave), so gating on `underway` would simply
+ * one (Magic's `Lobby.startDraft`, `not-draft`), so gating on `underway` would simply
  * never show the game. `view === null`, or identity not yet settled, both render an empty slot
  * rather than mount with a guess.
  *
@@ -134,18 +134,8 @@ function seatHolderName(view: RoomViewBase, seat: number): string | null {
   return seatHolder(view, seat)?.name ?? null;
 }
 
-/**
- * `SeatInfo` widened with `sprite` — `@wolffm/rooms-protocol` is pinned to 0.45.99 here as of
- * this wave (`docs/planning/s3-2026-11-17.md` §G.3's last bullet), which has no such field; this
- * is a LOCAL structural type so this file compiles against either version, never a reason to
- * bump the pin or touch a lockfile from this file. Once the pin moves to 0.45.100 (published
- * carrying `SeatInfo.sprite?: string | null`), `SeatInfo` itself carries the field and this alias
- * is exactly `SeatInfo` — delete it then, with no other code change here.
- */
-type SeatInfoWithSprite = SeatInfo & { sprite?: string | null };
-
 function matchOf(view: RoomViewBase, myId: string): MatchInfo {
-  const seats: SeatInfoWithSprite[] = view.seats.flatMap((_, seat) => {
+  const seats: SeatInfo[] = view.seats.flatMap((_, seat) => {
     const holder = seatHolder(view, seat);
     if (holder === null) return [];
     // Spread, not `sprite: holder.avatarId`: the key is ABSENT for a member with none, the same

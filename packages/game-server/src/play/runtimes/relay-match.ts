@@ -14,8 +14,8 @@
  *
  * `RelayMatch` also implements `relay-socket.ts`'s own `RelayRoster`: it is both the match AND the
  * roster a relay socket joins against (seating each socket where the room seats its owner), so
- * `plugins/relay.ts`'s `rosterOf` can simply read one back
- * out of {@link relayMatches} — the module singleton `plugins/relay.ts` registers into, from
+ * the `rosterOf` `relay-rooms.ts`'s `wireRelayRooms` hands `attachRelay` reads one back out of
+ * {@link relayMatches}, the module singleton `wireRelayRooms` registers each room's match into from
  * `room/lobby.ts`'s `onRelayRoomOpened` hook (kept out of this file's own importers; see
  * {@link relayMatches}'s own doc).
  */
@@ -364,12 +364,11 @@ export function createRelayMatchRegistry(): RelayMatchRegistry {
 }
 
 /**
- * The one instance `plugins/relay.ts` shares between `ctx.state.lobby.onRelayRoomOpened`'s hook
- * (what puts a `RelayMatch` in) and `rosterOf` (what reads one back out). `room/lobby.ts` never
- * imports this module itself — see `Lobby.onRelayRoomOpened`'s own doc for the import cycle that
- * would otherwise close back to `match.ts`'s `HostedMatch`. A plain module-level singleton rather
- * than a field on `plugins/state.ts`'s `Cardtable` bag, which carries none for it this wave (that
- * file is nobody's lane this wave). Unit tests build their own with
+ * The one instance `relay-rooms.ts`'s `wireRelayRooms` shares between the lobby's
+ * `onRelayRoomOpened` hook (what puts a `RelayMatch` in) and `rosterOf` (what reads one back out).
+ * `room/lobby.ts` never imports this module itself — see `Lobby.onRelayRoomOpened`'s own doc for
+ * the import cycle that would otherwise close back to `match.ts`'s `HostedMatch`. A plain
+ * module-level singleton, not a field of the site's state. Unit tests build their own with
  * {@link createRelayMatchRegistry} instead, so they never share state with this one or with each
  * other.
  */

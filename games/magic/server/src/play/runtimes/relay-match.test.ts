@@ -410,7 +410,7 @@ describe("room/lobby.ts's own hook (the ≤30-line start call site)", () => {
 
 	const ALICE_MEMBER = { id: 'fk:1111111111111111', name: 'alice', userId: 'uid-alice' };
 
-	/** What `plugins/relay.ts` wires onto a REAL lobby at boot — see `Lobby.onRelayRoomOpened`'s
+	/** What `relay-rooms.ts`'s `wireRelayRooms` wires onto a REAL lobby at boot — see `Lobby.onRelayRoomOpened`'s
 	 *  own doc for why `lobby.ts` calls this hook rather than importing `relay-match.ts` itself
 	 *  (the import cycle back to `match.ts`'s `HostedMatch` it would otherwise close). */
 	function wireRelay(lobby: Awaited<ReturnType<typeof openLobby>>): void {
