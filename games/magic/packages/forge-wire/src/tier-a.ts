@@ -1,9 +1,10 @@
 /*
- * Tier A — the 14 methods that carry nothing but scalars.
+ * Tier A — the 13 methods that carry nothing but scalars.
  *
  * Wave 6 lane F's classification (`docs/spikes/itoclient.md`, "Tier A —
- * strings, numbers, booleans and enums only. Browser-ready as-is. 14
- * methods."), plus `clearWeaklySelectable`, which Wave 19 lane B added: it is
+ * strings, numbers, booleans and enums only. Browser-ready as-is."), less
+ * the game-end teardown notify, which nothing reads and the bridge does not
+ * send, plus `clearWeaklySelectable`, which Wave 19 lane B added: it is
  * the other half of `setWeaklySelectable` (`tier-b.ts`), takes no argument at
  * all (ProtocolMethod.java:72) and so belongs here beside `clearSelectables`;
  * and `flashIncorrectAction`, a refusal the seat must see (a click Forge
@@ -14,11 +15,11 @@
  * `IGuiGame` for `Mode.SERVER` and `IGameController` for `Mode.CLIENT`
  * (ProtocolMethod.java:104-107).
  *
- * Ten are server→client, four are client→server, and three of the ten block
+ * Nine are server→client, four are client→server, and three of the nine block
  * (`showConfirmDialog`, `showOptionDialog`, `showInputDialog`). `envelope.ts`
  * is where blocking is expressed; this file states the payloads.
  *
- * Two of the fourteen are proven end to end over a real socket by Wave 6 item
+ * Two of the thirteen are proven end to end over a real socket by Wave 6 item
  * 1 — `message` (fire-and-forget) and `showConfirmDialog` (blocking ask) — and
  * they are the only two shapes in the tier, which is why lane F called it a
  * transcription job.
@@ -58,10 +59,9 @@ const GameLogEntryTypeSchema = z.enum([
   'PHASE',
 ]);
 
-/** The 14 Tier A method names, in `ProtocolMethod` declaration order per direction. */
+/** The 13 Tier A method names, in `ProtocolMethod` declaration order per direction. */
 export const TIER_A_METHODS = [
   // Mode.SERVER
-  'afterGameEnd',
   'finishGame',
   'message',
   'showErrorDialog',
@@ -80,13 +80,7 @@ export const TIER_A_METHODS = [
 
 export type TierAMethod = (typeof TIER_A_METHODS)[number];
 
-/* ── Server → client, fire-and-forget (7) ────────────────────────────── */
-
-/** `void afterGameEnd()` — IGuiGame.java:70. */
-export const AfterGameEndSchema = z.strictObject({
-  kind: z.literal('notify'),
-  method: z.literal('afterGameEnd'),
-});
+/* ── Server → client, fire-and-forget (6) ────────────────────────────── */
 
 /**
  * Why a player lost, as Forge decided it: `reason` is `PlayerOutcome.lossState`, a `GameLossReason`
@@ -354,9 +348,8 @@ export const ConcedeSchema = z.strictObject({
 
 /* ── The tier, assembled ─────────────────────────────────────────────── */
 
-/** The 10 server→client Tier A frames. */
+/** The 9 server→client Tier A frames. */
 export const TIER_A_SERVER_FRAMES = [
-  AfterGameEndSchema,
   FinishGameSchema,
   MessageSchema,
   ShowErrorDialogSchema,

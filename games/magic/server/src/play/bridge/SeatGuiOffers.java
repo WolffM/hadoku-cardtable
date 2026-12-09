@@ -80,7 +80,8 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
         frame(f);
     }
 
-    @Override public void afterGameEnd() { frame(notify("afterGameEnd")); }
+    // Empty on purpose: nothing reads a game-end notify, and Forge's own body is desktop timer cleanup the bridge never runs.
+    @Override public void afterGameEnd() { }
     @Override public void finishGame() {
         // The `gameover` line goes first, so the server has told every seat before this arrives.
         BoardFacts.guarded("gameover", match::maybeEmitGameOverFirst);

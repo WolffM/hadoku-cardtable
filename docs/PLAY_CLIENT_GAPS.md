@@ -25,8 +25,7 @@ list is what the waves after 17 work from.
 ## Beyond the harness
 
 - **Server→client frames the product ignores:** `message`, `showErrorDialog`,
-  `afterGameEnd`, `finishGame`, `hideZones`, `restoreOldZones`,
-  `applyYieldUpdate`.
+  `finishGame`, `hideZones`, `restoreOldZones`, `applyYieldUpdate`.
 - **Client→server acts the product never sends:** `useMana`, `concede`,
   `nextGameDecision`, `requestResync`, `selectAbility`. (`selectAbility` has
   no product sender on purpose: Forge's desktop sends it only from its own

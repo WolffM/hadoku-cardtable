@@ -3,7 +3,7 @@
  *
  * Four things are checked here that no single tier can check on its own:
  *
- *   1. **The census.** 14 + 17 + 3 = 34, no duplicates, every modelled
+ *   1. **The census.** 13 + 17 + 3 = 33, no duplicates, every modelled
  *      method has exactly one example, and the frame arrays carry exactly the
  *      census. If a tier grows a method without a frame — or a frame without a
  *      method — this is where it shows. The literals here are the only record
@@ -44,18 +44,18 @@ import { TIER_C_METHODS, TIER_C_SERVER_FRAMES } from './tier-c.ts';
 
 const methodOf = (frame: { shape: { method: { value: string } } }): string => frame.shape.method.value;
 
-describe('the census — 14 + 17 + 3 = 34', () => {
+describe('the census — 13 + 17 + 3 = 33', () => {
   it('counts what the wire carries, tier by tier', () => {
-    expect(TIER_A_METHODS).toHaveLength(14);
+    expect(TIER_A_METHODS).toHaveLength(13);
     expect(TIER_B_METHODS).toHaveLength(17);
     expect(TIER_C_METHODS).toHaveLength(3);
-    expect(REQUIRED_METHODS).toHaveLength(34);
+    expect(REQUIRED_METHODS).toHaveLength(33);
   });
 
-  it('the frame arrays carry exactly the census: 28 server frames and 6 client acts', () => {
+  it('the frame arrays carry exactly the census: 27 server frames and 6 client acts', () => {
     const server = [...TIER_A_SERVER_FRAMES, ...TIER_B_SERVER_FRAMES, ...TIER_C_SERVER_FRAMES].map(methodOf);
     const client = [...TIER_A_CLIENT_FRAMES, ...TIER_B_CLIENT_FRAMES].map(methodOf);
-    expect(server).toHaveLength(28);
+    expect(server).toHaveLength(27);
     expect(client).toHaveLength(6);
     expect([...server, ...client].sort()).toEqual([...REQUIRED_METHODS].sort());
   });
@@ -75,7 +75,7 @@ describe('the census — 14 + 17 + 3 = 34', () => {
   });
 
   it('names no method twice', () => {
-    expect(new Set(REQUIRED_METHODS).size).toBe(34);
+    expect(new Set(REQUIRED_METHODS).size).toBe(33);
   });
 
   it('has exactly one example per Tier A/B method; Tier C is tested against captures', () => {
@@ -85,7 +85,7 @@ describe('the census — 14 + 17 + 3 = 34', () => {
     ].sort();
     const modelled = [...TIER_A_METHODS, ...TIER_B_METHODS].sort();
     expect(examples).toEqual(modelled);
-    expect(examples).toHaveLength(31);
+    expect(examples).toHaveLength(30);
   });
 });
 
@@ -281,7 +281,7 @@ describe('the envelope parse: a frame checked by its outer shape, a state frame 
   it('accepts every server example, and is no method of the census', () => {
     for (const frame of Object.values(SERVER_FRAME_EXAMPLES)) expect([frame, safeParseServerEnvelope(frame).ok]).toEqual([frame, true]);
     expect(safeParseServerEnvelope(view({ [PLAYER]: { _type: 1, _id: 0 } })).ok).toBe(true);
-    expect(REQUIRED_METHODS).toHaveLength(34);
+    expect(REQUIRED_METHODS).toHaveLength(33);
   });
 
   it('refuses junk, a frame with no method, and a client frame', () => {

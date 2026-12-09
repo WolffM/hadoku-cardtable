@@ -52,7 +52,6 @@ const POOL_ENTRY = {
 /** One valid frame per modelled server→client method. Keys are method names. */
 export const SERVER_FRAME_EXAMPLES: Readonly<Record<string, unknown>> = {
   // Tier A
-  afterGameEnd: { kind: 'notify', method: 'afterGameEnd' },
   finishGame: { kind: 'notify', method: 'finishGame' },
   clearSelectables: { kind: 'notify', method: 'clearSelectables' },
   clearWeaklySelectable: { kind: 'notify', method: 'clearWeaklySelectable' },

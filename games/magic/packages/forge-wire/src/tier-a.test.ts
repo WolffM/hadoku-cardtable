@@ -1,5 +1,5 @@
 /*
- * Tier A — 14 methods, scalars only.
+ * Tier A — 13 methods, scalars only.
  *
  * Both directions are asserted for every one of them: the example frame parses,
  * and each of its systematically broken variants is REJECTED. The negatives are
@@ -27,10 +27,10 @@ const clientExamples = Object.fromEntries(
   Object.entries(CLIENT_FRAME_EXAMPLES).filter(([method]) => TIER_A.has(method)),
 );
 
-describe('Tier A — the 14 scalar-only methods', () => {
-  it('models exactly 14 methods, 10 server and 4 client', () => {
-    expect(TIER_A_METHODS).toHaveLength(14);
-    expect(Object.keys(serverExamples)).toHaveLength(10);
+describe('Tier A — the 13 scalar-only methods', () => {
+  it('models exactly 13 methods, 9 server and 4 client', () => {
+    expect(TIER_A_METHODS).toHaveLength(13);
+    expect(Object.keys(serverExamples)).toHaveLength(9);
     expect(Object.keys(clientExamples)).toHaveLength(4);
   });
 

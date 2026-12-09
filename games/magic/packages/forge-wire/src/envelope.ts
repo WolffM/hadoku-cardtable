@@ -144,8 +144,8 @@ export const REPLY_SCHEMAS = {
 /* ── Server → client ─────────────────────────────────────────────────── */
 
 /**
- * Every frame the bridge may send a browser: 28 arms, discriminated on
- * `method` — 10 Tier A, 15 Tier B, 3 Tier C (`envelope.test.ts` counts them).
+ * Every frame the bridge may send a browser: 27 arms, discriminated on
+ * `method` — 9 Tier A, 15 Tier B, 3 Tier C (`envelope.test.ts` counts them).
  * The last three are the state channel, modelled from the Wave 7 captures in
  * `tier-c.ts`.
  */
