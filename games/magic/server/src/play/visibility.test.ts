@@ -749,8 +749,8 @@ describe("a library's top card that Forge lets players look at", () => {
 });
 
 /*
- * Wave 32, Q10 — `creatureCount`, the fact behind *"no creatures, no block"*
- * (`auto.ts` `skipEmptyBlockStop`). Over the REAL stream, packet by packet, against
+ * `creatureCount`, the fact behind *"no creatures, no block"*
+ * (`stop-policy.ts`'s `skipEmptyBlockStop`). Over the REAL stream, packet by packet, against
  * a count taken independently off the folded raw state.
  */
 describe('creatureCount (Q10)', () => {

@@ -566,7 +566,7 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
      * The cards of this seat that could pay the open payment with a mana ability whose amount is read off
      * the card its own cost exiles or sacrifices (Food Chain, Priest of Yawgmoth;
      * {@code AvailableActions.scalesWithItsCost}), else null. Such a source makes as much as that card
-     * says, so it is never one mana: the server's "no way to pay" count leaves it out (auto.ts's {@code noWayToPay}).
+     * says, so it is never one mana: the server's "no way to pay" count leaves it out (prompt-facts.ts's {@code noWayToPay}).
      */
     private JsonArray costScaledSources() {
         if (openPayment == null) { return null; }

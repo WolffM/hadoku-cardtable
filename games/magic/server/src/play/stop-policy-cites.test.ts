@@ -19,17 +19,6 @@ const ROOT = join(HERE, '../../../../..');
 /** Forge's own source, a submodule, cites nothing of ours; `docs/` is prose about the code, not the code. */
 const NOT_SCANNED = new Set(['docs', 'forge', 'node_modules', 'dist']);
 
-/**
- * Stale cites that stay, each as the guard prints it, until the next change to their file. The list
- * only shrinks: a cite here that is gone or true fails as surely as a new one.
- */
-const KEPT = [
-	// The bridge's: any edit to a bridge file rebuilds the bridge and runs every jar suite.
-	'games/magic/server/src/play/bridge/SeatGuiOffers.java:569: noWayToPay',
-	// A suite's header, fixed with the next change to that suite.
-	'games/magic/server/src/play/visibility.test.ts:753: skipEmptyBlockStop',
-];
-
 const read = (name: string): string => readFileSync(join(HERE, name), 'utf8');
 
 /** What `source` exports by name, and the fields of every interface it exports. */
@@ -93,7 +82,7 @@ describe('a stop-policy name is cited in its own file', () => {
 	});
 
 	it('no line pairs auto.ts with a name stop-policy.ts or prompt-facts.ts holds', () => {
-		expect(citing(moved)).toEqual(KEPT);
+		expect(citing(moved)).toEqual([]);
 	});
 
 	it('takes a cite in any of its spellings and leaves auto.ts’s own names', () => {

@@ -1,22 +1,22 @@
 /*
  * Tier B — the 17 methods that carry entity references.
  *
- * Wave 6 lane F (`docs/spikes/itoclient.md`, "Tier B — carry entity
+ * The tiering is `docs/spikes/itoclient.md`'s ("Tier B — carry entity
  * references. Needs an id scheme, which Forge already has. 21 methods."), plus
- * `setWeaklySelectable`, which Wave 19 lane B added, plus `setHighlighted`,
- * which Wave 22 lane L added — see below for both. The
+ * `setWeaklySelectable` and `setHighlighted`, which that tiering left out —
+ * see below for both. The
  * id scheme is `refs.ts`; this file is the transcription, with argument types
  * from `ProtocolMethod.java` and parameter names from `IGuiGame` /
  * `IGameController`.
  *
  * Fifteen are server→client (ten of them blocking) and two are
- * client→server. Together with Tier A's three, the blocking set is the 13 lane
- * F re-derived independently from `RemoteClientGuiGame`'s `sendAndWait` call
+ * client→server. Together with Tier A's three, the blocking set is the 13 the
+ * spike re-derived independently from `RemoteClientGuiGame`'s `sendAndWait` call
  * sites.
  *
  * ## `setWeaklySelectable` is the set Forge offers at PRIORITY
  *
- * Lane F's tiering did not include it, and that omission is what made the board
+ * The spike's tiering did not include it, and that omission is what made the board
  * invent its own affordance: `setSelectables` is sent only by the two SELECTION
  * inputs (`InputSelectTargets.java:68`, `InputSelectEntitiesFromList.java:57`),
  * so outside a selection the client had nothing to go on and offered every card
@@ -34,7 +34,7 @@
  *
  * ## `setHighlighted` is the set an input has MARKED
  *
- * Wave 22 lane L. It is the third and last entity frame Forge uses to say
+ * It is the third and last entity frame Forge uses to say
  * anything per-card outside a selection, and it was missing: the bridge
  * implemented `setSelectables` and `setWeaklySelectable` and dropped this one,
  * so an input that speaks only through it reached a seat as prose plus a
@@ -545,7 +545,7 @@ const ManaMarksSchema = ManaFactsSchema.pick({ life: true, damage: true, cost: t
  * An ability as `getAbilityToPlay` carries it: the ref, plus the label Forge's
  * own menu would show.
  *
- * Wave 19 lane B. The picker drew "ability #243" because the state channel
+ * Without it the picker drew "ability #243" because the state channel
  * carries no `SpellAbilityView` objects at all — Tier C's object types are
  * 0–4, and a spell ability is none of them (`games/magic/ui/src/play/prompts/
  * lookup.ts`'s header records the finding). The label closes that: the bridge
