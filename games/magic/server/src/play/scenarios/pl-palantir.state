@@ -1,0 +1,19 @@
+# e2e/pl-palantir.spec.ts — a question whose words are long still shows every answer.
+# Seat 1 (the AI) is the active player at its Main Phase 2 with Palantír of Orthanc out and nothing in
+# hand, so it passes to its end step. The Palantír's trigger puts a counter on it, scries 2, then asks its
+# target opponent — alice, the only one — to choose: let seat 1 draw a card, or let it mill X and lose
+# life equal to the milled cards' total mana value. The trigger's own text is the sheet's effect line,
+# thirteen lines in the decision column, and the two answers must still be there to press.
+turn=2
+activeplayer=ai
+activephase=MAIN2
+humanlife=20
+ailife=20
+humanhand=
+humanbattlefield=Island;Island
+humanlibrary=Island;Island;Island;Island;Island;Island
+humangraveyard=
+aihand=
+aibattlefield=Palantír of Orthanc;Island;Island;Island
+ailibrary=Grizzly Bears;Hill Giant;Gray Ogre;Grizzly Bears;Hill Giant;Gray Ogre
+aigraveyard=
