@@ -130,11 +130,6 @@ jobs:
       - name: Resolve the Forge bundle for this commit's pin
         run: bash scripts/forge-bundle.sh >> "$GITHUB_ENV"
 
-      - name: Forge is present, or the monkey can never start a match
-        run: |
-          test -f "$CARDTABLE_FORGE_JAR" || { echo "::error::CARDTABLE_FORGE_JAR missing: $CARDTABLE_FORGE_JAR"; exit 1; }
-          test -d "$CARDTABLE_FORGE_RES/cardsfolder" || { echo "::error::CARDTABLE_FORGE_RES has no cardsfolder: $CARDTABLE_FORGE_RES"; exit 1; }
-
       # TWO MATCHES AT A TIME, EACH JVM CAPPED AT 1 GiB OF HEAP. The server's
       # default heap (`JVM_HEAP_MB` = 2048, packages/game-server/src/play/local-jvm.ts)
       # is sized for a JVM hosting 25 matches, and G1 never hands committed heap
@@ -238,11 +233,6 @@ jobs:
       - name: Resolve the Forge bundle for this commit's pin
         run: bash scripts/forge-bundle.sh >> "$GITHUB_ENV"
 
-      - name: Forge is present, or the sweep can never start a match
-        run: |
-          test -f "$CARDTABLE_FORGE_JAR" || { echo "::error::CARDTABLE_FORGE_JAR missing: $CARDTABLE_FORGE_JAR"; exit 1; }
-          test -d "$CARDTABLE_FORGE_RES/cardsfolder" || { echo "::error::CARDTABLE_FORGE_RES has no cardsfolder: $CARDTABLE_FORGE_RES"; exit 1; }
-
       # The monkey's heap cap, for the monkey's reason (above).
       - name: Sweep — play every scripted card of each set
         env:
@@ -314,11 +304,6 @@ jobs:
 
       - name: Resolve the Forge bundle for this commit's pin
         run: bash scripts/forge-bundle.sh >> "$GITHUB_ENV"
-
-      - name: Forge is present, or the sweep can never start a match
-        run: |
-          test -f "$CARDTABLE_FORGE_JAR" || { echo "::error::CARDTABLE_FORGE_JAR missing: $CARDTABLE_FORGE_JAR"; exit 1; }
-          test -d "$CARDTABLE_FORGE_RES/cardsfolder" || { echo "::error::CARDTABLE_FORGE_RES has no cardsfolder: $CARDTABLE_FORGE_RES"; exit 1; }
 
       # The monkey's heap cap, for the monkey's reason (above).
       - name: Two seats — set-cube pod decks, watched, Restart turn pressed

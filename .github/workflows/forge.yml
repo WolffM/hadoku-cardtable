@@ -412,30 +412,23 @@ jobs:
       # `GITHUB_ENV` so every later step's `$CARDTABLE_FORGE_JAR` /
       # `$CARDTABLE_FORGE_RES` are this pin's bundle without repeating the
       # lookup.
-      - name: Resolve the Forge bundle for this commit's pin
-        run: bash scripts/forge-bundle.sh >> "$GITHUB_ENV"
-
+      #
       # Two guards, because either alone is a check that can pass by doing
       # nothing:
       #
-      #   1. Forge present, or FAIL. Mirrors `forgeAvailability()` in the
-      #      harness arm for arm — a missing jar or a `res/` without
-      #      `cardsfolder` would make the specs skip, so here it reds instead.
-      #      (The bundle step above already fails loudly on the same
-      #      conditions; this repeats the check so a step reordering cannot
-      #      silently drop the guard.)
-      #   2. Nothing skipped, or FAIL. Guard 1 cannot see a skip from any
-      #      OTHER cause. So Playwright also writes a JSON report, and the step
-      #      asserts `stats.skipped == 0` from it — reading the tool's own
-      #      tally, not grepping its console. `PW_TEST_REPORTER` is Playwright's
-      #      env hook for adding a reporter without touching the config
-      #      (pinned 1.62.1; `playwright/lib/runner/index.js`). If an upgrade
-      #      ever drops it, the report file is simply absent — and `jq` on an
-      #      absent file exits non-zero, so that reds too rather than passing.
-      - name: E2E — Forge is present, or fail
-        run: |
-          test -f "$CARDTABLE_FORGE_JAR" || { echo "::error::CARDTABLE_FORGE_JAR missing: $CARDTABLE_FORGE_JAR — the Forge specs would SKIP"; exit 1; }
-          test -d "$CARDTABLE_FORGE_RES/cardsfolder" || { echo "::error::CARDTABLE_FORGE_RES has no cardsfolder: $CARDTABLE_FORGE_RES — the Forge specs would SKIP"; exit 1; }
+      #   1. Forge present, or FAIL: this step. `scripts/forge-bundle.sh` exits
+      #      non-zero on a missing jar or a `res/` that is not Forge's, either
+      #      of which would make the specs skip.
+      #   2. Nothing skipped, or FAIL, in the e2e step. Guard 1 cannot see a
+      #      skip from any OTHER cause. So Playwright also writes a JSON report,
+      #      and the step asserts `stats.skipped == 0` from it — reading the
+      #      tool's own tally, not grepping its console. `PW_TEST_REPORTER` is
+      #      Playwright's env hook for adding a reporter without touching the
+      #      config (pinned 1.62.1; `playwright/lib/runner/index.js`). If an
+      #      upgrade ever drops it, the report file is simply absent — and `jq`
+      #      on an absent file exits non-zero, so that reds too rather than passing.
+      - name: Resolve the Forge bundle for this commit's pin
+        run: bash scripts/forge-bundle.sh >> "$GITHUB_ENV"
 
       # Four free loopback ports for this job: `scripts/ci/pick-e2e-ports.mjs` says why.
       - name: E2E — pick this run's own ports
@@ -823,11 +816,6 @@ jobs:
       # this job.
       - name: Resolve the Forge bundle for this commit's pin
         run: bash scripts/forge-bundle.sh >> "$GITHUB_ENV"
-
-      - name: Forge is present, or every suite would SKIP
-        run: |
-          test -f "$CARDTABLE_FORGE_JAR" || { echo "::error::CARDTABLE_FORGE_JAR missing: $CARDTABLE_FORGE_JAR — every jvm suite would SKIP"; exit 1; }
-          test -d "$CARDTABLE_FORGE_RES/cardsfolder" || { echo "::error::CARDTABLE_FORGE_RES has no cardsfolder: $CARDTABLE_FORGE_RES — every jvm suite would SKIP"; exit 1; }
 
       # Not production's run directory: `runner.temp` is wiped per-job by the
       # runner itself, so no boot sweep logic is needed to keep this off

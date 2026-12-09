@@ -35,7 +35,7 @@
  * `streamed-live.spec.ts`'s `test.skip(why !== null, ...)` when docker is not
  * usable on a claw, as opposed to the Forge gate (`forgeTest`'s own skip in
  * `e2e/play/harness.ts`, or a spec's `!forge.ok`), which stays red: forge-e2e's
- * own "Forge is present, or fail" step already asserts the jar exists before
+ * bundle step ("Resolve the Forge bundle") already fails on a missing jar before
  * any spec runs, so a Forge skip there means THAT guard itself failed, not a
  * deliberate choice (`e2e-rerun-counts-self-skip-red`,
  * workstreams.md: "a claw dispatch that picks up streamed-live.spec.ts is
