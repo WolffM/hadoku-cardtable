@@ -29,7 +29,7 @@ budget fixed up front.
 - **The next tournament:** date not set here yet. Prep: the next `/cutrelease` (prod is 128 commits and 12
   pending notes behind main, and the Forge pin moves to 524828d56), then one full Forge run and a fire
   drill on the release sha.
-- **Waves:** w184 closed 12-09. **w185 dispatched 12-09**, tournament prep, all P (`docs/planning/wave185-2026-12-09.md`): A a finished pod's draft re-read in a loop and its tab retrying a gone room (+ one drafter's socket churn, cut first) · B a restarted match's earlier replay lost to a late line, and one name for chat/roster/board · C a card turns when it taps · D the frame rate on tournament days, probe first (long pole). Re-classed by its draft: L-M27, L-M35, L-AF15 → W; B-M4 → record.
+- **Waves:** w185 closed 12-09 (notes 7784d2ece; PPE 1ebdc8926). Players got: a finished pod's tab leaves a room that is gone; a restarted match keeps its earlier game's replay; a card turns when it taps and untaps; the draft no longer re-reads a finished pod in a loop. Settled by it: X-L10, X-L11, L-W13 done; B-Q61 → W; B-M4, X-L2–X-L4 → records. No wave is queued: the queue holds one repro (R-PAL) and one measurement waiting on the next event (X-L12).
 - **Awaiting the operator's ✅:** 1020 landed rows of `docs/planning/playtest-ledger.md` and the Draft
   Major #1 list. They are on main; the ✅ is the operator's.
 
@@ -47,19 +47,17 @@ budget fixed up front.
 
 | id | what | from | status | size | jar |
 | --- | --- | --- | --- | --- | --- |
-| B-Q61 | one drafter's connection churn during Major #1 | old board | UNSURE | M | no |
-| B-M4 | prod 502/530 bursts players hit | old board | UNSURE | S | no |
-| L-M31 | Firefox 140 rendering: chat unstyled via watchparty @scope; own top card unreproduced | ledger | UNSURE | M | no |
-| L-W13 | smooth tap/untap animation | ledger | VERIFIED-OPEN | M | no |
-| L-AE11 | chat vs board name: one source of truth | ledger | UNSURE | S | no |
-| L-AF638 | low frame rate mid-combat on one machine | ledger | UNSURE | M | no |
-| X-L2 | 10-min outage 12-08 evening: tunnel and every claw unreachable at once, recovered on its own | prod logs / telemetry | record: the gateway reset (fleet-manager, 12-09: host-stall kind:network, hokon pressure ok) → the operator's gateway reservation row | - | no |
-| X-L3 | Two 5-minute outages: a boot blocked on the vault, and a host stall that dropped 3 claw matches | prod logs / telemetry | record: hokon's 11-28 root-LV write storm and pm2 MemoryHigh, both fixed (fleet-manager 3d2bd0c, #183) | - | no |
-| X-L4 | Server froze 4-16 s every few minutes during play 11-24..11-27; not seen since 12-01 | prod logs / telemetry | DONE: the same hokon stalls as X-L3 (root-LV writes, MemoryHigh, CI on hokon until 11-30); worst ≤ 1.7 s/day since 12-01 | M | no |
-| X-L5 | Claws drop off the heartbeat every few days; human matches failed over, one bot game was lost | prod logs / telemetry | diagnosed 12-09 (fleet-manager): the live cause is claw-9's own CI starving its agent (DRAM-less SATA root disk, ioSome 70–97 %, IOWeight inert under mq-deadline); the fleet fix is with fleet-manager's operator. For an event: the tournament runbook below | M | no |
-| X-L10 | A restarted match's earlier-epoch replay was lost once | prod logs / telemetry | UNSURE | S | no |
-| X-L11 | A finished draft pod's tab retries its gone room forever (one player, daily) | prod logs / telemetry | UNSURE | S | no |
-| X-L12 | Front page and match frame rate degraded on tournament days | prod logs / telemetry | UNSURE | M | no |
+| R-PAL | the AI's Palantír of Orthanc asks its target opponent "Choose 1" and the e2e player's clicks tick nothing; OK stays disabled 20 s (a stuck prompt would hang a match) | full run 48392766189, e2e 8 `tr-draft-walk.spec.ts:67` | cause not named (the driver, or a checkbox that does not toggle for an opponent-targeted choice); next: one RED-first scenario answered by a real click | S | no |
+| X-L12 | the frame rate on weak machines (a Firefox 56 Hz session held 175 of 175 slow minutes on 12-03; L-AF638 folded in) | telemetry | w185 D: a page with no turns now reports every 5 min (b7947d71a), so the next event's numbers are per window; no single cause; the featured-card fix is parked on `verify/w185-d-fix` | M | no |
+
+## Elsewhere: another repo owns it
+
+| id | what | owner |
+| --- | --- | --- |
+| L-AE11 | a renamed member keeps the old name in chat and the roster (reproduced, RED pin on `verify/w185-b-names`) | hadoku-watchparty#215 (rooms-server `memberOf`) |
+| L-M31 | room chat unstyled on Firefox < 146 (`@scope`) | hadoku-watchparty#214 |
+| X-L5 | claws lose the heartbeat: claw-9's own CI starves its agent (diagnosed 12-09) | fleet-manager (its operator); the tournament runbook below covers an event |
+| TUN | the tunnel shares the apps' memory group; `main/memory.min=max` makes prod's cache unreclaimable | fleet-manager#260, fixed in 0.34.594; the operator's one sudo install, hadoku_site#822 |
 
 ## The operator's decisions (D)
 
@@ -103,6 +101,10 @@ budget fixed up front.
 
 | id | what | from | expires |
 | --- | --- | --- | --- |
+| B-Q61 | a drafter's reconnects at Major #1 were after the last pick (watch-and-return navigation), not inside the picks | w185 A | 2027-01-08 |
+| W-GC982 | `gestures-combat.test.ts:982` (`data-aiming` still true after the phase delta) red once in a land check, green on retry | w185 D | 2027-01-08 |
+| W-PROBE | the frame probe's featured-on Firefox p95 swings between claws (66 vs 17) | w185 D | 2027-01-08 |
+| W-STACK | every untapped board face is now its own stacking context (identity transform at rest); a door mark could sit under it, by reading | w185 C | 2027-01-08 |
 | L-AF15 | Clue not clickable until lands tapped | ledger (re-classed w185: not reproduced) | 2027-01-08 |
 | L-M35 | Browser Back from a spectated match lands on the front page: not reproduced, guard spec only | ledger (re-classed w185: not reproduced) | 2027-01-08 |
 | L-M27 | Can't hover cards on the stack: not reproduced; likely the old decision window covering the stack | ledger (re-classed w185: not reproduced) | 2027-01-08 |
@@ -144,6 +146,9 @@ budget fixed up front.
 
 | id | what | size | expires |
 | --- | --- | --- | --- |
+| H-POD1 | every room view's `podPhaseOf` reads a whole draft snapshot (~400 KB) to learn "complete" (`table-hooks.ts:90`); the index could answer it | S | 2027-01-08 |
+| H-POD2 | `PodScreen` joins and takes a full snapshot on every mount in rounds | S | 2027-01-08 |
+| H-ROOMLIST | `RoomList.tsx:153`'s comment says the front summarises only as it closes; it now also does every 5 min | S | 2027-01-08 |
 | B-Q1 | PL-39: claw agent stages its run dir twice; needs fleet-manager rollout | M | 2027-01-08 |
 | B-Q2 | PL-4 rest: game-server still reads CARDTABLE_* env | M | 2027-01-08 |
 | B-Q3 | w140 leftovers, about half gone | S | 2027-01-08 |
