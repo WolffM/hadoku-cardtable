@@ -145,8 +145,8 @@ export const ShowPromptMessageSchema = z.strictObject({
   message: z.string(),
   card: CardRefSchema.nullable(),
   /**
-   * Ours, wave 52 §S (B): the ability a Yes/No confirm belongs to — Forge's
-   * `InputConfirm.sa`, read by the bridge while the game thread is parked on it.
+   * Ours, because the message alone cannot say which ability a Yes/No confirm
+   * belongs to — Forge's `InputConfirm.sa`, read by the bridge while the game thread is parked on it.
    * A cost confirm (`HumanCostDecision` → `confirmPayment`) and an optional
    * trigger's confirm (`confirmTrigger`) both arrive with `card: null`, so the
    * message alone cannot tell them apart; the ability can. Absent on every other
@@ -209,15 +209,16 @@ export const ShowPromptMessageSchema = z.strictObject({
    * a card to exile for a cost, picked after the targets), is what that ability is aimed at. `sacrifice`,
    * on a pick of what to sacrifice — a sacrifice cost of a spell the seat casts or an ability it
    * activates, or an edict it must obey (`PromptFacts.java`'s `sacrificeAsked`) — is the cards it may
-   * sacrifice and how many it must. `offBattlefield` — AF397 — is, while `targets` is true, the cards
-   * this target choice would send to a graveyard or exile if answered with them as it now stands
-   * (`PromptFacts.java`'s `leavesBattlefield`): the ability's own API and params, never a card name —
-   * `Destroy` always, `ChangeZone` only when its own `Destination` is `Graveyard` or `Exile`. Most
-   * targeted abilities (a bounce, a tap, a counter added) do not set it. `keepOne` — AF397 — is the
-   * legend rule's own ask (`ApiType.InternalLegendaryRule`, always offered through THIS selection on
-   * our headless server, never the `chooseSingleEntityForEffect` RPC — see the field's own note in
-   * `SeatGuiOffers.java`): every legendary of the one name it is asking about, the opposite of
-   * `sacrifice` in what answering it does (every card but the one picked goes, not the one picked).
+   * sacrifice and how many it must. `offBattlefield`, so a seat sees which picks lose a card, is, while
+   * `targets` is true, the cards this target choice would send to a graveyard or exile if answered with
+   * them as it now stands (`PromptFacts.java`'s `leavesBattlefield`): the ability's own API and params,
+   * never a card name — `Destroy` always, `ChangeZone` only when its own `Destination` is `Graveyard` or
+   * `Exile`. Most targeted abilities (a bounce, a tap, a counter added) do not set it. `keepOne`, so the
+   * legend rule reads as keeping one, is the legend rule's own ask (`ApiType.InternalLegendaryRule`,
+   * always offered through THIS selection on our headless server, never the `chooseSingleEntityForEffect`
+   * RPC — see the field's own note in `SeatGuiOffers.java`): every legendary of the one name it is asking
+   * about, the opposite of `sacrifice` in what answering it does (every card but the one picked goes, not
+   * the one picked).
    * Absent on every other prompt.
    */
   selection: z
@@ -396,15 +397,15 @@ export const SetWeaklySelectableSchema = z.strictObject({
   method: z.literal('setWeaklySelectable'),
   cards: z.array(CardRefSchema),
   /**
-   * Ours, wave 52 §S: the offered cards with no non-mana play the seat can make
-   * now — offered for their mana (a land, a Signet, a man-land whose animation it
-   * cannot pay for). Read by the bridge off Forge's abilities and Forge's own
+   * Ours, so a card offered only for its mana is not read as a decision: the offered cards with no
+   * non-mana play the seat can make now — offered for their mana (a land, a Signet, a man-land whose
+   * animation it cannot pay for). Read by the bridge off Forge's abilities and Forge's own
    * affordability test, never card text. Absent when the bridge could not read them.
    */
   manaOnly: z.array(CardRefSchema).optional(),
   /**
-   * Ours, wave 52 §S (A): the offered permanents this seat controls with a
-   * playable ability whose `ActivationPhases` restriction is met right now —
+   * Ours, so a phase the seat would skip still stops for its one use: the offered permanents this
+   * seat controls with a playable ability whose `ActivationPhases` restriction is met right now —
    * Augur of Skulls in its controller's upkeep. Battlefield only.
    */
   phaseRestricted: z.array(CardRefSchema).optional(),
@@ -778,7 +779,7 @@ const OrderDestinationSchema = z.strictObject({
  * (whose zone destination a `Dig`/`DigUntil`/`RearrangeTopOfLibrary` sends
  * these cards to), not off anything the wire has synced yet. `false` is how
  * Calibrated Blast's own reveal (`RevealedLibraryPosition$ -1`, the bottom)
- * is told apart from Courser of Kruphix's persistent "look at top" (AF403):
+ * is told apart from Courser of Kruphix's persistent "look at top":
  * `games/magic/server/src/play/match.ts`'s `revealMustForceNotice` reads it to mark
  * the envelope `forceNotice` instead of trusting a reveal of cards about to
  * leave the board's only visible position for them. Absent when none of the
