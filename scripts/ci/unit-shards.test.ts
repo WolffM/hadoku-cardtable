@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { UNIT_SHARD_WALL, UnitSequencer, W_MIN, makespan, unitShard, unitShardCount, unitWeights } from './unit-shards.ts';
+import { UNIT_SHARDS_HELD, UNIT_SHARD_WALL, UnitSequencer, W_MIN, makespan, unitShard, unitShardCount, unitWeights } from './unit-shards.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..');
 const JAR_SUITE = /\.jvm\.test\.ts$/;
@@ -63,9 +63,10 @@ describe('unit-shards', () => {
     expect(picked.sort()).toEqual([...tracked].sort());
   });
 
-  it(`ci.yml's unit matrix is the fewest shards that each take at most ${UNIT_SHARD_WALL} s on ${W_MIN} workers`, () => {
+  it(`ci.yml's unit matrix is the held count, each shard at most ${UNIT_SHARD_WALL} s on ${W_MIN} workers`, () => {
     const n = unitShardCount(tracked);
     expect(MATRIX).toEqual(Array.from({ length: n }, (_, i) => i + 1));
+    expect(n).toBe(UNIT_SHARDS_HELD);
     for (let i = 1; i <= n; i++) expect(makespan(unitShard(tracked, i, n), W_MIN)).toBeLessThanOrEqual(UNIT_SHARD_WALL);
   });
 

@@ -197,9 +197,10 @@ jobs:
       - name: Image boundary (D13/D15) — the CDN hosts, we do not
         run: bash scripts/d13-gate.sh apps/ui/dist
 
-  # The unit suites, on four runners (vitest `--shard`): the fewest shards that each
-  # take at most 360 claw-4 s on a 2-worker claw (`unitShardCount`, whose test holds
-  # this matrix to it). Files are packed by measured seconds, not by count:
+  # The unit suites, on four runners (vitest `--shard`): four, held (`UNIT_SHARDS_HELD`).
+  # Two would each fit 360 claw-4 s on a 2-worker claw, yet outlast `static`, which `check`
+  # also waits on (`unitShardCount`, whose test holds this matrix to it). Files are packed
+  # by measured seconds, not by count:
   # `UnitSequencer` (`scripts/ci/unit-shards.ts`) over `unit-seconds.json`. The jar
   # suites (`*.jvm.test.ts`) only skip without Forge; forge.yml's `forge-jvm` runs them.
   unit:

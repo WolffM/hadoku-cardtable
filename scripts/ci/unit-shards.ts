@@ -37,12 +37,18 @@ export function unitShard(files: string[], index: number, count: number): string
 }
 
 /**
- * ci.yml's `unit` runs the fewest shards, at most four (each is a runner's install), that each take at
- * most `UNIT_SHARD_WALL` claw-4 s on `W_MIN` workers: `W_MIN` is the fewest `ciWorkers` gives a claw
- * (4 cores or 8 GB), and past the wall a unit shard, not `static` (173–305 s), sets the deploy gate.
+ * Every unit shard takes at most `UNIT_SHARD_WALL` claw-4 s on `W_MIN` workers, at most four shards (each
+ * is a runner's install): `W_MIN` is the fewest `ciWorkers` gives a claw (4 cores or 8 GB).
  */
 export const W_MIN = 2;
 export const UNIT_SHARD_WALL = 360;
+
+/**
+ * ci.yml's `unit` runs four shards even where fewer pass the wall, since `check` waits on the slower of
+ * `static` and `unit`. On main's runs `static` takes 262–264 s and the unit suites 520–743 s of vitest
+ * in all: two shards take 275–387 s each, 11–124 s past `static`, and four balanced shards 145–202 s.
+ */
+export const UNIT_SHARDS_HELD = 4;
 
 /** How long these files take on `workers` workers: longest first, each onto the least loaded, as vitest's pool hands them out. */
 export function makespan(files: string[], workers: number): number {
@@ -50,10 +56,11 @@ export function makespan(files: string[], workers: number): number {
   return Math.max(...assign(files, w, Math.min(workers, files.length)).map((lane) => lane.reduce((a, f) => a + w[f], 0)));
 }
 
+/** The fewest shards that each pass the wall, or `UNIT_SHARDS_HELD` where that is more. */
 export function unitShardCount(files: string[]): number {
   const n = [1, 2, 3, 4].find((k) => assign(files, unitWeights(files), k).every((shard) => makespan(shard, W_MIN) <= UNIT_SHARD_WALL));
   if (n === undefined) throw new Error(`no four unit shards each take at most ${UNIT_SHARD_WALL} s on ${W_MIN} workers: split the longest file`);
-  return n;
+  return Math.max(n, UNIT_SHARDS_HELD);
 }
 
 export class UnitSequencer extends BaseSequencer {
