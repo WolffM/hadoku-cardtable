@@ -249,14 +249,15 @@ export async function readLines(path: string): Promise<string[]> {
 
 /** A gzip JSONL file being written: nothing is at its path until {@link JsonlGzWriter.close}. */
 export interface JsonlGzWriter {
-	/** One line, gzipped on its way to the temp file. Never throws: a failure (and every line after it) is reported by `close`. */
+	/** One line, gzipped on its way to the temp file. Never throws: a failure (and every line after it) is reported by `close`; one once `close` has begun is dropped and counted. */
 	line(value: unknown): void;
 	/**
 	 * End the file and put it at `path` whole (a temp file renamed over it). `first`, when given, is its
 	 * first line, written ahead of every {@link line}. `times` stamps the file before it lands (an erase
 	 * keeps the mtime retention ages it by). Rejects on any write failure, and the temp files go.
+	 * Resolves to how many lines came once it had begun: none of them is in the file.
 	 */
-	close(path: string, opts?: { first?: unknown; times?: { atime: Date; mtime: Date } }): Promise<void>;
+	close(path: string, opts?: { first?: unknown; times?: { atime: Date; mtime: Date } }): Promise<number>;
 }
 
 const tmpBeside = (path: string): string => `${path}.${String(process.pid)}.${randomUUID()}.tmp`;
@@ -266,13 +267,16 @@ export function openJsonlGz(near: string): JsonlGzWriter {
 	const body = tmpBeside(near);
 	const gz = createGzip();
 	let failed: Error | null = null;
+	// Null until `close` begins; then the lines dropped since, so a late one never spoils what was written.
+	let late: number | null = null;
 	// Heard at once: a failed open (a missing directory) must never be an unheard stream error.
 	const written = pipeline(gz, createWriteStream(body)).catch((err: unknown) => {
 		failed ??= err as Error;
 	});
 	return {
 		line(value) {
-			if (failed !== null) return;
+			if (late !== null) late += 1;
+			if (late !== null || failed !== null) return;
 			try {
 				gz.write(JSON.stringify(value) + '\n');
 			} catch (err) {
@@ -281,6 +285,7 @@ export function openJsonlGz(near: string): JsonlGzWriter {
 			}
 		},
 		async close(path, opts = {}) {
+			late = 0;
 			gz.end();
 			await written;
 			const landing = opts.first === undefined ? body : tmpBeside(path);
@@ -295,6 +300,7 @@ export function openJsonlGz(near: string): JsonlGzWriter {
 			} finally {
 				await Promise.all([rm(body, { force: true }), rm(landing, { force: true })]);
 			}
+			return late;
 		},
 	};
 }
@@ -338,9 +344,10 @@ export interface MatchRecordingWriterDeps {
 	log?: JsonLog;
 }
 
-async function land(file: JsonlGzWriter, path: string, header: unknown, log: JsonLog, which: 'actions' | 'public'): Promise<void> {
+async function land(file: JsonlGzWriter, path: string, header: unknown, log: JsonLog, which: 'actions' | 'public', matchId: string): Promise<void> {
 	try {
-		await file.close(path, { first: header });
+		const n = await file.close(path, { first: header });
+		if (n > 0) log({ evt: 'recording-late-lines', matchId, which, n });
 	} catch (err) {
 		// A recording nobody can read is a loss, never a crash: the match this
 		// came from already finished by the time this runs.
@@ -460,7 +467,7 @@ export function createMatchRecordingWriter(deps: MatchRecordingWriterDeps): Matc
 				log({ evt: 'recording-epoch-kept', matchId: deps.matchId, epoch: id });
 			} else keepEarlierEpoch(deps.dir, deps.matchId, log);
 			const [actionsAt, publicAt] = epochPaths(deps.dir, id);
-			await Promise.all([land(actions, actionsAt!, actionsHeader, log, 'actions'), land(stream, publicAt!, publicHeader, log, 'public')]);
+			await Promise.all([land(actions, actionsAt!, actionsHeader, log, 'actions', deps.matchId), land(stream, publicAt!, publicHeader, log, 'public', deps.matchId)]);
 			recordingChanged(deps.dir, id);
 		},
 	};
