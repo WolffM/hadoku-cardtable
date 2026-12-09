@@ -582,7 +582,7 @@ export interface StackEntry {
 }
 
 /**
- * One hit of damage on a card, as Forge dealt it (`BridgeGui.java`'s `damage`, beside the frame that
+ * One hit of damage on a card, as Forge dealt it (`EffectJournal.java`'s `damage`, beside the frame that
  * shows what it did). `seq` rises across a match and never repeats, so a view's newest hits are the
  * ones above the last `seq` already drawn. `sourceId` is null when Forge named no source or this
  * seat may not see it.
@@ -595,7 +595,7 @@ export interface DamageHit {
 }
 
 /**
- * One hit of damage on a player, as Forge dealt it (`BridgeGui.java`'s `faceDamage`): numbered with
+ * One hit of damage on a player, as Forge dealt it (`EffectJournal.java`'s `faceDamage`): numbered with
  * the hits on cards (`DamageHit.seq`), so the two read in the order Forge dealt them. `combat` is
  * Forge's own word that it was combat damage.
  */
@@ -607,7 +607,7 @@ export interface FaceHit {
   readonly combat: boolean;
 }
 
-/** Why a permanent went to its graveyard, as Forge says it (`BridgeGui.java`'s `deaths`, the fork's `GameEventCardDied.Cause`). */
+/** Why a permanent went to its graveyard, as Forge says it (`EffectJournal.java`'s `deaths`, the fork's `GameEventCardDied.Cause`). */
 export type DeathCause = 'DESTROYED' | 'LETHAL_DAMAGE' | 'DEATHTOUCH' | 'ZERO_TOUGHNESS' | 'STATE_RULE' | 'SACRIFICED';
 
 export interface BoardView {

@@ -473,19 +473,19 @@ export interface LiveMatch extends Omit<FoldResult, 'seq'> {
    */
   mistake: { key: MistakeKey; seq: number } | null;
   /**
-   * The latest damage hits each `applyDelta` carried (`BridgeGui.java`'s `damage`), numbered as they
+   * The latest damage hits each `applyDelta` carried (`EffectJournal.java`'s `damage`), numbered as they
    * came (`DamageHit.seq`) and kept to the last {@link HITS_KEPT}: an event, never folded into state,
    * so a view drawn after several frames at once still holds every one of their hits.
    */
   hits: readonly DamageHit[];
-  /** The same for the damage dealt to players (`BridgeGui.java`'s `faceDamage`), numbered with `hits`. */
+  /** The same for the damage dealt to players (`EffectJournal.java`'s `faceDamage`), numbered with `hits`. */
   faceHits: readonly FaceHit[];
   /** The `seq` the next hit gets. */
   nextHitSeq: number;
-  /** Why each permanent that died lately died (`BridgeGui.java`'s `deaths`), by card id, the last {@link HITS_KEPT}. */
+  /** Why each permanent that died lately died (`EffectJournal.java`'s `deaths`), by card id, the last {@link HITS_KEPT}. */
   deathCauses: ReadonlyMap<number, DeathCause>;
   /**
-   * Stack item ids that left the stack lately not by resolving cleanly (`BridgeGui.java`'s
+   * Stack item ids that left the stack lately not by resolving cleanly (`EffectJournal.java`'s
    * `counteredStackItems`): a direct counter, or a fizzle (its own target gone when its turn to
    * resolve came). An event, never folded into state, kept to the last {@link HITS_KEPT} — the same
    * shape as {@link deathCauses}, since `live/placed.ts` only ever needs to know this ONCE, the

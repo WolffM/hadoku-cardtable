@@ -99,7 +99,7 @@
  *
  * A player struck by several attackers gets ONE number that counts up as each one strikes (a 1 then a 4
  * reads -1, then -5), and the counter lands each blow whole with it. The amounts are Forge's
- * own per-source hits (`diff.faceHits`, `BridgeGui.java`'s `faceDamage`), each timed to its ram's blow
+ * own per-source hits (`diff.faceHits`, `EffectJournal.java`'s `faceDamage`), each timed to its ram's blow
  * (`combat.hitAt`); what the life total moved beyond them is one more instance after the last blow
  * (`lifeChunks`). The number holds where it appeared (`data-number-running`), bumps on each new total
  * (`data-number-bump`), and rises once the last blow is in. Reduced motion and Fast Mode draw no ram:
@@ -1052,7 +1052,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
       });
     }
     /*
-     * Forge's own hits (`BridgeGui.java`'s `damage`): a creature that took lethal damage is already in
+     * Forge's own hits (`EffectJournal.java`'s `damage`): a creature that took lethal damage is already in
      * its graveyard in this view, so this is the only word that it was hit. From what resolved, else
      * from the source on a battlefield (an attacker, a blocker), else where it lands.
      */
