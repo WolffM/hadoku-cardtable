@@ -46,7 +46,7 @@ import {
 	seatRows,
 	type SeatId,
 } from '@wolffm/rooms-protocol';
-import { pick as enginePick } from '@hadoku/draft';
+import { pick as enginePick, runBots } from '@hadoku/draft';
 import { safeParseServerMessage, stateMessage, type DraftCard, type DraftPlan, type PoolSource } from '@hadoku/shared';
 
 import { snapshotWriter } from '@hadoku/game-server/persist/snapshot-writer';
@@ -1464,5 +1464,44 @@ describe('account merge in the draft pods', () => {
 		expect(builtDeckOf(both, ALICE)).toBe('[Main]\n1 Island');
 		expect(builtDeckOf(kept, ALICE)).toBe('[Main]\n1 Forest');
 		expect(await r.erase(ALICE, new Set([ALICE, 'uid-alice']), 'erased:0a1b2c3d')).toEqual({ decks: 2, pods: 2 });
+	});
+});
+
+describe('a finished draft read back from its file stays read for a minute, whatever asks to unload it', () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+		vi.useRealTimers();
+	});
+
+	it('a room change and the sweep inside the minute leave it loaded, read once; then the timer unloads it once', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+		const lines = vi.spyOn(console, 'log').mockImplementation(() => {});
+		const count = (evt: string): number => lines.mock.calls.filter(([line]) => String(line).includes(`"evt":"${evt}"`)).length;
+		const dir = await mkdtemp(join(tmpdir(), 'cardtable-draft-hold-'));
+		try {
+			const r = createDraftRooms({ ...singlePoolResolver(pool), now: () => Date.now(), storeDir: dir, writer: snapshotWriter(), presence: noGracePresence });
+			const room = r.open('pod-held');
+			room.app.state = runBots(stateOf(room), () => {}).state;
+			r.setUnloadable(() => true);
+			expect(await r.unloadIdle()).toBe(1);
+			expect(r.find('pod-held')).toBeDefined();
+			const unloadedBefore = count('draft-unloaded');
+
+			vi.advanceTimersByTime(20_000);
+			expect(await r.unloadIdleOf(['pod-held'])).toBe(0);
+			vi.advanceTimersByTime(20_000);
+			expect(await r.unloadIdle()).toBe(0);
+			expect(r.find('pod-held')).toBeDefined();
+			expect(r.all().map((x) => x.roomId)).toEqual(['pod-held']);
+			expect(count('draft-loaded')).toBe(1);
+
+			await vi.advanceTimersByTimeAsync(20_000);
+			await vi.waitFor(() => expect(r.all()).toEqual([]));
+			expect(count('draft-unloaded') - unloadedBefore).toBe(1);
+			expect(count('draft-loaded')).toBe(1);
+		} finally {
+			await snapshotWriter().idle();
+			await rm(dir, { recursive: true, force: true });
+		}
 	});
 });

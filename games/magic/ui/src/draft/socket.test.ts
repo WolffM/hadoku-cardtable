@@ -195,6 +195,45 @@ describe('joining', () => {
   });
 });
 
+/* ── A room that is gone ─────────────────────────────────────────────── */
+
+describe('a join refused for a room that is gone', () => {
+  const refused = errorMessage({ epoch: 'no-draft', seq: 1 }, 'unknown-draft', 'no room with that id');
+
+  function refusedWith(roomGone: () => Promise<boolean>): { stub: Stub; draft: SocketDraft } {
+    const stub = makeStub();
+    const draft = startDraft({ draftId: 'draft:test', transport: stub.transport, roomGone });
+    stub.fire('connect');
+    ingest(draft, refused);
+    return { stub, draft };
+  }
+
+  it('is left when the room read says gone too: closed, gone, and never joined again on a reconnect', async () => {
+    const { stub, draft } = refusedWith(async () => true);
+    await vi.waitFor(() => expect(draft.gone).toBe(true));
+    expect(stub.disconnects).toBe(1);
+    stub.fire('disconnect');
+    stub.fire('connect');
+    expect(countOf(stub, 'join')).toBe(1);
+  });
+
+  it('stays when the room is still there: a refusal alone sends nobody away', async () => {
+    let asked = 0;
+    const { stub, draft } = refusedWith(async () => {
+      asked += 1;
+      return false;
+    });
+    await vi.waitFor(() => expect(asked).toBe(1));
+    await Promise.resolve();
+    expect(draft.gone).toBe(false);
+    expect(draft.lastError?.code).toBe('unknown-draft');
+    expect(stub.disconnects).toBe(0);
+    stub.fire('disconnect');
+    stub.fire('connect');
+    expect(countOf(stub, 'join')).toBe(2);
+  });
+});
+
 /* ── The classifySeq dispatch, verdict by verdict ────────────────────── */
 
 describe('classifySeq dispatch', () => {
