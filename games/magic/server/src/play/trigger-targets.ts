@@ -21,7 +21,7 @@
 
 import type { ClientFrame, ServerFrame } from '@hadoku/forge-wire';
 
-import type { SeatNotes } from './auto.ts';
+import type { SeatNotes } from './prompt-facts.ts';
 
 export interface TargetRef {
 	kind: 'player' | 'card';

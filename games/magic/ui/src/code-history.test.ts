@@ -6,7 +6,8 @@
  * guard (`sheet-history.test.ts`) holds Magic's sheets to the same rule (`history-comments.testing.ts`).
  */
 // @reads games/magic/ui/src/play/live/LiveBoard.tsx games/magic/ui/src/play/live/match.ts
-// @reads games/magic/server/src/play/auto.ts games/magic/server/src/play/stop-policy.ts games/magic/server/src/play/visibility.ts
+// @reads games/magic/server/src/play/auto.ts games/magic/server/src/play/stop-policy.ts games/magic/server/src/play/prompt-facts.ts
+// @reads games/magic/server/src/play/visibility.ts
 // @reads games/magic/server/src/room/lobby.ts games/magic/server/src/room/draftRooms.ts
 // @reads games/magic/server/src/play/recording/rebuild.ts games/magic/server/src/play/recording/recorder.ts
 // @reads packages/game-server/src/play/recording/writer.ts
@@ -121,6 +122,7 @@ const FILES = [
   // The server's interruption policy, what each seat may see, its rooms and its drafts.
   'games/magic/server/src/play/auto.ts',
   'games/magic/server/src/play/stop-policy.ts',
+  'games/magic/server/src/play/prompt-facts.ts',
   'games/magic/server/src/play/visibility.ts',
   'games/magic/server/src/room/lobby.ts',
   'games/magic/server/src/room/draftRooms.ts',

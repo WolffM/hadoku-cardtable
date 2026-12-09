@@ -69,13 +69,8 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { cardName, ClientFrameSchema, currentFace, type ServerFrame, deltaKey, DELTA_TYPE, WINDOW_FRAMES } from '@hadoku/forge-wire';
 
-import {
-	answerability,
-	decidePay,
-	readPromptFacts,
-	type PromptFacts,
-	type SeatNotes,
-} from './auto.js';
+import { answerability, decidePay } from './auto.js';
+import { readPromptFacts, type PromptFacts, type SeatNotes } from './prompt-facts.js';
 import { DEFAULT_STOP_POLICY, FULL_CONTROL_POLICY, STRICT_PAYMENT_POLICY } from './stop-policy.js';
 import { decideStop, isOwnMainPhaseEntry } from './auto.testing.js';
 import { liveJvmCount } from '@hadoku/game-server/play/local-jvm';

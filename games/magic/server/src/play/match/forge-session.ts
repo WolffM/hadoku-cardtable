@@ -27,7 +27,8 @@ import {
 	idsOf,
 } from '@hadoku/forge-wire';
 import { type RememberedTrigger, type StopPhase, type MatchSnapshot, type SeatIdentity, type TableGameLive, type WireCursor } from '@hadoku/shared';
-import { answerability, forcedSet, owing, type StopWindow } from '../auto.js';
+import { answerability, forcedSet, owing } from '../auto.js';
+import type { StopWindow } from '../prompt-facts.js';
 import { DEFAULT_STOP_POLICY, type StopPolicy } from '../stop-policy.js';
 import { answerPending, digAnswer, pendingOrders, restOrder } from '../arrange.js';
 import { firstEachType, nextEachType } from '../each-type.js';
@@ -1131,7 +1132,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand>, Ros
 			return;
 		} else if (frame.method === 'setWeaklySelectable') {
 			// A set — even an empty one — is Forge's answer to "what can this seat
-			// do". `clearWeaklySelectable` is the absence of one; see `auto.ts`.
+			// do". `clearWeaklySelectable` is the absence of one; see `prompt-facts.ts`.
 			s.actionable = frame.cards.map((c) => c.id);
 		} else if (frame.method === 'clearWeaklySelectable') {
 			s.actionable = null;

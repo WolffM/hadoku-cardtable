@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { type ChoiceOption, type ClientFrame, type ServerFrame, deltaKey, DELTA_TYPE, gameOf, idsOf, intOf, isPriorityPrompt } from '@hadoku/forge-wire';
 
-import { PAY_MANA, priorityStatus, type PriorityStatus, type StopWindow } from '../auto.js';
+import { PAY_MANA, priorityStatus, type PriorityStatus, type StopWindow } from '../prompt-facts.js';
 import { MAGIC_CONFIG } from '../../config.js';
 import type { SeatState } from './seat-state.js';
 import type { WireObj } from '../visibility.js';

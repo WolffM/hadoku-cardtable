@@ -129,7 +129,7 @@ export interface SeatState extends ShellSeat {
 	 * policy, so the escape hatch cannot be lost to a policy value.
 	 */
 	policy: StopPolicy;
-	/** Forge's latest actionable set for this seat; null when it has not said (`auto.ts`). */
+	/** Forge's latest actionable set for this seat; null when it has not said (`prompt-facts.ts`). */
 	actionable: number[] | null;
 	/**
 	 * The input Forge currently has open for this seat, as Forge last said it —

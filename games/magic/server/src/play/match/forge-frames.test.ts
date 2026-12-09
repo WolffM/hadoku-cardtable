@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
 
-import { priorityStatus } from '../auto.js';
+import { priorityStatus } from '../prompt-facts.js';
 import type { WireObj } from '../visibility.js';
 import { stackTopHostCardId, windowMark } from './forge-frames.js';
 

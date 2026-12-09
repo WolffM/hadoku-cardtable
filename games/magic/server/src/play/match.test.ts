@@ -3519,7 +3519,7 @@ describe('hold-decide-forward', () => {
 
 	/*
 	 * `turnFrame` is Forge's own Game-object `Turn`, off a delta — never off
-	 * this seat's own prompt text, which `auto.ts`'s `priorityStatus` reads for a
+	 * this seat's own prompt text, which `prompt-facts.ts`'s `priorityStatus` reads for a
 	 * different fact and only when this seat IS the one prompted.
 	 */
 	describe('a stop at a phase: held once, at the next occurrence, on either turn', () => {

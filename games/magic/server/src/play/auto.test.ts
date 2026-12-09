@@ -19,21 +19,23 @@ import { ClientFrameSchema, PHASE_TYPES, REPLY_SCHEMAS, parseServerFrame, type P
 import { buttonsFrame, deltaFrame, promptFrame, weaklyFrame } from '../../../packages/forge-wire/src/frames.testing.ts';
 
 import {
-	PHASE_BY_UI_NAME,
 	chosenCostConfirm,
 	forcedSet,
 	onlySacrifice,
 	freeSearchConfirm,
 	answerability,
 	decidePay,
-	fewestManaToPay,
 	isStopPhase,
 	judgeStop,
 	onlyAnswer,
 	paymentCost,
+} from './auto.js';
+import {
+	PHASE_BY_UI_NAME,
+	fewestManaToPay,
 	readPromptFacts,
 	type SeatNotes,
-} from './auto.js';
+} from './prompt-facts.js';
 import {
 	DEFAULT_STOP_POLICY,
 	EVERY_PRIORITY_POLICY,

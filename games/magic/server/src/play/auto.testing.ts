@@ -5,7 +5,8 @@
 
 import type { ServerFrame } from '@hadoku/forge-wire';
 
-import { isStopPhase, judgeStop, readPromptFacts, type PromptFacts } from './auto.js';
+import { isStopPhase, judgeStop } from './auto.js';
+import { readPromptFacts, type PromptFacts } from './prompt-facts.js';
 import { DEFAULT_STOP_POLICY, type StopPolicy } from './stop-policy.js';
 
 /** {@link judgeStop}'s answer alone: the phase label to pass, or null when the player must be asked. */

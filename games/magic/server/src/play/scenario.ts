@@ -26,7 +26,7 @@ import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
 import type { SeatIdentity } from '@hadoku/shared';
 import { createMatchRegistry, type Match } from './match.js';
 import type { RegistryDeps, Restored } from './match/registry.js';
-import { PHASE_BY_UI_NAME, priorityStatus } from './auto.js';
+import { PHASE_BY_UI_NAME, priorityStatus } from './prompt-facts.js';
 import type { StopPolicy } from './stop-policy.js';
 import type { ServerEnvelope } from '@hadoku/shared';
 import { foldFrames, type StateFrame, type WireObj } from './visibility.js';

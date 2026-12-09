@@ -14,7 +14,8 @@
 import { describe, expect, it } from 'vitest';
 import { DELTA_TYPE, deltaKey, manaPoolOf, parseServerFrame, type ServerFrame } from '@hadoku/forge-wire';
 
-import { answerability, readPromptFacts, type SeatNotes } from './auto.js';
+import { answerability } from './auto.js';
+import { readPromptFacts, type SeatNotes } from './prompt-facts.js';
 import { createProjector, type StateFrame } from './visibility.js';
 
 type Pool = NonNullable<SeatNotes['floating']>;

@@ -19,15 +19,17 @@ import {
 	ONLY_SACRIFICE,
 	onlyAnswer,
 	onlySacrifice,
-	PAY_MANA,
 	passEmptiesPool,
 	paymentCost,
-	readPromptFacts,
 	repeatedAbilityToPlay,
+} from '../auto.js';
+import {
+	PAY_MANA,
+	readPromptFacts,
 	type PromptFacts,
 	type SeatNotes,
 	type StopWindow,
-} from '../auto.js';
+} from '../prompt-facts.js';
 import { FULL_CONTROL_POLICY, type StopPolicy } from '../stop-policy.js';
 import { arrangeAsk, digAsk, exileOrder, sameCardsOrder } from '../arrange.js';
 import { matchCards } from '../art.js';
@@ -252,7 +254,7 @@ export class Autopilot {
 		return true;
 	}
 
-	/** What this seat was last told, as the stop decisions read it (`auto.ts`). */
+	/** What this seat was last told, as the stop decisions read it (`prompt-facts.ts`). */
 	notesOf(s: SeatState): SeatNotes {
 		const stackTopActivator = s.projector.stackTopActivator();
 		const ownSpell = s.playerId !== null && stackTopActivator === s.playerId;

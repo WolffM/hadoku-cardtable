@@ -50,7 +50,7 @@ function evidencePath(name: string): string {
 
 /**
  * The policy a seat runs under when it pays by clicking its own lands one at a
- * time — exactly `STRICT_PAYMENT_POLICY`'s own stated purpose (`auto.ts`), but
+ * time — exactly `STRICT_PAYMENT_POLICY`'s own stated purpose (`stop-policy.ts`), but
  * spelled out with `'ask'` rather than `'auto'`: `decidePay` (`auto.ts:1098`)
  * returns null unconditionally for `'ask'`, so the SERVER never presses Auto
  * regardless of source count. A forced two-source payment (both Swamps needed,

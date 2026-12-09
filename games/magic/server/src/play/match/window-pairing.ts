@@ -8,7 +8,7 @@
 import { cardName, type ClientFrame, type ServerFrame } from '@hadoku/forge-wire';
 import type { ClientOutcome, MatchShell } from '@hadoku/game-server/play/match/shell';
 
-import { readPromptFacts, type StopWindow } from '../auto.js';
+import { readPromptFacts, type StopWindow } from '../prompt-facts.js';
 import type { BridgeCommand, BridgeLine } from '../bridge-protocol.js';
 import type { MatchDeps } from '../match.js';
 import type { Autopilot } from './autopilot.js';

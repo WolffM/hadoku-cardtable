@@ -8,13 +8,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ClientFrameSchema } from '@hadoku/forge-wire';
 
-import { readPromptFacts } from '../auto.js';
+import { readPromptFacts } from '../prompt-facts.js';
 import { replayFactory } from '../fixtures/transcript.js';
 import { createMatchRegistry } from '../match.js';
 import { OPENING } from '../match.testing.js';
 
-vi.mock('../auto.js', async (importOriginal) => {
-	const actual = await importOriginal<typeof import('../auto.js')>();
+vi.mock('../prompt-facts.js', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('../prompt-facts.js')>();
 	return { ...actual, readPromptFacts: vi.fn(actual.readPromptFacts) };
 });
 
