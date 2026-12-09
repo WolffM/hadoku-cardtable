@@ -408,7 +408,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand>, Ros
 
 	/**
 	 * After a snapshot: what the seat needs that the state channel does not
-	 * carry — the prompt and buttons of the moment, and the open ask, if any.
+	 * carry — the prompt and buttons its wire last carried, and the open ask, if any.
 	 * Each is a normal frame with the next cursor.
 	 *
 	 * One member of that set is NOT a frame and so is not sent here: the seat's
@@ -426,9 +426,10 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand>, Ros
 			this.resendEndNotices(s);
 			return;
 		}
-		if (s.prompt !== null && s.buttons !== null) this.sendWindow(s, s.prompt, s.buttons);
-		else if (s.prompt !== null) this.send(s, s.prompt);
-		else if (s.buttons !== null) this.send(s, s.buttons);
+		// The window the seat's wire carries, a dead bar the server sent included: never one it withheld or still holds.
+		if (s.wirePrompt !== null && s.wireButtons !== null) this.sendWindow(s, s.wirePrompt, s.wireButtons);
+		else if (s.wirePrompt !== null) this.send(s, s.wirePrompt);
+		else if (s.wireButtons !== null) this.send(s, s.wireButtons);
 		for (const ask of s.asks.values()) this.send(s, ask.frame);
 		/*
 		 * The open SELECTION, in the order Forge publishes it: the offer, then the
@@ -742,8 +743,9 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand>, Ros
 	send(s: SeatState, frame: ServerFrame, mark: 'displayOnly' | 'pairsWithNext' | null = null, extra?: { forceNotice: true }): void {
 		if (frame.method === 'updateButtons') {
 			s.wireButtonsLive = frame.enable1 === true || frame.enable2 === true;
+			s.wireButtons = frame;
 			this.roster.noteCoinToss(s, frame);
-		}
+		} else if (frame.method === 'showPromptMessage') s.wirePrompt = frame;
 		const hold = s.lookHold;
 		if (hold === null) {
 			this.emit(s, { frame, mark, ...(extra === undefined ? {} : { extra }) });

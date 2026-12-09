@@ -42,9 +42,12 @@ export interface SeatState extends ShellSeat {
 	early: StateFrame[];
 	/** Open asks by callId, in the order they were sent. */
 	asks: Map<string, OpenAsk>;
-	/** The latest prompt and buttons, re-sent after a snapshot. */
+	/** Forge's latest prompt and buttons, a window the server withheld included: what the deciders read. */
 	prompt: ServerFrame | null;
 	buttons: ServerFrame | null;
+	/** The prompt and bar last sent on this seat's wire: what a screen that reconnects is shown again. */
+	wirePrompt: ServerFrame | null;
+	wireButtons: ServerFrame | null;
 	/**
 	 * The prompt frame this seat's stop was last PASSED on — a prompt earns one press.
 	 *
@@ -440,6 +443,8 @@ export function newSeat(seat: number, s: SeatSpecWithIdentity, art: ArtIds, poli
 		asks: new Map(),
 		prompt: null,
 		buttons: null,
+		wirePrompt: null,
+		wireButtons: null,
 		passedOn: null,
 		deck: null,
 		endNotices: [],
