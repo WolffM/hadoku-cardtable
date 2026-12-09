@@ -131,6 +131,8 @@ export interface SocketDraft {
   cube: CubeMeta | null;
   /** The most recent rejection. Cleared when a payload applies. */
   lastError: WireError | null;
+  /** The room is gone: its join refused (`unknown-draft`) and the room read says so too. Left, and never joined again. */
+  gone: boolean;
   /** Why the most recent malformed envelope was refused. */
   lastInvalid: ValidationFailure[] | null;
   /** The verdict on the most recent envelope. Diagnostic. */
@@ -142,6 +144,7 @@ export interface SocketDraft {
   revision: number;
   /* Internals. */
   transport: DraftTransport;
+  roomGone: (() => Promise<boolean>) | null;
   resyncPending: boolean;
   onChange: ((draft: SocketDraft) => void) | null;
   /**
@@ -164,6 +167,8 @@ export interface SocketDraftOptions {
   transport?: DraftTransport;
   /** Called after every observable change. */
   onChange?: (draft: SocketDraft) => void;
+  /** Whether the room is gone, asked when a join is refused as `unknown-draft`; absent, a refusal only shows. */
+  roomGone?: () => Promise<boolean>;
 }
 
 /**
@@ -242,6 +247,7 @@ export function startDraft(options: SocketDraftOptions): SocketDraft {
     cursor: null,
     cube: null,
     lastError: null,
+    gone: false,
     lastInvalid: null,
     lastVerdict: null,
     connection: trackConnection(transport, {
@@ -249,6 +255,7 @@ export function startDraft(options: SocketDraftOptions): SocketDraft {
       // be seated again; its answer is a full snapshot, which re-baselines the
       // cursor without a resync request.
       onRejoin: () => {
+        if (draft.gone) return;
         draft.resyncPending = false;
         // Sampled BEFORE the join goes out, so the snapshot that answers it is
         // counted as "arrived since we came back".
@@ -264,6 +271,7 @@ export function startDraft(options: SocketDraftOptions): SocketDraft {
     stats: emptyStats(),
     revision: 0,
     transport,
+    roomGone: options.roomGone ?? null,
     resyncPending: false,
     onChange: options.onChange ?? null,
     appliedAtLastJoin: 0,
@@ -383,6 +391,13 @@ export function closeDraft(draft: SocketDraft): void {
   notify(draft);
 }
 
+/** A join refused for a room the room's own read no longer has either: left for good. */
+async function leaveIfGone(draft: SocketDraft): Promise<void> {
+  if (draft.gone || draft.roomGone === null || !(await draft.roomGone())) return;
+  draft.gone = true;
+  closeDraft(draft);
+}
+
 /* ── Inbound ─────────────────────────────────────────────────────────── */
 
 function adopt(draft: SocketDraft, msg: DraftStateMessage | DraftUpdateMessage): void {
@@ -465,6 +480,8 @@ export function ingest(draft: SocketDraft, raw: unknown): void {
     draft.lastError = msg.error;
     draft.stats.rejected += 1;
     notify(draft);
+    // A draft room that still exists refuses too (not started, not a draft): only the room's own read says gone.
+    if (msg.error.code === 'unknown-draft') void leaveIfGone(draft);
     return;
   }
 

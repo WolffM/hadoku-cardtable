@@ -831,12 +831,18 @@ export function createDraftRooms(options: DraftRoomsOptions): DraftRooms {
 	 */
 	let unloadable: ((draftId: string) => boolean) | null = null;
 
-	/** A draft no one is in that `unloadable` names, finished, its file written: out of memory. How many went. */
+	/** How long a draft read back by `find` (or `open`) stays before any unload — a room change, the sweep, its own timer — takes it. */
+	const RELOADED_MS = 60_000;
+	/** When `load` read each draft back: no unload takes it before {@link RELOADED_MS} has passed. */
+	const loadedAt = new Map<string, number>();
+
+	/** A draft no one is in that `unloadable` names, finished, its file written, its read-back hold over: out of memory. How many went. */
 	async function unload(draftIds: readonly string[]): Promise<number> {
 		const may = unloadable;
 		if (store === null || may === null) return 0;
+		const held = (draftId: string): boolean => now() - (loadedAt.get(draftId) ?? -Infinity) < RELOADED_MS;
 		const idle = (room: DraftRoom | undefined): room is DraftRoom =>
-			room !== undefined && room.app.state?.status === 'complete' && room.clients.size === 0 && may(room.roomId);
+			room !== undefined && room.app.state?.status === 'complete' && room.clients.size === 0 && !held(room.roomId) && may(room.roomId);
 		const candidates = draftIds.map((id) => registry.get(id)).filter(idle);
 		if (candidates.length === 0) return 0;
 		const marks = new Map(candidates.map((room) => [room, writes.get(room.roomId) ?? 0]));
@@ -845,22 +851,25 @@ export function createDraftRooms(options: DraftRoomsOptions): DraftRooms {
 		for (const [room, mark] of marks) {
 			if (registry.get(room.roomId) !== room || !idle(room) || (writes.get(room.roomId) ?? 0) !== mark) continue;
 			registry.delete(room.roomId);
+			loadedAt.delete(room.roomId);
 			gone++;
 			logDraft({ evt: 'draft-unloaded', draftId: room.roomId });
 		}
 		return gone;
 	}
 
-	/** How long a draft read back by `find` stays before an unload looks at it again. */
-	const RELOADED_MS = 60_000;
-
-	/** A draft the index knows and memory does not: read back from its file. */
+	/** A draft the index knows and memory does not: read back from its file, held for {@link RELOADED_MS}, then unloaded by its timer. */
 	function load(draftId: string): DraftRoom | undefined {
 		if (!index.has(draftId)) return undefined;
 		const room = restoreOne(draftId);
 		if (room !== undefined) {
+			loadedAt.set(draftId, now());
 			logDraft({ evt: 'draft-loaded', draftId });
-			setTimeout(() => void unload([draftId]), RELOADED_MS).unref();
+			// Its own timer ends the hold it set, whatever the wall clock read meanwhile.
+			setTimeout(() => {
+				loadedAt.delete(draftId);
+				void unload([draftId]);
+			}, RELOADED_MS).unref();
 		}
 		return room;
 	}
@@ -946,6 +955,7 @@ export function createDraftRooms(options: DraftRoomsOptions): DraftRooms {
 		all: () => registry.all().filter((r) => r.app.state !== null),
 		delete: (draftId) => {
 			registry.delete(draftId);
+			loadedAt.delete(draftId);
 			index.delete(draftId);
 			writes.delete(draftId);
 			// Nothing deletes a room in production (this module's header, "No GC"):

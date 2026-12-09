@@ -82,7 +82,7 @@ import { mountInspector } from '../play/inspect/index.ts';
 import { navigate, routeHash } from '@hadoku/game-ui/screens/route.ts';
 import { TopLayer } from '@hadoku/game-ui/topLayer.tsx';
 import { SettingsGear } from '@hadoku/game-ui/settings/Settings.tsx';
-import { livePodSource, usePodContext, type PodSource } from './pod/client.ts';
+import { fetchPodContext, livePodSource, usePodContext, type PodSource } from './pod/client.ts';
 import { useToolbarPage } from '@hadoku/game-ui/chrome/toolbarPage.tsx';
 import { DrafterTools } from './pod/DrafterTools.tsx';
 import { PodBuilding } from './pod/PodBuilding.tsx';
@@ -146,6 +146,8 @@ export function PodScreen({ draftId, tableId, makeTransport, podSource = livePod
     const live = startDraft({
       draftId,
       transport: makeTransport?.(),
+      // A refused join is a room gone only when the room's own read is a 404 too.
+      roomGone: () => fetchPodContext(draftId).then((c) => c.gone),
       onChange: (d) => {
         changed();
         if (d.view === null) {
@@ -306,7 +308,11 @@ export function PodScreen({ draftId, tableId, makeTransport, podSource = livePod
         </p>
       )}
 
-      {(rounds || (done && ready)) && tableId !== undefined && ctx!.pod!.phase !== 'building' ? (
+      {draft?.gone === true ? (
+        <a className="shell__link" href={routeHash({ kind: 'lobby' })} data-testid="pod-gone">
+          Back to the lobby
+        </a>
+      ) : (rounds || (done && ready)) && tableId !== undefined && ctx!.pod!.phase !== 'building' ? (
         <TablePage
           roomId={draftId}
           pod={ctx!.pod!}
