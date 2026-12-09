@@ -20,7 +20,8 @@
  * into `<body>`) and a row's own colours with `RoomFrontRowExtras.vars`, never with a copy of it.
  */
 
-import { useCallback, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useRoomList } from '@wolffm/rooms-client/react';
 
 import { Avatar, faceOf } from '../components/Avatar.tsx';
 import { Modal } from '../components/Modal.tsx';
@@ -33,7 +34,7 @@ import { MAX_ROOM_GHOSTS } from './shape.ts';
 import { ConstructedIcon, LockIcon, PersonIcon } from './icons.tsx';
 import { useWhoami } from '../room/whoami.ts';
 import { playRole } from '../sound/index.ts';
-import { roomFeed, type RoomFeed } from '../rooms/feed.ts';
+import { FALLBACK_MS, roomPings, type PingSource } from '../rooms/feed.ts';
 import { loadHostedGames } from '../rooms/hosted-games.ts';
 import { useLoad } from '../load.ts';
 import type { Look } from '@hadoku/platform-wire/look';
@@ -90,12 +91,12 @@ export interface RoomFrontClient<V extends RoomFrontRoom> {
 }
 
 /**
- * What says the list changed, without polling it. Defaults to the page's room feed
- * (`../rooms/feed.ts`'s `roomFeed()`: game-server's `attachRoomFeed` pings, a read when the tab is
- * shown again, and a long resilience read), so a game that attached the feed server-side needs no
- * timer of its own.
+ * What says the list changed, without polling it: the pings. Defaults to the page's one feed socket
+ * (`../rooms/feed.ts`'s `roomPings()`, game-server's `attachRoomFeed`). The list reads on each, once
+ * when the tab is shown again and every `FALLBACK_MS` while shown, so a game that attached the feed
+ * server-side needs no timer of its own.
  */
-export type RoomFrontFeed = RoomFeed;
+export type RoomFrontFeed = PingSource;
 
 export interface RoomFrontGameType {
   id: string;
@@ -229,7 +230,7 @@ export function RoomFront<V extends RoomFrontRoom>({
   onOpenRoom,
   headExtras,
   actionsExtras,
-  feed = roomFeed(),
+  feed = roomPings(),
   matches: matchesFilter,
   beforeOpenRoom,
   nameMaxLength = DEFAULT_NAME_MAX,
@@ -240,7 +241,12 @@ export function RoomFront<V extends RoomFrontRoom>({
   createPanelClassName,
   hostedGames,
 }: RoomFrontProps<V>) {
-  const [state, setState] = useState<ListState<V>>({ kind: 'loading' });
+  // Latest-wins: a superseded read is aborted, so an older answer never overwrites a newer list and a
+  // late failure never marks a fresh one stale. A failure keeps the list it had.
+  const [retrying, setRetrying] = useState(false);
+  const list = useRoomList('list', { pings: feed, fetchList: () => client.list().then((r) => r.rooms).finally(() => setRetrying(false)), fallbackMs: FALLBACK_MS });
+  const state: ListState<V> =
+    list.list !== null ? { kind: 'ready', rooms: list.list, stale: list.error } : list.error !== null && !retrying ? { kind: 'failed', message: list.error } : { kind: 'loading' };
   const [creating, setCreating] = useState(false);
   const [testingFolded, setTestingFolded] = useState<boolean>(() => storage.remembered(testingStorageKey, (raw) => raw === '1') ?? false);
   const toggleTesting = (): void => {
@@ -251,41 +257,14 @@ export function RoomFront<V extends RoomFrontRoom>({
     });
   };
 
-  // Latest-wins: a read the server answers after a newer one has already landed changes nothing —
-  // never an older list overwriting a newer one, and never a late failure marking a fresh list stale.
-  const generation = useRef(0);
-  const refresh = useCallback(async (): Promise<void> => {
-    const gen = ++generation.current;
-    try {
-      const { rooms: next } = await client.list();
-      if (gen !== generation.current) return;
-      setState({ kind: 'ready', rooms: next, stale: null });
-    } catch (err) {
-      if (gen !== generation.current) return;
-      const message = err instanceof Error ? err.message : String(err);
-      setState((prev) => (prev.kind === 'ready' ? { ...prev, stale: message } : { kind: 'failed', message }));
-    }
-  }, [client]);
-
-  useEffect(() => {
-    let live = true;
-    const stop = feed.follow('list', () => {
-      if (live) void refresh();
-    });
-    return () => {
-      live = false;
-      stop();
-    };
-  }, [refresh, feed]);
-
   // After the list's own read, which goes first.
   const hosted = useLoad<readonly RoomFrontGameType[]>(hostedGames === undefined ? null : (hostedGames.load ?? loadHostedGames), []).value ?? [];
   const kinds = hostedGames?.offer === true ? [...gameTypes, ...hosted] : gameTypes;
 
   const retry = (): void => {
     playRole('ui.select');
-    setState({ kind: 'loading' });
-    void refresh();
+    setRetrying(true);
+    list.refresh();
   };
 
   const normal = state.kind === 'ready' ? normalRooms(state.rooms) : [];
@@ -345,7 +324,7 @@ export function RoomFront<V extends RoomFrontRoom>({
         {state.kind === 'ready' && normal.length > 0 && (
           <ul className="rooms__list" data-testid="room-list">
             {orderedNormal.map((room) => (
-              <RoomRow key={room.id} room={room} client={client} rowExtras={rowExtras} matches={matches} onGone={() => void refresh()} onOpenRoom={onOpenRoom} beforeOpenRoom={beforeOpenRoom} passwordMaxLength={passwordMaxLength} />
+              <RoomRow key={room.id} room={room} client={client} rowExtras={rowExtras} matches={matches} onGone={list.refresh} onOpenRoom={onOpenRoom} beforeOpenRoom={beforeOpenRoom} passwordMaxLength={passwordMaxLength} />
             ))}
           </ul>
         )}
@@ -370,7 +349,7 @@ export function RoomFront<V extends RoomFrontRoom>({
             {!testingFolded && (
               <ul className="rooms__list" id="room-list-testing" data-testid="room-list-testing">
                 {orderedTesting.map((room) => (
-                  <RoomRow key={room.id} room={room} client={client} rowExtras={rowExtras} matches={matches} onGone={() => void refresh()} onOpenRoom={onOpenRoom} beforeOpenRoom={beforeOpenRoom} passwordMaxLength={passwordMaxLength} />
+                  <RoomRow key={room.id} room={room} client={client} rowExtras={rowExtras} matches={matches} onGone={list.refresh} onOpenRoom={onOpenRoom} beforeOpenRoom={beforeOpenRoom} passwordMaxLength={passwordMaxLength} />
                 ))}
               </ul>
             )}

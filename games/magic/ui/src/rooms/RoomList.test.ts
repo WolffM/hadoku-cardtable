@@ -18,7 +18,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 
 import { RoomList } from './RoomList.tsx';
 import { roomsClient, type Fetch, type RoomView } from './api.ts';
-import type { RoomFeed } from '@hadoku/game-ui/rooms/feed.ts';
+import type { PingSource } from '@hadoku/game-ui/rooms/feed.ts';
 import type { ScrollWatchHost } from '@hadoku/game-ui/perf/scroll-watch.ts';
 import { prefsStub } from '@hadoku/game-ui/settings/prefs-stub.testing.ts';
 
@@ -53,12 +53,7 @@ vi.mock('@wolffm/prefs-client', async (importOriginal) => ({
   whoami: () => Promise.resolve({ userId: 'u-alice', userType: 'friend' as const, name: 'Alice' }),
 }));
 
-const quietFeed: RoomFeed = {
-  follow: (_target, refresh) => {
-    refresh();
-    return () => undefined;
-  },
-};
+const quietFeed: PingSource = { subscribe: () => () => undefined };
 
 /** What `GET /api/external-games` answers: the games the server hosts for this caller, or a failure. */
 let externalGames: { status: number; body: unknown } = { status: 200, body: { games: [] } };

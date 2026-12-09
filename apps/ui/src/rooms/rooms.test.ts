@@ -37,7 +37,7 @@ import {
   type RoomView,
 } from '@hadoku/magic-ui/rooms/api.ts';
 import { streamPath, streamReachable, streamRoot } from '@hadoku/game-ui/rooms/StreamedSeats.tsx';
-import type { FeedTarget, RoomFeed } from '@hadoku/game-ui/rooms/feed.ts';
+import type { FeedTarget, PingSource } from '@hadoku/game-ui/rooms/feed.ts';
 import SERVER_BODIES from '@hadoku/magic-ui/rooms/room-bodies.fixture.json';
 import { prefsStub } from '@hadoku/game-ui/settings/prefs-stub.testing.ts';
 
@@ -172,30 +172,25 @@ vi.mock('@wolffm/prefs-client', async (importOriginal) => ({
 }));
 
 /*
- * No socket in a unit test: the page's own feed reads once and never pings.
+ * No socket in a unit test: the page's own pings never ping, so the list reads once.
  * `manualFeed` is the one a test drives by hand. `./feed.test.ts` tests the real one.
  */
 vi.mock('@hadoku/game-ui/rooms/feed.ts', async (importOriginal) => {
-  // One object, as the page's own is: a new feed per render would re-follow on every render.
-  const quiet: RoomFeed = {
-    follow: (_target, refresh) => {
-      refresh();
-      return () => undefined;
-    },
-  };
-  return { ...(await importOriginal<typeof import('@hadoku/game-ui/rooms/feed.ts')>()), roomFeed: () => quiet };
+  // One object, as the page's own is.
+  const quiet: PingSource = { subscribe: () => () => undefined };
+  return { ...(await importOriginal<typeof import('@hadoku/game-ui/rooms/feed.ts')>()), roomPings: () => quiet };
 });
 
-function manualFeed(): RoomFeed & { ping(): void; targets(): FeedTarget[] } {
+function manualFeed(): PingSource & { ping(): void; targets(): FeedTarget[] } {
   const following = new Map<() => void, FeedTarget>();
   return {
-    follow(target, refresh) {
-      refresh();
-      following.set(refresh, target);
-      return () => following.delete(refresh);
+    subscribe(target, onPing) {
+      const heard = (): void => onPing('changed');
+      following.set(heard, target);
+      return () => following.delete(heard);
     },
     ping: () => {
-      for (const refresh of [...following.keys()]) refresh();
+      for (const heard of [...following.keys()]) heard();
     },
     targets: () => [...following.values()],
   };
@@ -306,7 +301,7 @@ describe('the list', () => {
     expect(screen.getAllByTestId('room-row')).toHaveLength(2);
 
     cleanup();
-    expect(feed.targets(), 'leaving the lobby stops following').toEqual([]);
+    await vi.waitFor(() => expect(feed.targets(), 'leaving the lobby stops following').toEqual([]));
   });
 
   it.each([

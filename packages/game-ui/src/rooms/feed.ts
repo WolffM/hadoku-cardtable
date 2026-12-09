@@ -59,7 +59,7 @@ let sharedPings: PingSource | undefined;
 let shared: RoomFeed | undefined;
 
 /** The page's one feed socket's pings. */
-function roomPings(): PingSource {
+export function roomPings(): PingSource {
   sharedPings ??= createFeedPings({
     wire: { channel: ROOM_FEED_CHANNEL, parseChanged: parseRoomChanged },
     connect: () => openSocket() as unknown as FeedSocket,

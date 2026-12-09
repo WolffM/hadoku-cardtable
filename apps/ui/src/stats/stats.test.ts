@@ -24,7 +24,7 @@ import {
 } from '@wolffm/prefs-client/games';
 
 import { LobbyScreen } from '../screens/LobbyScreen.tsx';
-import type { RoomFeed } from '@hadoku/game-ui/rooms/feed.ts';
+import type { PingSource } from '@hadoku/game-ui/rooms/feed.ts';
 import { StatsPage, type StatsPageProps } from '@hadoku/magic-ui/stats/StatsPage.tsx';
 import { StatsPage as LazyStatsPage } from '@hadoku/magic-ui/stats/StatsButton.tsx';
 import { prefsBaseUrl, signedInStatsClient, type StatsSource } from '@hadoku/magic-ui/stats/source.ts';
@@ -132,12 +132,7 @@ function stub() {
 
 const NO_ROOMS = { list: async () => ({ rooms: [], featured: null }), externalGames: async () => [] } as never;
 /** The room list reads once and is never told anything changed: no socket here. */
-const QUIET: RoomFeed = {
-  follow: (_target, refresh) => {
-    refresh();
-    return () => undefined;
-  },
-};
+const QUIET: PingSource = { subscribe: () => () => {} };
 
 const lobby = (source: StatsSource) => createElement(LobbyScreen, { rooms: NO_ROOMS, feed: QUIET, statsSource: source });
 /** The server names no pod here, so a drafted deck keeps the name it was reported under, and keeps no replay. */

@@ -45,7 +45,7 @@ import { ConstructedIcon, DecksFacingScene, DieIcon, DraftIcon, PodScene, Stairc
 import { tablesClient } from '../screens/tables.ts';
 import { enterMatch } from '../play/live/matchStart.ts';
 import { warmRoom } from './warm.ts';
-import type { RoomFeed } from '@hadoku/game-ui/rooms/feed.ts';
+import type { PingSource } from '@hadoku/game-ui/rooms/feed.ts';
 import { getPlayPrefsClient, PLAY_PREFS_DEFAULTS } from '../play/live/prefs.ts';
 import {
   clientModeLabel,
@@ -71,8 +71,8 @@ import './rooms.css';
 export interface RoomListProps {
   /** Tests pass a client over a stubbed fetch. Production passes nothing. */
   client?: RoomsClient;
-  /** What says the list changed. Tests pass their own; production passes nothing, and `RoomFront` follows the page's room feed. */
-  feed?: RoomFeed;
+  /** What says the list changed: tests pass their own pings; production passes nothing, and `RoomFront` reads on the page's feed socket. */
+  feed?: PingSource;
   /**
    * Told every time a fresh list lands, with the server's own pick for the banner's live slot
    * (`GET /api/rooms`'s `featured`). The list is the one place that already reads this route, so

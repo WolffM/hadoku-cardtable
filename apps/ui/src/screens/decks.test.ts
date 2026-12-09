@@ -346,7 +346,7 @@ describe('a deck’s name, rename and delete, over its editor', () => {
 describe('the lobby', () => {
   it('has one Library button beside the trophy that opens #/library', () => {
     const rooms = { list: () => new Promise(() => undefined), externalGames: async () => [] } as unknown as NonNullable<Parameters<typeof LobbyScreen>[0]['rooms']>;
-    render(createElement(LobbyScreen, { rooms, feed: { follow: () => () => undefined } }));
+    render(createElement(LobbyScreen, { rooms, feed: { subscribe: () => () => {} } }));
     const button = screen.getByTestId('lobby-library');
     expect(button.getAttribute('href')).toBe('#/library');
     expect(button.getAttribute('aria-label')).toBe('Library');

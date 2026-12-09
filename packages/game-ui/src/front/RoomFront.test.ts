@@ -14,25 +14,26 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 // wiring a whole role registry and sound client just to open the dialog in a test.
 vi.mock('../sound/index.ts', () => ({ playRole: () => undefined }));
 
-// The page's one room feed (`roomFeed()` answers the same one every call), as `RoomFront` follows it
-// by default: a test pings it by hand.
-const feedPings = vi.hoisted(() => {
-  const state = { targets: [] as unknown[], refreshes: [] as (() => void)[] };
-  const feed = {
-    follow(target: unknown, refresh: () => void) {
-      state.targets.push(target);
-      state.refreshes.push(refresh);
-      refresh();
-      return () => {
-        state.refreshes = state.refreshes.filter((r) => r !== refresh);
-      };
+import { RoomFront, type RoomFrontClient, type RoomFrontFeed, type RoomFrontGameType, type RoomFrontRoom } from './RoomFront.tsx';
+import { FALLBACK_MS } from '../rooms/feed.ts';
+
+/** The pings `RoomFront` reads the list on, in place of the page's feed socket: a test pings by hand. */
+function pings(): RoomFrontFeed & { targets: unknown[]; ping: () => void } {
+  const following = new Set<() => void>();
+  const targets: unknown[] = [];
+  return {
+    targets,
+    subscribe(target, onPing) {
+      targets.push(target);
+      const heard = (): void => onPing('changed');
+      following.add(heard);
+      return () => following.delete(heard);
+    },
+    ping: () => {
+      for (const heard of [...following]) heard();
     },
   };
-  return Object.assign(state, { feed });
-});
-vi.mock('../rooms/feed.ts', () => ({ roomFeed: () => feedPings.feed }));
-
-import { RoomFront, type RoomFrontClient, type RoomFrontGameType, type RoomFrontRoom } from './RoomFront.tsx';
+}
 
 afterEach(cleanup);
 
@@ -55,6 +56,7 @@ describe('RoomFront', () => {
         rooms: toyClient(),
         gameTypes: [{ id: 'toy', label: 'Toy' }],
         onOpenRoom: () => undefined,
+        feed: pings(),
       }),
     );
     await waitFor(() => expect(screen.getByTestId('rooms-empty')).toBeTruthy());
@@ -72,6 +74,7 @@ describe('createPanelClassName', () => {
         rooms: toyClient(),
         gameTypes: [{ id: 'toy', label: 'Toy' }],
         onOpenRoom: () => undefined,
+        feed: pings(),
       }),
     );
     await waitFor(() => expect(screen.getByTestId('rooms-empty')).toBeTruthy());
@@ -86,6 +89,7 @@ describe('createPanelClassName', () => {
         gameTypes: [{ id: 'toy', label: 'Toy' }],
         onOpenRoom: () => undefined,
         createPanelClassName: 'ct-surface ct-panel',
+        feed: pings(),
       }),
     );
     await waitFor(() => expect(screen.getByTestId('rooms-empty')).toBeTruthy());
@@ -97,7 +101,7 @@ describe('createPanelClassName', () => {
 
 describe('the create form’s game type', () => {
   async function openCreate(gameTypes: { id: string; label: string }[]): Promise<void> {
-    render(createElement(RoomFront<ToyRoom>, { rooms: toyClient(), gameTypes, onOpenRoom: () => undefined }));
+    render(createElement(RoomFront<ToyRoom>, { rooms: toyClient(), gameTypes, onOpenRoom: () => undefined, feed: pings() }));
     await waitFor(() => expect(screen.getByTestId('rooms-empty')).toBeTruthy());
     screen.getByTestId('room-create-open').click();
     await waitFor(() => expect(screen.getByTestId('room-create')).toBeTruthy());
@@ -158,7 +162,7 @@ describe('the site’s hosted games', () => {
 
   it('with `offer`: the radio lists the caller’s kinds and then the list’s, and a hosted room’s card is named once the list lands', async () => {
     const { read, load, rowExtras } = heldRead();
-    render(createElement(RoomFront<ToyRoom>, { rooms: toyClient([hostedRoom]), gameTypes: KINDS, onOpenRoom: () => undefined, rowExtras, hostedGames: { offer: true, load } }));
+    render(createElement(RoomFront<ToyRoom>, { rooms: toyClient([hostedRoom]), gameTypes: KINDS, onOpenRoom: () => undefined, rowExtras, hostedGames: { offer: true, load }, feed: pings() }));
     expect((await screen.findByTestId('mode')).textContent).toBe('relay-toy');
     await act(async () => read.land());
     expect(screen.getByTestId('mode').textContent).toBe('Relay Toy');
@@ -168,7 +172,7 @@ describe('the site’s hosted games', () => {
 
   it('without `offer`, none: the list is read for the cards alone', async () => {
     const { read, load, rowExtras } = heldRead();
-    render(createElement(RoomFront<ToyRoom>, { rooms: toyClient([hostedRoom]), gameTypes: KINDS, onOpenRoom: () => undefined, rowExtras, hostedGames: { offer: false, load } }));
+    render(createElement(RoomFront<ToyRoom>, { rooms: toyClient([hostedRoom]), gameTypes: KINDS, onOpenRoom: () => undefined, rowExtras, hostedGames: { offer: false, load }, feed: pings() }));
     await screen.findByTestId('mode');
     await act(async () => read.land());
     expect(screen.getByTestId('mode').textContent).toBe('Relay Toy');
@@ -179,7 +183,7 @@ describe('the site’s hosted games', () => {
 
   it('absent, nothing is read', async () => {
     const fetched = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no network in this test'));
-    render(createElement(RoomFront<ToyRoom>, { rooms: toyClient(), gameTypes: KINDS, onOpenRoom: () => undefined }));
+    render(createElement(RoomFront<ToyRoom>, { rooms: toyClient(), gameTypes: KINDS, onOpenRoom: () => undefined, feed: pings() }));
     await waitFor(() => expect(screen.getByTestId('rooms-empty')).toBeTruthy());
     await openCreate();
     expect(kindsOffered()).toEqual(['room-create-type-toy', 'room-create-type-other']);
@@ -190,15 +194,58 @@ describe('the site’s hosted games', () => {
 
 describe('the list follows the page’s room feed', () => {
   it('by default: it reads the list again on every ping, with no timer of its own', async () => {
-    feedPings.targets = [];
+    const feed = pings();
     let reads = 0;
     const rooms: RoomFrontClient<ToyRoom> = { ...toyClient(), list: () => ((reads += 1), Promise.resolve({ rooms: [] })) };
-    render(createElement(RoomFront<ToyRoom>, { rooms, gameTypes: [{ id: 'toy', label: 'Toy' }], onOpenRoom: () => undefined }));
+    render(createElement(RoomFront<ToyRoom>, { rooms, gameTypes: [{ id: 'toy', label: 'Toy' }], onOpenRoom: () => undefined, feed }));
     await waitFor(() => expect(screen.getByTestId('rooms-empty')).toBeTruthy());
-    expect(feedPings.targets).toEqual(['list']);
+    expect(feed.targets).toEqual(['list']);
     expect(reads).toBe(1);
-    for (const refresh of feedPings.refreshes) refresh();
+    feed.ping();
     await waitFor(() => expect(reads).toBe(2));
+  });
+
+  it('a visible list reads again after `FALLBACK_MS`, not sooner', async () => {
+    vi.useFakeTimers();
+    try {
+      let reads = 0;
+      const rooms: RoomFrontClient<ToyRoom> = { ...toyClient(), list: () => ((reads += 1), Promise.resolve({ rooms: [] })) };
+      render(createElement(RoomFront<ToyRoom>, { rooms, gameTypes: [{ id: 'toy', label: 'Toy' }], onOpenRoom: () => undefined, feed: pings() }));
+      expect(reads).toBe(1);
+      await act(async () => vi.advanceTimersByTime(FALLBACK_MS - 1));
+      expect(reads).toBe(1);
+      await act(async () => vi.advanceTimersByTime(1));
+      expect(reads).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a read answered after a newer one changes nothing: the newer list stays, never marked stale', async () => {
+    const held: ((answer: { rooms: ToyRoom[] } | Error) => void)[] = [];
+    const rooms: RoomFrontClient<ToyRoom> = {
+      ...toyClient(),
+      list: () => new Promise((resolve, reject) => held.push((answer) => (answer instanceof Error ? reject(answer) : resolve(answer)))),
+    };
+    const feed = pings();
+    const row = (id: string): ToyRoom => ({
+      id,
+      name: id,
+      gameType: 'toy',
+      locked: false,
+      members: [],
+      you: { id: 'me' },
+      view: { seatsFilled: 0, seatsCapacity: 2, state: { key: 'lobby', label: 'Lobby', detail: null }, primaryAction: 'Join', extraWatch: false },
+    });
+    render(createElement(RoomFront<ToyRoom>, { rooms, gameTypes: [{ id: 'toy', label: 'Toy' }], onOpenRoom: () => undefined, feed }));
+    expect(held).toHaveLength(1);
+    act(() => feed.ping());
+    expect(held).toHaveLength(2);
+    await act(async () => held[1]!({ rooms: [row('r-new-1'), row('r-new-2')] }));
+    await waitFor(() => expect(screen.getAllByTestId('room-row')).toHaveLength(2));
+    await act(async () => held[0]!({ rooms: [row('r-old')] }));
+    expect(screen.getAllByTestId('room-row')).toHaveLength(2);
+    expect(screen.queryByTestId('rooms-stale')).toBeNull();
   });
 });
 
@@ -220,6 +267,7 @@ describe('a row’s own colours', () => {
         gameTypes: [{ id: 'toy', label: 'Toy' }],
         onOpenRoom: () => undefined,
         rowExtras: () => ({ vars }),
+        feed: pings(),
       }),
     );
     const row = await screen.findByTestId('room-row');

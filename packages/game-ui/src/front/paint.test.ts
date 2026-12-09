@@ -133,12 +133,7 @@ const room = (over: Partial<RoomFrontRoom>): RoomFrontRoom => ({
   ...over,
 });
 
-const quiet: RoomFrontFeed = {
-  follow(_target, refresh) {
-    refresh();
-    return () => undefined;
-  },
-};
+const quiet: RoomFrontFeed = { subscribe: () => () => {} };
 
 function client(rooms: RoomFrontRoom[]): RoomFrontClient<RoomFrontRoom> {
   return {

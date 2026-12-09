@@ -50,7 +50,7 @@ import { Banner } from '@hadoku/magic-ui/front/Banner.tsx';
 import { LobbyShell } from '@hadoku/game-ui/front/LobbyShell.tsx';
 import { RoomList } from '@hadoku/magic-ui/rooms/RoomList.tsx';
 import type { FeaturedPick, RoomsClient } from '@hadoku/magic-ui/rooms/api.ts';
-import type { RoomFeed } from '@hadoku/game-ui/rooms/feed.ts';
+import type { PingSource } from '@hadoku/game-ui/rooms/feed.ts';
 import { SettingsGear } from '@hadoku/game-ui/settings/Settings.tsx';
 import { StatsButton } from '@hadoku/magic-ui/stats/StatsButton.tsx';
 import type { StatsSource } from '@hadoku/magic-ui/stats/source.ts';
@@ -59,8 +59,8 @@ import { DecksButton } from '@hadoku/magic-ui/screens/DecksButton.tsx';
 export interface LobbyScreenProps {
   /** Tests pass a rooms client over a stubbed fetch. Production passes nothing. */
   rooms?: RoomsClient;
-  /** Tests pass their own room feed. Production passes nothing. */
-  feed?: RoomFeed;
+  /** Tests pass their own pings. Production passes nothing. */
+  feed?: PingSource;
   /** Tests pass a stats client over a stubbed fetch. Production passes nothing. */
   statsSource?: StatsSource;
 }
