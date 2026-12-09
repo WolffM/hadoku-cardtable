@@ -77,7 +77,7 @@ function stubPools(over: Partial<PoolsClient> = {}): PoolsClient {
 /** The Cubes tab over `pools`, the caller having drafted `decks`. */
 function cubesTab(pools: PoolsClient, decks: Partial<MyDeck>[] = []) {
   const client: MyDecksClient = {
-    list: async () => decks.map((d, i) => ({ id: `p${i}`, name: 'd', cube: 'c', createdAt: 0, pool: [], deck: null, concluded: true, touched: false, inTournament: false, concludedAt: null, ...d })),
+    list: async () => decks.map((d, i) => ({ id: `p${i}`, name: 'd', cube: 'c', createdAt: 0, pool: [], deck: null, concluded: true, touched: false, concludedAt: null, ...d })),
     rename: () => Promise.reject(new Error('unused')),
     remove: () => Promise.reject(new Error('unused')),
   };

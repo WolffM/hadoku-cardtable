@@ -160,13 +160,13 @@ export function libraryTiles(decks: readonly MyDeck[], library: MyLibrary, recor
     };
   };
   const tiles = [
-    ...library.built.map((b) => tile(b.id, builtDeckOption(b), { kind: 'built', name: b.name, touched: true, inTournament: false, createdAt: b.createdAt })),
+    ...library.built.map((b) => tile(b.id, builtDeckOption(b), { kind: 'built', name: b.name, touched: true, concluded: true, createdAt: b.createdAt })),
     ...decks.map((d) => ({
       ...tile(draftedDeckStatsId(d.id), draftedDeckOption(d.id, d.name, openDraftedDeck(d.deck, d.id, d.pool), d.pool, d.coverArtId), {
         kind: 'drafted',
         name: d.name,
         touched: d.touched,
-        inTournament: d.inTournament,
+        concluded: d.concluded,
         createdAt: d.createdAt,
       }),
       drafted: d,
@@ -351,14 +351,14 @@ function DecksTab({
           >
             <Icon name="star" size={uiLength('0.9rem')} />
           </button>
-          {t.inTournament && (
+          {!t.concluded && (
             <span className="library__locked" data-testid="library-tile-locked">
               <Icon name="lock" size={uiLength('0.7rem')} />
               In tournament
             </span>
           )}
         </span>
-        {t.drafted !== undefined && !t.inTournament && (
+        {t.drafted !== undefined && t.concluded && (
           <DeleteConfirm deck={t.drafted} client={decksClient} onDeleted={() => onDeleted(t.drafted!.id)} testId="decks-tile-delete" className="decks__tile-actions" />
         )}
       </>

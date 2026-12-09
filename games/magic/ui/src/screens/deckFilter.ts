@@ -73,7 +73,8 @@ export interface LibraryEntry {
   favourite: boolean;
   /** Renamed, rebuilt, favourited or played outside its tournament; a built deck always is. */
   touched: boolean;
-  inTournament: boolean;
+  /** Its tournament is over; a built deck has none, so it always is. */
+  concluded: boolean;
   lastPlayedAt: number | null;
   /** When it was drafted or built. */
   createdAt: number;
@@ -99,7 +100,7 @@ export function libraryDeckPasses(deck: FilterableDeck & { name: string; cube?: 
 
 export function sectionOf(deck: LibraryEntry): LibrarySection {
   if (deck.favourite) return 'favourites';
-  return deck.touched && !deck.inTournament ? 'yours' : 'drafts';
+  return deck.touched && deck.concluded ? 'yours' : 'drafts';
 }
 
 /** Never played sorts after every played deck, newest drafted or built first among them. */

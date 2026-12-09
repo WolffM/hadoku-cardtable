@@ -40,12 +40,11 @@ const deck = (id: string, over: Partial<MyDeck> = {}): MyDeck => ({
   deck: dckTextOf(draftedDeckOf(id, POOL)),
   concluded: true,
   touched: false,
-  inTournament: false,
   concludedAt: Date.UTC(2026, 9, 19),
   ...over,
 });
 /** A deck whose tournament still runs. */
-const live = { concluded: false, inTournament: true, concludedAt: null } as const;
+const live = { concluded: false, concludedAt: null } as const;
 
 function stub(decks: MyDeck[] | Promise<MyDeck[]>) {
   const calls: string[] = [];

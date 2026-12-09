@@ -13,7 +13,7 @@ const deck = (name: string, over: Partial<LibraryEntry> = {}): LibraryEntry => (
   name,
   favourite: false,
   touched: false,
-  inTournament: false,
+  concluded: true,
   lastPlayedAt: null,
   createdAt: at(10, 1),
   games: 0,
@@ -25,19 +25,19 @@ const names = (sections: { decks: LibraryEntry[] }[]): string[][] => sections.ma
 describe('a deck’s section', () => {
   it('is Favourites when starred, whatever it is', () => {
     expect(sectionOf(deck('a', { favourite: true }))).toBe('favourites');
-    expect(sectionOf(deck('a', { favourite: true, inTournament: true }))).toBe('favourites');
+    expect(sectionOf(deck('a', { favourite: true, concluded: false }))).toBe('favourites');
     expect(sectionOf(deck('a', { favourite: true, kind: 'built', touched: true }))).toBe('favourites');
   });
 
   it('is yours once touched, and only out of its tournament', () => {
     expect(sectionOf(deck('a', { kind: 'built', touched: true }))).toBe('yours');
     expect(sectionOf(deck('a', { touched: true }))).toBe('yours');
-    expect(sectionOf(deck('a', { touched: true, inTournament: true }))).toBe('drafts');
+    expect(sectionOf(deck('a', { touched: true, concluded: false }))).toBe('drafts');
   });
 
   it('is From drafts when the draft made it and nobody touched it', () => {
     expect(sectionOf(deck('a'))).toBe('drafts');
-    expect(sectionOf(deck('a', { inTournament: true }))).toBe('drafts');
+    expect(sectionOf(deck('a', { concluded: false }))).toBe('drafts');
   });
 });
 
@@ -50,7 +50,7 @@ describe('librarySections', () => {
     deck('built', { kind: 'built', touched: true, lastPlayedAt: at(11, 1), games: 4, wins: 1 }),
     deck('renamed', { touched: true, lastPlayedAt: at(11, 20), games: 2, wins: 2 }),
     deck('starred', { favourite: true, lastPlayedAt: at(1, 1) }),
-    deck('live', { inTournament: true, lastPlayedAt: at(11, 22) }),
+    deck('live', { concluded: false, lastPlayedAt: at(11, 22) }),
   ];
 
   it('orders Favourites, Your decks, From drafts, each by last played, the never played last and newest first', () => {

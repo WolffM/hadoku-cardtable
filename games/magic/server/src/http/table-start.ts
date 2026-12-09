@@ -323,7 +323,7 @@ export function attachTableStart(api: Router, ctx: TablesContext): void {
 	/**
 	 * Each seat as its art pins are resolved: its player's account, its deck, and whether that deck is
 	 * a drafted one whose tournament still runs (its pod's room is gone-or-done otherwise, as
-	 * `http/decks.ts`'s `inTournament` reads it): such a deck keeps its drafted art. `null` is the AI.
+	 * `http/decks.ts`'s `concluded` reads it): such a deck keeps its drafted art. `null` is the AI.
 	 */
 	function artPinSeatsOf(roomId: string, pool: string, seated: readonly (LoadedPlayer | null)[], aiDeck: string | null): ArtPinSeat[] {
 		const users = new Map(rooms.usersOf(roomId).map((u) => [u.memberId, u.userId]));

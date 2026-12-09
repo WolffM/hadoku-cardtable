@@ -222,17 +222,17 @@ describe('/api/decks', () => {
 		expect((await httpCall(base, 'PATCH', '/api/decks/pod-renamed', { as: 'alice', body: { name: 'Mine' } })).body.deck).toMatchObject({ touched: true });
 
 		const listed = MyDecksSchema.parse((await httpCall(base, 'GET', '/api/decks')).body).decks;
-		const facts = Object.fromEntries(listed.map((d) => [d.id, [d.touched, d.inTournament, d.concludedAt]]));
+		const facts = Object.fromEntries(listed.map((d) => [d.id, [d.touched, d.concluded, d.concludedAt]]));
 		expect(facts).toEqual({
-			'pod-live': [false, true, null],
-			'pod-fresh': [false, false, 1_000],
-			'pod-renamed': [true, false, 1_000],
-			'pod-starred': [true, false, 1_000],
-			'pod-after': [true, false, 1_000],
-			'pod-during': [false, false, 3_000],
-			'pod-old': [true, false, oldEnd],
+			'pod-live': [false, false, null],
+			'pod-fresh': [false, true, 1_000],
+			'pod-renamed': [true, true, 1_000],
+			'pod-starred': [true, true, 1_000],
+			'pod-after': [true, true, 1_000],
+			'pod-during': [false, true, 3_000],
+			'pod-old': [true, true, oldEnd],
 			// Its room is gone and no record kept the end: no game counts as after it.
-			'pod-gone': [false, false, null],
+			'pod-gone': [false, true, null],
 		});
 		// Another caller reads their own document, not alice's.
 		seatIn(draftRooms, 'pod-starred', 'bob', true);

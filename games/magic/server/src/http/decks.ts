@@ -27,7 +27,7 @@
  * ## Yours, or still the draft's (wave 125)
  *
  * The Library sorts a deck by whether it is yours yet (operator, 2026-11-23): a drafted deck is
- * `touched` once renamed, starred, or played outside its tournament, and `inTournament` while its
+ * `touched` once renamed, starred, or played outside its tournament, and not `concluded` while its
  * tournament runs (no rename, delete or art rule applies then). `concludedAt` is when the
  * tournament ended: the pod's own `endedAt`, kept since pods record it; for a pod that finished
  * before that (or whose room is gone) the tournament record's `endedAt` (`tournaments.json`, one per
