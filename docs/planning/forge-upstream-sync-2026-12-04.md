@@ -91,10 +91,15 @@ Push is a fair price. What failed is the next step, upstream's own 50% roll: `Co
 casts Soul Spike at the Craw Wurm only if `nextFloat() < valueNow`, and `valueNow` is 0.5 in both forks.
 Upstream passes seeds 0-7 (run 47431299864) because its draws land low for all of them (0.26, 0.30, 0.24 on
 the three traced), as nearby `java.util.Random` seeds' early outputs do. Our stream is shifted by
-`044b338ca2e` (each match draws from its own random: `Match.<init>` takes one `nextLong` from the
-creating thread's stream) plus one extra draw on the AI's eval thread before the roll
-(`ComputerUtilCombat.lifeInDanger`, through `evaluateBoardPosition` and `AiCache`). That second draw is
-**not yet tied to a commit**. We pass 3 of 8 seeds (run 47431309254).
+`044b338ca2e` alone (each match draws from its own random: `Match.<init>` takes one `nextLong` from the
+creating thread's stream, which `java.util.Random` serves with two `next(32)` calls). There is no extra
+draw on the AI's eval thread (measured 2026-12-09): the eval thread's `ComputerUtilCombat.lifeInDanger`
+draw before the roll is upstream's too (its trace, 47434341324), and the test's thread is bound to no
+game, so the eval thread draws the test's own seeded stream after `Match.<init>`'s `nextLong`
+(`bound=false`). Replaying `java.util.Random` (`nextLong`, `nextInt(80)`, then two `nextFloat`) predicts
+both of our rolls for seeds 0-7 to the printed digit, and the second roll decides: run 48330979159
+(scratch `cardtable/w183-c-draw-1`) printed exactly those values, OK on 1, 4, 5. We pass 3 of 8 seeds
+(run 47431309254).
 Both random commits stay. The scenario is about the price, not the roll, so its dice are pinned as
 3994-killable's always were. With the pin, 8 of 8 seeds pass (run 47435132914). With the pin dropped from
 #13111 alone, the mutation run 47435269483 fails on 5 of 8 seeds (0, 2, 3, 6, 7).
@@ -221,8 +226,8 @@ The jar: `scripts/lanes/build-jar.sh bf4bce7872593fd7c5434a3af59e1601750466f3`, 
   - Ours: our 96 rebased, with 14 conflicts, kept as both sides except #6 (upstream's Intuition fix), #10 (our stray `resetPayment` removal, no longer needed) and #12 (upstream's #12753).
   - On top: 2 rebase fixes, Food Chain, and 6 fixes to the fork's own Test build.
 - **Conflicts:** the table above; each one is also in its own rebased commit's message.
-- **Reds and their causes:** the Proof table. Still open: the second extra random draw on our AI's eval thread is not
-  yet tied to a commit (the Soul Spike section).
+- **Reds and their causes:** the Proof table. The Soul Spike shift is `044b338ca2e`'s `nextLong` alone; the "extra eval
+  draw" was upstream's own `lifeInDanger` draw (measured 2026-12-09, the Soul Spike section).
 - **Proofs:** fork Test build 47436806386 green (Java 17 and 21); forge 47442752186 and 47462230798 (targeted) green;
   the full run 47447553485's 4 reds fixed or caused and its shard 4 green on re-run; the pool JVM boots as fast on the
   new pin as on the old (same claw, interleaved). The Proof table has each.
@@ -233,7 +238,9 @@ The jar: `scripts/lanes/build-jar.sh bf4bce7872593fd7c5434a3af59e1601750466f3`, 
   - #12053, a refused attack or block says why: the tracker's shape, with blocks split into too few and too many.
   - #13114's `affected` on the wire. The window draws a confirm's one affected card (cascade's and discover's offer), as it drew Forge's card to show before #13114; a confirm about several has no UI yet.
 - **Queued:**
-  - Tie the eval thread's extra `lifeInDanger` draw to its commit.
+  - ~~Tie the eval thread's extra `lifeInDanger` draw to its commit.~~ Measured 2026-12-09: no extra draw and no defect.
+    The shift is `044b338ca2e` (a deliberate `nextLong` per match); `b1f1ec505a2` and `c91709b3eb7` add no draw.
   - Offer `withDiceAtZero` and the even-odds #13111 finding upstream.
   - UI for a confirm about several affected cards (#13114).
-  - A fork fix to `Lang.formatValidDesc` so `inZoneStack` reads "spell" (Venser's "permanent or card"), for the next pin.
+  - ~~A fork fix to `Lang.formatValidDesc` so `inZoneStack` reads "spell" (Venser's "permanent or card"), for the next
+    pin.~~ Done 2026-12-09 on `cardtable/w183-c`: "permanent or spell", "creature spell".
