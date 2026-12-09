@@ -26,6 +26,50 @@ const SOURCES: ReadonlyMap<string, string> = new Map(
 /** The classes that are top-level files of their own, nested in no other bridge file. */
 const OWN_FILES = ['ConditionsOn', 'KeywordGrants', 'CostSteps', 'MatchContext', 'SeatController', 'BridgeGui', 'SeatGui', 'BridgeJson', 'BoardFacts', 'PromptFacts', 'SeatGuiFrames', 'SeatGuiOffers', 'EffectJournal', 'GameLogForward'];
 
+/**
+ * Every type nested in a bridge file, by file, with why it is nested: each is a value or a hook its
+ * file's own work makes, too bound to that work to stand as a file of its own. A nested type of any
+ * other name is a copy of something until it is named here, with its why.
+ */
+const NESTED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+	'BoardFacts.java': { Printed: "a permanent's printed type line and token flag, read by BoardFacts's own projections" },
+	'BridgeGui.java': {
+		CombatSync: "the listener that flushes every seat's buffer on a combat event",
+		TurnSnapshot: 'the game a turn starts from, which BridgeGui takes and restores',
+		Rewound: 'the listener that resyncs every seat after a restore',
+		ModeCounts: "the macro system BridgeGui sets by reflection to count a seat's modes",
+	},
+	'ConditionsOn.java': {
+		Recorder: 'the parameter map a check runs against, which remembers the keys ConditionsOn found',
+		Check: 'one count a trait compares, built and read by ConditionsOn alone',
+		Presence: "one of Forge's how-many-match checks, in ConditionsOn's own parameter names",
+	},
+	'EffectJournal.java': { Entry: "one resolution's effects, the journal's own row" },
+	'GameLogForward.java': {
+		Kind: "a game action Forge's log has no entry for, the forwarder's own tag",
+		Pending: 'an action waiting for its resolution line, held by the forwarder alone',
+	},
+	'PlayBridge.java': {
+		CutoffWatch: "the stream the boot puts on System.out to stamp a match's cutoff",
+		SeatConfig: 'one seat of the match config the boot reads',
+		MatchFailed: 'a match ended by its own fatal error, so the other matches go on',
+		PendingAsk: "a blocking question waiting on the browser, held by the seat's ask and its reply",
+		DieRoll: 'a die roll as the board draws it, made where the seat reports a roll',
+		CoinFlip: 'a coin flip as the board draws it, made where the seat reports a flip',
+		SeatPlayer: 'the lobby player put in place of every human seat before the first game',
+		Booted: "a match's Forge server on its port, what the boot returns",
+		MatchRandom: "the match's seeded random, whose state a turn's snapshot carries",
+		RiggedCoinToss: "the coin toss's random, every other draw delegated to the real one",
+		Impersonation: 'the AI making a play for a human seat, an event the log names',
+	},
+	'PoolService.java': { LineCounter: "the stream that counts a booster draw's lines instead of printing them" },
+	'SeatController.java': { CastCostDecision: "the cost decision for a cast the seat's click already chose, made by its controller" },
+	'SeatGuiOffers.java': { Refusal: "Forge's refusal of a combat declaration, read off the offer it refused" },
+};
+
+/** A nested type's declaration: an indented `class`, `interface`, `record` or `enum` and its name. */
+const NESTED_TYPE = /^[ \t]+(?:\w+\s+)*(?:class|interface|record|enum)\s+(\w+)/gm;
+
 /** Where a comment can cite the bridge: the repo's source, never an install or a build. */
 const ROOT = join(BRIDGE, '../../../../../..');
 const CITING_ROOTS = ['apps', 'e2e', 'games', 'packages', 'scripts'];
@@ -73,6 +117,18 @@ describe('the bridge source', () => {
 			expect(lines.slice(2, 16), name).toEqual(notice);
 			expect([...text.matchAll(TOP_LEVEL)].map((m) => m[1]), name).toEqual([name.replace(/\.java$/, '')]);
 		}
+	});
+
+	it('nests only the types it names, each with why: a nested type of any other name reds', () => {
+		const found = Object.fromEntries(
+			[...SOURCES].flatMap(([file, text]) => {
+				const names = [...text.matchAll(NESTED_TYPE)].map((m) => m[1]).sort();
+				return names.length > 0 ? [[file, names]] : [];
+			}),
+		);
+		const named = Object.fromEntries(Object.entries(NESTED).map(([file, types]) => [file, Object.keys(types).sort()]));
+		expect(found).toEqual(named);
+		for (const [file, types] of Object.entries(NESTED)) for (const [name, why] of Object.entries(types)) expect(why.length, `${file} ${name} says why`).toBeGreaterThan(20);
 	});
 
 	it('seats every javadoc on its declaration, and FAULT names every fault the bridge tests for', () => {
