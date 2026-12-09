@@ -26,10 +26,18 @@
  *
  * Unzipping the whole archive on every erase costs seconds that grow with every match retention
  * keeps and stretch on a busy host, and the edge gives an erase 8 s before it fails the delete.
+ *
+ * The index is kept on disk too, beside the recordings ({@link INDEX_FILE}), under the same keys.
+ * A restart changes no file, so a boot reads only the recordings that changed while the server was
+ * down: a cold index unzips the whole archive, which took 6 to 15 s after a boot on a loaded host,
+ * and an erase that arrived meanwhile waited for it past the edge's limit (#341). An erase or a
+ * merge drops the files it rewrote from the index and saves it before it answers, so an erased
+ * userId never outlives the erase there.
  */
 
-import { readdir, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import { UNNAMED } from '../room/constants.js';
 import { recordingChanged } from '../play/recording/changes.js';
 import { ACTIONS_SUFFIX, PUBLIC_SUFFIX, recordingOf } from '../play/recording/retention.js';
@@ -110,13 +118,81 @@ async function endIdsOf(path: string): Promise<ReadonlySet<string>> {
 	return ids;
 }
 
+/** The index's file in the recordings directory: neither a recording nor a temp file to retention or the replays. */
+export const INDEX_FILE = '.erase-index.json';
+const INDEX_VERSION = 1;
+
+/** The index on disk: each file's name, its identity, and the ids its end line names. */
+interface SavedIndex {
+	v: number;
+	files: [name: string, key: string, ids: string[]][];
+}
+
 /**
- * Which ids each recording file's end line names, kept by the file's identity (`ino:ctime:size`).
- * A read in flight is shared, and a failed one is forgotten, so the next erase tries the file again
- * and fails as loudly.
+ * Which ids each recording file's end line names, kept by the file's identity (`ino:ctime:size`),
+ * in memory and in {@link INDEX_FILE}. A read in flight is shared, and a failed one is forgotten, so
+ * the next erase tries the file again and fails as loudly.
  */
 function endIndex(dir: string) {
-	const byFile = new Map<string, { key: string; ids: Promise<ReadonlySet<string>> }>();
+	type Entry = { key: string; ids: Promise<ReadonlySet<string>>; read?: ReadonlySet<string> };
+	const byFile = new Map<string, Entry>();
+	const indexPath = join(dir, INDEX_FILE);
+	let loaded: Promise<void> | null = null;
+	let dirty = false;
+	let saving: Promise<void> = Promise.resolve();
+	let unzipped = 0;
+
+	/** The saved index, once. None, or one this code did not write, is an empty index that the next save replaces. */
+	async function load(): Promise<void> {
+		let text: string;
+		try {
+			text = await readFile(indexPath, 'utf8');
+		} catch (err) {
+			if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
+			throw err;
+		}
+		let saved: Partial<SavedIndex>;
+		try {
+			saved = JSON.parse(text) as Partial<SavedIndex>;
+		} catch (err) {
+			if (!(err instanceof SyntaxError)) throw err;
+			dirty = true;
+			return;
+		}
+		if (saved.v !== INDEX_VERSION || !Array.isArray(saved.files)) {
+			dirty = true;
+			return;
+		}
+		for (const [name, key, ids] of saved.files) {
+			const read = new Set(ids);
+			byFile.set(name, { key, ids: Promise.resolve(read), read });
+		}
+	}
+
+	/** Write every settled entry to {@link INDEX_FILE} whole (a temp file renamed over it), if any changed since the last save. */
+	function save(): Promise<void> {
+		const next = saving.then(async () => {
+			if (!dirty) return;
+			dirty = false;
+			const files: SavedIndex['files'] = [];
+			for (const [name, { key, read }] of byFile) if (read !== undefined) files.push([name, key, [...read]]);
+			const tmp = `${indexPath}.${String(process.pid)}.${randomUUID()}.tmp`;
+			try {
+				await writeFile(tmp, JSON.stringify({ v: INDEX_VERSION, files } satisfies SavedIndex));
+				await rename(tmp, indexPath);
+			} catch (err) {
+				dirty = true;
+				await rm(tmp, { force: true });
+				throw err;
+			}
+		});
+		// The chain outlives a failed save; that failure reaches the caller that asked for it.
+		saving = next.then(
+			() => undefined,
+			() => undefined,
+		);
+		return next;
+	}
 
 	/** The ids `name`'s end line names, or null when the file has gone. */
 	async function idsOf(name: string): Promise<ReadonlySet<string> | null> {
@@ -132,15 +208,21 @@ function endIndex(dir: string) {
 		}
 		let entry = byFile.get(name);
 		if (entry?.key !== key) {
-			const ids = endIdsOf(path);
-			const fresh = { key, ids };
+			unzipped++;
+			const fresh: Entry = { key, ids: endIdsOf(path) };
 			byFile.set(name, fresh);
 			entry = fresh;
 			// Forget a failed read, so the next erase reads the file again. The failure itself reaches
 			// every caller through the `catch` below.
-			ids.then(undefined, () => {
-				if (byFile.get(name) === fresh) byFile.delete(name);
-			});
+			fresh.ids.then(
+				(read) => {
+					fresh.read = read;
+					dirty = true;
+				},
+				() => {
+					if (byFile.get(name) === fresh) byFile.delete(name);
+				},
+			);
 		}
 		return entry.ids.catch((err: NodeJS.ErrnoException) => {
 			// Gone between the stat and the read: it names no one now.
@@ -149,8 +231,13 @@ function endIndex(dir: string) {
 		});
 	}
 
-	/** The directory's files, and each recording (by id) whose files name `userId`. */
+	/** The directory's files, and each recording (by id) whose files name `userId`. Saves the index before it answers. */
 	async function naming(userId: string): Promise<{ files: string[]; matchIds: string[] }> {
+		loaded ??= load().catch((err: unknown) => {
+			loaded = null;
+			throw err;
+		});
+		await loaded;
 		let files: string[];
 		try {
 			files = await readdir(dir);
@@ -160,17 +247,28 @@ function endIndex(dir: string) {
 		}
 		const recorded = files.filter((f) => recordingOf(f) !== null);
 		const listed = new Set(recorded);
-		for (const name of byFile.keys()) if (!listed.has(name)) byFile.delete(name);
+		for (const name of byFile.keys()) {
+			if (listed.has(name)) continue;
+			byFile.delete(name);
+			dirty = true;
+		}
 		const matchIds = new Set<string>();
 		// One file at a time: a cold index unzips the whole archive, and the old scan's one open file
 		// at a time is what kept that off the server's descriptors and memory.
 		for (const name of recorded) {
 			if ((await idsOf(name))?.has(userId)) matchIds.add(recordingOf(name)!.id);
 		}
+		await save();
 		return { files, matchIds: [...matchIds] };
 	}
 
-	return { naming, size: () => byFile.size };
+	/** Drop `names` (files just rewritten) and save, so the ids they named before are nowhere in the index. */
+	async function forget(names: readonly string[]): Promise<void> {
+		for (const name of names) if (byFile.delete(name)) dirty = true;
+		await save();
+	}
+
+	return { naming, forget, size: () => byFile.size, unzipped: () => unzipped };
 }
 
 type EndIndex = ReturnType<typeof endIndex>;
@@ -182,25 +280,34 @@ type EndIndex = ReturnType<typeof endIndex>;
 async function rewriteRecordings(dir: string, index: EndIndex, userId: string, change: (recording: Recording) => boolean): Promise<number> {
 	const { files, matchIds } = await index.naming(userId);
 	let changed = 0;
-	for (const matchId of matchIds) {
-		const recording: Recording = [];
-		for (const suffix of [PUBLIC_SUFFIX, ACTIONS_SUFFIX]) {
-			if (!files.includes(matchId + suffix)) continue;
-			const path = join(dir, matchId + suffix);
-			const lines = await readLines(path).catch((err: NodeJS.ErrnoException) => {
-				// Retention may age a file out between the listing and this read: it names no one now.
-				if (err.code === 'ENOENT') return null;
-				throw err;
-			});
-			if (lines !== null) recording.push({ path, lines: lines.map((l) => JSON.parse(l) as Line) });
+	// Each file rewritten leaves the index before the erase answers: its entry names the ids it named before.
+	const rewritten: string[] = [];
+	try {
+		for (const matchId of matchIds) {
+			const recording: Recording = [];
+			for (const suffix of [PUBLIC_SUFFIX, ACTIONS_SUFFIX]) {
+				if (!files.includes(matchId + suffix)) continue;
+				const path = join(dir, matchId + suffix);
+				const lines = await readLines(path).catch((err: NodeJS.ErrnoException) => {
+					// Retention may age a file out between the listing and this read: it names no one now.
+					if (err.code === 'ENOENT') return null;
+					throw err;
+				});
+				if (lines !== null) recording.push({ path, lines: lines.map((l) => JSON.parse(l) as Line) });
+			}
+			if (!change(recording)) continue;
+			try {
+				for (const { path, lines } of recording) {
+					rewritten.push(basename(path));
+					await rewrite(path, lines);
+				}
+			} finally {
+				recordingChanged(dir, matchId);
+			}
+			changed++;
 		}
-		if (!change(recording)) continue;
-		try {
-			for (const { path, lines } of recording) await rewrite(path, lines);
-		} finally {
-			recordingChanged(dir, matchId);
-		}
-		changed++;
+	} finally {
+		if (rewritten.length > 0) await index.forget(rewritten);
 	}
 	return changed;
 }
@@ -218,16 +325,17 @@ function endNames(end: Line, userId: string): boolean {
 }
 
 export interface RecordingsStep extends EraseStep {
-	/** Read every recording's end line into the index now, so the first erase after a boot does not. Answers the files indexed. */
-	warm(): Promise<number>;
+	/** Bring the index up to date now, so the first erase after a boot does not. Answers the files indexed and how many of them it unzipped. */
+	warm(): Promise<{ files: number; unzipped: number }>;
 }
 
 export function recordingsStep(dir: string): RecordingsStep {
 	const index = endIndex(dir);
 	return {
 		async warm() {
+			const before = index.unzipped();
 			await index.naming('');
-			return index.size();
+			return { files: index.size(), unzipped: index.unzipped() - before };
 		},
 		what: 'recordings',
 		erase: ({ userId }) =>

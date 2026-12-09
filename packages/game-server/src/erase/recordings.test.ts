@@ -2,7 +2,7 @@
  * The recordings erase answers from an index of each file's end line: an erase reads only
  * the files that changed since the last one, and the recordings that name the person.
  */
-import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -21,7 +21,7 @@ vi.mock('../play/recording/writer.ts', async (importOriginal) => {
 });
 
 const { personOf, mergedAccountsOf } = await import('./index.ts');
-const { recordingsStep } = await import('./recordings.ts');
+const { INDEX_FILE, recordingsStep } = await import('./recordings.ts');
 
 const gz = (lines: unknown[]): Buffer => gzipSync(Buffer.from(lines.map((l) => JSON.stringify(l)).join('\n') + '\n'));
 const match = (dir: string, id: string, users: string[]): string => {
@@ -40,7 +40,7 @@ describe('the recordings erase index', () => {
 	it('reads each file once: a warm index unzips nothing for a person no recording names', async () => {
 		for (let i = 0; i < 20; i++) match(dir, `m-${String(i).padStart(12, '0')}`, ['uid-bob', 'uid-carol']);
 		const step = recordingsStep(dir);
-		expect(await step.warm()).toBe(20);
+		expect(await step.warm()).toEqual({ files: 20, unzipped: 20 });
 		expect(reads.files).toHaveLength(20);
 		reads.files.length = 0;
 		expect(await step.erase(personOf('uid-nobody'))).toBe(0);
@@ -88,5 +88,73 @@ describe('the recordings erase index', () => {
 		await expect(step.erase(personOf('uid-alice'))).rejects.toThrow();
 		match(dir, 'm-000000000001', ['uid-alice']);
 		expect(await step.erase(personOf('uid-alice'))).toBe(1);
+	});
+});
+
+describe('the recordings erase index on disk', () => {
+	let dir: string;
+	beforeEach(() => {
+		dir = mkdtempSync(join(tmpdir(), 'erase-index-saved-'));
+		reads.files.length = 0;
+	});
+	const saved = (): string => readFileSync(join(dir, INDEX_FILE), 'utf8');
+
+	it('a restart unzips nothing: a new step answers from the index the last one saved (#341)', async () => {
+		for (let i = 0; i < 20; i++) match(dir, `m-${String(i).padStart(12, '0')}`, ['uid-bob', 'uid-carol']);
+		match(dir, 'm-000000000099', ['uid-alice', 'uid-bob']);
+		expect(await recordingsStep(dir).warm()).toEqual({ files: 21, unzipped: 21 });
+		reads.files.length = 0;
+
+		const restarted = recordingsStep(dir);
+		expect(await restarted.warm()).toEqual({ files: 21, unzipped: 0 });
+		expect(reads.files).toEqual([]);
+		// The index finds the one recording naming her without unzipping anything.
+		expect(await restarted.erase(personOf('uid-alice'))).toBe(1);
+		expect(reads.files).toEqual([]);
+	});
+
+	it('a restart unzips the files that changed, came or went while it was down, and only those', async () => {
+		match(dir, 'm-000000000001', ['uid-bob']);
+		const gone = match(dir, 'm-000000000002', ['uid-bob']);
+		match(dir, 'm-000000000003', ['uid-bob']);
+		await recordingsStep(dir).warm();
+		reads.files.length = 0;
+
+		const changed = match(dir, 'm-000000000001', ['uid-alice']);
+		rmSync(gone);
+		const came = match(dir, 'm-000000000004', ['uid-alice']);
+		const restarted = recordingsStep(dir);
+		expect(await restarted.warm()).toEqual({ files: 3, unzipped: 2 });
+		expect(reads.files.sort()).toEqual([changed, came].sort());
+		expect(await restarted.erase(personOf('uid-alice'))).toBe(2);
+	});
+
+	it('an erased userId is gone from the saved index when the erase answers, and so is a merged-away one', async () => {
+		match(dir, 'm-000000000001', ['uid-alice', 'uid-bob']);
+		match(dir, 'm-000000000002', ['uid-dave', 'uid-bob']);
+		const step = recordingsStep(dir);
+		await step.warm();
+		expect(saved()).toContain('uid-alice');
+		expect(saved()).toContain('uid-dave');
+
+		expect(await step.erase(personOf('uid-alice'))).toBe(1);
+		expect(saved()).not.toContain('uid-alice');
+		expect(await step.merge(mergedAccountsOf('uid-dave', 'uid-erin'))).toBe(1);
+		expect(saved()).not.toContain('uid-dave');
+		// The next erase reads the rewritten files again, and the index names who they name now.
+		await step.warm();
+		expect(saved()).toContain('uid-erin');
+		expect(saved()).toContain('uid-bob');
+	});
+
+	it('a saved index it cannot parse is an empty one: the archive is read again and the file replaced', async () => {
+		match(dir, 'm-000000000001', ['uid-alice']);
+		writeFileSync(join(dir, INDEX_FILE), '{"v":1,"files":[');
+		const step = recordingsStep(dir);
+		expect(await step.warm()).toEqual({ files: 1, unzipped: 1 });
+		expect(JSON.parse(saved())).toMatchObject({ v: 1 });
+		writeFileSync(join(dir, INDEX_FILE), JSON.stringify({ v: 0, files: [['m-000000000001.public.jsonl.gz', 'stale', ['uid-nobody']]] }));
+		expect(await recordingsStep(dir).warm()).toEqual({ files: 1, unzipped: 1 });
+		expect(saved()).not.toContain('uid-nobody');
 	});
 });
