@@ -28,7 +28,7 @@ import { ReadyToggle } from './ReadyToggle.tsx';
 import { podPlayers, type PodView } from './wire.ts';
 import { faceOf } from '@hadoku/game-ui/components/Avatar.tsx';
 import { SeatsOpenNote, useSeatsShutUntil } from '@hadoku/game-ui/room/seatsOpen.tsx';
-import { useLeaderAsk } from '../leader/LeaderAsk.tsx';
+import { useLeaderAsk } from '@hadoku/game-ui/rooms/screen/LeaderAsk.tsx';
 import { isOperatorViewer, useWhoami } from '@hadoku/game-ui/room/whoami.ts';
 import '@hadoku/game-ui/components/Button.css';
 

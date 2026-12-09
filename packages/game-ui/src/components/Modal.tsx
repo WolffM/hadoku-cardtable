@@ -22,6 +22,7 @@ export function Modal({
   actions,
   wide = false,
   panelClassName = 'ct-surface ct-panel',
+  role = 'dialog',
 }: {
   title: string;
   testId: string;
@@ -33,6 +34,8 @@ export function Modal({
   wide?: boolean;
   /** The panel's surface classes, after its own `ct-modal__panel`: a caller with its own paint (the room front's create dialog) passes its own. */
   panelClassName?: string;
+  /** `alertdialog`: a question that interrupts (Pass leader), rather than a panel opened to read or fill. */
+  role?: 'dialog' | 'alertdialog';
 }) {
   const titleId = useId();
   useEffect(() => {
@@ -53,7 +56,7 @@ export function Modal({
           if (e.target === e.currentTarget) onClose?.();
         }}
       >
-        <div className={`ct-modal__panel ${panelClassName}`} data-wide={wide || undefined} data-testid={testId} role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <div className={`ct-modal__panel ${panelClassName}`} data-wide={wide || undefined} data-testid={testId} role={role} aria-modal="true" aria-labelledby={titleId}>
           <div className="ct-modal__head">
             <h3 id={titleId}>{title}</h3>
             {onClose !== undefined && (

@@ -109,7 +109,7 @@ import { SpectatorRow } from '@hadoku/game-ui/seats/SpectatorRow.tsx';
 import './pod/PodSeats.css';
 import { freshRoomMode, ModeRow } from './constructed-mode/ModeRow.tsx';
 import { TICK } from '@hadoku/game-ui/components/StatusPill.tsx';
-import { useLeaderAsk } from './leader/LeaderAsk.tsx';
+import { useLeaderAsk } from '@hadoku/game-ui/rooms/screen/LeaderAsk.tsx';
 import { entrantLookup, myCurrentTable, passRoomLeader, relayedPodSource } from './pod/client.ts';
 import { TablePage, type TableReady } from './pod/TablePage.tsx';
 import { TableSideboard } from './TableSideboard.tsx';
