@@ -17,12 +17,13 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -37,16 +38,17 @@ const SCRIPT = join(HERE, 'forge-bundle.sh');
 const LANE_SCRATCH = mkdtempSync(join(tmpdir(), 'forge-bundle-test-'));
 afterAll(() => rmSync(LANE_SCRATCH, { recursive: true, force: true }));
 
-// The CI runners (jdk21 label) carry Temurin 21 here; absent elsewhere. The
-// no-unzip/no-strings test below is skipped, not failed, when this host
-// doesn't have it — it proves the `jar` fallback, not this host's toolchain.
-// FORGE_BUNDLE_TEST_JDK_BIN_DIR is test-only (never the script's own
-// interface): it lets a proof run point this at a path that does not exist,
-// to confirm the skip itself fires correctly, without needing a second host
-// that genuinely lacks the JDK.
-const JDK_BIN_DIR = process.env.FORGE_BUNDLE_TEST_JDK_BIN_DIR ?? join(homedir(), '.local/opt/jdk-21.0.12.1+1/bin');
-const JDK_JAR = join(JDK_BIN_DIR, 'jar');
-const HAS_JDK_JAR = existsSync(JDK_JAR);
+// The fleet's JDK is on every node's PATH as `javac`, a link into the JDK's own
+// bin dir, where `jar` sits beside it (and is not linked). A node without it
+// skips the no-unzip/no-strings case below with a `::warning` naming the node,
+// so the job log says which node lacks it. FORGE_BUNDLE_TEST_JDK_BIN_DIR is
+// test-only (never the script's own interface): a proof run points it at a
+// path that does not exist to see that skip fire. The warning starts on a line
+// of its own: vitest's colour codes ahead of it would hide it from the runner.
+const REAL_JAVAC = spawnSync('/usr/bin/bash', ['-c', 'command -v javac || true'], { encoding: 'utf8' }).stdout.trim();
+const JDK_BIN_DIR = process.env.FORGE_BUNDLE_TEST_JDK_BIN_DIR ?? (REAL_JAVAC ? dirname(realpathSync(REAL_JAVAC)) : '');
+const HAS_JDK_JAR = JDK_BIN_DIR !== '' && existsSync(join(JDK_BIN_DIR, 'jar'));
+if (!HAS_JDK_JAR) console.log(`\n::warning title=forge-bundle.test.ts::no JDK \`jar\` on ${hostname()} (bin dir: ${JDK_BIN_DIR || 'no javac on PATH'}); the jar-fallback case skipped`);
 
 let fakeBinDir: string;
 // A PATH with every coreutil the script and its fakes need EXCEPT `unzip`
@@ -450,10 +452,9 @@ describe('scripts/forge-bundle.sh', () => {
   });
 
   // The CI runners run forge.yml's jobs with no `unzip` (and almost certainly no
-  // `strings`) on PATH — only the host is guaranteed to carry them. Only the
-  // JDK's own `jar` tool is guaranteed there (the `jdk21` runner label).
-  // Skipped, not failed, on a host without that exact JDK — it is proving
-  // the fallback exists, not this host's toolchain.
+  // `strings`) on PATH; the JDK's own `jar` is there, beside `javac`. Skipped,
+  // with the warning above, on a node without the JDK: it proves the fallback
+  // exists, not this node's toolchain.
   it.skipIf(!HAS_JDK_JAR)('a miss builds and verifies with no unzip/strings, via the JDK jar fallback', () => {
     const cacheRoot = freshCacheRoot();
     const pin = freshPin();
