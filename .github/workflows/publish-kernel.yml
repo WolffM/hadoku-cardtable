@@ -140,12 +140,9 @@ jobs:
         with:
           ref: ${{ needs.decide.outputs.sha }}
 
-      - id: nvmrc
-        run: echo "version=$(cat .nvmrc)" >> "$GITHUB_OUTPUT"
       - uses: WolffM/hadoku-actions/setup-pnpm@v1
         id: pnpm
         with:
-          node-version: ${{ steps.nvmrc.outputs.version }}
           npm-token: ${{ secrets.HADOKU_NPM_READ_TOKEN }}
           vault-key: ${{ secrets.KEY_SERVICE_CARDTABLE }}
 
