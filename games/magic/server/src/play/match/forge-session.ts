@@ -435,10 +435,12 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand>, Ros
 		 * The open SELECTION, in the order Forge publishes it: the offer, then the
 		 * marks, then the actionable set. Each is the frame Forge sent (the marks
 		 * re-folded into one `on: true` frame), so a client that already holds
-		 * them simply replaces them with the same values.
+		 * them simply replaces them with the same values. Only a selection the wire
+		 * carried: never one still held for its prompt, nor one the server took.
 		 */
-		if (s.selection !== null) this.send(s, s.selection);
-		if (s.highlighted.size > 0) {
+		const selectionShown = s.heldSelection.length === 0 && !s.selectionUnseen;
+		if (selectionShown && s.selection !== null) this.send(s, s.selection);
+		if (selectionShown && s.highlighted.size > 0) {
 			this.send(s, { kind: 'notify', method: 'setHighlighted', entities: [...s.highlighted.values()], on: true } as unknown as ServerFrame);
 		}
 		// Only an offer the seat was shown: a held one goes out with its window, an answered one never.
@@ -1143,7 +1145,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand>, Ros
 		if (frame.method === 'setSelectables') s.selectionUnseen = false;
 		if (frame.method === 'setSelectables' && !s.ai && this.shell.status === 'running' && (forcedSet(frame) || s.sameTarget !== null)) {
 			// Its prompt decides whether the seat ever sees it. Forge is waiting on the seat all the
-			// same, so the other seat is told, and a reload is told the set.
+			// same, so the other seat is told; a reload is not, until it goes out (`resendAfterSnapshot`).
 			s.heldSelection = [frame];
 			s.selection = frame;
 			this.checkWaitingOn();
