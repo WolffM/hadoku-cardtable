@@ -1478,7 +1478,7 @@ describe('§A.6 / item 16 — Forge’s second button is refused for the whole o
 
   /**
    * The operator, 2026-11-08: *"flip the position of 'All' and 'Done attacking' and add a bit of a gap
-   * between the buttons"*. All is drawn first, its row marked for the wider gap (`prompts.css`); Done
+   * between the buttons"*. All is drawn first, its row marked for the wider gap (`prompt-answers.css`); Done
    * Attacking keeps button one's meaning. `e2e/attack-all.spec.ts` measures the gap in a real browser.
    */
   it('"All" is drawn before "Done Attacking", in a row set apart; no other row is reordered', async () => {

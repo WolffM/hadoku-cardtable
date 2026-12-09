@@ -1694,7 +1694,7 @@ describe('a card selects no text (#2)', () => {
     ]) {
       expect(css(el, 'user-select'), `${el.dataset.cardId} selects no text`).toBe('none');
     }
-    // `card.css` and `prompts/prompts.css` style `.board-card` too, and a card in a prompt is read, not dragged.
+    // `card.css` styles `.board-card` too, and a card in a prompt (a tile, `prompts/prompt-cards.css`) is read, not dragged.
     const loose = document.body.appendChild(document.createElement('div'));
     loose.className = 'board-card';
     onTestFinished(() => loose.remove());

@@ -855,6 +855,7 @@ describe("a reveal Forge pre-rendered with CardView.toString()", () => {
 /* ── §A.8 — the prompts, as the operator sees them ───────────────────── */
 
 const PROMPTS_CSS = readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play/prompts', 'prompts.css'), 'utf8');
+const LIST_CSS = readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play/prompts', 'prompt-list.css'), 'utf8');
 
 /**
  * The operator, 2026-09-28: *"radio selectors are unstyled which is ugly"* and
@@ -876,17 +877,17 @@ describe('§A.8 — a list prompt draws its own controls, and breaks Forge’s t
     expect(boxes[0]!.type, 'a real input, of whichever kind the ask calls for').toMatch(/^(radio|checkbox)$/);
     expect(boxes[0]!.closest('li')!.querySelector('label')).not.toBeNull();
     const hidden = /\.prompt__list input\[type='radio'\],\n\.prompt__list input\[type='checkbox'\] \{([^}]*)\}/.exec(
-      PROMPTS_CSS,
+      LIST_CSS,
     );
     expect(hidden, 'the native control has a rule that hides it').not.toBeNull();
     expect(hidden![1]).toMatch(/opacity:\s*0/);
     expect(hidden![1], 'hidden, not removed from the page').not.toMatch(/display:\s*none/);
     // And the row draws the mark instead: a ring that fills, plus a border on the
     // row — two signals, so a chosen row is never identified by colour alone.
-    expect(PROMPTS_CSS).toMatch(/\.prompt__list label:has\(> input\[type='radio'\]\)::before/);
-    expect(PROMPTS_CSS).toMatch(/\.prompt__list label:has\(> input:checked\)::before \{[^}]*background: var\(--accent\)/);
-    expect(PROMPTS_CSS).toMatch(/\.prompt__list > li:has\(input:checked\) \{[^}]*border-color: var\(--accent\)/);
-    expect(PROMPTS_CSS).toMatch(/\.prompt__list > li:has\(input:focus-visible\) \{[^}]*outline:/);
+    expect(LIST_CSS).toMatch(/\.prompt__list label:has\(> input\[type='radio'\]\)::before/);
+    expect(LIST_CSS).toMatch(/\.prompt__list label:has\(> input:checked\)::before \{[^}]*background: var\(--accent\)/);
+    expect(LIST_CSS).toMatch(/\.prompt__list > li:has\(input:checked\) \{[^}]*border-color: var\(--accent\)/);
+    expect(LIST_CSS).toMatch(/\.prompt__list > li:has\(input:focus-visible\) \{[^}]*outline:/);
   });
 
   it('puts the instruction on its own line, and leaves the whole string in the dialog’s name', () => {

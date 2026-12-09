@@ -35,7 +35,7 @@ import { mountPrompt } from './testing.ts';
 
 afterEach(cleanup);
 
-const PROMPTS_CSS = readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play/prompts', 'prompts.css'), 'utf8');
+const ANSWERS_CSS = readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play/prompts', 'prompt-answers.css'), 'utf8');
 
 function answerRow(root: ParentNode): HTMLElement {
   const rows = root.querySelectorAll<HTMLElement>('.answers');
@@ -253,7 +253,7 @@ describe('every answer is the same kind of button', () => {
   });
 
   it('an answer with no class of its own gets the outlined button look, under any class that sets one', () => {
-    const rule = /:where\(\.answers\) button \{([^}]*)\}/.exec(PROMPTS_CSS)?.[1];
+    const rule = /:where\(\.answers\) button \{([^}]*)\}/.exec(ANSWERS_CSS)?.[1];
     expect(rule, 'the row styles its own answers').toBeDefined();
     expect(rule).toMatch(/border:\s*1px solid var\(--line\)/);
     expect(rule).toMatch(/background:\s*var\(--bg-card\)/);
@@ -263,7 +263,7 @@ describe('every answer is the same kind of button', () => {
 describe('the CSS turns a pair into the two bottom corners', () => {
   const decl = (selector: string) => {
     const escaped = selector.replace(/[[\]().*+?^$|\\]/g, '\\$&');
-    return new RegExp(`${escaped} \\{([^}]*)\\}`).exec(PROMPTS_CSS)?.[1];
+    return new RegExp(`${escaped} \\{([^}]*)\\}`).exec(ANSWERS_CSS)?.[1];
   };
 
   it('the first answer takes all the free space to its right, the last all the space to its left', () => {

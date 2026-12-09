@@ -545,7 +545,7 @@
  * `.stack` is drawn inside `Board`. `--live-col-x` and `--live-col-w` are the
  * geometry both halves share.
  *
- * What the prompt looks like inside is `../prompts/prompts.css`'s; this file
+ * What the prompt looks like inside is the prompt sheets' (`../prompts/prompts.css` and on); this file
  * places it and caps it.
  */
 .live__prompt {

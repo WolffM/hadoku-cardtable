@@ -90,7 +90,7 @@ function RowFace({ entity, lookup }: { entity: EntityRef; lookup: PromptLookup }
  *
  * Two signals, never colour alone: no tick (so no border can light up) and the
  * word Forge's own frame implies — it was revealed, not offered. `data-choosable`
- * is what `prompts.css` dims and what `search.jvm.test.ts` reads.
+ * is what `prompt-cards.css` dims and what `search.jvm.test.ts` reads.
  */
 function UnofferedRow({ row, lookup }: { row: SearchRow; lookup: PromptLookup }) {
   return (

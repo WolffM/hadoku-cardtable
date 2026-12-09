@@ -1857,8 +1857,8 @@ const QUESTION_CARDS = 12;
 /**
  * And the grid must draw at least this many columns. Wave 27 §B.2: the question
  * column is 24.1% of a table that is 960 at a 1280 viewport, so the sheet's own
- * content box is ~200px, and `prompts.css`'s `--card-w: 7rem` floor (112px)
- * resolves `repeat(auto-fill, minmax(112px, 1fr))` to ONE column there — a
+ * content box is ~200px, and the card grid's (`prompt-cards.css`) `--card-w: 7rem` floor
+ * (112px) resolved `repeat(auto-fill, minmax(112px, 1fr))` to ONE column there — a
  * twelve-card reveal as a twelve-row scroll two cards tall. `live.css` asks the
  * same grid at 5rem inside the live column, which is two.
  */

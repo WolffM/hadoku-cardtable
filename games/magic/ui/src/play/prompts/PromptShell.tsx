@@ -24,6 +24,15 @@ import type { BoardCopy } from '../board-view.ts';
 
 import { useConfirmKey } from '../live/keys.ts';
 import './prompts.css';
+import './prompt-list.css';
+import './prompt-faces.css';
+import './prompt-cards.css';
+import './prompt-amounts.css';
+import './prompt-zones.css';
+import './prompt-answers.css';
+import './prompt-slider.css';
+import './reveal-notice.css';
+import './prompt-naming.css';
 import { useIdleMark } from './idle.ts';
 import { plainRulesText, type PromptLookup } from './lookup.ts';
 import { RulesText } from './RulesText.tsx';
@@ -375,7 +384,7 @@ export function promptThumb(lookup: PromptLookup, ref: { kind: string; id: numbe
  * Pairing is the caller's word, never the count of answers: Forge puts a colour pick, Keep/Mulligan or
  * Top/Bottom on the same two-button bar a real yes/no uses, and split left/right those read as a yes/no
  * (the operator, 2026-10-24: *"let's keep the left/right decisions only for yes/no"*). So a pair
- * (`data-pair`, `prompts.css`) needs `yesNo` and two answers: the affirmative — Forge's button one, the
+ * (`data-pair`, `prompt-answers.css`) needs `yesNo` and two answers: the affirmative — Forge's button one, the
  * sheet's OK — anchored bottom-RIGHT,
  * the other bottom-left, and `aside` (the "Always" box, the payment's life
  * button) between them. Every other row — `yesNo` false or absent, any other
@@ -405,7 +414,7 @@ export function AnswerRow({
    */
   start?: boolean;
   /**
-   * The second answer is drawn first, and the two stand further apart (`prompts.css`): the caller's word
+   * The second answer is drawn first, and the two stand further apart (`prompt-answers.css`): the caller's word
    * that its second answer is a step on the way to its first (declare-attackers' "All" before "Done
    * Attacking"). Only the drawing moves: the first answer is still the affirmative its caller handed in.
    */

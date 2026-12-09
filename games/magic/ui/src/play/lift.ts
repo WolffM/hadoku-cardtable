@@ -102,10 +102,10 @@ export function liftGhost(source: HTMLElement, host: Element, press: At, id: str
   const list = inList && source.parentElement !== null ? (source.parentElement.cloneNode(false) as HTMLElement) : null;
   const el = list ?? copy;
   if (list !== null) {
-    // The list is only there for its stylesheet; its layout must not move or resize the row. A pile
-    // sizes its rows off a variable only the pile's own box defines (`prompts.css`'s `--w`) and
-    // lays them out from its foot (`column-reverse`): the copy came out smaller, at the foot, and
-    // so down and left of the pointer that had grabbed it.
+    // The list is only there for its stylesheet; its layout must not move or resize the row. A zone's
+    // rows size off `--card-w`, which only the zones' own box defines (`prompt-zones.css`'s
+    // `.prompt__zones`), and the copy is outside that box: it takes the row's measured size, and the
+    // list's flex row is turned off so nothing moves it from under the pointer.
     list.style.display = 'block';
     list.style.padding = '0';
     copy.style.margin = '0';

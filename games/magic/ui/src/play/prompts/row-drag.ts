@@ -87,7 +87,7 @@ export interface RowDrag {
   onRowPointerDown: (id: number) => (event: ReactPointerEvent<HTMLElement>) => void;
 }
 
-/** Set on the prompt while a row is dragged: `prompts.css` turns off text selection and shows the grab. */
+/** Set on the prompt while a row is dragged: `prompt-list.css` turns off text selection and shows the grab. */
 const ROW_DRAG_ATTR = 'data-row-drag';
 /** Set on a list laid out left to right: a drop lands between two rows by where the pointer is across them. */
 export const ACROSS_ATTR = 'data-across';

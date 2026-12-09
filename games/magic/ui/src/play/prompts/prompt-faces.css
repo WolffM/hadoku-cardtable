@@ -1,0 +1,90 @@
+/* A card's faces side by side, and the piles a split divides cards into (`ChoicePrompts.tsx`). */
+
+/* ── a card's faces, side by side (an adventure, a modal double-faced card, a split card) ── */
+
+.prompt__faces {
+  --card-w: 11rem;
+
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+
+.prompt__faces > li {
+  flex: 0 1 var(--card-w);
+  min-width: 0;
+  margin: 0;
+}
+
+.prompt__face {
+  display: block;
+  width: 100%;
+  padding: 4px;
+  background: var(--bg-card);
+  border: 2px solid var(--line-soft);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.prompt__face:hover,
+.prompt__face:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.prompt__face .card {
+  aspect-ratio: 488 / 680;
+  height: auto;
+}
+
+/*
+ * `chooseCardsPile` (Fact or Fiction, Steam Augury, the rest of Forge's 32
+ * `TwoPilesEffect` cards): two piles side by side, each its own card grid
+ * with one button underneath — never two more "cards" in the grid, and the
+ * cards between them are never individually clickable: the answer is a pile,
+ * not a card (`rules.ts`'s `pileChoiceOf`). Stacks below 560px like
+ * `.prompt__dual`'s own two columns.
+ */
+.prompt__piles {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+@media (max-width: 560px) {
+  .prompt__piles {
+    grid-template-columns: 1fr;
+  }
+}
+
+.prompt__pile {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* An empty pile is still a card's place, dashed — the button sits over it, never over nothing. */
+.prompt__pile .prompt__cards:empty {
+  flex: 0 1 var(--card-w);
+  width: var(--card-w);
+  height: calc(var(--card-w) * 680 / 488);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+}
+
+.prompt__pile-button {
+  padding: 6px 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.prompt__pile-button:hover,
+.prompt__pile-button:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}

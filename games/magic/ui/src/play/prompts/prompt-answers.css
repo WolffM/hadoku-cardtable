@@ -1,0 +1,118 @@
+/* What keeps OK waiting, the row of answers and OK itself (`PromptShell.tsx`, `SelectionPrompt.tsx`, `RevealNotice.tsx`). */
+
+.prompt__problems {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--warn);
+}
+
+.prompt__problems[data-empty] {
+  visibility: hidden;
+}
+
+/*
+ * Every decision box's answers (`AnswerRow`, `PromptShell.tsx`). `data-pair`
+ * only when the caller said `yesNo` AND there are exactly two answers: a
+ * two-button bar is not always a yes/no — Forge's `InputConfirm` puts a
+ * colour pick, Keep/Mulligan, Top/Bottom, … on the same bar a real yes/no
+ * uses, and the count alone cannot tell them apart. A pair is the first
+ * anchored bottom-left, the last bottom-right, and the row's aside (the
+ * "Always" box) centred between them by the two auto margins. The margins,
+ * not `space-between`, so a pair that wraps still keeps its second answer at
+ * the right edge. Every other row — not a pair — sits together at the right
+ * edge, with `aside` leading: that is how a colour pick (or any other
+ * non-yes/no choice) draws.
+ */
+.answers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.answers[data-start] {
+  justify-content: flex-start;
+}
+
+/*
+ * `secondFirst` (declare-attackers' All before Done Attacking): the two stand further apart, side by side
+ * or, in a column too narrow for both, one above the other.
+ */
+.answers[data-second-first] {
+  gap: var(--hdk-space-xl);
+}
+
+.answers[data-pair] > :first-child {
+  margin-right: auto;
+}
+
+.answers[data-pair] > :last-child {
+  margin-left: auto;
+}
+
+/*
+ * The aside leads a row of one answer, and between a pair it takes the middle
+ * at no width of its own (`flex-basis: 0`, `min-width: 0`), so it never pushes
+ * the second answer onto a line above the first: its words wrap inside the
+ * space the two answers leave.
+ */
+.answers__aside {
+  display: flex;
+  align-items: center;
+  margin-right: auto;
+}
+
+.answers[data-pair] > .answers__aside {
+  flex: 1 1 0;
+  min-width: 0;
+  justify-content: center;
+  margin-right: 0;
+  text-align: center;
+}
+
+/*
+ * One look for every answer a caller did not style itself (`:where` keeps this
+ * under `.prompt__submit`, `.button`, `.confirm__button`): an outline, never
+ * the browser's own button face. Its height is the browser button's, so no
+ * sheet grows; beside a taller OK the row stretches it to OK's height.
+ */
+:where(.answers) button {
+  background: var(--bg-card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 1px 14px;
+}
+
+:where(.answers) button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/*
+ * OK, the primary action. `button` (`styles.css`) sets `color: inherit` and
+ * nothing else, so with no rule of its own this draws as the BROWSER's native
+ * button face — light grey on every platform tested — under `--ink`'s pale
+ * text: a light-on-light-grey button that reads as faint in a dark theme
+ * whether or not it is disabled. So it takes the primary-action fill-token
+ * pair: `--accent` as the fill, `--on-accent` as the text — the theme
+ * package's own token for text ON a `--color-primary` surface, so it is
+ * legible by the theme author's own design, in every theme
+ * (`PromptShell.test.ts` checks the pair's contrast the way `screens/
+ * tokens.test.ts` checks `--accent-ink`'s). `:disabled` keeps the same colours
+ * and only drops opacity (the `.button:disabled` convention), so a genuinely
+ * unanswerable prompt still reads as a real button, dimmed, never as a faint
+ * grey one.
+ */
+.prompt__submit {
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  color: var(--on-accent);
+  padding: 6px 14px;
+  font-weight: 600;
+}
+
+.prompt__submit:disabled {
+  opacity: 0.4;
+  cursor: default;
+}

@@ -1,0 +1,68 @@
+/* A reveal Forge was already answered for, over the table's middle band (`RevealNotice.tsx`). */
+
+/*
+ * `RevealNotice.tsx`: a reveal Forge was already answered for. It sits over the
+ * table's middle band — the decision column's own band (`.live__prompt`), left
+ * of it (`--live-col-x`), so it never covers a decision. The box is bounded to
+ * that band whatever it holds: a whole library scrolls inside its card list,
+ * and its OK stays in view under the list.
+ */
+.reveal-notice {
+  position: absolute;
+  z-index: var(--z-popover, 40);
+  top: 24%;
+  left: 18%;
+  max-width: 38%;
+  max-height: 52%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.reveal-notice__cards {
+  /* Shrinks below its content in the bounded column, and scrolls what does not fit. */
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/*
+ * The reveal's beat (`RevealNotice.tsx`, `REVEAL_BEAT_MS`): the card is put in front of both players
+ * before what it causes is drawn — it grows into its place and glows. Never past its own size, so the
+ * scrolling list never overflows for it.
+ */
+.reveal-notice[data-reveal-beat] .reveal-notice__cards > li {
+  animation: reveal-beat var(--reveal-beat-ms) cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+@keyframes reveal-beat {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+    box-shadow: 0 0 0 0 transparent;
+  }
+  55% {
+    transform: scale(1);
+    opacity: 1;
+    box-shadow: 0 0 18px 6px var(--accent);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal-notice[data-reveal-beat] .reveal-notice__cards > li {
+    animation: fade-in-full var(--reveal-beat-ms) linear;
+  }
+}
+
+
+.reveal-notice > .prompt__submit {
+  align-self: flex-end;
+}

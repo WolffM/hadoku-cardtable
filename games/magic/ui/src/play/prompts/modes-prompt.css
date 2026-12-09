@@ -1,4 +1,4 @@
-/* `ModesPrompt.tsx`: modes counted against a budget. Each row is the list's own (`prompts.css`). */
+/* `ModesPrompt.tsx`: modes counted against a budget. Each row is the list's own (`prompt-list.css`). */
 
 .modes-prompt > li {
   flex-wrap: nowrap;

@@ -26,6 +26,8 @@ import { SelectionPrompt } from './SelectionPrompt.tsx';
 afterEach(cleanup);
 
 const PROMPTS_CSS = readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play/prompts', 'prompts.css'), 'utf8');
+const AMOUNTS_CSS = readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play/prompts', 'prompt-amounts.css'), 'utf8');
+const ANSWERS_CSS = readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play/prompts', 'prompt-answers.css'), 'utf8');
 
 describe('PromptShell — OK and Clear sit outside the scroll, always visible', () => {
   it('puts children in .prompt__body, and OK is a SIBLING of it, not a descendant', () => {
@@ -63,7 +65,7 @@ describe('PromptShell — OK and Clear sit outside the scroll, always visible', 
     const problems = container.querySelector<HTMLElement>('[data-testid="prompt-problems"]')!;
     expect(problems.dataset.empty).toBe('true');
     expect(problems.textContent).toBe('\u00a0');
-    expect(/\.prompt__problems\[data-empty\] \{([^}]*)\}/.exec(PROMPTS_CSS)?.[1]).toMatch(/visibility:\s*hidden/);
+    expect(/\.prompt__problems\[data-empty\] \{([^}]*)\}/.exec(ANSWERS_CSS)?.[1]).toMatch(/visibility:\s*hidden/);
   });
 
   it('a dialog with no children (confirm, showConfirmDialog) still renders an empty body harmlessly', () => {
@@ -85,7 +87,7 @@ describe('PromptShell — OK and Clear sit outside the scroll, always visible', 
   });
 
   it('the head keeps its full height and never scrolls: the operator, "there should be zero" scroll bars', () => {
-    const head = /\.prompt__head \{([^}]*)\}/.exec(PROMPTS_CSS);
+    const head = /\.prompt__head \{([^}]*)\}/.exec(AMOUNTS_CSS);
     expect(head, '.prompt__head has its own rule').not.toBeNull();
     expect(head![1]).toMatch(/flex-shrink:\s*0/);
     expect(head![1]).not.toMatch(/overflow/);
@@ -204,7 +206,7 @@ describe('OK is styled for real contrast, not just enabled (wave 34 §G item 1)'
   }
 
   it('.prompt__submit fills with the accent and sets an explicit text colour — never left to the browser default', () => {
-    const rule = /\.prompt__submit \{([^}]*)\}/.exec(PROMPTS_CSS);
+    const rule = /\.prompt__submit \{([^}]*)\}/.exec(ANSWERS_CSS);
     expect(rule, '.prompt__submit has its own rule').not.toBeNull();
     expect(rule![1]).toMatch(/background:\s*var\(--accent\)/);
     // --on-accent, not --ink or --accent-ink: those are text colours FOR a
@@ -230,5 +232,24 @@ describe('OK is styled for real contrast, not just enabled (wave 34 §G item 1)'
     const accent = hex('#7bb0ff')!;
     const onAccent = hex('#10131a')!;
     expect(contrast(onAccent, accent)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe('the prompt sheets', () => {
+  it('are the ten the shell imports, in the cascade order the one sheet had', () => {
+    const source = readFileSync(resolve(import.meta.dirname ?? 'games/magic/ui/src/play/prompts', 'PromptShell.tsx'), 'utf8');
+    const sheets = [...source.matchAll(/^import '\.\/([\w-]+\.css)';$/gm)].map((m) => m[1]);
+    expect(sheets).toEqual([
+      'prompts.css',
+      'prompt-list.css',
+      'prompt-faces.css',
+      'prompt-cards.css',
+      'prompt-amounts.css',
+      'prompt-zones.css',
+      'prompt-answers.css',
+      'prompt-slider.css',
+      'reveal-notice.css',
+      'prompt-naming.css',
+    ]);
   });
 });

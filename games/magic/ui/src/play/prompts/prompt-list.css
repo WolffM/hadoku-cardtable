@@ -1,0 +1,133 @@
+/* A choice in a list: its rows, the radio and tick we draw, a row held in order (`ChoicePrompts.tsx`, `ModesPrompt.tsx`, `MovePrompt.tsx`, `SelectionPrompt.tsx`, `SideboardPrompt.tsx`, `AssignPrompts.tsx`). */
+
+/* ── a choice in a LIST: the radio is ours, not the browser's ─────── */
+
+/*
+ * A list's choice is styled, never the browser's own: a bare `<input
+ * type="radio">` in a `<label>` is the browser's control in the middle of a
+ * surface that has no other browser chrome on it anywhere. The card grid does
+ * the same — there the tick IS the tile's border and the native control is
+ * visually hidden (see `.prompt__cards input[type='radio']` below).
+ *
+ * So the list gets the same treatment in its own shape: the native control is
+ * hidden but still focusable and still clickable through the label (the live
+ * prompt driver drives it, and `choices.test.ts` fires on it by `prompt-choice`),
+ * and the row draws a mark we own — a ring that fills when it is chosen — plus
+ * the accent border the chosen row already gets everywhere else in this file.
+ *
+ * Two signals, never one: the ring FILLS and the row's border changes. A chosen
+ * row is not identified by colour alone.
+ */
+.prompt__list label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.prompt__list input[type='radio'],
+.prompt__list input[type='checkbox'] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The mark: a ring, and a dot inside it once the row is chosen. */
+.prompt__list label:has(> input[type='radio'])::before,
+.prompt__list label:has(> input[type='checkbox'])::before {
+  content: '';
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background: var(--bg-card);
+  border: 2px solid var(--ink-faint);
+  border-radius: 999px;
+}
+
+.prompt__list label:has(> input[type='checkbox'])::before {
+  border-radius: 4px;
+}
+
+.prompt__list label:has(> input:checked)::before {
+  background: var(--accent);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--bg-card);
+}
+
+.prompt__list > li:has(input:checked) {
+  border-color: var(--accent);
+}
+
+.prompt__list > li:has(input:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.prompt__message,
+.prompt__source,
+.prompt__hint,
+.prompt__reveal {
+  margin: 0;
+  color: var(--ink-dim);
+  overflow-wrap: anywhere;
+}
+
+
+.prompt__list,
+.prompt__amounts {
+  /*
+   * A minimum height even with no rows: `MovePrompt.tsx`'s zones are
+   * drop targets EMPTY too, and a collapsed `<ul>`/`<ol>` with no rows paints
+   * nothing for a real pointer to land on.
+   */
+  min-height: 2.4rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.prompt__list > li {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background: var(--bg-card);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius);
+}
+
+.prompt__list > li[data-dragging] {
+  opacity: 0.5;
+}
+
+.prompt__list > li[data-movable] {
+  border-color: var(--accent);
+}
+
+/*
+ * An ordering prompt's drag (`./row-drag.ts`): a drag is a drag, not a text
+ * selection, for as long as it lasts; a list or zone that takes the drop as a
+ * whole is lit while the card is over it.
+ */
+.prompt[data-row-drag],
+.prompt[data-row-drag] * {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.prompt__cards[data-over],
+.prompt__list[data-over] {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius);
+}

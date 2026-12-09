@@ -706,8 +706,8 @@
  * selecting. So the first pixel of movement finds nothing selectable under it
  * (`Board.test.ts`, a seat's card selects no text and a loose one still does).
  *
- * Scoped to the seat's own cards: `.board-card` is also styled by `card.css` and
- * by `prompts/prompts.css`, and a card in a prompt is read, not dragged.
+ * Scoped to the seat's own cards: `.board-card` is also styled by `card.css`, and
+ * a card in a prompt (a tile, `prompts/prompt-cards.css`) is read, not dragged.
  */
 .board .seat .board-card {
   user-select: none;
