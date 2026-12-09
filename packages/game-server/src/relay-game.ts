@@ -33,15 +33,16 @@
  * the shared parts from `ctx.state`.
  */
 
+import type { IncomingHttpHeaders } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-import express, { type Request, type Response, type Router } from 'express';
+import express, { type NextFunction, type Request, type Response, type Router } from 'express';
 import type { Server as SocketIOServer } from 'socket.io';
 import { z } from 'zod';
 import { PresenceTracker, type RateLimitConfig } from '@wolffm/rooms-server';
-import type { ParticipantId } from '@wolffm/rooms-protocol';
+import { isDurableParticipantId, type ParticipantId } from '@wolffm/rooms-protocol';
 import { OffLoopRoomStore } from './room/off-loop-store.js';
 import { jsonLogger } from '@hadoku/service-kernel/log';
 import { createGameServer, type GamePlugin, type GameServer, type GameServerConfig as KernelConfig } from '@hadoku/service-kernel/server';
@@ -259,6 +260,22 @@ export async function startRelayGame<D = unknown, M extends HostedMatch<Msg, Msg
 	};
 
 	const state = { config, auth, starts, userKeys: new Map<string, string>() } as RelayGameState<D>;
+	/**
+	 * Remember the friend key on these SANITIZED headers (the edge's provenance check has already
+	 * deleted one it did not vouch for), under the participant id the room knows its member by.
+	 * Learned from every api request, every `/room` handshake and every relay handshake: an EMBED
+	 * opens no `/room` socket (its host draws the room), so a key learned only there left every
+	 * embedded player a guest, and a four-person bomberman session inside watchparty was refused
+	 * as `too-few-players` (2026-12-09).
+	 */
+	const learnKey = (headers: IncomingHttpHeaders, socketId = ''): void => {
+		const key = headers['x-user-key'];
+		if (typeof key !== 'string' || key === '') return;
+		const participantId = identityFromHeaders(headers, socketId);
+		// With no userId the id is the socket's own, which names nobody a room seats.
+		if (!isDurableParticipantId(participantId)) return;
+		state.userKeys.set(participantId, key);
+	};
 
 	const lobbyPlugin: RelayGamePlugin<D> = {
 		name: 'lobby',
@@ -324,6 +341,11 @@ export async function startRelayGame<D = unknown, M extends HostedMatch<Msg, Msg
 		phase: 'routes',
 		setup(ctx) {
 			const lobby = ctx.state.lobby;
+			// Before the room routes: a join, a seat or a result's own request leaves its key.
+			ctx.api.use((req: Request, _res: Response, next: NextFunction) => {
+				learnKey(req.headers);
+				next();
+			});
 			const roomCore = attachRoomCore(ctx.api, {
 				lobby,
 				wire: relayWire(options.gameType, options.roomIdRe, options.settings),
@@ -444,21 +466,25 @@ export async function startRelayGame<D = unknown, M extends HostedMatch<Msg, Msg
 				},
 			});
 			// Each connection's own friend key, from ITS handshake (sanitized by the relay's provenance
-			// check above): the key its round results are reported under.
+			// check above): the key its round results are reported under. `/room` and the match's own
+			// socket both, since an embedded page opens only the second (`learnKey`).
 			const roomSockets = ctx.io.of('/room');
+			const matchSockets = ctx.io.of('/');
 			const forgetGoneKeys = (): void => {
-				const connected = new Set([...roomSockets.sockets.values()].map((s) => identityFromHeaders(s.request.headers, s.id)));
+				const connected = new Set(
+					[...roomSockets.sockets.values(), ...matchSockets.sockets.values()].map((s) => identityFromHeaders(s.request.headers, s.id)),
+				);
 				const rooms = lobby.list();
 				for (const participantId of ctx.state.userKeys.keys()) {
 					if (!connected.has(participantId) && !rooms.some((r) => lobby.isMember(r.id, participantId))) ctx.state.userKeys.delete(participantId);
 				}
 			};
-			roomSockets.on('connection', (socket) => {
-				socket.on('disconnect', forgetGoneKeys);
-				const key = socket.request.headers['x-user-key'];
-				if (typeof key !== 'string' || key === '') return;
-				ctx.state.userKeys.set(identityFromHeaders(socket.request.headers, socket.id), key);
-			});
+			for (const sockets of [roomSockets, matchSockets]) {
+				sockets.on('connection', (socket) => {
+					socket.on('disconnect', forgetGoneKeys);
+					learnKey(socket.request.headers, socket.id);
+				});
+			}
 			lobby.onChange(forgetGoneKeys);
 			const feed = attachRoomFeed(ctx.io, { lobby, log: jsonLogger(`${id}-feed`) });
 			feedChanged = (roomId) => feed.changed(roomId);

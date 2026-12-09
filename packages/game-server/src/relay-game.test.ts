@@ -33,6 +33,8 @@ const TOY_DOC: UserDocShape<ToyDoc> = {
 let root: string;
 let server: GameServer<Record<string, never>, RelayGameState<ToyDoc>>;
 let base: string;
+/** The seats the last result was built from: who the server says sits where. */
+let lastResultSeats: readonly { clientId: string; kind: string }[] = [];
 
 const asMember = (user: string) => ({ 'x-edge-auth': TEST_EDGE_SECRET, 'x-hadoku-tier': 'friend', 'x-user-id': user, 'content-type': 'application/json' });
 
@@ -62,10 +64,12 @@ beforeAll(async () => {
 			{ path: '/extra', dir: join(root, 'nowhere'), missing: 'not built yet' },
 		],
 		results: {
-			toReport: (raw, ctx) =>
-				raw === 'bad'
+			toReport: (raw, ctx) => {
+				lastResultSeats = ctx.seats;
+				return raw === 'bad'
 					? { ok: false, reason: 'bad-result' }
-					: { ok: true, report: { matchId: ctx.matchId, roomId: ctx.roomId, endedAt: ctx.endedAt, attrs: {}, counters: {}, seats: [] } },
+					: { ok: true, report: { matchId: ctx.matchId, roomId: ctx.roomId, endedAt: ctx.endedAt, attrs: {}, counters: {}, seats: [] } };
+			},
 		},
 		users: TOY_DOC,
 		kernel: { port: 0, signals: false, handover: null, exit: () => {} },
@@ -169,6 +173,41 @@ describe('startRelayGame', () => {
 		await expect.poll(keys, { timeout: 3000 }).toEqual(['keys-test-member']);
 		expect((await call('POST', `/api/rooms/${id}/close`, member, {})).status).toBe(200);
 		await expect.poll(keys, { timeout: 3000 }).toEqual([]);
+	});
+
+	it('learns a friend key from an api request and a match handshake, not only /room: an embed opens no /room socket', async () => {
+		// Two embedded players (watchparty draws the room, so neither opens /room): one joins over
+		// the api, the other only connects to the match. Both are signed-in seats in the result.
+		const [leader, guestOfLeader] = ['12345678-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '12345678-bbbb-4bbb-8bbb-bbbbbbbbbbbb'];
+		const keyed = (user: string, key: string) => ({ ...asMember(user), 'x-user-key': key });
+		const made = await httpCall(base, 'POST', '/api/rooms', { as: null, body: { name: 'Embedded', gameType: 'toy' }, headers: keyed(leader, 'keys-embed-leader') });
+		const id = made.body.id as string;
+		const joined = await httpCall(base, 'POST', `/api/rooms/${id}/join`, { as: null, body: {}, headers: asMember(guestOfLeader) });
+		expect(joined.status).toBe(200);
+		const socket = testSocket(base, { transports: ['websocket'], headers: keyed(guestOfLeader, 'keys-embed-joiner') });
+		try {
+			await new Promise<void>((resolve, reject) => {
+				socket.on('connect', () => resolve());
+				socket.on('connect_error', reject);
+			});
+			const keys = () => [...server.state.userKeys.values()].filter((k) => k.startsWith('keys-embed-')).sort();
+			await expect.poll(keys, { timeout: 3000 }).toEqual(['keys-embed-joiner', 'keys-embed-leader']);
+			const room = await call('GET', `/api/rooms/${id}`, leader);
+			const seats = (room.body.seats as (string | null)[]).filter((s): s is string => typeof s === 'string' && s !== 'ai');
+			expect(seats).toHaveLength(2);
+			expect((await call('POST', `/api/rooms/${id}/result`, leader, { matchId: 'm-embed-0001', result: {} })).status).toBe(200);
+			expect(lastResultSeats.map((s) => s.kind)).toEqual(['user', 'user']);
+		} finally {
+			socket.close();
+		}
+	});
+
+	it('learns no key the edge did not vouch for', async () => {
+		const forger = '12345678-cccc-4ccc-8ccc-cccccccccccc';
+		const forged = { 'x-hadoku-tier': 'friend', 'x-user-id': forger, 'x-user-key': 'keys-forged', 'content-type': 'application/json' };
+		await httpCall(base, 'GET', '/api/rooms', { as: null, headers: forged });
+		await httpCall(base, 'GET', '/api/rooms', { as: null, headers: { ...asMember(forger), 'x-edge-auth': 'not-the-secret', 'x-user-key': 'keys-forged' } });
+		expect([...server.state.userKeys.values()]).not.toContain('keys-forged');
 	});
 
 	it('takes a password as long as every room form allows, at create and join, and refuses a name with a control character', async () => {
