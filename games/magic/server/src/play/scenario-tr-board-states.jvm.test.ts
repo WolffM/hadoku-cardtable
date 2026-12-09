@@ -16,7 +16,7 @@
 
 import { expect, it } from 'vitest';
 
-import { DELTA_TYPE, deltaKey, intOf, PILE_NAMES, type ServerFrame } from '@hadoku/forge-wire';
+import { DELTA_TYPE, deltaKey, enumOf, gameOf, intOf, PILE_NAMES, type ServerFrame } from '@hadoku/forge-wire';
 
 import { deck, forgeDescribe, inOwnMain, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 
@@ -328,7 +328,11 @@ forgeDescribe('the board-state testing rooms, against real Forge', (config) => {
 			const seen: string[] = [];
 			let splitNames: unknown[] | null = null;
 			let live: Scenario | undefined;
-			const at = (): string => `turn ${live?.turn(0)?.n} ${live?.turn(0)?.owner === live?.names[0] ? 'seat 0' : 'AI'}, ${live?.phase(0)}`;
+			// The moment, off the game object on seat 0's wire: a prompt's text may not carry it yet.
+			const at = (): string => {
+				const game = live === undefined ? undefined : gameOf(live.state(0));
+				return `turn ${intOf(game, 'Turn')} ${intOf(game, 'PlayerTurn') === live?.player(0)?._id ? 'seat 0' : 'AI'}, ${enumOf(game, 'Phase')}`;
+			};
 			const s = await startScenario(config, {
 				seed: 1,
 				decks: DECKS,
@@ -375,8 +379,8 @@ forgeDescribe('the board-state testing rooms, against real Forge', (config) => {
 				console.log(`[tr-fof-piles] ${JSON.stringify(seen)}`);
 				// The AI's, cast in answer, resolves first: seat 0 splits before it chooses, both on turn 1.
 				expect(seen, 'seat 0 splits the AI’s five, then picks between the AI’s two piles').toEqual([
-					'seat 0 splits (turn 1 seat 0, Main phase, precombat)',
-					'seat 0 chooses (turn 1 seat 0, Main phase, precombat): headers in order',
+					'seat 0 splits (turn 1 seat 0, MAIN1)',
+					'seat 0 chooses (turn 1 seat 0, MAIN1): headers in order',
 				]);
 				expect(splitNames, "seat 0's split names its zones as the piles").toEqual([...PILE_NAMES]);
 			} finally {
