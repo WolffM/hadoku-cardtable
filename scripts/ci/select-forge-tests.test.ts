@@ -6,7 +6,9 @@
  * shallow), except the historical misses, which bring the land they shipped in.
  */
 
-import { existsSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -410,6 +412,12 @@ describe('the per-file rules', () => {
     expect(select(fixtureRepo(), [modified('somewhere/new.txt')]).specs).toBeNull();
   });
 
+  it('a change under scripts/ci/selector/ runs everything', () => {
+    const sel = select(fixtureRepo(), [modified('scripts/ci/selector/graph.ts')]);
+    expect(sel).toMatchObject({ specs: null, jvmFiles: null });
+    expect(sel.reasons).toContain('e2e: every spec — scripts/ci/selector/graph.ts: changes what every match runs on');
+  });
+
   it('a key most specs touch tells nothing: the smoke set covers it, and no spec is run for it', () => {
     const many: Record<string, string> = {};
     for (let i = 0; i < 30; i++) many[`e2e/says-${i}.spec.ts`] = FORGE_SPEC("page.getByTestId('live-says');");
@@ -625,6 +633,13 @@ describe('the hot-path table', () => {
       for (const j of g.jvm) expect(all.jvm, `${g.name}: ${j}`).toContain(j);
     }
   });
+
+  it('a module auto.ts imports runs the auto-pass family, not everything', { timeout: SLOW_TIMEOUT }, () => {
+    const family = GUARDS.find((g) => g.name === 'auto-pass and auto-pay')!;
+    const sel = select(new Tree(), [modified('games/magic/server/src/play/stop-policy.ts')]);
+    expect(sel.specs).toEqual(expect.arrayContaining(family.specs));
+    expect(sel.jvmFiles).toEqual(expect.arrayContaining(family.jvm));
+  });
 });
 
 /**
@@ -678,6 +693,19 @@ describe('real landed ranges', { timeout: SLOW_TIMEOUT }, () => {
     const sel = select(treeOf('flashback-gestures'), fixture('flashback-gestures'));
     expect(sel.specs).not.toBeNull();
     expect(sel.specs).toEqual(expect.arrayContaining(['w69-flashback.spec.ts', ...SMOKE]));
+  });
+
+  it('the CLI prints a selection for a recorded change and exits 0', () => {
+    const changes = fixture('flashback-gestures').filter((c) => c.status === 'added');
+    const dir = mkdtempSync(join(tmpdir(), 'select-cli-'));
+    try {
+      writeFileSync(join(dir, 'changes.json'), JSON.stringify(changes));
+      const printed = JSON.parse(execFileSync(process.execPath, ['scripts/ci/select-forge-tests.ts', join(dir, 'changes.json'), '--json'], { cwd: ROOT, encoding: 'utf8' })) as ReturnType<typeof select>;
+      expect(printed.specs).toContain('w69-flashback.spec.ts');
+      expect(printed.specs).toEqual(select(new Repo(ROOT), changes).specs);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

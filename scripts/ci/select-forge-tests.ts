@@ -250,7 +250,7 @@ const EVERYTHING: RegExp[] = [
   /^\.gitmodules$/,
   /^apps\/(ui|server)\/(vite\.config\.ts|index\.html)$/,
   /^\.github\/workflows\/forge\.yml$/,
-  /^scripts\/ci\/select-forge-tests\.ts$/,
+  /^scripts\/ci\/(select-forge-tests\.ts|selector\/)/,
   /^scripts\/forge-bundle\.sh$/,
   /^(decks|cubes|drafts)\//,
   /^e2e\/(package\.json|playwright\.config\.ts|tsconfig\.json)$/,
