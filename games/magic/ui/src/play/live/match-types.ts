@@ -717,7 +717,7 @@ export interface LiveMatch extends Omit<FoldResult, 'seq'> {
    * has adopted the match, which can be seconds after it listens. `updating` is what the drop was.
    */
   rejoin: { updating: boolean } | null;
-  /** Joins sent again since one was last answered ({@link MAX_JOIN_RETRIES}). */
+  /** Joins sent again since one was last answered (`match-connection.ts`'s `MAX_JOIN_RETRIES`). */
   joinRetries: number;
   /**
    * This browser tab's id (`tab-id.ts`), sent with every join so a reconnect is known for the same tab.

@@ -31,7 +31,7 @@ const CONNECT_ERRORS_REPORTED = 3;
 
 /** Each board's watchdog, so `closeMatch` can stop it. */
 export const watchdogs = new WeakMap<LiveMatch, ReturnType<typeof setTimeout>>();
-/** Each board's reporter: `snapshotFailed` reports through it. */
+/** Each board's reporter: `match-connection.ts`'s `snapshotFailed` and `reloadForServer` report through it. */
 export const reporters = new WeakMap<LiveMatch, NonNullable<LiveMatchOptions['report']>>();
 /**
  * A board's last lost connection — socket.io's reason, when it was lost and, once the socket is

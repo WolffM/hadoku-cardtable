@@ -47,7 +47,7 @@ async function seated(): Promise<LiveMatch> {
   const m = (match = startMatch({ matchId: 'm', transport }));
   const frames = fixtureFrames();
   act(() => transport.fire('connect'));
-  // The join waits for this tab's id to settle first (`match.ts`'s `fetchSnapshot`).
+  // The join waits for this tab's id to settle first (`match-connection.ts`'s `fetchSnapshot`).
   await vi.waitFor(() => expect(transport.requests).toHaveLength(1));
   act(() => transport.answer({ matchId: 'm', seat: 0, playerId: 0, cursor: { epoch: 'e', seq: frames.length }, frames }));
   return m;

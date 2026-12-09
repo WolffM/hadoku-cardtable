@@ -53,7 +53,7 @@ export function useMatchPrefs(match: LiveMatch, acts: boolean, tells: boolean, s
    * The End step stop is the one preference the server hears of, and it remembers nothing: sent on
    * every change, and on join and resync, since the server's default is off. `match.stats.snapshots` —
    * bumped by every successful `forge:join` /
-   * `forge:resync` (`./match.ts`'s `fetchSnapshot`), and not `match.stats` itself, a
+   * `forge:resync` (`./match-connection.ts`'s `fetchSnapshot`), and not `match.stats` itself, a
    * mutated-in-place object with a stable identity — is the join/resync trigger. `force: true`
    * because the stored value may already equal the client's own initial one while the server still
    * needs telling (`sendStopPreference`'s own doc comment).
