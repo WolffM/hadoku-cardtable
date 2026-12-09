@@ -1,11 +1,20 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { cleanup, render } from '@testing-library/react';
 import type { DraftCard } from '@hadoku/shared';
 import type { Fetch } from '@hadoku/game-ui/http.ts';
 
+import { artistsReady } from '../../draft/artists.ts';
 import { AbilityChip, configureLiveArtistForTests } from './AbilityChip.tsx';
+
+// The committed artist table is a 505 KB import: loaded here, so no case's wait holds more than React's commit.
+beforeAll(
+  () =>
+    new Promise<void>((loaded) => {
+      if (artistsReady(loaded)) loaded();
+    }),
+);
 
 afterEach(() => {
   cleanup();
@@ -50,7 +59,7 @@ describe('AF632: a source the committed artist table never covered', () => {
     configureLiveArtistForTests(stubArtistFetch({})); // the live route would answer nothing useful; it must never be asked
     const source = draftCard('Descendant of Storms', CUBE_ID);
     const { container } = render(createElement(AbilityChip, { source, name: 'Descendant of Storms', text: 'draw a card' }));
-    await vi.waitFor(() => expect(container.querySelector('.placed__chip-credit')).not.toBeNull());
+    await vi.waitFor(() => expect(container.querySelector('.placed__chip-credit')).not.toBeNull(), { timeout: 50 });
     expect(container.querySelector('img.placed__chip-art')).not.toBeNull();
     expect(container.querySelector('.placed__chip-credit')!.textContent).toBe('Illus. Lie Setiawan · ™ & © WotC');
   });
@@ -60,7 +69,7 @@ describe('AF632: a source the committed artist table never covered', () => {
     const source = draftCard('Dragonologist', LIVE_ID);
     const { container } = render(createElement(AbilityChip, { source, name: 'Dragonologist', text: 'look at the top six' }));
     // Before the live route answers: the committed table has already said "no" (it is a real,
-    // synchronous, already-loaded table by the time this test runs); no art yet, same contract as
+    // synchronous table, loaded before every case); no art yet, same contract as
     // "a source with no printed art of its own" — not yet credited is not yet drawn.
     expect(container.querySelector('img.placed__chip-art')).toBeNull();
     await vi.waitFor(() => expect(container.querySelector('.placed__chip-credit')).not.toBeNull());
