@@ -216,6 +216,26 @@ describe('createRecorder', () => {
 		expect(existsSync(join(dir, 'm-6-e2.actions.jsonl.gz')), 'no third recording').toBe(false);
 	});
 
+	it('an applied echo from the old copy of a restored match, while its epoch is finished aside, never costs that epoch its action log', async () => {
+		dir = mkdtempSync(join(tmpdir(), 'cardtable-recorder-'));
+		const inner = fakeFactory();
+		const logged: Record<string, unknown>[] = [];
+		const recorder = recorderFor({ log: (e) => logged.push(e) });
+		const hosted = recorder.host(inner);
+		const applied = (k: number, method: string) => inner.calls[k]!.events.line({ t: 'applied', seat: 0, seq: 1, input: 'x', act: { kind: 'act', method } } as unknown as BridgeLine);
+		hosted('m-7', spec(1), { line: () => undefined, exit: () => undefined, log: () => undefined });
+		applied(0, 'before');
+		// `MatchRegistry.restore` starts the new copy while the old one is still live, and the old one echoes one more act.
+		hosted('m-7', spec(1), { line: () => undefined, exit: () => undefined, log: () => undefined });
+		applied(0, 'late');
+		await recorder.idle();
+		expect.soft(logged.filter((e) => e.evt === 'recording-write-failed')).toEqual([]);
+		expect(existsSync(join(dir, 'm-7-e1.actions.jsonl.gz')), 'the game before the restore, at -e1').toBe(true);
+		const lines = linesOf(join(dir, 'm-7-e1.actions.jsonl.gz'));
+		expect(lines.map((l) => l.t)).toEqual(['header', 'cmd', 'end']);
+		expect((lines[1]!.cmd as { frame: { method: string } }).frame.method).toBe('before');
+	});
+
 	it('logs an act from its applied echo, never from the send, and other command kinds are not logged at all', async () => {
 		dir = mkdtempSync(join(tmpdir(), 'cardtable-recorder-'));
 		const inner = fakeFactory();

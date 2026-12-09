@@ -111,6 +111,27 @@ describe('createMatchRecordingWriter', () => {
 		expect(existsSync(join(blocked, 'm-3.actions.jsonl.gz'))).toBe(false);
 	});
 
+	it('a line that comes once an earlier epoch is finishing aside is dropped and counted, and the epoch still lands whole', async () => {
+		dir = mkdtempSync(join(tmpdir(), 'cardtable-recordings-'));
+		const logged: Record<string, unknown>[] = [];
+		const writer = createMatchRecordingWriter({
+			dir,
+			matchId: 'm-8',
+			actionsHeader: { matchId: 'm-8', roomId: null, server: '0.0.0', startedAt: '2026-01-01T00:00:00.000Z', spec: {}, game: { pin: null, bridge: 'def' } },
+			publicHeader: { matchId: 'm-8', roomId: null, seats: [{ name: 'A', ai: false }, { name: 'B', ai: false }], game: {}, startedAt: '2026-01-01T00:00:00.000Z' },
+			log: (e) => logged.push(e),
+		});
+		writer.actionCmd({ seat: 0, cmd: { n: 1 } });
+		const done = writer.finish({ endedAt: '2026-01-01T00:01:00.000Z', reason: 'restored' }, { endedAt: '2026-01-01T00:01:00.000Z', winner: null }, { aside: true });
+		// The old copy's last echo, after its finish began (`MatchRegistry.restore` while it is still live).
+		writer.actionCmd({ seat: 0, cmd: { n: 2 } });
+		await done;
+		expect.soft(logged.filter((e) => e.evt === 'recording-write-failed')).toEqual([]);
+		expect(existsSync(join(dir, 'm-8-e1.actions.jsonl.gz')), 'the earlier epoch, at -e1').toBe(true);
+		expect(linesOf(join(dir, 'm-8-e1.actions.jsonl.gz'))).toMatchObject([{ t: 'header', matchId: 'm-8' }, { t: 'cmd', cmd: { n: 1 } }, { t: 'end', reason: 'restored' }]);
+		expect(logged.filter((e) => e.evt === 'recording-late-lines')).toEqual([{ evt: 'recording-late-lines', matchId: 'm-8', which: 'actions', n: 1 }]);
+	});
+
 	it('a match restored on a new JVM keeps every earlier epoch beside it: `<id>-e1`, `-e2`, … and the latest under its own id', async () => {
 		dir = mkdtempSync(join(tmpdir(), 'cardtable-recordings-'));
 		const epoch = async (startedAt: string, at: number) => {
