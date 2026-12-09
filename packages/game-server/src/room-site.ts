@@ -10,6 +10,7 @@ import type { ForgetfulPeople } from './people.js';
 import type { PlatformRoomView, RoomCreateInput, RoomLobby } from './room/lobby.js';
 import type { ServedRooms } from './room/serve.js';
 import type { attachRoomFeed } from './room/watching.js';
+import type { KeyBook } from './stats/keys.js';
 
 export interface SiteState {
 	/** This instance's checkout: prod and PPE each have one. */
@@ -24,6 +25,8 @@ export interface SiteState {
 	roomFeed: ReturnType<typeof attachRoomFeed>;
 	roomClosed: (roomId: string, matches: readonly string[]) => void;
 	roomForfeited: (roomId: string, tableId: string, loser: string, matches: readonly string[]) => void;
+	/** Each friend's key by participant id, which a finished match's stats report names its players by. */
+	statsKeys: KeyBook;
 }
 
 export type SitePlugin = GamePlugin<Record<never, never>, SiteState>;

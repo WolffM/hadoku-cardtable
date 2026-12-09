@@ -28,7 +28,6 @@ import type { attachDraftSocket } from '../room/socket.js';
 import type { SiteState } from '@hadoku/game-server/room-site';
 import type { RoomStreams } from '@hadoku/game-server/stream/alloc';
 import type { StreamedMatchHost } from '@hadoku/game-server/play/runtimes/streamed';
-import type { KeyBook } from '@hadoku/game-server/stats/keys';
 import type { MatchStats } from '../stats/index.js';
 import type { TablesHandle } from '../http/routes.js';
 import type { loadTablesLibrary } from '../http/index.js';
@@ -51,7 +50,6 @@ export interface Cardtable extends SiteState {
 	forge: ReturnType<typeof jvmHostConfig>;
 	tournaments: AnonymisableTournaments;
 	events: Events;
-	statsKeys: KeyBook;
 	matchStats: MatchStats;
 	shortlistDir: string;
 	catalog: CardCatalog;
