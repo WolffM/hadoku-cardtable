@@ -16,8 +16,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   type Change,
-  GUARDS,
-  type Guard,
   type Land,
   PUSH_BUDGET,
   Repo,
@@ -33,6 +31,7 @@ import {
   universe,
   versionBumpOnly,
 } from './select-forge-tests.ts';
+import { GUARDS, type Guard } from './selector/guards.ts';
 import { fixtureSha, snapshotPath } from './snapshot-fixtures.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');

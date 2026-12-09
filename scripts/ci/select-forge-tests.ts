@@ -43,7 +43,7 @@
  *   the shard timing tables, the motion baseline        nothing (the nightly runs a new split)
  *   a unit test                                         nothing (`check` runs it)
  *   the engine pin, a package manifest, dependencies, workspace config, forge.yml, this
- *   script, card data                                   every spec + every jvm suite (a push: the
+ *   script and selector/, card data                     every spec + every jvm suite (a push: the
  *                                                       smoke set, and the engine's guards for the pin)
  *   an e2e spec, a jvm suite                            itself
  *   an e2e helper                                       the specs that use what it touched
@@ -71,6 +71,9 @@
  * and the components that use those classes render the ids near each use. A
  * spec "touches" a key when the key appears in the spec or in the e2e helper
  * functions the spec actually calls.
+ *
+ * This file holds the rules, `select` and the CLI; `selector/` holds what they
+ * read: `guards.ts` the hot-path table.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -80,6 +83,7 @@ import { parseArgs } from 'node:util';
 
 import type { Change } from '../../packages/devkit/src/lanes/changes.ts';
 import { exportOf, hadokuSubpath } from '../layers/exports.ts';
+import { GUARDS, type Guard } from './selector/guards.ts';
 
 export type { Change };
 
@@ -135,95 +139,6 @@ const HISTORY = 2000;
  * dependency bump a land then rebased over, two release-note commits a few seconds apart).
  */
 const LAND_GAP = 30;
-
-export interface Guard {
-  name: string;
-  /** The hot-path modules, by repo path. */
-  paths: RegExp;
-  /** Spec basenames. */
-  specs: string[];
-  /** jvm suite repo paths. */
-  jvm: string[];
-}
-
-/**
- * The hot paths: modules every match runs through, whose regressions surface far
- * from anything they render. A change to one always runs its guard family — the
- * specs and suites that pin its behaviour — on a push as on a dispatch. A server
- * play module one import below a hot module inherits its family. Names are
- * checked against the tree by the selector's test, so a renamed or merged spec
- * reds `check` until this table follows it.
- */
-export const GUARDS: Guard[] = [
-  {
-    name: 'the engine',
-    paths: /^(forge|games\/magic\/server\/src\/play\/bridge\/.*)$/,
-    specs: ['play.spec.ts', 'w68-untap.spec.ts', 'modal-arrows.spec.ts', 'w70-valakut.spec.ts', 'tt-cryptic.spec.ts', 'ee-thicket.spec.ts'],
-    jvm: ['games/magic/server/src/play/match-frames.jvm.test.ts', 'games/magic/server/src/play/mana-sources.jvm.test.ts'],
-  },
-  {
-    name: 'the server match',
-    paths: /^games\/magic\/server\/src\/play\/match\.ts$/,
-    specs: ['w68-untap.spec.ts', 'dead-bar.spec.ts', 'waiting.spec.ts', 'lg-gamelog.spec.ts', 'w62-bounce.spec.ts', 'played-card.spec.ts'],
-    jvm: ['games/magic/server/src/play/mana-sources.jvm.test.ts', 'games/magic/server/src/play/priority.jvm.test.ts'],
-  },
-  {
-    name: 'auto-pass and auto-pay',
-    paths: /^games\/magic\/server\/src\/play\/auto\.ts$/,
-    specs: ['w68-untap.spec.ts', 'w52-mana.spec.ts', 'unless-cost.spec.ts', 'w67-reveal.spec.ts', 'land-abilities.spec.ts'],
-    jvm: ['games/magic/server/src/play/auto.jvm.test.ts', 'games/magic/server/src/play/auto-pass-land.jvm.test.ts', 'games/magic/server/src/play/mana-sources.jvm.test.ts'],
-  },
-  {
-    name: 'pacing',
-    paths: /^games\/magic\/ui\/src\/play\/live\/pace\.ts$/,
-    specs: ['w47-pace.spec.ts', 'w71-tap-reveal.spec.ts', 'dead-bar.spec.ts', 'lg-gamelog.spec.ts', 'w67-shaman.spec.ts'],
-    jvm: [],
-  },
-  {
-    name: 'the client match state',
-    paths: /^games\/magic\/ui\/src\/play\/live\/match\.ts$/,
-    specs: ['dead-bar.spec.ts', 'w60-waiting.spec.ts', 'w55-withheld.spec.ts', 'w32.spec.ts', 'w54-blockers.spec.ts'],
-    jvm: [],
-  },
-  {
-    name: 'placement and gestures',
-    paths: /^games\/magic\/ui\/src\/play\/live\/((presence|presence-anchor|placed|stack-registry|stack-relays|presses)\.ts|gestures\/.*)$/,
-    specs: ['presence.spec.ts', 'played-card.spec.ts', 'w62-parked.spec.ts', 'w67-shaman.spec.ts', 'w70-tapped-drag.spec.ts', 'w71-tap-reveal.spec.ts'],
-    jvm: [],
-  },
-  {
-    // Magic's wrapper and the platform's route it calls: what a replay lists, serves and rebuilds.
-    name: 'the replays route',
-    paths: /^(games\/magic\/server\/src\/http\/replays|packages\/game-server\/src\/play\/recording\/replays)\.ts$/,
-    specs: ['w81-replay.spec.ts', 'replay-cursor.spec.ts', 'replay-art.spec.ts', 'fp-replay.spec.ts'],
-    jvm: [],
-  },
-  {
-    // Every sheet is global, so a rule in a sheet more than one component tree reads can move the board
-    // whatever classes it names (33e3f9dc's pod `.seat` collapsed every match). `css-ownership.test.ts`
-    // derives this list from the import graph and fails until it matches.
-    name: 'the shared stylesheets',
-    // `chrome.css`/`trim.css` moved into `packages/ui-shell/src/chrome/` (wave 92 §A); the alternative
-    // for them is a separate root, not another name under `games/magic/ui/src/chrome/`.
-    // `pod/PodSeats.css` dropped out (wave 119 §U): its block is now drawn by
-    // `packages/game-ui/src/seats/{SeatChip,SpectatorRow}.tsx` too, but that tree imports no CSS
-    // of its own — `screens/pod/PodSeats.tsx` imports the generic tree directly, so the two sides
-    // are connected (rule B) without this sheet being read by more than the one importer that
-    // always styled it.
-    // `packages/game-ui/src/components/Button.css`: the small bordered action's one
-    // look (`.ct-action`/`.ct-action--danger`), imported directly by every screen that draws it —
-    // Reset/Close, a deck's rename/delete, an inventory action, a pod seat's own action, a table's
-    // scorekeeping buttons — because those trees do not otherwise import each other (`ct-action` is
-    // in `css-ownership.test.ts`'s `SHARED`, like `button`).
-    // `play/live/placed.css`: read by the board's tree (`placed.ts`, the stack) and the seat's
-    // (`AbilityChip.tsx`, the emblem chips `seat.tsx` draws).
-    // `packages/game-ui/src/front/front-card.css`: the front card, read by `PatchNotesCard.tsx` and
-    // `Gallery.tsx`, two trees, so a game mounting either one gets the card painted.
-    paths: /^(games\/magic\/ui\/src\/(styles|screens\/(screens|LibraryScreen|SoundBuilder)|components\/(spectate|card-back)|rooms\/CloseRoom|play\/live\/placed)|packages\/(ui-shell\/src\/chrome\/(chrome|trim)|game-ui\/src\/(components\/Button|front\/front-card)))\.css$/,
-    specs: ['table-fit.spec.ts'],
-    jvm: [],
-  },
-];
 
 const NOTHING: RegExp[] = [
   /^docs\//,

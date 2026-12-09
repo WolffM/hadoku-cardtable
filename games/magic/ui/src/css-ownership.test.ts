@@ -33,14 +33,14 @@
  * `idOf`/`absOf` are the only two places that know there are several roots; everything below them
  * works on ids, as it always did.
  */
-// @reads games/magic/ui/src/ apps/ui/src/ packages/ui-shell/src/ packages/game-ui/src/ scripts/ci/select-forge-tests.ts
+// @reads games/magic/ui/src/ apps/ui/src/ packages/ui-shell/src/ packages/game-ui/src/ scripts/ci/selector/guards.ts
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
-import { GUARDS } from '../../../../scripts/ci/select-forge-tests.ts';
+import { GUARDS } from '../../../../scripts/ci/selector/guards.ts';
 import { exportOf } from '../../../../scripts/layers/exports.ts';
 
 const SRC = dirname(fileURLToPath(import.meta.url));
@@ -412,7 +412,7 @@ describe('css ownership', () => {
 
   it('a change to a sheet more than one tree reads runs the shared-stylesheet guard', () => {
     const guard = GUARDS.find((g) => g.name === 'the shared stylesheets');
-    expect(guard, 'select-forge-tests.ts guards the shared stylesheets').toBeDefined();
+    expect(guard, 'selector/guards.ts guards the shared stylesheets').toBeDefined();
     // The guard matches real repo paths, which differ by root: `games/magic/ui/src/…` or `apps/ui/src/…`
     // for a sheet this suite walked under `SRC` or `SITE`, `packages/<pkg>/src/…` for one walked under a package's root.
     const repoPath = (s: string): string => {
