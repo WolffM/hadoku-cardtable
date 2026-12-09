@@ -15,7 +15,7 @@
 
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { ClientFrameSchema, deltaKeyOf, safeParseServerFrame, type ClientFrame, type ServerFrame, DELTA_TYPE, cardIdOfState, deltaKey } from '@hadoku/forge-wire';
-import { buttonsFrame, deltaFrame, promptFrame, selectablesFrame, weaklyFrame } from '../../../packages/forge-wire/src/frames.testing.ts';
+import { buttonsFrame, deltaFrame, highlightFrame, promptFrame, selectablesFrame, weaklyFrame } from '../../../packages/forge-wire/src/frames.testing.ts';
 import {
 	selfAnswer,
 	MatchSnapshotSchema,
@@ -4248,6 +4248,40 @@ describe('hold-decide-forward', () => {
 			ask(h, 103, 0);
 			expect(picks(h)).toEqual([0, 1, 2].map(() => ({ kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: BOB }, triggerEvent: null })));
 			expect(methodsSent(h, SEAT1_ID, shown).filter((m) => m === 'showPromptMessage'), 'the two answered questions never reached the seat').toEqual([]);
+		});
+
+		/** A copy's window as Forge tags it with its input, its Cancel live; the seat picks the first with the box, the server the second. */
+		const answerTwoCopies = (h: Harness): number => {
+			const copy = (abilityId: number, more: number, input: number) => {
+				push(h, SEAT1_ID, selectables, input);
+				push(h, SEAT1_ID, targetPrompt(abilityId, more), input);
+				push(h, SEAT1_ID, buttonsFrame({ owner: 1, enable1: false, enable2: true }), input);
+			};
+			copy(101, 1, 18);
+			expect(h.match.session.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'selectPlayer', player: { kind: 'player', id: BOB }, triggerEvent: null, sameTarget: true }))).toEqual({ ok: true });
+			const answered = envelopesFor(h, SEAT1_ID).length;
+			copy(102, 0, 19);
+			return answered;
+		};
+		const liveBarsFrom = (h: Harness, from: number) =>
+			envelopesFor(h, SEAT1_ID)
+				.slice(from)
+				.filter((e) => e.frame.method === 'updateButtons' && (e.frame.enable1 || e.frame.enable2));
+
+		it('a copy answered by "same target for all" is not asked again when Forge shows its question with no input behind it', () => {
+			const echo = promptFrame('Valakut, the Molten Pinnacle - Select any target', { player: 1, card: VALAKUT });
+			const marksCleared = [highlightFrame([BOB], true, 'player'), highlightFrame([BOB], false, 'player'), { kind: 'notify', method: 'clearSelectables' }];
+			for (const between of [[], marksCleared]) {
+				const h = harness({}, { open: true });
+				closeDanglingBar(h, SEAT1_ID);
+				const answered = answerTwoCopies(h);
+				for (const frame of between) push(h, SEAT1_ID, frame);
+				push(h, SEAT1_ID, echo);
+				push(h, SEAT1_ID, buttonsFrame({ owner: 1, enable1: false, enable2: true }));
+				expect(picks(h), 'one pick per copy').toHaveLength(2);
+				expect(methodsSent(h, SEAT1_ID, answered).filter((m) => m === 'showPromptMessage'), 'the answered question is not asked again').toEqual([]);
+				expect(liveBarsFrom(h, answered), 'no live bar for it').toEqual([]);
+			}
 		});
 
 		it('the confirm of a trigger the server already answered is never put to the seat when its own window arrives late (w70-valakut, run 41176951792)', () => {
