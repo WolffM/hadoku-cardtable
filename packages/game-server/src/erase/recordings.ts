@@ -36,6 +36,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
+import { statSync } from 'node:fs';
 import { readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { UNNAMED } from '../room/constants.js';
@@ -199,7 +200,10 @@ function endIndex(dir: string) {
 		const path = join(dir, name);
 		let key: string;
 		try {
-			const s = await stat(path, { bigint: true });
+			// Synchronous on purpose: a boot runs this beside the catalog and the library warming in
+			// chunks, and an awaited stat per file waited out a turn behind them each, 4.75 s for 1852
+			// files that needed no read. The stats themselves take milliseconds.
+			const s = statSync(path, { bigint: true });
 			key = `${s.ino}:${s.ctimeNs}:${s.size}`;
 		} catch (err) {
 			// Retention may age a file out between the listing and this stat: it names no one now.

@@ -147,6 +147,27 @@ describe('the recordings erase index on disk', () => {
 		expect(saved()).toContain('uid-bob');
 	});
 
+	it('an up-to-date index answers in a few turns of the event loop, not one per file, so a busy boot cannot stretch it', async () => {
+		const files = 1000;
+		for (let i = 0; i < files; i++) match(dir, `m-${String(i).padStart(12, '0')}`, ['uid-bob']);
+		await recordingsStep(dir).warm();
+		// A boot's other warm-ups run in chunks of sync work between turns: each turn the index waits is one more chunk ahead of it.
+		let turns = 0;
+		let stop = false;
+		const competitor = (): void => {
+			if (stop) return;
+			turns++;
+			const from = performance.now();
+			while (performance.now() - from < 1);
+			setImmediate(competitor);
+		};
+		setImmediate(competitor);
+		expect(await recordingsStep(dir).warm()).toEqual({ files, unzipped: 0 });
+		stop = true;
+		// Its few reads (the saved index, the listing) take a turn or so each; a turn per file is thousands.
+		expect(turns).toBeLessThan(files / 10);
+	});
+
 	it('a saved index it cannot parse is an empty one: the archive is read again and the file replaced', async () => {
 		match(dir, 'm-000000000001', ['uid-alice']);
 		writeFileSync(join(dir, INDEX_FILE), '{"v":1,"files":[');
