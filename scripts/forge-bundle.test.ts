@@ -39,16 +39,12 @@ const LANE_SCRATCH = mkdtempSync(join(tmpdir(), 'forge-bundle-test-'));
 afterAll(() => rmSync(LANE_SCRATCH, { recursive: true, force: true }));
 
 // The fleet's JDK is on every node's PATH as `javac`, a link into the JDK's own
-// bin dir, where `jar` sits beside it (and is not linked). A node without it
-// skips the no-unzip/no-strings case below with a `::warning` naming the node,
-// so the job log says which node lacks it. FORGE_BUNDLE_TEST_JDK_BIN_DIR is
-// test-only (never the script's own interface): a proof run points it at a
-// path that does not exist to see that skip fire. The warning starts on a line
-// of its own: vitest's colour codes ahead of it would hide it from the runner.
+// bin dir, where `jar` sits beside it (and is not linked). The jar-fallback
+// case below fails on a node without it, naming the node and the bin dir it
+// looked in. FORGE_BUNDLE_TEST_JDK_BIN_DIR is test-only (never the script's own
+// interface): a proof run points it at a dir with no `jar` to see that fail.
 const REAL_JAVAC = spawnSync('/usr/bin/bash', ['-c', 'command -v javac || true'], { encoding: 'utf8' }).stdout.trim();
 const JDK_BIN_DIR = process.env.FORGE_BUNDLE_TEST_JDK_BIN_DIR ?? (REAL_JAVAC ? dirname(realpathSync(REAL_JAVAC)) : '');
-const HAS_JDK_JAR = JDK_BIN_DIR !== '' && existsSync(join(JDK_BIN_DIR, 'jar'));
-if (!HAS_JDK_JAR) console.log(`\n::warning title=forge-bundle.test.ts::no JDK \`jar\` on ${hostname()} (bin dir: ${JDK_BIN_DIR || 'no javac on PATH'}); the jar-fallback case skipped`);
 
 let fakeBinDir: string;
 // A PATH with every coreutil the script and its fakes need EXCEPT `unzip`
@@ -452,10 +448,12 @@ describe('scripts/forge-bundle.sh', () => {
   });
 
   // The CI runners run forge.yml's jobs with no `unzip` (and almost certainly no
-  // `strings`) on PATH; the JDK's own `jar` is there, beside `javac`. Skipped,
-  // with the warning above, on a node without the JDK: it proves the fallback
-  // exists, not this node's toolchain.
-  it.skipIf(!HAS_JDK_JAR)('a miss builds and verifies with no unzip/strings, via the JDK jar fallback', () => {
+  // `strings`) on PATH; the JDK's own `jar` is there, beside `javac`, on every node.
+  it('a miss builds and verifies with no unzip/strings, via the JDK jar fallback', () => {
+    expect(
+      JDK_BIN_DIR !== '' && existsSync(join(JDK_BIN_DIR, 'jar')),
+      `no JDK \`jar\` on ${hostname()} (bin dir: ${JDK_BIN_DIR || 'no javac on PATH'})`,
+    ).toBe(true);
     const cacheRoot = freshCacheRoot();
     const pin = freshPin();
 
