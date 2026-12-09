@@ -5,13 +5,13 @@
  * or a cap is hit.
  */
 
-import { closeSync, fstatSync, openSync, readFileSync, readSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, statSync } from 'node:fs';
+import { basename, join } from 'node:path';
 
 import { CONCEDE_ANSWER_MS } from '@hadoku/game-server/play/match/shell';
 import { concede, type LiveMatch } from '../../../../ui/src/play/live/match.ts';
 
-import type { Flag, MatchResult, ServerEnded } from './report.ts';
+import type { ExitedJvm, Flag, MatchResult, ServerEnded } from './report.ts';
 import type { Rng } from './rng.ts';
 import { driveSeat } from './seat-driver.ts';
 import { joinSeat, type SeatCrash } from './wire-transport.ts';
@@ -153,9 +153,9 @@ export function lastServerRows(path: string, matchId: string, from: number, n = 
  * so a click on one is refused; the line names no match, and the JVM may host others.
  */
 export function jvmStderrLines(serverLogFile: string, workDir: string, matchId: string, from: number, n = 30): string[] {
-  const placed = makeLogTail(serverLogFile, from)().find((row) => row.evt === 'match-placed' && row.matchId === matchId);
-  if (placed === undefined) return [`no match-placed row for ${matchId}`];
-  const file = join(workDir, String(placed.hostId), 'bridge.stderr.txt');
+  const host = placedHost(serverLogFile, matchId, from);
+  if (host === null) return [`no match-placed row for ${matchId}`];
+  const file = join(workDir, host, 'bridge.stderr.txt');
   let text: string;
   try {
     text = readFileSync(file, 'utf8');
@@ -169,10 +169,28 @@ export function jvmStderrLines(serverLogFile: string, workDir: string, matchId: 
     .map((line) => `stderr: ${line.slice(0, 400)}`);
 }
 
+/** The host id of the JVM the server placed `matchId` on (its `match-placed` row), or null. */
+function placedHost(serverLogFile: string, matchId: string, from: number): string | null {
+  const placed = makeLogTail(serverLogFile, from)().find((row) => row.evt === 'match-placed' && row.matchId === matchId);
+  return placed === undefined ? null : String(placed.hostId);
+}
+
+/** How much of an exited JVM's stderr a report keeps: an `OutOfMemoryError` and Forge's last lines before it, where the whole file is megabytes. */
+export const STDERR_TAIL = { lines: 60, bytes: 8 * 1024 };
+
+/** The JVM whose run dir is `run`, as the server keeps a crashed one (`CRASH_RECORD_FILES`): how it ended (`crash.json`) and the end of its `bridge.stderr.txt`. */
+export function exitedJvm(run: string): ExitedJvm {
+  const read = (name: string): Buffer | null => (existsSync(join(run, name)) ? readFileSync(join(run, name)) : null);
+  const crash = JSON.parse(read('crash.json')?.toString('utf8') ?? '{}') as Partial<ExitedJvm>;
+  const text = read('bridge.stderr.txt') ?? Buffer.from(`no bridge.stderr.txt in ${run}`);
+  // A tail that starts inside the file starts mid-line: that line is dropped.
+  const lines = text.subarray(-STDERR_TAIL.bytes).toString('utf8').split('\n').slice(text.length > STDERR_TAIL.bytes ? 1 : 0);
+  return { hostId: basename(run), code: crash.code ?? null, signal: crash.signal ?? null, at: crash.at ?? null, stderr: lines.filter((line) => line !== '').slice(-STDERR_TAIL.lines) };
+}
+
 /**
- * How the server ended a match itself, or null when it did not: its `ended` notice in its own words, and
- * whether the game had finished before it came. The client sets `over` with `ended`, so this, not `over`,
- * tells a match the server ended from one that was played out. A runner records it and raises no flag.
+ * How the server ended a match itself (its `ended` notice, in its words), or null. The client sets `over` with `ended`, so
+ * this, not `over`, tells it from a match played out. A runner records it and raises no flag.
  */
 export function serverEndedDetail(match: Pick<LiveMatch, 'ended' | 'finished'>): ServerEnded | null {
   return match.ended === null ? null : { reason: match.ended.message, afterGameOver: match.finished };
@@ -239,6 +257,8 @@ export async function runMatch(opts: RunMatchOptions): Promise<MatchResult> {
     // A 503 is the server saying it cannot host a match (its ceiling, a drain, no Forge, no JVM):
     // nothing about this deck, so no flag — the run stops on it (`stopReason`).
     const serverFull = started201.status === 503;
+    const run = /; see (.+)\/bridge\.stderr\.txt/.exec(started201.error)?.[1]; // a start the JVM's exit refused names its run dir
+    const jvm = run === undefined ? undefined : exitedJvm(run);
     return {
       matchId: 'unstarted',
       deck: opts.decks,
@@ -248,6 +268,7 @@ export async function runMatch(opts: RunMatchOptions): Promise<MatchResult> {
       turns: null,
       outcome: serverFull ? 'refused' : 'crashed',
       refused: { status: started201.status, error: started201.error },
+      ...(jvm === undefined ? {} : { exitedJvm: jvm }),
       decisions: 0,
       flags: serverFull
         ? []
@@ -261,7 +282,7 @@ export async function runMatch(opts: RunMatchOptions): Promise<MatchResult> {
               turn: null,
               phase: null,
               detail: `POST /api/play/matches refused: ${started201.error} (HTTP ${started201.status})`,
-              context: [],
+              context: (jvm?.stderr ?? []).map((line) => `stderr: ${line}`),
               at: new Date().toISOString(),
             },
           ],
@@ -358,6 +379,7 @@ export async function runMatch(opts: RunMatchOptions): Promise<MatchResult> {
   if (crashed !== null) extra.push(noFinishFlag(`${troubleDetail(crashed)}${notEnded}`, evidence));
   // The server ended the match itself, as it does when Forge stops (`Match.fail`): its notice says why.
   const serverEnded = serverEndedDetail(match);
+  const host = serverEnded === null ? null : placedHost(opts.serverLogFile, matchId, logStart);
   // A long game or the run's own budget is no finding, but a concede that did not end it still is.
   if (crashed === null && unfinished && !timedOut && !ended) extra.push(noFinishFlag(`stopped (${reason})${notEnded}`, evidence));
 
@@ -387,6 +409,7 @@ export async function runMatch(opts: RunMatchOptions): Promise<MatchResult> {
     turns,
     outcome,
     ...(serverEnded === null ? {} : { serverEnded }),
+    ...(host === null ? {} : { exitedJvm: exitedJvm(join(opts.workDir, host)) }),
     decisions,
     flags: [...flags, ...extra],
   };

@@ -41,15 +41,18 @@ export interface MatchResult {
   refused?: { status: number; error: string };
   /** The server ended this match itself (its `ended` notice): the match is `crashed`, and this is no flag. */
   serverEnded?: ServerEnded;
+  /** The JVM a crash was on, as `runMatch` read it; `buildReport` moves it to `exitedJvms` and leaves its host id in `jvm`. */
+  exitedJvm?: ExitedJvm;
+  jvm?: string;
   decisions: number;
   flags: Flag[];
 }
 
 /** The server's ending notice in its own words (`serverEndedDetail`), and whether the game had finished before it came. */
-export interface ServerEnded {
-  reason: string;
-  afterGameOver: boolean;
-}
+export interface ServerEnded { reason: string; afterGameOver: boolean }
+
+/** A JVM a crashed match was on, from the run dir the server kept (`exitedJvm`): how it ended (`crash.json`; nulls where it holds none) and the end of its stderr. */
+export interface ExitedJvm { hostId: string; code: number | null; signal: string | null; at: string | null; stderr: string[] }
 
 export interface MonkeyReport {
   startedAt: string;
@@ -62,6 +65,8 @@ export interface MonkeyReport {
   stopped: string | null;
   /** The run's time ran out (`--budget-ms`) with this many matches never started, or null when none were left. */
   outOfTime: { budgetMs: number; unstarted: number } | null;
+  /** Each JVM a crash was on, once, in the order the crashes came. */
+  exitedJvms?: ExitedJvm[];
   summary: {
     matches: number;
     flagged: number;
@@ -101,15 +106,18 @@ export function buildReport(
   const flagged = matches.flatMap((m) => m.flags);
   const byKind = emptyByKind();
   for (const f of flagged) byKind[f.kind] += 1;
+  const exitedJvms = new Map<string, ExitedJvm>();
+  for (const j of matches.flatMap((m) => m.exitedJvm ?? [])) if (!exitedJvms.has(j.hostId)) exitedJvms.set(j.hostId, j);
   return {
     startedAt,
     finishedAt: new Date().toISOString(),
     seed,
     decksCovered,
-    matches,
+    matches: matches.map(({ exitedJvm, ...m }) => (exitedJvm === undefined ? m : { ...m, jvm: exitedJvm.hostId })),
     flagged,
     stopped,
     outOfTime,
+    exitedJvms: [...exitedJvms.values()],
     summary: { matches: matches.length, flagged: flagged.length, byKind },
   };
 }
@@ -140,7 +148,5 @@ export function summaryText(report: MonkeyReport): string {
 const countEach = (keys: string[]): [string, number][] => [...keys.reduce((n, k) => n.set(k, (n.get(k) ?? 0) + 1), new Map<string, number>())];
 
 /** Why a crashed match crashed: the server's ending notice, its refusal to start it, or the flag that ended it; a server path cut off, as the seat's notice cuts it. */
-function crashReason(m: MatchResult): string {
-  const why = m.serverEnded?.reason ?? (m.refused === undefined ? m.flags.find((f) => f.kind === 'no-finish')?.detail : `start refused: ${m.refused.error}`) ?? 'no reason recorded';
-  return why.split('; see ')[0]!;
-}
+const crashReason = (m: MatchResult): string =>
+  (m.serverEnded?.reason ?? (m.refused === undefined ? m.flags.find((f) => f.kind === 'no-finish')?.detail : `start refused: ${m.refused.error}`) ?? 'no reason recorded').split('; see ')[0]!;

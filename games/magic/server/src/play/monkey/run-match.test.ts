@@ -1,16 +1,21 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { Server } from 'socket.io';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import { MATCH_EVENTS, MATCH_REPORT_KINDS } from '@hadoku/shared';
 import { socketPath } from '@hadoku/game-ui/room/socket-options.ts';
 import { closeMatch, type MatchTrouble } from '../../../../ui/src/play/live/match.ts';
 
 import { makeRng } from './rng.ts';
-import { runMatch, serverEndedDetail, stopFor } from './run-match.ts';
+import { exitedJvm, runMatch, serverEndedDetail, STDERR_TAIL, stopFor, type RunMatchOptions } from './run-match.ts';
 import { joinSeat, troubleEndsMatch } from './wire-transport.ts';
-import { listenApp } from '@hadoku/game-server/listen.testing';
+import { closeListened, listenApp } from '@hadoku/game-server/listen.testing';
+
+afterEach(closeListened);
 
 describe('joinSeat', () => {
   it('counts what Forge turned away, hands every frame to onWire, and keeps the trouble that ends the match', async () => {
@@ -88,7 +93,70 @@ describe('serverEndedDetail', () => {
   });
 });
 
+/** A match against a stand-in at `origin`, with no server log or work dir of its own. */
+const options = (origin: string): RunMatchOptions => ({
+  origin,
+  prefix: '/cardtable',
+  cookie: 'SESSION_COOKIE=monkey',
+  seed: 1,
+  rng: makeRng(1),
+  decks: { seat0: 'A', seat1: 'B' },
+  deckRefs: { seat0: { id: 'a', era: 'modern' }, seat1: { id: 'b', era: 'modern' } },
+  stuckMs: 20_000,
+  matchTimeoutMs: 20_000,
+  turnCap: 60,
+  turnStallMs: 20_000,
+  stopAt: Infinity,
+  serverLogFile: '/nonexistent',
+  workDir: '/nonexistent',
+});
+
+/** A run dir as the server keeps a crashed JVM's: its `crash.json` and a `bridge.stderr.txt` of `lines`. */
+function keptRun(lines: string[]): string {
+  const run = join(mkdtempSync(join(tmpdir(), 'monkey-run-')), 'h-000000000001');
+  mkdirSync(run);
+  writeFileSync(join(run, 'crash.json'), JSON.stringify({ id: 'h-000000000001', reason: 'the JVM exited (code 3, signal null)', code: 3, signal: null, at: '2026-01-01T00:00:00.000Z' }));
+  writeFileSync(join(run, 'bridge.stderr.txt'), `${lines.join('\n')}\n`);
+  return run;
+}
+
+describe('exitedJvm', () => {
+  it('reads how the JVM ended and the end of its stderr, its last lines within the byte cap', () => {
+    const long = Array.from({ length: 200 }, (_, i) => `${String(i).padStart(3, '0')} ${'x'.repeat(196)}`);
+    const run = keptRun([...long, 'java.lang.OutOfMemoryError: Java heap space']);
+    const jvm = exitedJvm(run);
+    rmSync(join(run, '..'), { recursive: true, force: true });
+    expect(jvm).toMatchObject({ hostId: 'h-000000000001', code: 3, signal: null, at: '2026-01-01T00:00:00.000Z' });
+    expect(jvm.stderr.at(-1)).toBe('java.lang.OutOfMemoryError: Java heap space');
+    expect(Buffer.byteLength(jvm.stderr.join('\n'))).toBeLessThanOrEqual(STDERR_TAIL.bytes);
+    expect(long).toContain(jvm.stderr[0]);
+  });
+
+  it('keeps at most its last lines, and says when a dir holds no crash record', () => {
+    const run = keptRun(Array.from({ length: 100 }, (_, i) => `line ${i}`));
+    rmSync(join(run, 'crash.json'));
+    const jvm = exitedJvm(run);
+    rmSync(join(run, '..'), { recursive: true, force: true });
+    expect(jvm.stderr).toEqual(Array.from({ length: STDERR_TAIL.lines }, (_, i) => `line ${100 - STDERR_TAIL.lines + i}`));
+    expect(jvm).toMatchObject({ code: null, signal: null, at: null });
+  });
+});
+
 describe('runMatch', () => {
+  it("a start the JVM's exit refused carries that JVM's stderr, on its flag and in the result", async () => {
+    const run = keptRun(['[bridge] match m-1: started', 'java.lang.OutOfMemoryError: Java heap space']);
+    const { base } = await listenApp((_req, res) => {
+      res.writeHead(500, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ error: `the JVM exited (code 3, signal null); see ${run}/bridge.stderr.txt` }));
+    });
+    const result = await runMatch(options(base));
+    rmSync(join(run, '..'), { recursive: true, force: true });
+    expect(result.outcome).toBe('crashed');
+    expect(result.exitedJvm).toMatchObject({ hostId: 'h-000000000001', code: 3 });
+    expect(result.flags.map((f) => f.context)).toEqual([['stderr: [bridge] match m-1: started', 'stderr: java.lang.OutOfMemoryError: Java heap space']]);
+  });
+
+
   it('a match the server ended is crashed, with the notice in its words, and raises no flag', async () => {
     const http = createServer((_req, res) => {
       res.writeHead(201, { 'content-type': 'application/json' });
@@ -103,22 +171,7 @@ describe('runMatch', () => {
     });
     const { base } = await listenApp(http);
     try {
-      const result = await runMatch({
-        origin: base,
-        prefix: '/cardtable',
-        cookie: 'SESSION_COOKIE=monkey',
-        seed: 1,
-        rng: makeRng(1),
-        decks: { seat0: 'A', seat1: 'B' },
-        deckRefs: { seat0: { id: 'a', era: 'modern' }, seat1: { id: 'b', era: 'modern' } },
-        stuckMs: 20_000,
-        matchTimeoutMs: 20_000,
-        turnCap: 60,
-        turnStallMs: 20_000,
-        stopAt: Infinity,
-        serverLogFile: '/nonexistent',
-        workDir: '/nonexistent',
-      });
+      const result = await runMatch(options(base));
       expect(result.outcome).toBe('crashed');
       expect(result.serverEnded).toEqual({ reason: ENDED.message, afterGameOver: false });
       expect(result.flags).toEqual([]);

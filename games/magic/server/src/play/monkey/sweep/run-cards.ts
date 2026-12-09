@@ -63,7 +63,6 @@ export interface CardResult {
   decisions: number;
   /** Why the match ended: the plan finished, the game ended, the wall, or a broken connection or the server ending it. */
   ended: 'done' | 'game-over' | 'timed-out' | 'crashed' | 'unstarted';
-  /** The server ended the match itself: `crashed`, with its notice, and no flag. */
   serverEnded?: ServerEnded;
   ms: number;
   flags: Flag[];

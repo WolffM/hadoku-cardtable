@@ -70,4 +70,11 @@ describe('a night with a JVM that exited', () => {
     expect(lines.slice(at, at + 3)).toEqual(['crashed: 3', `  2x ${NOTICE}`, '  1x start refused: the JVM exited (code 3, signal null)']);
     expect(lines.at(-1)).toBe('outcomes: crashed=3, lost=1');
   });
+
+  it('carries each exited JVM once, and each crash names the JVM it was on', () => {
+    const jvm = { hostId: 'h-000000000001', code: 3, signal: null, at: '2026-01-01T00:00:00.000Z', stderr: ['java.lang.OutOfMemoryError: Java heap space'] };
+    const report = buildReport(1, [], matches.map((m) => (m.outcome === 'crashed' ? { ...m, exitedJvm: jvm } : m)), '', null);
+    expect(report.exitedJvms).toEqual([jvm]);
+    expect(report.matches.map((m) => [m.jvm, m.exitedJvm])).toEqual([...Array(3).fill(['h-000000000001', undefined]), [undefined, undefined]]);
+  });
 });

@@ -48,7 +48,6 @@ export interface PvpResult {
   seed: number;
   turns: number | null;
   outcome: 'over' | 'turn-capped' | 'cut-short' | 'timed-out' | 'crashed' | 'unstarted';
-  /** The server ended the match itself: `crashed`, with its notice, and no flag. */
   serverEnded?: ServerEnded;
   decisions: [number, number];
   flags: Flag[];
