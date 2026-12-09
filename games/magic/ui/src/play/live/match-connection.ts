@@ -1,18 +1,34 @@
 /*
- * A live match's connection: what leaves for the server (the send queue, and the acts held while the
- * socket is down) and how the seat gets and keeps its place in the server's stream (the join and its
- * retries, the resync and its guard, the reload for a newer server).
+ * A live match's connection: the send queue, the join and its retries, the resync and its guard, the
+ * reload for a newer server, and the order of what comes in. It never loads the driver (`./match.ts`):
+ * what it needs of it is the {@link MatchDriver} handed over once per board ({@link connectMatch}).
  *
- * It never loads the driver (`./match.ts`, which loads it): what it needs of the driver is the
- * {@link MatchDriver} the driver hands it once per board ({@link connectMatch}).
+ * ## Sequencing: `classifySeq`, the same four answers as the draft
+ *
+ *  - `ok` — the next frame. Apply it and advance the cursor.
+ *  - `duplicate` — already seen. DROP, and ask for nothing. Retransmits come in
+ *    bursts; a client that resynced on "anything that isn't ok" answers a burst
+ *    with a request storm. `needsResync` is what gets this right, and
+ *    `verdict !== 'ok'` is never spelled in this file.
+ *  - `gap` — frames were missed. The state channel is a delta stream, so this
+ *    frame cannot be folded onto what we hold. Drop it and resync.
+ *  - `epoch-change` — the match process restarted. Everything local is about a
+ *    process that no longer exists: discard it, then refetch.
+ *
+ * While a snapshot is in flight (the join, or a resync) inbound frames are
+ * BUFFERED, not classified: the cursor they would be compared against is about
+ * to be replaced. When the snapshot lands the buffer is replayed through the
+ * same rules, so a frame the snapshot already covers comes out `duplicate` and
+ * is dropped, and one that follows it comes out `ok`.
  */
 
-import { ServerBuildSchema, type Placement } from '@hadoku/shared';
-import { CHECKED_ACTS, type ClientAbort } from '@hadoku/forge-wire';
+import { asSeqCursor, ServerBuildSchema, type Placement } from '@hadoku/shared';
+import { CHECKED_ACTS, safeParseServerFrame, type ClientAbort, type ServerFrame } from '@hadoku/forge-wire';
+import { classifySeq, needsResync } from '@wolffm/rooms-protocol';
 import { trackConnection } from '@hadoku/game-ui/track-connection.ts';
 import { withSettledTabId } from '@hadoku/game-ui/room/tab-id.ts';
 import { serverReleaseIsNewer, unreadableMeansStale } from '@hadoku/game-ui/stale-build.ts';
-import { abortFrame, MATCH_EVENTS, parseMatchAck, type ClientEnvelope, type MatchRequest, type MatchSnapshot, type TransportIssue } from './transport.ts';
+import { abortFrame, MATCH_EVENTS, parseMatchAck, parseServerEnvelope, type ClientEnvelope, type MatchRequest, type MatchSnapshot, type ServerEnvelope, type TransportIssue } from './transport.ts';
 import { connectionFacts, drops, invalidFacts, reportConnecting, reporters, reportRejoin } from './match-reports.ts';
 import type { LiveMatch, LiveMatchOptions, StaleBuildReload } from './match-types.ts';
 
@@ -21,6 +37,7 @@ export interface MatchDriver {
   notify(match: LiveMatch): void;
   refuseInput(match: LiveMatch, errors: TransportIssue[]): void;
   adoptSnapshot(match: LiveMatch, snapshot: MatchSnapshot): void;
+  discardLocal(match: LiveMatch): void;
 }
 
 /** Boards `closeMatch` has closed: a join still on its way to one is not sent, and its answer, or its timeout, changes nothing. */
@@ -33,12 +50,10 @@ const drivers = new WeakMap<LiveMatch, MatchDriver>();
 const notify = (match: LiveMatch): void => drivers.get(match)!.notify(match);
 const refuseInput = (match: LiveMatch, errors: TransportIssue[]): void => drivers.get(match)!.refuseInput(match, errors);
 const adoptSnapshot = (match: LiveMatch, snapshot: MatchSnapshot): void => drivers.get(match)!.adoptSnapshot(match, snapshot);
+const discardLocal = (match: LiveMatch): void => drivers.get(match)!.discardLocal(match);
 
 /**
- * `match`'s connection, driven by `driver`: the server's build heard, the socket tracked, the trouble
- * before a first snapshot reported, and the join sent.
- *
- * The join goes out at once (socket.io buffers an emit made before the
+ * `match`'s connection, driven by `driver`. The join goes out at once (socket.io buffers an emit made before the
  * handshake) and again on every RE-connect, which is what returns a refreshed
  * browser to its seat. The first `connect` is not a re-join — joining twice
  * would fetch two snapshots for nothing. Same rule as the draft's driver.
@@ -103,6 +118,11 @@ function sendHeldActs(match: LiveMatch): void {
   for (const envelope of held) match.transport.emit(MATCH_EVENTS.clientToServer, envelope);
 }
 
+/** A payload addressed to another match: refused, naming both. */
+export function otherMatch(match: LiveMatch, what: string, matchId: string): void {
+  refuseInput(match, [{ path: '$.matchId', message: `${what} for match ${matchId}, not ${match.matchId}` }]);
+}
+
 export function sendAbort(match: LiveMatch, callId: string, reason: ClientAbort['reason'], detail: string): void {
   send(match, abortFrame(callId, reason, detail));
   match.stats.aborts += 1;
@@ -132,7 +152,7 @@ const NOT_JOINED = 'not-joined';
  * a long gap produces several out-of-order frames in a row, and one snapshot
  * answers all of them.
  */
-export function fetchSnapshot(match: LiveMatch, kind: 'join' | 'resync'): void {
+function fetchSnapshot(match: LiveMatch, kind: 'join' | 'resync'): void {
   if (match.awaitingSnapshot || match.reloading || closedMatches.has(match)) return;
   if (kind === 'join' && match.tabId === null) {
     withSettledTabId((tabId) => {
@@ -236,7 +256,84 @@ function reloadForServer(match: LiveMatch, cause: 'newer-release' | 'unreadable'
 }
 
 /** A frame or ack this page could not read: a reload, when the server's build may be one this page predates. */
-export function reloadIfUnreadable(match: LiveMatch): boolean {
+function reloadIfUnreadable(match: LiveMatch): boolean {
   const stale = staleBuilds.get(match);
   return stale !== undefined && unreadableMeansStale(stale.page, match.serverBuild) && reloadForServer(match, 'unreadable');
+}
+
+/* ── Inbound ─────────────────────────────────────────────────────────── */
+
+/** An ask that failed to parse still has to be answered, if it can be addressed. */
+function callIdOf(frame: unknown): string | null {
+  if (typeof frame !== 'object' || frame === null) return null;
+  const f = frame as { kind?: unknown; callId?: unknown };
+  return f.kind === 'ask' && typeof f.callId === 'string' && f.callId !== '' ? f.callId : null;
+}
+
+/**
+ * One inbound `forge:s2c` payload in its place in the stream: the frame to deliver and its envelope once
+ * it is the next one and reads; null when it was buffered, dropped, refused or asked for a resync.
+ */
+export function sequence(match: LiveMatch, raw: unknown): { envelope: ServerEnvelope; frame: ServerFrame } | null {
+  if (match.reloading) return null;
+  if (match.awaitingSnapshot) {
+    match.buffer.push(raw);
+    match.stats.buffered += 1;
+    return null;
+  }
+
+  const envelope = parseServerEnvelope(raw);
+  if (!envelope.ok) {
+    // No cursor we can trust, so no position in the stream: counted, dropped.
+    refuseInput(match, envelope.errors);
+    return null;
+  }
+  const { matchId, cursor, frame: rawFrame } = envelope.value;
+  if (matchId !== match.matchId) {
+    otherMatch(match, 'a frame', matchId);
+    return null;
+  }
+
+  const verdict = classifySeq(match.cursor === null ? null : asSeqCursor(match.cursor), asSeqCursor(cursor));
+  match.lastVerdict = verdict;
+
+  if (verdict === 'duplicate') {
+    // Drop. No resync, and no re-applying a delta we already folded.
+    match.stats.duplicatesDropped += 1;
+    notify(match);
+    return null;
+  }
+  if (verdict === 'epoch-change') {
+    // A different match process. The cursor is meaningless across epochs, and
+    // so is every object we hold — discard first, then refetch.
+    match.stats.epochChanges += 1;
+    discardLocal(match);
+  } else if (verdict === 'gap') {
+    match.stats.gaps += 1;
+  }
+  if (needsResync(verdict)) {
+    fetchSnapshot(match, 'resync');
+    notify(match);
+    return null;
+  }
+
+  const parsed = safeParseServerFrame(rawFrame);
+  if (!parsed.ok) {
+    // Its position is known and its content is not, so the state we hold is
+    // now behind the server's. Do NOT advance the cursor; resync. An ask that
+    // cannot be read is still answered, or Forge waits on it forever.
+    refuseInput(match, parsed.errors);
+    // A newer server's: the ask is re-sent to the reloaded page, so it is not refused here.
+    if (reloadIfUnreadable(match)) return null;
+    const callId = callIdOf(rawFrame);
+    if (callId !== null) sendAbort(match, callId, 'unsupported', 'the ask did not parse on this client');
+    fetchSnapshot(match, 'resync');
+    notify(match);
+    return null;
+  }
+
+  match.cursor = cursor;
+  match.stats.applied += 1;
+  match.resyncsWithoutProgress = 0;
+  return { envelope: envelope.value, frame: parsed.value };
 }

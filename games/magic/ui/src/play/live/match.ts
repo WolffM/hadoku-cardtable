@@ -13,26 +13,8 @@
  * It is shaped on purpose like the draft's socket driver
  * (`games/magic/ui/src/draft/socket.ts`): a transport seam of a few methods, a mutable
  * handle with counters, `ingest` as the one entry point for inbound frames,
- * and the same sequencing rules. The transport contract itself is
- * `./transport.ts`.
- *
- * ## Sequencing: `classifySeq`, the same four answers as the draft
- *
- *  - `ok` — the next frame. Apply it and advance the cursor.
- *  - `duplicate` — already seen. DROP, and ask for nothing. Retransmits come in
- *    bursts; a client that resynced on "anything that isn't ok" answers a burst
- *    with a request storm. `needsResync` is what gets this right, and
- *    `verdict !== 'ok'` is never spelled in this file.
- *  - `gap` — frames were missed. The state channel is a delta stream, so this
- *    frame cannot be folded onto what we hold. Drop it and resync.
- *  - `epoch-change` — the match process restarted. Everything local is about a
- *    process that no longer exists: discard it, then refetch.
- *
- * While a snapshot is in flight (the join, or a resync) inbound frames are
- * BUFFERED, not classified: the cursor they would be compared against is about
- * to be replaced. When the snapshot lands the buffer is replayed through the
- * same rules, so a frame the snapshot already covers comes out `duplicate` and
- * is dropped, and one that follows it comes out `ok`.
+ * and the same sequencing rules (`./match-connection.ts`). The transport
+ * contract itself is `./transport.ts`.
  *
  * ## Every ask is rendered, and every ask is answered exactly once
  *
@@ -212,10 +194,9 @@
 
 import { POOL_COLORS } from '@hadoku/deck';
 import type { Look, Placement, RestartAct, TakeBackKind } from '@hadoku/shared';
-import { ART_EVENT, asSeqCursor, DECK_COLORS_EVENT, DeckColorsSchema, lookOrNone, RestartStateSchema, restartTurnFrame, selfAnswer } from '@hadoku/shared';
+import { ART_EVENT, DECK_COLORS_EVENT, DeckColorsSchema, lookOrNone, RestartStateSchema, restartTurnFrame, selfAnswer } from '@hadoku/shared';
 import {
   REPLY_SCHEMAS,
-  safeParseServerFrame,
   type BlockingMethod,
   type ClientAbort,
   type ServerFrame,
@@ -227,7 +208,6 @@ import {
   intOf,
   strOf,
 } from '@hadoku/forge-wire';
-import { classifySeq, needsResync } from '@wolffm/rooms-protocol';
 
 import { normalizeAvatarId } from '@hadoku/game-ui/room/avatar.ts';
 import { keepUnchangedCards, manaCostTokens, toBoardView } from '../adapter.ts';
@@ -249,7 +229,6 @@ import {
   MATCH_EVENTS,
   parseMatchRole,
   parseMatchSeats,
-  parseServerEnvelope,
   PhaseStopSchema,
   phaseStopFrame,
   replyFrame,
@@ -264,7 +243,7 @@ import {
   type TransportIssue,
 } from './transport.ts';
 import { hiddenWatches, reportAskTiming, reportClient, startAskClock, watchdogs } from './match-reports.ts';
-import { closedMatches, connectMatch, fetchSnapshot, reloadIfUnreadable, send, sendAbort, snapshotFailed, type MatchDriver } from './match-connection.ts';
+import { closedMatches, connectMatch, otherMatch, send, sendAbort, sequence, snapshotFailed } from './match-connection.ts';
 import { lifePayer, payingMana, poolPays } from './payment.ts';
 import { attackDefenders, attackersLeft, attackInputLive, blockTargets, declaredAttackers, declaredBlockers, declaringCombat, noteAttackIntent } from './combat.ts';
 import type { HeldChange, HeldFrame, LiveAsk, LiveButtons, LiveClickables, LiveMatch, LiveMatchOptions, MatchStats, MatchTransport } from './match-types.ts';
@@ -407,9 +386,6 @@ function newMatch(options: LiveMatchOptions): LiveMatch {
   };
 }
 
-/** What the connection (`./match-connection.ts`) asks of this driver. */
-const DRIVER: MatchDriver = { notify, refuseInput, adoptSnapshot };
-
 /**
  * Connect, join, listen: the game's own events are heard here, the connection is `./match-connection.ts`'s.
  */
@@ -464,7 +440,7 @@ export function startMatch(options: LiveMatchOptions): LiveMatch {
     preloadMatchArt(match.matchId, payload);
   });
 
-  connectMatch(match, options, DRIVER);
+  connectMatch(match, options, { notify, refuseInput, adoptSnapshot, discardLocal });
   return match;
 }
 
@@ -744,11 +720,6 @@ function refuseInput(match: LiveMatch, errors: TransportIssue[]): void {
   match.lastInvalid = errors;
   match.stats.invalid += 1;
   notify(match);
-}
-
-/** A payload addressed to another match: refused, naming both. */
-function otherMatch(match: LiveMatch, what: string, matchId: string): void {
-  refuseInput(match, [{ path: '$.matchId', message: `${what} for match ${matchId}, not ${match.matchId}` }]);
 }
 
 /**
@@ -1575,7 +1546,6 @@ export function closeMatch(match: LiveMatch): void {
   notify(match);
 }
 
-/** A snapshot the join or a resync brought (`./match-connection.ts`'s `fetchSnapshot`): the board drawn again from it. */
 function adoptSnapshot(match: LiveMatch, snapshot: MatchSnapshot): void {
   if (snapshot.matchId !== match.matchId) {
     snapshotFailed(match, `asked for match ${match.matchId}, was sent a snapshot of ${snapshot.matchId}`);
@@ -1748,13 +1718,6 @@ function redraw(match: LiveMatch): void {
 
 /* ── Inbound ─────────────────────────────────────────────────────────── */
 
-/** An ask that failed to parse still has to be answered, if it can be addressed. */
-function callIdOf(frame: unknown): string | null {
-  if (typeof frame !== 'object' || frame === null) return null;
-  const f = frame as { kind?: unknown; callId?: unknown };
-  return f.kind === 'ask' && typeof f.callId === 'string' && f.callId !== '' ? f.callId : null;
-}
-
 /**
  * One inbound `forge:s2c` payload.
  *
@@ -1766,69 +1729,11 @@ export function ingest(match: LiveMatch, raw: unknown): void {
 }
 
 function ingestNow(match: LiveMatch, raw: unknown): void {
-  if (match.reloading) return;
-  if (match.awaitingSnapshot) {
-    match.buffer.push(raw);
-    match.stats.buffered += 1;
-    return;
-  }
-
-  const envelope = parseServerEnvelope(raw);
-  if (!envelope.ok) {
-    // No cursor we can trust, so no position in the stream: counted, dropped.
-    refuseInput(match, envelope.errors);
-    return;
-  }
-  const { matchId, cursor, frame: rawFrame } = envelope.value;
-  if (matchId !== match.matchId) {
-    otherMatch(match, 'a frame', matchId);
-    return;
-  }
-
-  const verdict = classifySeq(match.cursor === null ? null : asSeqCursor(match.cursor), asSeqCursor(cursor));
-  match.lastVerdict = verdict;
-
-  if (verdict === 'duplicate') {
-    // Drop. No resync, and no re-applying a delta we already folded.
-    match.stats.duplicatesDropped += 1;
-    notify(match);
-    return;
-  }
-  if (verdict === 'epoch-change') {
-    // A different match process. The cursor is meaningless across epochs, and
-    // so is every object we hold — discard first, then refetch.
-    match.stats.epochChanges += 1;
-    discardLocal(match);
-  } else if (verdict === 'gap') {
-    match.stats.gaps += 1;
-  }
-  if (needsResync(verdict)) {
-    fetchSnapshot(match, 'resync');
-    notify(match);
-    return;
-  }
-
-  const parsed = safeParseServerFrame(rawFrame);
-  if (!parsed.ok) {
-    // Its position is known and its content is not, so the state we hold is
-    // now behind the server's. Do NOT advance the cursor; resync. An ask that
-    // cannot be read is still answered, or Forge waits on it forever.
-    refuseInput(match, parsed.errors);
-    // A newer server's: the ask is re-sent to the reloaded page, so it is not refused here.
-    if (reloadIfUnreadable(match)) return;
-    const callId = callIdOf(rawFrame);
-    if (callId !== null) sendAbort(match, callId, 'unsupported', 'the ask did not parse on this client');
-    fetchSnapshot(match, 'resync');
-    notify(match);
-    return;
-  }
-
-  match.cursor = cursor;
-  match.stats.applied += 1;
-  match.resyncsWithoutProgress = 0;
-  const { displayOnly, forceNotice, revealOver, input } = envelope.value;
-  const held: HeldFrame = { frame: parsed.value, displayOnly, forceNotice, revealOver, input, rx: receivedAt(raw) };
-  if (envelope.value.pairsWithNext === true) match.windowHalf.push(held);
+  const next = sequence(match, raw);
+  if (next === null) return;
+  const { displayOnly, forceNotice, revealOver, input, pairsWithNext } = next.envelope;
+  const held: HeldFrame = { frame: next.frame, displayOnly, forceNotice, revealOver, input, rx: receivedAt(raw) };
+  if (pairsWithNext === true) match.windowHalf.push(held);
   else {
     const chain = [...match.windowHalf, held];
     match.windowHalf = [];
