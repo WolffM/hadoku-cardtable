@@ -34,8 +34,9 @@
 # The dispatch goes through mgmt-api with this repo's own service key
 # (KEY_SERVICE_CARDTABLE, via hadoku-actions/repo-action): mgmt-api derives the
 # repo from the key and only redeploys a service deploy-config.json maps to it.
-# A refused or unanswered notify FAILS the job. `decide` reads this repo's own
-# runs, artifacts and compare API with the run's github.token.
+# A refused or unanswered notify FAILS the job. `decide` (the fleet's
+# hadoku-actions `deploy-decide`) reads this repo's own runs, artifacts and
+# compare API with the run's github.token.
 
 name: Redeploy on hadoku_site
 
@@ -56,16 +57,16 @@ name: Redeploy on hadoku_site
 # `workflow_run` instead of a poll on push: a job waiting for CI would hold a
 # runner that CI's own jobs may be queued for.
 #
-# ## Why docs-only changes still do not deploy
+# ## Why a docs-only or test-only change does not deploy
 #
 # A deploy is not free: mgmt-api rebuilds and `pm2 restart`s cardtable. On
 # 2026-09-26 two docs-only pushes ended the operator's match four minutes
-# apart, which is why this file used `paths-ignore`. `workflow_run` has no path
-# filter, and comparing a green sha with its parent is wrong: CI keeps one
-# pending run per group, so a code push followed by a docs push can collapse
-# into one CI run on the docs commit. The `decide` job therefore diffs the green
-# sha against the sha this workflow last dispatched, and deploys when anything
-# outside docs/**, **/*.md and .claude/** changed in between.
+# apart. `decide` diffs the green sha against the sha this workflow last
+# recorded a dispatch for (`dispatched-<sha>`, written by `deploy-decide/record`
+# after the notify), never against its parent, and deploys when a path its
+# `ignore` list does not name changed in between. Neither the server nor the
+# bundle reads anything under e2e/ or named *.test.ts(x), so those deploy
+# nothing either.
 #
 # `workflow_dispatch` is the operator's override: it deploys main's head to PPE
 # with no gate.
@@ -118,58 +119,16 @@ jobs:
 
       - name: Anything servable changed since the last dispatch?
         id: decide
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          EVENT: ${{ github.event_name }}
-          GREEN_SHA: ${{ github.event.workflow_run.head_sha }}
-        run: |
-          set -euo pipefail
-          api() { curl -fsS -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${REPO}/$1"; }
-          if [ "${EVENT}" = workflow_dispatch ]; then
-            echo "manual dispatch: deploying ${GITHUB_SHA} with no gate"
-            { echo deploy=true; echo "sha=${GITHUB_SHA}"; } >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          echo "sha=${GREEN_SHA}" >> "$GITHUB_OUTPUT"
-          # mgmt-api deploys exactly this sha (hadoku_site 649df5f4, target-sha.ts): it must be on
-          # origin/main, and one older than what is deployed is skipped, never rolled back. So every
-          # green run dispatches its own commit, and main having moved on no longer matters.
-          # The last sha a "dispatch redeploy" job of this workflow succeeded for: the
-          # `dispatched-<sha>` artifact that job uploads. NOT the run's `head_sha`: for a
-          # `workflow_run`-triggered run that is main's head when the run was created, not the
-          # green sha it dispatched. On 2026-10-07 the run that dispatched 5c401c8 carried
-          # head_sha b79e398 (landed seconds earlier), so b79e398's own run read "identical,
-          # nothing new" and every landing after it sat undeployed. A run from before the
-          # artifact existed falls back to head_sha, which is right whenever nothing landed
-          # between its CI run and its dispatch.
-          last=""
-          for id in $(api "actions/workflows/redeploy.yml/runs?branch=main&status=success&per_page=30" | jq -r '.workflow_runs[].id'); do
-            if api "actions/runs/${id}/jobs" | jq -e '.jobs[] | select(.name == "dispatch redeploy" and .conclusion == "success")' > /dev/null; then
-              last=$(api "actions/runs/${id}/artifacts" | jq -r '[.artifacts[].name | select(startswith("dispatched-")) | sub("^dispatched-"; "")] | first // empty')
-              [ -n "${last}" ] || last=$(api "actions/runs/${id}" | jq -r '.head_sha')
-              break
-            fi
-          done
-          if [ -z "${last}" ]; then
-            echo "no earlier dispatch found in the last 30 runs: deploying"; echo deploy=true >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          cmp=$(api "compare/${last}...${GREEN_SHA}")
-          status=$(jq -r '.status' <<<"${cmp}")
-          files=$(jq -r '.files | length' <<<"${cmp}")
-          echo "last dispatched ${last}; green ${GREEN_SHA}; compare: ${status}, ${files} files"
-          if [ "${status}" = identical ] || [ "${status}" = behind ]; then
-            echo "nothing new since the last dispatch"; echo deploy=false >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          # Diverged history, or more files than the compare API lists: deploy rather than guess.
-          if [ "${status}" != ahead ] || [ "${files}" -ge 300 ]; then
-            echo deploy=true >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          servable=$(jq -r '.files[].filename' <<<"${cmp}" | grep -vE '^(docs/|\.claude/)|\.md$' || true)
-          if [ -n "${servable}" ]; then
-            printf 'servable changes:\n%s\n' "${servable}"; echo deploy=true >> "$GITHUB_OUTPUT"
-          else
-            echo "docs-only since the last dispatch: not deploying"; echo deploy=false >> "$GITHUB_OUTPUT"
-          fi
+        uses: WolffM/hadoku-actions/deploy-decide@v1
+        with:
+          ignore: |
+            docs/**
+            **/*.md
+            .claude/**
+            .github/**
+            e2e/**
+            **/*.test.ts
+            **/*.test.tsx
 
       # A red decide deploys nothing and says so nowhere else.
       - name: Report the outcome so a silent failure can't hide
@@ -199,18 +158,11 @@ jobs:
           body: '{"event_type":"redeploy_service","client_payload":{"service":"cardtable-ppe","sha":"${{ needs.decide.outputs.sha }}"}}'
           service-key: ${{ secrets.KEY_SERVICE_CARDTABLE }}
 
-      - name: Write the dispatched sha
-        env:
-          SHA: ${{ needs.decide.outputs.sha }}
-        run: echo "${SHA}" > dispatched.txt
-
-      # What this run dispatched, readable by the next run's `decide` without a log download.
+      # What the next run's `decide` compares against. Only after the notify succeeded.
       - name: Record the dispatched sha
-        uses: actions/upload-artifact@v6
+        uses: WolffM/hadoku-actions/deploy-decide/record@v1
         with:
-          name: dispatched-${{ needs.decide.outputs.sha }}
-          path: dispatched.txt
-          retention-days: 30
+          sha: ${{ needs.decide.outputs.sha }}
 
       # Nothing polls this repo, so a red run is seen by nobody unless it says
       # so itself. `always()` so recoveries report too — without the success
