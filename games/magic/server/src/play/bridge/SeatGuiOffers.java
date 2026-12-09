@@ -273,17 +273,11 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
      * say yet (no answer, no mulligan) is left out; null on every other prompt.
      */
     private JsonArray mulligansSoFar() {
-        final Object input = myInput();
-        if (!(input instanceof forge.gamemodes.match.input.InputConfirmMulligan)) { return null; }
+        if (!(myInput() instanceof forge.gamemodes.match.input.InputConfirmMulligan mulligan)) { return null; }
         final Game game = liveGame();
         final forge.game.player.Player mine = liveSelf(game);
         if (mine == null) { return null; }
-        final forge.game.player.Player first;
-        try {
-            first = (forge.game.player.Player) field(input, forge.gamemodes.match.input.InputConfirmMulligan.class, "startingPlayer");
-        } catch (final ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
+        final forge.game.player.Player first = mulligan.getStartingPlayer();
         final int mineAt = game.getPosition(mine, first);
         final int mineTaken = mine.getStats().getMulliganCount();
         final JsonArray out = new JsonArray();
@@ -308,15 +302,9 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
      * as it did before. A confirm about several keeps the host (the wire's {@code confirmAbility.affected} lists them).
      */
     private CardView soleAffectedCard() {
-        final Object input = myInput();
-        if (!(input instanceof forge.gamemodes.match.input.InputConfirm)) { return null; }
-        try {
-            final List<?> affected = (List<?>) field(input, forge.gamemodes.match.input.InputConfirm.class, "affectedCards");
-            return affected != null && affected.size() == 1 && affected.get(0) instanceof CardView c ? c : null;
-        } catch (final ReflectiveOperationException e) {
-            System.err.println("[bridge] soleAffectedCard: could not read the open confirm (" + e + ")");
-            return null;
-        }
+        if (!(myInput() instanceof forge.gamemodes.match.input.InputConfirm confirm)) { return null; }
+        final List<CardView> affected = confirm.getAffectedCards();
+        return affected != null && affected.size() == 1 ? affected.get(0) : null;
     }
 
     /**
@@ -325,15 +313,9 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
      * the ability's host card); the desktop path's {@code InputConfirm} is handed only the ability.
      */
     private CardView confirmCard() {
-        final Object input = myInput();
-        if (!(input instanceof forge.gamemodes.match.input.InputConfirm)) { return null; }
-        try {
-            final var sa = (SpellAbility) field(input, forge.gamemodes.match.input.InputConfirm.class, "sa");
-            return sa == null || sa.getHostCard() == null ? null : sa.getHostCard().getView();
-        } catch (final ReflectiveOperationException e) {
-            System.err.println("[bridge] confirmCard: could not read the open confirm (" + e + ")");
-            return null;
-        }
+        if (!(myInput() instanceof forge.gamemodes.match.input.InputConfirm confirm)) { return null; }
+        final SpellAbility sa = confirm.getSa();
+        return sa == null || sa.getHostCard() == null ? null : sa.getHostCard().getView();
     }
 
     /**
@@ -380,7 +362,7 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
             final JsonArray players = legalPlayers();
             if (players != null) { o.add("players", players); }
             return o;
-        } catch (final ReflectiveOperationException | RuntimeException e) {
+        } catch (final RuntimeException e) { // a ConcurrentModificationException: the game thread changed the waiting triggers under the copy
             System.err.println("[bridge] targetAbility: could not read the open selection (" + e + ")");
             return null;
         }
@@ -408,14 +390,11 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
         final Object input = human.getInputQueue().getInput();
         final JsonObject o = new JsonObject();
         try {
-            if (input instanceof forge.gamemodes.match.input.InputSelectTargets) {
+            if (input instanceof forge.gamemodes.match.input.InputSelectTargets targets) {
                 o.addProperty("targets", true);
-                final SpellAbility sa = (SpellAbility) field(input, forge.gamemodes.match.input.InputSelectTargets.class, "sa");
-                if (PromptFacts.leavesBattlefield(sa)) {
+                if (PromptFacts.leavesBattlefield(targets.getSa())) {
                     final List<Object> cards = new ArrayList<>();
-                    for (final Object c : (List<?>) field(input, forge.gamemodes.match.input.InputSelectTargets.class, "choices")) {
-                        if (c instanceof forge.game.card.Card card) { cards.add(card.getView()); }
-                    }
+                    for (final forge.game.card.Card card : targets.getChoices()) { cards.add(card.getView()); }
                     if (!cards.isEmpty()) {
                         final JsonObject offBattlefield = new JsonObject();
                         offBattlefield.add("cards", BridgeJson.refs(cards));
@@ -424,9 +403,9 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
                 }
                 return o;
             }
-            if (!(input instanceof forge.gamemodes.match.input.InputSelectManyBase)) { return null; }
+            if (!(input instanceof forge.gamemodes.match.input.InputSelectManyBase<?> many)) { return null; }
             o.addProperty("targets", false);
-            final SpellAbility sa = (SpellAbility) field(input, forge.gamemodes.match.input.InputSelectManyBase.class, "sa");
+            final SpellAbility sa = many.getSa();
             if (sa == null) { return o; }
             final List<Object> aimed = new ArrayList<>();
             for (final TargetChoices choices : sa.getAllTargetChoices()) {
@@ -439,8 +418,8 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
                 final List<Object> cards = new ArrayList<>();
                 for (final Object c : list.getValidChoices()) { if (c instanceof forge.game.card.Card card) { cards.add(card.getView()); } }
                 sacrifice.add("cards", BridgeJson.refs(cards));
-                sacrifice.addProperty("min", (Integer) field(input, forge.gamemodes.match.input.InputSelectManyBase.class, "min"));
-                sacrifice.addProperty("max", (Integer) field(input, forge.gamemodes.match.input.InputSelectManyBase.class, "max"));
+                sacrifice.addProperty("min", many.getMin());
+                sacrifice.addProperty("max", many.getMax());
                 o.add("sacrifice", sacrifice);
             }
             /*
@@ -464,7 +443,7 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
                 }
             }
             return o;
-        } catch (final ReflectiveOperationException | RuntimeException e) {
+        } catch (final RuntimeException e) { // a Forge check (the sacrifice's, the legend rule's) read off the game thread
             System.err.println("[bridge] openSelection: could not read the open input (" + e + ")");
             return null;
         }
@@ -507,25 +486,20 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
         final Object input = myInput();
         final String kind;
         final SpellAbility sa;
-        try {
-            if (input instanceof forge.gamemodes.match.input.InputSelectTargets) {
-                kind = "target";
-                sa = (SpellAbility) field(input, forge.gamemodes.match.input.InputSelectTargets.class, "sa");
-            } else if (input instanceof forge.gamemodes.match.input.InputSelectManyBase) {
-                kind = "select";
-                sa = (SpellAbility) field(input, forge.gamemodes.match.input.InputSelectManyBase.class, "sa");
-            } else if (input instanceof forge.gamemodes.match.input.InputConfirm) {
-                kind = "confirm";
-                sa = (SpellAbility) field(input, forge.gamemodes.match.input.InputConfirm.class, "sa");
-            } else if (input instanceof InputPayMana) {
-                kind = "pay";
-                sa = (SpellAbility) field(input, InputPayMana.class, "saPaidFor");
-            } else {
-                return message.equals(partsMessage) ? partsSplit.deepCopy() : null;
-            }
-        } catch (final ReflectiveOperationException | RuntimeException e) {
-            System.err.println("[bridge] promptParts: could not read the open input (" + e + "); the prompt goes whole");
-            return null;
+        if (input instanceof forge.gamemodes.match.input.InputSelectTargets targets) {
+            kind = "target";
+            sa = targets.getSa();
+        } else if (input instanceof forge.gamemodes.match.input.InputSelectManyBase<?> many) {
+            kind = "select";
+            sa = many.getSa();
+        } else if (input instanceof forge.gamemodes.match.input.InputConfirm confirm) {
+            kind = "confirm";
+            sa = confirm.getSa();
+        } else if (input instanceof InputPayMana pay) {
+            kind = "pay";
+            sa = pay.getSaPaidFor();
+        } else {
+            return message.equals(partsMessage) ? partsSplit.deepCopy() : null;
         }
         if (sa == null) { return null; }
         String context = null;
@@ -553,10 +527,10 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
     }
 
     /** The open mana payment's cost and this seat's pool, or null when no payment is open or the pool is empty. */
-    private Object[] openPoolPayment() throws ReflectiveOperationException {
+    private Object[] openPoolPayment() {
         if (!(myInput() instanceof InputPayMana pay) || pay.isPaid()) { return null; }
         final forge.game.player.Player mine = liveSelf(liveGame());
-        final forge.game.mana.ManaCostBeingPaid cost = (forge.game.mana.ManaCostBeingPaid) field(pay, InputPayMana.class, "manaCost");
+        final forge.game.mana.ManaCostBeingPaid cost = pay.getManaCost();
         final forge.game.mana.ManaPool pool = mine.getManaPool();
         if (cost == null || cost.isPaid() || pool.isEmpty()) { return null; }
         return new Object[] { cost, pool };
@@ -599,7 +573,7 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
                 if (pool.getAmountOfColor(type) > 0 && cost.isAnyPartPayableWith(type, pool)) { out.add(PromptFacts.poolLetter(i)); }
             }
             return out.isEmpty() ? null : out;
-        } catch (final ReflectiveOperationException | RuntimeException e) {
+        } catch (final RuntimeException e) { // the game thread paying from the pool (Auto) under the read
             System.err.println("[bridge] poolPays: could not read the open payment (" + e + "); the pool is not offered");
             return null;
         }
@@ -629,7 +603,7 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
             final java.util.Set<String> ends = new java.util.HashSet<>();
             PromptFacts.spendPool(cost, left, new int[left.length], pool, ends, new int[] { 0 }, new java.util.HashSet<>());
             return ends.size() >= 2;
-        } catch (final ReflectiveOperationException | RuntimeException e) {
+        } catch (final RuntimeException e) { // the game thread paying from the pool (Auto) under the read
             System.err.println("[bridge] poolHasChoice: could not read the open payment (" + e + "); no choice is reported");
             return false;
         }
@@ -643,26 +617,18 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
      * off the buttons Forge made from {@code MagicColor.Color}'s own names.
      */
     private JsonArray manaColorsAsked() {
-        final Object input = myInput();
-        if (!(input instanceof forge.gamemodes.match.input.InputConfirm)) { return null; }
-        final Class<?> c = forge.gamemodes.match.input.InputConfirm.class;
-        try {
-            if (field(input, c, "sa") != null || !PromptFacts.producing((String) field(input, c, "message"))) { return null; }
-            final JsonArray out = new JsonArray();
-            for (final String button : new String[] { "yesButtonText", "noButtonText" }) {
-                final String text = (String) field(input, c, button);
-                String letter = null;
-                for (final MagicColor.Color color : MagicColor.Color.values()) {
-                    if (color.getTranslatedName().equals(text)) { letter = color == MagicColor.Color.COLORLESS ? "C" : MagicColor.toShortString(color.getColorMask()); }
-                }
-                if (letter == null) { return null; }
-                out.add(letter);
+        if (!(myInput() instanceof forge.gamemodes.match.input.InputConfirm confirm)) { return null; }
+        if (confirm.getSa() != null || !PromptFacts.producing(confirm.getMessage())) { return null; }
+        final JsonArray out = new JsonArray();
+        for (final String text : new String[] { confirm.getYesButtonText(), confirm.getNoButtonText() }) {
+            String letter = null;
+            for (final MagicColor.Color color : MagicColor.Color.values()) {
+                if (color.getTranslatedName().equals(text)) { letter = color == MagicColor.Color.COLORLESS ? "C" : MagicColor.toShortString(color.getColorMask()); }
             }
-            return out;
-        } catch (final ReflectiveOperationException e) {
-            System.err.println("[bridge] manaColorsAsked: could not read the open confirm (" + e + "); it stays a yes/no");
-            return null;
+            if (letter == null) { return null; }
+            out.add(letter);
         }
+        return out;
     }
 
     /**
@@ -692,16 +658,15 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
      * {@link #optionalSearch}), so the server can answer the one a No gains nothing on.
      */
     private JsonObject confirmAbility() {
-        final Object input = myInput();
-        if (!(input instanceof forge.gamemodes.match.input.InputConfirm)) { return null; }
+        if (!(myInput() instanceof forge.gamemodes.match.input.InputConfirm confirm)) { return null; }
         final forge.game.player.Player mine = liveSelf(liveGame());
         try {
-            final var sa = (SpellAbility) field(input, forge.gamemodes.match.input.InputConfirm.class, "sa");
+            final SpellAbility sa = confirm.getSa();
             if (sa == null || sa.getHostCard() == null) { return null; }
             final JsonObject o = new JsonObject();
             o.add("hostCard", BridgeJson.ref("card", sa.getHostCard().getId()));
             o.addProperty("abilityId", sa.getId());
-            if (((forge.gamemodes.match.input.InputConfirm) input).getController() instanceof SeatController asker && asker.decidingCostOf(sa)) {
+            if (confirm.getController() instanceof SeatController asker && asker.decidingCostOf(sa)) {
                 o.addProperty("cost", true);
             }
             if (sa instanceof WrappedAbility w && w.getTrigger() != null) {
@@ -711,13 +676,12 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
                 trigger.addProperty("abilityId", w.getWrappedAbility().getId());
                 o.add("trigger", trigger);
             }
-            final JsonObject search = optionalSearch(sa, (String) field(input, forge.gamemodes.match.input.InputConfirm.class, "message"), mine);
+            final JsonObject search = optionalSearch(sa, confirm.getMessage(), mine);
             if (search != null) { o.add("search", search); }
-            @SuppressWarnings("unchecked")
-            final List<CardView> affected = (List<CardView>) field(input, forge.gamemodes.match.input.InputConfirm.class, "affectedCards");
+            final List<CardView> affected = confirm.getAffectedCards();
             if (affected != null && !affected.isEmpty()) { o.add("affected", BridgeJson.refs(affected)); }
             return o;
-        } catch (final ReflectiveOperationException | RuntimeException e) {
+        } catch (final RuntimeException e) { // the search's zones read off the game thread
             System.err.println("[bridge] confirmAbility: could not read the open confirm (" + e + "); it stays a question");
             return null;
         }
@@ -768,16 +732,10 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
      * never in Forge's explanation.
      */
     private String withoutAttackReason(final String message) {
-        final Object input = myInput();
-        if (message == null || !(input instanceof forge.gamemodes.match.input.InputAttack)) { return message; }
-        try {
-            final Object reason = field(input, forge.gamemodes.match.input.InputAttack.class, "rejectionReason");
-            final String tail = "\n\n" + reason;
-            return reason != null && message.endsWith(tail) ? message.substring(0, message.length() - tail.length()) : message;
-        } catch (final ReflectiveOperationException | RuntimeException e) {
-            System.err.println("[bridge] withoutAttackReason: could not read the open attack (" + e + "); the prompt goes out as Forge wrote it");
-            return message;
-        }
+        if (message == null || !(myInput() instanceof forge.gamemodes.match.input.InputAttack attack)) { return message; }
+        final String reason = attack.getRejectionReason();
+        final String tail = "\n\n" + reason;
+        return reason != null && message.endsWith(tail) ? message.substring(0, message.length() - tail.length()) : message;
     }
 
     /** This seat's open input, which the game thread is parked on; null when it has none or is not human. */
@@ -841,19 +799,19 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
     private Refusal buttonOneRefusal() {
         final Object input = myInput();
         try {
-            if (input instanceof forge.gamemodes.match.input.InputBlock) {
-                final var combat = (forge.game.combat.Combat) field(input, forge.gamemodes.match.input.InputBlock.class, "combat");
-                final var defender = (forge.game.player.Player) field(input, forge.gamemodes.match.input.InputBlock.class, "defender");
+            if (input instanceof forge.gamemodes.match.input.InputBlock block) {
+                final forge.game.combat.Combat combat = block.getCombat();
+                final forge.game.player.Player defender = block.getDefender();
                 final String words = combat == null ? null : forge.game.combat.CombatUtil.validateBlocks(combat, defender);
                 return words == null ? null : new Refusal(words, CombatRefusal.ofBlock(combat, defender, words));
             }
-            if (input instanceof forge.gamemodes.match.input.InputAttack) {
-                final var combat = (forge.game.combat.Combat) field(input, forge.gamemodes.match.input.InputAttack.class, "combat");
+            if (input instanceof forge.gamemodes.match.input.InputAttack attack) {
+                final forge.game.combat.Combat combat = attack.getCombat();
                 // PhaseHandler's own words for the same failure (`PhaseHandler.java:548`).
                 return combat == null || forge.game.combat.CombatUtil.validateAttackers(combat) ? null
                         : new Refusal("Attack declaration invalid", CombatRefusal.ofAttack(combat));
             }
-        } catch (final ReflectiveOperationException | RuntimeException e) {
+        } catch (final RuntimeException e) { // Forge's combat validators read off the game thread
             System.err.println("[bridge] buttonOneRefusal: could not read the open input (" + e + "); button one stays as Forge set it");
         }
         return null;
@@ -915,21 +873,15 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
         final Object input = myInput();
         if (input == convokeOffered) { return; }
         if (convokeOffered != null) { clearSelectables(); }
-        if (!(input instanceof forge.gamemodes.match.input.InputSelectCardsForConvokeOrImprovise)) { return; }
-        try {
-            final var declaring = forge.gamemodes.match.input.InputSelectCardsForConvokeOrImprovise.class;
-            final List<CardView> cards = new ArrayList<>();
-            for (final Object c : (Iterable<?>) field(input, declaring, "availableCards")) { cards.add(((forge.game.card.Card) c).getView()); }
-            final Integer cap = (Integer) field(input, declaring, "maxSelectable");
-            final int max = (Integer) field(input, forge.gamemodes.match.input.InputSelectManyBase.class, "max");
-            final JsonObject f = selectablesFrame(cards, 0, cap == null ? max : Math.min(max, cap));
-            f.add("players", new JsonArray());
-            frame(f);
-            convokeOffered = input;
-            shownSelection = input;
-        } catch (final ReflectiveOperationException | RuntimeException e) {
-            System.err.println("[bridge] syncConvokeSelectables: could not read the open pick (" + e + "); nothing offered");
-        }
+        if (!(input instanceof forge.gamemodes.match.input.InputSelectCardsForConvokeOrImprovise pick)) { return; }
+        final List<CardView> cards = new ArrayList<>();
+        for (final forge.game.card.Card c : pick.getAvailableCards()) { cards.add(c.getView()); }
+        final Integer cap = pick.getMaxSelectable();
+        final JsonObject f = selectablesFrame(cards, 0, cap == null ? pick.getMax() : Math.min(pick.getMax(), cap));
+        f.add("players", new JsonArray());
+        frame(f);
+        convokeOffered = input;
+        shownSelection = input;
     }
 
     /**
@@ -940,7 +892,7 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
      * {@code InputSelectTargets.onPlayerSelected} ({@code :334-362}) for every player, against
      * the input that is live right now: the game thread is parked on it, so its spell and
      * filter are stable for the read. A choose-from-list selection offers the players in its
-     * {@code validChoices}. Any other input, or any reflection failure, is null, and the
+     * {@code validChoices}. Any other input, or a check that throws, is null, and the
      * browser then keeps offering every player.
      */
     private JsonArray legalPlayers() {
@@ -948,11 +900,10 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
         final Object input = myInput();
         try {
             final JsonArray out = new JsonArray();
-            if (input instanceof forge.gamemodes.match.input.InputSelectTargets) {
-                final var sa = (forge.game.spellability.SpellAbility) field(input, forge.gamemodes.match.input.InputSelectTargets.class, "sa");
-                final boolean mustTargetFiltered = (Boolean) field(input, forge.gamemodes.match.input.InputSelectTargets.class, "mustTargetFiltered");
-                @SuppressWarnings("unchecked")
-                final var filter = (java.util.function.Predicate<forge.game.GameObject>) field(input, forge.gamemodes.match.input.InputSelectTargets.class, "filter");
+            if (input instanceof forge.gamemodes.match.input.InputSelectTargets targets) {
+                final SpellAbility sa = targets.getSa();
+                final boolean mustTargetFiltered = targets.isMustTargetFiltered();
+                final java.util.function.Predicate<forge.game.GameObject> filter = targets.getFilter();
                 for (final forge.game.player.Player p : game.getPlayers()) {
                     if (p.hasLost() || mustTargetFiltered) { continue; }
                     if (sa.isSpell() && sa.getHostCard().isAura() && !p.canBeAttached(sa.getHostCard(), sa)) { continue; }
@@ -962,14 +913,13 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
                 }
                 return out;
             }
-            if (input instanceof forge.gamemodes.match.input.InputSelectEntitiesFromList) {
-                final var valid = (Iterable<?>) field(input, forge.gamemodes.match.input.InputSelectEntitiesFromList.class, "validChoices");
-                for (final Object choice : valid) {
+            if (input instanceof forge.gamemodes.match.input.InputSelectEntitiesFromList<?> list) {
+                for (final Object choice : list.getValidChoices()) {
                     if (choice instanceof forge.game.player.Player p) { out.add(BridgeJson.ref("player", p.getId())); }
                 }
                 return out;
             }
-        } catch (final ReflectiveOperationException | RuntimeException e) {
+        } catch (final RuntimeException e) { // Forge's target checks read off the game thread
             System.err.println("[bridge] legalPlayers: could not read the open input (" + e + "); every player stays offered");
         }
         return null;
@@ -1116,7 +1066,7 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
      *
      * The cost is {@code CostAdjustment}'s own arithmetic, step by step in its order (raises on the
      * {@code Cost}, then reductions, then pips, then set costs), called per static so each source is
-     * known. Those steps are private, hence reflection; what is left out is what asks the player
+     * known ({@link CostSteps}); what is left out is what asks the player
      * while paying — delve, convoke, improvise, assist, and an "up to" reduction — which change a
      * cast, not the card.
      *
@@ -1129,7 +1079,6 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
         final forge.game.player.Player mine = liveSelf(game);
         if (mine == null) { return; }
         try {
-            final CostSteps steps = CostSteps.get();
             final List<forge.game.card.Card> around = new ArrayList<>(game.getCardsIn(ZoneType.Battlefield));
             around.addAll(game.getCardsIn(ZoneType.Stack));
             around.addAll(game.getCardsIn(ZoneType.Command));
@@ -1155,14 +1104,14 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
                 final JsonObject o = new JsonObject();
                 final java.util.LinkedHashSet<String> by = new java.util.LinkedHashSet<>();
                 final ManaCost printed = new forge.game.mana.ManaCostBeingPaid(sa.getPayCosts().getTotalMana()).toManaCost();
-                ManaCost now = steps.cost(sa, around, by);
+                ManaCost now = CostSteps.cost(sa, around, by);
                 for (final SpellAbility alt : c.getSpellAbilities()) {
                     if (!alt.isIntrinsic() || !alt.isSpell() || alt.getPayCosts() == null
                             || !ConditionsOn.conditional(alt, mine) || !ConditionsOn.usable(alt, c, mine)) { continue; }
                     alt.setActivatingPlayer(mine);
                     final java.util.LinkedHashSet<String> altBy = new java.util.LinkedHashSet<>();
                     altBy.add(alt.getAlternativeCost().name());
-                    final ManaCost altNow = steps.cost(alt, around, altBy);
+                    final ManaCost altNow = CostSteps.cost(alt, around, altBy);
                     if (altNow.getCMC() < now.getCMC()) {
                         now = altNow;
                         by.clear();
@@ -1192,7 +1141,7 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
                 out.add(o);
             }
             f.add("heldChanges", out);
-        } catch (final ReflectiveOperationException | RuntimeException e) {
+        } catch (final RuntimeException e) {
             System.err.println("[bridge] heldChanges: could not read the held cards' costs (" + e + "); the hand keeps its last tags");
         }
     }
@@ -1530,14 +1479,13 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
      * validator's own verdict for this seat's open block ({@code InputBlock.java:103-111}); null for any other message.
      */
     private String blockRefused(final String message) {
-        final Object input = myInput();
-        if (message == null || !(input instanceof forge.gamemodes.match.input.InputBlock)) { return null; }
+        if (message == null || !(myInput() instanceof forge.gamemodes.match.input.InputBlock block)) { return null; }
         try {
-            final var combat = (forge.game.combat.Combat) field(input, forge.gamemodes.match.input.InputBlock.class, "combat");
-            final var defender = (forge.game.player.Player) field(input, forge.gamemodes.match.input.InputBlock.class, "defender");
+            final forge.game.combat.Combat combat = block.getCombat();
+            final forge.game.player.Player defender = block.getDefender();
             return combat != null && message.equals(forge.game.combat.CombatUtil.validateBlocks(combat, defender))
                     ? CombatRefusal.ofBlock(combat, defender, message) : null;
-        } catch (final ReflectiveOperationException | RuntimeException e) {
+        } catch (final RuntimeException e) { // Forge's block validator read off the game thread
             System.err.println("[bridge] blockRefused: could not read the open block (" + e + "); Forge's message goes out as it is");
             return null;
         }
@@ -1645,21 +1593,15 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
     }
 
     /** The open payment's cost, or null outside a payment. */
-    private forge.game.mana.ManaCostBeingPaid paymentCost() { return (forge.game.mana.ManaCostBeingPaid) paymentField("manaCost"); }
+    private forge.game.mana.ManaCostBeingPaid paymentCost() {
+        final InputPayMana pay = payInput();
+        return pay == null ? null : pay.getManaCost();
+    }
 
     /** The open payment's payer, or null outside a payment. */
-    private forge.game.player.Player paymentPayer() { return (forge.game.player.Player) paymentField("player"); }
-
-    /** The open payment's field {@code name}: null outside a payment, and null, said on stderr, when Forge's field cannot be read. */
-    private Object paymentField(final String name) {
+    private forge.game.player.Player paymentPayer() {
         final InputPayMana pay = payInput();
-        if (pay == null) { return null; }
-        try {
-            return field(pay, InputPayMana.class, name);
-        } catch (final ReflectiveOperationException | RuntimeException ex) {
-            System.err.println("[bridge] owedInPayment: could not read the payment (" + ex + ")");
-            return null;
-        }
+        return pay == null ? null : pay.getPlayer();
     }
 
     /**

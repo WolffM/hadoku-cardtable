@@ -435,7 +435,7 @@ final class BoardFacts {
                 }
             }
             return out;
-        } catch (final RuntimeException | ReflectiveOperationException e) {
+        } catch (final RuntimeException e) {
             System.err.println("[bridge] printedTypes: could not read the battlefields (" + e + ")");
             return null;
         }
@@ -497,14 +497,9 @@ final class BoardFacts {
      * — Phyrexian Metamorph's or Vaultborn Tyrant's "it's an artifact in addition" — reads as the change
      * it is, and a token copy of a card was printed as that card, not as a token.
      */
-    static Printed printed(final forge.game.card.Card c) throws ReflectiveOperationException {
-        final java.lang.reflect.Field cda = forge.game.card.Card.class.getDeclaredField("changedCardTypesCharacterDefining");
-        cda.setAccessible(true);
-        @SuppressWarnings("unchecked")
-        final com.google.common.collect.Table<Long, Long, forge.card.ICardChangedType> own =
-                (com.google.common.collect.Table<Long, Long, forge.card.ICardChangedType>) cda.get(c);
+    static Printed printed(final forge.game.card.Card c) {
         final Printed base = printedBase(c, c.getCurrentStateName(), 0);
-        return new Printed(base.type().getTypeWithChanges(own.values()), base.token());
+        return new Printed(base.type().getTypeWithChanges(c.getChangedCardTypesCharacterDefining()), base.token());
     }
 
     /**
@@ -639,7 +634,7 @@ final class BoardFacts {
                 }
             }
             return out;
-        } catch (final ReflectiveOperationException | RuntimeException e) {
+        } catch (final RuntimeException e) {
             System.err.println("[bridge] conditionMet: could not read the cards (" + e + ")");
             return null;
         }
@@ -649,7 +644,7 @@ final class BoardFacts {
     private static final Set<String> UNASKABLE_CONDITIONS = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     /** {@link ConditionsOn#met}, with a check Forge throws on read as not met; a move under the read still fails the frame. */
-    private static boolean metOrUnaskable(final forge.game.card.Card c) throws ReflectiveOperationException {
+    private static boolean metOrUnaskable(final forge.game.card.Card c) {
         try {
             return ConditionsOn.met(c);
         } catch (final java.util.ConcurrentModificationException moved) {
@@ -677,11 +672,7 @@ final class BoardFacts {
         final List<forge.game.card.Card> hosts = new ArrayList<>();
         for (final forge.game.player.Player p : game.getPlayers()) { hosts.addAll(p.getCardsIn(ZoneType.Command)); }
         for (final SpellAbilityStackInstance si : game.getStack()) { hosts.add(si.getSourceCard()); }
-        try {
-            for (final WrappedAbility w : pendingTriggers(game)) { hosts.add(w.getHostCard()); }
-        } catch (final ReflectiveOperationException e) {
-            throw new IllegalStateException("the waiting triggers could not be read", e);
-        }
+        for (final WrappedAbility w : pendingTriggers(game)) { hosts.add(w.getHostCard()); }
         final Set<Integer> seen = new java.util.HashSet<>();
         for (final forge.game.card.Card c : hosts) {
             final forge.game.card.Card source = c == null || !c.isImmutable() ? null : c.getEffectSource();
@@ -739,16 +730,13 @@ final class BoardFacts {
      * <p>Null when the trigger lists cannot be read (the game thread moved them under the read): the
      * frame then omits the field and the client keeps what it had.
      */
-    @SuppressWarnings("unchecked")
     static JsonArray waitingEffectsJson(final Game game) {
         final JsonArray out = new JsonArray();
         if (game == null) { return out; }
         try {
             final forge.game.trigger.TriggerHandler handler = game.getTriggerHandler();
-            final List<forge.game.trigger.Trigger> triggers = new ArrayList<>(
-                    (List<forge.game.trigger.Trigger>) SeatGui.field(handler, forge.game.trigger.TriggerHandler.class, "delayedTriggers"));
-            triggers.addAll(((com.google.common.collect.Multimap<?, forge.game.trigger.Trigger>)
-                    SeatGui.field(handler, forge.game.trigger.TriggerHandler.class, "playerDefinedDelayedTriggers")).values());
+            final List<forge.game.trigger.Trigger> triggers = new ArrayList<>(handler.getDelayedTriggers());
+            triggers.addAll(handler.getPlayerDefinedDelayedTriggers().values());
             for (final forge.game.trigger.Trigger t : triggers) {
                 final forge.game.card.Card host = t.getHostCard();
                 final String text = t.toString();
@@ -772,7 +760,7 @@ final class BoardFacts {
                 }
             }
             return out;
-        } catch (final ReflectiveOperationException | RuntimeException e) {
+        } catch (final RuntimeException e) {
             System.err.println("[bridge] waitingEffects: could not read the delayed triggers (" + e + ")");
             return null;
         }
@@ -796,7 +784,7 @@ final class BoardFacts {
         final Game game = match.liveGame();
         try {
             if (game == null || pendingTriggers(game).isEmpty()) { return; }
-        } catch (final ReflectiveOperationException | RuntimeException e) {
+        } catch (final RuntimeException e) {
             System.err.println("[bridge] broadcastIfWaiting: could not read the waiting triggers (" + e + ")");
             return;
         }
@@ -816,9 +804,8 @@ final class BoardFacts {
      * ({@code activePlayerSAs}, {@code MagicStack.java:878-909}) while
      * {@code PlayerControllerHuman.orderAndPlaySimultaneousSa} asks each one's targets in
      * turn ({@code :2370-2394}), plus the ones still waiting in
-     * {@code simultaneousStackEntryList} for their controller's turn at it. Both lists are
-     * private and stock upstream has no getter, so they are read the way
-     * {@link SeatGui#legalPlayers} reads its input. A trigger already on the stack is not
+     * {@code simultaneousStackEntryList} for their controller's turn at it, both read through
+     * the stack's read-only getters. A trigger already on the stack is not
      * pending. {@code current} marks the one whose target question is open.
      *
      * <p>Null when the lists cannot be read (the game thread moved them under the read):
@@ -840,20 +827,19 @@ final class BoardFacts {
                 out.add(o);
             }
             return out;
-        } catch (final ReflectiveOperationException | RuntimeException e) {
+        } catch (final RuntimeException e) {
             System.err.println("[bridge] pendingTriggers: could not read the waiting triggers (" + e + ")");
             return null;
         }
     }
 
-    @SuppressWarnings("unchecked")
-    static List<WrappedAbility> pendingTriggers(final Game game) throws ReflectiveOperationException {
+    static List<WrappedAbility> pendingTriggers(final Game game) {
         final forge.game.zone.MagicStack stack = game.getStack();
         final Set<SpellAbility> onStack = new java.util.HashSet<>();
         for (final SpellAbilityStackInstance si : stack) { onStack.add(si.getSpellAbility()); }
         final Set<SpellAbility> waiting = new java.util.LinkedHashSet<>();
-        waiting.addAll(new ArrayList<>((List<SpellAbility>) SeatGui.field(stack, forge.game.zone.MagicStack.class, "activePlayerSAs")));
-        waiting.addAll(new ArrayList<>((List<SpellAbility>) SeatGui.field(stack, forge.game.zone.MagicStack.class, "simultaneousStackEntryList")));
+        waiting.addAll(new ArrayList<>(stack.getActivePlayerSAs()));
+        waiting.addAll(new ArrayList<>(stack.getSimultaneousStackEntryList()));
         final List<WrappedAbility> out = new ArrayList<>();
         for (final SpellAbility sa : waiting) {
             if (sa instanceof WrappedAbility w && !onStack.contains(sa) && w.getHostCard() != null && w.getTrigger() != null) { out.add(w); }
@@ -862,7 +848,7 @@ final class BoardFacts {
     }
 
     /** Whether {@code w}'s controller has its target question open right now. */
-    private static boolean isTargeting(final WrappedAbility w) throws ReflectiveOperationException {
+    private static boolean isTargeting(final WrappedAbility w) {
         final forge.game.player.Player who = w.getActivatingPlayer() == null ? w.getHostCard().getController() : w.getActivatingPlayer();
         if (who == null || !(who.getController() instanceof PlayerControllerHuman human)) { return false; }
         final SpellAbility asked = targetedAbility(human);
@@ -870,11 +856,9 @@ final class BoardFacts {
     }
 
     /** The ability {@code human}'s open target selection is for, unwrapped from its trigger; null for any other input. */
-    static SpellAbility targetedAbility(final PlayerControllerHuman human) throws ReflectiveOperationException {
-        final Object input = human.getInputQueue().getInput();
-        if (!(input instanceof forge.gamemodes.match.input.InputSelectTargets)) { return null; }
-        final SpellAbility sa = (SpellAbility) SeatGui.field(input, forge.gamemodes.match.input.InputSelectTargets.class, "sa");
-        return sa instanceof WrappedAbility w ? w.getWrappedAbility() : sa;
+    static SpellAbility targetedAbility(final PlayerControllerHuman human) {
+        if (!(human.getInputQueue().getInput() instanceof forge.gamemodes.match.input.InputSelectTargets input)) { return null; }
+        return input.getSa() instanceof WrappedAbility w ? w.getWrappedAbility() : input.getSa();
     }
 
     /** One trigger of one card, whichever instance: identical triggers from the same source share it. */

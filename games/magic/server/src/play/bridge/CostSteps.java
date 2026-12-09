@@ -23,43 +23,21 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * {@code CostAdjustment}'s private steps, called one static at a time so the bridge knows which
- * card changed a held spell's cost ({@code SeatGui.heldChanges}). Forge's public
- * {@code adjust(ManaCostBeingPaid, …)} runs the same steps but asks the payer as it goes (which
- * reduction first, delve, convoke) and names no source, so it cannot answer "what would this cost
- * and why" without a prompt. Resolved once; a Forge that renamed a step fails here, loudly, and the
- * hand goes without tags.
+ * {@code CostAdjustment}'s steps, called one static at a time so the bridge knows which card changed
+ * a held spell's cost ({@code SeatGui.heldChanges}). Forge's public {@code adjust(ManaCostBeingPaid, …)}
+ * runs the same steps but asks the payer as it goes (which reduction first, delve, convoke) and names
+ * no source, so it cannot answer "what would this cost and why" without a prompt. Each step is the
+ * fork's public wrapper of the private one ({@code CostAdjustment.applyRaiseCost} and its siblings).
  */
 final class CostSteps {
-    private static CostSteps instance;
-    private final java.lang.reflect.Method requirement;
-    private final java.lang.reflect.Method raise;
-    private final java.lang.reflect.Method reduce;
-    private final java.lang.reflect.Method set;
-
-    private CostSteps() throws ReflectiveOperationException {
-        final Class<?> ca = forge.game.cost.CostAdjustment.class;
-        final Class<?> st = forge.game.staticability.StaticAbility.class;
-        final Class<?> paid = forge.game.mana.ManaCostBeingPaid.class;
-        requirement = ca.getDeclaredMethod("checkRequirement", SpellAbility.class, st);
-        raise = ca.getDeclaredMethod("applyRaiseCostAbility", forge.game.cost.Cost.class, SpellAbility.class, st);
-        reduce = ca.getDeclaredMethod("applyReduceCostAbility", st, SpellAbility.class, paid, int.class);
-        set = ca.getDeclaredMethod("applySetCostAbility", st, SpellAbility.class, paid);
-        for (final java.lang.reflect.Method m : List.of(requirement, raise, reduce, set)) { m.setAccessible(true); }
-    }
-
-    static synchronized CostSteps get() throws ReflectiveOperationException {
-        if (instance == null) { instance = new CostSteps(); }
-        return instance;
-    }
+    private CostSteps() { }
 
     /**
      * The mana {@code sa} would cost its activating player now, in {@code CostAdjustment.adjust}'s
      * order, from the statics of {@code around} (the battlefield, stack and command zones) and of
      * the card itself. Every static that changed it is added to {@code by}, by its source's name.
      */
-    ManaCost cost(final SpellAbility sa, final List<forge.game.card.Card> around, final java.util.Set<String> by)
-            throws ReflectiveOperationException {
+    static ManaCost cost(final SpellAbility sa, final List<forge.game.card.Card> around, final java.util.Set<String> by) {
         final forge.game.card.Card host = sa.getHostCard();
         final List<forge.game.card.Card> cards = new ArrayList<>(around);
         if (!cards.contains(host)) { cards.add(host); }
@@ -76,15 +54,15 @@ final class CostSteps {
         final forge.game.cost.Cost raised = sa.getPayCosts().copy();
         for (final forge.game.staticability.StaticAbility st : raises) {
             final String before = ManaCost.serialize(raised.getTotalMana());
-            raise.invoke(null, raised, sa, st);
+            forge.game.cost.CostAdjustment.applyRaiseCost(raised, sa, st);
             if (!before.equals(ManaCost.serialize(raised.getTotalMana()))) { by.add(PromptFacts.sourceName(st)); }
         }
         final forge.game.mana.ManaCostBeingPaid paid = new forge.game.mana.ManaCostBeingPaid(raised.getTotalMana());
         int generic = 0;
         for (final forge.game.staticability.StaticAbility st : reductions) {
-            if (st.hasParam("UpTo") || !(boolean) requirement.invoke(null, sa, st)) { continue; }
+            if (st.hasParam("UpTo") || !forge.game.cost.CostAdjustment.isRequirementMet(sa, st)) { continue; }
             final String before = paid.toString();
-            final int less = (int) reduce.invoke(null, st, sa, paid, generic);
+            final int less = forge.game.cost.CostAdjustment.applyReduceCost(st, sa, paid, generic);
             generic += less;
             if (less > 0 || !before.equals(paid.toString())) { by.add(PromptFacts.sourceName(st)); }
         }
@@ -94,7 +72,7 @@ final class CostSteps {
         }
         for (final forge.game.staticability.StaticAbility st : sets) {
             final String before = paid.toString();
-            set.invoke(null, st, sa, paid);
+            forge.game.cost.CostAdjustment.applySetCost(st, sa, paid);
             if (!before.equals(paid.toString())) { by.add(PromptFacts.sourceName(st)); }
         }
         return paid.toManaCost();

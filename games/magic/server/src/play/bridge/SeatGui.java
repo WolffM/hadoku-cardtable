@@ -119,13 +119,8 @@ final class SeatGui extends SeatGuiOffers {
         if (!(input instanceof forge.gamemodes.match.input.InputAttack)) { return null; }
         final forge.util.Localizer loc = forge.util.Localizer.getInstance();
         if (!List.of(loc.getMessage("lblOK"), loc.getMessage("lblShowLegalAttacks")).equals(options)) { return null; }
-        try {
-            final var combat = (forge.game.combat.Combat) field(input, forge.gamemodes.match.input.InputAttack.class, "combat");
-            return combat == null ? "attack" : CombatRefusal.ofAttack(combat);
-        } catch (final ReflectiveOperationException | RuntimeException e) {
-            System.err.println("[bridge] attackRefused: could not read the open attack (" + e + "); the refusal says the plain rule");
-            return "attack";
-        }
+        final forge.game.combat.Combat combat = ((forge.gamemodes.match.input.InputAttack) input).getCombat();
+        return combat == null ? "attack" : CombatRefusal.ofAttack(combat);
     }
 
     @Override
@@ -292,13 +287,7 @@ final class SeatGui extends SeatGuiOffers {
     /** The ability whose number Forge is announcing for this seat right now ({@code PlayerControllerHuman.getAnnouncing}), or null. */
     private SpellAbility announcing() {
         final PlayerControllerHuman human = liveHuman();
-        if (human == null) { return null; }
-        try {
-            return (SpellAbility) PlayerControllerHuman.class.getMethod("getAnnouncing").invoke(human);
-        } catch (final ReflectiveOperationException e) {
-            System.err.println("[bridge] announcing: this Forge cannot name the ability being announced (" + e + "); the number ask goes without its mark");
-            return null;
-        }
+        return human == null ? null : human.getAnnouncing();
     }
 
     /**
@@ -1037,10 +1026,11 @@ final class SeatGui extends SeatGuiOffers {
     /** The map Forge built for this very offer ({@code PlayerControllerHuman.spellViewCache}) from views to its abilities, or null. */
     @SuppressWarnings("unchecked")
     private Map<SpellAbilityView, SpellAbility> offerCache(final Game game, final List<SpellAbilityView> abilities) throws ReflectiveOperationException {
+        final java.lang.reflect.Field cache = PlayerControllerHuman.class.getDeclaredField("spellViewCache");
+        cache.setAccessible(true);
         for (final forge.game.player.Player p : game.getPlayers()) {
             if (!(p.getController() instanceof PlayerControllerHuman human)) { continue; }
-            final Map<SpellAbilityView, SpellAbility> own =
-                (Map<SpellAbilityView, SpellAbility>) field(human, PlayerControllerHuman.class, "spellViewCache");
+            final Map<SpellAbilityView, SpellAbility> own = (Map<SpellAbilityView, SpellAbility>) cache.get(human);
             if (own != null && own.keySet().containsAll(abilities)) { return own; }
         }
         return null;
@@ -1244,14 +1234,10 @@ final class SeatGui extends SeatGuiOffers {
             System.err.println("[bridge] cancel-payment: seat " + seat + " has no open payment (" + open + "), nothing pressed");
             return;
         }
-        try {
-            final boolean paid = pay.isPaid() || ((forge.game.mana.ManaCostBeingPaid) field(pay, InputPayMana.class, "manaCost")).isPaid();
-            if (paid || (Boolean) field(pay, InputPayMana.class, "locked")) {
-                System.err.println("[bridge] cancel-payment: seat " + seat + "'s payment is " + (paid ? "paid" : "being paid by Auto") + ", nothing pressed");
-                return;
-            }
-        } catch (final ReflectiveOperationException e) {
-            throw new IllegalStateException("cancel-payment: could not read the open payment", e);
+        final boolean paid = pay.isPaid() || pay.getManaCost().isPaid();
+        if (paid || pay.isActivatingManaAbility()) {
+            System.err.println("[bridge] cancel-payment: seat " + seat + "'s payment is " + (paid ? "paid" : "being paid by Auto") + ", nothing pressed");
+            return;
         }
         pay.selectButtonCancel();
     }

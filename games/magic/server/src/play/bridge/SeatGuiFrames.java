@@ -142,18 +142,13 @@ abstract class SeatGuiFrames extends NetworkGuiGame {
             final Object[] held = lifeHeld.get(p.getId());
             final InputPayMana pay = open instanceof InputPayMana o && !o.isPaid() ? o : held == null ? null : (InputPayMana) held[0];
             if (pay == null) { continue; }
-            try {
-                if (pay.isPaid()) {
-                    if (carriesLife(packet, p.getId())) { lifeHeld.remove(p.getId()); }
-                } else if ((Boolean) field(pay, forge.gamemodes.match.input.InputBase.class, "finished") || (human && open != pay)) {
-                    lifeHeld.remove(p.getId());
-                } else {
-                    final int life = (Integer) field(pay, InputPayMana.class, "phyLifeToLose");
-                    if (life > 0) { lifeHeld.put(p.getId(), new Object[] { pay, life }); } else { lifeHeld.remove(p.getId()); }
-                }
-            } catch (final ReflectiveOperationException | RuntimeException e) {
-                System.err.println("[bridge] lifePaying: could not read the open payment (" + e + ")");
+            if (pay.isPaid()) {
+                if (carriesLife(packet, p.getId())) { lifeHeld.remove(p.getId()); }
+            } else if (pay.hasFinished() || (human && open != pay)) {
                 lifeHeld.remove(p.getId());
+            } else {
+                final int life = pay.getPhyLifeToLose();
+                if (life > 0) { lifeHeld.put(p.getId(), new Object[] { pay, life }); } else { lifeHeld.remove(p.getId()); }
             }
             final Object[] now = lifeHeld.get(p.getId());
             if (now != null) {
@@ -328,16 +323,14 @@ abstract class SeatGuiFrames extends NetworkGuiGame {
         forge.game.card.Card card = null;
         String text = null;
         try {
-            @SuppressWarnings("unchecked")
-            final Set<forge.game.replacement.ReplacementEffect> running = new java.util.HashSet<>(
-                    (Set<forge.game.replacement.ReplacementEffect>) field(game.getReplacementHandler(), forge.game.replacement.ReplacementHandler.class, "hasRun"));
+            final Set<forge.game.replacement.ReplacementEffect> running = new java.util.HashSet<>(game.getReplacementHandler().getHasRun());
             for (final forge.game.replacement.ReplacementEffect re : running) {
                 if (re.getHostCard() == null) { continue; }
                 card = re.getHostCard();
                 text = re.getDescription();
                 if (card.getController() == mine) { break; }
             }
-        } catch (final ReflectiveOperationException | RuntimeException e) {
+        } catch (final RuntimeException e) { // a ConcurrentModificationException: the game thread changed the set under the copy
             System.err.println("[bridge] askSource: could not read the running replacements (" + e + ")");
         }
         if (card == null && game.getStack().isResolving() && !game.getStack().isEmpty()) {
@@ -643,11 +636,5 @@ abstract class SeatGuiFrames extends NetworkGuiGame {
             if (p.getId() == me.getId()) { return p; }
         }
         return null;
-    }
-
-    static Object field(final Object owner, final Class<?> declaring, final String name) throws ReflectiveOperationException {
-        final java.lang.reflect.Field f = declaring.getDeclaredField(name);
-        f.setAccessible(true);
-        return f.get(owner);
     }
 }

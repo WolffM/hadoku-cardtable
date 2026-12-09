@@ -94,9 +94,6 @@ final class ConditionsOn {
      * timing or a limit, which are not conditions.
      */
     private static final Set<String> RESTRICTION_CONDITIONS = Set.of("Activation", "CheckSVar", "IsPresent", "ActivationLifeTotal");
-    private static java.lang.reflect.Method commonRequirements;
-    private static java.lang.reflect.Method generateLayer;
-    private static java.lang.reflect.Field mapParams;
 
     /** A parameter map that remembers which of its keys a checker found. */
     static final class Recorder extends com.google.common.collect.ForwardingMap<String, String> {
@@ -116,7 +113,7 @@ final class ConditionsOn {
         }
     }
 
-    static boolean met(final forge.game.card.Card c) throws ReflectiveOperationException {
+    static boolean met(final forge.game.card.Card c) {
         final forge.game.player.Player controller = c.getController();
         if (controller == null || c.getZone() == null) { return false; }
         final ZoneType here = c.getZone().getZoneType();
@@ -184,7 +181,7 @@ final class ConditionsOn {
     /**
      * Whether a static's only effect is a permission to play a card: {@code Mode$ CastWithFlash}
      * (Bard's Company's "as though it had flash if you control a Human"), or a continuous effect
-     * whose only effect Forge's own layer sort ({@code StaticAbility.generateLayer}, read through a
+     * whose only effect Forge's own layer sort ({@code StaticAbility.layersOfParams}, read through a
      * {@link Recorder}) finds is {@code MayPlay$} — Gravecrawler's "you may cast this from your
      * graveyard as long as you control a Zombie", with its {@code MayPlayWithoutManaCost$},
      * {@code MayPlayAltManaCost$}, {@code MayPlayWithFlash$}, {@code MayPlayLimit$} and
@@ -192,14 +189,14 @@ final class ConditionsOn {
      * playable, which Forge's actionable set already shows (the can-act glow), so it is not a
      * condition.
      */
-    private static boolean permission(final forge.game.staticability.StaticAbility st) throws ReflectiveOperationException {
+    private static boolean permission(final forge.game.staticability.StaticAbility st) {
         for (final forge.game.staticability.StaticAbilityMode mode : st.getMode()) {
             if (PERMISSION_MODES.contains(mode)) { continue; }
             if (mode != forge.game.staticability.StaticAbilityMode.Continuous) { return false; }
             final forge.game.staticability.StaticAbility copy = st.copy(st.getHostCard(), true);
             final Recorder effects = new Recorder(copy.getMapParams());
-            mapParams().set(copy, effects);
-            generateLayer().invoke(copy);
+            copy.setMapParams(effects);
+            copy.layersOfParams();
             if (!effects.found.equals(Set.of("MayPlay"))) { return false; }
         }
         return !st.getMode().isEmpty();
@@ -280,22 +277,22 @@ final class ConditionsOn {
         for (final String value : trait.getMapParams().values()) { named.putIfAbsent(value, trait); }
     }
 
-    private static boolean staticOn(final forge.game.staticability.StaticAbility st, final forge.game.card.Card c) throws ReflectiveOperationException {
+    private static boolean staticOn(final forge.game.staticability.StaticAbility st, final forge.game.card.Card c) {
         final forge.game.staticability.StaticAbility copy = st.copy(c, true);
         copy.setActiveZone(java.util.EnumSet.allOf(ZoneType.class));
         final Recorder zones = new Recorder(copy.getMapParams());
-        mapParams().set(copy, zones);
+        copy.setMapParams(zones);
         copy.zonesCheck();
         final Recorder all = new Recorder(zones.params);
-        mapParams().set(copy, all);
+        copy.setMapParams(all);
         final boolean on = copy.checkConditions();
         all.found.removeAll(zones.found);
         return on && counts(all.found, copy);
     }
 
-    private static boolean commonOn(final forge.game.CardTraitBase trait) throws ReflectiveOperationException {
+    private static boolean commonOn(final forge.game.CardTraitBase trait) {
         final Recorder r = new Recorder(trait.getMapParams());
-        final boolean on = (Boolean) commonRequirements().invoke(trait, r);
+        final boolean on = trait.commonRequirementsMet(r);
         return on && counts(r.found, trait);
     }
 
@@ -670,32 +667,5 @@ final class ConditionsOn {
     private static boolean timing(final String key, final String value) {
         return key.contains("Turn") || key.contains("Phase")
                 || (key.equals("Condition") && value != null && (value.contains("Turn") || value.contains("Phase")));
-    }
-
-    private static java.lang.reflect.Method commonRequirements() throws NoSuchMethodException {
-        if (commonRequirements == null) {
-            final java.lang.reflect.Method m = forge.game.CardTraitBase.class.getDeclaredMethod("meetsCommonRequirements", Map.class);
-            m.setAccessible(true);
-            commonRequirements = m;
-        }
-        return commonRequirements;
-    }
-
-    private static java.lang.reflect.Method generateLayer() throws NoSuchMethodException {
-        if (generateLayer == null) {
-            final java.lang.reflect.Method m = forge.game.staticability.StaticAbility.class.getDeclaredMethod("generateLayer");
-            m.setAccessible(true);
-            generateLayer = m;
-        }
-        return generateLayer;
-    }
-
-    private static java.lang.reflect.Field mapParams() throws NoSuchFieldException {
-        if (mapParams == null) {
-            final java.lang.reflect.Field f = forge.game.CardTraitBase.class.getDeclaredField("mapParams");
-            f.setAccessible(true);
-            mapParams = f;
-        }
-        return mapParams;
     }
 }
