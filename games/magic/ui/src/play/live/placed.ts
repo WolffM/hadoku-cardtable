@@ -361,6 +361,8 @@ interface Drawn {
   placedOnce: boolean;
   /** Where it was last drawn, in the page's coordinates: where a slide to its next place starts. */
   point: Point | null;
+  /** The slide it is drawn on, until `STACK_MOVE_MS` after it set out: where from, and when it ends. */
+  slide: { from: Point; until: number } | null;
 }
 
 /** An item this paint draws, with what its place is worked out from. */
@@ -642,6 +644,7 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
         shownAt: null,
         placedOnce: false,
         point: null,
+        slide: null,
       };
       // A chip is placed beside its source by its own drawn width, which it only has once its text has rendered.
       if (item.isAbility) resized?.observe(el);
@@ -1342,7 +1345,9 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
       if (want === null || want === undefined) return;
       const room = settledAt.get(n) ?? want.at;
       // A chip never travels over a card the viewer can click: where its slide to its room would, it is drawn there at once.
-      const from = d.placedOnce ? d.point : want.at;
+      // A slide still running is tested again from where it set out, against what can be clicked now.
+      const slide = d.slide !== null && now < d.slide.until ? d.slide : null;
+      const from = d.placedOnce ? (slide?.from ?? d.point) : want.at;
       const jumps = want.yields && avoid.length > 0 && from !== null && slideCrosses(from, room, want.size.width, want.size.height, avoid);
       // First shown where it was let go — the hand-over's own point — then it slides to its room.
       const at = d.placedOnce || jumps ? room : want.at;
@@ -1352,6 +1357,8 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
         d.placedOnce = true;
         if (room.x !== at.x || room.y !== at.y) again = true;
       }
+      const moved = d.point !== null && (d.point.x !== at.x || d.point.y !== at.y);
+      d.slide = inPlace ? null : moved ? { from: slide?.from ?? d.point!, until: now + STACK_MOVE_MS } : slide;
       d.point = at;
       const p = overlayPoint(at, overlayBox);
       d.el.toggleAttribute('data-placed-held', inPlace);
