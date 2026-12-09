@@ -18,7 +18,6 @@
   "apps/ui/src/globals.test.ts": 1.1,
   "apps/ui/src/motion-css.test.ts": 1.2,
   "apps/ui/src/restart-notice.test.ts": 0.8,
-  "apps/ui/src/room/RoomShell.test.ts": 0.8,
   "apps/ui/src/rooms/rooms.test.ts": 4.2,
   "apps/ui/src/screens/decks.test.ts": 1.4,
   "apps/ui/src/screens/lobby.test.ts": 1.2,

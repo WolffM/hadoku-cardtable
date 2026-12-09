@@ -1,32 +1,33 @@
 // @vitest-environment jsdom
 /*
- * The room wrapper's refusals, and the one thing it must NOT refuse.
+ * RoomShell as cardtable hosts it: the room's own origin, the viewer's tier, the chat column, the
+ * room key and its refusals, the content's one mount, and the page's theme.
  *
- * The interesting cases are all the ones where the room does NOT appear: a
- * table that will not draw because chat is unavailable is an outage, and a
- * room key we guessed is two unrelated groups sharing a chat.
+ * The interesting cases are the ones where the room does NOT appear: a table
+ * that will not draw because chat is unavailable is an outage, and a room key
+ * we guessed is two unrelated groups sharing a chat.
  *
- * The exception is the theme (w22 §G). There, dropping a value is the bug:
- * `RoomChrome` reads a falsy `theme` prop as "consult my own store, then
- * hard-code `dark`", so a name we refuse to forward becomes an actively wrong
- * `dark` chrome beside a light page — the split-theme bug the operator
- * reported. See `RoomShell.tsx`'s comment on `watchpartyTheme` for the shipped
- * `Do()` that makes that true.
+ * The exception is the theme. There, dropping a value is the bug: `RoomChrome`
+ * reads a falsy `theme` prop as "consult my own store, then hard-code `dark`",
+ * so a name we refuse to forward becomes an actively wrong `dark` chrome beside
+ * a light page — the split-theme bug. `watchpartyTheme`'s comment in
+ * `RoomShell.tsx` quotes the shipped code that makes that true.
  *
- * `.test.ts`, not `.test.tsx`, and `createElement` instead of JSX — the root
- * vitest config globs `apps/*\/src/**\/*.test.ts` and a `.tsx` test is not
- * collected (see `chrome/theme-agreement.test.ts` and `screens/lobby.test.ts`,
- * which explain the same constraint). jsdom, because the second theme arm
- * renders.
+ * A file of its own beside `RoomShell.test.ts`, which stands in for the chrome
+ * differently: a file takes one factory per module. `.test.ts`, not `.test.tsx`,
+ * and `createElement` instead of JSX — the root vitest config globs
+ * `packages/*\/src/**\/*.test.ts` and a `.tsx` test is not collected. jsdom,
+ * because the chrome renders.
  */
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 import { createElement, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
+
+import { withoutComments } from '../css-source.testing.ts';
 
 /*
  * A theme name this install's `Theme` union does not contain.
@@ -100,9 +101,7 @@ vi.mock('@wolffm/themes', async (importOriginal) => ({
 // transform, so the mocked modules are in place before RoomShell loads them.
 import { THEMES } from '@wolffm/themes';
 
-import { RoomShell, appOrigin, roomKeyFor, watchpartyTheme } from '@hadoku/game-ui/room/RoomShell.tsx';
-import { roomIdFor } from '../App.tsx';
-import { parseRoute } from '@hadoku/game-ui/screens/route.ts';
+import { RoomShell, appOrigin, roomKeyFor, watchpartyTheme } from './RoomShell.tsx';
 
 afterEach(() => {
   cleanup();
@@ -187,9 +186,9 @@ describe('the content of a room', () => {
     expect(mounts).toEqual([true]);
   });
 
-  // CI 42455075250 (w83b): a joiner's room screen is drawn before its join, with no chat
-  // (`App.tsx` gates the room id on `useJoined`), and the chrome wraps it once the join lands.
-  // Remounted there, it dropped bob's open Room settings and connected its draft socket twice.
+  // A joiner's room screen is drawn before its join, with no chat (the site's `App.tsx` gates the
+  // room id on `useJoined`), and the chrome wraps it once the join lands. Remounted there, it
+  // dropped the joiner's open Room settings and connected its draft socket twice.
   it('stays mounted when the chrome wraps it after the join, and when it goes again', async () => {
     let mounts = 0;
     let unmounts = 0;
@@ -215,9 +214,9 @@ describe('the content of a room', () => {
     expect({ mounts, unmounts }).toEqual({ mounts: 1, unmounts: 0 });
   });
 
-  // Main check 42457465625: the portal's two nodes sat between the chrome and the screen, so
-  // `chrome.css`'s rules for a content's own child stopped reaching it — a phone's Gauntlet board
-  // kept the shell's padding and clipped its pool names. Every such rule is read from the sheet.
+  // A portal's two nodes between the chrome and the screen stop `chrome.css`'s rules for a
+  // content's own child from reaching it — a phone's Gauntlet board kept the shell's padding and
+  // clipped its pool names. Every such rule is read from the sheet.
   it('is still what the chrome styles as its content’s own child, bare and inside the chrome', async () => {
     const sheet = withoutComments(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../../packages/ui-shell/src/chrome/chrome.css'), 'utf8'));
     const childRules = [...sheet.matchAll(/([^{}]+)\{/g)]
@@ -242,17 +241,16 @@ describe('the content of a room', () => {
 });
 
 /*
- * The runtime half of w22 §G. The compile-time half is `watchpartyTheme`'s
+ * The runtime half of passing the page's theme through. The compile-time half is `watchpartyTheme`'s
  * `Theme` return type, with no `| undefined`: a re-added `?? undefined` body
  * stops typechecking. But `Theme` is erased at runtime, so nothing in the types
  * says the function does not *also* drop the value some other way — a re-added
  * `THEMES.includes(...)` filter that returned `'dark'` instead of `undefined`
  * would compile happily and reinstate the bug. These two assert the behaviour.
  *
- * Why the neighbouring `chrome/theme-agreement.test.ts` does not cover this:
- * it pins the page theme at `'light'`, which IS in `THEMES`, so the old filter
- * returned `'light'` too. That file is green either way and pins w20 §E, not
- * this.
+ * A test that pins the page theme at `'light'` does not cover this: `'light'`
+ * IS in `THEMES`, so the old filter returned `'light'` too, and such a test is
+ * green either way.
  */
 describe('a host theme outside the chrome union still reaches the chrome', () => {
   it('returns an unrecognised theme name rather than dropping it', () => {
@@ -284,72 +282,8 @@ describe('a host theme outside the chrome union still reaches the chrome', () =>
 
     expect(roomChrome.getAttribute('data-theme')).toBe(UNKNOWN_THEME);
     // Spelled out because `dark` is the specific wrong answer the shipped
-    // chrome produces for a falsy prop, and the split-theme bug the operator
-    // saw was exactly a `dark` chrome beside a light page.
+    // chrome produces for a falsy prop, and the split-theme bug was exactly a
+    // `dark` chrome beside a light page.
     expect(roomChrome.getAttribute('data-theme')).not.toBe('dark');
-  });
-});
-
-/*
- * Wave 71 §G: the room this screen puts the chat in, for a `#/match/<id>`
- * route. `App.tsx`'s own `roomIdFor` is the function `RoomShell`'s `roomId`
- * prop is built from; testing it here rather than rendering
- * the whole app keeps this a pure-function test.
- *
- * `matchRoom` is `App.tsx`'s own name for the match's resolved room
- * (`useMatchRoomId`, built on `roomsClient().roomOfMatch`) — the second
- * argument stands in for it, exactly as `App` would pass it once that fetch
- * answers.
- *
- * Wave 72 §R: `useMatchRoomId` answers `null` for two different reasons (not
- * yet answered, and answered "no room"), and `roomIdFor` used to pass that
- * bare `null` straight to `RoomShell` either way. That let a match's chrome
- * flip on AFTER the board's first layout once the real room resolved — the
- * board drawn once at full width, then again narrowed — and left a
- * genuinely roomless match (a scenario, a direct vs-AI game) with no chat at
- * all, where before §G it kept its own. Falling back to the route's own
- * `matchId` fixes both: the chrome's presence is decided on the first
- * render, and a roomless match still gets a chat, its own.
- */
-describe('the room a match route puts the chat in', () => {
-  it('is the match’s OWN room, not a room keyed by the match id', () => {
-    const route = parseRoute('#/match/m-090bf01ba811');
-    expect(route).toEqual({ kind: 'match', matchId: 'm-090bf01ba811' });
-
-    // The match's room, as `roomOfMatch` answered it — a DIFFERENT id from
-    // the match's own. Reverting wave 71 §G's step 1 (`return route.matchId`
-    // for the `match` case) makes this assertion fail: the function would
-    // answer the match id instead of the room id below.
-    expect(roomIdFor(route, 'r-cube-night')).toBe('r-cube-night');
-  });
-
-  it('falls back to the match’s OWN key while unresolved, and permanently for a match with no room — never a bare null (wave 72 §R)', () => {
-    const route = parseRoute('#/match/m-090bf01ba811');
-    // `null` stands for BOTH "not answered yet" and "answered: no room" —
-    // `useMatchRoomId` never tells them apart — and both fall back the same
-    // way: to the match's own id, which `roomKeyFor` turns into the match's
-    // own `cardtable-m-<id>` chat, exactly as it did before wave 71 §G.
-    // Reverting this fallback (`return matchRoomId;`) makes this fail: the
-    // function would answer `null` instead.
-    expect(roomIdFor(route, null)).toBe('m-090bf01ba811');
-    expect(roomKeyFor(roomIdFor(route, null)!)).toBe('cardtable-m-090bf01ba811');
-  });
-
-  it('every other route is unchanged by the new parameter', () => {
-    const ignored = 'r-should-be-ignored';
-    expect(roomIdFor(parseRoute('#/room/r-cube-night'), null)).toBe('r-cube-night');
-    expect(roomIdFor(parseRoute('#/draft/pod-1'), ignored)).toBe('pod-1');
-    expect(roomIdFor(parseRoute('#/deck/pod-1'), ignored)).toBe('pod-1');
-    expect(roomIdFor(parseRoute('#/'), ignored)).toBeNull();
-  });
-});
-
-// The operator, 2026-11-11: "lets persist the chat between lobby and game. rooms should maintain their chat"
-describe('a room’s chat', () => {
-  it('is one key from the lobby through every game at every table', () => {
-    const lobby = roomIdFor(parseRoute('#/room/r-cube-night'), null);
-    expect(roomIdFor(parseRoute('#/match/m-000000000001'), 'r-cube-night')).toBe(lobby);
-    expect(roomIdFor(parseRoute('#/match/m-000000000002'), 'r-cube-night')).toBe(lobby);
-    expect(roomKeyFor(lobby!)).toBe('cardtable-r-cube-night');
   });
 });

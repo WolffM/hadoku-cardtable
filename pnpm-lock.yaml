@@ -168,9 +168,6 @@ importers:
       '@wolffm/shared-vendor':
         specifier: npm:@hadoku/shared-vendor@0.1.7
         version: '@hadoku/shared-vendor@0.1.7'
-      '@wolffm/watchparty-ui':
-        specifier: npm:@hadoku/watchparty-ui@0.45.169
-        version: '@hadoku/watchparty-ui@0.45.169(@hadoku/task-ui-components@4.23.56(@hadoku/themes@5.14.26(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)'
       vite:
         specifier: 8.2.6
         version: 8.2.6(@types/node@24.13.3)(esbuild@0.28.2)(tsx@4.23.13)
