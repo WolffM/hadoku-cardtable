@@ -7,7 +7,7 @@
  */
 // @reads games/magic/ui/src/play/live/LiveBoard.tsx games/magic/ui/src/play/live/match.ts
 // @reads games/magic/server/src/play/auto.ts games/magic/server/src/play/stop-policy.ts games/magic/server/src/play/prompt-facts.ts
-// @reads games/magic/server/src/play/visibility.ts
+// @reads games/magic/server/src/play/visibility.ts games/magic/packages/forge-wire/src/tier-b.ts
 // @reads games/magic/server/src/room/lobby.ts games/magic/server/src/room/draftRooms.ts
 // @reads games/magic/server/src/play/recording/rebuild.ts games/magic/server/src/play/recording/recorder.ts
 // @reads packages/game-server/src/play/recording/writer.ts
@@ -127,6 +127,8 @@ const FILES = [
   'games/magic/server/src/play/visibility.ts',
   'games/magic/server/src/room/lobby.ts',
   'games/magic/server/src/room/draftRooms.ts',
+  // The wire's entity frames: what each one carries to the board.
+  'games/magic/packages/forge-wire/src/tier-b.ts',
   // The recording a replay is served or rebuilt from.
   'games/magic/server/src/play/recording/rebuild.ts',
   'games/magic/server/src/play/recording/recorder.ts',
