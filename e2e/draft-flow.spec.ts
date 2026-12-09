@@ -10,8 +10,10 @@
  *   keeps the last card of her own pack and is passed other seats' last cards,
  *   so she ends the round with more cards than a round deals a seat.
  *
- * The cube holds the card under test in one card of eight, so a card drafted
- * at random is seldom another copy; alice looks for hers pack by pack.
+ * For the Archdemon the cube holds it in one card of eight, so a card drafted
+ * at random is seldom another copy; alice looks for hers pack by pack. For the
+ * Dredger it holds enough that alice's own first pack has one (its describe
+ * says how sure that is).
  */
 import { expect, test, type Page } from '@playwright/test';
 
@@ -26,9 +28,9 @@ const titled = makeTitled(forge);
 const ARCHDEMON = 'Archdemon of Paliano';
 const DREDGER = 'Canal Dredger';
 const PACK = 15;
-/** Copies of the card under test in the cube of 360. */
+/** Copies of the Archdemon in the cube of 360. */
 const COPIES = 45;
-/** How many packs alice looks through for her copy before the test gives up. */
+/** How many packs alice looks through for her Archdemon before the test gives up. */
 const SEARCH = 6;
 
 const poolCount = (page: Page) => page.getByTestId('pool-count');
@@ -72,10 +74,11 @@ async function faceUpAtSeat0(page: Page, name: string): Promise<number> {
 
 /**
  * The viewer takes cards that are not `name`, one a pack, until a pack holds
- * `name`, and takes it. Returns how many picks that made.
+ * `name`, and takes it, looking through `packs` packs at most. Returns how many
+ * picks that made; `missed` says what a miss means.
  */
-async function draftByName(page: Page, name: string): Promise<number> {
-  for (let picks = 0; picks < SEARCH; picks++) {
+async function draftByName(page: Page, name: string, packs: number, missed: string): Promise<number> {
+  for (let picks = 0; picks < packs; picks++) {
     const pack = await packOfSize(page, PACK - picks, `pack ${picks + 1}`);
     const take = pack.includes(name) ? name : pack[0];
     if (take === undefined) throw new Error('an empty pack');
@@ -83,7 +86,7 @@ async function draftByName(page: Page, name: string): Promise<number> {
     await expect(poolCount(page)).toHaveText(String(picks + 1), { timeout: UI_TIMEOUT });
     if (take === name) return picks + 1;
   }
-  throw new Error(`no ${name} in the first ${SEARCH} packs`);
+  throw new Error(`no ${name} in the first ${packs === 1 ? 'pack' : `${packs} packs`}: ${missed}`);
 }
 
 forgeTest.describe(() => {
@@ -105,7 +108,7 @@ forgeTest.describe(() => {
 
         /* ── alice drafts one by name: face up in front of her seat, on both screens ── */
         await expect(alice.page.getByTestId('draft-blind-pick'), 'she sees her packs until she holds one').toHaveCount(0);
-        let picks = await draftByName(alice.page, ARCHDEMON);
+        let picks = await draftByName(alice.page, ARCHDEMON, SEARCH, 'the cube holds it in one card of eight');
         for (const p of players) await expect(p.page.getByTestId('face-up-0'), `${p.name}: sees alice's Archdemon face up`).toContainText(ARCHDEMON, { timeout: UI_TIMEOUT });
         await expect(bob.page.getByTestId('draft-blind-pick'), 'bob still sees his packs').toHaveCount(0);
 
@@ -151,9 +154,27 @@ forgeTest.describe(() => {
   );
 });
 
+/*
+ * The Dredger's cube is planned, not searched. A dealt pack holds one card of a name (`deal.ts`'s
+ * `nextCard` skips a name the pack already holds), and alice's pack is the first dealt: the first 15
+ * names of the shuffle, or more where one repeats. With c Dredgers in 360 cards it misses with
+ * p ≤ C(360−c, 15) / C(360, 15): 9.5·10⁻⁴ at c = 131, the fewest copies under 10⁻³ (1.0·10⁻³ at 130).
+ * Bob's pack is never all Dredgers, p = 0: his last pack in the round is 2 cards of one dealt pack,
+ * which held one Dredger at most, so however the bots rank it his pack of 2 has another card. (A pack
+ * repeats a name only once its pass has no other name left: not in round one, 229 of 360 are others.)
+ */
+const DREDGER_COPIES = 131;
+
+/** C(360 − copies, 15) / C(360, 15): the odds that the first pack dealt holds none of `copies` cards. */
+function missOdds(copies: number): number {
+  let p = 1;
+  for (let i = 0; i < PACK; i++) p *= (360 - copies - i) / (360 - i);
+  return p;
+}
+
 forgeTest.describe(() => {
   forgeTest.beforeEach(() => {
-    seedCube(DREDGER, 0, COPIES);
+    seedCube(DREDGER, 0, DREDGER_COPIES);
   });
 
   forgeTest(
@@ -167,7 +188,7 @@ forgeTest.describe(() => {
       await dealPod(alice, bob, stack.origin);
 
       /* ── alice drafts a Dredger: face up in front of her seat, on both screens ── */
-      const found = await draftByName(alice.page, DREDGER);
+      const found = await draftByName(alice.page, DREDGER, 1, `alice's own first pack misses one with p ≤ C(${360 - DREDGER_COPIES}, 15) / C(360, 15) = ${missOdds(DREDGER_COPIES).toExponential(1)}`);
       for (const p of players) await expect(p.page.getByTestId('face-up-0'), `${p.name}: sees alice's Dredger face up`).toContainText(DREDGER, { timeout: UI_TIMEOUT });
 
       /* ── both draft down to a pack of two; bob never takes a Dredger, so he is not such a seat ── */
