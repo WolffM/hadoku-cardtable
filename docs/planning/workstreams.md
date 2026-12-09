@@ -103,9 +103,9 @@ budget fixed up front.
 
 | id | what | from | expires |
 | --- | --- | --- | --- |
-| L-AF15 | Clue not clickable until lands tapped | ledger | ledger (re-classed w185: not reproduced) | 2027-01-08 |
-| L-M35 | Browser Back from a spectated match lands on the front page: not reproduced, guard spec only | ledger | ledger (re-classed w185: not reproduced) | 2027-01-08 |
-| L-M27 | Can't hover cards on the stack: not reproduced; likely the old decision window covering the stack | ledger | ledger (re-classed w185: not reproduced) | 2027-01-08 |
+| L-AF15 | Clue not clickable until lands tapped | ledger (re-classed w185: not reproduced) | 2027-01-08 |
+| L-M35 | Browser Back from a spectated match lands on the front page: not reproduced, guard spec only | ledger (re-classed w185: not reproduced) | 2027-01-08 |
+| L-M27 | Can't hover cards on the stack: not reproduced; likely the old decision window covering the stack | ledger (re-classed w185: not reproduced) | 2027-01-08 |
 | B-Q5 | claw-9 memory pressure / claw-8 hangs under concurrent forge jobs | old board | 2027-01-08 |
 | B-Q7 | recording: possible false refusal on a name that is a card word | old board | 2027-01-08 |
 | B-Q9 | match.test 'never hands a frame for one seat to the other' 22 vs 20 once | old board | 2027-01-08 |
