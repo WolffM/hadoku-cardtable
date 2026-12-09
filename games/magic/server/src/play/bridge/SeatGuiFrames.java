@@ -74,7 +74,7 @@ abstract class SeatGuiFrames extends NetworkGuiGame {
      */
     final java.util.Deque<Object[]> told = new java.util.concurrent.ConcurrentLinkedDeque<>();
 
-    /** The first {@link BridgeGui.EffectJournal} entry this seat has not been sent. */
+    /** The first {@link EffectJournal} entry this seat has not been sent. */
     private long effectsFrom;
 
     /** The game this seat's last state frame drew, so a {@code setGameView} can tell a new game from one mid-game. */
@@ -89,7 +89,7 @@ abstract class SeatGuiFrames extends NetworkGuiGame {
      * taking them with it.
      */
     long effectsSince(final JsonObject payload, final boolean send) {
-        final BridgeGui.EffectJournal journal = match.effects;
+        final EffectJournal journal = match.effects;
         final long head = journal.head();
         if (send && head > effectsFrom) { journal.since(effectsFrom, payload); }
         return head;

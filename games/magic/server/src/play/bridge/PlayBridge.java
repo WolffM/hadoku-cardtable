@@ -143,7 +143,7 @@ import org.apache.commons.lang3.tuple.Pair;
  * Lines out: {@code warm}, {@code ready}, {@code frame} (a
  * {@code @hadoku/forge-wire} ServerFrame for one seat), {@code probe}, {@code gameover}, {@code log}
  * (one entry of Forge's game log, or an action it does not log, worded per player:
- * {@link BridgeGui.GameLogForward}), {@code cutoff} (Forge cut an AI decision short:
+ * {@link GameLogForward}), {@code cutoff} (Forge cut an AI decision short:
  * {@link CutoffWatch}),
  * {@code fatal}. Lines in: {@code start}, {@code reply}, {@code abort}, {@code act},
  * {@code probe}, {@code stop}. See {@link #main}.

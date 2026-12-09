@@ -171,7 +171,7 @@ final class MatchContext {
      */
     final Map<Integer, SeatController> seatControllers = new ConcurrentHashMap<>();
     /** The current game's log forward, which a rewind truncates ({@link GameLogForward#mark}). */
-    volatile BridgeGui.GameLogForward logForward;
+    volatile GameLogForward logForward;
 
     /**
      * The human controller deciding for {@code p}: its own, or, while a scan has swapped an AI's in
@@ -284,8 +284,8 @@ final class MatchContext {
      */
     final AtomicBoolean gameOverEmitted = new AtomicBoolean(false);
 
-    /** What this match's resolutions did that the view cannot say ({@link BridgeGui.EffectJournal}). */
-    final BridgeGui.EffectJournal effects = new BridgeGui.EffectJournal(this);
+    /** What this match's resolutions did that the view cannot say ({@link EffectJournal}). */
+    final EffectJournal effects = new EffectJournal(this);
 
     /** Per player id, the mode count a remembered choice could not answer ({@link BridgeGui.ModeCounts}). */
     final Map<Integer, int[]> modesPending = new ConcurrentHashMap<>();

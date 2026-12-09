@@ -24,7 +24,7 @@ const SOURCES: ReadonlyMap<string, string> = new Map(
 );
 
 /** The classes that are top-level files of their own, nested in no other bridge file. */
-const OWN_FILES = ['ConditionsOn', 'KeywordGrants', 'CostSteps', 'MatchContext', 'SeatController', 'BridgeGui', 'SeatGui', 'BridgeJson', 'BoardFacts', 'PromptFacts', 'SeatGuiFrames', 'SeatGuiOffers'];
+const OWN_FILES = ['ConditionsOn', 'KeywordGrants', 'CostSteps', 'MatchContext', 'SeatController', 'BridgeGui', 'SeatGui', 'BridgeJson', 'BoardFacts', 'PromptFacts', 'SeatGuiFrames', 'SeatGuiOffers', 'EffectJournal', 'GameLogForward'];
 
 /** Where a comment can cite the bridge: the repo's source, never an install or a build. */
 const ROOT = join(BRIDGE, '../../../../../..');
