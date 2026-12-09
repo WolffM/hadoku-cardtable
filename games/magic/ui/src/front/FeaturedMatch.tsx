@@ -63,7 +63,7 @@ import type { ReplayClock } from '../replay/player.ts';
 import { ReplayBoard } from '../replay/ReplayBoard.tsx';
 import { useReplayPlayer } from '../replay/useReplayPlayer.ts';
 import { heldTransport, type HeldTransport } from './held.ts';
-import { BOARD_HEIGHT, BOARD_WIDTH, cameraConfigFromHash, defaultRegion, initialCamera, stepCamera, type CameraConfig, type Point } from '@hadoku/game-ui/front/camera.ts';
+import { BOARD_HEIGHT, BOARD_WIDTH, cameraConfigFromHash, defaultRegion, initialCamera, stepCamera, temporaryRegion, type CameraConfig, type Point } from '@hadoku/game-ui/front/camera.ts';
 import './FeaturedMatch.css';
 
 export interface FeaturedMatchProps {
@@ -108,10 +108,15 @@ function useCameraConfig(): CameraConfig {
   return config;
 }
 
+/** Closer than this to its region (board pixels), and slower than this per second, the camera is at rest. */
+const REST_PX = 0.05;
+
 /**
- * The camera, every animation frame: the active player's cursor as the board draws it (`.presence`,
+ * The camera: the active player's cursor as the board draws it (`.presence`,
  * `../play/live/presence.ts`), in board pixels, steps `./camera.ts`, and the frame is moved to the
- * region it captures. `data-capture-region` on the viewport says which.
+ * region it captures. `data-capture-region` on the viewport says which. It steps every frame only while
+ * the board draws something or the camera is still moving: a step reads the board's layout, and at rest
+ * that read, every frame, cost a weak machine's front page a third of its frames.
  */
 function useCamera(viewportRef: RefObject<HTMLDivElement | null>, frameRef: RefObject<HTMLDivElement | null>, match: LiveMatch | null, scale: number, config: CameraConfig, paused: boolean): void {
   useEffect(() => {
@@ -119,16 +124,31 @@ function useCamera(viewportRef: RefObject<HTMLDivElement | null>, frameRef: RefO
     const frame = frameRef.current;
     if (paused || viewport === null || frame === null || match === null || typeof requestAnimationFrame === 'undefined') return undefined;
     let camera = initialCamera(performance.now(), viewerPlayerIdOf(match), config);
-    return everyFrame(() => {
+    let stop: (() => void) | null = null;
+    const step = (): (() => void) => {
       const box = frame.getBoundingClientRect();
       const tip = frame.querySelector('.presence')?.getBoundingClientRect() ?? null;
       const cursor = tip === null ? null : { x: (tip.left - box.left) / scale, y: (tip.top - box.top) / scale };
       camera = stepCamera(camera, performance.now(), cursor, viewerPlayerIdOf(match), config);
+      const target = camera.region === 'default' ? defaultRegion(config) : cursor === null ? camera.at : temporaryRegion(cursor, config);
+      const rest = camera.since === null && Math.hypot(camera.at.x - target.x, camera.at.y - target.y) < REST_PX && Math.hypot(camera.vel.x, camera.vel.y) * 1000 < REST_PX;
       return () => {
         frame.style.transform = placed(camera.at, scale);
         viewport.dataset.captureRegion = camera.region;
+        if (!rest) return;
+        stop?.();
+        stop = null;
       };
-    });
+    };
+    const wake = (): void => void (stop ??= everyFrame(step));
+    // The board drew something (a cursor moved, a frame arrived): the camera's own move of the frame is not one.
+    const drawn = new MutationObserver((records) => records.some((r) => r.target !== frame) && wake());
+    drawn.observe(frame, { subtree: true, childList: true, attributes: true, characterData: true });
+    wake();
+    return () => {
+      drawn.disconnect();
+      stop?.();
+    };
   }, [viewportRef, frameRef, match, scale, config, paused]);
 }
 
