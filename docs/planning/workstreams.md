@@ -34,6 +34,16 @@ budget fixed up front.
 - **Awaiting the operator's ✅:** 1020 landed rows of `docs/planning/playtest-ledger.md` and the Draft
   Major #1 list. They are on main; the ✅ is the operator's.
 
+## Tournament runbook (fleet-manager, 12-09; what held on 11-29: zero claw heartbeat losses 11-29 11:30Z → 11-30 08:00Z)
+
+- Before the event: `fleet drain claw-8 --kind lease --reason …` (and claw-9, claw-10) planned over the event plus a margin. One
+  hold keeps CI (cardtable's own forge-e2e included) off the claws hosting matches, and the reboot cycle never picks a claw with
+  a planned drain. Kind **lease**, never maintenance (about 15 gates treat a maintenance node as expected-down).
+- During it: no bare `fleet drain <node> --undo` (it cancels planned drains); no CI-heavy cardtable push (its jobs queue for the
+  held claws and pile onto claw-4/5/6). No wave runs.
+- The tunnel: hadoku-fleet-manager#260 gives cloudflared its own cgroup with a memory floor (the 11-29 outage was the shared
+  pm2-hadoku cgroup under MemoryHigh); confirm it landed before the event.
+
 ## Queue: P and R
 
 | id | what | from | status | size | jar |
@@ -47,10 +57,10 @@ budget fixed up front.
 | L-AE11 | chat vs board name: one source of truth | ledger | UNSURE | S | no |
 | L-AF15 | Clue not clickable until lands tapped | ledger | UNSURE | S | no |
 | L-AF638 | low frame rate mid-combat on one machine | ledger | UNSURE | M | no |
-| X-L2 | 10-min outage 12-08 evening: tunnel and every claw unreachable at once, recovered on its own | prod logs / telemetry | UNSURE | - | no |
-| X-L3 | Two 5-minute outages: a boot blocked on the vault, and a host stall that dropped 3 claw matches | prod logs / telemetry | UNSURE | - | no |
-| X-L4 | Server froze 4-16 s every few minutes during play 11-24..11-27; not seen since 12-01 | prod logs / telemetry | UNSURE | M | no |
-| X-L5 | Claws drop off the heartbeat every few days; human matches failed over, one bot game was lost | prod logs / telemetry | UNSURE | M | no |
+| X-L2 | 10-min outage 12-08 evening: tunnel and every claw unreachable at once, recovered on its own | prod logs / telemetry | record: the gateway reset (fleet-manager, 12-09: host-stall kind:network, hokon pressure ok) → the operator's gateway reservation row | - | no |
+| X-L3 | Two 5-minute outages: a boot blocked on the vault, and a host stall that dropped 3 claw matches | prod logs / telemetry | record: hokon's 11-28 root-LV write storm and pm2 MemoryHigh, both fixed (fleet-manager 3d2bd0c, #183) | - | no |
+| X-L4 | Server froze 4-16 s every few minutes during play 11-24..11-27; not seen since 12-01 | prod logs / telemetry | DONE: the same hokon stalls as X-L3 (root-LV writes, MemoryHigh, CI on hokon until 11-30); worst ≤ 1.7 s/day since 12-01 | M | no |
+| X-L5 | Claws drop off the heartbeat every few days; human matches failed over, one bot game was lost | prod logs / telemetry | diagnosed 12-09 (fleet-manager): the live cause is claw-9's own CI starving its agent (DRAM-less SATA root disk, ioSome 70–97 %, IOWeight inert under mq-deadline); the fleet fix is with fleet-manager's operator. For an event: the tournament runbook below | M | no |
 | X-L10 | A restarted match's earlier-epoch replay was lost once | prod logs / telemetry | UNSURE | S | no |
 | X-L11 | A finished draft pod's tab retries its gone room forever (one player, daily) | prod logs / telemetry | UNSURE | S | no |
 | X-L12 | Front page and match frame rate degraded on tournament days | prod logs / telemetry | UNSURE | M | no |
