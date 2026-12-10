@@ -1,0 +1,21 @@
+# A creature that loses a keyword loses what the board draws for it (the operator, 2026-12-10: "when a
+# flying creatures loses flying it should also lose the flying animation … same with any other animations
+# we have on cards related to keywords"). What they saw, in Draft Major #1 (m-6817ed155610): Starforged
+# Sword (Equip, a static "loses flying") on a tapped Dragonhawk, Fate's Tempest, whose float is faint.
+# Seat 0 has that pair and one card for each other way Forge takes a keyword away: Canopy Claws (Debuff,
+# until end of turn), Turn to Frog (a one-shot loses all abilities), Kenrith's Transformation (an aura's
+# static loses all abilities) and Gravity Sphere (a global static removes Flying). Two Wind Drakes so the
+# Debuff and the global static each have their own.
+turn=3
+activeplayer=human
+activephase=MAIN1
+humanlife=20
+ailife=20
+humanhand=Canopy Claws;Turn to Frog;Kenrith's Transformation;Gravity Sphere
+humanbattlefield=Wind Drake;Wind Drake;Serra Angel;Silhana Ledgewalker;Dragonhawk, Fate's Tempest|Tapped;Starforged Sword;Island;Island;Island;Forest;Forest;Forest;Mountain;Mountain;Mountain;Mountain;Plains;Plains;Plains
+humanlibrary=Island;Island;Island;Island;Island;Island;Island;Island
+humangraveyard=
+aihand=
+aibattlefield=Island
+ailibrary=Island;Island;Island;Island;Island;Island;Island;Island
+aigraveyard=
