@@ -19,6 +19,7 @@
   },
   "releases": { "dir": "docs/releases" },
   "ledger": "docs/planning/playtest-ledger.md",
+  "board": "docs/planning/workstreams.md",
   "land": {
     "lock": "/tmp/claude-1000/land.lock",
     "devVault": "~/repos/hadoku_site/scripts/secrets/dev-vault.mjs",

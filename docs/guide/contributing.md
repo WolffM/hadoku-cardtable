@@ -77,7 +77,7 @@ flowchart LR
   platform — `game-server`/`game-ui` (the room, match-hosting and UI shell
   any hosted game shares), `service-kernel` (edge auth, health, lifecycle),
   `host-wire`/`platform-wire`/`room-ask` (the wire formats), `shared`
-  (the draft envelope's own schema) and `devkit` (release tooling). None
+  (the draft envelope's own schema) and `devkit` (release tooling and the waves board's CLI). None
   of it knows Magic exists; `games/magic/` is what plugs into it.
 - **A room's settings are a game's declaration, not code.** A game lists
   its fields once with `defineRoomSettings` (`platform-wire/room-settings`:

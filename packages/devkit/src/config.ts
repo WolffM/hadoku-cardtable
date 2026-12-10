@@ -71,6 +71,7 @@ export const ConfigSchema = z
 			.optional(),
 		releases: z.strictObject({ dir: pathField('releases.dir') }, { error: 'releases: { "dir": <release notes dir> } is required' }),
 		ledger: pathField('ledger').optional(),
+		board: pathField('board (the waves board, read by src/board/board.ts)').optional(),
 		land: z.strictObject(
 			{
 				lock: pathField('land.lock'),
@@ -154,6 +155,7 @@ export function parseConfig(raw: unknown, root: string, file = join(root, CONFIG
 		proof: c.proof && { ...c.proof, ...(c.proof.select ? { select: abs(c.proof.select) } : {}) },
 		releases: { dir: abs(c.releases.dir) },
 		ledger: c.ledger && abs(c.ledger),
+		board: c.board && abs(c.board),
 		land: {
 			...c.land,
 			lock: abs(c.land.lock),
@@ -203,6 +205,7 @@ export function shellVars(c: DevkitConfig): string {
 		DK_PROOF_SELECT: c.proof?.select,
 		DK_RELEASES_DIR: c.releases.dir,
 		DK_LEDGER: c.ledger,
+		DK_BOARD: c.board,
 		DK_LAND_LOCK: c.land.lock,
 		DK_DEV_VAULT: c.land.devVault,
 		DK_LINK_DEPS: c.land.linkDeps,

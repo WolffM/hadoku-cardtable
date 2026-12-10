@@ -28,6 +28,7 @@ describe("cardtable's devkit config", () => {
 		expect(c.proof).toEqual({ workflow: 'forge.yml', maxInFlight: 3, select: join(ROOT, 'scripts/ci/select-forge-tests.ts') }); // prove-and-land.sh:49-58
 		expect(c.releases.dir).toBe(join(ROOT, 'docs/releases')); // build-version.ts:42, credits.ts:16
 		expect(c.ledger).toBe(join(ROOT, 'docs/planning/playtest-ledger.md')); // land.sh:64, collect.ts:20
+		expect(c.board).toBe(join(ROOT, 'docs/planning/workstreams.md')); // board.ts's match, riders, sync
 		expect(c.land.lock).toBe('/tmp/claude-1000/land.lock'); // land.sh:23
 		expect(c.land.devVault).toBe(join(HOME, 'repos/hadoku_site/scripts/secrets/dev-vault.mjs')); // land-worktree.sh:27, from ~/repos/hadoku-cardtable
 		expect(c.land.linkDeps).toBe(join(ROOT, 'scripts/link-worktree-node-modules.sh')); // land.sh:121-123
