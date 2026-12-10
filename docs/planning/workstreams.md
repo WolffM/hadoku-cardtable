@@ -29,7 +29,7 @@ budget fixed up front.
 - **The next tournament:** date not set here yet. Prep: the next `/cutrelease` (prod is 128 commits and 12
   pending notes behind main, and the Forge pin moves to 524828d56), then one full Forge run and a fire
   drill on the release sha.
-- **Waves:** w186 dispatched 12-10 (R-RESET, R-NUDGE, R-CUBE, R-GLOW, R-OVERLAY, R-SCRIM; R-HOSTED held: true already for bomberman).  w185 closed 12-09 (notes 7784d2ece; PPE 1ebdc8926). Players got: a finished pod's tab leaves a room that is gone; a restarted match keeps its earlier game's replay; a card turns when it taps and untaps; the draft no longer re-reads a finished pod in a loop. Settled by it: X-L10, X-L11, L-W13 done; B-Q61 → W; B-M4, X-L2–X-L4 → records. No wave is queued: the queue holds one repro (R-PAL) and one measurement waiting on the next event (X-L12). **R-PAL closed 12-09** as a single session (be8373788, spec f092f0f42): not the checkbox, a layout bug: a long card's effect line had no bound, so the Choose sheet's answers were clipped to 0 px (`prompts.css:92-99`); the effect line now keeps 4 lines for every ask, and the driver presses the row; RED 48435622131, GREEN 48436028749, mutation red 48436888034, 18 choice-heavy specs 50/50 on the new driver. **R-FLY closed 12-10** as a single session (b529f3108): the post-w185 run's `fly-jump.spec.ts:254` red (both browsers, both attempts) was w185 C's untap turning the face while the tap turned the art (`card-badges.css:1240`); only the art turns now; 48453796420 23/23, the fix reverted reds 4/4. Prod never had the jump.
+- **Waves:** w186 closed 12-10 (notes 54f1148be; PPE 68b8d858f; R-HOSTED held: true already for bomberman). Players got: a reset puts both players back in the lobby; a guest joining a tournament is asked to sign in; the 2025-12 Vintage Cube is back (540 cards); End Turn's glow on the compositor; overlays turn with the card; a phone's dim keeps picks and attackers bright. w185 closed 12-09 (notes 7784d2ece; PPE 1ebdc8926). Players got: a finished pod's tab leaves a room that is gone; a restarted match keeps its earlier game's replay; a card turns when it taps and untaps; the draft no longer re-reads a finished pod in a loop. Settled by it: X-L10, X-L11, L-W13 done; B-Q61 → W; B-M4, X-L2–X-L4 → records. No wave is queued: the queue holds one repro (R-PAL) and one measurement waiting on the next event (X-L12). **R-PAL closed 12-09** as a single session (be8373788, spec f092f0f42): not the checkbox, a layout bug: a long card's effect line had no bound, so the Choose sheet's answers were clipped to 0 px (`prompts.css:92-99`); the effect line now keeps 4 lines for every ask, and the driver presses the row; RED 48435622131, GREEN 48436028749, mutation red 48436888034, 18 choice-heavy specs 50/50 on the new driver. **R-FLY closed 12-10** as a single session (b529f3108): the post-w185 run's `fly-jump.spec.ts:254` red (both browsers, both attempts) was w185 C's untap turning the face while the tap turned the art (`card-badges.css:1240`); only the art turns now; 48453796420 23/23, the fix reverted reds 4/4. Prod never had the jump.
 - **Awaiting the operator's ✅:** 1020 landed rows of `docs/planning/playtest-ledger.md` and the Draft
   Major #1 list. They are on main; the ✅ is the operator's.
 
@@ -47,13 +47,8 @@ budget fixed up front.
 
 | id | what | from | status | size | jar |
 | --- | --- | --- | --- | --- | --- |
+| R-GC982 | `games/magic/ui/src/play/gestures-combat.test.ts:982` ("it drops itself when Forge leaves the attack input": `data-aiming` still true after the phase delta) reds a ci.yml land check on trees that do not touch gestures: refused w185 D's first land (48429920267) and w186 A's attempt 1 (48617563061), green on re-run | w185 D, w186 A (2×, blocked a land) | single-session repro | S | no |
 | X-L12 | the frame rate on weak machines (a Firefox 56 Hz session held 175 of 175 slow minutes on 12-03; L-AF638 folded in) | telemetry | w185 D: a page with no turns now reports every 5 min (b7947d71a), so the next event's numbers are per window; no single cause; the featured-card fix is parked on `verify/w185-d-fix` | M | no |
-| R-RESET | a leader's reset in a plain room puts both players back in the room's lobby, ready to Ready (B-Q13) | operator ruling 12-10 | w186 | M | no |
-| R-NUDGE | a guest joining a tournament is asked to sign in (B-M2, L-M48: Major #1's top places played on cookie-only guests) | operator ruling 12-10 | w186 | S | no |
-| R-GLOW | End Turn's swell becomes the compositor glow (69338662d, 28% less main-thread time) (B-Q17) | operator ruling 12-10 | w186 | S | no |
-| R-SCRIM | on a phone the focus dim leaves offered and attacking cards bright (B-Q42) | operator ruling 12-10 | w186 | S | no |
-| R-OVERLAY | overlays on a card (protection, cast-forbidden veil, attacker ring, fly shadow) turn with its art on tap and untap (W-OVERLAY) | operator ruling 12-10 | w186 | M | no |
-| R-CUBE | the 2025-12 Vintage Cube comes back, with its six OM1 cards reaching a pool (L-AF314) | operator ruling 12-10 | w186 | M | no |
 | R-HOSTED | a game hosted in cardtable gets the start countdown and room settings it has standalone (NS-3b) | operator ruling 12-10 | held 12-10: bomberman's embed has Start, countdown and settings since bomberman f718436; only the unused relay path lacks them; back to the operator | M | no |
 | R-BUNDLE | every game is a bundle the site loads: no `@hadoku/magic-ui` imports in `apps/ui`, the route list leaves the platform (NU-9, GU-2) | operator ruling 12-10 | programme, after the next wave | L | no |
 | R-SEAT | one seat path: the room's seats, the table's rules (Gauntlet hold, deck state, table lock) as hooks (LS-15) | operator ruling 12-10 | programme, after the next wave | L | no |
@@ -104,10 +99,13 @@ reports are not filed (kept below). The code rulings are R-* rows in the queue.
 
 | id | what | from | expires |
 | --- | --- | --- | --- |
+| W-GUESTSEAT | a guest who signs in from a tournament lobby (the new ask) may leave their guest seat filled: `releaseAbandonedSeats` frees only table seats (read, not measured) | w186 A | 2027-01-08 |
+| W-FRAGE2E | rooms route by path, so an e2e check that reads only the fragment passes vacuously (A fixed its own; other specs not audited) | w186 A | 2027-01-08 |
+| W-PHONEDISCARD | on a phone the cleanup discard's prompt panel covers the hand and the battlefield (forge.yml 48612929426) | w186 C | 2027-01-08 |
+| W-OUTLINESNAP | grounded attackers' outline, the blocking outline and block focus still snap on a turn (an operator look) | w186 C | 2027-01-08 |
 | W-FDRAW | `forced-draw.jvm.test.ts` "in a main phase, between two people": seat 0 told `finishGame` without `endedBy: time-limit` once (48434603355 attempt 1, claw-8), green on the re-run | post-w185 run | 2027-01-08 |
 | W-DLGLONG | Forge's own message and title in a dialog prompt are still unbounded (`DialogPrompts.tsx:30,63,113`); a very long Forge question could crowd its answers | R-PAL | 2027-01-08 |
 | B-Q61 | a drafter's reconnects at Major #1 were after the last pick (watch-and-return navigation), not inside the picks | w185 A | 2027-01-08 |
-| W-GC982 | `gestures-combat.test.ts:982` (`data-aiming` still true after the phase delta) red once in a land check, green on retry | w185 D | 2027-01-08 |
 | W-PROBE | the frame probe's featured-on Firefox p95 swings between claws (66 vs 17) | w185 D | 2027-01-08 |
 | W-STACK | every untapped board face is now its own stacking context (identity transform at rest); a door mark could sit under it, by reading | w185 C | 2027-01-08 |
 | L-AF15 | Clue not clickable until lands tapped | ledger (re-classed w185: not reproduced) | 2027-01-08 |
@@ -151,7 +149,9 @@ reports are not filed (kept below). The code rulings are R-* rows in the queue.
 
 | id | what | size | expires |
 | --- | --- | --- | --- |
-| H-TURNSPEC | a change to what turns on tap must run `fly-jump.spec.ts` in both browsers (w185 C skipped it on a reading) | S | 2027-01-08 |
+| H-FLYFACE | `fly-jump.spec.ts` sees a face turned in both boxes only as a frame swap at the untap: mutation b7ae0f377 stayed green (48620538259) | S | 2027-01-08 |
+| H-CUBEREPORT | `carddata/reports/cube-resolution.json` still lists the six Omenpaths names unresolved, and resolve.test's report block expects 8; re-run `resolve-cubes` | S | 2027-01-08 |
+| H-SHORTLIST | `plan.test.ts` pins the cube shortlist count outside the cube files; a lane adding a cube owns it | S | 2027-01-08 |
 | H-W136A | `e2e/w136a-choices.spec.ts:53` still force-clicks the hidden `prompt-choice` input (the driver now presses the row) | S | 2027-01-08 |
 | H-CLIPTEL | no telemetry marks a prompt sheet whose answers are clipped, so prod exposure to the R-PAL layout bug is unmeasured | S | 2027-01-08 |
 | H-POD1 | every room view's `podPhaseOf` reads a whole draft snapshot (~400 KB) to learn "complete" (`table-hooks.ts:90`); the index could answer it | S | 2027-01-08 |
