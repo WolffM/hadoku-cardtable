@@ -110,7 +110,8 @@ on:
 # the cancelled one would have.
 # A manual dispatch is somebody's proof run (a verify branch, the fleet's
 # canary): it never queues behind a push's full run, nor the push behind it —
-# each dispatch is its own group.
+# each dispatch is its own group. What one run may hold of the jdk21 pool is
+# capped per job instead (`max-parallel` on `forge-e2e` and `forge-jvm`).
 # The nightly has its own group, outside the push group: GitHub delivers the
 # cron hours late, and in the push group a late one waits behind a running push
 # run until the next push replaces it (the 11-06 nightly arrived at 17:03Z and
@@ -343,8 +344,21 @@ jobs:
     # 36.7-min shard is 55 min there. A short selection is one shard, a targeted dispatch
     # (`specs` given) always one. When shards run long again, refresh the table
     # (`e2e-seconds.ts`); `changes` adds a shard as the specs grow.
+    #
+    # AT MOST THREE SHARDS AT ONCE, and forge-jvm's shards one at a time, so a full run (the
+    # nightly, a `full` dispatch) holds at most four of the jdk21 pool's six slots (claw-4 2,
+    # claw-9 3, claw-8 1: `fleet decisions --run 48287871793`, 2026-12-09) and a push or a
+    # lane's proof finds a slot free. Without the cap a full run queued all fifteen of its
+    # jobs at once, the fleet's age order ranked them ahead of any push that arrived later,
+    # and main's push waited for the whole run: 12-03 → 12-10, 24 push and 85 nightly jobs
+    # waited past 15 min (worst 164 min, 47136658158), in each wait exactly one full run was
+    # live, and verify dispatches held under one slot of it on average. A job the cap holds
+    # back still shows as queued, so the runner the fleet mints for it serves whichever
+    # eligible job GitHub hands it (a push, a proof) until the cap lets it start. A full run
+    # takes about four rounds of shards instead of two: it gates nothing.
     strategy:
       fail-fast: false
+      max-parallel: 3
       matrix:
         shard: ${{ fromJSON(needs.changes.outputs.shards) }}
     # Measured on run 37184116178 (the 9-spec derived list): ~15 min of test
@@ -778,8 +792,12 @@ jobs:
     # repeated so this job stays safe if its `needs` ever changes.
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.changes.outputs.jvm == 'true' && (inputs.only == '' || inputs.only == 'both' || inputs.only == 'jvm')
     runs-on: ${{ inputs.runs_on != '' && fromJSON(inputs.runs_on) || fromJSON('["self-hosted","hadoku-builder","jdk21","lane-forge"]') }}
+    # One shard at a time off a push (see the cap on `forge-e2e`): four shards of ~23 min
+    # still finish inside a full run's e2e rounds. A push runs its shards at once: it is
+    # the run main waits on, and rarely more than one shard.
     strategy:
       fail-fast: false
+      max-parallel: ${{ github.event_name == 'push' && 4 || 1 }}
       matrix:
         shard: ${{ fromJSON(needs.changes.outputs.jvm_shards) }}
     # A shard is ~800 s of suites on claw-8 (`SHARD_SECONDS`). The worst
