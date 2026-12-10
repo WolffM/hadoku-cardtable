@@ -1,6 +1,7 @@
 /**
  * Where a game's reports go: the config's game-stats mount when it names one, and otherwise
  * prefs-client's own default, so the store follows a prefs-client bump instead of a pinned mount.
+ * And whether they go at all: only prod reports, though PPE holds the same service key.
  */
 import { describe, expect, it, vi } from 'vitest';
 import type { MatchReport, RecordMatchOptions } from '@wolffm/prefs-client/games';
@@ -21,7 +22,7 @@ const REPORT: MatchReport = { matchId: 'm-base-0001', roomId: 'r1', endedAt: 1, 
 async function optionsFor(gameStatsBaseUrl: string | undefined): Promise<RecordMatchOptions> {
 	calls.length = 0;
 	// A whole config always carries the prefs mount too; the reporter must not borrow it.
-	const config = { serviceKey: 'k', prefsBaseUrl: 'https://hadoku.me/prefs', gameStatsBaseUrl };
+	const config = { serviceKey: 'k', prefsBaseUrl: 'https://hadoku.me/prefs', gameStatsBaseUrl, site: 'prod' };
 	const reporter = statsReporterFor(config, 'TOY_SERVICE_KEY', 'toy', () => {});
 	reporter.report(REPORT);
 	await reporter.idle();
@@ -39,6 +40,22 @@ describe('statsReporterFor: the store it reports to', () => {
 	it('passes the config’s game-stats mount when it names one', async () => {
 		expect(await optionsFor('http://127.0.0.1:9/stand-in')).toEqual({ gameId: 'toy', serviceKey: 'k', baseUrl: 'http://127.0.0.1:9/stand-in' });
 	});
+});
+
+describe('statsReporterFor: only prod reports', () => {
+	for (const site of ['ppe', '/elsewhere']) {
+		it(`sends nothing from ${site}, with the key in hand, and says why once`, async () => {
+			calls.length = 0;
+			const lines: Record<string, unknown>[] = [];
+			const reporter = statsReporterFor({ serviceKey: 'k', gameStatsBaseUrl: undefined, site }, 'TOY_SERVICE_KEY', 'toy', (line) => lines.push(line));
+			expect(reporter.enabled).toBe(false);
+			reporter.report(REPORT);
+			reporter.report({ ...REPORT, matchId: 'm-base-0002' });
+			await reporter.idle();
+			expect(calls).toEqual([]);
+			expect(lines).toEqual([{ evt: 'stats-disabled', reason: `this instance is ${site}, not prod` }]);
+		});
+	}
 });
 
 describe('createConfig: GAME_STATS_BASE_URL', () => {

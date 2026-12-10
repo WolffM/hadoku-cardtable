@@ -114,3 +114,28 @@ describe('createConfig: a game’s own root, defaults and floor', () => {
     expect(createConfig({ envPrefix: 'GAME', allowPublic: true, env: { GAME_MIN_TIER: 'public' } }).minTier).toBe('public');
   });
 });
+
+describe('createConfig: which instance this is', () => {
+  const HOOK = 'https://discord.invalid/api/webhooks/1/alerts';
+
+  it('is prod only at the game’s own prefix: PPE is ppe, and a prefix it cannot read names itself', async () => {
+    const { createConfig } = await import('./config.ts');
+    const site = (env: Record<string, string>) => createConfig({ envPrefix: 'CARDTABLE', env }).site;
+    // Prod's wrapper sets no prefix, so the game's own default is prod's.
+    expect(site({})).toBe('prod');
+    expect(site({ CARDTABLE_BASE_PREFIX: '/cardtable' })).toBe('prod');
+    expect(site({ CARDTABLE_BASE_PREFIX: '/cardtable-ppe' })).toBe('ppe');
+    expect(site({ CARDTABLE_BASE_PREFIX: '/elsewhere' })).toBe('/elsewhere');
+    expect(createConfig({ envPrefix: 'GAME', env: {}, defaults: { BASE_PREFIX: '/game' } }).site).toBe('prod');
+    expect(createConfig({ envPrefix: 'GAME', service: 'toy', env: {}, defaults: { BASE_PREFIX: '/toy-ppe' } }).site).toBe('ppe');
+  });
+
+  it('holds the alert webhook back from every instance but prod, though all of them hold the vault key', async () => {
+    const { createConfig } = await import('./config.ts');
+    const hook = (prefix?: string) =>
+      createConfig({ envPrefix: 'CARDTABLE', env: { DISCORD_CARDTABLE_ALERT_WEBHOOK: HOOK, ...(prefix === undefined ? {} : { CARDTABLE_BASE_PREFIX: prefix }) } }).alertWebhook;
+    expect(hook()).toBe(HOOK);
+    expect(hook('/cardtable-ppe')).toBe('');
+    expect(hook('/elsewhere')).toBe('');
+  });
+});
