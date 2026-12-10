@@ -48,6 +48,15 @@ budget fixed up front.
 | id | what | from | status | size | jar |
 | --- | --- | --- | --- | --- | --- |
 | X-L12 | the frame rate on weak machines (a Firefox 56 Hz session held 175 of 175 slow minutes on 12-03; L-AF638 folded in) | telemetry | w185 D: a page with no turns now reports every 5 min (b7947d71a), so the next event's numbers are per window; no single cause; the featured-card fix is parked on `verify/w185-d-fix` | M | no |
+| R-RESET | a leader's reset in a plain room puts both players back in the room's lobby, ready to Ready (B-Q13) | operator ruling 12-10 | next wave | M | no |
+| R-NUDGE | a guest joining a tournament is asked to sign in (B-M2, L-M48: Major #1's top places played on cookie-only guests) | operator ruling 12-10 | next wave | S | no |
+| R-GLOW | End Turn's swell becomes the compositor glow (69338662d, 28% less main-thread time) (B-Q17) | operator ruling 12-10 | next wave | S | no |
+| R-SCRIM | on a phone the focus dim leaves offered and attacking cards bright (B-Q42) | operator ruling 12-10 | next wave | S | no |
+| R-OVERLAY | overlays on a card (protection, cast-forbidden veil, attacker ring, fly shadow) turn with its art on tap and untap (W-OVERLAY) | operator ruling 12-10 | next wave | M | no |
+| R-CUBE | the 2025-12 Vintage Cube comes back, with its six OM1 cards reaching a pool (L-AF314) | operator ruling 12-10 | next wave | M | no |
+| R-HOSTED | a game hosted in cardtable gets the start countdown and room settings it has standalone (NS-3b) | operator ruling 12-10 | next wave | M | no |
+| R-BUNDLE | every game is a bundle the site loads: no `@hadoku/magic-ui` imports in `apps/ui`, the route list leaves the platform (NU-9, GU-2) | operator ruling 12-10 | programme, after the next wave | L | no |
+| R-SEAT | one seat path: the room's seats, the table's rules (Gauntlet hold, deck state, table lock) as hooks (LS-15) | operator ruling 12-10 | programme, after the next wave | L | no |
 
 ## Elsewhere: another repo owns it
 
@@ -60,30 +69,25 @@ budget fixed up front.
 
 ## The operator's decisions (D)
 
-| id | what | from |
+Ruled 2026-12-10 (the decision page): cut the release; bulk ✅ (858fef6b1; seven player fixes stay for a game); merge
+all four Major #1 guests; nudge guests on joining a tournament; a bye stays a free win; reset → lobby; no AI before a
+deck stays as designed; compositor glow; scrim spares offered/attacking cards; overlays turn with the art; 2025-12 cube
+returns; every game a bundle; one seat path; hosted rooms get countdown + settings; the tunnel install runs; the gateway
+is fixed (skip); the Postgres chores are the operator's; D1 tables retire after the count check is shown; upstream Forge
+reports are not filed (kept below). The code rulings are R-* rows in the queue.
+
+| id | what | state |
 | --- | --- | --- |
-| B-Q13 | plain-room reset leaves both players on a table page with no door | old board |
-| B-Q17 | End Turn swell: keep style pass or take the compositor glow | old board |
-| B-Q30 | player saw no AI opponent before choosing a deck (as designed) | old board |
-| B-Q42 | phone focus scrim dims offered cards | old board |
-| B-M1 | guest-to-account merges | old board |
-| B-M2 | guest accounts fragile before events | old board |
-| B-W1 | operator ✅ outstanding on landed player fixes | old board |
-| B-W2 | NU-9/GU-2 bundle ruling | old board |
-| B-W3 | LS-15 design row | old board |
-| B-W4 | NS-3b | old board |
-| B-W21 | home gateway reservation table | old board |
-| B-W27 | upstream Forge reports | old board |
-| B-HP1 | managed Postgres host chores | old board |
-| B-HP6 | retire D1 game tables | old board |
-| B-X7 | AI opponent for a tournament bye | old board |
-| B-X13 | bomberman prod check | old board |
-| L-M45 | Merge a finalist's guest account into their named account | ledger |
-| L-M46 | Merge a second player's guest account into their named account | ledger |
-| L-M47 | Two optional guest→named account merges | ledger |
-| L-M48 | Guest accounts are fragile (top places played on cookie-only guests) | ledger |
-| L-AF148 | attack impact needs more sound | ledger |
-| L-AF314 | six OM1 cards never reach a pool | ledger |
+| L-M45, L-M46, L-M47 | merge four Major #1 guests into their named accounts (ids in the tracker's Major #1 notes, not here) | operator: command-station → Members → Merge into… |
+| TUN | the tunnel's memory install, hadoku_site#822 | operator: one sudo command |
+| B-HP1 | the Postgres host's fstab line and monitoring/watchdog entry | operator |
+| B-HP6 | retire the D1 game tables | the count check goes to the operator first (hadoku_site's), then they retire |
+| L-AF148 | attack impact sound: g.charge / g.crash takes in #/sounds | operator picks |
+| B-X13 | bomberman's prod check | unanswered 12-10 |
+| L-AF738…748 | the seven player fixes kept out of the bulk ✅ | operator plays them |
+
+**Kept, not filed (operator 12-10):** two Forge bugs that belong upstream: `withDiceAtZero`, and the even-odds case
+(#13111). If upstream fixes either, the next fork sync takes it; nothing here waits on them.
 
 ## Jar queue (W until a player hits one; the next pin move takes them together)
 
@@ -101,7 +105,6 @@ budget fixed up front.
 | id | what | from | expires |
 | --- | --- | --- | --- |
 | W-FDRAW | `forced-draw.jvm.test.ts` "in a main phase, between two people": seat 0 told `finishGame` without `endedBy: time-limit` once (48434603355 attempt 1, claw-8), green on the re-run | post-w185 run | 2027-01-08 |
-| W-OVERLAY | on untap the overlays inside the face (protection layer, cast-forbidden veil, an attacker's ring, the fly shadow) snap upright while the art turns, as they snap on tap | R-FLY | 2027-01-08 |
 | W-DLGLONG | Forge's own message and title in a dialog prompt are still unbounded (`DialogPrompts.tsx:30,63,113`); a very long Forge question could crowd its answers | R-PAL | 2027-01-08 |
 | B-Q61 | a drafter's reconnects at Major #1 were after the last pick (watch-and-return navigation), not inside the picks | w185 A | 2027-01-08 |
 | W-GC982 | `gestures-combat.test.ts:982` (`data-aiming` still true after the phase delta) red once in a land check, green on retry | w185 D | 2027-01-08 |
