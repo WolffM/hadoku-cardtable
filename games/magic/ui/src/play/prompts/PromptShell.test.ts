@@ -81,9 +81,17 @@ describe('PromptShell — OK and Clear sit outside the scroll, always visible', 
     expect(rule![1]).toMatch(/min-height:\s*0/);
     expect(rule![1]).toMatch(/flex:\s*1 1 auto/);
     expect(rule![1]).toMatch(/overflow-y:\s*auto/);
-    const foot = /\.prompt__actions,\s*\.prompt__problems,\s*\.prompt__title,\s*\.prompt__message \{([^}]*)\}/.exec(PROMPTS_CSS);
+    const foot = /\.prompt__actions,\s*\.prompt__problems,\s*\.prompt__title,\s*\.prompt__source,\s*\.prompt__message \{([^}]*)\}/.exec(PROMPTS_CSS);
     expect(foot, 'the buttons, the problems list and the words have a rule').not.toBeNull();
     expect(foot![1]).toMatch(/flex-shrink:\s*0/);
+  });
+
+  it('the effect line is bounded, so the words never take the answers’ room (a thirteen-line trigger left the body zero pixels tall)', () => {
+    const rule = /\n\.prompt__source \{([^}]*)\}/.exec(PROMPTS_CSS);
+    expect(rule, '.prompt__source has its own rule').not.toBeNull();
+    expect(rule![1]).toMatch(/(^|[^-])line-clamp:\s*4/);
+    expect(rule![1]).toMatch(/-webkit-line-clamp:\s*4/);
+    expect(rule![1]).toMatch(/overflow:\s*hidden/);
   });
 
   it('the head keeps its full height and never scrolls: the operator, "there should be zero" scroll bars', () => {

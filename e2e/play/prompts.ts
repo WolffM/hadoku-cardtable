@@ -179,18 +179,17 @@ export async function answerPrompt(
       // the driver's OWN stated default real for every ask shape that has at
       // least one real choice, optional or not.
       //
-      // `{ force: true }`: a CARD choice's input sits under its own
-      // `ChoiceTile` inside the same `<label>` (`PromptShell.tsx`'s
-      // `promptCardTile`), which Playwright's actionability check sees as
-      // intercepting pointer events on the raw input even though a real
-      // click anywhere in the label toggles it natively — measured against
-      // this exact ask (a single card target). `force` still clicks the
-      // INPUT itself, not a different element; a plain-text choice (no
-      // card tile) has nothing to intercept it and behaves identically
-      // either way.
-      if (count > 0 && !(await choices.first().isChecked())) await choices.first().click({ force: true });
+      // A player presses the ROW, the `<label>` the input sits in
+      // (`PromptShell.tsx`'s `PickChoice`), never the input: a list's input is
+      // a hidden 1px box and a card's sits under its tile. Pressing the row
+      // also checks what a player would see, so an answer that is not drawn
+      // (a sheet whose words left its body zero pixels tall:
+      // `e2e/pl-palantir.spec.ts`) fails here as not visible, where forcing
+      // the hidden input clicked whatever lay over it and timed out on OK.
+      const row = (i: number) => choices.nth(i).locator('xpath=..');
+      if (count > 0 && !(await choices.first().isChecked())) await row(0).click();
       for (let i = 1; i < count && !(await submittable()); i++) {
-        if (!(await choices.nth(i).isChecked())) await choices.nth(i).click({ force: true });
+        if (!(await choices.nth(i).isChecked())) await row(i).click();
       }
       await submit.click();
       break;

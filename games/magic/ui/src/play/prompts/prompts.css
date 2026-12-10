@@ -81,12 +81,29 @@
  * and scrolls what does not fit, so a long list or card grid scrolls inside its
  * own box at its full card size and never draws over the buttons
  * (`PromptShell.test.ts` pins the body, the foot and the head).
+ *
+ * So the words must be bounded, or there is no room left for the answers. The
+ * effect line is the one part of them the shell adds itself: the asking card's
+ * own text, as long as its rules text (Palantír of Orthanc's trigger is thirteen
+ * lines in the decision column). Unbounded, it took the whole column, the body
+ * came out zero pixels tall, and the question had no answers anyone could see.
+ * It keeps four lines; the rest is the head's card, a hover away, and the
+ * stack's own entry for that card (`e2e/pl-palantir.spec.ts`).
  */
 .prompt__actions,
 .prompt__problems,
 .prompt__title,
+.prompt__source,
 .prompt__message {
   flex-shrink: 0;
+}
+
+.prompt__source {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
 }
 
 .prompt__body {
