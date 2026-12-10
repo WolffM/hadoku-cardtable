@@ -698,6 +698,8 @@ export async function startPlayStack(forge: { jar: string; res: string }, given:
         CARDTABLE_E2E_NO_RATE_LIMITS: '1',
         // People's prefs rows and looks from this stack's own edge (its prefs stand-in), never hadoku.me.
         CARDTABLE_PREFS_BASE_URL: `${PLAY_EDGE_ORIGIN}${PREFS_MOUNT}`,
+        // Match reports to the same stand-in: unset, they would follow prefs-client's default to hadoku.me.
+        CARDTABLE_GAME_STATS_BASE_URL: `${PLAY_EDGE_ORIGIN}${PREFS_MOUNT}`,
         CARDTABLE_E2E_PEOPLE_STAND_IN: '1',
         /*
          * ONE game, every run — and this is the server that plays it.

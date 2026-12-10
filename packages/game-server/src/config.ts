@@ -129,6 +129,11 @@ export interface GameServerConfig {
 	readonly serviceKey: string;
 	/** The prefs mount people's own rows are read and written on, without `/api/v1`, with the same service key. */
 	readonly prefsBaseUrl: string;
+	/**
+	 * The game-stats mount match reports go to, without `/api/v1`. Unset = prefs-client's own
+	 * default, so the store moves with a prefs-client bump; a test stack points it at its stand-in.
+	 */
+	readonly gameStatsBaseUrl: string | undefined;
 	/** Where security telemetry is posted (`/health/api/telemetry` under it), with the same service key as the stats. Unset key = telemetry is off (logged once). */
 	readonly monitoringBaseUrl: string;
 	/** Watchparty's origin, whose sprites draw a member's character on a room's link preview. */
@@ -197,6 +202,7 @@ export function createConfig(options: CreateConfigOptions = {}): GameServerConfi
 		devTier: read('DEV_TIER') || minTierRaw,
 		serviceKey: read('SERVICE_KEY') || '',
 		prefsBaseUrl: read('PREFS_BASE_URL') || 'https://hadoku.me/prefs',
+		gameStatsBaseUrl: read('GAME_STATS_BASE_URL') || undefined,
 		monitoringBaseUrl: read('MONITORING_BASE_URL') || 'https://hadoku.me',
 		watchpartyBaseUrl: read('WATCHPARTY_BASE_URL') || 'https://hadoku.me/watchparty',
 		callersSeenFile: resolveDir(read('CALLERS_SEEN_FILE') ?? join(dataDir, 'callers-seen.json')),

@@ -262,7 +262,7 @@ async function statsUnder(browser: Browser, who: 'signed-out' | 'signed-in'): Pr
     route.fulfill({ json: who === 'signed-in' ? { valid: true, userId: 'e2e-alice-id', userType: 'guest', name: 'e2e-alice' } : { valid: false } }),
   );
   const asked: string[] = [];
-  await context.route('**/prefs/api/v1/_games/**', (route) => {
+  await context.route('**/api/v1/_games/**', (route) => {
     const url = new URL(route.request().url());
     asked.push(`${url.pathname.replace(/^.*\/_games\//, '')}${url.search}`);
     return route.fulfill({ status: 401, json: { error: 'unauthorized' } });

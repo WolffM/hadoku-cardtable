@@ -64,7 +64,7 @@ forgeTest(titled('a kept replay ends its stats row with Watch, and your profile 
   const now = Date.now();
   const matches = [matchView(matchId, now - 60_000), matchView(UNRECORDED, now - 3_600_000)];
   const feeds: URL[] = [];
-  await context.route('**/prefs/api/v1/_games/**', (route) => {
+  await context.route('**/api/v1/_games/**', (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname.replace(/^.*\/_games\/cardtable/, '');
     if (path === '/profile') return route.fulfill({ json: { name: url.searchParams.get('player') ?? 'alice', isMe: !url.searchParams.has('player'), totals: totals(1, 1), ratings: [], counters: {}, lastPlayedAt: now } });

@@ -1,5 +1,6 @@
 /**
- * Reporting a finished match to the game-stats store (prefs-api, `/prefs/api/v1/_games/<game>/*`):
+ * Reporting a finished match to the game-stats store (`<mount>/api/v1/_games/<game>/*`, the mount
+ * prefs-client defaults to unless the config names one):
  * fire and forget, with a bounded, idempotent retry. Every attempt re-posts the same `matchId`,
  * and the store keeps the first report per id, so a retry after a lost response cannot count a
  * match twice. Moved here from hadoku-bomberman; any game reporting matches uses it.
@@ -27,7 +28,7 @@ export interface StatsReporterOptions {
   serviceKey: string | undefined;
   /** The env var that sets it, named in the one line that says reporting is off. */
   serviceKeyEnvVar?: string;
-  /** The prefs mount the store is under, without `/api/v1`. Default: prefs-client's own (hadoku.me). */
+  /** The mount the store is under, without `/api/v1`. Default: prefs-client's own (hadoku.me). */
   baseUrl?: string;
   log: (line: Record<string, unknown>) => void;
   /** Injected by tests. `recordMatch` from @wolffm/prefs-client/games otherwise. */
@@ -130,12 +131,15 @@ export function createStatsReporter(opts: StatsReporterOptions): StatsReporter {
   };
 }
 
-/** A game's reporter from its server config: its service key, and the prefs mount the store is under. */
+/**
+ * A game's reporter from its server config: its service key, and the store's mount only when the
+ * config names one. Otherwise prefs-client's own default decides where reports go.
+ */
 export function statsReporterFor(
-  { serviceKey, prefsBaseUrl }: Pick<GameServerConfig, 'serviceKey' | 'prefsBaseUrl'>,
+  { serviceKey, gameStatsBaseUrl }: Pick<GameServerConfig, 'serviceKey' | 'gameStatsBaseUrl'>,
   serviceKeyEnvVar: string,
   gameId: string,
   log: (line: Record<string, unknown>) => void,
 ): StatsReporter {
-  return createStatsReporter({ gameId, serviceKey, serviceKeyEnvVar, baseUrl: prefsBaseUrl, log });
+  return createStatsReporter({ gameId, serviceKey, serviceKeyEnvVar, baseUrl: gameStatsBaseUrl, log });
 }

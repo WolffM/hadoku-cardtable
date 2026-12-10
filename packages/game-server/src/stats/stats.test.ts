@@ -97,7 +97,7 @@ describe('createStatsReporter', () => {
 });
 
 describe('statsReporterFor', () => {
-	it('posts to the config’s prefs mount with its service key', async () => {
+	it('posts to the config’s game-stats mount with its service key', async () => {
 		const seen: Array<{ method: string | undefined; url: string | undefined; key: string | string[] | undefined }> = [];
 		const { port } = await listenApp((req, res) => {
 			seen.push({ method: req.method, url: req.url, key: req.headers['x-user-key'] });
@@ -107,9 +107,9 @@ describe('statsReporterFor', () => {
 				res.end(JSON.stringify({ matchId: REPORT.matchId, duplicate: false, ratings: {} }));
 			});
 		});
-		const prefsBaseUrl = `http://127.0.0.1:${port}/prefs`;
+		const gameStatsBaseUrl = `http://127.0.0.1:${port}/prefs`;
 		const lines: Array<Record<string, unknown>> = [];
-		const reporter = statsReporterFor({ serviceKey: 'k', prefsBaseUrl }, 'TOY_SERVICE_KEY', 'toy', (l) => lines.push(l));
+		const reporter = statsReporterFor({ serviceKey: 'k', gameStatsBaseUrl }, 'TOY_SERVICE_KEY', 'toy', (l) => lines.push(l));
 		reporter.report(REPORT);
 		await reporter.idle();
 		expect(seen).toEqual([{ method: 'POST', url: '/prefs/api/v1/_games/toy/matches', key: 'k' }]);
@@ -118,7 +118,7 @@ describe('statsReporterFor', () => {
 
 	it('names the config’s env var when there is no key', () => {
 		const lines: Array<Record<string, unknown>> = [];
-		const reporter = statsReporterFor({ serviceKey: '', prefsBaseUrl: 'http://127.0.0.1:9/prefs' }, 'TOY_SERVICE_KEY', 'toy', (l) => lines.push(l));
+		const reporter = statsReporterFor({ serviceKey: '', gameStatsBaseUrl: 'http://127.0.0.1:9/prefs' }, 'TOY_SERVICE_KEY', 'toy', (l) => lines.push(l));
 		reporter.report(REPORT);
 		expect(reporter.enabled).toBe(false);
 		expect(lines).toEqual([{ evt: 'stats-disabled', reason: 'TOY_SERVICE_KEY unset' }]);

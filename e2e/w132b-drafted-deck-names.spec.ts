@@ -74,7 +74,7 @@ forgeTest(titled("a drafted deck is named by its drafter, its day and what it dr
     { value: `Cube draft ${podId}`, ...totals(1, 1), attrs: { colors: ['B'], deckId }, lastPlayedAt: 1_000 },
     { value: ROOM_NAME, ...totals(2, 0), attrs: { colors: ['B', 'R'], deckId }, lastPlayedAt: 2_000 },
   ];
-  await context.route('**/prefs/api/v1/_games/**', (route) => {
+  await context.route('**/api/v1/_games/**', (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname.replace(/^.*\/_games\/cardtable/, '');
     if (path === '/profile') return route.fulfill({ json: { name: 'e2e-admin', isMe: true, totals: totals(3, 1), ratings: [], counters: {}, lastPlayedAt: 2_000 } });
