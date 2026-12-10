@@ -354,6 +354,10 @@
  * specificity rather than import order — same reasoning as the lane sizing rule above.
  */
 :root[data-layout='portrait'] [data-testid$='-lands'] > .board-card:is([data-tapped]:not([data-untapped-pending]), [data-tapped-pending]) {
+  --art-inset-block: 0%;
+  --art-inset-inline: 0%;
+  --art-turn: rotate(6deg) scale(0.94);
+
   margin-block: 0;
 }
 

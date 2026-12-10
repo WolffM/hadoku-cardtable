@@ -314,7 +314,6 @@
 .board-card[data-cast-forbidden] > .board-card__face::before {
   content: '';
   position: absolute;
-  inset: 0;
   z-index: var(--z-card-badge, 1);
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--bg) 62%, transparent);

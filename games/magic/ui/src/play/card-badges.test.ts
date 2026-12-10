@@ -674,6 +674,41 @@ describe('§A.15 — a card’s state is drawn', () => {
     }
   });
 
+  /*
+   * The operator, 2026-12-10: *"Turn the overlays with the art."* What is drawn on the art is laid in the art's box and takes
+   * the art's turn, at every angle and in either box; the face itself still never turns (above).
+   */
+  it('what is drawn on the art turns with it in its box: the protection layer and the attacking flyer’s ring', () => {
+    const sheet = withoutComments(CARD_CSS);
+    expect(sheet, 'one rule for every overlay on the art').toContain(
+      ['.board-card > .board-card__face > .board-card__protection,', '.board-card > .board-card__face::before,', '.board-card[data-shimmer] > .board-card__face::after {'].join('\n'),
+    );
+    const css = styled(CANVAS_CSS);
+    const before = (el: Element, property: string): string => getComputedStyle(el, '::before').getPropertyValue(property).trim();
+    const percent = (value: string): number => Number(/(-?[\d.e+-]+)%/.exec(value)?.[1] ?? 0) / 100;
+    const r = 488 / 680;
+    for (const tapped of [true, false]) {
+      const li = card(renderBoard(withState({ tapped, attacking: tapped, keywords: ['Flying', 'Ward:1'] })).container);
+      expect(li.hasAttribute('data-flying') && li.dataset.protection === 'ward', 'a warded flyer').toBe(true);
+      const face = li.querySelector(':scope > .board-card__face')!;
+      const art = face.querySelector(':scope > .card')!;
+      const layer = face.querySelector(':scope > .board-card__protection')!;
+      for (let deg = 0; deg <= 90; deg += 15) {
+        const at = { '--card-turn': `${deg}deg` };
+        const where = `${tapped ? 'tapping' : 'untapping'} at ${deg}°`;
+        // The art's turn, less the step that centres a turned art in its landscape box: an overlay's box is centred already.
+        const turn = readWith(css, art, 'transform', at).replace(/^translate\(-50%, -50%\)\s*/, '');
+        expect(readWith(css, layer, 'transform', at), `${where}: the layer takes the art's turn`).toBe(turn);
+        expect(percent(readWith(css, layer, 'top', at)), `${where}: the layer is as tall as the art`).toBeCloseTo(tapped ? (1 - 1 / r) / 2 : 0, 4);
+        expect(percent(readWith(css, layer, 'left', at)), `${where}: and as wide`).toBeCloseTo(tapped ? (1 - r) / 2 : 0, 4);
+        if (!tapped) continue;
+        expect(readWith(before, face, 'transform', at), `${where}: the ring takes the art's turn`).toBe(turn);
+        expect(readWith(before, face, 'top', at), `${where}: the ring stands 4px off the art`).toMatch(/- 4px\)$/);
+      }
+      cleanup();
+    }
+  });
+
   /**
    * The operator: *"after declaring attackers there is no visible change
    * (Lightning Angel has vigilance, so nothing turns); mark committed
