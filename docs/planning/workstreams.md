@@ -29,7 +29,7 @@ budget fixed up front.
 - **The next tournament:** date not set here yet. Prep: the next `/cutrelease` (prod is 128 commits and 12
   pending notes behind main, and the Forge pin moves to 524828d56), then one full Forge run and a fire
   drill on the release sha.
-- **Waves:** w185 closed 12-09 (notes 7784d2ece; PPE 1ebdc8926). Players got: a finished pod's tab leaves a room that is gone; a restarted match keeps its earlier game's replay; a card turns when it taps and untaps; the draft no longer re-reads a finished pod in a loop. Settled by it: X-L10, X-L11, L-W13 done; B-Q61 → W; B-M4, X-L2–X-L4 → records. No wave is queued: the queue holds one repro (R-PAL) and one measurement waiting on the next event (X-L12).
+- **Waves:** w185 closed 12-09 (notes 7784d2ece; PPE 1ebdc8926). Players got: a finished pod's tab leaves a room that is gone; a restarted match keeps its earlier game's replay; a card turns when it taps and untaps; the draft no longer re-reads a finished pod in a loop. Settled by it: X-L10, X-L11, L-W13 done; B-Q61 → W; B-M4, X-L2–X-L4 → records. No wave is queued: the queue holds one repro (R-PAL) and one measurement waiting on the next event (X-L12). **R-PAL closed 12-09** as a single session (be8373788, spec f092f0f42): not the checkbox, a layout bug: a long card's effect line had no bound, so the Choose sheet's answers were clipped to 0 px (`prompts.css:92-99`); the effect line now keeps 4 lines for every ask, and the driver presses the row; RED 48435622131, GREEN 48436028749, mutation red 48436888034, 18 choice-heavy specs 50/50 on the new driver.
 - **Awaiting the operator's ✅:** 1020 landed rows of `docs/planning/playtest-ledger.md` and the Draft
   Major #1 list. They are on main; the ✅ is the operator's.
 
@@ -47,7 +47,6 @@ budget fixed up front.
 
 | id | what | from | status | size | jar |
 | --- | --- | --- | --- | --- | --- |
-| R-PAL | the AI's Palantír of Orthanc asks its target opponent "Choose 1" and the e2e player's clicks tick nothing; OK stays disabled 20 s (a stuck prompt would hang a match) | full run 48392766189, e2e 8 `tr-draft-walk.spec.ts:67` | cause not named (the driver, or a checkbox that does not toggle for an opponent-targeted choice); next: one RED-first scenario answered by a real click | S | no |
 | X-L12 | the frame rate on weak machines (a Firefox 56 Hz session held 175 of 175 slow minutes on 12-03; L-AF638 folded in) | telemetry | w185 D: a page with no turns now reports every 5 min (b7947d71a), so the next event's numbers are per window; no single cause; the featured-card fix is parked on `verify/w185-d-fix` | M | no |
 
 ## Elsewhere: another repo owns it
@@ -101,6 +100,7 @@ budget fixed up front.
 
 | id | what | from | expires |
 | --- | --- | --- | --- |
+| W-DLGLONG | Forge's own message and title in a dialog prompt are still unbounded (`DialogPrompts.tsx:30,63,113`); a very long Forge question could crowd its answers | R-PAL | 2027-01-08 |
 | B-Q61 | a drafter's reconnects at Major #1 were after the last pick (watch-and-return navigation), not inside the picks | w185 A | 2027-01-08 |
 | W-GC982 | `gestures-combat.test.ts:982` (`data-aiming` still true after the phase delta) red once in a land check, green on retry | w185 D | 2027-01-08 |
 | W-PROBE | the frame probe's featured-on Firefox p95 swings between claws (66 vs 17) | w185 D | 2027-01-08 |
@@ -146,6 +146,8 @@ budget fixed up front.
 
 | id | what | size | expires |
 | --- | --- | --- | --- |
+| H-W136A | `e2e/w136a-choices.spec.ts:53` still force-clicks the hidden `prompt-choice` input (the driver now presses the row) | S | 2027-01-08 |
+| H-CLIPTEL | no telemetry marks a prompt sheet whose answers are clipped, so prod exposure to the R-PAL layout bug is unmeasured | S | 2027-01-08 |
 | H-POD1 | every room view's `podPhaseOf` reads a whole draft snapshot (~400 KB) to learn "complete" (`table-hooks.ts:90`); the index could answer it | S | 2027-01-08 |
 | H-POD2 | `PodScreen` joins and takes a full snapshot on every mount in rounds | S | 2027-01-08 |
 | H-ROOMLIST | `RoomList.tsx:153`'s comment says the front summarises only as it closes; it now also does every 5 min | S | 2027-01-08 |
