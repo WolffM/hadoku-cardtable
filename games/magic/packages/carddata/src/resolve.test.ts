@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve as resolvePath } from 'node:path';
+import { loadCube } from './cubes.ts';
 import { parseCardRequest } from './dck.ts';
 import {
   buildCardIndex,
@@ -276,6 +277,54 @@ describe('failure is a returned value', () => {
     const withOriginal = buildCardIndex([card({ name: "Alrund's Epiphany", set: 'khm' })]);
     const result = resolveCard(parseCardRequest("A-Alrund's Epiphany|KHM"), withOriginal);
     expect(result.ok).toBe(false);
+  });
+});
+
+describe("Forge's flavor names", () => {
+  /*
+   * `Through the Omenpaths` (`om1`, MTGO-only) prints Marvel cards under Omenpaths names. Forge's cube
+   * lists write the Omenpaths name; Scryfall's `name` is the Marvel one. Each printing below is the
+   * corpus's own `om1` row as Scryfall names it, collector number and all (12-09 sync).
+   */
+  const om1 = (name: string, collector: string, extra: Record<string, unknown> = {}) =>
+    card({ name, set: 'om1', collector_number: collector, released_at: '2025-09-23', digital: true, ...extra });
+  const OM1: Record<string, Record<string, unknown>> = {
+    'Ademi of the Silkchutes': om1('Spectacular Spider-Man', '1'),
+    'Goben, Gene-Splice Savant': om1('Norman Osborn // Green Goblin', '30', {
+      layout: 'modal_dfc',
+      card_faces: [{ name: 'Norman Osborn' }, { name: 'Green Goblin' }] as Face[],
+    }),
+    'Cam and Farrik, Havoc Duo': om1('Hobgoblin, Mantled Marauder', '77'),
+    'The Scouring Stormsoul': om1('Sandman, Shifting Scoundrel', '113'),
+    'Desecrex, Gift of Servitude': om1('Carnage, Crimson Chaos', '133'),
+    'Makdee and Itla, Skysnarers': om1('Spider-Woman, Stunning Savior', '145'),
+  };
+  /** The same card on paper: a bare name takes it, a line naming `OM1` never does. */
+  const SPIDER_MAN_PAPER = card({ name: 'Spectacular Spider-Man', set: 'spm', collector_number: '14', released_at: '2025-09-26' });
+  const corpus = buildCardIndex([...Object.values(OM1), SPIDER_MAN_PAPER, om1('Multiversal Passage', '181')]);
+
+  it("resolves every OM1 line of the 2025-12 Vintage Cube to its om1 printing, the six under Forge's flavor names too", async () => {
+    const cube = await loadCube('MTGO Vintage Cube 2025-12.dck');
+    const lines = (cube.sections.get('main') ?? []).filter((e) => e.card.set === 'OM1');
+    expect(lines.map((e) => e.card.name).sort()).toEqual([...Object.keys(OM1), 'Multiversal Passage'].sort());
+    for (const { card: request } of lines) {
+      const result = resolveCard(request, corpus);
+      expect(result.ok, request.name).toBe(true);
+      if (!result.ok) continue;
+      expect(result.tier, request.name).toBe('name+set');
+      expect(result.card['set'], request.name).toBe('om1');
+      const printing = OM1[request.name];
+      if (printing === undefined) continue;
+      expect(result.card, request.name).toBe(printing);
+      expect(result.flavorName, 'and it says the cube wrote the flavor name').toBe(request.name);
+    }
+  });
+
+  it('a bare flavor name takes the paper printing, and one with no printing at all misses as the name it was asked as', () => {
+    const paper = resolveCard(parseCardRequest('Ademi of the Silkchutes'), corpus);
+    expect(paper.ok && paper.card).toBe(SPIDER_MAN_PAPER);
+    const missing = resolveCard(parseCardRequest('Ademi of the Silkchutes|OM1'), index);
+    expect(missing).toMatchObject({ ok: false, reason: 'unknown-name', name: 'Ademi of the Silkchutes', requestedSet: 'OM1' });
   });
 });
 

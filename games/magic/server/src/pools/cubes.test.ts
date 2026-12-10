@@ -582,6 +582,26 @@ describe('the real committed shortlist, against the real committed cube-art.json
 		const broken = Object.keys(artNames).filter((id) => byId.get(id)?.artId == null);
 		expect(broken, 'every cube-art.json id names a real cube, and its card is still in that cube').toEqual([]);
 	});
+
+	it('the MTGO Vintage Cube 2025-12 is on the shortlist whole, its six Omenpaths cards dealt as their om1 printings', async () => {
+		const importDir = await mkdtemp(join(tmpdir(), 'cubes-import-'));
+		dirs.push(importDir);
+		const store = createCubeStore({ shortlistDir: REAL_SHORTLIST_DIR, importDir, catalog: EMPTY_CATALOG, cubeArtPath: REAL_ART_PATH });
+		expect(store.list().find((c) => c.id === 'mtgo-vintage-cube-2025-12')).toMatchObject({ origin: 'shortlist', name: 'MTGO Vintage Cube 2025-12', size: 540 });
+		const cards = store.cards('mtgo-vintage-cube-2025-12') ?? [];
+		expect(cards).toHaveLength(540);
+		const om1 = (name: string, collectorNumber: string) => expect.objectContaining({ name, setCode: 'OM1', collectorNumber });
+		expect(cards).toEqual(
+			expect.arrayContaining([
+				om1('Spectacular Spider-Man', '1'),
+				om1('Norman Osborn // Green Goblin', '30'),
+				om1('Hobgoblin, Mantled Marauder', '77'),
+				om1('Sandman, Shifting Scoundrel', '113'),
+				om1('Carnage, Crimson Chaos', '133'),
+				om1('Spider-Woman, Stunning Savior', '145'),
+			]),
+		);
+	});
 });
 
 describe('account erase in the imported cubes', () => {
