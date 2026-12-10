@@ -134,6 +134,22 @@
   overflow: visible;
 }
 
+/*
+ * While a pick offers a card in the hand, the hand rises over the focus layer (`board.css`), since no card can rise over it
+ * from inside a hand below it, and dims its own cards that are not offered: a layer over the art, never a filter on it.
+ */
+:root[data-layout='portrait'] .board[data-focus] .seat[data-viewer] > .zone--hand:has(.board-card[data-selectable]) {
+  z-index: calc(var(--z-focus, 10) + 1);
+}
+:root[data-layout='portrait'] .board[data-focus] .seat[data-viewer] > .zone--hand:has(.board-card[data-selectable]) .board-card:not([data-selectable]) > .board-card__face::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: oklch(from var(--ink) 0 0 h / 0.35);
+  pointer-events: none;
+}
+
 /* The two tiers of a battlefield, stacked as two lanes rather than desktop's two grid rows. */
 :root[data-layout='portrait'] .zone__tiers {
   display: flex;

@@ -13,7 +13,7 @@ import { cleanup, fireEvent, render, within } from '@testing-library/react';
 import { cardStateKey, DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
 import type { DraftCard } from '@hadoku/shared';
 
-import { NO_SHADOW, readWith, styled, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
+import { NO_SHADOW, readSheet, readWith, styled, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
 import { createProjector, type StateFrame } from '../../../server/src/play/visibility.ts';
 import { cardImageUrl } from '../draft/cardImage.ts';
@@ -1745,6 +1745,37 @@ describe('focus lighting: while a pick is open, only what can be picked stays li
         '  z-index: calc(var(--z-focus, 10) + 1);',
       ].join('\n'),
     );
+  });
+
+  /*
+   * The operator, 2026-12-10: *"Offered and attacking cards stay bright."* A phone's hand is its own stacking context, so the
+   * raised hand covers the lower lanes; no card inside it could rise over the layer from there.
+   */
+  it('on a phone, a hand holding an offered card rises over the layer and dims its own other cards; otherwise it stays under it', () => {
+    document.documentElement.dataset.layout = 'portrait';
+    onTestFinished(() => {
+      delete document.documentElement.dataset.layout;
+    });
+    const css = styled(`${CANVAS_CSS}\n${readSheet(import.meta.dirname ?? 'games/magic/ui/src/play', 'portrait.css')}`);
+    const shade = (el: Element): string => getComputedStyle(el.querySelector(':scope > .board-card__face')!, '::after').getPropertyValue('content');
+    const board = document.body.appendChild(document.createElement('div'));
+    onTestFinished(() => board.remove());
+    board.className = 'board';
+    board.innerHTML = `<section class="seat" data-viewer><div class="zone zone--hand"><ul>${['true', ''].map((s) => `<li class="board-card"${s === '' ? '' : ' data-selectable="true"'}><button class="board-card__face"><div class="card"></div></button></li>`).join('')}</ul></div></section>`;
+    const hand = board.querySelector('.zone--hand')!;
+    const [offered, other] = [...board.querySelectorAll('.board-card')] as [HTMLElement, HTMLElement];
+    const zFocus = Number(css(board, '--z-focus'));
+    expect(zFocus, 'the layer itself stays where it is').toBe(10);
+    expect(css(hand, 'z-index'), 'no pick open: the raised hand over the lanes, under the layer').toBe('5');
+    board.setAttribute('data-focus', '');
+    expect(Number(css(hand, 'z-index')), 'a pick offers a hand card: the hand over the layer').toBeGreaterThan(zFocus);
+    expect(Number(css(offered, 'z-index')), 'and the offered card over its own hand').toBeGreaterThan(zFocus);
+    expect(shade(offered), 'the offered card is not dimmed').toBe('none');
+    expect(shade(other), 'its other cards are, by a layer over the art').not.toBe('none');
+    expect(css(other.firstElementChild!, 'filter'), 'never a filter').toMatch(/^(none)?$/);
+    offered.removeAttribute('data-selectable');
+    expect(css(hand, 'z-index'), 'a pick that offers nothing in the hand: the hand stays under the layer').toBe('5');
+    expect(shade(other), 'and dims nothing of its own').toBe('none');
   });
 
   it('never filters a card or a surface: no second effect, and no colour-shifted art', () => {
