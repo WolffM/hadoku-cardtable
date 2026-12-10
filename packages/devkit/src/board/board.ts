@@ -51,6 +51,8 @@ const DAY_MS = 86_400_000;
 export const PARK_DAYS = 30;
 export const KEY_LINE = 'ci-autofix-key: ';
 export const HELD_LABELS = ['ci-autofix:held', 'ci-autofix:weekly'];
+/** The line every comment ci-autofix writes ends with (hadoku_site issue-file/lib.sh). */
+export const SIGNATURE = '— ci-autofix';
 
 /** The cells of a `| a | b |` line; an escaped `\|` stays inside its cell. */
 export function splitRow(line: string): string[] {
@@ -232,7 +234,7 @@ export type Change =
 export function describeChange(c: Change): string {
 	switch (c.kind) {
 		case 'promote':
-			return `promote ${c.id} (${c.from}) -> Queue as R: #${c.issue} is open and dispatched (not held, not weekly)`;
+			return `promote ${c.id} (${c.from}) -> Queue as R: ci-autofix acted on #${c.issue} since the row was parked, and it is not held or weekly`;
 		case 'done':
 			return `remove ${c.id} (${c.from}): #${c.issue} closed as completed${c.commit ? ` by ${c.commit}` : ' (no commit named)'}`;
 		case 'not-planned':
@@ -268,8 +270,19 @@ export function newestByKey(issues: readonly Issue[]): Map<string, Issue> {
  * Every change the issues ask of the board, then every expiry. A parked row was last touched
  * PARK_DAYS before its `expires`; an issue closed before that is older news than the row and
  * changes nothing, and activity on the issue since then is a sighting that renews the row.
+ *
+ * An open issue promotes its row only when ci-autofix acted on it after the row was parked (it
+ * filed the issue then, or signed a comment then: a sighting it dispatched) and it is not held or
+ * weekly. Being open alone is not a dispatch: a person's issue, or one the tracker keyed while
+ * parking the row, stays open and parked. `signedAt(n)` is the time of #n's last signed comment;
+ * it is asked only for an issue that could promote.
  */
-export function planSync(board: Board, byKey: ReadonlyMap<string, Issue>, today: string): Change[] {
+export function planSync(
+	board: Board,
+	byKey: ReadonlyMap<string, Issue>,
+	today: string,
+	signedAt: (issue: number) => string | undefined = () => undefined,
+): Change[] {
 	const changes: Change[] = [];
 	const queue = queueOf(board);
 	for (const t of board.tables) {
@@ -283,7 +296,9 @@ export function planSync(board: Board, byKey: ReadonlyMap<string, Issue>, today:
 			if (issue) {
 				const from = t.section;
 				if (issue.state === 'OPEN') {
-					if (t !== queue && queue && !issue.labels.some((l) => HELD_LABELS.includes(l))) {
+					const free = !issue.labels.some((l) => HELD_LABELS.includes(l));
+					const since = (at: string | undefined) => at !== undefined && day(at) > parkedOn;
+					if (t !== queue && queue && parkedOn && free && since(issue.updatedAt) && (since(issue.createdAt) || since(signedAt(issue.number)))) {
 						changes.push({ kind: 'promote', id, from, issue: issue.number });
 						decided = true;
 					}
@@ -361,6 +376,13 @@ export function fetchIssues(repo: string): Issue[] {
 
 const SHA = /\b[0-9a-f]{7,40}\b/;
 
+/** When ci-autofix last signed a comment on #n, or undefined. */
+export function lastSigned(repo: string, n: number): string | undefined {
+	const raw = execFileSync('gh', ['issue', 'view', String(n), '-R', repo, '--json', 'comments'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+	const signed = (JSON.parse(raw) as { comments: { body: string; createdAt: string }[] }).comments.filter((c) => c.body.trimEnd().endsWith(SIGNATURE));
+	return signed[signed.length - 1]?.createdAt;
+}
+
 /** The commit that closed `n` (its close event's commit, else a sha in the last comment), and the last comment's first line. */
 export function closingNote(repo: string, n: number): { commit?: string; reason?: string } {
 	const gh = (args: string[]) => execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
@@ -417,7 +439,7 @@ export function main(argv: string[], fallbackRoot: string, out: (s: string) => v
 		if (cmd === 'expire') changes = planExpire(board, today);
 		else {
 			if (!repo) throw new Error('board: devkit.config.json names no "repo" to read issues from');
-			changes = planSync(board, newestByKey(fetchIssues(repo)), today);
+			changes = planSync(board, newestByKey(fetchIssues(repo)), today, (n) => lastSigned(repo, n));
 			for (const c of changes)
 				if (c.kind === 'done' || c.kind === 'not-planned') {
 					const note = closingNote(repo, c.issue);

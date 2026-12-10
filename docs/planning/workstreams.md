@@ -60,6 +60,8 @@ budget fixed up front.
 | R-HOSTED | a game hosted in cardtable gets the start countdown and room settings it has standalone (NS-3b) | operator ruling 12-10 | held 12-10: bomberman's embed has Start, countdown and settings since bomberman f718436; only the unused relay path lacks them; back to the operator | M | no | — | — |
 | R-BUNDLE | every game is a bundle the site loads: no `@hadoku/magic-ui` imports in `apps/ui`, the route list leaves the platform (NU-9, GU-2) | operator ruling 12-10 | programme, after the next wave | L | no | — | — |
 | R-SEAT | one seat path: the room's seats, the table's rules (Gauntlet hold, deck state, table lock) as hooks (LS-15) | operator ruling 12-10 | programme, after the next wave | L | no | — | — |
+| R-PPEPOST | PPE holds prod's secrets: every PPE deploy tries to post the release to the public Discord channel and to edit or delete old credits posts (PPE log through 12-10 21:26Z: the v0.94.0 announce, v0.33–v0.35 credits; only "fetch failed" stopped them); no instance gate in `archivebot.ts`, `announce.ts`, `alerts.ts`, `stats.ts` (#32) | #32, tracker 12-10 | the tracker dispatches | M | no | `hadoku-cardtable/ppe/prod-secrets-on-ppe` | `apps/server/src/plugins/announce.ts` `apps/server/src/plugins/archivebot.ts` `packages/service-kernel/src/lifecycle/archivebot.ts` `packages/game-server/src/play/placement/alerts.ts` `games/magic/server/src/plugins/stats.ts` |
+| R-VERIFYQ | verify/* dispatches starve main's Forge runs on the jdk21 pool: `forge.yml:119` gives each dispatch its own concurrency group, so they are uncapped (sightings 11-06 → 12-07, ci:queue-health paged 12-01) (#37) | #37, tracker 12-10 | the tracker dispatches | S | no | `hadoku-cardtable/forge/verify-dispatch-starves-main` | `.github/workflows/forge.yml` |
 
 ## Elsewhere: another repo owns it
 
@@ -102,6 +104,7 @@ reports are not filed (kept below). The code rulings are R-* rows in the queue.
 | B-J4 | Food Chain under Auto pay | S | 2027-01-08 | — | — |
 | B-J5 | X spells' max X priced by the AI payer | S | 2027-01-08 | — | `**/ComputerUtilMana.java` `games/magic/server/src/play/bridge/SeatGui.java` |
 | B-J6 | scenario start: earlier seat's replacement changes a later seat's board | M | 2027-01-08 | — | `**/GameState.java` |
+| I-248 | restore brings back a remembered/imprinted card that left the game as null: `GameState.java` handleRememberedEntities unguarded at the pin; never seen in a restore diff (#248) | M | 2027-01-09 | `hadoku-cardtable/forge-jvm/restore-remembered-null` | `**/GameState.java` |
 
 ## Watch (W): promoted at 3× in 14 days or once in prod
 
@@ -141,7 +144,7 @@ reports are not filed (kept below). The code rulings are R-* rows in the queue.
 | B-X5 | three old motion findings | old board | 2027-01-08 | — | `games/magic/ui/src/play/Board.tsx` `e2e/w67-counter*.spec.ts` |
 | B-X15 | chip-shape art-wait race | old board | 2027-01-08 | `hadoku-cardtable/forge/w69-chip-shape-art-wait` | `e2e/w69-chip-shape.spec.ts` |
 | B-X17 | five old named flakes | old board | 2027-01-08 | — | `e2e/draft.spec.ts` `e2e/w83b-draft-rope.spec.ts` `games/magic/server/src/play/wait-names.jvm.test.ts` `e2e/challenge.spec.ts` |
-| L-M19 | Forge Tracker off-game-thread follow-up: surface the warning in telemetry (crash already fixed) | ledger | 2027-01-08 | — | `**/Tracker.java` |
+| L-M19 | Forge Tracker off-game-thread follow-up: surface the warning in telemetry (crash already fixed) (#116) | ledger | 2027-01-09 | `hadoku-cardtable/forge-jvm/tracker-off-thread-writes` | `**/Tracker.java` |
 | L-M49 | Server memory growth during an event: watch next long event | ledger | 2027-01-08 | — | — |
 | L-M50 | One daily telemetry run failed and a short 502/530 burst unexplained | ledger | 2027-01-08 | — | `packages/devkit/src/telemetry/**` |
 | L-M51 | One drafter's connection churned during a pick | ledger | 2027-01-08 | — | — |
@@ -152,6 +155,12 @@ reports are not filed (kept below). The code rulings are R-* rows in the queue.
 | X-L19 | Periodic seal refusals on health paths | prod logs / telemetry | 2027-01-08 | — | `seal-refused` |
 | X-C2 | Nightly monkey reds, already in w182 | prod logs / telemetry | 2027-01-08 | `hadoku-cardtable/forge-monkey/crashed-without-reason` | `games/magic/server/src/play/monkey/**` |
 | X-C5 | Two specs flaked 3x in 14 days; watch | prod logs / telemetry | 2027-01-08 | `hadoku-cardtable/forge/chips-clickable-lg-gamelog-flakes` | `e2e/chips-clickable.spec.ts` `e2e/lg-gamelog.spec.ts` |
+| I-346 | the replays list waits 6–10 s after a restart while the index rebuilds from every recording (measured on PPE boots only; promote on a prod /api/replays wait in telemetry) | #346 | 2027-01-09 | `hadoku-cardtable/server/replay-index-rebuild-at-boot` | `packages/game-server/src/play/recording/replays.ts` |
+| I-342 | the claw agent fsyncs on its event loop, so a stalled disk could hold its heartbeat (never sighted; X-L5's heartbeat loss is CI starvation) | #342 | 2027-01-09 | `hadoku-cardtable/agent/fsync-on-event-loop` | `apps/agent/src/agent.ts` `apps/agent/src/store.ts` `apps/agent/src/jvm.ts` |
+| I-340 | `tourney-blb.spec.ts` 9p leavers: a stand-in taken down by the safety clock once (47857128558, 12-07) | #340 | 2027-01-09 | `hadoku-cardtable/forge/tourney-blb-9p-standin-safety-clock` | `e2e/tourney-blb.spec.ts` |
+| I-101 | a relay game's result is refused when a seat left mid-round: the roster is read at report, not at start (2 refusals ever, both a perf-fleet teardown; R-SEAT adjacent) | #101 | 2027-01-09 | `hadoku-cardtable/game-server/relay-results-frozen-at-report` | `packages/game-server/src/stats/relay-results.ts` |
+| I-43 | `yield.jvm` second Bolt did not hit (1 in 9 under load, 11-07; a `yield-cancel.jvm` sighting 11-09), undiagnosed | #43 | 2027-01-09 | `hadoku-cardtable/forge-jvm/yield-bolt-missed` | `games/magic/server/src/play/yield.jvm.test.ts` `games/magic/server/src/play/yield-cancel.jvm.test.ts` |
+| I-41 | monkey no-finish: a seat repeating on one turn until the cap (11-07 undiagnosed; 11-18 likely #124's shape, fixed 6070b71a0; none 12-03..12-10) | #41 | 2027-01-09 | `hadoku-cardtable/forge-monkey/no-finish-turn-loop` | `games/magic/server/src/play/monkey/**` `no-finish` |
 
 ## Hygiene (H): rides along only
 
@@ -201,3 +210,13 @@ reports are not filed (kept below). The code rulings are R-* rows in the queue.
 | B-X20 | bm1/s3 carried items | M | 2027-01-08 | — | — |
 | L-AA17 | doc points at deleted /tmp evidence | S | 2027-01-08 | — | `docs/planning/wave35-evidence/s3-thoughtseize.md` |
 | X-L17 | External-game manifest 404 floods the prod log | S | 2027-01-08 | — | `packages/game-server/src/external-game-manifests.ts` `apps/server/src/plugins/external-games.ts` |
+| I-320 | duplicated `serve()` setup in two JVM socket suites (vibeCheck, deferred 12-08) (#320) | S | 2027-01-09 | `hadoku-cardtable/vibecheck/dup-socket-suite-serve` | `games/magic/server/src/play/socket-thoughtseize.jvm.test.ts` `games/magic/server/src/play/socket-two-mana-pass.jvm.test.ts` |
+| I-319 | duplicated `openAlice()` in two w133d lock specs (vibeCheck, deferred 12-08) (#319) | S | 2027-01-09 | `hadoku-cardtable/vibecheck/dup-w133d-open-alice` | `e2e/w133d-rules-row-lock.spec.ts` `e2e/w133d-ruleset-lock.spec.ts` |
+| I-318 | duplicated `fakeFetch()` in two test files (vibeCheck, deferred 12-08) (#318) | S | 2027-01-09 | `hadoku-cardtable/vibecheck/dup-fake-fetch` | `apps/server/src/bindings.test.ts` `packages/service-kernel/src/telemetry/telemetry.test.ts` |
+| I-188 | duplicated frame-parse battery in the forge-wire tier tests (vibeCheck, deferred 12-06) (#188) | S | 2027-01-09 | `hadoku-cardtable/vibecheck/dup-tier-test-battery` | `games/magic/packages/forge-wire/src/tier-a.test.ts` `games/magic/packages/forge-wire/src/tier-b.test.ts` |
+| I-311 | `played.test.ts` last-played stamp polls a wall clock (flaked twice 12-06; mitigated 75579b2ee, the wait-on-completion fix not done) (#311) | S | 2027-01-09 | `hadoku-cardtable/ci/played-test-last-played-waitfor` | `games/magic/server/src/stats/played.test.ts` |
+| I-310 | import cycle `deckChooser.tsx` ↔ `DeckTile.tsx` through DeckArt (#310) | S | 2027-01-09 | `hadoku-cardtable/ui/deckchooser-decktile-cycle` | `games/magic/ui/src/screens/deckChooser.tsx` `games/magic/ui/src/screens/DeckTile.tsx` |
+| I-65 | `docs/ARCHITECTURE.md:101,120,138` still say friend tier (the floor is guest since 11-18) (#65) | S | 2027-01-09 | `hadoku-cardtable/docs/architecture-friend-tier` | `docs/ARCHITECTURE.md` |
+| I-30 | the stale user-local JDK: code fixed (bd2651d65); `~/.local/opt/jdk-21*` still on hokon and `scripts/spike/stream/run.sh:148` still picks it (#30) | S | 2027-01-09 | `hadoku-cardtable/host/stale-user-local-jdk` | `scripts/spike/stream/run.sh` |
+| I-6 | `forge-bundle.sh` takes the pin only from `git ls-tree`; the ask (a pin from env for fleet pre-builds) predates the repo going public (#6) | S | 2027-01-09 | `hadoku-cardtable/forge/bundle-pin-from-env` | `scripts/forge-bundle.sh` |
+| I-4 | the 2026-10-02 hokon-migration checklist: most landed, never ticked; a Forge check in /health not seen (#4) | S | 2027-01-09 | `hadoku-cardtable/host/hokon-migration-checklist` | `packages/game-server/src/config.ts` |

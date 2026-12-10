@@ -113,8 +113,9 @@ prints the same fields plus `expires` and `paths` (the given paths that overlap:
 directory either way, or a file named by its tail), and lists parked rows only.
 
 `sync` lists every issue in the config's `repo` once (filtered locally: the search index lags a
-new issue) and, per keyed row: an open issue that is not `ci-autofix:held` or `ci-autofix:weekly`
-moves a parked row to the queue as R; an issue closed as completed removes the row, naming the
+new issue) and, per keyed row: an open issue that is not `ci-autofix:held` or `ci-autofix:weekly`,
+and that ci-autofix filed or signed a comment on (`— ci-autofix`) after the row was parked, moves
+the row to the queue as R (open alone is not dispatched: a person's issue stays parked); an issue closed as completed removes the row, naming the
 commit that closed it when the issue does; closed not planned removes it with the closing
 comment's first line. A parked row was touched 30 days before its `expires`, so an issue closed
 before then is older than the row and changes nothing, and activity on the issue since then is a

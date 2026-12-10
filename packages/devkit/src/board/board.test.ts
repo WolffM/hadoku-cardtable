@@ -188,6 +188,25 @@ describe('planSync', () => {
 		]);
 	});
 
+	it('promotes an older open issue only on a comment ci-autofix signed after the row was parked', () => {
+		const old = issue({ number: 116, key: 'app/forge/hover-missing', createdAt: '2026-11-01T00:00:00Z', updatedAt: '2026-12-10T09:00:00Z' });
+		const asked: number[] = [];
+		const signed = (at?: string) => (n: number) => (asked.push(n), at);
+		expect(planSync(b, keyed(old), today, signed(undefined)).filter((c) => c.id === 'W-HOVER')).toEqual([
+			{ kind: 'renew', id: 'W-HOVER', from: 'Watch', issue: 116, expires: '2027-01-09', was: '2027-01-08' },
+		]);
+		expect(planSync(b, keyed(old), today, signed('2026-12-05T00:00:00Z')).filter((c) => c.id === 'W-HOVER')[0].kind).toBe('renew');
+		expect(planSync(b, keyed(old), today, signed('2026-12-10T08:00:00Z')).filter((c) => c.id === 'W-HOVER')).toEqual([
+			{ kind: 'promote', id: 'W-HOVER', from: 'Watch', issue: 116 },
+		]);
+		expect(asked).toEqual([116, 116, 116]);
+	});
+
+	it('leaves an open issue untouched since the row was parked, without asking for its comments', () => {
+		const quiet = issue({ number: 65, key: 'app/forge/hover-missing', createdAt: '2026-10-01T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' });
+		expect(planSync(b, keyed(quiet), today, () => { throw new Error('asked'); }).map((c) => c.id)).toEqual(['W-OLD']);
+	});
+
 	it('removes a row whose issue closed after it was parked, with the commit or the reason', () => {
 		const closed = (n: number, key: string, stateReason: string, extra: Partial<Issue> = {}) =>
 			issue({ number: n, key, state: 'CLOSED', stateReason, closedAt: '2026-12-10T00:00:00Z', ...extra });
