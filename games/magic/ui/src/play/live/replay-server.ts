@@ -39,6 +39,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { getConfig } from '@testing-library/react';
+import { frameDrawn } from '@hadoku/ui-shell/motion';
 
 import { isTierC, parseServerFrame, safeParseClientFrame, type ServerFrame } from '@hadoku/forge-wire';
 
@@ -482,16 +483,38 @@ export function untilMatch(match: LiveMatch, assertion: () => void, timeoutMs = 
       unsubscribe();
       resolve();
     });
-  }));
+  }), timeoutMs);
 }
 
 /**
  * Wait as RTL's `waitFor` waits, minus its deadline: through the async wrapper
  * `@testing-library/react` installs, so React has drawn what the awaited change
- * set off by the time the test reads the page.
+ * set off by the time the test reads the page — and so has the board's own frame
+ * loop (`@hadoku/ui-shell/motion`). The gestures paint an aim, an arrow or a mark
+ * on the frame after Forge's change, not in it: a read that waited for React alone
+ * raced that frame, and a claw's late one lost (the aim still drawn after Forge
+ * had left the attack input).
  */
-function settled(wait: () => Promise<void>): Promise<void> {
-  return getConfig().asyncWrapper(wait) as Promise<void>;
+function settled(wait: () => Promise<void>, timeoutMs: number): Promise<void> {
+  return getConfig().asyncWrapper(async () => {
+    await wait();
+    // React commits in a task of its own, and what it commits may ask for a frame too: let it ask.
+    await new Promise<void>((resolve) => realClock.setTimeout(resolve, 0));
+    await drawn(timeoutMs);
+  }) as Promise<void>;
+}
+
+/** The board's owed frame run, or a rejection that says so: a held `requestAnimationFrame` never runs it. */
+function drawn(timeoutMs: number): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const deadline = realClock.setTimeout(() => {
+      reject(new Error(`untilMatch: the board's owed frame had not run after ${timeoutMs} ms; is requestAnimationFrame held?`));
+    }, timeoutMs);
+    void frameDrawn().then(() => {
+      realClock.clearTimeout(deadline);
+      resolve();
+    });
+  });
 }
 
 /** Poll until `check` holds, or fail naming what was being waited for. */

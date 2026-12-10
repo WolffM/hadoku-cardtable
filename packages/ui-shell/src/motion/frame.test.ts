@@ -6,7 +6,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { everyFrame, perFrame, resetFrames } from './frame.ts';
+import { everyFrame, frameDrawn, perFrame, resetFrames } from './frame.ts';
 
 /** A requestAnimationFrame the test steps by hand: `tick()` runs the frame's callbacks. */
 function frames(): { tick: (at?: number) => void; queued: () => number } {
@@ -183,5 +183,25 @@ describe('perFrame', () => {
     f.tick();
     expect(n).toBe(3);
     expect(f.queued()).toBe(0);
+  });
+});
+
+describe('frameDrawn', () => {
+  it('resolves after the owed frame’s writes, and asks for no frame when none is owed', async () => {
+    const f = frames();
+    await frameDrawn();
+    expect(f.queued(), 'nothing owed: no frame asked for').toBe(0);
+
+    const log: string[] = [];
+    const paint = perFrame(() => () => log.push('paint'));
+    paint.soon();
+    const drawn = frameDrawn().then(() => log.push('drawn'));
+    expect(f.queued(), 'it joins the owed frame').toBe(1);
+    await Promise.resolve();
+    expect(log, 'not before the frame').toEqual([]);
+    f.tick();
+    await drawn;
+    expect(log).toEqual(['paint', 'drawn']);
+    expect(f.queued(), 'and leaves nothing owed').toBe(0);
   });
 });

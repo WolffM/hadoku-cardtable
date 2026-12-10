@@ -31,6 +31,11 @@ export function perFrame(step: FrameStep): { soon: () => void; cancel: () => voi
   return { soon: () => void (owed ??= everyFrame((now) => (cancel(), step(now)))), cancel };
 }
 
+/** Resolves once the frame already owed has run, every write in it done; at once when none is owed. Asks for no frame of its own. */
+export function frameDrawn(): Promise<void> {
+  return frame === null ? Promise.resolve() : new Promise((resolve) => void nextFrame(() => resolve()));
+}
+
 /** Test-only: forgets every loop and the frame owed, as when a test leaves fake timers with one still due. */
 export function resetFrames(): void {
   loops.clear();

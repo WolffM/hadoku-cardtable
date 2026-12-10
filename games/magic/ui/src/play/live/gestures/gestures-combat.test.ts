@@ -42,8 +42,6 @@ import {
 
 useGestureBoard();
 
-/** The next frame. Each file keeps its own: the motion ratchet counts a direct `requestAnimationFrame(` outside a test file, and a wait is not motion. */
-const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
 /** This file's own delta numbers for the frames it builds; the kit's builders count theirs. */
 let seq = 27;
 
@@ -582,7 +580,6 @@ describe('an attacker’s arrows go the moment its ram sets off', () => {
     cardEl(canvas, first).removeAttribute(RAMMING_ATTR);
     s.send(parseServerFrame(phaseDelta(++seq, 'COMBAT_END', theirsOf(m).id)));
     await untilMatch(m, () => expect(m.view!.phase).toBe('COMBAT_END'));
-    await frame();
     expect(arrow(`combat:${first}`)).toBeNull();
     expect(arrow(`combat:${second}`)).not.toBeNull();
 
