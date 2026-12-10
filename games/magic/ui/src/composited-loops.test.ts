@@ -20,7 +20,6 @@ const COMPOSITED = new Set(['transform', 'translate', 'rotate', 'scale', 'opacit
 
 /** Endless animations that still draw on the main thread, each with why — to be worked off, never added to. */
 const NOT_YET: Record<string, string> = {
-  'live-end-turn-nudge': 'one button’s glow, once End Turn has waited',
   'skeleton-sheen': 'a loading placeholder, gone once its content draws',
   // The operator chose to keep it (2026-10-28) over still dashes: one arrow's dashes, only while a
   // player is aiming, ~0.2 s of paint per 8 s on the crowded board (`scripts/fps`, crowded/aim).

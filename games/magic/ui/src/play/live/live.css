@@ -460,11 +460,6 @@
   animation: live-ok-pulse var(--ok-pulse-beat, 1.6s) ease-in-out infinite;
 }
 
-/* Swelling instead (`[data-nudge]`, below), End Turn rests its ripple. */
-.live__buttons button[data-highlight][data-nudge]::after {
-  content: none;
-}
-
 @keyframes live-ok-pulse {
   0%,
   100% {
@@ -481,24 +476,36 @@
  * The same highlight once it has held for `END_TURN_NUDGE_MS`
  * (`LiveBoard.tsx`'s `useIdleNudge`): a bigger pulse — the button swells and
  * glows, then rests, and repeats until it is pressed or the state changes.
- * Transform, filter and background only, so the cluster's box never grows
- * (table-fit): a 6% scale is ~3px a side on a 104px button, inside the gutter.
+ * The swell (`transform`) and the glow (a still shadow on `::after`, only its
+ * `opacity` moving) run on the compositor, and the box never grows (table-fit).
  */
 .live__buttons button[data-highlight][data-nudge] {
+  --emphasis-room: 8px;
   background: color-mix(in srgb, var(--accent) 18%, var(--bg-card));
   animation: live-end-turn-nudge 2.4s ease-in-out infinite;
 }
 
+.live__buttons button[data-highlight][data-nudge]::after {
+  box-shadow: 0 0 6px var(--accent);
+  opacity: 0;
+  animation: live-end-turn-glow 2.4s ease-in-out infinite;
+}
+
 @keyframes live-end-turn-nudge {
-  0%,
-  45%,
-  100% {
-    transform: scale(1);
-    filter: drop-shadow(0 0 0 transparent);
-  }
   20% {
     transform: scale(1.06);
-    filter: drop-shadow(0 0 6px var(--accent));
+  }
+  45% {
+    transform: none;
+  }
+}
+
+@keyframes live-end-turn-glow {
+  20% {
+    opacity: 1;
+  }
+  45% {
+    opacity: 0;
   }
 }
 
@@ -512,7 +519,11 @@
   .live__buttons button[data-highlight][data-nudge] {
     background: color-mix(in srgb, var(--accent) 32%, var(--bg-card));
     animation: none;
-    filter: drop-shadow(0 0 4px var(--accent));
+  }
+
+  .live__buttons button[data-highlight][data-nudge]::after {
+    animation: none;
+    opacity: 1;
   }
 }
 

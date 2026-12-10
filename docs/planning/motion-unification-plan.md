@@ -212,8 +212,8 @@ is the record where the two differ:
   shimmer) take their number from TS, and 13 identical keyframes in 5 groups become 5, with a guard
   (`css-truths.test.ts`);
 - End Turn's nudge was costed on the claws (perf catalogue P32). A glow on `::after` whose opacity alone
-  breathes costs nothing, but a style pass every frame stays while the swell's `transform` runs, so the loop
-  stayed well above its paused floor and the change did not land: what is left is a look decision about the swell.
+  breathes costs nothing; a style pass every frame stays while the swell's `transform` runs. The glow landed in
+  w186 (the operator, 2026-12-10: *"Take the compositor glow."*); what is left is a look decision about the swell.
 
 **Landed in w171 and w173** (`docs/planning/wave171-2026-12-07.md`, `docs/planning/wave173-2026-12-07.md`;
 each wave's closing note records what each lane landed):
@@ -244,7 +244,7 @@ each wave's closing note records what each lane landed):
 
 - Whatever w173 cut, named in its closing note, to the next wave that owns the file.
 - **MO-11, the `cardMotion` rename:** the operator's (a stored preference's migration).
-- **End Turn's swell** (P32): a look decision, still on `composited-loops.test.ts`'s not-yet list.
+- **End Turn's swell** (P32): a look decision; the glow landed in w186 and the nudge is off `composited-loops.test.ts`'s not-yet list.
 - **The `data-shimmer` timing spec:** its clear timed against `getAnimations()`, a scratch claw spec; the
   tracker's watch.
 - **`entries.ts`'s `toEnd`:** a no-op cancel around `playEntry`/`playLanding`, queued to the board split wave.
