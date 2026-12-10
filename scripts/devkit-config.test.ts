@@ -43,7 +43,7 @@ describe("cardtable's devkit config", () => {
 			backupJob: 'cardtable:state-backup', // watch.ts:53
 			battletestJob: 'site:e2e-members', // watch.ts:54
 			tourUserId: 'c8c59a87-f8af-4da7-9c99-d9e536b3fca8', // watch.ts:46
-			discordWebhookSecret: 'DISCORD_CARDTABLE_DAILY_WEBHOOK', // watch.ts:805-814
+			discordWebhookSecret: 'DISCORD_CARDTABLE_ALERT_WEBHOOK', // watch.ts:805-814
 		});
 		expect(c.health).toEqual({ prod: 9008, ppe: 9011 });
 	});

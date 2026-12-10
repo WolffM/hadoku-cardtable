@@ -269,7 +269,8 @@ curl -s -A "Mozilla/5.0 hadoku-agent" -H "X-User-Key: $K" -H "X-Hadoku-Install: 
   **It runs weekly** (hadoku's crontab, Mondays 06:00 host time (Pacific),
   `scripts/telemetry/weekly.sh` over the last 7 days, from the PPE tree, reading the caller key
   from `~/repos/hadoku-cardtable/.devvault.local.json`, where key rotation writes it) and posts
-  to Discord **only when it exits 2**; a quiet week posts nothing. Reports in
+  to the alerts channel (`DISCORD_CARDTABLE_ALERT_WEBHOOK`, beside the hosting alerts) **only
+  when it exits 2**; a quiet week posts nothing. Reports in
   `~/.local/state/cardtable/telemetry/` (`latest.txt`), and an `ALERTS` line for every run that
   exited non-zero. It was daily from 2026-11-02 to 2026-12-10; the retrospective that moved it
   is `docs/planning/telemetry-daily-retro-2026-12-10.md`.

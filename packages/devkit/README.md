@@ -69,7 +69,7 @@ Step 1 of wave 118d tabled every app-specific value the scripts hardcoded (lines
 | `telemetry.backupJob` | `cardtable:state-backup` | watch.ts:53 |
 | `telemetry.battletestJob` | `site:e2e-members` | watch.ts:54 |
 | `telemetry.tourUserId` | `c8c59a87-…` | watch.ts:46 |
-| `telemetry.discordWebhookSecret` | `DISCORD_CARDTABLE_DAILY_WEBHOOK` | watch.ts:805-814 |
+| `telemetry.discordWebhookSecret` | `DISCORD_CARDTABLE_ALERT_WEBHOOK` | watch.ts:805-814 |
 | `health.prod`, `health.ppe` | `9008`, `9011` | the ports docs and skills curl (`node packages/devkit/src/config.ts get health.ppe`) |
 
 Left in cardtable because they are Magic or Forge: `scripts/lanes/build-jar.sh` (the jar),

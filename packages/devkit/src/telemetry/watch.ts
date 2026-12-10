@@ -42,8 +42,8 @@
  * `--post` also sends a digest to Discord, with the full report attached, when the run exits 2 and
  * only then (a quiet window posts nothing), through
  * the vault secret `telemetry.discordWebhookSecret` names (cardtable:
- * `DISCORD_CARDTABLE_DAILY_WEBHOOK`, read from the broker with the same service key; the env
- * var of that name wins). A failed post exits 3 after printing the report.
+ * `DISCORD_CARDTABLE_ALERT_WEBHOOK`, the alerts channel the hosting alerts post to; read from the
+ * broker with the same service key; the env var of that name wins). A failed post exits 3 after printing the report.
  */
 
 import { execFileSync } from 'node:child_process';

@@ -40,7 +40,7 @@
     "backupJob": "cardtable:state-backup",
     "battletestJob": "site:e2e-members",
     "tourUserId": "c8c59a87-f8af-4da7-9c99-d9e536b3fca8",
-    "discordWebhookSecret": "DISCORD_CARDTABLE_DAILY_WEBHOOK"
+    "discordWebhookSecret": "DISCORD_CARDTABLE_ALERT_WEBHOOK"
   },
   "health": { "prod": 9008, "ppe": 9011 }
 }
