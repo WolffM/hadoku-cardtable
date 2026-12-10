@@ -61,7 +61,10 @@ forgeTest(titled('a guest in a tournament’s lobby is asked to sign in, back to
     const ask = p.page.getByTestId('guest-sign-in');
     if (userType === 'guest') {
       await expect(ask, `${p.name}, a guest: asked to sign in`).toBeVisible({ timeout: UI_TIMEOUT });
-      await expect(ask).toHaveAttribute('href', `/auth?switch=1&return=${encodeURIComponent(`${PREFIX}/`)}${roomHash}`);
+      // Back to this very page, however the app spells its address (a path, or a fragment on the sign-in's own URL).
+      const here = new URL(p.page.url());
+      expect(`${here.pathname}${here.hash}`, `${p.name}: the page is the room`).toContain(`room/${roomId}`);
+      await expect(ask).toHaveAttribute('href', `/auth?switch=1&return=${encodeURIComponent(here.pathname + here.search)}${here.hash}`);
       await expect(ask).toHaveText('Sign in');
       console.log(`[w186a] ${p.name} (guest): ${await ask.getAttribute('href')}`);
     } else {
