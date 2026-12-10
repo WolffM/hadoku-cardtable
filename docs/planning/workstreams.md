@@ -81,7 +81,7 @@ reports are not filed (kept below). The code rulings are R-* rows in the queue.
 | L-M45, L-M46, L-M47 | merge four Major #1 guests into their named accounts (ids in the tracker's Major #1 notes, not here) | operator: command-station → Members → Merge into… |
 | TUN | the tunnel's memory install, hadoku_site#822 | operator: one sudo command |
 | B-HP1 | the Postgres host's fstab line and monitoring/watchdog entry | operator |
-| B-HP6 | retire the D1 game tables | the count check goes to the operator first (hadoku_site's), then they retire |
+| B-HP6 | retire the D1 game tables | **not safe (hadoku_site count check 12-10): D1 is still the live store**, 270 matches only in D1 (238 cardtable); prefs-client still points at prefs-api, the switch to /game-stats (plan step 6) never ran. Order: switch, re-copy, count again, retire; hadoku_site takes it to the operator. Cardtable's half: the prefs-client bump at the switch |
 | L-AF148 | attack impact sound: g.charge / g.crash takes in #/sounds | operator picks |
 | B-X13 | bomberman's prod check | unanswered 12-10 |
 | L-AF738…748 | the seven player fixes kept out of the bulk ✅ | operator plays them |
