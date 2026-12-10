@@ -137,11 +137,10 @@ describe('PodLobby', () => {
       const seats = emptySeats();
       seats[0] = { memberId: 'u-alice', name: 'Alice' };
       return render(
-        createElement(
-          WhoProvider,
-          { who: viewer(edgeTier) },
-          createElement(PodLobby, { testId: 'tournament-lobby', roomId: 'r-1', pod: pod({ seats }), members: MEMBERS, leaderId: 'u-alice', myMemberId: 'u-alice', iAmReady: false, readyDisabled: false, onReady: vi.fn(), tournament: true, ...over }),
-        ),
+        createElement(WhoProvider, {
+          who: viewer(edgeTier),
+          children: createElement(PodLobby, { testId: 'tournament-lobby', roomId: 'r-1', pod: pod({ seats }), members: MEMBERS, leaderId: 'u-alice', myMemberId: 'u-alice', iAmReady: false, readyDisabled: false, onReady: vi.fn(), tournament: true, ...over }),
+        }),
       );
     }
 

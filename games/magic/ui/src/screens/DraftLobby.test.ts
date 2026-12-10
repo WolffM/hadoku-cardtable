@@ -193,7 +193,10 @@ describe('the draft lobby', () => {
   it('asks a guest in a draft tournament’s lobby to sign in, and a guest in a plain draft nothing', () => {
     const pod = podFixture({ seats: Array.from({ length: POD_SEATS }, (_, i) => (i === 0 ? { memberId: 'u-alice', name: 'Alice' } : null)) });
     const lobby = (tournament: boolean) =>
-      createElement(WhoProvider, { who: { userId: 'u-alice', tier: 'guest', edgeTier: 'guest', name: 'Alice' } }, createElement(DraftLobby, { ...baseProps, pod, members: [member('u-alice', 'Alice')], tournament }));
+      createElement(WhoProvider, {
+        who: { userId: 'u-alice', tier: 'guest', edgeTier: 'guest', name: 'Alice' },
+        children: createElement(DraftLobby, { ...baseProps, pod, members: [member('u-alice', 'Alice')], tournament }),
+      });
     const { rerender } = render(lobby(true));
     expect(screen.getByTestId('guest-sign-in')).toBeTruthy();
     rerender(lobby(false));
