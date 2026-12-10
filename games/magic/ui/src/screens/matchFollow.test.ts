@@ -27,9 +27,12 @@ vi.mock('@hadoku/game-ui/rooms/feed.ts', () => ({
 
 const { replacedGameRoute, useFollowReplacedGame } = await import('./matchFollow.ts');
 
-const room = (table: { matchId: string | null; phase: string; games: string[] }): RoomView =>
+/** A plain room's one table, or with `pod` a pod's table in its rounds. */
+const room = (table: { matchId: string | null; phase: string; games: string[] }, pod = false): RoomView =>
   ({
     id: 'r-000000000001',
+    gameType: 'constructed-1v1',
+    game: { pod: pod ? { phase: 'rounds', pairings: [{ tableId: 't-1', players: ['u-1', 'u-2'] }] } : null },
     tables: [{ id: 't-1', matchId: table.matchId, players: [], series: { length: 3, wins: [1, 0], games: table.games.map((matchId) => ({ matchId, winner: 0 })), phase: table.phase } }],
   }) as unknown as RoomView;
 
@@ -38,8 +41,12 @@ describe('replacedGameRoute', () => {
     expect(replacedGameRoute(room({ matchId: 'm-2', phase: 'playing', games: ['m-1'] }), 'm-2', 't-1')).toBeNull();
   });
 
-  it('a game let go of with no result, the series still playing: to the table page, which starts it again', () => {
-    expect(replacedGameRoute(room({ matchId: null, phase: 'playing', games: ['m-1'] }), 'm-2', 't-1')).toEqual({ kind: 'room', roomId: 'r-000000000001', tableId: 't-1' });
+  it('a plain room’s game let go of with no result, the series still playing: to the room’s lobby, where both Ready again', () => {
+    expect(replacedGameRoute(room({ matchId: null, phase: 'playing', games: ['m-1'] }), 'm-2', 't-1')).toEqual({ kind: 'room', roomId: 'r-000000000001' });
+  });
+
+  it('a pod’s game let go of with no result: to its table page, which starts it again', () => {
+    expect(replacedGameRoute(room({ matchId: null, phase: 'playing', games: ['m-1'] }, true), 'm-2', 't-1')).toEqual({ kind: 'room', roomId: 'r-000000000001', tableId: 't-1' });
   });
 
   it('once its replacement has started: straight to it', () => {
@@ -78,9 +85,9 @@ describe('useFollowReplacedGame', () => {
     expect(walked.navigated).toEqual([]);
   });
 
-  it('goes to the table page, in the board’s place, while the replacement has not started', async () => {
+  it('goes to the room’s lobby, in the board’s place, while the replacement has not started', async () => {
     await follow({ matchId: null, phase: 'playing', games: ['m-1'] });
-    await vi.waitFor(() => expect(walked.navigated).toEqual([[{ kind: 'room', roomId: 'r-000000000001', tableId: 't-1' }, { replace: true }]]));
+    await vi.waitFor(() => expect(walked.navigated).toEqual([[{ kind: 'room', roomId: 'r-000000000001' }, { replace: true }]]));
     expect(walked.entered).toEqual([]);
   });
 });

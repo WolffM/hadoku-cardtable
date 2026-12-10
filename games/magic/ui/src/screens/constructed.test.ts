@@ -2460,6 +2460,20 @@ describe('the table’s pool', () => {
     expect(currentRoute()).toEqual({ kind: 'room', roomId: ROOM });
   });
 
+  // The operator, 2026-12-10: "Reset puts both players back in the room's lobby, ready to Ready." A
+  // plain room's table with no game and no step is no place to stand: its page sends its players on.
+  it('a plain room’s table page with no game and no step is the room’s lobby, where Ready starts it again', async () => {
+    window.location.hash = `#/room/${ROOM}/table/t-stub0001`;
+    const table: Table = {
+      players: [opponent({ you: true, name: 'user-alice', seat: 0, ready: false }), opponent({ seat: 1, ready: false })],
+      matchId: null,
+      series: { length: 3, wins: [1, 0], games: [{ matchId: 'm-0', winner: 0 }], phase: 'playing' },
+    };
+    const server = stubServer(table);
+    render(createElement(ConstructedScreen, { client: server.client, deckRecords: server.deckRecords, rooms: server.rooms, myDecks: server.myDecks, roomId: ROOM, tableId: 't-stub0001', feed: everyMs(10) }));
+    await waitFor(() => expect(currentRoute()).toEqual({ kind: 'room', roomId: ROOM }));
+  });
+
   it('follows the pool the leader moved it to, on a browser that pressed nothing', async () => {
     const server = await mountRoom({ players: [opponent()], matchId: null, leader: false });
     await pick(UG_POLYMORPH);

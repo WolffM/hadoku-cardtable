@@ -10,7 +10,7 @@ vi.mock('@wolffm/prefs-client', async (importOriginal) => ({
   whoami: () => Promise.resolve({ userId: 'u-1', userType: fleet.userType, name: 'Pat' }),
 }));
 
-import { useWhoami } from './whoami.ts';
+import { isGuestViewer, useWhoami, type Who } from './whoami.ts';
 
 afterEach(() => {
   cleanup();
@@ -32,5 +32,24 @@ describe('useWhoami', () => {
     fleet.userType = 'guest';
     render(createElement(Viewer));
     await waitFor(() => expect(screen.getByTestId('who').textContent).toBe('guest guest'));
+  });
+});
+
+describe('isGuestViewer', () => {
+  const as = (edgeTier: Who['edgeTier'], tier: Who['tier'] = edgeTier): Who => ({ userId: 'u-1', tier, edgeTier, name: null });
+
+  it('is the edge’s own guest, the account a visitor is given', () => {
+    expect(isGuestViewer(as('guest'))).toBe(true);
+  });
+
+  it('is never a member, though the gates read one as a friend, nor anyone above', () => {
+    expect(isGuestViewer(as('member', 'friend'))).toBe(false);
+    expect(isGuestViewer(as('friend'))).toBe(false);
+    expect(isGuestViewer(as('admin'))).toBe(false);
+  });
+
+  it('is nobody the fleet has not named yet', () => {
+    expect(isGuestViewer('pending')).toBe(false);
+    expect(isGuestViewer(null)).toBe(false);
   });
 });

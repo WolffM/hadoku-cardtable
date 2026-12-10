@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { cleanup, render, screen } from '@testing-library/react';
 
+import { WhoProvider, type Who } from '@hadoku/game-ui/room/whoami.ts';
 import { PodLobby } from './PodLobby.tsx';
 import { POD_SEATS, type PodView } from './wire.ts';
 
@@ -126,6 +127,45 @@ describe('PodLobby', () => {
   it('draws the Classic deck chooser slot under the strip when the caller gives one', () => {
     renderLobby({ children: createElement('div', { 'data-testid': 'stand-in-deck-picker' }) });
     expect(screen.getByTestId('stand-in-deck-picker')).not.toBeNull();
+  });
+
+  describe('the ask to sign in', () => {
+    const viewer = (edgeTier: Who['edgeTier']): Who => ({ userId: 'u-alice', tier: edgeTier === 'guest' ? 'guest' : 'friend', edgeTier, name: 'Alice' });
+    /** The lobby as `edgeTier` sees it, on the room's own address. */
+    function lobbyAs(edgeTier: Who['edgeTier'], over: Partial<Parameters<typeof PodLobby>[0]> = {}) {
+      window.history.replaceState(null, '', '/cardtable/#/room/r-1');
+      const seats = emptySeats();
+      seats[0] = { memberId: 'u-alice', name: 'Alice' };
+      return render(
+        createElement(
+          WhoProvider,
+          { who: viewer(edgeTier) },
+          createElement(PodLobby, { testId: 'tournament-lobby', roomId: 'r-1', pod: pod({ seats }), members: MEMBERS, leaderId: 'u-alice', myMemberId: 'u-alice', iAmReady: false, readyDisabled: false, onReady: vi.fn(), tournament: true, ...over }),
+        ),
+      );
+    }
+
+    it('asks a guest in a tournament’s lobby, through the edge’s sign-in and back to this room', () => {
+      lobbyAs('guest');
+      const ask = screen.getByTestId('guest-sign-in');
+      expect(ask.getAttribute('href')).toBe('/auth?switch=1&return=%2Fcardtable%2F#/room/r-1');
+      expect((screen.getByTestId('ready-toggle') as HTMLButtonElement).disabled, 'the ask blocks nothing').toBe(false);
+    });
+
+    it('asks a member nothing', () => {
+      lobbyAs('member');
+      expect(screen.queryByTestId('guest-sign-in')).toBeNull();
+    });
+
+    it('asks a guest nothing outside a tournament', () => {
+      lobbyAs('guest', { tournament: false, testId: 'draft-lobby' });
+      expect(screen.queryByTestId('guest-sign-in')).toBeNull();
+    });
+
+    it('asks nothing once the rounds have begun: a new account then would leave the guest’s seat behind', () => {
+      lobbyAs('guest', { pod: pod({ phase: 'rounds', round: 1, rounds: 2 }) });
+      expect(screen.queryByTestId('guest-sign-in')).toBeNull();
+    });
   });
 
   // Wave 120 §S2: the leader's Remove and Bot — the generic `seats/*` routes, never Magic's own `pod/*`.

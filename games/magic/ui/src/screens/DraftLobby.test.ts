@@ -25,6 +25,7 @@ vi.mock('./pod/client.ts', () => ({ aiPod, sitPod, standPod }));
 const { preloadCubeArt } = vi.hoisted(() => ({ preloadCubeArt: vi.fn() }));
 vi.mock('../play/live/art-preload.ts', () => ({ preloadCubeArt }));
 
+import { WhoProvider } from '@hadoku/game-ui/room/whoami.ts';
 import { DraftLobby } from './DraftLobby.tsx';
 import type { PoolsClient, RoomsClient } from '../rooms/api.ts';
 import { POD_SEATS, type PodView } from './pod/wire.ts';
@@ -187,6 +188,16 @@ describe('the draft lobby', () => {
     expect(screen.getAllByTestId('room-spectator').map((r) => r.dataset['member'])).toEqual(['u-bob']);
     expect(screen.getByTestId('room-spectators').contains(screen.getByTestId('seat-stand')), 'I sit: the open slot gives my seat back').toBe(true);
     expect(screen.queryByTestId('pod-seat-stand')).toBeNull();
+  });
+
+  it('asks a guest in a draft tournament’s lobby to sign in, and a guest in a plain draft nothing', () => {
+    const pod = podFixture({ seats: Array.from({ length: POD_SEATS }, (_, i) => (i === 0 ? { memberId: 'u-alice', name: 'Alice' } : null)) });
+    const lobby = (tournament: boolean) =>
+      createElement(WhoProvider, { who: { userId: 'u-alice', tier: 'guest', edgeTier: 'guest', name: 'Alice' } }, createElement(DraftLobby, { ...baseProps, pod, members: [member('u-alice', 'Alice')], tournament }));
+    const { rerender } = render(lobby(true));
+    expect(screen.getByTestId('guest-sign-in')).toBeTruthy();
+    rerender(lobby(false));
+    expect(screen.queryByTestId('guest-sign-in')).toBeNull();
   });
 
   it('draws no spectators while everyone is seated, only my way to join them', () => {

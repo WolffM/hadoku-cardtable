@@ -1,10 +1,12 @@
 /**
  * A plain 1v1 room's leader resets the game in play (`POST /rooms/:id/tables/:tid/reset`, the table
- * card's Reset game): both boards go on to the game that replaces it. The leader then opens the room
- * from her board, on the same page, and the room is where she stays: a room carries its players into
- * a game once, and a reset game walked into from the board counts as that once.
+ * card's Reset game): both boards go back to the room's lobby (the operator, 2026-12-10: *"Reset puts
+ * both players back in the room's lobby, ready to Ready."*), never to its table page, each seated with
+ * Ready on offer and not pressed. Both Ready, and the room carries them into the game that replaces
+ * it. The leader then opens the room from her board, on the same page, and the room is where she
+ * stays: a room carries its players into a game once.
  *
- * Two real browsers, a real Forge match. `[w143c]` lines are the evidence: each screen's address
+ * Two real browsers, a real Forge match. `[w143c]` lines are the evidence: each screen's addresses
  * after the reset, the new match, and the leader's address while she is in the room.
  */
 import { expect, test } from '@playwright/test';
@@ -20,35 +22,42 @@ const PREFIX = '/cardtable';
 
 const matchOf = (f: Friend): string | null => matchIdOf(f.page.url()) ?? null;
 
+/** Every address the page is on from now on. */
+function road(f: Friend): string[] {
+  const seen: string[] = [];
+  f.page.on('framenavigated', (frame) => {
+    if (frame === f.page.mainFrame()) seen.push(new URL(frame.url()).hash);
+  });
+  return seen;
+}
+
 /**
- * Into the game that replaced `old`, the way this screen offers: the board follows the room by itself
- * to the next game once it is up; a board left on the table page with no game yet goes back to the
- * room and readies, as a player would.
+ * After the reset: the room's lobby, never the table page; seated, Ready on offer and not pressed.
+ * The player readies, and the room carries both into the game that replaced `old`.
  */
-async function intoTheNextGame(f: Friend, old: string): Promise<string> {
+async function intoTheNextGame(f: Friend, old: string, seen: string[]): Promise<string> {
   const onNext = (): boolean => {
     const now = matchOf(f);
     return now !== null && now !== old;
   };
-  await expect
-    .poll(async () => onNext() || (await f.page.getByTestId('table-page').isVisible()) || (await f.page.getByTestId('ready-toggle').isVisible()), {
-      timeout: 60_000,
-      message: `${f.name}: the next game's board, or a way to start it`,
-    })
-    .toBe(true);
-  console.log(`[w143c] ${f.name} after the reset: ${new URL(f.page.url()).hash || new URL(f.page.url()).pathname}`);
-  if (!onNext()) {
-    if (await f.page.getByTestId('table-page').isVisible()) await f.page.getByTestId('table-hub').click();
-    const ready = f.page.getByTestId('ready-toggle');
-    await expect(ready, `${f.name}: back in the room, seated`).toBeEnabled({ timeout: 30_000 });
-    if ((await ready.getAttribute('aria-pressed')) !== 'true') await ready.click();
-  }
+  const ready = f.page.getByTestId('ready-toggle');
+  const where = async (): Promise<string | null> =>
+    (await f.page.getByTestId('table-page').isVisible()) || /\/table\//.test(new URL(f.page.url()).hash) ? 'table page' : (await ready.isVisible()) ? 'lobby' : null;
+  await expect.poll(where, { timeout: 60_000, message: `${f.name}: off the reset board` }).not.toBeNull();
+  console.log(`[w143c] ${f.name} after the reset: ${new URL(f.page.url()).hash} (road ${JSON.stringify(seen)})`);
+  expect(await where(), `${f.name}: the reset leaves them in the room’s lobby`).toBe('lobby');
+  expect(seen.filter((at) => at.includes('/table/')), `${f.name}: never on the table page`).toEqual([]);
+  expect(matchOf(f), `${f.name}: no game until both Ready`).toBeNull();
+  await expect(f.page.getByTestId('constructed'), `${f.name}: the room’s lobby`).toBeVisible();
+  await expect(ready, `${f.name}: seated, Ready on offer`).toBeEnabled({ timeout: 30_000 });
+  await expect(ready, `${f.name}: not ready`).toHaveAttribute('aria-pressed', 'false');
+  await ready.click();
   await expect.poll(onNext, { timeout: 120_000, message: `${f.name} reaches the next game` }).toBe(true);
   await expect(f.page.locator('[aria-label="Game board"]'), `${f.name}: the next game's board`).toBeVisible({ timeout: 60_000 });
   return matchOf(f)!;
 }
 
-forgeTest(titled('after the leader resets a plain room’s game, both boards go on to the next game, and the leader who opens the room stays in it'), async ({ browser, stack }) => {
+forgeTest(titled('after the leader resets a plain room’s game, both players are back in its lobby, not ready; both Ready into the next game, and the leader who opens the room stays in it'), async ({ browser, stack }) => {
   test.setTimeout(6 * 60_000);
   const alice = await openFriend(browser, 'alice');
   const bob = await openFriend(browser, 'bob');
@@ -60,10 +69,11 @@ forgeTest(titled('after the leader resets a plain room’s game, both boards go 
   expect(table, 'the room’s table plays the game on both boards').toBeDefined();
 
   // Alice made the room, so she leads it.
+  const [aliceRoad, bobRoad] = [road(alice), road(bob)];
   const reset = await alice.context.request.post(`${api}/tables/${table!.id}/reset`, { data: {} });
   expect(reset.status(), await reset.text()).toBe(200);
 
-  const [a, b] = await Promise.all([intoTheNextGame(alice, matchId), intoTheNextGame(bob, matchId)]);
+  const [a, b] = await Promise.all([intoTheNextGame(alice, matchId, aliceRoad), intoTheNextGame(bob, matchId, bobRoad)]);
   console.log(`[w143c] reset: ${matchId} -> alice ${a}, bob ${b}`);
   expect(b, 'one next game, on both boards').toBe(a);
 
