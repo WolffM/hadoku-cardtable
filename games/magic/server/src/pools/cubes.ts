@@ -1,6 +1,6 @@
 /**
  * `/api/pools/cubes` — the cube half of a draft room's pool picker: the
- * 8-cube shortlist `build-pool` generates (read-only) plus any cube a member
+ * 9-cube shortlist `build-pool` generates (read-only) plus any cube a member
  * has imported: from Cube Cobra, or as a pasted card list (`cube-list.ts`).
  *
  *   GET    /api/pools/cubes            → 200 CubeListing[] (imported newest-first, then the shortlist), each with its `usage` (`usage.ts`)

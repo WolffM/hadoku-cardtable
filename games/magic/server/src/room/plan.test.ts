@@ -334,7 +334,7 @@ describe('checkCards — the jar-less e2e escape hatch', () => {
 /*
  * Step 6: the real C module, not a fake — `createCubeStore` against the
  * committed shortlist `index.ts` points `shortlistDir` at. Proves the actual
- * wiring `index.ts` does, not a stand-in for it: the 8-cube shortlist loads,
+ * wiring `index.ts` does, not a stand-in for it: the 9-cube shortlist loads,
  * and without a jar the Settled default plan (3 rounds of the same cube) is
  * refused, with a reason, never passed by default.
  */
@@ -352,9 +352,9 @@ describe('step 6 — createCubeStore against the real shortlist, no jar', () => 
     return createCubeStore({ shortlistDir: SHORTLIST_DIR, importDir, catalog: loadCardCatalog('/no/such/catalog.json') });
   }
 
-  it('loads all 8 shortlisted cubes', async () => {
+  it('loads all 9 shortlisted cubes', async () => {
     const store = await realStore();
-    expect(store.list()).toHaveLength(8);
+    expect(store.list()).toHaveLength(9);
     expect(store.list().every((c) => c.origin === 'shortlist')).toBe(true);
   });
 
