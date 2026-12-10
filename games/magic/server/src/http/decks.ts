@@ -192,7 +192,6 @@ function deckIn(room: DraftRoom, caller: string, deps: DecksDeps, draftRooms: Dr
 		concluded,
 		...(coverArtId === null ? {} : { coverArtId }),
 		touched: meta?.name !== undefined || facts.doc?.favourites[deckId] !== undefined || playedOutside,
-		inTournament: !concluded,
 		concludedAt,
 	};
 }

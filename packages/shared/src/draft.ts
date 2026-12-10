@@ -483,8 +483,6 @@ export const MyDeckSchema = z.object({
   coverArtId: z.string().min(1).optional(),
   /** The caller made it theirs: renamed it, starred it, or played it after its tournament ended (`decks.ts`). */
   touched: z.boolean(),
-  /** `!concluded`, read by nobody: still sent for a tab opened before the Library read `concluded`. */
-  inTournament: z.boolean().optional(),
   /** When its tournament ended, epoch ms; null while it runs, or when no record kept the time. */
   concludedAt: z.number().nullable(),
 });
