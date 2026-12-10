@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { resolve as resolvePath } from 'node:path';
 import { loadCube } from './cubes.ts';
 import { parseCardRequest } from './dck.ts';
+import { FORGE_FLAVOR_NAMES } from './flavor-names.generated.ts';
 import {
   buildCardIndex,
   foldName,
@@ -318,6 +319,12 @@ describe("Forge's flavor names", () => {
       expect(result.card, request.name).toBe(printing);
       expect(result.flavorName, 'and it says the cube wrote the flavor name').toBe(request.name);
     }
+  });
+
+  it("reads Forge's own table: every face's flavor name, generated from its card scripts", () => {
+    expect(FORGE_FLAVOR_NAMES.size).toBe(189);
+    expect(FORGE_FLAVOR_NAMES.get('Ademi of the Silkchutes')).toBe('Spectacular Spider-Man');
+    expect(FORGE_FLAVOR_NAMES.get('Goben, Gene-Splice Savant'), 'a two-faced card by its front face').toBe('Norman Osborn');
   });
 
   it('a bare flavor name takes the paper printing, and one with no printing at all misses as the name it was asked as', () => {

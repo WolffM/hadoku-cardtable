@@ -1457,18 +1457,13 @@ export const LIBRARY: readonly LibraryCollection[] = [
    * clean. Archetype is `unclassified` throughout: the cache carries no
    * archetype, and inventing one nobody verified is folklore.
    *
-   * **Known gap (why the Feb Standard/Modern events do not all import clean).**
-   * `Through the Omenpaths` (`om1`, MTGO-digital, games: mtgo) cards appear in
-   * this era's MTGO fields under MTGO's `printed_name` spellings, and the two
-   * spellings are DIFFERENT cards' names to anything that keys on Scryfall's
-   * `name`: `Kavaero, Mind-Bitten` = `Superior Spider-Man`, `Detect Intrusion`
-   * = `Spider-Sense`, `Belion, the Parched` = `Hydro-Man, Fluid Felon`, `The
-   * Scouring Stormsoul` = `Sandman, Shifting Scoundrel`, `Leyline Weaver` =
-   * `Spider Manifestation`, `Giantcraft Helm` = `Doc Ock's Tentacles` —
-   * resolved via Scryfall's printed_name, verified 2026-11-08. The projection
-   * keeps no `printed_name`, and `om1` is in no transcribed format table, so
-   * those names cannot resolve in a pool today. This event happened not to
-   * play any; the two Feb Standard events do, which is why the second
+   * **Why the Feb Standard events are not imported.** `Through the Omenpaths`
+   * (`om1`, MTGO-digital) cards appear in this era's MTGO fields under their
+   * Omenpaths names (`Kavaero, Mind-Bitten` is Scryfall's `Superior
+   * Spider-Man`). The resolver finds those through Forge's flavor-name table
+   * (`@hadoku/carddata`'s `resolveCard`), but `om1` is in no transcribed format
+   * table, so a format's pool holds none of them. This event happened
+   * not to play any; the two Feb Standard events do, which is why the second
    * tournament import is the Legacy event of the same date.
    */
   {

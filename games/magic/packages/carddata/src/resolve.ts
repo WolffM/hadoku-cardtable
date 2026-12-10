@@ -24,6 +24,12 @@
  * because "resolved" and "resolved via an accent-folded front-face name" are
  * not the same claim and the weaker one should have to say so.
  *
+ * A name that misses everywhere is tried once more as Forge's flavor name for
+ * a card (`flavor-names.generated.ts`), with the set it asked for: Forge's
+ * cube lists write `Ademi of the Silkchutes|OM1` where Scryfall's `om1`
+ * printing is named `Spectacular Spider-Man`. Such a card says so in
+ * `flavorName`.
+ *
  * No image code path (D13). Nothing here reads, stores or emits an image field;
  * the cache it reads was already projected onto a gameplay allowlist by
  * `scryfall/project.ts`, so there is nothing image-shaped to reach.
@@ -33,6 +39,7 @@ import { join } from 'node:path';
 import { withoutAlchemy } from './alchemy.ts';
 import { loadCorpusCards } from './corpus-dir.ts';
 import type { CardRequest } from './dck.ts';
+import { FORGE_FLAVOR_NAMES } from './flavor-names.generated.ts';
 import type { GameplayCard } from './scryfall/project.ts';
 import { toScryfallSetCode, isKnownForgeSetCode } from './set-codes.ts';
 
@@ -92,6 +99,8 @@ export interface ResolvedCard {
    * the wrong printings".
    */
   readonly setFellBack: boolean;
+  /** The name as the cube wrote it, when that was Forge's flavor name for this card. */
+  readonly flavorName?: string;
 }
 
 export interface UnresolvedCard {
@@ -323,6 +332,9 @@ function requestKeys(name: string): readonly string[] {
   return keys;
 }
 
+/** Forge's flavor names, folded, to the name each face plays as. */
+const FLAVOR_NAMES = new Map([...FORGE_FLAVOR_NAMES].map(([flavor, name]) => [foldName(flavor), name]));
+
 /**
  * Resolve one card reference against a card index.
  *
@@ -333,6 +345,15 @@ function requestKeys(name: string): readonly string[] {
  * choice of printing is ours rather than the cube's.
  */
 export function resolveCard(request: CardRequest, index: CardIndex): Resolution {
+  const resolution = resolveByName(request, index);
+  if (resolution.ok || resolution.reason !== 'unknown-name') return resolution;
+  const forgeName = FLAVOR_NAMES.get(foldName(request.name));
+  if (forgeName === undefined) return resolution;
+  const again = resolveByName({ ...request, name: forgeName }, index);
+  return again.ok ? { ...again, flavorName: request.name.trim() } : resolution;
+}
+
+function resolveByName(request: CardRequest, index: CardIndex): Resolution {
   const name = request.name.trim();
   if (name.length === 0) {
     return {

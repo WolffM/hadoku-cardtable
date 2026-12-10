@@ -5,7 +5,7 @@
  *   CARDTABLE_FORGE_JAR=… CARDTABLE_FORGE_RES=… \
  *   CI=1 pnpm exec vitest run games/magic/server/src/pools/forge.jvm.test.ts
  *
- * `check` is run over the 8 shortlisted cubes (`docs/planning/draft-pools-plan.md`,
+ * `check` is run over the 9 shortlisted cubes (`docs/planning/draft-pools-plan.md`,
  * ruling 7). **Any unplayable name is a FINDING for the operator, not a test
  * failure** (the ruling itself refuses a cube with one; this suite's job is to
  * surface the list, not to assert it is empty) — every `console.log` line below
@@ -39,9 +39,10 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 /** Lane A's generated cubes, if they have landed (`games/magic/server/pools/cubes/*.json`). */
 const GENERATED_CUBES_DIR = resolve(HERE, '..', '..', 'pools', 'cubes');
 
-/** The 8 shortlisted cubes (`draft-pools-plan.md` ruling 7) — the filename is the name verbatim plus `.dck`. */
+/** The 9 shortlisted cubes (`draft-pools-plan.md` ruling 7) — the filename is the name verbatim plus `.dck`. */
 const SHORTLIST = [
 	'MTGO Vintage Cube 2025-04',
+	'MTGO Vintage Cube 2025-12',
 	'MTGO Legacy Cube 2021-08',
 	'The Pauper Cube 2026-02',
 	"Ryan Overturf's Grixis Cube (MTGO)",

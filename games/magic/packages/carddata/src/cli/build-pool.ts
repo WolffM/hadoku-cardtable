@@ -6,7 +6,7 @@
  *   pnpm --filter @hadoku/carddata build-pool
  *   pnpm --filter @hadoku/carddata build-pool -- --cube="MTGO Vintage Cube 2025-12.dck"
  *
- *   # the 8-cube shortlist, written as games/magic/server/pools/cubes/<stem>.json:
+ *   # the 9-cube shortlist, written as games/magic/server/pools/cubes/<stem>.json:
  *   pnpm --filter @hadoku/carddata build-pool -- \
  *     --cube="MTGO Vintage Cube 2025-12.dck" --cube="MTGO Legacy Cube 2021-08.dck" … \
  *     --out-dir=../../server/pools/cubes
