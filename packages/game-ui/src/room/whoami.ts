@@ -49,6 +49,11 @@ export function isOperatorViewer(who: WhoState): boolean {
   return who !== null && who !== 'pending' && rankOf(who.edgeTier) >= rankOf('wife');
 }
 
+/** Whether the fleet names this viewer a guest: the account the edge gives a visitor, never verified (the raw edge tier). */
+export function isGuestViewer(who: WhoState): boolean {
+  return who !== null && who !== 'pending' && who.edgeTier === 'guest';
+}
+
 /** The page's one resolution, when an app shell above has made it (`../app/GameAppShell.tsx`). */
 const WhoContext = createContext<WhoState | undefined>(undefined);
 

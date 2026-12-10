@@ -29,7 +29,8 @@ import { podPlayers, type PodView } from './wire.ts';
 import { faceOf } from '@hadoku/game-ui/components/Avatar.tsx';
 import { SeatsOpenNote, useSeatsShutUntil } from '@hadoku/game-ui/room/seatsOpen.tsx';
 import { useLeaderAsk } from '@hadoku/game-ui/rooms/screen/LeaderAsk.tsx';
-import { isOperatorViewer, useWhoami } from '@hadoku/game-ui/room/whoami.ts';
+import { isGuestViewer, isOperatorViewer, useWhoami } from '@hadoku/game-ui/room/whoami.ts';
+import { SignInAsk } from '@hadoku/game-ui/room/SignInAsk.tsx';
 import '@hadoku/game-ui/components/Button.css';
 
 export interface PodLobbyProps {
@@ -51,10 +52,12 @@ export interface PodLobbyProps {
   onReady: (ready: boolean) => void;
   /** Beside Ready: where the room stands (a draft's "Dealing"). */
   note?: ReactNode;
+  /** The room is a tournament: a guest in its lobby is asked to sign in, so the results are kept on an account. */
+  tournament?: boolean;
   children?: ReactNode;
 }
 
-export function PodLobby({ testId, roomId, pod, members, here, leaderId, myMemberId, fieldFixed, scheduledFor = null, iAmReady, readyDisabled, onReady, note, children }: PodLobbyProps) {
+export function PodLobby({ testId, roomId, pod, members, here, leaderId, myMemberId, fieldFixed, scheduledFor = null, iAmReady, readyDisabled, onReady, note, tournament = false, children }: PodLobbyProps) {
   const shutUntil = useSeatsShutUntil(scheduledFor);
   const [seatError, setSeatError] = useState<string | null>(null);
   const inFlight = useRef(false);
@@ -78,7 +81,10 @@ export function PodLobby({ testId, roomId, pod, members, here, leaderId, myMembe
   };
 
   const iLead = myMemberId !== null && myMemberId === leaderId;
-  const operator = isOperatorViewer(useWhoami());
+  const who = useWhoami();
+  const operator = isOperatorViewer(who);
+  // Never once the rounds have begun: an account made then would leave the guest's seat behind.
+  const askSignIn = tournament && pod?.phase === 'lobby' && isGuestViewer(who);
   const leaderAsk = useLeaderAsk(
     (id) => members.find((m) => m.id === id)?.name,
     (id) => act(() => passRoomLeader(roomId, id)),
@@ -94,6 +100,7 @@ export function PodLobby({ testId, roomId, pod, members, here, leaderId, myMembe
         <>
           {shutUntil !== null && <SeatsOpenNote opensAt={shutUntil} />}
           {note}
+          {askSignIn && <SignInAsk />}
           {pod !== null && (
             <PodSplitAction
               pod={pod}

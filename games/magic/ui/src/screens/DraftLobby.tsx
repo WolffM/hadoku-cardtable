@@ -144,6 +144,7 @@ export function DraftLobby({
   leaderId,
   myId,
   scheduledFor = null,
+  tournament = false,
   iAmReady,
   allReady,
   dealing,
@@ -164,6 +165,8 @@ export function DraftLobby({
   myId: string;
   /** `PodLobby`'s own: when the event this room was made for starts. */
   scheduledFor?: string | null;
+  /** `PodLobby`'s own: the room is a tournament. */
+  tournament?: boolean;
   iAmReady: boolean;
   allReady: boolean;
   dealing: boolean;
@@ -499,6 +502,7 @@ export function DraftLobby({
       leaderId={leaderId}
       myMemberId={myMemberId}
       scheduledFor={scheduledFor}
+      tournament={tournament}
       iAmReady={iAmReady}
       readyDisabled={dealing || members.length === 0 || (pod !== null && (planBusy || pendingLocalAttempt || !planOk))}
       onReady={onReady}

@@ -903,6 +903,7 @@ export function RoomTableScreen({ roomId, tableId, step, initial }: { roomId: st
             leaderId={view?.leader ?? ''}
             myId={view?.you.id ?? ''}
             scheduledFor={view?.scheduledFor ?? null}
+            tournament={tournament}
             iAmReady={iAmReady}
             allReady={allReady}
             dealing={dealing}
@@ -979,6 +980,7 @@ export function RoomTableScreen({ roomId, tableId, step, initial }: { roomId: st
               myMemberId={view?.you.id ?? null}
               fieldFixed={view?.locks.gameType === 'historical'}
               scheduledFor={view?.scheduledFor ?? null}
+              tournament
               iAmReady={iAmReady}
               readyDisabled={!canReady}
               onReady={setDraftReady}
