@@ -1,8 +1,8 @@
 /*
  * One table of a room, at `#/room/<id>/table/<table>` — a match of a draft
  * pod's or a Constructed tournament's rounds (ruling 8,
- * `docs/planning/tournament-mode-plan.md`), or a plain room's one table, whose
- * room links here between games.
+ * `docs/planning/tournament-mode-plan.md`), or a plain room's one table while
+ * it has a game or a sideboard step; with neither, its lobby is the place.
  *
  * It is a doorway: its two players face to face (`FaceOff.tsx`, played as a reveal the first
  * time a round's player reaches it), where the table stands, and ONE way on (`tableDoor.ts`).
@@ -115,9 +115,11 @@ function TableWay({ go, game, ...table }: TableWayProps) {
 export function TablePage({ roomId, pod, table, myMemberId, nameOf, avatarOf, canStart = true, ready, game, children, away = NOBODY_AWAY }: TablePageProps) {
   const now = useMinuteClock();
   const missing = table === undefined;
+  // A plain room's table with no game and no step is no place to stand: its players Ready again in the lobby.
+  const idle = pod === null && table !== undefined && table.matchId === null && table.series.phase !== 'sideboarding';
   useEffect(() => {
-    if (missing) navigate({ kind: 'room', roomId }, { replace: true });
-  }, [missing, roomId]);
+    if (missing || idle) navigate({ kind: 'room', roomId }, { replace: true });
+  }, [missing, idle, roomId]);
 
   const tableSeat = table === undefined ? null : seatAt(table, myMemberId);
   const mine = tableSeat !== null;

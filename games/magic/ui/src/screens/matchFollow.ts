@@ -3,7 +3,8 @@
  * the operator, 2026-10-30: *"the current game restarts from scratch with the same decks"*), or a game
  * whose JVM died — has nothing more coming: Forge was stopped, not ended. The match screen follows its
  * room, and once its table holds another game, or none yet with the series still `playing`, it goes
- * there: to the new match, or to the table page, which starts it (`useTableStart`).
+ * there: to the new match; to a pod's table page, which starts it (`useTableStart`); or to a plain
+ * room's lobby, where both players Ready again (the operator, 2026-12-10).
  *
  * A game that ended (its id in the series' games) or a series that is over or set aside (Drop, Abandon,
  * a DQ) stays on the board: its result screen is the way on.
@@ -12,6 +13,7 @@ import { useEffect } from 'react';
 
 import { enterMatch } from '../play/live/matchStart.ts';
 import { roomsClient, type RoomView } from '../rooms/api.ts';
+import { magicGame } from '@hadoku/shared';
 import { roomFeed } from '@hadoku/game-ui/rooms/feed.ts';
 import { navigate, type Route } from '@hadoku/game-ui/screens/route.ts';
 
@@ -20,7 +22,8 @@ export function replacedGameRoute(room: RoomView, matchId: string, tableId: stri
   const table = room.tables.find((t) => t.id === tableId);
   if (table === undefined || table.matchId === matchId) return null;
   if (table.series.phase !== 'playing' || table.series.games.some((g) => g.matchId === matchId)) return null;
-  return table.matchId === null ? { kind: 'room', roomId: room.id, tableId } : { kind: 'match', matchId: table.matchId };
+  if (table.matchId !== null) return { kind: 'match', matchId: table.matchId };
+  return magicGame(room).pod === null ? { kind: 'room', roomId: room.id } : { kind: 'room', roomId: room.id, tableId };
 }
 
 /**
