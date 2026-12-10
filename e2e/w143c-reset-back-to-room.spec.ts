@@ -22,11 +22,14 @@ const PREFIX = '/cardtable';
 
 const matchOf = (f: Friend): string | null => matchIdOf(f.page.url()) ?? null;
 
+/** The page's address as the app routes it: a path, a fragment, or both. */
+const addressOf = (url: string): string => `${new URL(url).pathname}${new URL(url).hash}`;
+
 /** Every address the page is on from now on. */
 function road(f: Friend): string[] {
   const seen: string[] = [];
   f.page.on('framenavigated', (frame) => {
-    if (frame === f.page.mainFrame()) seen.push(new URL(frame.url()).hash);
+    if (frame === f.page.mainFrame()) seen.push(addressOf(frame.url()));
   });
   return seen;
 }
@@ -42,9 +45,9 @@ async function intoTheNextGame(f: Friend, old: string, seen: string[]): Promise<
   };
   const ready = f.page.getByTestId('ready-toggle');
   const where = async (): Promise<string | null> =>
-    (await f.page.getByTestId('table-page').isVisible()) || /\/table\//.test(new URL(f.page.url()).hash) ? 'table page' : (await ready.isVisible()) ? 'lobby' : null;
+    (await f.page.getByTestId('table-page').isVisible()) || addressOf(f.page.url()).includes('/table/') ? 'table page' : (await ready.isVisible()) ? 'lobby' : null;
   await expect.poll(where, { timeout: 60_000, message: `${f.name}: off the reset board` }).not.toBeNull();
-  console.log(`[w143c] ${f.name} after the reset: ${new URL(f.page.url()).hash} (road ${JSON.stringify(seen)})`);
+  console.log(`[w143c] ${f.name} after the reset: ${addressOf(f.page.url())} (road ${JSON.stringify(seen)})`);
   expect(await where(), `${f.name}: the reset leaves them in the room’s lobby`).toBe('lobby');
   expect(seen.filter((at) => at.includes('/table/')), `${f.name}: never on the table page`).toEqual([]);
   expect(matchOf(f), `${f.name}: no game until both Ready`).toBeNull();
