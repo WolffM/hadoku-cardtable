@@ -657,12 +657,13 @@ describe('§A.15 — a card’s state is drawn', () => {
       const face = li.querySelector(':scope > .board-card__face')!;
       const art = face.querySelector(':scope > .card')!;
       const marks = li.querySelector(':scope > .board-card__marks')!;
-      if (!tapped) expect(css(art, 'transform'), 'upright, the art itself is never transformed').toMatch(/^(none)?$/);
       for (let deg = 0; deg <= 90; deg += 5) {
         const at = { '--card-turn': `${deg}deg` };
         const [c, s] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
-        // The drawn card, in face widths: turned, the art is laid out r wide and 1 tall; upright, the face is 1 wide and 1/r tall.
-        const scale = tapped ? scaleOf(readWith(css, art, 'transform', at)) * r : scaleOf(readWith(css, face, 'transform', at));
+        // Only the art turns: a flyer's loop is the art's own `translate`, drawn in the face's frame, so a turned face swings it.
+        expect(readWith(css, face, 'transform', at), `${tapped ? 'tapping' : 'untapping'} at ${deg}°: the face never turns`).toMatch(/^(none)?$/);
+        // The drawn card, in face widths: turned, the art is laid out r wide and 1 tall; upright, 1 wide and 1/r tall.
+        const scale = scaleOf(readWith(css, art, 'transform', at)) * (tapped ? r : 1);
         const [wide, tall] = [scale * (c + s / r), scale * (s + c / r)];
         const where = `${tapped ? 'tapping' : 'untapping'} at ${deg}°`;
         expect(wide, `${where}: as wide as the face`).toBeCloseTo(1, 4);

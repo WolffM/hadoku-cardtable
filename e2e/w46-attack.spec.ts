@@ -286,14 +286,15 @@ forgeTest(
       return {
         outline: { style: ring.borderTopStyle, width: ring.borderTopWidth },
         // `transform` on the ART, not the face: the turn rule rotates `.board-card__face > .card` (§C's own
-        // header), so a vigilant attacker's own proof that it did NOT turn is this element carrying none.
+        // header), so a vigilant attacker's own proof that it did NOT turn is this element carrying no turn:
+        // none, or the identity the turn rests at.
         transform: art === null ? null : getComputedStyle(art).transform,
       };
     });
     await expect(attacker, 'Serra Angel flies').toHaveAttribute('data-flying', 'true');
     expect(read.outline.style, 'the committed-attacker mark is a real line, floating with the flyer').toBe('solid');
     expect(read.outline.width, 'with real width').not.toBe('0px');
-    expect(read.transform, 'a vigilant attacker is NOT turned — Forge never taps it for attacking').toBe('none');
+    expect(read.transform, 'a vigilant attacker is NOT turned — Forge never taps it for attacking').toMatch(/^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
     await logMarks(attacker, 'vigilant-attacker (Serra Angel)', 'W54-C-EVIDENCE');
   },
 );
@@ -346,7 +347,8 @@ forgeTest(titled('a selected attacker is drawn attacking, turned and with no chi
    */
   const expectTurned = (r: Awaited<ReturnType<typeof read>>): void => {
     expect(r.attacking, 'it is Forge’s declared attacker').toBe('true');
-    expect(r.artTransform, 'the card is turned a quarter').not.toBe('none');
+    // The turned rule's own transform (centred in the landscape box), at any point of its turn; upright rests at the identity.
+    expect(r.artTransform, 'the card is turned a quarter').not.toMatch(/^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
     expect(r.marks, 'and wears no attacking chip').not.toContain('attacking');
   };
   /**

@@ -536,8 +536,8 @@
  * The resting lift is a custom property the path's own frames add (`--fly-rest`). All of them run four
  * loops to an iteration from the same start: the main thread is woken at each iteration's end, so a
  * flyer wakes it once in four loops, not at every half and quarter loop of each of its parts. Never `transform`, which the turn rule owns: the
- * individual properties apply outside it, so a tapped flyer loops and tilts in the screen's frame and
- * its quarter turn stays intact. The `<li>` itself never moves — layout, drag
+ * individual properties apply outside it, so a flyer loops and tilts in the screen's frame through every
+ * angle of its turn. The `<li>` itself never moves — layout, drag
  * and arrange stand still — and the battlefield clips without scrolling (`zones.css`), so a sideways
  * step at the edge of the table makes no scrollbar.
  *
@@ -941,10 +941,9 @@
  * A highlight alone also means other things, so while this seat declares attackers or blockers, the creatures
  * Forge says can do it grow and rise off the table. Grown from the bottom edge
  * and lifted, so the extra size goes up and to the sides, never down out of
- * the battlefield. The turn (below) still pivots on the card's centre.
+ * the battlefield.
  */
 .board-card[data-combat-ready] > .board-card__face {
-  --turn-pivot: -50%;
   scale: 1.06;
   translate: 0 -4px;
   transform-origin: 50% 100%;
@@ -1171,7 +1170,6 @@
  */
 .board-card:is([data-tapped]:not([data-untapped-pending]), [data-tapped-pending], [data-attacking]:not([data-vigilant])) > .board-card__face {
   aspect-ratio: 680 / 488;
-  transform: none;
 }
 
 /*
@@ -1221,8 +1219,9 @@
   transform: translate(-50%, -50%) var(--card-turn-drawn) scale(calc(680 / 488));
 }
 
-/* The turn: `--card-turn` eases 0 ↔ 90deg on the `<li>`; the art turns in the landscape box, the face back in the portrait one (upright
- * art is never transformed), scaled to the face's width and the row's height (table-fit), overlays on its edges. Motion off: a snap. */
+/* The turn: `--card-turn` eases 0 ↔ 90deg on the `<li>`, scaled to the face's width and the row's height (table-fit), overlays on its
+ * edges. Only the art turns, in the landscape box or the portrait one, never the face: a flyer's loop is the art's own `translate`,
+ * drawn in its face's frame, so a turned face would swing the loop a quarter on the first frame of an untap. Motion off: a snap. */
 @property --card-turn {
   syntax: '<angle>';
   inherits: true;
@@ -1236,8 +1235,8 @@
   transition: --card-turn 220ms var(--ease-house, ease-out);
 }
 
-.board-card > .board-card__face {
-  transform: translate(0, var(--turn-pivot, 0%)) var(--card-turn-drawn) translate(0, calc(-1 * var(--turn-pivot, 0%)));
+.board-card > .board-card__face > .card {
+  transform: var(--card-turn-drawn);
 }
 
 .board-card > :is(.board-card__marks, .board-card__counters, .board-card__tags, .board-card__relations, .board-card__pt, .board-card__picked, .board-card__type-pill) {

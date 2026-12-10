@@ -380,10 +380,15 @@ forgeTest(titled('a box over eight tapped lands untaps all eight; over tapped an
   // drawn upright at the release (`data-untapped-pending`), before Forge has answered every click.
   await allOffered();
   await boxAround(page, lands);
+  // Upright: no turn at all, or the identity the turn rests at once it has eased back.
   const upright = (id: string) =>
     page.evaluate((cid) => {
       const face = document.querySelector(`li.board-card[data-card-id="${cid}"] > .board-card__face > .card`);
-      return face !== null && getComputedStyle(face).transform === 'none';
+      if (face === null) return false;
+      const t = getComputedStyle(face).transform;
+      if (t === 'none') return true;
+      const [ma, mb, mc, md] = (/matrix\(([^)]+)\)/.exec(t)?.[1] ?? '').split(',').map(Number);
+      return Math.abs(ma! - 1) < 0.01 && Math.abs(mb!) < 0.01 && Math.abs(mc!) < 0.01 && Math.abs(md! - 1) < 0.01;
     }, id);
   for (const id of lands) await expect.poll(() => upright(id), { message: `land ${id} is drawn upright within a second of the release`, timeout: 1_000 }).toBe(true);
   await allTapped(lands, false);
