@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
-# The daily security watch: watch.ts over the last 24 h, one report per day.
+# The weekly security watch: watch.ts over the last 7 days, one report per run.
 #
-#   scripts/telemetry/daily.sh          # the app's entry point; the crontab runs it
-#   scripts/telemetry/daily.sh --help   # this text, and the paths it would use; runs nothing
+#   scripts/telemetry/weekly.sh          # the app's entry point; the crontab runs it
+#   scripts/telemetry/weekly.sh --help   # this text, and the paths it would use; runs nothing
 #
 #   <outDir>/<YYYY-MM-DD>.txt   the report
-#   <outDir>/latest.txt         -> today's
-#   <outDir>/ALERTS             one line per day watch.ts exited 2 (a gate breach, a
-#                               seal-refused or a critical event: its `ALERT:` line), or
-#                               failed (3 = the Discord post)
+#   <outDir>/latest.txt         -> this run's
+#   <outDir>/ALERTS             one line per run watch.ts exited 2 (a gate breach, a seal-refused,
+#                               a critical event, an outage, a stale backup: its `ALERT:` line),
+#                               or failed (3 = the Discord post)
 #
-# outDir is the config's `telemetry.outDir` (default <stateDir>/telemetry). Each run also posts
-# a digest, with the report attached, to the Discord channel behind the vault secret the
-# config's `telemetry.discordWebhookSecret` names (watch.ts --post).
+# outDir is the config's `telemetry.outDir` (default <stateDir>/telemetry). A run that exits 2
+# also posts a digest, with the report attached, to the Discord channel behind the vault secret
+# the config's `telemetry.discordWebhookSecret` names (watch.ts --post); a quiet week posts
+# nothing.
 #
 # Installed in hadoku's crontab for cardtable, run from the PPE tree (it tracks main), with that
 # tree as its working directory. The service key is read by watch.ts from KEY_FILE
@@ -34,7 +35,7 @@ NODE=$(dk_env TELEMETRY_NODE); [ -n "$NODE" ] || { NODE=$DK_NODE_BIN/node; [ -x 
 WATCH="$DK_SRC/telemetry/watch.ts"
 
 if [ "${1:-}" = --help ]; then
-  sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
   echo; printf '%s: %s\n' app "$DK_APP_ID" tree "$DK_ROOT" out "$OUT" "key file" "$KEY_FILE" node "$NODE" watch "$WATCH"
   exit 0
 fi
@@ -44,7 +45,7 @@ day=$(date -u +%F)
 report="$OUT/$day.txt"
 
 cd "$DK_ROOT" || exit 1
-env "${DK_ENV_PREFIX}_TELEMETRY_KEY_FILE=$KEY_FILE" "$NODE" "$WATCH" --hours 24 --post > "$report" 2>&1
+env "${DK_ENV_PREFIX}_TELEMETRY_KEY_FILE=$KEY_FILE" "$NODE" "$WATCH" --hours 168 --post > "$report" 2>&1
 code=$?
 ln -sfn "$day.txt" "$OUT/latest.txt"
 

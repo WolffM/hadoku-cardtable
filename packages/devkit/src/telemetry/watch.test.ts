@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { resetInstallHeaders } from '../../../service-kernel/src/install-id/index.ts';
 
-import { alertLine, battletestRuns, eventContext, HttpError, latestBackup, retrying, digest, pages, render, serviceClient, summarise, type Event, type Get, type Row, type WatchApp } from './watch.ts';
+import { alertLine, OUTAGE_5XX, battletestRuns, eventContext, HttpError, latestBackup, retrying, digest, pages, render, serviceClient, summarise, type Event, type Get, type Row, type WatchApp } from './watch.ts';
 
 /** Cardtable's telemetry block, as its devkit.config.json names it: the cases below were written against it. */
 const APP: WatchApp = {
@@ -176,6 +176,21 @@ describe('summarise', () => {
 		expect(heads.slice(1).map((h) => h.split(':')[0])).toEqual(['## Frame rate', '## prod', '## ppe', '## unknown']);
 		expect(text).toContain('lowest Forge headroom (free match slots on eligible claws, at a window\'s peak) n/a: no claws');
 		expect(text.split('\n')[1]).toBe('ALERT: 0 gate breach(es), 1 seal-refused, 1 critical event(s)');
+	});
+});
+
+describe('outages', () => {
+	const fives = (n: number, path = '/cardtable/socket.io/') => Array.from({ length: n }, (_, i) => row(at(`06:${String(i % 60).padStart(2, '0')}`), path, { status: 530 }));
+
+	it('exits 2 once prod answers OUTAGE_5XX edge 5xx in the window, and names them', () => {
+		expect(alertLine(summarise(APP, fives(OUTAGE_5XX), [], '198.51.100.*', at('00:00')))).toBe(
+			`ALERT: 0 gate breach(es), 0 seal-refused, 0 critical event(s), ${OUTAGE_5XX} edge 5xx on prod`,
+		);
+	});
+
+	it("stays quiet below it, and never counts ppe's", () => {
+		expect(alertLine(summarise(APP, fives(OUTAGE_5XX - 1), [], '198.51.100.*', at('00:00')))).toBeNull();
+		expect(alertLine(summarise(APP, fives(OUTAGE_5XX, '/cardtable-ppe/api/rooms'), [], '198.51.100.*', at('00:00')))).toBeNull();
 	});
 });
 
@@ -405,7 +420,7 @@ describe('another app', () => {
 		expect(Object.keys(s.sites)).toEqual(['prod', 'ppe']);
 		expect(s.incidents.map((i) => i.site)).toEqual(['ppe']);
 		expect(render(s)).toMatch(/^fakeapp telemetry since/);
-		expect(digest(s)).toMatch(/^\*\*fakeapp daily\*\*/);
+		expect(digest(s)).toMatch(/^\*\*fakeapp watch\*\*/);
 	});
 
 	it('asks for no battletest when the config names none', async () => {
@@ -453,5 +468,48 @@ describe('another app', () => {
 		]);
 		expect(out.join('\n')).toContain('fakeapp telemetry since 2026-11-04T00:00:00.000Z: 1 edge rows, 0 server events');
 		expect(out.join('\n')).toContain('## prod: 1 requests');
+	});
+
+	it('posts to Discord with --post only when the run exits 2', async () => {
+		const { fixtureConfig, writeConfig } = await import('../config.testing.ts');
+		const { main } = await import('./watch.ts');
+		const root = mkdtempSync(join(tmpdir(), 'watch-post-'));
+		writeConfig(
+			root,
+			fixtureConfig(join(root, 'state'), {
+				appId: 'fakeapp',
+				envPrefix: 'FAKEAPP',
+				telemetry: { service: 'fakeapp', path: '/fakeapp', keyFile: 'key.json', backupJob: 'fakeapp:state-backup', discordWebhookSecret: 'FAKEAPP_HOOK' },
+			}),
+		);
+		const run = async (status: number) => {
+			const posted: string[] = [];
+			const stub = (async (url: string | URL | Request, init?: RequestInit) => {
+				const u = String(url);
+				if (u === 'https://discord.invalid/hook') {
+					posted.push(JSON.parse(String((init?.body as FormData).get('payload_json'))).content as string);
+					return new Response(null, { status: 204 });
+				}
+				const body = u.includes('/logs/query')
+					? { logs: Array.from({ length: OUTAGE_5XX }, (_, i) => ({ id: `r${i}`, ...row(at('01:00'), '/fakeapp/api/rooms', { status }) })), hasMore: false }
+					: u.includes('/service-events')
+						? { events: [], hasMore: false }
+						: { jobs: [{ timestamp: '2026-11-04T10:00:00.000Z' }] };
+				return new Response(JSON.stringify(body), { status: 200 });
+			}) as typeof fetch;
+			const code = await main(['--hours', '168', '--own-ip', '198.51.100.*', '--post'], root, {
+				fetch: stub,
+				env: { FAKEAPP_TELEMETRY_KEY: 'fake-key', FAKEAPP_HOOK: 'https://discord.invalid/hook' },
+				now: () => new Date('2026-11-04T12:00:00.000Z'),
+				print: () => undefined,
+				printError: (l) => posted.push(l),
+			});
+			return { code, posted };
+		};
+		expect(await run(200)).toEqual({ code: 0, posted: [] });
+		const outage = await run(530);
+		expect(outage.code).toBe(2);
+		expect(outage.posted).toHaveLength(1);
+		expect(outage.posted[0]).toContain(`🚨 **0 gate breach(es), 0 seal-refused, 0 critical event(s), ${OUTAGE_5XX} edge 5xx on prod** — see the report`);
 	});
 });

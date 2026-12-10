@@ -1,5 +1,5 @@
 /**
- * What an app's day looked like, from the edge's request log and the servers' service events
+ * What an app's week looked like, from the edge's request log and the servers' service events
  * for a window, read with the repo's service key and summarised for a person, in two parts. The
  * app is the config's `telemetry` block: its service, its path, its backup job, its tour account.
  *
@@ -9,7 +9,7 @@
  * - **Traffic**, aggregates per site (prod, ppe; `unknown` for events posted before the servers
  *   tagged their site): requests, accounts, anonymous callers, usage, capacity, 4xx.
  * - **Frame rate**, per site: the servers' `frames` events over the window against the week before
- *   it, with a `DEGRADED` line where the day is clearly worse (`./watch-frames.ts`). Advisory: it
+ *   it, with a `DEGRADED` line where the window is clearly worse (`./watch-frames.ts`). Advisory: it
  *   never changes the exit code.
  *
  *   node scripts/telemetry/watch.ts [--hours 24] [--own-ip 187.15.91.*] [--json] [--post]   # cardtable's entry point
@@ -18,7 +18,8 @@
  * caller answered by the app itself rather than the edge's sign-in page (a hole in the gate), a
  * `seal-refused` event (a request the edge let through that the server's own floor refused — a
  * direct tunnel hit or an edge rule wider than ours), a critical event (a 🚨 hosting alert: a
- * failover or a lost match), or a stale backup: monitoring-api's job log holds no `succeeded` run
+ * failover or a lost match), an outage ({@link OUTAGE_5XX} or more edge 5xx on prod in the window:
+ * the tunnel or the server was down while people played), or a stale backup: monitoring-api's job log holds no `succeeded` run
  * of `telemetry.backupJob` (cardtable: `cardtable:state-backup`, hadoku_site's mgmt-api, nightly) in the last 36 h, or could not be
  * read. That job records `succeeded` only once the night's snapshot restores in full from the
  * fleet data store, so the row is the proof. The job pages when it runs and finds itself stale;
@@ -38,7 +39,8 @@
  *   the job log; see {@link battletestTraffic} for what inside them counts as the suite's. Gate
  *   breaches are judged before this is set aside: a hole the battletest finds is a hole.
  *
- * `--post` also sends a digest to Discord, with the full report attached, through
+ * `--post` also sends a digest to Discord, with the full report attached, when the run exits 2 and
+ * only then (a quiet window posts nothing), through
  * the vault secret `telemetry.discordWebhookSecret` names (cardtable:
  * `DISCORD_CARDTABLE_DAILY_WEBHOOK`, read from the broker with the same service key; the env
  * var of that name wins). A failed post exits 3 after printing the report.
@@ -515,6 +517,7 @@ export function summarise(
 			gateBreaches: breaches.length,
 			sealRefused: events.filter((e) => e.event === 'seal-refused' && !offEdgeRefusal(e)).length,
 			critical: incidents.filter((i) => i.level === 'critical' && i.what !== 'gate-breach').length,
+			prod5xx: rows.filter((r) => r.status >= 500 && siteOfPath(app, r.path) === 'prod').length,
 			staleBackup: backup?.stale === true,
 			unread,
 		},
@@ -543,12 +546,22 @@ export function summarise(
 }
 export type Summary = ReturnType<typeof summarise>;
 
+/**
+ * Edge 5xx on prod in one window that make an outage. Measured over the daily reports of
+ * 2026-11-02..12-10: no quiet day held more than 17, and every outage players hit (the tunnel
+ * down on 11-28, 11-29 and 12-08) left 68 or more in a day; four of those five reports exited 0
+ * (docs/planning/telemetry-daily-retro-2026-12-10.md).
+ */
+export const OUTAGE_5XX = 50;
+
 /** Why the run exits 2, or null when nothing needs a look now. */
 export function alertLine(s: Summary): string | null {
 	const a = s.alerts;
-	return a.gateBreaches + a.sealRefused + a.critical === 0 && !a.staleBackup && a.unread.length === 0
+	const outage = a.prod5xx >= OUTAGE_5XX;
+	return a.gateBreaches + a.sealRefused + a.critical === 0 && !outage && !a.staleBackup && a.unread.length === 0
 		? null
 		: `ALERT: ${a.gateBreaches} gate breach(es), ${a.sealRefused} seal-refused, ${a.critical} critical event(s)` +
+				(outage ? `, ${a.prod5xx} edge 5xx on prod` : '') +
 				(a.staleBackup ? `, backup ${s.backup?.error ? `unreadable (${s.backup.error})` : 'stale'}` : '') +
 				(a.unread.length ? `, incomplete (${a.unread.join('; ')})` : '');
 }
@@ -590,7 +603,7 @@ export function render(s: Summary): string {
 		s.incidents.map((i) => `  ${stamp(i.at)}  ${i.site.padEnd(sw)}  ${i.level.padEnd(8)}  ${i.what}  ${i.detail}`),
 	);
 	section(
-		`Frame rate: the day against the ${BASELINE_DAYS} days before it (advisory)`,
+		`Frame rate: the window against the ${BASELINE_DAYS} days before it (advisory)`,
 		[
 			...(s.frames.error === null ? [] : [`  baseline unreadable (${s.frames.error}): nothing compared`]),
 			...Object.entries(s.frames.sites).flatMap(([site, f]) => [`  ${site}`, ...frameLines(f)]),
@@ -659,7 +672,7 @@ function frameText(f: FrameRate['sites'][string] | undefined): string | null {
 	return d === undefined ? null : `frames (${name}) ${d.stretchesPerHour} stretches/h, ${Math.round(d.slowShare * 100)}% dropped over ${d.watchedMin} min`;
 }
 
-/** The Discord message: what needs a look first, counted by level, then one line per site; the report rides along as a file. */
+/** The Discord message, sent only when the run exits 2: why first, then what needs a look, counted by level, then one line per site; the report rides along as a file. */
 export function digest(s: Summary): string {
 	const cut = (line: string, n: number) => (line.length <= n ? line : `${line.slice(0, n - 1)}…`);
 	const sum = (xs: [string, number][]) => xs.reduce((t, [, k]) => t + k, 0);
@@ -684,9 +697,9 @@ export function digest(s: Summary): string {
 	const SHOWN = 6;
 
 	const lines = [
-		`**${s.app.name} daily** · ${s.window.since.slice(0, 16).replace('T', ' ')} UTC → now · ${s.window.rows} edge rows, ${s.window.events} server events`,
+		`**${s.app.name} watch** · ${s.window.since.slice(0, 16).replace('T', ' ')} UTC → now · ${s.window.rows} edge rows, ${s.window.events} server events`,
 		`**Needs a look:** ${levelsLine(s)}`,
-		alert === null ? '✅ no gate breaches, no seal refusals, nothing critical' : `🚨 **${alert.replace('ALERT: ', '')}** — see the report`,
+		...(alert === null ? [] : [`🚨 **${alert.replace('ALERT: ', '')}** — see the report`]),
 		...s.alerts.unread.map((u) => `⚠️ **Incomplete:** ${u}`),
 		...Object.entries(s.frames.sites).flatMap(([site, f]) => f.degraded.map((d) => cut(`⚠️ **Frame rate degraded** (${site}) ${d}`, 150))),
 		...ranked
@@ -738,7 +751,7 @@ export function digest(s: Summary): string {
 
 /**
  * The caller key, from the first that is set: <envPrefix>_TELEMETRY_KEY (the value),
- * <envPrefix>_TELEMETRY_KEY_FILE (a `.devvault.local.json` to read it from — what daily.sh
+ * <envPrefix>_TELEMETRY_KEY_FILE (a `.devvault.local.json` to read it from — what weekly.sh
  * passes, so the cron run needs no working directory inside any checkout), else the
  * `.devvault.local.json` of the checkout it runs in (cwd, then the main worktree), for a hand
  * run. Cardtable's prefix is CARDTABLE.
@@ -808,7 +821,7 @@ async function post(deps: WatchDeps, app: WatchApp, key: string, message: string
 	if (!res.ok) throw new Error(`discord: HTTP ${res.status} ${(await res.text()).slice(0, 200)}`);
 }
 
-/** One run for the app at `root`: the report on stdout; the exit code (0, 2 needs a look, 3 the post failed). */
+/** One run for the app at `root`: the report on stdout; the exit code (0, 2 needs a look, 3 the post failed). Posts only on 2. */
 export async function main(argv: string[], root: string, deps: WatchDeps = realDeps()): Promise<number> {
 	const app = watchApp(loadConfig(root));
 	const { values: args } = parseArgs({
@@ -846,7 +859,8 @@ export async function main(argv: string[], root: string, deps: WatchDeps = realD
 	const report = args.json ? JSON.stringify(plain, null, 2) : render(summary);
 	deps.print(report);
 
-	if (args.post) {
+	const alert = alertLine(summary);
+	if (args.post && alert !== null) {
 		try {
 			await post(deps, app, key, digest(summary), report);
 		} catch (err) {
@@ -854,7 +868,7 @@ export async function main(argv: string[], root: string, deps: WatchDeps = realD
 			return 3;
 		}
 	}
-	return alertLine(summary) === null ? 0 : 2;
+	return alert === null ? 0 : 2;
 }
 
 if (import.meta.main) process.exit(await main(process.argv.slice(2), findRoot()));

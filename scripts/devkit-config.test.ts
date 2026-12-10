@@ -22,7 +22,7 @@ describe("cardtable's devkit config", () => {
 		expect(c.repo).toBe('WolffM/hadoku-cardtable'); // watch-run.sh:20, prove-and-land.sh:20, land.sh:209
 		expect(c.claimsFile).toBe(join(HOME, '.local/state/cardtable/claims.tsv')); // claim.sh:21
 		expect(c.scratchDir).toBe('/tmp/claude-1000'); // watch-run.sh:25, prove-and-land.sh:31, land.sh:48
-		expect(c.nodeBin).toBe(join(HOME, '.local/share/fnm/node-versions/v24.18.0/installation/bin')); // land.sh:24, land-worktree.sh:25, daily.sh:28
+		expect(c.nodeBin).toBe(join(HOME, '.local/share/fnm/node-versions/v24.18.0/installation/bin')); // land.sh:24, land-worktree.sh:25, weekly.sh:34
 		expect(c.trees).toEqual({ deploy: join(HOME, 'srv/hadoku-cardtable'), ppe: join(HOME, 'srv/hadoku-cardtable-ppe') });
 		expect(c.ci).toEqual({ workflow: 'ci.yml', name: 'CI', checkJob: 'check' });
 		expect(c.proof).toEqual({ workflow: 'forge.yml', maxInFlight: 3, select: join(ROOT, 'scripts/ci/select-forge-tests.ts') }); // prove-and-land.sh:49-58
@@ -38,12 +38,12 @@ describe("cardtable's devkit config", () => {
 		expect(c.telemetry).toEqual({
 			service: 'cardtable', // watch.ts:753
 			path: '/cardtable', // watch.ts:752, :210
-			keyFile: '/home/hadoku/repos/hadoku-cardtable/.devvault.local.json', // daily.sh:26
-			outDir: '/home/hadoku/.local/state/cardtable/telemetry', // daily.sh:27
+			keyFile: '/home/hadoku/repos/hadoku-cardtable/.devvault.local.json', // weekly.sh:32
+			outDir: '/home/hadoku/.local/state/cardtable/telemetry', // weekly.sh:33
 			backupJob: 'cardtable:state-backup', // watch.ts:53
 			battletestJob: 'site:e2e-members', // watch.ts:54
 			tourUserId: 'c8c59a87-f8af-4da7-9c99-d9e536b3fca8', // watch.ts:46
-			discordWebhookSecret: 'DISCORD_CARDTABLE_DAILY_WEBHOOK', // watch.ts:719-725
+			discordWebhookSecret: 'DISCORD_CARDTABLE_DAILY_WEBHOOK', // watch.ts:805-814
 		});
 		expect(c.health).toEqual({ prod: 9008, ppe: 9011 });
 	});

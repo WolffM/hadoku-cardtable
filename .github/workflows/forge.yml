@@ -513,7 +513,7 @@ jobs:
           node scripts/ci/e2e-rerun.ts "$PLAYWRIGHT_JSON_OUTPUT_FILE" --flaky-out "$RUNNER_TEMP/forge-e2e-flaky.txt"
 
       # A flaky test on main is a work item, not a pass to forget: one `forge-flaky` warn event
-      # each in cardtable's telemetry, which the daily watch lists under what needs a look. The
+      # each in cardtable's telemetry, which the telemetry watch lists under what needs a look. The
       # annotation the re-run printed is the run's own record; a proof branch's flakes stop there.
       - name: E2E — report this shard's flaky tests
         if: (success() || failure()) && github.ref == 'refs/heads/main'

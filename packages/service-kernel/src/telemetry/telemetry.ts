@@ -70,7 +70,7 @@ function alertLevel(key: string, text: string): Level {
 }
 
 /**
- * The hosting alerts (`play/placement/alerts.ts`) as service events, so the daily report lists
+ * The hosting alerts (`play/placement/alerts.ts`) as service events, so the telemetry watch lists
  * each one beside the seal refusals. Wraps the log the alerts are given: every entry still goes
  * to it, and each `alert` entry — one per message the alerts post to Discord — is also reported
  * as `alert` with its key and text, at `alertLevel`. Every key is reported, so an alert kind

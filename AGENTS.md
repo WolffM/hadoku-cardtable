@@ -264,12 +264,15 @@ curl -s -A "Mozilla/5.0 hadoku-agent" -H "X-User-Key: $K" -H "X-Hadoku-Install: 
 - **Watch it:** `node scripts/telemetry/watch.ts [--hours 24]` summarises both
   stores: new accounts, anonymous callers by agent and IP (our own egress
   excluded), the busiest accounts, rate limits, errors, the frame rate. It exits 2 on a gate
-  breach (an anonymous caller cardtable itself answered) or a `seal-refused`.
-  **It runs daily** (hadoku's crontab, 06:00 host time (Pacific), `scripts/telemetry/daily.sh`
-  from the PPE tree, reading the caller key from `~/repos/hadoku-cardtable/.devvault.local.json`,
-  where key rotation writes it): reports in `~/.local/state/cardtable/telemetry/`
-  (`latest.txt`), and an `ALERTS` line for every day it exited non-zero. Read
-  `latest.txt` and `ALERTS` at the start of a session.
+  breach (an anonymous caller cardtable itself answered), a `seal-refused` the edge let through,
+  a critical hosting alert, an outage (50+ edge 5xx on prod) or a stale backup.
+  **It runs weekly** (hadoku's crontab, Mondays 06:00 host time (Pacific),
+  `scripts/telemetry/weekly.sh` over the last 7 days, from the PPE tree, reading the caller key
+  from `~/repos/hadoku-cardtable/.devvault.local.json`, where key rotation writes it) and posts
+  to Discord **only when it exits 2**; a quiet week posts nothing. Reports in
+  `~/.local/state/cardtable/telemetry/` (`latest.txt`), and an `ALERTS` line for every run that
+  exited non-zero. It was daily from 2026-11-02 to 2026-12-10; the retrospective that moved it
+  is `docs/planning/telemetry-daily-retro-2026-12-10.md`.
 - **One person's visit:** `node scripts/telemetry/player.ts --name "Player 80583"` (or
   `--user <userId>`, `--hours`/`--since`/`--until`, `--all`) prints their edge requests, their
   own screen-and-press trail and every server event naming them as one timeline, 4xx/5xx marked
@@ -291,8 +294,8 @@ curl -s -A "Mozilla/5.0 hadoku-agent" -H "X-User-Key: $K" -H "X-Hadoku-Install: 
   from every `perf` client line per surface — `match`, `front`, `draft` — as bad stretches,
   freezes and time in dropped motion per watched hour, with the window's worst sessions and
   their machines: `packages/service-kernel/src/relays/frames.ts`); `capacity-refused` when a
-  start meets the server's match ceiling. The daily report sets each day's `frames` beside the
-  week before it and prints `DEGRADED` where the day is clearly worse
+  start meets the server's match ceiling. The watch sets its window's `frames` beside the
+  week before it and prints `DEGRADED` where the window is clearly worse
   (`packages/devkit/src/telemetry/watch-frames.ts`); advisory, it never changes the exit code.
 - Events your code posts go to `service_events`: `POST /health/api/telemetry`
   with `context.service: "cardtable"`, read back with

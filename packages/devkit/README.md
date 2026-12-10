@@ -1,7 +1,7 @@
 # @hadoku/devkit
 
 A game repo's landing and release discipline, parameterised by app id: claims, land,
-prove-and-land, run watching, release notes, the build version and the daily telemetry watch.
+prove-and-land, run watching, release notes, the build version and the weekly telemetry watch.
 Every app-specific value comes from the repo's `devkit.config.json`; the app's own steps plug in
 as hooks the config names. MIT. Private until it joins the publish list.
 
@@ -21,7 +21,7 @@ as hooks the config names. MIT. Private until it joins the publish list.
    | `scripts/lanes/land-worktree.sh` | `src/lanes/land-worktree.sh` |
    | `scripts/lanes/prove-and-land.sh` | `src/lanes/prove-and-land.sh` |
    | `scripts/land.sh` | `src/lanes/land.sh` |
-   | `scripts/telemetry/daily.sh` | `src/telemetry/daily.sh` |
+   | `scripts/telemetry/weekly.sh` | `src/telemetry/weekly.sh` |
    | `scripts/telemetry/watch.ts` | `main` of `src/telemetry/watch.ts` |
    | `scripts/telemetry/player.ts` | `main` of `src/telemetry/player.ts` |
    | `scripts/release/collect.ts`, `credits.ts` | `main` of `src/release/*.ts` |
@@ -41,11 +41,11 @@ Step 1 of wave 118d tabled every app-specific value the scripts hardcoded (lines
 | --- | --- | --- |
 | `appId` | `cardtable` | `cardtable` in watch.ts's report title (:543), digest (:636), attachment name (:730) |
 | `repo` | `WolffM/hadoku-cardtable` | watch-run.sh:20, prove-and-land.sh:20, land.sh:209; runner-name trim watch-run.sh:100 |
-| `envPrefix` | `CARDTABLE` | `CARDTABLE_CLAIMS` claim.sh:21, `CARDTABLE_REPO` watch-run.sh:20 / prove-and-land.sh:20, `CARDTABLE_VERSION` build-version.ts:40, `CARDTABLE_TELEMETRY_KEY(_FILE)` watch.ts:694-708 / daily.sh:26-37 |
-| `stateDir` | `~/.local/state/cardtable` | the root of claim.sh:21 and daily.sh:27 |
+| `envPrefix` | `CARDTABLE` | `CARDTABLE_CLAIMS` claim.sh:21, `CARDTABLE_REPO` watch-run.sh:20 / prove-and-land.sh:20, `CARDTABLE_VERSION` build-version.ts:40, `CARDTABLE_TELEMETRY_KEY(_FILE)` watch.ts:694-708 / weekly.sh:32-48 |
+| `stateDir` | `~/.local/state/cardtable` | the root of claim.sh:21 and weekly.sh:33 |
 | `claimsFile` | `~/.local/state/cardtable/claims.tsv` | claim.sh:21 |
 | `scratchDir` | `/tmp/claude-1000` | watch-run.sh:25, prove-and-land.sh:31, land.sh:48 |
-| `nodeBin` | `~/.local/share/fnm/node-versions/v24.18.0/installation/bin` | land.sh:24, land-worktree.sh:25, daily.sh:28 |
+| `nodeBin` | `~/.local/share/fnm/node-versions/v24.18.0/installation/bin` | land.sh:24, land-worktree.sh:25, weekly.sh:34 |
 | `trees.deploy`, `trees.ppe` | `~/srv/hadoku-cardtable`, `~/srv/hadoku-cardtable-ppe` | named for tools and docs; cardtable's link script still reads its own copy (`land.linkDeps`) |
 | `ci.workflow`, `ci.name`, `ci.checkJob` | `ci.yml`, `CI`, `check` | land.sh's check on the claws (dispatched on `verify/land-<branch>`, gated on `checkJob`; `--local-check` checks on this host instead) and its run-list hint |
 | `proof.workflow` | `forge.yml` | prove-and-land.sh:49, :54, :58 |
@@ -64,12 +64,12 @@ Step 1 of wave 118d tabled every app-specific value the scripts hardcoded (lines
 | `land.hooks.beforeCheck` | `scripts/art/land-art-rows.sh` | land.sh:131-146, the Magic art rows, now cardtable's own script |
 | `telemetry.service` | `cardtable` | watch.ts:753 |
 | `telemetry.path` | `/cardtable` | watch.ts:752, the site split at :210 |
-| `telemetry.keyFile` | `/home/hadoku/repos/hadoku-cardtable/.devvault.local.json` | daily.sh:26 |
-| `telemetry.outDir` | `/home/hadoku/.local/state/cardtable/telemetry` | daily.sh:27 |
+| `telemetry.keyFile` | `/home/hadoku/repos/hadoku-cardtable/.devvault.local.json` | weekly.sh:32 |
+| `telemetry.outDir` | `/home/hadoku/.local/state/cardtable/telemetry` | weekly.sh:33 |
 | `telemetry.backupJob` | `cardtable:state-backup` | watch.ts:53 |
 | `telemetry.battletestJob` | `site:e2e-members` | watch.ts:54 |
 | `telemetry.tourUserId` | `c8c59a87-…` | watch.ts:46 |
-| `telemetry.discordWebhookSecret` | `DISCORD_CARDTABLE_DAILY_WEBHOOK` | watch.ts:719-725 |
+| `telemetry.discordWebhookSecret` | `DISCORD_CARDTABLE_DAILY_WEBHOOK` | watch.ts:805-814 |
 | `health.prod`, `health.ppe` | `9008`, `9011` | the ports docs and skills curl (`node packages/devkit/src/config.ts get health.ppe`) |
 
 Left in cardtable because they are Magic or Forge: `scripts/lanes/build-jar.sh` (the jar),
@@ -81,6 +81,6 @@ selection hook) and `scripts/link-worktree-node-modules.sh` (its deploy trees' n
 - no `proof`: prove-and-land rebases and lands with no proof run;
 - no `ledger`: land numbers nothing and collect lists commits only;
 - no `land.linkDeps`: land always runs a frozen install;
-- no `telemetry`: daily.sh and watch.ts refuse, naming the missing block;
+- no `telemetry`: weekly.sh and watch.ts refuse, naming the missing block;
 - no `telemetry.battletestJob` / `tourUserId` / `discordWebhookSecret`: no battletest set aside,
   no tour account, no `--post`.

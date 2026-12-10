@@ -866,7 +866,7 @@ entry and what it costs are in `LICENSING.md` §2. Flipping
 operator's. **Done 2026-11-02** on the operator's go: hadoku_site 20b9f8f84
 moved the `/cardtable` edge rule and prod's `CARDTABLE_MIN_TIER` to member
 together, and b6091172b added `robots.txt` disallows for `/cardtable`. A daily
-security watch (`scripts/telemetry/daily.sh`) reads who comes in.
+security watch (`scripts/telemetry/daily.sh`, weekly as `weekly.sh` since 2026-12-10) reads who comes in.
 
 ## D25 — Going public: the disclaimer comes back, the launch stays art-light · settled · 2026-11-01 · operator
 

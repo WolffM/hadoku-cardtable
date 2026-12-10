@@ -3,7 +3,7 @@
  * summary every few turns or as a page closes, one per bad stretch, one per scroll burst, the machine
  * once); the server logs each one as a `client` line, and this tally reads the same lines as they are
  * logged and posts one `frames` event per window, so a slowdown reaches monitoring-api rather than only
- * this host's stdout, and the daily report can compare a day against the week before it.
+ * this host's stdout, and the telemetry watch can compare its window against the week before it.
  *
  * Per surface (`match`, or the page's own name: `front`, `draft`, …):
  *

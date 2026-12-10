@@ -1,8 +1,8 @@
 /**
- * The frame rate in the daily report: the servers' 5-minute `frames` events (the kernel's
+ * The frame rate in the telemetry watch's report: the servers' 5-minute `frames` events (the kernel's
  * `framesTally`, `packages/service-kernel/src/relays/frames.ts`) summed per site and surface over the
  * report's window, set beside the same sums over the {@link BASELINE_DAYS} days before it, and a
- * `DEGRADED` line for every surface whose day is clearly worse than its week (or bad on its own).
+ * `DEGRADED` line for every surface whose day is clearly worse than the week before (or bad on its own).
  *
  * The measures are the ones a display's rate does not move: bad stretches and freezes per watched hour,
  * the share of watched time spent in visibly dropped motion (a summary's p95 over 30 ms) and the share
@@ -174,13 +174,13 @@ export function frameRate(history: FrameEvent[], since: string, error: string | 
 	};
 }
 
-/** One line per surface: the day, then the week beside it. */
+/** One line per surface: the window, then the week before it beside it. */
 export function frameLines(f: SiteFrames): string[] {
 	const line = (s: FrameStats) =>
 		`${s.watchedMin} min watched, ${s.stretchesPerHour} stretches/h, ${s.freezesPerHour} freezes/h, ${pct(s.slowShare)} dropped${s.fps === null ? '' : `, ${s.fps} fps`}${s.scrollJank === null ? '' : `, scroll ${pct(s.scrollJank)} janky`}`;
 	return [
 		...f.degraded.map((d) => `  DEGRADED ${d}`),
-		...Object.entries(f.day).flatMap(([surface, s]) => [`  ${surface.padEnd(8)} day  ${line(s)}`, ...(f.week[surface] ? [`  ${''.padEnd(8)} week ${line(f.week[surface])}`] : [])]),
+		...Object.entries(f.day).flatMap(([surface, s]) => [`  ${surface.padEnd(8)} now  ${line(s)}`, ...(f.week[surface] ? [`  ${''.padEnd(8)} week ${line(f.week[surface])}`] : [])]),
 		...f.worst.map(
 			(w) =>
 				`  worst ${w.at.slice(5, 16).replace('T', ' ')} ${w.session} ${w.stretches} stretch(es) in ${round(w.watchedMs / 60_000)} min, p95 ${w.p95} ms, worst ${w.worstMs} ms${w.fps === null ? '' : `, ${w.fps} fps`}${w.env ? ` · ${Object.entries(w.env).map(([k, v]) => `${k} ${String(v)}`).join(', ')}` : ''}`,
