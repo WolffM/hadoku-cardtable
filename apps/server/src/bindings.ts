@@ -2,7 +2,7 @@
  * The values `index.ts` hands the kernel that are cardtable's own. They sit in a file of their own
  * because `index.ts` boots the server at top level, so no test can import it.
  */
-import { monitoringSink, siteOf, type Report, type SinkOptions } from '@hadoku/service-kernel/telemetry';
+import { monitoringSink, type Report, type SinkOptions } from '@hadoku/service-kernel/telemetry';
 
 /**
  * The embed bundle's two fixed-name files (D21): `apps/ui/vite.embed.config.ts`
@@ -20,10 +20,8 @@ export const ART_REDIRECTS = { path: (path: string): boolean => path.startsWith(
 
 /**
  * cardtable's monitoring-api reporter: posts as `cardtable`, names `CARDTABLE_SERVICE_KEY` when it
- * has none, and stamps the deployment its base path names (`/cardtable` is prod, `/cardtable-ppe`
- * is ppe). Prod and PPE both post as `cardtable`.
+ * has none, and stamps the deployment (`CONFIG.site`: `prod`, `ppe`). Prod and PPE both post as `cardtable`.
  */
-export function cardtableSink(opts: Omit<SinkOptions, 'service' | 'serviceKeyEnvVar' | 'site'> & { basePrefix: string }): Report {
-	const { basePrefix, ...rest } = opts;
-	return monitoringSink({ ...rest, service: 'cardtable', serviceKeyEnvVar: 'CARDTABLE_SERVICE_KEY', site: siteOf(basePrefix, 'cardtable') });
+export function cardtableSink(opts: Omit<SinkOptions, 'service' | 'serviceKeyEnvVar'>): Report {
+	return monitoringSink({ ...opts, service: 'cardtable', serviceKeyEnvVar: 'CARDTABLE_SERVICE_KEY' });
 }

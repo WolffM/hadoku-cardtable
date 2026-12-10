@@ -65,7 +65,7 @@ await createGameServer<CardtableEvents, Cardtable>({
 		bundle: { indexHtml: indexHtml(), webDir: CONFIG.webDir, embedEntries: EMBED_ENTRIES },
 		repoRoot: REPO_ROOT,
 		restartEvent: SERVER_RESTARTING_EVENT,
-		telemetry: () => cardtableSink({ baseUrl: CONFIG.monitoringBaseUrl, serviceKey: CONFIG.serviceKey, basePrefix: CONFIG.basePrefix, log: jsonLogger('cardtable-telemetry') }),
+		telemetry: () => cardtableSink({ baseUrl: CONFIG.monitoringBaseUrl, serviceKey: CONFIG.serviceKey, site: CONFIG.site, log: jsonLogger('cardtable-telemetry') }),
 		firstSeen: { file: CONFIG.callersSeenFile, log: jsonLogger('cardtable-telemetry') },
 		erase: { deriveParticipantId: fkOf },
 		// Card images are counted by `capacity` (`artRedirects`), not logged one line each.

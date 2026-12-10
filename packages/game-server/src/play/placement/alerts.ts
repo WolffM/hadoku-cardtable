@@ -6,7 +6,8 @@
  * A key that fired within `repeatMs` is not posted again even after it resolved, so a flapping
  * claw is one message, not one a minute. Availability only: nothing that needs no action.
  *
- * With no webhook every alert is logged and nothing is posted; that is said once.
+ * With no webhook every alert is logged and nothing is posted; that is said once. Only prod has one
+ * (`config.ts`'s `site`): PPE's wrapper hands it the same vault value.
  *
  * Coordinator down and crash loop cannot be raised from inside the process that is down. They run
  * elsewhere: an outside `/health` check (a hadoku_site cron is the likely home) for the first, and
@@ -153,7 +154,7 @@ export class Alerts {
 		this.log({ evt: 'alert', key, text: words });
 		const sink = this.opts.sink;
 		if (sink === null) {
-			if (!this.saidOff) this.log({ evt: 'alerts-off', why: 'DISCORD_CARDTABLE_ALERT_WEBHOOK is not set: alerts are logged, not posted' });
+			if (!this.saidOff) this.log({ evt: 'alerts-off', why: 'no alert webhook (prod alone posts, with DISCORD_CARDTABLE_ALERT_WEBHOOK): alerts are logged, not posted' });
 			this.saidOff = true;
 			return;
 		}

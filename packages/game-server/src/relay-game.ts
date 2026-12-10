@@ -46,7 +46,7 @@ import { isDurableParticipantId, type ParticipantId } from '@wolffm/rooms-protoc
 import { OffLoopRoomStore } from './room/off-loop-store.js';
 import { jsonLogger } from '@hadoku/service-kernel/log';
 import { createGameServer, type GamePlugin, type GameServer, type GameServerConfig as KernelConfig } from '@hadoku/service-kernel/server';
-import { monitoringSink, siteOf } from '@hadoku/service-kernel/telemetry';
+import { monitoringSink } from '@hadoku/service-kernel/telemetry';
 import type { HealthExtra } from '@hadoku/service-kernel/health';
 
 import { createGameAuth, type GameAuth } from './auth.js';
@@ -229,7 +229,7 @@ export async function startRelayGame<D = unknown, M extends HostedMatch<Msg, Msg
 	configureParticipantIdDomain(options.participantDomain);
 	const { id, envPrefix } = options;
 	const env = process.env;
-	const config = createConfig({ envPrefix, root: options.root, defaults: options.defaults, ...(options.allowPublic === true ? { allowPublic: true } : {}) });
+	const config = createConfig({ envPrefix, service: id, root: options.root, defaults: options.defaults, ...(options.allowPublic === true ? { allowPublic: true } : {}) });
 	const auth = createGameAuth(config, { svc: id });
 	mkdirSync(config.logDir, { recursive: true });
 
@@ -528,7 +528,7 @@ export async function startRelayGame<D = unknown, M extends HostedMatch<Msg, Msg
 				monitoringSink({
 					baseUrl: config.monitoringBaseUrl,
 					serviceKey: config.serviceKey,
-					site: siteOf(config.basePrefix, id),
+					site: config.site,
 					log,
 					service: id,
 					serviceKeyEnvVar: `${envPrefix}_SERVICE_KEY`,

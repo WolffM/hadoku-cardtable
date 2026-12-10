@@ -357,8 +357,8 @@ it passes CI — ahead of the manually-released version everyone else plays.
 **How to use it.** [hadoku.me/cardtable-ppe/](https://hadoku.me/cardtable-ppe/)
 (`docs/planning/release-process.md`).
 
-**What it does not do.** PPE keeps no game stats and shares no data with the
-main app — every room, draft and match there is thrown away with the next
+**What it does not do.** PPE keeps no game stats, posts nothing to Discord and
+shares no data with the main app — every room, draft and match there is thrown away with the next
 deploy. _Tier: friend._
 
 ## Trivia

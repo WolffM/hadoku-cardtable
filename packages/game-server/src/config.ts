@@ -31,6 +31,7 @@ import { fileURLToPath } from 'node:url';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 
 import { assertFloor as kernelAssertFloor, type Tier } from '@hadoku/service-kernel/auth';
+import { siteOf } from '@hadoku/service-kernel/telemetry';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -47,6 +48,8 @@ export const APP_ROOT = basename(HERE) === 'dist' ? dirname(HERE) : resolve(HERE
 export interface CreateConfigOptions {
 	/** Every env var this factory reads is `<envPrefix>_<NAME>`. Default `'CARDTABLE'`. */
 	envPrefix?: string;
+	/** The game's service id, whose own base prefix (`/<service>`) is prod. Default: `envPrefix` in lower case. */
+	service?: string;
 	/** The environment to read. Default `process.env` — override to build a second config in one process (a test, or a second game). */
 	env?: NodeJS.ProcessEnv;
 	/** What a relative directory resolves against: the game server's own package root. Default: cardtable's `apps/server`. */
@@ -77,6 +80,14 @@ export interface GameServerConfig {
 	 * and the page loads blank. assertBasePath() checks that at boot.
 	 */
 	readonly basePrefix: string;
+	/**
+	 * Which instance this is, from its base prefix (the kernel's `siteOf`): `prod` only at the game's
+	 * own `/<service>`, which prod's wrapper leaves to the default; `/<service>-ppe` is `ppe`; any
+	 * other prefix names itself. PPE's wrapper hands it every secret prod has, so each side effect
+	 * that must happen once, from prod (the alerts here, the match reports, ArchiveBot), checks this
+	 * is `prod` and is off everywhere else, an instance it cannot name included.
+	 */
+	readonly site: string;
 	/**
 	 * The built SPA this server serves off local disk. There is no GitHub-Pages
 	 * shell and no published micro-frontend bundle for a loopback-UI app — this
@@ -155,7 +166,7 @@ export interface GameServerConfig {
 	readonly eventsFile: string;
 	/** The lobby's rooms, one file each. */
 	readonly roomsDir: string;
-	/** The hosting alerts' Discord webhook, from the vault via the PM2 wrapper. Unset = alerts are logged, not posted. */
+	/** The hosting alerts' Discord webhook, from the vault via the PM2 wrapper, on prod only. Empty = alerts are logged, not posted. */
 	readonly alertWebhook: string;
 	/** The operator's time-boxed force of the backstop host onto the Forge backstop: a JSON file `{"until":"<ISO>"}`. */
 	readonly backstopForceFile: string;
@@ -186,11 +197,14 @@ export function createConfig(options: CreateConfigOptions = {}): GameServerConfi
 
 	const minTierRaw = read('MIN_TIER') || 'friend';
 	const minTier = kernelAssertFloor(minTierRaw, { envPrefix: prefix, allowPublic: options.allowPublic === true });
+	const basePrefix = read('BASE_PREFIX') || '/cardtable';
+	const site = siteOf(basePrefix, options.service ?? prefix.toLowerCase());
 
 	return {
 		port: parseInt(read('PORT') || '9008', 10),
 		host: read('HOST') || '127.0.0.1',
-		basePrefix: read('BASE_PREFIX') || '/cardtable',
+		basePrefix,
+		site,
 		// `../ui/dist` because this repo splits the halves across workspace members: apps/ui builds
 		// the SPA, apps/server hands it out. The PM2 wrapper passes an absolute WEB_DIR in
 		// production; this default is what makes `pnpm --filter @hadoku/server dev` work straight
@@ -211,7 +225,7 @@ export function createConfig(options: CreateConfigOptions = {}): GameServerConfi
 		dataDir,
 		eventsFile: read('EVENTS_FILE') ?? join(dataDir, 'events.json'),
 		roomsDir: resolveDir(read('ROOMS_DIR') ?? join(dataDir, 'rooms')),
-		alertWebhook: env[`DISCORD_${prefix}_ALERT_WEBHOOK`] || '',
+		alertWebhook: site === 'prod' ? env[`DISCORD_${prefix}_ALERT_WEBHOOK`] || '' : '',
 		backstopForceFile: read('BACKSTOP_FORCE_FILE') ?? join(dataDir, 'backstop-force.json'),
 		testNoRateLimits: read('E2E_NO_RATE_LIMITS') === '1',
 		testPeopleStandIn: read('E2E_PEOPLE_STAND_IN') === '1',

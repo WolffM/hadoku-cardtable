@@ -22,7 +22,8 @@
  * closed or locked in the room itself). A failure is logged, never thrown, and never delays the
  * request that caused it.
  *
- * Without the secret (PPE, local dev) every call is a no-op: only prod has a Discord calendar.
+ * Without the secret every call is a no-op: only prod has a Discord calendar, because the site hands
+ * the secret to prod alone (`apps/server/src/plugins/archivebot.ts`), though PPE's wrapper holds it too.
  */
 import { createHash } from 'node:crypto';
 

@@ -80,7 +80,7 @@ function fakeFetch(status = 200): { fetch: typeof fetch; posts: Posted[] } {
 describe('cardtableSink', () => {
 	it('posts as cardtable to monitoring-api with its key (the per-caller window is the kernel suite\'s)', () => {
 		const { fetch, posts } = fakeFetch();
-		cardtableSink({ baseUrl: 'https://hadoku.me', serviceKey: 'k', basePrefix: '/cardtable', log: () => {}, fetch })('rate-limited', {
+		cardtableSink({ baseUrl: 'https://hadoku.me', serviceKey: 'k', site: 'prod', log: () => {}, fetch })('rate-limited', {
 			userId: '3f2b8c1e-5d4a-4e7b-9a10-6c2d8e4f1a01',
 			act: 'room-create',
 		});
@@ -100,24 +100,12 @@ describe('cardtableSink', () => {
 		const sink = cardtableSink({
 			baseUrl: 'https://hadoku.me',
 			serviceKey: '',
-			basePrefix: '/cardtable',
+			site: 'prod',
 			log: (e) => logged.push(e),
 			fetch,
 		});
 		sink('caller-first-seen', { userId: '3f2b8c1e-5d4a-4e7b-9a10-6c2d8e4f1a01' });
 		expect(posts).toEqual([]);
 		expect(logged).toEqual([{ evt: 'telemetry-disabled', reason: 'CARDTABLE_SERVICE_KEY is not set' }]);
-	});
-
-	it('reads the deployment from the base path the wrapper sets', () => {
-		const siteFor = (basePrefix: string): unknown => {
-			const { fetch, posts } = fakeFetch();
-			cardtableSink({ baseUrl: 'https://hadoku.me', serviceKey: 'k', basePrefix, log: () => {}, fetch })('caller-first-seen', {});
-			return posts[0]?.body.context.site;
-		};
-		expect(siteFor('/cardtable')).toBe('prod');
-		expect(siteFor('/cardtable/')).toBe('prod');
-		expect(siteFor('/cardtable-ppe')).toBe('ppe');
-		expect(siteFor('/elsewhere')).toBe('/elsewhere');
 	});
 });

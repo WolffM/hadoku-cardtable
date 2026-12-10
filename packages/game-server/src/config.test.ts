@@ -124,6 +124,7 @@ describe('createConfig: which instance this is', () => {
     // Prod's wrapper sets no prefix, so the game's own default is prod's.
     expect(site({})).toBe('prod');
     expect(site({ CARDTABLE_BASE_PREFIX: '/cardtable' })).toBe('prod');
+    expect(site({ CARDTABLE_BASE_PREFIX: '/cardtable/' })).toBe('prod');
     expect(site({ CARDTABLE_BASE_PREFIX: '/cardtable-ppe' })).toBe('ppe');
     expect(site({ CARDTABLE_BASE_PREFIX: '/elsewhere' })).toBe('/elsewhere');
     expect(createConfig({ envPrefix: 'GAME', env: {}, defaults: { BASE_PREFIX: '/game' } }).site).toBe('prod');

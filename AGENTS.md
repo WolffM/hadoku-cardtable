@@ -101,7 +101,11 @@ before planning cross-game work.
 - **No `.env`.** Secrets come from the vault broker through the PM2 wrapper. The
   app holds two: its stats service key and ArchiveBot's webhook secret
   (`ARCHIVEBOT_CARDTABLE_WEBHOOK_SECRET`, prod only, for release notes). Never add one
-  without a vault key behind it.
+  without a vault key behind it. PPE's wrapper hands it every secret prod has (hadoku_site's one
+  grant model, 2026-11-02), so the wrapper keeps nothing apart: the code does. `config.ts`'s `site`
+  (from the base prefix; only `/cardtable` is prod, and a prefix it cannot read is not) gates every
+  outward side effect: the release announce and the Discord calendar (ArchiveBot), match reports
+  to the stats store and the hosting alerts run on prod alone.
 
 ## Layout
 
