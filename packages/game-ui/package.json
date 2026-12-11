@@ -32,7 +32,7 @@
     "@wolffm/prefs-client": "npm:@hadoku/prefs-client@1.2.7",
     "@wolffm/rooms-client": "npm:@hadoku/rooms-client@0.45.173",
     "@wolffm/rooms-protocol": "npm:@hadoku/rooms-protocol@0.45.173",
-    "@wolffm/task-ui-components": "npm:@hadoku/task-ui-components@4.23.58",
+    "@wolffm/task-ui-components": "npm:@hadoku/task-ui-components@4.23.59",
     "@wolffm/themes": "npm:@hadoku/themes@5.14.28",
     "@wolffm/watchparty-ui": "npm:@hadoku/watchparty-ui@0.45.173",
     "socket.io-client": "^4.8.4",
