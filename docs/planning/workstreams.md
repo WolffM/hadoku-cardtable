@@ -86,8 +86,7 @@ reports are not filed (kept below). The code rulings are R-* rows in the queue.
 | id | what | state |
 | --- | --- | --- |
 | L-M45, L-M46, L-M47 | merge four Major #1 guests into their named accounts (ids in the tracker's Major #1 notes, not here) | operator: command-station → Members → Merge into… |
-| D-PPESTATS | prod stats holds one PPE match (2026-11-20, an unrated draft game vs the AI, in a PPE room); two constructed matches of 11-05 cannot be traced to an instance. PPE reports nothing since 797862037 | operator: delete or keep (nothing deleted) |
-| D-FULLRUN | ruled 12-10: no post-wave full run; the nightly covers main, and the tracker runs one full run on each release sha before /cutrelease | done |
+| D-PPESTATS | prod stats holds one PPE match (2026-11-20, an unrated draft game vs the AI, in a PPE room); two constructed matches of 11-05 cannot be traced to an instance. PPE reports nothing since 797862037 | ruled 12-10: delete m-6fe387d0ee4f only; hadoku_site's #826 session deletes it from D1 and Postgres (asked 12-10) |
 | TUN | the tunnel's memory install, hadoku_site#822 | operator: one sudo command |
 | B-HP1 | the Postgres host's fstab line and monitoring/watchdog entry | operator |
 | B-HP6 | retire the D1 game tables | **not safe (hadoku_site count check 12-10): D1 is still the live store**, 270 matches only in D1 (238 cardtable); prefs-client still points at prefs-api, the switch to /game-stats (plan step 6) never ran. Order: switch, re-copy, count again, retire; hadoku_site takes it to the operator. Cardtable's half: the prefs-client bump at the switch |
