@@ -1261,9 +1261,14 @@ in that tree (paths under `forge/`):
   - `UndoManager.setHostMode(FREE)` and `setRetainedBudget` (fork `86392f09da`): the host's mode wins
     over the preference, and each game gets `maxMemory / 7 / 25` (the bridge's `UNDO_BUDGET_BYTES`,
     `-Dcardtable.undoBudgetMb`), not Forge's one-game `maxMemory / 7`.
-  - The reach (fork `PhaseHandler.mainLoopStep`): the history ends when a player who is not its owner
-    RECEIVES priority, AI or human, acting or not. Upstream ended it only when the opponent acted.
-    Forge's other barriers stand: phase begin, turn end, a draw and a mill (`Player.drawCard`, `mill`),
+  - The reach (`PhaseHandler.mainLoopStep`, upstream's own code again since fork `688f9b65e8`): the history
+    ends when a player who is not its owner ACTS ("Opponent acted", after `chooseSpellAbilityToPlay` returns an
+    action). From `86392f09da` to `688f9b65e8` the fork ended it when such a player merely RECEIVED priority,
+    and since the host passes a caster's priority on their own spell (`passOwnSpell`), that put every cast
+    out of reach the moment it was made: in prod only land drops and mana taps were ever undone (22 undos,
+    11-22 to 12-10, all of them). Another human's priority prompt still ends it (`UndoManager.checkpoint`,
+    "Another player had priority"), so between two humans a cast is still out of reach once the
+    opponent is prompted, auto-passed or not. Forge's other barriers stand: phase begin, turn end, a draw and a mill (`Player.drawCard`, `mill`),
     a reveal, scry and surveil (`PlayerControllerHuman`), any draw from the game's random
     (`MyRandom.callCount`, which since fork `0c448f3502` counts a game's own bound random, not only the
     JVM-wide one; fork `af9c446d04` makes the counting wrapper call the delegate's own draw methods, so the

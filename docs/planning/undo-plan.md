@@ -9,7 +9,11 @@ just undo one spell or effect?"*
 
 1. **Every undo asks the opponent**, through the same consent flow as Restart turn
    (`restart-turn-plan.md`). The AI always allows, on the press.
-2. **Reach: back to when the opponent last had priority.** One rule for an AI and a human
+2. **Reach: back to when the opponent last acted** (amended 2026-12-10 by the operator, from "last had
+   priority", to Forge's own rule: *"would be nice to just integrate with whatever the forge undo process
+   is"*). The server passes a caster's priority on their own spell (`passOwnSpell`), so "had priority"
+   put every cast out of reach and Undo was grey almost always. Originally:
+   **Reach: back to when the opponent last had priority.** One rule for an AI and a human
    opponent. Forge's own barriers also apply (a draw, a mill, a reveal, scry or surveil, any
    random draw, a new phase).
 3. **Clicking a tapped land still untaps that one land, in any order**, with no ask. That is our
