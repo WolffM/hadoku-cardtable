@@ -291,6 +291,13 @@ async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOut
 	// rebuilt run's own history (its `version` is the live run's), once the seat can take an action back.
 	const undoAt: [{ can: boolean; version: number } | null, { can: boolean; version: number } | null] = [null, null];
 	const rewound: [number, number] = [0, 0];
+	// A `rewind` line answers the request; Forge restores later, on its game thread, and says so with `rewound`.
+	// A rewind sent before the last one restored, or read off an `undo` line from before that restore, finds the
+	// history mid-change: so each waits for every restore owed and an `undo` line after the latest
+	// (`undoAfter`, the restore count when the seat's last `undo` line came).
+	let restores = 0;
+	let rewindsSent = 0;
+	const undoAfter: [number, number] = [-1, -1];
 	// Each seat's rebuilt board as it goes, the same fold the recorder kept of the live one (`createSeatPosition`).
 	const positions = [createSeatPosition(0), createSeatPosition(1)] as const;
 	let exited: string | null = null;
@@ -307,8 +314,12 @@ async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOut
 				if (l.t === 'frame' && ask?.kind === 'ask' && ask.callId !== undefined) asks[l.seat]!.push(ask.callId);
 				if (l.t === 'input') seatOpen[l.seat] = l.open;
 				if (l.t === 'frame' && (l.frame as { method?: string }).method === 'openView') wired[l.seat] = true;
-				if (l.t === 'undo') undoAt[l.seat] = { can: l.can, version: l.version };
+				if (l.t === 'undo') {
+					undoAt[l.seat] = { can: l.can, version: l.version };
+					undoAfter[l.seat] = restores;
+				}
 				if (l.t === 'rewind' && l.ok) rewound[l.seat]!++;
+				if (l.t === 'rewound') restores++;
 				positions[0].push(l);
 				positions[1].push(l);
 			},
@@ -403,13 +414,15 @@ async function doRebuild(matchId: string, deps: RebuildDeps): Promise<RebuildOut
 		if (cmd.t === 'rewind') {
 			const deadline = Date.now() + budget;
 			const done = rewound[cmd.seat]!;
-			while (exited === null && Date.now() < deadline && undoAt[cmd.seat]?.can !== true) await sleep(10);
+			const ready = (): boolean => restores >= rewindsSent && undoAfter[cmd.seat] === restores && undoAt[cmd.seat]?.can === true;
+			while (exited === null && Date.now() < deadline && !ready()) await sleep(10);
 			const at = undoAt[cmd.seat];
-			if (exited !== null || at?.can !== true) {
+			if (exited !== null || !ready() || at === null) {
 				diverged = `command ${i}: seat ${cmd.seat} never had an action to take back for its rewind`;
 				break;
 			}
 			host.send({ t: 'rewind', seat: cmd.seat, version: at.version });
+			rewindsSent++;
 			while (exited === null && Date.now() < deadline && rewound[cmd.seat]! <= done) await sleep(10);
 			if (exited !== null || rewound[cmd.seat]! <= done) {
 				diverged = `command ${i}: seat ${cmd.seat}'s rewind was never done`;

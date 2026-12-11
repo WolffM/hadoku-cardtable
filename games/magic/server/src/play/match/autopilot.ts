@@ -58,6 +58,10 @@ export interface AutopilotSession {
 	tellWatchers(s: SeatState, frame: ServerFrame): void;
 	checkWaitingOn(): void;
 	inputOf(frame: object): number | null;
+	/** One more step of the seat's undo under way, in place of a pass the server is about to make ({@link ForgeSession.rewindPast}). */
+	rewindPast(seat: number): boolean;
+	/** The seat is shown this prompt: its undo, if one was under way, has landed. */
+	rewindLanded(seat: number): void;
 	flushPendingWindow(s: SeatState): void;
 	recordWindow(s: SeatState, decision: 'forwarded' | 'withheld', kind: StopWindow, why: string, prompt: PromptFrame | null, buttons: ButtonsFrame | null): void;
 }
@@ -454,6 +458,13 @@ export class Autopilot {
 			s.lastStop = { rule: 'gated' };
 			return false;
 		}
+		const passed = this.judgeAutoPass(s, facts);
+		if (!passed) this.session.rewindLanded(s.seat);
+		return passed;
+	}
+
+	/** {@link maybeAutoPass} past its two guards: pass the stop, or keep it (false). */
+	private judgeAutoPass(s: SeatState, facts: PromptFacts): boolean {
 		/*
 		 * The auto-yield override: every priority window on the OTHER seat's turn
 		 * is passed — a stack with their spell on it included, the window already
@@ -519,6 +530,8 @@ export class Autopilot {
 		// Forge clears the set as the input stops; drop ours with it so the next
 		// stop is judged on the next answer rather than on this one.
 		s.actionable = null;
+		// Mid-undo, a priority the seat would never have seen is a checkpoint to go back past, not to pass again.
+		if (facts.window === 'priority' && this.session.rewindPast(s.seat)) return true;
 		const input = s.prompt === null ? null : this.session.inputOf(s.prompt);
 		this.session.deps.log({
 			evt: 'auto-passed',

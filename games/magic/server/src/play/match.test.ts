@@ -2895,6 +2895,60 @@ describe('hold-decide-forward', () => {
 		]);
 	});
 
+	describe('an undo under way goes back past a priority the server would pass for the seat (`ForgeSession.rewindPast`)', () => {
+		const UPKEEP = 'Priority: Seat 2\nTurn: 1 (Seat 2)\nPhase: Upkeep step\nStack: Empty';
+		const DRAW = 'Priority: Seat 2\nTurn: 1 (Seat 2)\nPhase: Draw step\nStack: Empty';
+		const MAIN = 'Priority: Seat 2\nTurn: 1 (Seat 2)\nPhase: Main phase, precombat\nStack: Empty';
+		const rewinds = (h: Harness) => h.host.commands.filter((c) => c.t === 'rewind');
+		const oks = (h: Harness) => h.host.commands.filter((c) => c.t === 'act' && c.seat === SEAT1_ID && c.frame.method === 'selectButtonOk');
+
+		/** Seat 1's undo at history 4, allowed (`MatchShell.takeBackNow`, its consent tested with Restart turn's below): the first rewind is sent. */
+		function undone(h: Harness): void {
+			closeDanglingBar(h, SEAT1_ID);
+			h.host.push({ t: 'undo', seat: SEAT1_ID, can: true, version: 4 });
+			h.match.session.rewind(SEAT1_ID, 4);
+			h.host.push({ t: 'rewind', seat: SEAT1_ID, ok: true, version: 4 }, { t: 'rewound' }, { t: 'undo', seat: SEAT1_ID, can: true, version: 5 });
+		}
+
+		it('the restored prompt it would pass is a step further back, not a pass: the spell is not resolved again', () => {
+			const h = harness({}, { open: true });
+			undone(h);
+			const passesBefore = oks(h).length;
+			pushFrames(h, [SEAT1_ID, promptFrame(UPKEEP, { player: 1 })], [SEAT1_ID, buttonsFrame({ owner: 1, enable2: false })]);
+			expect(rewinds(h)).toEqual([
+				{ t: 'rewind', seat: SEAT1_ID, version: 4 },
+				{ t: 'rewind', seat: SEAT1_ID, version: 5, deeper: true },
+			]);
+			expect(oks(h), 'the pass was not made').toHaveLength(passesBefore);
+			expect(h.logs.filter((l) => l.evt === 'undo-deeper')).toEqual([{ evt: 'undo-deeper', matchId: h.match.id, seat: SEAT1_ID }]);
+		});
+
+		it('a refused step makes the pass it stood in for, and the undo is over: the next pass is a pass', () => {
+			const h = harness({}, { open: true });
+			undone(h);
+			pushFrames(h, [SEAT1_ID, promptFrame(UPKEEP, { player: 1 })], [SEAT1_ID, buttonsFrame({ owner: 1, enable2: false })]);
+			const passesBefore = oks(h).length;
+			h.host.push({ t: 'rewind', seat: SEAT1_ID, ok: false, version: 5, deeper: true });
+			expect(oks(h)).toHaveLength(passesBefore + 1);
+			pushFrames(h, [SEAT1_ID, promptFrame(DRAW, { player: 1 })], [SEAT1_ID, buttonsFrame({ owner: 1, enable2: false })]);
+			expect(oks(h)).toHaveLength(passesBefore + 2);
+			expect(rewinds(h)).toHaveLength(2);
+		});
+
+		it('the undo lands on the first prompt the seat is shown; a later pass is a pass', () => {
+			const h = harness({}, { open: true });
+			undone(h);
+			const before = envelopesFor(h, SEAT1_ID).length;
+			pushFrames(h, [SEAT1_ID, promptFrame(MAIN, { player: 1 })], [SEAT1_ID, buttonsFrame({ owner: 1, label2: 'End Turn' })]);
+			expect(methodsSent(h, SEAT1_ID, before), 'the seat is shown where the undo landed').toContain('showPromptMessage');
+			const passesBefore = oks(h).length;
+			h.match.session.fromClient(SEAT1_ID, ClientFrameSchema.parse({ kind: 'act', method: 'selectButtonOk' }));
+			pushFrames(h, [SEAT1_ID, promptFrame(UPKEEP, { player: 1 })], [SEAT1_ID, buttonsFrame({ owner: 1, enable2: false })]);
+			expect(oks(h)).toHaveLength(passesBefore + 2);
+			expect(rewinds(h)).toEqual([{ t: 'rewind', seat: SEAT1_ID, version: 4 }]);
+		});
+	});
+
 	describe('a screen that reconnects is shown the window its wire carries, never one the server withheld', () => {
 		it('after an auto-passed priority window', () => {
 			const h = harness({}, { open: true });

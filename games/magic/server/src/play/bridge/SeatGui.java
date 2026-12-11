@@ -1255,16 +1255,21 @@ final class SeatGui extends SeatGuiOffers {
      * Takes back this seat's last action ({@code PlayerControllerHuman.rewindLastAction}), if its history is still
      * at {@code version}: what the opponent allowed. The game thread restores the previous checkpoint, then
      * {@link Rewound} resyncs every seat. Answers {@code {"t":"rewind","seat":n,"ok":bool}}.
+     *
+     * <p>{@code deeper}: one more step of an undo already allowed, past a checkpoint the seat was never shown (the
+     * server passed that priority for it), so the history it is at is whatever the last step left, not a version
+     * the opponent saw.
      */
-    void rewind(final long version) {
+    void rewind(final long version, final boolean deeper) {
         final Game game = liveGame();
         final PlayerControllerHuman human = match.humanOf(liveSelf(game));
-        final boolean ok = human != null && game.getUndoManager().version() == version && human.rewindLastAction();
+        final boolean ok = human != null && (deeper || game.getUndoManager().version() == version) && human.rewindLastAction();
         if (!ok && match.seatControllers.get(seat) instanceof SeatController mineNow) { mineNow.refreshUndoState(); }
         final JsonObject o = PlayBridge.line("rewind");
         o.addProperty("seat", seat);
         o.addProperty("ok", ok);
         o.addProperty("version", version);
+        if (deeper) { o.addProperty("deeper", true); }
         emit(o);
     }
 

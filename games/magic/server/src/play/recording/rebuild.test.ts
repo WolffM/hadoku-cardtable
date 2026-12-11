@@ -177,6 +177,43 @@ describe('rebuild: a rewind in the log', () => {
 		if (!r.ok) expect(r.reason).not.toMatch(/rewind/);
 		expect(existsSync(publicStreamPath(dir, matchId))).toBe(false);
 	});
+
+	it('sends the next rewind only once Forge restored the last one, at the history the restored prompt reports', async () => {
+		const dir = join(recordingsDir, 'rewind-twice');
+		mkdirSync(dir, { recursive: true });
+		const matchId = 'rewind-2';
+		const writer = recordingIn(dir, matchId);
+		// One press that went a step deeper past a priority the server passed (`ForgeSession.rewindPast`): two rewinds.
+		writer.actionCmd({ seat: 0, cmd: { t: 'rewind', seat: 0, version: 3 } });
+		writer.actionCmd({ seat: 0, cmd: { t: 'rewind', seat: 0, version: 4 } });
+		await writer.finish({ endedAt: new Date().toISOString(), reason: 'test' }, { endedAt: new Date().toISOString(), winner: null });
+		rmSync(publicStreamPath(dir, matchId));
+
+		const sent: BridgeCommand[] = [];
+		const host = (_id: string, _spec: MatchSpec, events: { line(l: BridgeLine): void }) => {
+			setTimeout(() => events.line({ t: 'undo', seat: 0, can: true, version: 7 }), 5);
+			return {
+				send: (c: BridgeCommand) => {
+					sent.push(c);
+					if (c.t !== 'rewind') return;
+					setTimeout(() => events.line({ t: 'rewind', seat: c.seat, ok: true, version: c.version }), 5);
+					if (c.version !== 7) return;
+					// The request answered, the restore still to come: an `undo` line from the game as it stood.
+					setTimeout(() => events.line({ t: 'undo', seat: 0, can: true, version: 7 }), 10);
+					setTimeout(() => events.line({ t: 'rewound' }), 40);
+					setTimeout(() => events.line({ t: 'undo', seat: 0, can: true, version: 8 }), 50);
+				},
+				stop: () => {},
+			};
+		};
+		const r = await rebuild(matchId, { recordingsDir: dir, host, log: () => {}, deckCosts, positionBudgetMs: 2_000, running: { pin: 'p', bridge: 'b' } });
+		expect(sent.filter((c) => c.t === 'rewind')).toEqual([
+			{ t: 'rewind', seat: 0, version: 7 },
+			{ t: 'rewind', seat: 0, version: 8 },
+		]);
+		expect(r.ok).toBe(false);
+		if (!r.ok) expect(r.reason).not.toMatch(/rewind/);
+	});
 });
 
 describe('rebuild: where it settles', () => {

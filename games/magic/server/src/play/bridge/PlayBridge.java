@@ -1410,7 +1410,7 @@ public final class PlayBridge {
             case "abort" -> seat(match, cmd).resolve(cmd.get("callId").getAsString(), ABORTED);
             case "act" -> seat(match, cmd).actOnUi(cmd.getAsJsonObject("frame"), cmd.has("input") ? cmd.get("input").getAsInt() : 0, raw);
             case "cancel-payment" -> seat(match, cmd).cancelPayment();
-            case "rewind" -> seat(match, cmd).rewind(cmd.get("version").getAsLong());
+            case "rewind" -> seat(match, cmd).rewind(cmd.get("version").getAsLong(), cmd.has("deeper") && cmd.get("deeper").getAsBoolean());
             case "resend-pending" -> seat(match, cmd).resendPending();
             case "probe" -> probe(match, cmd);
             case "draw" -> forceDraw(match);

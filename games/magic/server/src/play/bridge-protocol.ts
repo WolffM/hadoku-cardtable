@@ -29,9 +29,11 @@ export type BridgeCommand =
 	| { t: 'cancel-payment'; seat: number }
 	/**
 	 * Take back the seat's last action (`SeatGui.java`'s `rewind`, Forge's `UndoManager`), if its history is
-	 * still at `version` (the `undo` line's): what the opponent allowed. Answered by a `rewind` line.
+	 * still at `version` (the `undo` line's): what the opponent allowed. Answered by a `rewind` line. `deeper`:
+	 * one more step of that same undo, past a priority the server passed for the seat, at whatever history
+	 * the last step left (`ForgeSession.rewindPast`).
 	 */
-	| { t: 'rewind'; seat: number; version: number }
+	| { t: 'rewind'; seat: number; version: number; deeper?: true }
 	| { t: 'probe'; seat: number; probeId: string; message: string }
 	/** End the game as a draw, Forge's `GameEndReason.Draw` (`PlayBridge.java`'s `forceDraw`; `Match.forceDraw`). */
 	| { t: 'draw' }
@@ -138,7 +140,7 @@ export type BridgeLine =
 	 */
 	| { t: 'undo'; seat: number; can: boolean; version: number; bytes?: number }
 	/** The answer to a `rewind` command: whether Forge took the action back, and the history it was asked to rewind. */
-	| { t: 'rewind'; seat: number; ok: boolean; version: number }
+	| { t: 'rewind'; seat: number; ok: boolean; version: number; deeper?: true }
 	/** A rewind put the game back, and every seat has been sent the whole state again (`BridgeGui.java`'s `Rewound`). */
 	| { t: 'rewound' }
 	/** A rewind took back the log lines sent since: the first `keep` stay (`GameLogForward.truncated`). */

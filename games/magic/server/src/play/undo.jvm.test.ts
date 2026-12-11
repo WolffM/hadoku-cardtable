@@ -208,6 +208,16 @@ forgeDescribe(`${title}: against the AI`, (config) => {
 				expect(logged(s, 'undo')).toMatchObject([{ seat: 0, allowedBy: 'ai' }]);
 				await waitUntil(() => same(handNames(s), before.hand) && same(field(s), before.field), 'the Bears back in hand, both Forests untapped', 20_000, s);
 				expect(seat0Log(s), 'the cast left the log').toEqual(before.log);
+				// One press, two of Forge's steps: the priority passed for seat 0 over its own Bears was gone back past.
+				expect(logged(s, 'undo-done')).toMatchObject([{ seat: 0, ok: true }, { seat: 0, ok: true, deeper: true }]);
+				expect(logged(s, 'auto-passed').filter((l) => l.rule === 'own-spell'), 'the Bears were never passed again').toHaveLength(1);
+				// What a rebuild waits on before its next rewind (`rebuild.ts`): the restore, then an `undo` line after it.
+				const after = s.lines.slice(s.lines.findIndex((l) => l.t === 'rewind'));
+				const restored = after.findIndex((l) => l.t === 'rewound');
+				const second = after.findIndex((l, i) => i > 0 && l.t === 'rewind');
+				expect(restored, 'the first rewind restored before the second was sent').toBeGreaterThan(0);
+				expect(restored).toBeLessThan(second);
+				expect(after.slice(restored, second).some((l) => l.t === 'undo' && l.seat === 0 && l.can), 'a fresh undo line between').toBe(true);
 			} finally {
 				await s.stop();
 			}

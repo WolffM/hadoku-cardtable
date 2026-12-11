@@ -133,6 +133,13 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand>, Ros
 	private readonly undo = new Map<number, { can: boolean; version: number }>();
 	/** The heap the game's undo history pinned at its last `undo` line, in bytes. */
 	private undoHeld = 0;
+	/**
+	 * Seats whose undo is under way: from the `rewind` the opponent allowed until the seat is shown a prompt or acts.
+	 * Every priority the server would pass for such a seat is a checkpoint it never saw ({@link rewindPast}).
+	 */
+	private readonly rewinding = new Set<number>();
+	/** Seats with a `deeper` step sent and unanswered: a refusal is the pass that step stood in for. */
+	private readonly deeperSent = new Set<number>();
 	readonly deps: MatchDeps;
 	readonly now: () => number;
 	readonly spec: ForgeMatchSpec;
@@ -465,6 +472,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand>, Ros
 	fromClient(seat: number, frame: ClientFrame, input?: number): ClientOutcome {
 		const s = this.seats[seat];
 		if (s === undefined || s.ai) return { ok: false, error: 'no-such-seat' };
+		this.rewindLanded(seat);
 		// Refused in words of its own, and before the general status check: the
 		// game having ended is the one reason a concede can arrive late (the
 		// board still shows the button for a moment), and a log that says only
@@ -1301,7 +1309,41 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand>, Ros
 
 	/** Take back this seat's last action, at the history the other seat allowed (`SeatGui.java`'s `rewind`). */
 	rewind(seat: number, version: number): void {
+		this.rewinding.add(seat);
 		this.command({ t: 'rewind', seat, version });
+	}
+
+	/**
+	 * A priority the server is about to pass for `seat`. Forge keeps a checkpoint at every priority prompt, the ones
+	 * the server passes for the seat included (`passOwnSpell`), so one step back from "the Bears resolved" is "the
+	 * Bears on the stack, priority passed for you", and passing that again resolves the Bears again: an undo nobody
+	 * could see. While the seat's undo is under way, such a prompt is rewound past instead, one more step of the
+	 * same allowed undo, and true says the pass was not made. A refused step makes the pass ({@link onRewind}).
+	 */
+	rewindPast(seat: number): boolean {
+		if (!this.rewinding.has(seat)) return false;
+		this.deeperSent.add(seat);
+		this.deps.log({ evt: 'undo-deeper', matchId: this.id, seat });
+		this.command({ t: 'rewind', seat, version: this.undo.get(seat)?.version ?? 0, deeper: true });
+		return true;
+	}
+
+	/** The seat was shown a prompt, or acted: its undo, if one was under way, has landed. */
+	rewindLanded(seat: number): void {
+		this.rewinding.delete(seat);
+	}
+
+	private onRewind(line: Extract<BridgeLine, { t: 'rewind' }>): void {
+		const deeper = line.deeper === true && this.deeperSent.delete(line.seat);
+		this.deps.log({ evt: 'undo-done', matchId: this.id, seat: line.seat, ok: line.ok, ...(deeper ? { deeper: true } : {}) });
+		if (line.ok) return;
+		this.rewindLanded(line.seat);
+		if (deeper) {
+			// Nothing older to go back to: the prompt it stood in for is passed after all, as the server meant to.
+			this.command({ t: 'act', seat: line.seat, frame: { kind: 'act', method: 'selectButtonOk' } });
+			return;
+		}
+		this.shell.undoMoved(line.seat);
 	}
 
 	/**
@@ -1615,8 +1657,7 @@ export class ForgeSession implements GameSession<BridgeLine, BridgeCommand>, Ros
 				return;
 			}
 			case 'rewind':
-				this.deps.log({ evt: 'undo-done', matchId: this.id, seat: line.seat, ok: line.ok });
-				if (!line.ok) this.shell.undoMoved(line.seat);
+				this.onRewind(line);
 				return;
 			case 'rewound':
 				this.deps.log({ evt: 'rewound', matchId: this.id });
