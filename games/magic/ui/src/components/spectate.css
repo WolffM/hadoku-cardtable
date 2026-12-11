@@ -445,6 +445,44 @@
   color: var(--ink-dim);
 }
 
+/* A deck's points (`DeckPoints`): a cell per point, a run per card in two golds, the cap's empty cells
+   after them; past the cap the cells and the total take the danger ink. */
+.deck-points {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.deck-points[data-over] {
+  color: var(--danger-ink);
+}
+
+.deck-points__cells {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.deck-points__cell {
+  width: 7px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.deck-points__cell[data-run='even'] {
+  background: var(--medal-gold);
+}
+
+.deck-points__cell[data-run='odd'] {
+  background: var(--warn-dark);
+}
+
+.deck-points__cell[data-over] {
+  background: var(--danger);
+}
+
+
 .deck__h2 {
   font-size: 13px;
   letter-spacing: 0.06em;

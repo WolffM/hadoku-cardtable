@@ -49,8 +49,8 @@
  * ## A deck built from nothing
  *
  * `#/decks/new` and `#/decks/built:<uuid>` open the same editor on no pool
- * (`BuiltDeckScreen`, below): a format (the eras a room offers, or "Any
- * card"), a card search over that format's sets (`GET /api/cards/search`)
+ * (`BuiltDeckScreen`, below): a format (the eras a room offers, "Any
+ * card", or Canadian Highlander, whose rules the editor holds the deck to), a card search over that format's sets (`GET /api/cards/search`)
  * whose answer is the editor's top area, with the deck's sideboard there while
  * nothing is searched, then a name, Save and Delete (`deck/builtDecks.ts`, over
  * `/api/me/built`). Once saved, every move saves itself like a drafted build
@@ -71,11 +71,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { CONSTRUCTED_LIMITS, type Deck } from '@hadoku/deck';
 import { FREE_PICK } from '@hadoku/shared';
+import { CANADIAN_HIGHLANDER } from '@hadoku/carddata/casual-formats';
 
 import { DeckEditor } from '../deck/DeckEditor.tsx';
 import { PasteDeck, type PastedOpen } from '../deck/PasteDeck.tsx';
 import { handoff, NEW_DECK, NEW_DECK_NAME } from '../deck/newDeck.ts';
-import { builtSeat } from '../deck/build.ts';
+import { builtRules, builtSeat, CHL_FORMAT } from '../deck/build.ts';
 import {
   builtDecksClient,
   cardLookup,
@@ -523,6 +524,7 @@ function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, sear
           seatOf={seatOf}
           searching={query.trim() !== ''}
           minMain={CONSTRUCTED_LIMITS.minMainDeckSize}
+          rules={builtRules(format)}
           poolHead={
             <label className="deck-built__search">
               <svg className="deck-built__search-glyph" viewBox="0 0 16 16" aria-hidden="true">
@@ -546,11 +548,12 @@ function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, sear
   );
 }
 
-/** The formats a built deck may be for: "Any card", then each family's eras, newest first. */
+/** The formats a built deck may be for: "Any card", Canadian Highlander, then each family's eras, newest first. */
 function FormatSelect({ formats, value, onChange }: { formats: readonly TableFormat[] | null; value: string; onChange: (id: string) => void }) {
   return (
     <select className="deck-built__format" data-testid="built-format" aria-label="format" value={value} disabled={formats === null} onChange={(e) => onChange(e.target.value)}>
       <option value={FREE_PICK}>Any card</option>
+      <option value={CHL_FORMAT}>{CANADIAN_HIGHLANDER.name}</option>
       {FORMAT_TABS.map((tab) => {
         const eras = erasOf(formats ?? [], tab.id);
         return eras.length === 0 ? null : (

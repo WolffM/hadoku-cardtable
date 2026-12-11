@@ -314,14 +314,22 @@ export function formatIssues(deck: Deck, format: FormatPool): DeckIssue[] {
  * (`poolNameKeys`), because a points list names the front face as Forge does.
  */
 export function deckPoints(deck: Deck, points: ReadonlyMap<string, number>): number {
-  let total = 0;
-  for (const card of cardsByName(deck)) {
-    const each = poolNameKeys(card.name)
-      .map((key) => points.get(key))
-      .find((n) => n !== undefined);
-    if (each !== undefined) total += each * card.total;
-  }
-  return total;
+  return deckPointsByCard(deck, points).reduce((total, card) => total + card.points, 0);
+}
+
+/** The same points, card by card in the deck's order: each listed card's points times its copies. */
+export function deckPointsByCard(deck: Deck, points: ReadonlyMap<string, number>): Array<{ name: string; points: number }> {
+  return cardsByName(deck).flatMap((card) => {
+    const each = cardPoints(card.name, points);
+    return each === 0 ? [] : [{ name: card.name, points: each * card.total }];
+  });
+}
+
+/** One copy's points: the card's own name, or its front face's, on the list; 0 when it is not listed. */
+export function cardPoints(name: string, points: ReadonlyMap<string, number>): number {
+  return poolNameKeys(name)
+    .map((key) => points.get(key))
+    .find((n) => n !== undefined) ?? 0;
 }
 
 /**

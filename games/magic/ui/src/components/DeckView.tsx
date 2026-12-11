@@ -79,7 +79,7 @@ import {
   basicLand,
   cardKey,
   COLOR_OF_BASIC_LAND,
-  deckPoints,
+  deckPointsByCard,
   deckProblems,
   formatIssues,
   LIMITED_FORMAT,
@@ -130,19 +130,48 @@ export function deckRuleIssues(deck: Deck, rules: RulesetDeck, pool?: Parameters
   return [...formatIssues(deck, rulesetPool(LIMITED_FORMAT, rules)), ...poolIssues(deck, pool)];
 }
 
-/** The deck's points under the rules' list, or null when the rules list none. */
-export function rulePoints(deck: Deck, rules: RulesetDeck | undefined): number | null {
-  if (rules?.points === undefined) return null;
-  return deckPoints(deck, new Map(Object.entries(rules.points)));
+/** A deck's points: its total, and each listed card's share of it, in the deck's order. */
+export interface DeckPointsTally {
+  total: number;
+  cards: ReadonlyArray<{ name: string; points: number }>;
 }
 
-/** A deck's points against the rules' cap (none: the total alone), marked when it is over. */
-export function DeckPoints({ total, max, className }: { total: number; max: number | null | undefined; className: string }) {
-  const over = typeof max === 'number' && total > max;
+/** The deck's points under the rules' list, or null when the rules list none. */
+export function rulePoints(deck: Deck, rules: RulesetDeck | undefined): DeckPointsTally | null {
+  if (rules?.points === undefined) return null;
+  const cards = deckPointsByCard(deck, new Map(Object.entries(rules.points)));
+  return { total: cards.reduce((n, card) => n + card.points, 0), cards };
+}
+
+/**
+ * A deck's points against the rules' cap (none: the total alone), marked when it is over: one cell
+ * per point, a run per card, the cap's empty cells after them, and every cell past the cap over.
+ */
+export function DeckPoints({ points, max, className }: { points: DeckPointsTally; max: number | null | undefined; className: string }) {
+  const cap = typeof max === 'number' ? max : null;
+  const over = cap !== null && points.total > cap;
+  const cells = points.cards.flatMap((card, run) => Array.from({ length: card.points }, () => ({ name: card.name, run })));
+  const empty = cap === null ? 0 : Math.max(0, cap - cells.length);
   return (
-    <span className={className} data-testid="deck-points" data-over={over ? '' : undefined} title="points">
-      <strong>{total}</strong>
-      {typeof max === 'number' && `/${max}`}
+    <span className={`deck-points ${className}`} data-testid="deck-points" data-over={over ? '' : undefined} title="points">
+      <span className="deck-points__cells" aria-hidden="true">
+        {cells.map((cell, i) => (
+          <span
+            key={i}
+            className="deck-points__cell"
+            data-testid="point-cell"
+            data-card={cell.name}
+            data-run={cell.run % 2 === 0 ? 'even' : 'odd'}
+            data-over={cap !== null && i >= cap ? '' : undefined}
+            title={cell.name}
+          />
+        ))}
+        {Array.from({ length: empty }, (_, i) => (
+          <span key={`empty${i}`} className="deck-points__cell" data-testid="point-cell" />
+        ))}
+      </span>
+      <strong>{points.total}</strong>
+      {cap !== null && `/${cap}`}
     </span>
   );
 }
@@ -280,7 +309,7 @@ export function DeckView({ draftId, pool, onDownload = downloadFile, rules }: De
           <span className="deck__of">
             maindeck, {floor} minimum
           </span>
-          {points !== null && <DeckPoints total={points} max={rules?.maxPoints} className="deck__count deck__count--quiet" />}
+          {points !== null && <DeckPoints points={points} max={rules?.maxPoints} className="deck__count deck__count--quiet" />}
           <span className="deck__count deck__count--quiet" data-testid="side-count">
             {side}
           </span>

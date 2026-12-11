@@ -301,15 +301,13 @@
   gap: 4px;
 }
 
-/* The deck's points against the room's cap (`DeckPoints`): the danger ink once it is over. */
+/* The deck's points against the cap (`DeckPoints`, whose cells and over-cap ink are spectate.css's). */
 .deck-editor__points {
   font-size: 13px;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-dim);
 }
 
-.deck-editor__points[data-over] {
-  color: var(--danger-ink);
+.deck-editor__points:not([data-over]) {
+  color: var(--ink-dim);
 }
 
 .deck-editor__colours {
@@ -695,6 +693,49 @@
 
 .deck-editor__result {
   position: relative;
+}
+
+/* A result's points under the format's list: a gold coin, the danger colour when adding it passes the cap. */
+.deck-editor__coin {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  z-index: 3;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 2px solid var(--bg);
+  background: var(--medal-gold);
+  color: var(--bg);
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 1px 4px var(--shadow);
+  pointer-events: none;
+}
+
+.deck-editor__coin[data-over] {
+  background: var(--danger);
+  color: var(--on-danger);
+}
+
+/* A result the format bans: dimmed and struck through, and a press adds nothing. */
+.deck-editor__result[data-banned] > * {
+  opacity: 0.45;
+}
+
+.deck-editor__result[data-banned]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background: linear-gradient(to top right, transparent calc(50% - 2px), var(--danger) calc(50% - 2px), var(--danger) calc(50% + 2px), transparent calc(50% + 2px));
 }
 
 .deck-editor__meter[data-verdict='legal'] {

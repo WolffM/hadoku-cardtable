@@ -7,7 +7,9 @@
  * The count on screen is `@hadoku/deck`'s `mainDeckSize` against the deck's
  * floor (`LIMITED_MIN_MAIN_DECK_SIZE` for a drafted pool). The verdict is the
  * server's: `POST /api/tables/check` once the build reaches its floor (it is
- * what enables Play), and the room's gate at ready and start.
+ * what enables Play), and the room's gate at ready and start. The one
+ * exception is a deck built for Canadian Highlander, whose rules are data
+ * (`builtRules`) the editor checks with the room gate's own checker.
  *
  * ## One seat shape for a drafted deck
  *
@@ -20,6 +22,7 @@ import {
   basicLand,
   BASIC_LAND_OF,
   cardKey,
+  cardPoints,
   cardRequestOf,
   CONSTRUCTED_LIMITS,
   DECK_COLORS,
@@ -29,7 +32,8 @@ import {
   type Deck,
   type DeckColor,
 } from '@hadoku/deck';
-import { FREE_PICK } from '@hadoku/shared';
+import { FREE_PICK, type RulesetDeck } from '@hadoku/shared';
+import { CANADIAN_HIGHLANDER } from '@hadoku/carddata/casual-formats';
 import { cardRef } from '@hadoku/carddata/art';
 import { parseCardRequest, type DeckEntry } from '@hadoku/carddata/dck';
 
@@ -44,14 +48,52 @@ export function draftedSeat(draftId: string, deck: Deck): SeatChoice {
   return { deck: { dck: dckTextOf(deck) }, rules: { kind: 'draft', draftId } };
 }
 
+/** Canadian Highlander, the one casual format a deck is built for: stored as the built deck's `format`. */
+export const CHL_FORMAT = 'chl';
+
+/** Canadian Highlander's deck rules, Forge's own (`@hadoku/carddata/casual-formats`), in a ruleset's shape. */
+const CHL_RULES: RulesetDeck = (({ banned, restricted, points, ...rest }) => ({
+  ...rest,
+  banned: [...banned],
+  ...(restricted === undefined ? {} : { restricted: [...restricted] }),
+  points: { ...points },
+}))(CANADIAN_HIGHLANDER.deck);
+
+/** The rules a built deck is held to in the editor: Canadian Highlander's own, or none (an era's are the server's). */
+export function builtRules(format: string): RulesetDeck | undefined {
+  return format === CHL_FORMAT ? CHL_RULES : undefined;
+}
+
 /**
  * A built deck's seat, in the gate's shape: an era's own rules (`standard`, the arm every
- * constructed era uses). "Any card" has none to ask about: `POST /api/tables/check` takes only
- * `standard` and `draft`, and Free pick's arm checks nothing but the `.dck` shape, which the room's
- * gate checks at ready anyway. So it is null, and the editor asks nothing.
+ * constructed era uses). "Any card" and Canadian Highlander have none to ask about: Free pick's
+ * arm checks nothing but the `.dck` shape, which the room's gate checks at ready anyway, and
+ * Canadian Highlander's rules are judged in the editor (`builtRules`) until a room with that preset
+ * plays the deck. So it is null, and the editor asks nothing.
  */
 export function builtSeat(format: string, deck: Deck): SeatChoice | null {
-  return format === FREE_PICK ? null : { deck: { dck: dckTextOf(deck) }, rules: { kind: 'standard', format } };
+  return format === FREE_PICK || format === CHL_FORMAT ? null : { deck: { dck: dckTextOf(deck) }, rules: { kind: 'standard', format } };
+}
+
+/** What a built deck's rules say of one card, by name: the copies it may play (0: banned) and one copy's points. */
+export interface CardRule {
+  copies: number;
+  points: number;
+}
+
+/**
+ * Each card's rule under `rules` (none: the constructed copy limit and no points). A banned card
+ * may play no copy and a restricted one one; otherwise the rules' copy limit (`null`: any number).
+ */
+export function cardRuleOf(rules: RulesetDeck | undefined): (name: string) => CardRule {
+  const banned = new Set(rules?.banned);
+  const restricted = new Set(rules?.restricted);
+  const points = new Map(Object.entries(rules?.points ?? {}));
+  const limit = rules?.maxCopies === undefined ? CONSTRUCTED_LIMITS.maxCopies : (rules.maxCopies ?? Number.POSITIVE_INFINITY);
+  return (name) => ({
+    copies: banned.has(name) ? 0 : restricted.has(name) ? 1 : limit,
+    points: cardPoints(name, points),
+  });
 }
 
 /** A deck built from nothing: no pool, no sideboard, as many copies as the format allows. */

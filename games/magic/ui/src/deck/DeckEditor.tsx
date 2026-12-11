@@ -66,7 +66,11 @@
  * deck, and a deck card dragged onto it moves there. The meter counts to `minMain` (60)
  * and stops there: a built deck has no way onward here, it is saved and then
  * chosen in a room. The server's verdict on it under an era's rules
- * (`seatOf`) colours the meter; "Any card" has none to ask for.
+ * (`seatOf`) colours the meter; "Any card" has none to ask for. A format
+ * whose rules are data (Canadian Highlander, `build.ts`'s `builtRules`) hands
+ * them in as `rules`: each result carries its points, a banned one adds
+ * nothing, a press stops at the rules' copy limit, and with no seat to ask
+ * about, the rules themselves colour the meter.
  *
  * ## The shared inspector
  *
@@ -118,7 +122,7 @@ import { uiPx } from '@hadoku/ui-shell/settings';
 import { transformOf, usePanZoom, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP } from './pan.ts';
 import { cardHeightOf, cssPx, gridAt, largestCard, pilesAt, useBox } from '../components/cardFit.ts';
 import { MV_CAP, groupCards, mvLabel, isCreatureFace, isLandFace, passesColors, sortCards, type SortKey } from './cardOrder.ts';
-import { addCopy, cardIndex, draftedSeat, emptyBuild, mainSummary, namedCardPool, removeCopy, withSuggestedBasics } from './build.ts';
+import { addCopy, cardIndex, cardRuleOf, draftedSeat, emptyBuild, mainSummary, namedCardPool, removeCopy, withSuggestedBasics } from './build.ts';
 import { useNamedArt } from '../screens/libraryPeek.ts';
 import type { SeatChoice, TablesClient, Verdict } from '../screens/tables.ts';
 import './deckEditor.css';
@@ -157,9 +161,12 @@ export interface DeckEditorProps {
   allowBasics?: boolean;
   /** The main deck's floor: 40 for a drafted pool, the format's for a constructed 75. A room's `rules` that state one replace it. */
   minMain?: number;
-  /** The room's own deck rules (its ruleset's deck part). Absent: the mode's own. */
+  /** The room's own deck rules (its ruleset's deck part), or a built deck's format's. Absent: the mode's own. */
   rules?: RulesetDeck | undefined;
-  /** The seat the server's check is asked about. Defaults to the drafted seat (`draftedSeat`); `build` passes its format's, null for none to ask about. */
+  /**
+   * The seat the server's check is asked about. Defaults to the drafted seat (`draftedSeat`); `build` passes its format's,
+   * null for none to ask about. With none asked, a deck with `rules` is judged by them here once it is at its floor.
+   */
   seatOf?: (deck: Deck) => SeatChoice | null;
   /** `build`: what heads the top area in place of its count, the screen's search. */
   poolHead?: ReactNode;
@@ -286,6 +293,8 @@ export function DeckEditor({
   /** `build`'s top area is the search's answer, not the sideboard. */
   const results = build && searching;
   const minMain = rules?.minMain ?? modeMin;
+  /** Each card's copy limit and points under `rules`: what a search result shows and what a press there may add. */
+  const ruleOf = useMemo(() => cardRuleOf(rules), [rules]);
   const [deck, setDeckState] = useState<Deck>(() => openDeck(savedDeck, mode, draftId, pool, allowBasics));
   /** A sideboard step's readied split stays what the editor shows, unless `resubmit`. */
   const fixed = mode === 'sideboard' && readyState === 'ready' && !resubmit;
@@ -370,8 +379,10 @@ export function DeckEditor({
   /* ── moves ── */
   const toMain = (tile: Tile): void => {
     if (results) {
+      const { copies } = ruleOf(tile.face.name);
+      if (copies === 0) return;
       if (!faces.has(tile.key)) setAdded((a) => [...a, tile.face]);
-      setDeck((d) => addCopy(d, tile.request));
+      setDeck((d) => addCopy(d, tile.request, copies));
     } else setDeck((d) => moveToMain(d, tile.request));
     setLanded((l) => ({ key: tile.key, to: 'deck', n: (l?.n ?? 0) + 1 }));
   };
@@ -502,10 +513,10 @@ export function DeckEditor({
   /* ── limited: the server's verdict, asked once the deck is at its floor and has stopped moving ── */
   const [verdict, setVerdict] = useState<Verdict | null>(null);
   const [checkError, setCheckError] = useState<string | null>(null);
+  const seat = useMemo(() => (seatOf === undefined ? draftedSeat(draftId, deck) : seatOf(deck)), [seatOf, draftId, deck]);
   useEffect(() => {
     setVerdict(null);
     setCheckError(null);
-    const seat = seatOf === undefined ? draftedSeat(draftId, deck) : seatOf(deck);
     if (mode === 'sideboard' || client === undefined || !complete || seat === null) return;
     let live = true;
     const timer = setTimeout(() => {
@@ -522,7 +533,7 @@ export function DeckEditor({
       live = false;
       clearTimeout(timer);
     };
-  }, [mode, client, deck, draftId, checkDelayMs, complete, seatOf]);
+  }, [mode, client, checkDelayMs, complete, seat]);
 
   /* ── silent autosave: only a build that differs from the last one saved ── */
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
@@ -569,6 +580,9 @@ export function DeckEditor({
   // The room's rules: what they refuse beyond the floor, which is the meter's.
   const ruleIssues = rules === undefined ? [] : deckRuleIssues(deck, rules).filter((issue) => issue.kind !== 'under-minimum-size');
   const points = rulePoints(deck, rules);
+  // The server's word, or with none to ask, the rules' own: nothing past the floor refused.
+  const judged: 'pending' | 'legal' | 'illegal' =
+    verdict !== null ? (verdict.legal ? 'legal' : 'illegal') : seat === null && rules !== undefined ? (ruleIssues.length === 0 ? 'legal' : 'illegal') : 'pending';
   const flash = (t: Tile, area: Area): boolean => landed !== null && landed.to === area && landed.key === t.key;
 
   return (
@@ -644,20 +658,31 @@ export function DeckEditor({
         </div>
         <div className="deck-editor__grid" data-testid="side-grid" ref={setPoolViewport} style={fit === null ? undefined : { flexBasis: `${fit.gridH}px` }}>
           <div className="deck-editor__surface" style={{ transform: transformOf(panZoom.view.zoom, panZoom.view.pool) }}>
-            {shownPool.map((t) =>
-              results ? (
-                <div key={t.key} className="deck-editor__result" data-testid="search-result" data-name={t.face.name}>
+            {shownPool.map((t) => {
+              if (!results) return <EditorCard key={`${t.key}#${t.copy}`} tile={t} from="pool" onMove={toMain} flash={flash(t, 'pool') ? landed!.n : 0} />;
+              const rule = ruleOf(t.face.name);
+              const played = copies.get(t.face.name) ?? 0;
+              return (
+                <div key={t.key} className="deck-editor__result" data-testid="search-result" data-name={t.face.name} data-banned={rule.copies === 0 ? '' : undefined}>
                   <EditorCard tile={t} from="pool" onMove={toMain} flash={0} />
-                  {(copies.get(t.face.name) ?? 0) > 0 && (
+                  {played > 0 && (
                     <span className="deck-editor__badge" data-testid="result-count">
-                      ×{copies.get(t.face.name)}
+                      ×{played}
+                    </span>
+                  )}
+                  {rule.points > 0 && (
+                    <span
+                      className="deck-editor__coin"
+                      data-testid="result-points"
+                      data-over={played < rule.copies && points !== null && typeof rules?.maxPoints === 'number' && points.total + rule.points > rules.maxPoints ? '' : undefined}
+                      title="points"
+                    >
+                      {rule.points}
                     </span>
                   )}
                 </div>
-              ) : (
-                <EditorCard key={`${t.key}#${t.copy}`} tile={t} from="pool" onMove={toMain} flash={flash(t, 'pool') ? landed!.n : 0} />
-              ),
-            )}
+              );
+            })}
           </div>
         </div>
       </DropArea>
@@ -677,7 +702,7 @@ export function DeckEditor({
             </span>
           </span>
           <ColourBar colors={colors} pips={summary.pips} />
-          {points !== null && <DeckPoints total={points} max={rules?.maxPoints} className="deck-editor__points" />}
+          {points !== null && <DeckPoints points={points} max={rules?.maxPoints} className="deck-editor__points" />}
           <span className="deck-editor__spacer" />
           {ruleIssues.length > 0 && (
             <p className="deck-editor__fault" data-testid="deck-rules">
@@ -694,7 +719,7 @@ export function DeckEditor({
             min={minMain}
             mode={mode}
             readyState={onwardState}
-            verdict={verdict === null ? 'pending' : verdict.legal ? 'legal' : 'illegal'}
+            verdict={judged}
             onAct={
               mode === 'limited'
                 ? onPlay && (() => onPlay(dckTextOf(deck)))
