@@ -6,10 +6,13 @@
 
 import { spawn, spawnSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import fs, { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
+import { open } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Worker } from 'node:worker_threads';
 
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -21,6 +24,7 @@ import { AGENT_FENCE_MS, DRAFTBOT_MB, DRAFTBOT_PATH, EMPTY_SHA, FENCE_MS, RELAY_
 import { Agent } from './agent.ts';
 import { DraftbotService } from './draftbot.ts';
 import { Cgroups } from './cgroups.ts';
+import { HeartbeatWatch } from './heartbeat-watch.ts';
 import type { Log } from './jvm.ts';
 import { procStartTicks } from './jvm.ts';
 
@@ -339,7 +343,7 @@ describe('host agent', () => {
 		clock.t += 60_000;
 		first.agent.tick();
 		expect(fenced(first.agent)).toBe(false);
-		first.agent.close();
+		await first.agent.shutdown('SIGTERM');
 		const logged: { what: string; data?: Record<string, unknown> }[] = [];
 		const second = await startAgent(home, cg, undefined, (what, data) => void logged.push({ what, data }));
 		clock.t += 39_000;
@@ -384,7 +388,7 @@ describe('host agent', () => {
 		await until('warm', () => t.lines.length === 1);
 		const pid = first.agent.jvms.get('h1')!.pid;
 		c.client.close();
-		first.agent.close();
+		await first.agent.shutdown('SIGTERM');
 		clock.t += 6_000;
 		const second = await startAgent(home, cg);
 		second.agent.tick();
@@ -439,7 +443,7 @@ describe('host agent', () => {
 		tr1.release();
 		await until('release recorded', () => JSON.parse(readFileSync(join(home, 'jvms', 'h1', 'jvm.json'), 'utf8')).acked === '{"t":"warm"}\n'.length);
 		c1.client.close();
-		first.agent.close();
+		await first.agent.shutdown('SIGTERM');
 		// While no agent runs, the JVM keeps printing into its file.
 		writeFileSync(join(home, 'jvms', 'h1', 'in.fifo'), '{"t":"while-away"}\n', { flag: 'a' });
 		await until('printed while away', () => readFileSync(join(home, 'jvms', 'h1', 'out.jsonl'), 'utf8').includes('while-away'));
@@ -620,10 +624,182 @@ describe("the unit's cgroup cleanup and retraction", () => {
 		// The exact precondition a canary restart hit: the draft bot is capped and up.
 		expect(systemdCanPlaceMain(cg.service)).toBe(false);
 
-		agent.shutdown('SIGTERM');
+		await agent.shutdown('SIGTERM');
 
 		expect(systemdCanPlaceMain(cg.service)).toBe(true);
 		expect(pidAlive(jvmPid)).toBe(true);
 		expect(agent.cgroups.liveLeaves().get('h1')).toEqual([jvmPid]);
+	});
+});
+
+/**
+ * A claw disk CI saturates (claw-9, 2026-12): every journal wait on a file whose name matches `slow`
+ * takes `SLOW_DISK_MS` and holds the thread that asked, as ext4 holds it while the commit carrying
+ * CI's data is written: the flush (`fsyncSync`), and, unless `flushOnly`, the create of its temporary
+ * file and the rename over it, both of which wait when the journal blocks they touch are in that
+ * commit (sampled on claw-9's agent: `ext4_create` → `jbd2_journal_get_write_access`). A flush
+ * through the thread pool (`FileHandle.sync`) waits there, and the loop goes on. The agent's
+ * heartbeat timer runs on that loop, so the loop's worst delay, by the agent's own
+ * `HeartbeatWatch`, is how late a heartbeat went out.
+ */
+const SLOW_DISK_MS = 1000;
+type DiskWait = { op: 'flush' | 'create' | 'rename'; file: string; onLoop: boolean };
+
+/** The disk's wait, on the thread that asked for it. */
+const blockThisThread = (ms: number): void => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+/** The disk's wait on another thread, as libuv's pool waits for a `FileHandle.sync`; resolves when it ends. */
+const blockAnotherThread = (ms: number): Promise<void> =>
+	new Promise((resolve, reject) => {
+		new Worker(`Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${ms})`, { eval: true }).once('exit', () => resolve()).once('error', reject);
+	});
+
+async function onSlowDisk(slow: RegExp, act: () => Promise<void>, opts: { flushOnly?: boolean } = {}): Promise<{ loopMaxMs: number; waits: DiskWait[] }> {
+	const waits: DiskWait[] = [];
+	const base = (path: string): string => path.split('/').pop()!;
+	const nameOf = (fd: number): string => base(readlinkSync(`/proc/self/fd/${fd}`));
+	const onLoop = (op: DiskWait['op'], file: string): void => {
+		waits.push({ op, file, onLoop: true });
+		blockThisThread(SLOW_DISK_MS);
+	};
+	const real = { fsyncSync: fs.fsyncSync, openSync: fs.openSync, renameSync: fs.renameSync };
+	const probe = await open(import.meta.filename, 'r');
+	const handles = Object.getPrototypeOf(probe) as { sync(this: { fd: number }): Promise<void> };
+	await probe.close();
+	const sync = handles.sync;
+	Object.assign(fs, {
+		fsyncSync: (fd: number) => {
+			if (slow.test(nameOf(fd))) onLoop('flush', nameOf(fd));
+			return real.fsyncSync(fd);
+		},
+		...(opts.flushOnly
+			? {}
+			: {
+					openSync: (path: fs.PathLike, flags?: fs.OpenMode, mode?: fs.Mode) => {
+						if (slow.test(base(String(path))) && flags === 'w') onLoop('create', base(String(path)));
+						return real.openSync(path, flags ?? 'r', mode);
+					},
+					renameSync: (from: fs.PathLike, to: fs.PathLike) => {
+						if (slow.test(base(String(to)))) onLoop('rename', base(String(to)));
+						return real.renameSync(from, to);
+					},
+				}),
+	});
+	syncBuiltinESMExports();
+	handles.sync = async function (this: { fd: number }) {
+		const file = nameOf(this.fd);
+		if (!slow.test(file)) return sync.call(this);
+		waits.push({ op: 'flush', file, onLoop: false });
+		await blockAnotherThread(SLOW_DISK_MS);
+	};
+	const watch = new HeartbeatWatch(100, Date.now);
+	try {
+		watch.beat();
+		await act();
+		return { loopMaxMs: watch.loopMaxMs(), waits };
+	} finally {
+		watch.stop();
+		Object.assign(fs, real);
+		syncBuiltinESMExports();
+		handles.sync = sync;
+	}
+}
+
+describe('on a claw disk that takes a second for a journal commit, the heartbeat still goes out on time', () => {
+	const ON_TIME = SLOW_DISK_MS / 2;
+	const WAIT = 10_000;
+
+	it('the coordinator-heard clock', { timeout: 30_000 }, async () => {
+		const home = scratch();
+		const { port } = await startAgent(home);
+		await coordinator(port, fakeRuntime());
+		const heard = join(home, 'coordinator-heard');
+		await until('heard on disk', () => existsSync(heard), WAIT);
+		const { loopMaxMs, waits } = await onSlowDisk(/^coordinator-heard/, async () => {
+			clock.t += 1500;
+			await until('heard again', () => readFileSync(heard, 'utf8') === String(clock.t), WAIT);
+		});
+		expect(waits.filter((w) => w.onLoop)).toEqual([]);
+		expect(loopMaxMs).toBeLessThan(ON_TIME);
+	});
+
+	it("a restarting coordinator's hold", { timeout: 30_000 }, async () => {
+		const home = scratch();
+		const { port } = await startAgent(home);
+		const { client } = await coordinator(port, fakeRuntime());
+		const hold = join(home, 'coordinator-hold');
+		const { loopMaxMs, waits } = await onSlowDisk(/^coordinator-hold/, async () => {
+			client.hold(90_000);
+			await until('hold on disk', () => existsSync(hold) && Number(readFileSync(hold, 'utf8')) > 0, WAIT);
+		});
+		expect(waits.filter((w) => w.onLoop)).toEqual([]);
+		expect(loopMaxMs).toBeLessThan(ON_TIME);
+	});
+
+	// Not off the loop: the launch writes its record with the rest of the run directory, so a JVM
+	// never runs unrecorded. Only its flush is gone.
+	it("a JVM's run record at launch, not flushed", { timeout: 30_000 }, async () => {
+		const home = scratch();
+		const { port } = await startAgent(home);
+		const { launcher } = await coordinator(port, fakeRuntime());
+		const { loopMaxMs, waits } = await onSlowDisk(/^jvm\.json/, async () => {
+			const t = collect(launcher.launch('h1', { xmxMb: 1000 }));
+			await until('warm', () => t.lines.length === 1, WAIT);
+		}, { flushOnly: true });
+		expect(existsSync(join(home, 'jvms', 'h1', 'jvm.json'))).toBe(true);
+		expect(waits.filter((w) => w.onLoop)).toEqual([]);
+		expect(loopMaxMs).toBeLessThan(ON_TIME);
+	});
+
+	it("a JVM's run record as the coordinator acknowledges its lines", { timeout: 30_000 }, async () => {
+		const home = scratch();
+		const { port } = await startAgent(home);
+		const { launcher } = await coordinator(port, fakeRuntime());
+		const transport = launcher.launch('h1', { xmxMb: 1000 });
+		const t = collect(transport);
+		await until('warm', () => t.lines.length === 1, WAIT);
+		const record = join(home, 'jvms', 'h1', 'jvm.json');
+		const acked = (): number => (JSON.parse(readFileSync(record, 'utf8')) as { acked: number }).acked;
+		await until('warm acknowledged', () => acked() > 0, WAIT);
+		const before = acked();
+		const { loopMaxMs, waits } = await onSlowDisk(/^jvm\.json/, async () => {
+			transport.send('{"t":"start","match":"m1"}');
+			await until('echo', () => t.lines.length === 2, WAIT);
+			await until('echo acknowledged', () => acked() > before, WAIT);
+		});
+		expect(waits.filter((w) => w.onLoop)).toEqual([]);
+		expect(loopMaxMs).toBeLessThan(ON_TIME);
+	});
+
+	it("a JVM's exit record", { timeout: 30_000 }, async () => {
+		const home = scratch();
+		const { agent, port } = await startAgent(home);
+		const { launcher } = await coordinator(port, fakeRuntime());
+		const transport = launcher.launch('h1', { xmxMb: 1000 });
+		const t = collect(transport);
+		await until('warm', () => t.lines.length === 1, WAIT);
+		// Let go first: a coordinator that hears the exit forgets the JVM, and its run directory with it.
+		const jvm = agent.jvms.get('h1')!;
+		transport.release();
+		await until('released', () => !jvm.attached, WAIT);
+		const exitRecord = join(home, 'jvms', 'h1', 'exit.json');
+		const { loopMaxMs, waits } = await onSlowDisk(/^exit\.json/, async () => {
+			jvm.kill('killed by the test');
+			await until('exit recorded', () => existsSync(exitRecord), WAIT);
+		});
+		expect(JSON.parse(readFileSync(exitRecord, 'utf8'))).toMatchObject({ reason: 'killed by the test' });
+		expect(waits.filter((w) => w.onLoop)).toEqual([]);
+		expect(loopMaxMs).toBeLessThan(ON_TIME);
+	});
+
+	it('the artifact manifest, which is still flushed, off the loop', { timeout: 30_000 }, async () => {
+		const home = scratch();
+		const { port } = await startAgent(home);
+		const { loopMaxMs, waits } = await onSlowDisk(/^artifacts\.json/, async () => {
+			await coordinator(port, fakeRuntime());
+		});
+		expect(waits.filter((w) => w.onLoop)).toEqual([]);
+		// Every install flushed it: artifacts outlive a reboot.
+		expect(waits.filter((w) => w.op === 'flush').length).toBeGreaterThanOrEqual(4);
+		expect(loopMaxMs).toBeLessThan(ON_TIME);
 	});
 });
