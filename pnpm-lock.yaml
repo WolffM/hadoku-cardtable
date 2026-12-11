@@ -124,10 +124,10 @@ importers:
         version: link:../../packages/ui-shell
       '@wolffm/game-stats-ui':
         specifier: npm:@hadoku/game-stats-ui@0.1.23
-        version: '@hadoku/game-stats-ui@0.1.23(@hadoku/prefs-client@1.2.6(react@19.2.8)(zod@4.6.7))(@hadoku/themes@5.14.28(react@19.2.8))(react@19.2.8)'
+        version: '@hadoku/game-stats-ui@0.1.23(@hadoku/prefs-client@1.2.7(react@19.2.8)(zod@4.6.7))(@hadoku/themes@5.14.28(react@19.2.8))(react@19.2.8)'
       '@wolffm/prefs-client':
-        specifier: npm:@hadoku/prefs-client@1.2.6
-        version: '@hadoku/prefs-client@1.2.6(react@19.2.8)(zod@4.6.7)'
+        specifier: npm:@hadoku/prefs-client@1.2.7
+        version: '@hadoku/prefs-client@1.2.7(react@19.2.8)(zod@4.6.7)'
       '@wolffm/rooms-protocol':
         specifier: npm:@hadoku/rooms-protocol@0.45.173
         version: '@hadoku/rooms-protocol@0.45.173'
@@ -250,8 +250,8 @@ importers:
         specifier: ^2.6.2
         version: 2.6.2
       '@wolffm/prefs-client':
-        specifier: npm:@hadoku/prefs-client@1.2.6
-        version: '@hadoku/prefs-client@1.2.6(react@19.2.8)(zod@4.6.7)'
+        specifier: npm:@hadoku/prefs-client@1.2.7
+        version: '@hadoku/prefs-client@1.2.7(react@19.2.8)(zod@4.6.7)'
       '@wolffm/rooms-protocol':
         specifier: npm:@hadoku/rooms-protocol@0.45.173
         version: '@hadoku/rooms-protocol@0.45.173'
@@ -303,10 +303,10 @@ importers:
         version: link:../../../packages/ui-shell
       '@wolffm/game-stats-ui':
         specifier: npm:@hadoku/game-stats-ui@0.1.23
-        version: '@hadoku/game-stats-ui@0.1.23(@hadoku/prefs-client@1.2.6(react@19.2.8)(zod@4.6.7))(@hadoku/themes@5.14.28(react@19.2.8))(react@19.2.8)'
+        version: '@hadoku/game-stats-ui@0.1.23(@hadoku/prefs-client@1.2.7(react@19.2.8)(zod@4.6.7))(@hadoku/themes@5.14.28(react@19.2.8))(react@19.2.8)'
       '@wolffm/prefs-client':
-        specifier: npm:@hadoku/prefs-client@1.2.6
-        version: '@hadoku/prefs-client@1.2.6(react@19.2.8)(zod@4.6.7)'
+        specifier: npm:@hadoku/prefs-client@1.2.7
+        version: '@hadoku/prefs-client@1.2.7(react@19.2.8)(zod@4.6.7)'
       '@wolffm/rooms-protocol':
         specifier: npm:@hadoku/rooms-protocol@0.45.173
         version: '@hadoku/rooms-protocol@0.45.173'
@@ -363,8 +363,8 @@ importers:
         specifier: workspace:*
         version: link:../service-kernel
       '@wolffm/prefs-client':
-        specifier: npm:@hadoku/prefs-client@1.2.6
-        version: '@hadoku/prefs-client@1.2.6(react@19.2.8)(zod@4.6.7)'
+        specifier: npm:@hadoku/prefs-client@1.2.7
+        version: '@hadoku/prefs-client@1.2.7(react@19.2.8)(zod@4.6.7)'
       '@wolffm/rooms-protocol':
         specifier: npm:@hadoku/rooms-protocol@0.45.173
         version: '@hadoku/rooms-protocol@0.45.173'
@@ -397,8 +397,8 @@ importers:
         specifier: workspace:*
         version: link:../ui-shell
       '@wolffm/prefs-client':
-        specifier: npm:@hadoku/prefs-client@1.2.6
-        version: '@hadoku/prefs-client@1.2.6(react@19.2.8)(zod@4.6.7)'
+        specifier: npm:@hadoku/prefs-client@1.2.7
+        version: '@hadoku/prefs-client@1.2.7(react@19.2.8)(zod@4.6.7)'
       '@wolffm/rooms-client':
         specifier: npm:@hadoku/rooms-client@0.45.173
         version: '@hadoku/rooms-client@0.45.173(react@19.2.8)(socket.io-client@4.8.4)'
@@ -506,8 +506,8 @@ importers:
         specifier: workspace:*
         version: link:../platform-wire
       '@wolffm/prefs-client':
-        specifier: npm:@hadoku/prefs-client@1.2.6
-        version: '@hadoku/prefs-client@1.2.6(react@19.2.8)(zod@4.6.7)'
+        specifier: npm:@hadoku/prefs-client@1.2.7
+        version: '@hadoku/prefs-client@1.2.7(react@19.2.8)(zod@4.6.7)'
       '@wolffm/themes':
         specifier: npm:@hadoku/themes@5.14.28
         version: '@hadoku/themes@5.14.28(react@19.2.8)'
@@ -787,8 +787,8 @@ packages:
       '@wolffm/themes': ^5.8.0
       react: ^18.0.0 || ^19.0.0
 
-  '@hadoku/prefs-client@1.2.6':
-    resolution: {integrity: sha512-J0e5wGRcNfaJr0kGpDShjXTLO8jXFDnlAVcaAc4yTNeN+C1a8w7pmezaZL/QkPj2cBO7wmxwVQSTwJuvHGdwPA==}
+  '@hadoku/prefs-client@1.2.7':
+    resolution: {integrity: sha512-rR7UjFX18c3MAySC/lbINWSvJx7KwWmBOYq6p0nKzM4Oaku8z4t0x4pYA9Z507PIPfBaJnzK98XF47dTwjvGbw==}
     engines: {node: '>=18'}
     peerDependencies:
       react: ^18.0.0 || ^19.0.0
@@ -2460,13 +2460,13 @@ snapshots:
     optionalDependencies:
       react: 19.2.8
 
-  '@hadoku/game-stats-ui@0.1.23(@hadoku/prefs-client@1.2.6(react@19.2.8)(zod@4.6.7))(@hadoku/themes@5.14.28(react@19.2.8))(react@19.2.8)':
+  '@hadoku/game-stats-ui@0.1.23(@hadoku/prefs-client@1.2.7(react@19.2.8)(zod@4.6.7))(@hadoku/themes@5.14.28(react@19.2.8))(react@19.2.8)':
     dependencies:
-      '@wolffm/prefs-client': '@hadoku/prefs-client@1.2.6(react@19.2.8)(zod@4.6.7)'
+      '@wolffm/prefs-client': '@hadoku/prefs-client@1.2.7(react@19.2.8)(zod@4.6.7)'
       '@wolffm/themes': '@hadoku/themes@5.14.28(react@19.2.8)'
       react: 19.2.8
 
-  '@hadoku/prefs-client@1.2.6(react@19.2.8)(zod@4.6.7)':
+  '@hadoku/prefs-client@1.2.7(react@19.2.8)(zod@4.6.7)':
     dependencies:
       zod: 4.6.7
     optionalDependencies:
@@ -2498,7 +2498,7 @@ snapshots:
 
   '@hadoku/themes@5.14.28(react@19.2.8)':
     dependencies:
-      '@wolffm/prefs-client': '@hadoku/prefs-client@1.2.6(react@19.2.8)(zod@4.6.7)'
+      '@wolffm/prefs-client': '@hadoku/prefs-client@1.2.7(react@19.2.8)(zod@4.6.7)'
       zod: 4.6.7
     optionalDependencies:
       react: 19.2.8
@@ -2506,7 +2506,7 @@ snapshots:
   '@hadoku/watchparty-ui@0.45.173(@hadoku/task-ui-components@4.23.58(@hadoku/themes@5.14.28(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:
       '@wolffm/cdn-client': '@hadoku/cdn-client@2.1.3(react@19.2.8)'
-      '@wolffm/prefs-client': '@hadoku/prefs-client@1.2.6(react@19.2.8)(zod@4.6.7)'
+      '@wolffm/prefs-client': '@hadoku/prefs-client@1.2.7(react@19.2.8)(zod@4.6.7)'
       '@wolffm/rooms-protocol': '@hadoku/rooms-protocol@0.45.173'
       '@wolffm/themes': '@hadoku/themes@5.14.28(react@19.2.8)'
       react: 19.2.8
