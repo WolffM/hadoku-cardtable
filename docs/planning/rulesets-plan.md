@@ -126,6 +126,18 @@ Sol Ring's tile shows 3; Sol Ring + Mana Crypt + Mystical Tutor reads 10/10 and 
 Made dead: nothing is replaced; `rulePoints`' room-only path stays (drafted builds use it). If the coin is drawn by
 a new tile component, `DeckView.tsx`'s `DeckPoints` moves beside it rather than being copied.
 
+**Shared components only (operator, 2026-12-10).** This is the existing builder with a format's rules handed in,
+not a new screen: no new tile, meter, filter row, deck bar or basics counter. The coin is drawn inside
+`DeckEditor`'s own `search-result` tile beside its `×n` badge; the meter is `DeckPoints` (`DeckView.tsx`:140), grown
+in place, so the drafted-build and room paths get the same cells; the "pointed only" toggle is one more field of
+`DeckEditor`'s `PoolFilter` (:221) and one more chip in its existing filter row. Anything the two builders need
+alike lives once, in `DeckEditor`/`DeckView`; a CHL-only branch is a `rules` check, never a forked component.
+The diff is reviewed for this: jscpd before/after shows no new clone.
+
+Mockup rulings (operator, 2026-12-10, on the artifact): **no points panel** beside the deck (the meter in the deck
+bar and the coins on the piles say it all; the land counters stay where the builder has them), and the "pointed
+only" chip is the **P coin alone, no count**.
+
 Not in it: a CHL tab or CHL library decks in the constructed screen (w133's deferral stands); per-room point
-overrides in the builder.
+overrides in the builder; a points panel listing the deck's pointed cards.
 
