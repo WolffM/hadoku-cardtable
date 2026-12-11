@@ -122,7 +122,7 @@ import { uiPx } from '@hadoku/ui-shell/settings';
 import { transformOf, usePanZoom, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP } from './pan.ts';
 import { cardHeightOf, cssPx, gridAt, largestCard, pilesAt, useBox } from '../components/cardFit.ts';
 import { MV_CAP, groupCards, mvLabel, isCreatureFace, isLandFace, passesColors, sortCards, type SortKey } from './cardOrder.ts';
-import { addCopy, cardIndex, cardRuleOf, draftedSeat, emptyBuild, mainSummary, namedCardPool, removeCopy, withSuggestedBasics } from './build.ts';
+import { addCopy, cardIndex, cardRuleOf, draftedSeat, type CardRule, emptyBuild, mainSummary, namedCardPool, removeCopy, withSuggestedBasics } from './build.ts';
 import { useNamedArt } from '../screens/libraryPeek.ts';
 import type { SeatChoice, TablesClient, Verdict } from '../screens/tables.ts';
 import './deckEditor.css';
@@ -229,10 +229,13 @@ interface PoolFilter {
   colors: ReadonlySet<ColorSymbolId>;
   type: TypeFilter | null;
   mv: number | null;
+  /** Only the cards the rules' points list names. */
+  pointed: boolean;
 }
 
-function matchesFilter(card: DraftCard, f: PoolFilter): boolean {
+function matchesFilter(card: DraftCard, f: PoolFilter, ruleOf: (name: string) => CardRule): boolean {
   if (!passesColors(card, f.colors)) return false;
+  if (f.pointed && ruleOf(card.name).points === 0) return false;
   if (f.type === 'creature' && !isCreatureFace(card)) return false;
   if (f.type === 'spell' && (isCreatureFace(card) || isLandFace(card))) return false;
   if (f.type === 'land' && !isLandFace(card)) return false;
@@ -411,7 +414,7 @@ export function DeckEditor({
   const autoBasics = (): void => setDeck((d) => withSuggestedBasics(d, poolIndex, minMain));
 
   /* ── the pool's filter and sort ── */
-  const [filter, setFilter] = useState<PoolFilter>({ colors: new Set(), type: null, mv: null });
+  const [filter, setFilter] = useState<PoolFilter>({ colors: new Set(), type: null, mv: null, pointed: false });
   const [sort, setSort] = useState<SortKey>('mv');
   // Pick order is the pool's own: a tile is ranked by the first pick of its card.
   const pickRank = useMemo(() => {
@@ -423,10 +426,12 @@ export function DeckEditor({
     return rank;
   }, [pool]);
   const shownPool = useMemo(() => {
-    const kept = sideTiles.filter((t) => matchesFilter(t.face, filter));
+    // "Pointed cards" holds only while the rules list points: its chip goes with them.
+    const applied = rules?.points === undefined ? { ...filter, pointed: false } : filter;
+    const kept = sideTiles.filter((t) => matchesFilter(t.face, applied, ruleOf));
     const arrived = sort === 'pick' ? [...kept].sort((a, b) => (pickRank.get(a.key) ?? Infinity) - (pickRank.get(b.key) ?? Infinity)) : kept;
     return sortCards(arrived, sort, faceOf);
-  }, [sideTiles, filter, sort, pickRank]);
+  }, [sideTiles, filter, sort, pickRank, ruleOf, rules]);
   /** How many of each name the deck holds, counted once a render rather than once a result (a search's `×n`). */
   const copies = useMemo(() => {
     const n = new Map<string, number>();
@@ -583,6 +588,14 @@ export function DeckEditor({
   // The server's word, or with none to ask, the rules' own: nothing past the floor refused.
   const judged: 'pending' | 'legal' | 'illegal' =
     verdict !== null ? (verdict.legal ? 'legal' : 'illegal') : seat === null && rules !== undefined ? (ruleIssues.length === 0 ? 'legal' : 'illegal') : 'pending';
+  /** A tile's points coin under the rules (none unlisted): over when adding it from the top area would pass the cap. */
+  const coinOf = (t: Tile, from: Area): Coin | undefined => {
+    const rule = ruleOf(t.face.name);
+    if (rule.points === 0) return undefined;
+    const cap = rules?.maxPoints;
+    const adds = from === 'pool' && (copies.get(t.face.name) ?? 0) < rule.copies;
+    return { points: rule.points, over: adds && points !== null && typeof cap === 'number' && points.total + rule.points > cap };
+  };
   const flash = (t: Tile, area: Area): boolean => landed !== null && landed.to === area && landed.key === t.key;
 
   return (
@@ -653,31 +666,33 @@ export function DeckEditor({
               </button>
             ))}
           </div>
+          {rules?.points !== undefined && (
+            <button
+              type="button"
+              className="deck-editor__chip"
+              data-testid="pointed-only"
+              aria-pressed={filter.pointed}
+              title="pointed cards"
+              aria-label="pointed cards"
+              onClick={() => setFilter((f) => ({ ...f, pointed: !f.pointed }))}
+            >
+              <span className="deck-editor__coin">P</span>
+            </button>
+          )}
           <span className="deck-editor__spacer" />
           <CardSortBar sort={sort} onSort={setSort} colors={filter.colors} onColors={(colors) => setFilter((f) => ({ ...f, colors }))} counted={played} />
         </div>
         <div className="deck-editor__grid" data-testid="side-grid" ref={setPoolViewport} style={fit === null ? undefined : { flexBasis: `${fit.gridH}px` }}>
           <div className="deck-editor__surface" style={{ transform: transformOf(panZoom.view.zoom, panZoom.view.pool) }}>
             {shownPool.map((t) => {
-              if (!results) return <EditorCard key={`${t.key}#${t.copy}`} tile={t} from="pool" onMove={toMain} flash={flash(t, 'pool') ? landed!.n : 0} />;
-              const rule = ruleOf(t.face.name);
+              if (!results) return <EditorCard key={`${t.key}#${t.copy}`} tile={t} from="pool" onMove={toMain} flash={flash(t, 'pool') ? landed!.n : 0} coin={coinOf(t, 'pool')} />;
               const played = copies.get(t.face.name) ?? 0;
               return (
-                <div key={t.key} className="deck-editor__result" data-testid="search-result" data-name={t.face.name} data-banned={rule.copies === 0 ? '' : undefined}>
-                  <EditorCard tile={t} from="pool" onMove={toMain} flash={0} />
+                <div key={t.key} className="deck-editor__result" data-testid="search-result" data-name={t.face.name} data-banned={ruleOf(t.face.name).copies === 0 ? '' : undefined}>
+                  <EditorCard tile={t} from="pool" onMove={toMain} flash={0} coin={coinOf(t, 'pool')} />
                   {played > 0 && (
                     <span className="deck-editor__badge" data-testid="result-count">
                       ×{played}
-                    </span>
-                  )}
-                  {rule.points > 0 && (
-                    <span
-                      className="deck-editor__coin"
-                      data-testid="result-points"
-                      data-over={played < rule.copies && points !== null && typeof rules?.maxPoints === 'number' && points.total + rule.points > rules.maxPoints ? '' : undefined}
-                      title="points"
-                    >
-                      {rule.points}
                     </span>
                   )}
                 </div>
@@ -741,7 +756,7 @@ export function DeckEditor({
                   head={mvLabel(mv)}
                   items={pile}
                   cols={fit?.cols[mv] ?? 1}
-                  render={(t) => <EditorCard key={`${t.key}#${t.copy}`} tile={t} from="deck" onMove={toSide} flash={flash(t, 'deck') ? landed!.n : 0} />}
+                  render={(t) => <EditorCard key={`${t.key}#${t.copy}`} tile={t} from="deck" onMove={toSide} flash={flash(t, 'deck') ? landed!.n : 0} coin={coinOf(t, 'deck')} />}
                 />
               ))}
               <CardPile
@@ -752,7 +767,7 @@ export function DeckEditor({
                 cols={fit?.cols[piles.length] ?? 1}
                 render={({ tile, n }) => (
                   <div key={`${tile.key}#${tile.basic ? 'b' : 'm'}`} className="deck-editor__landcard">
-                    <EditorCard tile={tile} from="deck" onMove={toSide} flash={flash(tile, 'deck') ? landed!.n : 0} />
+                    <EditorCard tile={tile} from="deck" onMove={toSide} flash={flash(tile, 'deck') ? landed!.n : 0} coin={coinOf(tile, 'deck')} />
                     {n > 1 && (
                       <span className="deck-editor__badge" data-testid="land-count">
                         ×{n}
@@ -827,8 +842,14 @@ function groupLands(lands: readonly Tile[]): Array<{ tile: Tile; n: number }> {
   return [...groups.values()];
 }
 
-/** A tile in either area: click moves it, and it drags to the other area. */
-function EditorCard({ tile, from, onMove, flash }: { tile: Tile; from: Area; onMove: (t: Tile) => void; flash: number }) {
+/** A card's points under the rules, and whether adding it would pass their cap. */
+interface Coin {
+  points: number;
+  over: boolean;
+}
+
+/** A tile in either area: click moves it, and it drags to the other area. A listed card carries its points coin. */
+function EditorCard({ tile, from, onMove, flash, coin }: { tile: Tile; from: Area; onMove: (t: Tile) => void; flash: number; coin?: Coin | undefined }) {
   const card = useRef<HTMLDivElement>(null);
   // Each move of the same card lands it from the start; the mark stays until another card moves.
   useLayoutEffect(() => {
@@ -837,6 +858,11 @@ function EditorCard({ tile, from, onMove, flash }: { tile: Tile; from: Area; onM
   return (
     <DraggableCard ref={card} className="deck-editor__card" data-flash={flash > 0 ? '' : undefined} data-name={tile.face.name} from={from} dragKey={tile.key}>
       <CardTile card={tile.face} onPick={() => onMove(tile)} />
+      {coin !== undefined && (
+        <span className="deck-editor__coin" data-testid="card-points" data-over={coin.over ? '' : undefined} title="points">
+          {coin.points}
+        </span>
+      )}
     </DraggableCard>
   );
 }

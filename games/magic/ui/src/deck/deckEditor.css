@@ -199,6 +199,8 @@
 /* ── a card ── */
 
 .deck-editor__card {
+  position: relative;
+  isolation: isolate;
   width: var(--cw);
   flex: 0 0 auto;
   cursor: grab;
@@ -695,33 +697,42 @@
   position: relative;
 }
 
-/* A result's points under the format's list: a gold coin, the danger colour when adding it passes the cap. */
+/* A card's points under the rules' list: a gold coin, on its tile's top right (beside a result's `×n`, which moves
+   over for it) and in the "pointed cards" chip; the danger colour when adding it would pass the cap. */
 .deck-editor__coin {
-  position: absolute;
-  right: 4px;
-  bottom: 4px;
-  z-index: 3;
-  min-width: 22px;
-  height: 22px;
+  min-width: 20px;
+  height: 20px;
   padding: 0 4px;
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border-radius: 999px;
-  border: 2px solid var(--bg);
   background: var(--medal-gold);
   color: var(--bg);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
-  box-shadow: 0 1px 4px var(--shadow);
-  pointer-events: none;
+  line-height: 1;
 }
 
 .deck-editor__coin[data-over] {
   background: var(--danger);
   color: var(--on-danger);
+}
+
+.deck-editor__card > .deck-editor__coin {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  z-index: 1;
+  border: 2px solid var(--bg);
+  box-shadow: 0 1px 4px var(--shadow);
+  pointer-events: none;
+}
+
+.deck-editor__result:has(> .deck-editor__card > .deck-editor__coin) > .deck-editor__badge {
+  right: 30px;
 }
 
 /* A result the format bans: dimmed and struck through, and a press adds nothing. */

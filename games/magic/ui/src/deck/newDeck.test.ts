@@ -270,7 +270,7 @@ describe('#/decks/new', () => {
 
     const sol = await find('Sol Ring');
     expect(search.asked.at(-1)).toEqual({ q: 'Sol Ring', sets: [] });
-    expect(within(sol).getByTestId('result-points').textContent).toBe('3');
+    expect(within(sol).getByTestId('card-points').textContent).toBe('3');
     expect(points().textContent).toBe('0/10');
     expect(cells()).toHaveLength(10);
     fireEvent.click(within(sol).getByTestId('card'));
@@ -287,8 +287,11 @@ describe('#/decks/new', () => {
     expect(screen.queryByTestId('deck-rules')).toBeNull();
 
     const tinker = await find('Tinker');
-    expect(within(tinker).getByTestId('result-points').hasAttribute('data-over')).toBe(true);
+    expect(within(tinker).getByTestId('card-points').hasAttribute('data-over')).toBe(true);
     fireEvent.click(within(tinker).getByTestId('card'));
+    const pileCoins = within(screen.getByTestId('main-grid')).getAllByTestId('card-points');
+    expect(pileCoins.map((c) => c.textContent).sort()).toEqual(['2', '3', '3', '5']);
+    expect(pileCoins.some((c) => c.hasAttribute('data-over'))).toBe(false);
     expect(points().textContent).toBe('13/10');
     expect(points().hasAttribute('data-over')).toBe(true);
     expect(cells()).toHaveLength(13);
@@ -300,9 +303,21 @@ describe('#/decks/new', () => {
     fireEvent.click(within(orb).getByTestId('card'));
     expect(within(resultNamed('Chaos Orb')).queryByTestId('result-count')).toBeNull();
 
+    fireEvent.change(screen.getByTestId('card-search'), { target: { value: 'r' } });
+    await waitFor(() => expect(results().length).toBeGreaterThan(CHL_CARDS.length));
+    expect(results().every((r) => within(r).queryByTestId('card-points') !== null)).toBe(false);
+    fireEvent.click(screen.getByTestId('pointed-only'));
+    expect(results().map((r) => r.dataset['name']).sort()).toEqual(['Mana Crypt', 'Mystical Tutor', 'Sol Ring', 'Tinker']);
+    expect(screen.getByTestId('pointed-only').textContent).toBe('P');
+
     expect(count()).toBe(4);
     expect(screen.getByTestId('deck-meter').textContent).toBe('4/100');
     expect(tables.checks).toEqual([]);
+
+    fireEvent.change(screen.getByTestId('built-format'), { target: { value: 'free' } });
+    expect(screen.queryByTestId('pointed-only')).toBeNull();
+    await waitFor(() => expect(results().length).toBeGreaterThan(CHL_CARDS.length));
+    expect(screen.queryByTestId('card-points')).toBeNull();
   });
 
   it('judges a full Canadian Highlander deck by its own rules, asking the gate nothing', async () => {
