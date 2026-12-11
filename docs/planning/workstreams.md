@@ -86,7 +86,7 @@ reports are not filed (kept below). The code rulings are R-* rows in the queue.
 
 | id | what | state |
 | --- | --- | --- |
-| L-M45, L-M46, L-M47 | merge four Major #1 guests into their named accounts (ids in the tracker's Major #1 notes, not here) | operator: command-station → Members → Merge into… |
+| L-M45, L-M46, L-M47 | merge three Major #1 guests into their named accounts (ids in the tracker's Major #1 notes, not here); the fourth was done 11-30 (the old account merged into the event one, edge log) | operator: command-station → Account → Guests (or Auth Keys if verified) → Merge into…; needs the admin session |
 | D-PPESTATS | prod stats holds one PPE match (2026-11-20, an unrated draft game vs the AI, in a PPE room); two constructed matches of 11-05 cannot be traced to an instance. PPE reports nothing since 797862037 | ruled 12-10: delete m-6fe387d0ee4f only; hadoku_site's #826 session deletes it from D1 and Postgres (asked 12-10) |
 | TUN | the tunnel's memory install, hadoku_site#822 | operator: one sudo command |
 | B-HP1 | the Postgres host's fstab line and monitoring/watchdog entry | operator |
