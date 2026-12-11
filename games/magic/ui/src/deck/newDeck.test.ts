@@ -2,7 +2,8 @@
 /*
  * A deck built from nothing (wave 125 §D): `build.ts`'s moves, and `#/decks/new` →
  * `#/decks/built:<uuid>` end to end over stub stores — search, add by search, counts above 1,
- * basics, name, save, reopen, delete.
+ * basics, name, save, reopen, delete; and Canadian Highlander, the one format with its rules in view
+ * (points on the results, the meter's cells, one of each, banned cards, the count against 100).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
@@ -17,7 +18,7 @@ import { currentRoute } from '@hadoku/game-ui/screens/route.ts';
 import type { Fetch } from '@hadoku/game-ui/http.ts';
 import { tablesClient, type TableFormat, type Verdict } from '../screens/tables.ts';
 import { DeckScreen } from '../screens/DeckScreen.tsx';
-import { addCopy, builtSeat, copiesOf, emptyBuild, removeCopy } from './build.ts';
+import { addCopy, builtSeat, CHL_FORMAT, copiesOf, emptyBuild, removeCopy } from './build.ts';
 import { dckTextOf } from '../draft/deckFromPool.ts';
 import { BUILT_PREFIX, type BuiltDeck, type BuiltDecksClient, type CardLookup, type CardSearch } from './builtDecks.ts';
 
@@ -32,6 +33,9 @@ afterEach(() => {
 const CARDS: DraftCard[] = (poolData as { cards: DraftCard[] }).cards.slice(0, 30).map((c, i) => ({ ...c, cardId: `cat:${i}` }));
 const isLand = (c: DraftCard): boolean => /\bLand\b/.test(c.typeLine);
 const SPELL = CARDS.find((c) => !isLand(c))!;
+/** Canadian Highlander's points cards (3, 5, 2, 3) and a card it bans, drawn as a pool spell under their names. */
+const CHL_CARDS: DraftCard[] = ['Sol Ring', 'Mana Crypt', 'Mystical Tutor', 'Tinker', 'Chaos Orb'].map((name, i) => ({ ...SPELL, name, cardId: `chl:${i}` }));
+const ALL = [...CARDS, ...CHL_CARDS];
 
 const ERA: TableFormat = { id: '2010-07-16', name: 'Standard (M11)', effective: '2010-07-16', sets: [SPELL.setCode], banned: [], cardCount: 1, source: 'standard', family: 'standard' };
 const FREE: TableFormat = { ...ERA, id: 'free', name: 'Free pick', sets: [], source: 'free' };
@@ -70,6 +74,7 @@ describe('build.ts — a deck from nothing', () => {
   it("asks the gate about an era's rules, and about nothing for Any card", () => {
     expect(builtSeat(ERA.id, emptyBuild('X'))?.rules).toEqual({ kind: 'standard', format: ERA.id });
     expect(builtSeat('free', emptyBuild('X'))).toBeNull();
+    expect(builtSeat(CHL_FORMAT, emptyBuild('X'))).toBeNull();
   });
 });
 
@@ -112,7 +117,7 @@ function stubSearch(): CardSearch & { asked: Array<{ q: string; sets: readonly s
   const search = async (q: string, sets: readonly string[]) => {
     asked.push({ q, sets });
     const lower = q.toLowerCase();
-    return CARDS.filter((c) => c.name.toLowerCase().includes(lower) && (sets.length === 0 || sets.includes(c.setCode)));
+    return ALL.filter((c) => c.name.toLowerCase().includes(lower) && (sets.length === 0 || sets.includes(c.setCode)));
   };
   return Object.assign(search, { asked });
 }
@@ -121,7 +126,7 @@ function stubLookup(): CardLookup & { asked: Array<{ names: readonly string[]; s
   const asked: Array<{ names: readonly string[]; sets: readonly string[] }> = [];
   const lookup = async (names: readonly string[], sets: readonly string[]) => {
     asked.push({ names, sets });
-    return names.map((n) => CARDS.find((c) => c.name.toLowerCase() === n.toLowerCase()) ?? null);
+    return names.map((n) => ALL.find((c) => c.name.toLowerCase() === n.toLowerCase()) ?? null);
   };
   return Object.assign(lookup, { asked });
 }
@@ -247,6 +252,78 @@ describe('#/decks/new', () => {
     expect(screen.getByTestId('deck-meter').dataset['verdict']).toBeUndefined();
     expect(tables.checks).toEqual([]);
     expect(screen.queryByTestId('deck-fault')).toBeNull();
+  });
+
+  it('builds Canadian Highlander: points on the tiles, ten cells to the cap, one of each, banned cards refused, against 100', async () => {
+    const search = stubSearch();
+    const tables = stubTables();
+    render(createElement(DeckScreen, props('new', stubBuilt(), search, tables)));
+    await screen.findByTestId('deck-editor');
+    fireEvent.change(screen.getByTestId('built-format'), { target: { value: CHL_FORMAT } });
+    const find = async (name: string): Promise<HTMLElement> => {
+      fireEvent.change(screen.getByTestId('card-search'), { target: { value: name } });
+      await waitFor(() => expect(results().some((r) => r.dataset['name'] === name)).toBe(true));
+      return resultNamed(name);
+    };
+    const points = (): HTMLElement => screen.getByTestId('deck-points');
+    const cells = (): HTMLElement[] => within(points()).queryAllByTestId('point-cell');
+
+    const sol = await find('Sol Ring');
+    expect(search.asked.at(-1)).toEqual({ q: 'Sol Ring', sets: [] });
+    expect(within(sol).getByTestId('result-points').textContent).toBe('3');
+    expect(points().textContent).toBe('0/10');
+    expect(cells()).toHaveLength(10);
+    fireEvent.click(within(sol).getByTestId('card'));
+    fireEvent.click(within(resultNamed('Sol Ring')).getByTestId('card'));
+    expect(within(resultNamed('Sol Ring')).getByTestId('result-count').textContent).toBe('×1');
+    expect(count()).toBe(1);
+
+    fireEvent.click(within(await find('Mana Crypt')).getByTestId('card'));
+    fireEvent.click(within(await find('Mystical Tutor')).getByTestId('card'));
+    expect(points().textContent).toBe('10/10');
+    expect(points().hasAttribute('data-over')).toBe(false);
+    expect(cells().map((c) => c.dataset['card'])).toEqual([...Array(3).fill('Sol Ring'), ...Array(5).fill('Mana Crypt'), ...Array(2).fill('Mystical Tutor')]);
+    expect(cells().some((c) => c.hasAttribute('data-over'))).toBe(false);
+    expect(screen.queryByTestId('deck-rules')).toBeNull();
+
+    const tinker = await find('Tinker');
+    expect(within(tinker).getByTestId('result-points').hasAttribute('data-over')).toBe(true);
+    fireEvent.click(within(tinker).getByTestId('card'));
+    expect(points().textContent).toBe('13/10');
+    expect(points().hasAttribute('data-over')).toBe(true);
+    expect(cells()).toHaveLength(13);
+    expect(cells().filter((c) => c.hasAttribute('data-over'))).toHaveLength(3);
+    expect(screen.getByTestId('deck-rules').textContent).toBe('13 points, the limit is 10');
+
+    const orb = await find('Chaos Orb');
+    expect(orb.hasAttribute('data-banned')).toBe(true);
+    fireEvent.click(within(orb).getByTestId('card'));
+    expect(within(resultNamed('Chaos Orb')).queryByTestId('result-count')).toBeNull();
+
+    expect(count()).toBe(4);
+    expect(screen.getByTestId('deck-meter').textContent).toBe('4/100');
+    expect(tables.checks).toEqual([]);
+  });
+
+  it('judges a full Canadian Highlander deck by its own rules, asking the gate nothing', async () => {
+    const tables = stubTables();
+    const built = stubBuilt();
+    const legal = await built.save({ name: 'Ten', format: CHL_FORMAT, dck: '[metadata]\nName=Ten\n[Main]\n1 Sol Ring\n1 Mana Crypt\n1 Mystical Tutor\n97 Island\n' });
+    const over = await built.save({ name: 'Thirteen', format: CHL_FORMAT, dck: '[metadata]\nName=Thirteen\n[Main]\n1 Sol Ring\n1 Mana Crypt\n1 Mystical Tutor\n1 Tinker\n96 Island\n' });
+    if (!legal.ok || !over.ok) throw new Error('save refused');
+    render(createElement(DeckScreen, props(legal.deck.id, built, stubSearch(), tables)));
+    await screen.findByTestId('deck-editor');
+    expect(count()).toBe(100);
+    expect((screen.getByTestId('built-format') as HTMLSelectElement).value).toBe(CHL_FORMAT);
+    await waitFor(() => expect(screen.getByTestId('deck-meter').dataset['verdict']).toBe('legal'));
+
+    cleanup();
+    render(createElement(DeckScreen, props(over.deck.id, built, stubSearch(), tables)));
+    await screen.findByTestId('deck-editor');
+    expect(count()).toBe(100);
+    await waitFor(() => expect(screen.getByTestId('deck-meter').dataset['verdict']).toBe('illegal'));
+    expect(screen.getByTestId('deck-rules').textContent).toBe('13 points, the limit is 10');
+    expect(tables.checks).toEqual([]);
   });
 
   it('says so for a built deck that is not there', async () => {
