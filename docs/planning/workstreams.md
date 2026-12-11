@@ -38,6 +38,7 @@ budget fixed up front.
 ## Now
 
 - **The next tournament:** prod is on v0.94.0 with a green full run behind it. Before the event: the tournament runbook below.
+- **R-CHLB closed 12-10** (57bb457ba, 0b2b9e045, 85a4bd73d; CI 48708044631 green; PPE on 85a4bd73d): Canadian Highlander in the deck builder, AF750 awaits ✅ on PPE; two pending release notes. The 12-10 rulings (332228e23) reached main mid-flight and took a second land.
 - **R-AGENTFSYNC closed 12-10** (0ce287d36, f0e3af218; CI 48692141911 green): the agent's run records are unflushed and written off the loop, the manifest flushed off it (a kernel-stack sample showed the wait in the temp file's create, not only the fsync). Deployed on claw-8/9/10 01:42–01:43Z, no agent-lost. #342 stays open: fleet-manager re-measures 12-14 ~02:07Z; close it if the stalls are gone.
 - **R-VERIFYQ closed 12-10** (52bbe1d77, #37 closed): main waited behind FULL runs, not verify lanes (12-03..12-10: full dispatches held 2.28 of 6 jdk21 slots in main's waits, the nightly 1.77, verify/* 0.30); forge-e2e max-parallel 3, forge-jvm 1. **Check the 12-11 10:00Z nightly never runs more than 3 forge-e2e shards at once;** re-measure ci:queue-health ticks naming cardtable on 12-17 (baseline 111 failing).
 - **R-PPEPOST closed 12-10** (dbae89e25, 79619bd49, 797862037; #32 closed): one notion of prod from the base prefix; off prod the ArchiveBot secret is withheld (announce, credits, calendar, snapshot off), match reports off, alerts logged only; PPE boot 23:29:57Z logged `archivebot-off`. R-VERIFYQ dispatched.
@@ -63,7 +64,6 @@ budget fixed up front.
 | X-L12 | the frame rate on weak machines (a Firefox 56 Hz session held 175 of 175 slow minutes on 12-03; L-AF638 folded in) | telemetry | w185 D: a page with no turns now reports every 5 min (b7947d71a), so the next event's numbers are per window; no single cause; the featured-card fix is parked on `verify/w185-d-fix` | M | no | — | — |
 | R-HOSTED | a game hosted in cardtable gets the start countdown and room settings it has standalone (NS-3b) | operator ruling 12-10 | held 12-10: bomberman's embed has Start, countdown and settings since bomberman f718436; only the unused relay path lacks them; back to the operator | M | no | — | — |
 | R-BUNDLE | every game is a bundle the site loads: no `@hadoku/magic-ui` imports in `apps/ui`, the route list leaves the platform (NU-9, GU-2) | operator ruling 12-10 | programme, after the next wave | L | no | — | — |
-| R-CHLB | Canadian Highlander in the deck builder (`#/decks/new`): a CHL format, each card's points on its search tile, the running points meter, 100 cards and one of each held as you build (`rulesets-plan.md`, "Canadian Highlander in the deck builder"; look: artifact AsEipyyY7bLBjEEiPDcKUf) | operator ruling 12-10 | single session dispatched 12-10 (spec in rulesets-plan.md) | M | no | — | `games/magic/ui/src/screens/DeckScreen.tsx`, `games/magic/ui/src/deck/{build.ts,DeckEditor.tsx,deckEditor.css}`, `e2e/w125-new-deck.spec.ts` |
 | R-SEAT | one seat path: the room's seats, the table's rules (Gauntlet hold, deck state, table lock) as hooks (LS-15) | operator ruling 12-10 | programme, after the next wave | L | no | — | — |
 
 ## Elsewhere: another repo owns it
@@ -114,6 +114,7 @@ reports are not filed (kept below). The code rulings are R-* rows in the queue.
 
 | id | what | from | expires | key | match |
 | --- | --- | --- | --- | --- | --- |
+| W-AGENTTMP | apps/agent/src/agent.test.ts manifest-off-the-loop case failed ENOTEMPTY on runner-tmp once (ci.yml 48701140671 unit 3/4, jit-claw-4), green on the next three runs | R-CHLB | 2027-01-09 | `hadoku-cardtable/unit/agent-manifest-enotempty` | `apps/agent/src/agent.test.ts` |
 | W-JVMOUTDISK | the Forge JVM appends out.jsonl to the same saturated ext4 root as CI; its writes may block the game thread, unmeasured | R-AGENTFSYNC | 2027-01-09 |  |  |
 | W-LAUNCHSTAGE | the agent's launch staging (mkdir, symlinks, fifo, jvm.json) still runs on its loop: one journal wait per JVM boot on a saturated claw disk | R-AGENTFSYNC | 2027-01-09 |  |  |
 | W-CANARYFIT | after an agent-lost the retired JVM still counts in the claw's slice, so the canary is refused "does not fit" and the claw stays out a cycle longer (claw-9 12-03 20:46Z) | R-AGENTFSYNC | 2027-01-09 |  |  |
@@ -173,6 +174,8 @@ reports are not filed (kept below). The code rulings are R-* rows in the queue.
 
 | id | what | size | expires | key | match |
 | --- | --- | --- | --- | --- | --- |
+| H-CHLE2E | no real-browser e2e drives the CHL builder (jsdom only) |  | 2027-01-09 |  | `e2e/w125-new-deck.spec.ts` |
+| H-CHLNAMES | a CHL built deck is judged locally, so a misspelt card name goes unchecked until a room seats it (/api/tables/check already takes {kind:free, deck}) |  | 2027-01-09 |  | `games/magic/ui/src/deck/build.ts` |
 | H-FLYFACE | `fly-jump.spec.ts` sees a face turned in both boxes only as a frame swap at the untap: mutation b7ae0f377 stayed green (48620538259) | S | 2027-01-08 | — | `e2e/fly-jump.spec.ts` |
 | H-CUBEREPORT | `carddata/reports/cube-resolution.json` still lists the six Omenpaths names unresolved, and resolve.test's report block expects 8; re-run `resolve-cubes` | S | 2027-01-08 | — | `games/magic/packages/carddata/reports/cube-resolution.json` `games/magic/packages/carddata/src/resolve.test.ts` |
 | H-SHORTLIST | `plan.test.ts` pins the cube shortlist count outside the cube files; a lane adding a cube owns it | S | 2027-01-08 | — | `games/magic/server/src/room/plan.test.ts` `cubes/**` |
