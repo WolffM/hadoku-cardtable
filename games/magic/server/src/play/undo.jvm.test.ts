@@ -5,9 +5,10 @@
  * (`undo` lines, `SeatController.java`) and rewinds on `rewind` (`SeatGui.java`), which `Match.restartAct(seat, 'ask', 'undo')` sends once the other seat
  * (or, on the press, the AI) allows.
  *
- * The default stop policy passes the caster's priority on its own spell (Q17, `passOwnSpell`), so the opponent
- * receives priority at once and, by ruling 2, the cast is already out of reach. These suites hold the stack
- * windows, as full control does, so a cast stays undoable while its caster holds priority over it.
+ * The history ends when the opponent ACTS (Forge's own `PhaseHandler` barrier, "Opponent acted"), not when it merely
+ * receives priority: the default stop policy passes the caster's priority on its own spell (Q17, `passOwnSpell`), so
+ * the opponent always receives priority at once, and a cast the AI only passed on stays undoable. Most suites hold the
+ * stack windows, as full control does, so a cast can be taken back while its caster holds priority over it too.
  */
 
 import { expect, it } from 'vitest';
@@ -27,8 +28,16 @@ const HOLD_STACK: StopPolicy = { ...DEFAULT_STOP_POLICY, passOwnSpell: false, pa
 
 type UndoLine = Extract<BridgeLine, { t: 'undo' }>;
 
-/** Seat 0 in its first main of turn 3 with `field` on its battlefield and `hand` in hand; seat 1 has a Forest. */
-function board(field: string[], hand: string[]): string {
+/** What seat 1 (the AI, or the second human) holds: a Forest and a Grizzly Bears in hand unless a case says otherwise. */
+interface Opponent {
+	field: string[];
+	hand: string[];
+}
+
+const QUIET: Opponent = { field: ['Forest'], hand: ['Grizzly Bears'] };
+
+/** Seat 0 in its first main of turn 3 with `field` on its battlefield and `hand` in hand; seat 1 holds `them`. */
+function board(field: string[], hand: string[], them: Opponent): string {
 	return [
 		'turn=3',
 		'activeplayer=human',
@@ -38,8 +47,8 @@ function board(field: string[], hand: string[]): string {
 		`humanhand=${hand.join(';')}`,
 		`humanbattlefield=${field.join(';')}`,
 		'humanlibrary=' + Array.from({ length: 20 }, () => 'Forest').join(';'),
-		'aihand=Grizzly Bears',
-		'aibattlefield=Forest',
+		`aihand=${them.hand.join(';')}`,
+		`aibattlefield=${them.field.join(';')}`,
 		'ailibrary=' + Array.from({ length: 20 }, () => 'Forest').join(';'),
 	].join('\n');
 }
@@ -51,8 +60,8 @@ function green(f: ServerFrame & Record<string, unknown>): unknown {
 	return choice === undefined ? undefined : [choice.key];
 }
 
-function start(config: JvmHostConfig, field: string[], hand: string[], aiOpponent: boolean): Promise<Scenario> {
-	return startScenario(config, { seed: 5, decks: DECKS, scenario: board(field, hand), skipOpening: true, aiOpponent, policy: HOLD_STACK, reply: green });
+function start(config: JvmHostConfig, field: string[], hand: string[], aiOpponent: boolean, them = QUIET, policy = HOLD_STACK): Promise<Scenario> {
+	return startScenario(config, { seed: 5, decks: DECKS, scenario: board(field, hand, them), skipOpening: true, aiOpponent, policy, reply: green });
 }
 
 const lastUndo = (s: Scenario, seat: number): UndoLine | null => (s.lines.findLast((l) => l.t === 'undo' && l.seat === seat) as UndoLine | undefined) ?? null;
@@ -184,19 +193,62 @@ forgeDescribe(`${title}: against the AI`, (config) => {
 	);
 
 	it(
-		'once the AI has held priority nothing before it is offered, and a mana ability that mills ends the history too',
+		'with the default stops a cast is passed for its caster, and once the AI only passed on it the cast is still taken back',
 		async () => {
-			const s = await start(config, ['Forest', 'Forest', 'Deranged Assistant'], ['Forest', 'Grizzly Bears'], true);
+			const s = await start(config, ['Forest', 'Forest'], ['Forest', 'Grizzly Bears'], true, QUIET, DEFAULT_STOP_POLICY);
 			try {
 				await waitUntil(() => inOwnMain(s, 0, 3), 'turn 3, seat 0 in its first main', 120_000, s);
-				await play(s, 'Grizzly Bears', 'items');
-				await waitUntil(() => undoable(s).includes(0), 'seat 0 can undo the cast', 10_000, s);
-				s.ok(0);
-				await waitUntil(() => s.zone(0, 'Battlefield').some((c) => c.name === 'Grizzly Bears'), 'the Bears resolved, the AI having passed', 30_000, s);
-				await priority(s, 0, 'priority after the Bears resolved');
-				expect(lastUndo(s, 0)?.can).toBe(false);
-				expect(undoable(s), 'the AI had priority: the cast is out of reach').toEqual([]);
+				const before = { hand: handNames(s), field: field(s), log: seat0Log(s) };
+				await play(s, 'Grizzly Bears', 'empty');
+				expect(s.zone(0, 'Battlefield').some((c) => c.name === 'Grizzly Bears'), 'the Bears resolved, the AI having passed').toBe(true);
+				expect(logged(s, 'undo'), 'nobody pressed anything').toEqual([]);
+				await waitUntil(() => undoable(s).includes(0), 'the AI only passed: seat 0 can still undo the cast', 10_000, s);
 
+				await undo(s);
+				expect(logged(s, 'undo')).toMatchObject([{ seat: 0, allowedBy: 'ai' }]);
+				await waitUntil(() => same(handNames(s), before.hand) && same(field(s), before.field), 'the Bears back in hand, both Forests untapped', 20_000, s);
+				expect(seat0Log(s), 'the cast left the log').toEqual(before.log);
+			} finally {
+				await s.stop();
+			}
+		},
+		300_000,
+	);
+
+	it(
+		'once the AI has acted nothing before it is offered',
+		async () => {
+			const them: Opponent = { field: ['Forest', 'Grizzly Bears'], hand: ['Giant Growth'] };
+			const s = await start(config, ['Mountain', 'Forest'], ['Shock'], true, them);
+			try {
+				await waitUntil(() => inOwnMain(s, 0, 3), 'turn 3, seat 0 in its first main', 120_000, s);
+				const bears = s.card(0, 'Battlefield', 'Grizzly Bears', 1);
+				const shock = s.card(0, 'Hand', 'Shock');
+				s.select(0, shock.id);
+				await waitUntil(() => { s.answerAsks(); return /target/i.test(s.prompt(0)); }, 'Shock asks its target', 20_000, s);
+				s.select(0, bears.id);
+				await priority(s, 0, 'priority back with Shock on the stack', 'items');
+				await waitUntil(() => undoable(s).includes(0), 'seat 0 can undo the Shock', 10_000, s);
+
+				s.ok(0);
+				await waitUntil(() => { s.answerAsks(); return s.zone(0, 'Hand', 1).length === 0; }, 'the AI cast Giant Growth to save its Bears', 30_000, s);
+				await priority(s, 0, 'priority over Giant Growth', 'items');
+				expect(lastUndo(s, 0)?.can).toBe(false);
+				expect(undoable(s), 'the AI acted: the Shock is out of reach').toEqual([]);
+				expect(s.match.restartAct(0, 'ask', 'undo')).toEqual({ ok: false, error: 'nothing-to-undo' });
+			} finally {
+				await s.stop();
+			}
+		},
+		300_000,
+	);
+
+	it(
+		'a mana ability that mills ends the history',
+		async () => {
+			const s = await start(config, ['Forest', 'Forest', 'Deranged Assistant'], ['Forest'], true);
+			try {
+				await waitUntil(() => inOwnMain(s, 0, 3), 'turn 3, seat 0 in its first main', 120_000, s);
 				await play(s, 'Forest', 'empty');
 				await waitUntil(() => undoable(s).includes(0), 'seat 0 can undo the land drop', 10_000, s);
 				await tap(s, 'Deranged Assistant');
