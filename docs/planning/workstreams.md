@@ -38,6 +38,7 @@ budget fixed up front.
 ## Now
 
 - **The next tournament:** prod is on v0.94.0 with a green full run behind it. Before the event: the tournament runbook below.
+- **R-VERIFYQ closed 12-10** (52bbe1d77, #37 closed): main waited behind FULL runs, not verify lanes (12-03..12-10: full dispatches held 2.28 of 6 jdk21 slots in main's waits, the nightly 1.77, verify/* 0.30); forge-e2e max-parallel 3, forge-jvm 1. **Check the 12-11 10:00Z nightly never runs more than 3 forge-e2e shards at once;** re-measure ci:queue-health ticks naming cardtable on 12-17 (baseline 111 failing).
 - **R-PPEPOST closed 12-10** (dbae89e25, 79619bd49, 797862037; #32 closed): one notion of prod from the base prefix; off prod the ArchiveBot secret is withheld (announce, credits, calendar, snapshot off), match reports off, alerts logged only; PPE boot 23:29:57Z logged `archivebot-off`. R-VERIFYQ dispatched.
 - **Board ↔ ci-autofix (12-10):** `node scripts/board/board.ts match|riders|sync|expire` (387d4f7ab, 438ffa227); ci-autofix calls match/riders (hadoku_site#837); `sync` runs daily 15:30 host time from the PPE tree, log-only until **12-17, when the tracker adds `--write`** to the crontab line. The 26 open issues are on the board (5 closed as done).
 - **Release v0.94.0 on prod 12-10** (dfa26ace7; Discord notes + credits posted). Post-w186 full Forge run 48631009049 green on 54f1148be (all 11 e2e + 4 jvm shards). `MyDeck.inTournament` deleted (edb9b38f6).
@@ -62,7 +63,6 @@ budget fixed up front.
 | R-HOSTED | a game hosted in cardtable gets the start countdown and room settings it has standalone (NS-3b) | operator ruling 12-10 | held 12-10: bomberman's embed has Start, countdown and settings since bomberman f718436; only the unused relay path lacks them; back to the operator | M | no | — | — |
 | R-BUNDLE | every game is a bundle the site loads: no `@hadoku/magic-ui` imports in `apps/ui`, the route list leaves the platform (NU-9, GU-2) | operator ruling 12-10 | programme, after the next wave | L | no | — | — |
 | R-SEAT | one seat path: the room's seats, the table's rules (Gauntlet hold, deck state, table lock) as hooks (LS-15) | operator ruling 12-10 | programme, after the next wave | L | no | — | — |
-| R-VERIFYQ | verify/* dispatches starve main's Forge runs on the jdk21 pool: `forge.yml:119` gives each dispatch its own concurrency group, so they are uncapped (sightings 11-06 → 12-07, ci:queue-health paged 12-01) (#37) | #37, tracker 12-10 | the tracker dispatches | S | no | `hadoku-cardtable/forge/verify-dispatch-starves-main` | `.github/workflows/forge.yml` |
 
 ## Elsewhere: another repo owns it
 
@@ -86,6 +86,7 @@ reports are not filed (kept below). The code rulings are R-* rows in the queue.
 | --- | --- | --- |
 | L-M45, L-M46, L-M47 | merge four Major #1 guests into their named accounts (ids in the tracker's Major #1 notes, not here) | operator: command-station → Members → Merge into… |
 | D-PPESTATS | prod stats holds one PPE match (2026-11-20, an unrated draft game vs the AI, in a PPE room); two constructed matches of 11-05 cannot be traced to an instance. PPE reports nothing since 797862037 | operator: delete or keep (nothing deleted) |
+| D-FULLRUN | the tracker's full Forge run after every wave: 43 runs 12-03..12-10 were 60 % of jdk21 runner-hours (301 of 504), about 7 runner-hours each and ~2.5 h each under the new cap; the nightly already runs everything once a day | operator: keep it, or rely on the nightly plus one full run on each release sha (recommended) |
 | TUN | the tunnel's memory install, hadoku_site#822 | operator: one sudo command |
 | B-HP1 | the Postgres host's fstab line and monitoring/watchdog entry | operator |
 | B-HP6 | retire the D1 game tables | **not safe (hadoku_site count check 12-10): D1 is still the live store**, 270 matches only in D1 (238 cardtable); prefs-client still points at prefs-api, the switch to /game-stats (plan step 6) never ran. Order: switch, re-copy, count again, retire; hadoku_site takes it to the operator. Cardtable's half: the prefs-client bump at the switch |
