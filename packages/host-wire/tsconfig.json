@@ -8,6 +8,9 @@
     "lib": ["ES2023"],
     "types": ["node"],
     "allowImportingTsExtensions": true,
+    // Node runs these files by stripping their types (the server, and `deploy.sh build`'s key
+    // step), so nothing in them may need compiling: no parameter properties, enums or namespaces.
+    "erasableSyntaxOnly": true,
     "noEmit": true,
     "declaration": false,
     "sourceMap": false

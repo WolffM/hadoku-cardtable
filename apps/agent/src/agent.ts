@@ -33,6 +33,7 @@ import {
 	HOLD_MAX_MS,
 	HOST_ID,
 	JVM_ARTIFACT_KINDS,
+	OffLoopRecords,
 	JVM_OVERHEAD_MB,
 	RELAY_PROTOCOL,
 	ReplayGuard,
@@ -40,7 +41,6 @@ import {
 	openFrame,
 	sha256Hex,
 	sliceNeedMb,
-	writeFileAtomicSync,
 	type ArtifactKind,
 	type DraftbotHealth,
 	type FromAgent,
@@ -95,6 +95,8 @@ export class Agent {
 	readonly cgroups: Cgroups;
 	readonly draftbot: ExtraService;
 	readonly jvms = new Map<string, Jvm>();
+	/** The clock, the hold and each JVM's acknowledged offset and exit, written off the event loop. */
+	private readonly records: OffLoopRecords;
 	private readonly watchers = new Map<string, FSWatcher>();
 	private readonly guard: ReplayGuard;
 	private readonly now: () => number;
@@ -119,6 +121,7 @@ export class Agent {
 		this.log = opts.log ?? ((what, data = {}) => console.log(JSON.stringify({ at: new Date(this.now()).toISOString(), what, ...data })));
 		this.fenceMs = opts.fenceMs ?? AGENT_FENCE_MS;
 		this.guard = new ReplayGuard(this.now);
+		this.records = new OffLoopRecords((file, err) => this.log('record-write-failed', { level: 'error', file, error: err.message }));
 		this.store = new Store(opts.home, this.now);
 		this.cgroups = new Cgroups(opts.cgroupRoot, opts.ownCgroupFile, this.log);
 		this.draftbot = opts.extra(this.cgroups, this.log, this.now);
@@ -138,7 +141,7 @@ export class Agent {
 	/** Every JVM an earlier agent left behind, live or ended while nobody watched. */
 	private adopt(): void {
 		for (const d of readdirSync(this.jvmDir)) {
-			const jvm = Jvm.adopt(join(this.jvmDir, d), this.cgroups, this.log, this.now);
+			const jvm = Jvm.adopt(join(this.jvmDir, d), this.cgroups, this.records, this.log, this.now);
 			if (jvm === null) continue;
 			this.jvms.set(jvm.hostId, jvm);
 			if (!jvm.exited) this.watchOut(jvm);
@@ -213,11 +216,13 @@ export class Agent {
 	 * unit's own `subtree_control` is back to empty and the next restart's main-process placement is
 	 * never refused the way a canary restart found claw-10's was — `cgroups.ts` has the full
 	 * reasoning. Never touches a `run-*` JVM leaf: those outlive the agent on purpose, same as any
-	 * other `close()`.
+	 * other `close()`. Resolves once every record asked for is on disk.
 	 */
-	shutdown(signal: string): void {
+	async shutdown(signal: string): Promise<void> {
 		this.log('shutdown', { signal });
 		this.close();
+		// The next agent reads them: its fencing clock, its hold, where each JVM's replay starts.
+		await this.records.settled();
 	}
 
 	/**
@@ -240,18 +245,24 @@ export class Agent {
 		for (const j of live) j.kill(reason);
 	}
 
-	/** A word from the coordinator. On disk at most once a second, for the next agent's clock. */
+	/**
+	 * A word from the coordinator. On disk at most once a second, for the next agent's clock.
+	 *
+	 * Written off the event loop and not flushed, as is the hold: both time the fencing of running
+	 * JVMs, and a power cut that could lose them kills those JVMs too. On the loop, a write waited on
+	 * the claw's disk, which on a disk CI saturates held the heartbeat for seconds (claw-9, 2026-12).
+	 */
 	private heard(): void {
 		this.lastHeard = this.now();
 		if (this.lastHeard - this.heardWritten < 1000) return;
 		this.heardWritten = this.lastHeard;
-		writeFileAtomicSync(this.heardFile, String(this.lastHeard));
+		this.records.write(this.heardFile, String(this.lastHeard));
 	}
 
 	/** A restarting coordinator's hold, kept on disk like the clock it extends. 0 ends it. */
 	private hold(until: number): void {
 		this.holdUntil = until;
-		writeFileAtomicSync(this.holdFile, String(until));
+		this.records.write(this.holdFile, String(until));
 	}
 
 	private heartbeat(): void {
@@ -417,8 +428,8 @@ export class Agent {
 				if (jvm === undefined || !jvm.exited) return;
 				this.watchers.get(m.h)?.close();
 				this.watchers.delete(m.h);
-				jvm.forget();
 				this.jvms.delete(m.h);
+				jvm.forget().catch((e: Error) => this.log('forget-failed', { level: 'error', hostId: m.h, error: e.message }));
 				return;
 			}
 			case 'running':
@@ -477,7 +488,7 @@ export class Agent {
 			paths[kind] = at;
 		}
 		const installed: Installed = { java: join(paths.jdk as string, 'bin', 'java'), jar: paths.jar as string, res: paths.res as string, bridge: paths.bridge as string };
-		const jvm = Jvm.launch(join(this.jvmDir, spec.hostId), spec, installed, this.cgroups, this.log, this.now);
+		const jvm = Jvm.launch(join(this.jvmDir, spec.hostId), spec, installed, this.cgroups, this.records, this.log, this.now);
 		this.jvms.set(spec.hostId, jvm);
 		this.watchOut(jvm);
 		jvm.attach(sink, 0);

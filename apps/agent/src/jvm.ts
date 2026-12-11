@@ -15,6 +15,12 @@
  *   gc.log          the JVM's own GC log, which is where heap and GC share come from
  *   exit.json       why it ended, once it has
  *
+ * `jvm.json` and `exit.json` are not flushed: they name a JVM that a power cut kills, so no reader
+ * outlives one that loses them. After launch both are written off the agent's event loop
+ * (`OffLoopRecords`): `jvm.json` again at every acknowledged offset, so often that on a disk CI
+ * saturates each write held the agent's heartbeat for seconds. The launch writes `jvm.json` on the
+ * loop, with the rest of the run directory, so a JVM is never running unrecorded.
+ *
  * plus Forge's run layout (`res` link, `forge.profile.properties`, `user/`),
  * as `host.ts` `stageRunDir` lays it out for a local JVM, and a `bridge` link
  * to the main class's artifact.
@@ -22,10 +28,11 @@
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, symlinkSync, writeFileSync, writeSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { bridgeDiagnostics } from '@hadoku/game-server/play/diagnostics';
-import { RECYCLE_HEAP_SHARE, writeFileAtomicSync, type ArtifactSet, type FromAgent, type JvmHealth, type LaunchSpec } from '@hadoku/host-wire';
+import { RECYCLE_HEAP_SHARE, writeFileAtomicSync, type ArtifactSet, type OffLoopRecords, type FromAgent, type JvmHealth, type LaunchSpec } from '@hadoku/host-wire';
 import type { Cgroups } from './cgroups.ts';
 
 /** How much of a dead JVM's stderr is read for its exit reason, and how many lines of it are kept. */
@@ -137,6 +144,7 @@ export class Jvm {
 		dir: string,
 		record: Record_,
 		private readonly cgroups: Cgroups,
+		private readonly records: OffLoopRecords,
 		private readonly log: Log,
 		private readonly now: () => number,
 	) {
@@ -163,7 +171,7 @@ export class Jvm {
 		return this.sink !== null;
 	}
 
-	static launch(dir: string, spec: LaunchSpec, at: Installed, cgroups: Cgroups, log: Log, now: () => number = Date.now): Jvm {
+	static launch(dir: string, spec: LaunchSpec, at: Installed, cgroups: Cgroups, records: OffLoopRecords, log: Log, now: () => number = Date.now): Jvm {
 		const runtime = spec.runtime;
 		stageRun(dir, spec, at);
 		const stdinFd = openSync(join(dir, 'in.fifo'), 'r+');
@@ -189,8 +197,8 @@ export class Jvm {
 			acked: 0,
 			sliceOomKills: cgroups.slice().memoryEvents['oom_kill'] ?? 0,
 		};
-		writeFileAtomicSync(join(dir, 'jvm.json'), JSON.stringify(record));
-		const jvm = new Jvm(dir, record, cgroups, log, now);
+		writeFileAtomicSync(join(dir, 'jvm.json'), JSON.stringify(record), { durable: false });
+		const jvm = new Jvm(dir, record, cgroups, records, log, now);
 		jvm.child = child;
 		child.on('error', (e) => jvm.ended({ error: e.message }));
 		child.on('exit', (code, signal) => jvm.ended({ code, signal }));
@@ -200,7 +208,7 @@ export class Jvm {
 	}
 
 	/** The JVM an earlier agent left in `dir`: live, or already ended while nobody watched. */
-	static adopt(dir: string, cgroups: Cgroups, log: Log, now: () => number = Date.now): Jvm | null {
+	static adopt(dir: string, cgroups: Cgroups, records: OffLoopRecords, log: Log, now: () => number = Date.now): Jvm | null {
 		let record: Record_;
 		try {
 			record = JSON.parse(readFileSync(join(dir, 'jvm.json'), 'utf8')) as Record_;
@@ -208,8 +216,8 @@ export class Jvm {
 			log('adopt-skipped', { dir, error: (e as Error).message });
 			return null;
 		}
-		const jvm = new Jvm(dir, record, cgroups, log, now);
-		const done = existsSync(join(dir, 'exit.json')) ? (JSON.parse(readFileSync(join(dir, 'exit.json'), 'utf8')) as { reason: string }) : null;
+		const jvm = new Jvm(dir, record, cgroups, records, log, now);
+		const done = readExit(dir, log);
 		if (done !== null) {
 			jvm.exitReason = done.reason;
 			return jvm;
@@ -269,7 +277,7 @@ export class Jvm {
 	ack(off: number): void {
 		if (off <= this.record.acked) return;
 		this.record = { ...this.record, acked: off };
-		writeFileAtomicSync(join(this.dir, 'jvm.json'), JSON.stringify(this.record));
+		this.records.write(join(this.dir, 'jvm.json'), JSON.stringify(this.record));
 	}
 
 	/** Relay every complete line not yet sent, then the exit once the file is drained. */
@@ -313,7 +321,7 @@ export class Jvm {
 		if (this.exitReason !== null) return;
 		if (this.pidTimer !== null) clearInterval(this.pidTimer);
 		this.exitReason = this.reasonFor(how);
-		writeFileAtomicSync(join(this.dir, 'exit.json'), JSON.stringify({ reason: this.exitReason, at: this.now() }));
+		this.records.write(join(this.dir, 'exit.json'), JSON.stringify({ reason: this.exitReason, at: this.now() }));
 		if (this.stdin !== null) {
 			closeSync(this.stdin);
 			this.stdin = null;
@@ -371,10 +379,11 @@ export class Jvm {
 		}
 	}
 
-	/** The run directory goes once the coordinator has the exit. */
-	forget(): void {
+	/** The run directory goes once the coordinator has the exit, after any record still being written into it. */
+	async forget(): Promise<void> {
 		if (this.pidTimer !== null) clearInterval(this.pidTimer);
-		rmSync(this.dir, { recursive: true, force: true });
+		await this.records.settled();
+		await rm(this.dir, { recursive: true, force: true });
 	}
 
 	health(): JvmHealth {
@@ -446,4 +455,19 @@ function parseGcLog(text: string): { pauseMs: number; heap: { used: number; max:
 		heap = { used: Number(m[2]), max: Number(m[3]) };
 	}
 	return { pauseMs, heap };
+}
+
+/**
+ * Why an adopted JVM ended, when an earlier agent saw it end. `exit.json` is not flushed, so after a
+ * power cut it can be there and empty: that JVM is dead, and the pid check names its end again.
+ */
+function readExit(dir: string, log: Log): { reason: string } | null {
+	const file = join(dir, 'exit.json');
+	if (!existsSync(file)) return null;
+	try {
+		return JSON.parse(readFileSync(file, 'utf8')) as { reason: string };
+	} catch (e) {
+		log('exit-record-unreadable', { dir, error: (e as Error).message });
+		return null;
+	}
 }

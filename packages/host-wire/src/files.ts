@@ -7,6 +7,7 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { closeSync, createReadStream, fsyncSync, openSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { open, rename, rm } from 'node:fs/promises';
 
 /** How much of a failed command's stderr its error keeps: the end, where the reason is. */
 export const STDERR_TAIL = 2000;
@@ -31,6 +32,7 @@ export function run(cmd: string, args: string[], opts: { cwd?: string; env?: Nod
 
 /** Numbers each write's temporary file, so no two writes from this module share one. */
 let tempWrites = 0;
+const tempOf = (file: string): string => `${file}.tmp-${process.pid}-${(tempWrites += 1)}`;
 
 /**
  * Write `file` whole or not at all: into a temporary file beside it named for this write,
@@ -42,10 +44,12 @@ let tempWrites = 0;
  * one that names running processes (a JVM's `jvm.json`, its `launch.json`) is read only to take
  * them back, and a process exit, which keeps the page cache, is the only crash it has to survive.
  * The rename is atomic either way. The flush is an `fsyncSync` on the caller's event loop: on a
- * stalled disk it holds everything else that loop does, for nothing such a reader could use.
+ * stalled disk it holds everything else that loop does, for nothing such a reader could use. Even
+ * unflushed, the create and the rename are journal work that can wait on a commit; a record a busy
+ * loop writes often goes through {@link OffLoopRecords}.
  */
 export function writeFileAtomicSync(file: string, text: string, opts: { durable?: boolean } = {}): void {
-	const tmp = `${file}.tmp-${process.pid}-${(tempWrites += 1)}`;
+	const tmp = tempOf(file);
 	try {
 		const fd = openSync(tmp, 'w');
 		try {
@@ -58,5 +62,69 @@ export function writeFileAtomicSync(file: string, text: string, opts: { durable?
 	} catch (err) {
 		rmSync(tmp, { force: true });
 		throw err;
+	}
+}
+
+/**
+ * {@link writeFileAtomicSync} off the event loop: the open, the write, the flush and the rename run
+ * on libuv's thread pool, and the loop goes on serving while the disk takes its time. On a claw whose
+ * disk CI saturates, one small write waits for the ext4 journal commit that carries CI's data,
+ * seconds at a time: the flush always, and the create and the rename whenever the journal blocks
+ * they touch are in that commit. Flushed unless `durable: false`, as the sync form. Resolves once
+ * the file is in place.
+ */
+export async function writeFileAtomic(file: string, text: string, opts: { durable?: boolean } = {}): Promise<void> {
+	const tmp = tempOf(file);
+	try {
+		const handle = await open(tmp, 'w');
+		try {
+			await handle.writeFile(text);
+			if (opts.durable !== false) await handle.sync();
+		} finally {
+			await handle.close();
+		}
+		await rename(tmp, file);
+	} catch (err) {
+		await rm(tmp, { force: true });
+		throw err;
+	}
+}
+
+/**
+ * Small records a busy event loop keeps on disk, written off it ({@link writeFileAtomic}, not
+ * flushed): for a record whose every reader dies with the machine, like `durable: false`'s, and that
+ * only ever says its newest value (a clock, an offset). `write` returns at once. A file written again
+ * before its last write is in place gets only the newest text, and one file's writes land in order.
+ * A write that fails goes to `failed`; the next write of that file tries again.
+ */
+export class OffLoopRecords {
+	private readonly newest = new Map<string, string>();
+	private readonly writing = new Map<string, Promise<void>>();
+	private readonly failed: (file: string, err: Error) => void;
+
+	constructor(failed: (file: string, err: Error) => void) {
+		this.failed = failed;
+	}
+
+	write(file: string, text: string): void {
+		this.newest.set(file, text);
+		if (!this.writing.has(file)) this.writing.set(file, this.drain(file));
+	}
+
+	/** Every write asked for so far is in place (or has failed): for a graceful stop. */
+	async settled(): Promise<void> {
+		while (this.writing.size > 0) await Promise.all(this.writing.values());
+	}
+
+	private async drain(file: string): Promise<void> {
+		for (let text = this.newest.get(file); text !== undefined; text = this.newest.get(file)) {
+			this.newest.delete(file);
+			try {
+				await writeFileAtomic(file, text, { durable: false });
+			} catch (err) {
+				this.failed(file, err as Error);
+			}
+		}
+		this.writing.delete(file);
 	}
 }
