@@ -38,6 +38,7 @@ budget fixed up front.
 ## Now
 
 - **The next tournament:** prod is on v0.94.0 with a green full run behind it. Before the event: the tournament runbook below.
+- **R-AGENTFSYNC closed 12-10** (0ce287d36, f0e3af218; CI 48692141911 green): the agent's run records are unflushed and written off the loop, the manifest flushed off it (a kernel-stack sample showed the wait in the temp file's create, not only the fsync). Deployed on claw-8/9/10 01:42–01:43Z, no agent-lost. #342 stays open: fleet-manager re-measures 12-14 ~02:07Z; close it if the stalls are gone.
 - **R-VERIFYQ closed 12-10** (52bbe1d77, #37 closed): main waited behind FULL runs, not verify lanes (12-03..12-10: full dispatches held 2.28 of 6 jdk21 slots in main's waits, the nightly 1.77, verify/* 0.30); forge-e2e max-parallel 3, forge-jvm 1. **Check the 12-11 10:00Z nightly never runs more than 3 forge-e2e shards at once;** re-measure ci:queue-health ticks naming cardtable on 12-17 (baseline 111 failing).
 - **R-PPEPOST closed 12-10** (dbae89e25, 79619bd49, 797862037; #32 closed): one notion of prod from the base prefix; off prod the ArchiveBot secret is withheld (announce, credits, calendar, snapshot off), match reports off, alerts logged only; PPE boot 23:29:57Z logged `archivebot-off`. R-VERIFYQ dispatched.
 - **Board ↔ ci-autofix (12-10):** `node scripts/board/board.ts match|riders|sync|expire` (387d4f7ab, 438ffa227); ci-autofix calls match/riders (hadoku_site#837); `sync` runs daily 15:30 host time from the PPE tree, log-only until **12-17, when the tracker adds `--write`** to the crontab line. The 26 open issues are on the board (5 closed as done).
@@ -59,7 +60,6 @@ budget fixed up front.
 
 | id | what | from | status | size | jar | key | match |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| R-AGENTFSYNC | the claw agent fsyncs on its event loop and drops its heartbeat on claw-9: 282 heartbeat-late stalls >= 2 s since 12-01 (max 11.7 s), 95 % in claw-9 disk saturation by CI writes (fleet-manager, #342 comment 12-10); promoted from I-342, once in prod | #342, fleet-manager 12-10 | single session dispatched 12-10 | M | no | `hadoku-cardtable/agent/fsync-on-event-loop` | `apps/agent/src/**` |
 | X-L12 | the frame rate on weak machines (a Firefox 56 Hz session held 175 of 175 slow minutes on 12-03; L-AF638 folded in) | telemetry | w185 D: a page with no turns now reports every 5 min (b7947d71a), so the next event's numbers are per window; no single cause; the featured-card fix is parked on `verify/w185-d-fix` | M | no | — | — |
 | R-HOSTED | a game hosted in cardtable gets the start countdown and room settings it has standalone (NS-3b) | operator ruling 12-10 | held 12-10: bomberman's embed has Start, countdown and settings since bomberman f718436; only the unused relay path lacks them; back to the operator | M | no | — | — |
 | R-BUNDLE | every game is a bundle the site loads: no `@hadoku/magic-ui` imports in `apps/ui`, the route list leaves the platform (NU-9, GU-2) | operator ruling 12-10 | programme, after the next wave | L | no | — | — |
@@ -114,6 +114,10 @@ reports are not filed (kept below). The code rulings are R-* rows in the queue.
 
 | id | what | from | expires | key | match |
 | --- | --- | --- | --- | --- | --- |
+| W-JVMOUTDISK | the Forge JVM appends out.jsonl to the same saturated ext4 root as CI; its writes may block the game thread, unmeasured | R-AGENTFSYNC | 2027-01-09 |  |  |
+| W-LAUNCHSTAGE | the agent's launch staging (mkdir, symlinks, fifo, jvm.json) still runs on its loop: one journal wait per JVM boot on a saturated claw disk | R-AGENTFSYNC | 2027-01-09 |  |  |
+| W-CANARYFIT | after an agent-lost the retired JVM still counts in the claw's slice, so the canary is refused "does not fit" and the claw stays out a cycle longer (claw-9 12-03 20:46Z) | R-AGENTFSYNC | 2027-01-09 |  |  |
+| W-HOSTFSYNC | hokon's server writes its JVM records (host.ts writeRecord, local-jvm.ts launch.json) on its event loop; create+rename can wait on a journal commit as on claw-9 (hokon logs host-stall), unmeasured | R-AGENTFSYNC | 2027-01-09 |  |  |
 | W-GUESTSEAT | a guest who signs in from a tournament lobby (the new ask) may leave their guest seat filled: `releaseAbandonedSeats` frees only table seats (read, not measured) | w186 A | 2027-01-08 | — | `games/magic/server/src/room/lobby.ts` `games/magic/server/src/room/draftRooms.ts` |
 | W-FRAGE2E | rooms route by path, so an e2e check that reads only the fragment passes vacuously (A fixed its own; other specs not audited) | w186 A | 2027-01-08 | — | — |
 | W-PHONEDISCARD | on a phone the cleanup discard's prompt panel covers the hand and the battlefield (forge.yml 48612929426) | w186 C | 2027-01-08 | — | — |
