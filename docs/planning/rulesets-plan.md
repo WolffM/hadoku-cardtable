@@ -92,3 +92,40 @@ Recommended, open until the operator answers (each lane builds the recommendatio
 2. **Canadian Highlander's points list:** Forge's, refreshed with each pin; a room may override it.
 3. **Seeded slots** (Bolt Cube seeds a Cogwork Librarian into each first pack; CubeCobra models seeds as
    slot `filter`s, empty in this cube): not in Rulesets II. Packs are plain counts until a cube needs it.
+
+## Canadian Highlander in the deck builder (R-CHLB, operator 2026-12-10)
+
+Measured against origin/main 0b436e0e0. Rulesets I made Canadian Highlander a room preset; nothing lets a player
+*build* a CHL deck with the rules in view. The builder (`#/decks/new`, `BuiltDeckScreen` in
+`games/magic/ui/src/screens/DeckScreen.tsx`) offers "Any card" and the eras only (`FormatSelect`, :550), passes no
+`rules` to `DeckEditor` (:511), holds the main deck to `CONSTRUCTED_LIMITS` (60, four copies: `minMain` :525,
+`addCopy` in `deck/build.ts`:75), and `builtSeat` (`build.ts`:53) asks the server's `standard` arm, which knows no CHL.
+The points badge exists (`DeckPoints`, `components/DeckView.tsx`:140) but only a room's ruleset ever feeds it.
+
+What it does (the look: artifact AsEipyyY7bLBjEEiPDcKUf, "Canadian Highlander deck builder"):
+
+- **A format.** `FormatSelect` gains Canadian Highlander after "Any card", stored as the built deck's `format`
+  (`chl`; `PUT /api/me/built` already takes any 1–64 char string, `me.ts`:64). Its search is "Any card"'s (no set
+  filter). Its rules are `CANADIAN_HIGHLANDER.deck` (`@hadoku/carddata/casual-formats`), handed to `DeckEditor` as
+  `rules`, so the points meter, the `deck-rules` line and `minMain` 100 come from what the editor already does.
+- **Points on the search tiles.** A result whose name is on the points list carries a coin with its points
+  (beside the `×n` badge, `DeckEditor.tsx`:652); the coin is danger-coloured when adding it would pass the cap.
+  A banned card's tile is marked and does not add. No explanatory text (no-explanatory-ui-text).
+- **The meter.** `DeckPoints` in the deck bar grows ten cells, one per point, a run per card; past 10 the cells and
+  the total are `--danger-ink`. The over-cap message is the checker's own ("11 points, the limit is 10").
+- **One of each.** `addCopy`'s limit is the rules' `maxCopies` (1), so a second press does nothing; basics stay a
+  counter. The count shows against 100.
+- **The seat.** `builtSeat` for `chl` judges locally with `deckRuleIssues` (Free pick's arm, as "Any card" does)
+  until a room plays it; a CHL deck seated in a room with the CHL preset is judged by the room's gate as today.
+
+Proof (report-becomes-failing-spec-first): a `newDeck.test.ts` case red on main first: pick Canadian Highlander;
+Sol Ring's tile shows 3; Sol Ring + Mana Crypt + Mystical Tutor reads 10/10 and legal; Tinker makes it
+"13 points, the limit is 10"; a second Sol Ring press leaves one; the count reads against 100. Then
+`e2e/w125-new-deck.spec.ts` (the only spec on `built-format`/`search-result`) green on a claw, ×1.
+
+Made dead: nothing is replaced; `rulePoints`' room-only path stays (drafted builds use it). If the coin is drawn by
+a new tile component, `DeckView.tsx`'s `DeckPoints` moves beside it rather than being copied.
+
+Not in it: a CHL tab or CHL library decks in the constructed screen (w133's deferral stands); per-room point
+overrides in the builder.
+
