@@ -10,7 +10,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DraftCard } from '@hadoku/shared';
 import { draftCard } from '@hadoku/shared/draft-card.testing';
 import { createDraft } from './engine.ts';
-import { botTurn, cardQuality, chooseBurn, choosePick, runBots, scoreCard } from './bot.ts';
+import { cardQuality } from './ranking.ts';
+import { botTurn, chooseBurn, choosePick, runBots, scoreCard } from './bot.ts';
 
 const card = (name: string, over: Partial<DraftCard> = {}): DraftCard => draftCard({ name, ...over });
 

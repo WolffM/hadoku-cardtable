@@ -47,6 +47,10 @@
  *
  * `allowBasics` (a drafted pool, in either mode) gives the per-colour
  * counters and Auto (`build.ts`'s `suggestBasics`, Forge's own suggestion).
+ * A drafted build (`limited`) also gets Auto build under it: the whole deck
+ * rebuilt from the pool (`@hadoku/draft`'s `buildLimitedDeck`, the same
+ * builder a bot's deck comes from) by colours, curve, creatures and lands,
+ * made with the editor's own moves (`playingOnly`), so it plays only the pool.
  * A constructed 75 has no counters: its basics are ordinary cards of the 75.
  * Either way the lands pile draws one card per land with a ×N badge, so
  * seventeen basics never make a seventeen-card pile.
@@ -100,6 +104,7 @@ import {
   mainDeckSize,
   moveToMain,
   moveToSideboard,
+  playingOnly,
   setBasicLand,
   sideboardSize,
   type Deck,
@@ -412,6 +417,19 @@ export function DeckEditor({
   const split = useCardSplit((key, to) => dropOnto(to, key));
   const setBasic = (c: ManaColor, count: number): void => setDeck((d) => setBasicLand(d, basicLand(BASIC_LAND_OF[c]), Math.max(0, count)));
   const autoBasics = (): void => setDeck((d) => withSuggestedBasics(d, poolIndex, minMain));
+  /** A chunk that would not load for Auto build: the one fault it can have. */
+  const [buildError, setBuildError] = useState<string | null>(null);
+  // The builder carries the cube ranking, so it loads on the first press rather than with the editor.
+  const autoBuild = (): void => {
+    import('@hadoku/draft/deckbuild').then(
+      ({ buildLimitedDeck }) => {
+        setBuildError(null);
+        const built = buildLimitedDeck(pool, { size: minMain, refuse: (card) => ruleOf(card.name).copies === 0 });
+        setDeck((d) => playingOnly(d, [...built.spells, ...built.lands].map(cardRequestOf), built.basics));
+      },
+      (err: unknown) => setBuildError(`Auto build could not load: ${err instanceof Error ? err.message : String(err)}`),
+    );
+  };
 
   /* ── the pool's filter and sort ── */
   const [filter, setFilter] = useState<PoolFilter>({ colors: new Set(), type: null, mv: null, pointed: false });
@@ -581,7 +599,7 @@ export function DeckEditor({
     if (c !== undefined) basics[c] += e.count;
   }
   // A save that failed, or a check that could not be asked. Never a verdict.
-  const fault = saveState === 'error' ? saveIssues.join(', ') : checkError;
+  const fault = saveState === 'error' ? saveIssues.join(', ') : (checkError ?? buildError);
   // The room's rules: what they refuse beyond the floor, which is the meter's.
   const ruleIssues = rules === undefined ? [] : deckRuleIssues(deck, rules).filter((issue) => issue.kind !== 'under-minimum-size');
   const points = rulePoints(deck, rules);
@@ -802,6 +820,11 @@ export function DeckEditor({
                 <button type="button" className="deck-editor__auto" data-testid="basics-auto" title="suggest basic lands" onClick={autoBasics}>
                   <i className="ms ms-land" aria-hidden="true" /> Auto
                 </button>
+                {mode === 'limited' && (
+                  <button type="button" className="deck-editor__auto" data-testid="deck-auto-build" title="build the whole deck" onClick={autoBuild}>
+                    <i className="ms ms-multicolor" aria-hidden="true" /> Auto build
+                  </button>
+                )}
               </div>
             )}
           </aside>

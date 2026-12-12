@@ -6,7 +6,8 @@
   "license": "GPL-3.0-or-later",
   "description": "The pure cube-draft engine. Seeded, deterministic, transport-free — no sockets, no room, no server.",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./deckbuild": "./src/deckbuild.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"

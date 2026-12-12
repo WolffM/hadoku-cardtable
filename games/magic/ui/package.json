@@ -14,6 +14,7 @@
   "dependencies": {
     "@hadoku/carddata": "workspace:*",
     "@hadoku/deck": "workspace:*",
+    "@hadoku/draft": "workspace:*",
     "@hadoku/forge-wire": "workspace:*",
     "@hadoku/game-ui": "workspace:*",
     "@hadoku/shared": "workspace:*",

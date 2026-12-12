@@ -24,6 +24,7 @@ import { basicLand, type Deck, deckFromDeckFile, moveToMain, moveToSideboard, se
 import poolData from '../draft/pool.json';
 import { deckFromPool, dckTextOf, draftBuild } from '../draft/deckFromPool.ts';
 import { DeckEditor, type SaveOutcome } from './DeckEditor.tsx';
+import { buildLimitedDeck } from '@hadoku/draft/deckbuild';
 import { transformOf } from './pan.ts';
 import { DeckScreen } from '../screens/DeckScreen.tsx';
 import { DeckView } from '../components/DeckView.tsx';
@@ -625,6 +626,31 @@ describe('DeckEditor — limited', () => {
     expect(screen.getByTestId('main-count').textContent).toBe('30');
     fireEvent.click(screen.getByTestId('basics-auto'));
     expect(screen.getByTestId('main-count').textContent).toBe('40');
+  });
+
+  it('Auto build rebuilds the whole deck from the pool: the builder\'s spells, lands and basics, at 40', async () => {
+    const cards = (poolData as { cards: DraftCard[] }).cards;
+    const pool = [...cards.slice(0, 25), ...cards.slice(90, 115)].map((card, i) => ({ ...card, cardId: `auto:${i}` }));
+    // Opened with every pick in the deck and a stray Swamp: Auto build replaces all of it.
+    let opened = draftBuild(DRAFT_ID, pool, null);
+    opened = setBasicLand(opened, basicLand('Swamp'), 2);
+    render(createElement(DeckEditor, { mode: 'limited', draftId: DRAFT_ID, pool, savedDeck: dckTextOf(opened) }));
+    expect(screen.getByTestId('main-count').textContent).toBe('52');
+    fireEvent.click(screen.getByTestId('deck-auto-build'));
+    await waitFor(() => expect(screen.getByTestId('main-count').textContent).toBe('40'));
+
+    const built = buildLimitedDeck(pool);
+    const names = { W: 'Plains', U: 'Island', B: 'Swamp', R: 'Mountain', G: 'Forest' } as const;
+    for (const [c, name] of Object.entries(names)) {
+      expect(screen.getByTestId(`basic-${name}-count`).textContent).toBe(String(built.basics[c as keyof typeof names]));
+    }
+    expect(cardsIn('side-grid')).toHaveLength(pool.length - built.spells.length - built.lands.length);
+  });
+
+  it('Auto build is a drafted build\'s alone: a sideboard step has the basics but not it', () => {
+    render(createElement(DeckEditor, { mode: 'sideboard', draftId: DRAFT_ID, pool: POOL, allowBasics: true, savedDeck: savedWith(POOL, 23, { Plains: 17 }) }));
+    expect(screen.getByTestId('basics-auto')).toBeTruthy();
+    expect(screen.queryByTestId('deck-auto-build')).toBeNull();
   });
 
   it('the basics counters add and remove one land at a time', () => {

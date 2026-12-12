@@ -18,7 +18,7 @@ import { resolve } from 'node:path';
 
 import { parseDck } from '@hadoku/carddata/dck';
 import { deckFromDeckFile, deckIssues, mainDeckSize } from '@hadoku/deck';
-import { createDraft, deal, runBots } from '@hadoku/draft';
+import { createDraft, deal, LIMITED_DECK_SIZE, runBots } from '@hadoku/draft';
 import type { DraftCard, DraftPlan } from '@hadoku/shared';
 import { afterAll, expect, it } from 'vitest';
 
@@ -26,7 +26,7 @@ import { forgeDescribe, startScenario, waitUntil } from '../play/scenario.js';
 import { loadCardCatalog } from '../pools/catalog.js';
 import { createForgePools, type ForgePools } from '../pools/forge.js';
 import { createSetsStore } from '../pools/sets.js';
-import { BOT_DECK_SIZE, botDeckText } from './botDeck.js';
+import { botDeckText } from './botDeck.js';
 
 const SEATS = 8;
 const PACKS = 3;
@@ -75,7 +75,7 @@ forgeDescribe('a Bloomburrow set-cube pod deals, drafts and builds decks that Fo
 				expect(pool, `${seed} seat ${seat}`).toHaveLength(PACKS * PACK_SIZE);
 				const text = botDeckText(pool, `${seed} bot ${seat}`);
 				const deck = deckFromDeckFile(parseDck(text));
-				expect(mainDeckSize(deck), `${seed} seat ${seat}`).toBe(BOT_DECK_SIZE);
+				expect(mainDeckSize(deck), `${seed} seat ${seat}`).toBe(LIMITED_DECK_SIZE);
 				expect(deckIssues(deck), `${seed} seat ${seat}`).toEqual([]);
 				decks.push(text);
 			}

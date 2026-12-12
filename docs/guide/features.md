@@ -81,6 +81,17 @@ matches, where the same card reads it: the Automaton enters with that many
 counters, Paliano makes only the three chosen colours, the Banneret pumps the
 creature it named. A bot's deck carries its notes as well.
 
+In the drafted deck's builder, the land counters' **Auto** sets the basics for
+the spells already in the deck. **Auto build**, under it, builds the whole
+deck from the pool. It plays the one or two colours whose cards play best, and
+splashes a third for one or two strong cards when a drafted land makes it. Its
+curve leans on two- and three-drops, and about two thirds of its spells are
+creatures. It plays 16 to 18 lands by the curve: the drafted lands in its
+colours first, then basics split by the mana symbols its spells ask for. Card
+strength is Forge's cube pick order, or a card's rarity where the order does
+not rank it. Every card can still be moved after, and a bot's deck is built
+the same way.
+
 **What it does not do.** Cogwork Tracker's note changes nothing in a match:
 Forge never reads it back, and with two players the card attacks the only
 opponent there is. Bots never use a face-up card they draft, answer No to what a card

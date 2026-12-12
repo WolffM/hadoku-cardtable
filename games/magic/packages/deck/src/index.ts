@@ -44,6 +44,7 @@ export {
   mergeEntries,
   moveToMain,
   moveToSideboard,
+  playingOnly,
   newDeck,
   poolFromDeckFile,
   poolIssues,

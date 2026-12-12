@@ -74,10 +74,13 @@ export {
   choosePick,
   chooseBurn,
   chooseAct,
-  cardQuality,
   scoreCard,
   committedColours,
 } from './bot.ts';
+
+export { cardQuality } from './ranking.ts';
+
+export { buildLimitedDeck, LIMITED_DECK_SIZE, type LimitedBuild } from './deckbuild.ts';
 
 export { pickSeconds, pickTimeMs, timeoutPick } from './pick-timer.ts';
 

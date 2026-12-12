@@ -185,6 +185,18 @@ export function setBasicLand(deck: Deck, card: CardRequest, count: number): Deck
 }
 
 /**
+ * `deck` playing exactly `cards` (one copy each; a card named twice is two copies) and `basics`
+ * of each colour: everything else of its pool sideboarded, and only basics the counts name.
+ * Built from the same moves as a hand-built deck, so it can only play what the pool holds.
+ */
+export function playingOnly(deck: Deck, cards: readonly CardRequest[], basics: Readonly<Record<DeckColor, number>>): Deck {
+  let next: Deck = { ...deck, main: [], sideboard: mergeEntries([...deck.main, ...deck.sideboard]), basics: [] };
+  for (const card of cards) next = moveToMain(next, card);
+  for (const c of DECK_COLORS) next = setBasicLand(next, basicLand(BASIC_LAND_OF[c]), basics[c]);
+  return next;
+}
+
+/**
  * A single thing wrong with a deck, modelled rather than stringified.
  *
  * Forge's own answer here is `DeckFormat.getDeckConformanceProblem`
