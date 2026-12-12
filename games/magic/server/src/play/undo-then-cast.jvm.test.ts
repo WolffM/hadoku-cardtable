@@ -28,6 +28,10 @@ interface Board {
 	tap: string;
 	/** A land played from hand while the tapped land's mana floats. */
 	play?: string;
+	/** How the tap is undone: a click on the tapped land (the default) or the `Undo (n)` button. */
+	undoBy?: 'click' | 'button';
+	/** A hand card clicked after the undo whose spell is then declined at the ability choice, before `cast` is clicked. */
+	decline?: string;
 	cast: string;
 }
 
@@ -46,9 +50,13 @@ const state = (b: Board): string =>
 		'ailibrary=' + Array.from({ length: 10 }, () => 'Island').join(';'),
 	].join('\n');
 
-/** A land's mana ability when a click asks which ability, else the plain answer. */
+/** The card whose ability choice is being declined, while a {@link Board.decline} click is out. */
+let declining: number | null = null;
+
+/** A land's mana ability when a click asks which ability (none for the card being declined), else the plain answer. */
 function manaFirst(f: Record<string, unknown>): unknown {
 	if (f.method !== 'getAbilityToPlay') return undefined;
+	if ((f.hostCard as { id?: number } | undefined)?.id === declining) return null;
 	return (f.abilities as { label?: string }[]).find((a) => /^\{T\}: Add /.test(a.label ?? ''));
 }
 
@@ -114,14 +122,31 @@ async function undoThenCast(config: JvmHostConfig, seed: number, b: Board): Prom
 		await waitUntil(() => { s.answerAsks(); return offeredTo(s, 0).includes(tapped); }, `the tapped ${b.tap} offered`, 10_000, s);
 		const floating = names(s, offeredTo(s, 0));
 
-		s.select(0, tapped);
+		if (b.undoBy === 'button') s.cancel(0);
+		else s.select(0, tapped);
 		await waitUntil(
 			() => { s.answerAsks(); return !tappedOn(s, tapped) && priority(s) && Object.keys(pool(s)).length === 0 && !/^Undo/.test(s.buttons(0)?.label2 ?? ''); },
-			`${b.tap} untapped by the click, the pool empty, Undo gone`,
+			`${b.tap} untapped by the ${b.undoBy ?? 'click'}, the pool empty, Undo gone`,
 			20_000,
 			s,
 		);
 		const afterUndo = names(s, offeredTo(s, 0));
+		if (b.decline !== undefined) {
+			const card = s.card(0, 'Hand', b.decline).id;
+			declining = card;
+			try {
+				const from = s.logs.length;
+				s.select(0, card);
+				await waitUntil(
+					() => { s.answerAsks(); return s.logs.slice(from).some((l) => l.evt === 'ask-answered' && l.method === 'getAbilityToPlay') && priority(s); },
+					`${b.decline}'s ability choice declined`,
+					20_000,
+					s,
+				);
+			} finally {
+				declining = null;
+			}
+		}
 		const lit = offeredTo(s, 0).includes(spell);
 		const outcome = await clickOutcome(s, spell);
 
@@ -160,6 +185,19 @@ const BOARDS: [string, number, Board & { litBefore: boolean }][] = [
 		{ life: 20, field: ['Urborg, Tomb of Yawgmoth', 'Cascading Cataracts', 'Grim Monolith|Tapped'], hand: ['Sorcerous Spyglass'], tap: 'Urborg, Tomb of Yawgmoth', cast: 'Sorcerous Spyglass', litBefore: true }],
 	['a painland at 2 life pays the blue of Coral Merfolk beside a Wastes: lit before the tap and after the undo, cast', 1825,
 		{ life: 2, field: ['Adarkar Wastes', 'Wastes'], hand: ['Coral Merfolk'], tap: 'Wastes', cast: 'Coral Merfolk', litBefore: true }],
+	// forge-monkey 48737542923 (m-37c3d211daa2): Graven Cairns tapped for {C}, a Mountain played, Undo pressed, Incinerate refused
+	['Graven Cairns tapped, a Mountain played, Undo pressed: Incinerate lit after the undo is cast', 1826,
+		{ life: 20, field: ['Graven Cairns'], hand: ['Mountain', 'Incinerate'], tap: 'Graven Cairns', play: 'Mountain', undoBy: 'button', cast: 'Incinerate', litBefore: false }],
+	// the hand the monkey held: a black card only Cairns' filter pays made the payer keep the Mountain and lead with the filter
+	['the same with Shock and Shadow Guildmage in hand, Shock clicked and declined: Incinerate lit after the undo is cast', 1829,
+		{ life: 20, field: ['Graven Cairns'], hand: ['Mountain', 'Shock', 'Shadow Guildmage', 'Incinerate'], tap: 'Graven Cairns', play: 'Mountain', undoBy: 'button', decline: 'Shock', cast: 'Incinerate', litBefore: false }],
+	['untapped Graven Cairns and a Mountain beside Dauthi Slayer in hand: Incinerate lit before the tap and after the undo, cast', 1830,
+		{ life: 20, field: ['Graven Cairns', 'Mountain'], hand: ['Dauthi Slayer', 'Incinerate'], tap: 'Mountain', cast: 'Incinerate', litBefore: true }],
+	['Graven Cairns beside a Mountain pays {1}{R}: Incinerate lit before the tap and after the undo, cast', 1827,
+		{ life: 20, field: ['Graven Cairns', 'Mountain'], hand: ['Incinerate'], tap: 'Mountain', cast: 'Incinerate', litBefore: true }],
+	// forge-monkey 47372959111 (m-d14aee64a693): Gemstone Caverns and a Mountain tapped, Undo, a green spell refused
+	['Gemstone Caverns with a luck counter pays the green of Grizzly Bears beside a Mountain: lit before and after the undo, cast', 1828,
+		{ life: 20, field: ['Gemstone Caverns|Counters:LUCK=1', 'Mountain'], hand: ['Grizzly Bears'], tap: 'Mountain', cast: 'Grizzly Bears', litBefore: true }],
 ];
 
 forgeDescribe('a spell lit after a mana tap is undone is cast on a click, against real Forge', (config) => {

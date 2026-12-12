@@ -1576,6 +1576,42 @@ undo), then clicks a spell the highlight after the undo lights, and Forge refuse
   for the next jar wave: a public entry in the fork (an `AvailableActions` method that prices one X, or a public
   `pricingForAPlayer`), then `affordableX` calls it. Not measured in a match.
 
+## A filter land led with: a castable spell priced dark and its click refused — 2026-12-12
+
+The forge-monkey's `click-refused` recurred after w183's fix (#91; run 48737542923, match m-37c3d211daa2, pin
+`688f9b65e83`): seat 0 tapped Graven Cairns for {C}, played a Mountain, pressed `Undo (1)`, clicked Shock and declined
+it, then clicked Incinerate ({1}{R}), lit, and Forge refused the click. All facts at pin `688f9b65e83` unless named.
+
+- **VERIFIED (log)** — the stderr line beside the refusal, `Tracker.freeze ran on AWT-EventQueue-0, which is not the
+  game thread`, is not the click: an act runs on the channel thread through `ActGate`
+  (`forge-gui/.../net/server/GameServerHandler.java:39-48`), and `Tracker.offGameThread` reports once per tracker,
+  so three lines are three games on that JVM (see the ledger section above). Not part of this refusal.
+- **VERIFIED (runs 48907729807, 48908472223, 48908774386; `undo-then-cast.jvm.test.ts`)** — the monkey's board without
+  its hand does not refuse: Cairns tapped, a Mountain played, Undo pressed (with or without Shock in hand, clicked and
+  declined) lights Incinerate and casts it. A sibling does: **Incinerate with a Mountain's {R} floating beside an
+  untapped Graven Cairns is dark** (the click is refused there too), though {R} and Cairns' {C} pay it.
+- **VERIFIED (fork Test build 48909188831, `AvailableActionsHumanPriceTest`)** — on untapped Graven Cairns and a
+  Mountain, `AvailableActions.affordable` prices Incinerate unaffordable when the hand also holds **Shadow Guildmage,
+  Oona's Prowler or Dauthi Slayer**, and affordable beside every other spell of the monkey's deck (Red Death:
+  Magus of the Scroll, Mogg Fanatic, Rift Bolt, Tarfire, Fiery Temper, Sulfur Elemental, Shock, Incinerate). Those
+  three are its black cards, whose only black source is Cairns' filter. The match's fifth offered card (57) was
+  castable from the same two lands, which those three are.
+- **VERIFIED (read, `forge-ai/.../ComputerUtilMana.java`)** — the cause: the one-pass payer chose Cairns'
+  `{B/R}, {T}: Add {B}{B}, {B}{R}, or {R}{R}` for a shard (`chooseManaAbility`, after `sparingSourcesFirst`, which keeps
+  the Mountain for the held black card or puts the floating {R} on the {R}), then added the filter's `{B/R}` to the cost
+  (`cost.addManaCost(getManaCostToActivate(...))`) with no source left to pay it. A test payment never takes a source
+  back; `canPayShardWithSpellAbility` checks a filter's other costs, not its mana. Cairns' own `{T}: Add {C}` paid the
+  {1}. The fallbacks miss it: `canAffordWithManaRocks` skips combo mana.
+- **Fixed by fork `8418d71491c`** (branch `cardtable/issue-91-filter-price`; tests `cf05ee9bb68`, `0ec281ba730`): under
+  `pricingForAPlayer` a test payment takes a filter only when the cost it leaves, its activation added, is still
+  payable without this pass's sources and the filter's land (`filterLeavesTheRestPayable`, a nested `canPayManaCost`
+  with those cards spent; the pool is already short what the pass took). The AI's own payments are unchanged. Green on
+  Java 17 and 21 (run 48909172895, 3606 tests), the three hands and the floating case included.
+- **Same price, other readers**: the click (`InputPassPriority.onCardSelected` → `AvailableActions.offered`), the
+  highlight (`scan`) and the bridge's "not enough mana" mark (`SeatController.heldBackByCost` →
+  `AvailableActions.affordable`) all run under `withAiController` → `pricingForAPlayer`, so all three take the fix. Not
+  covered: `SeatGui.affordableX`, still outside `pricingForAPlayer` (the open item above, unchanged).
+
 ## The jar wave w183: a restore's totals, Forge's "spell", the eval draw, the bridge's accessors — 2026-12-09
 
 Lanes B, C and D of w183, each on its own topic of `cardtable/w183` (pin `524828d561c`); F = the fork.
