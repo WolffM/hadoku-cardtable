@@ -167,15 +167,20 @@ jobs:
             --out "${{ runner.temp }}/monkey-report.json" \
             "${args[@]}"
 
-      - uses: ./.github/actions/upload-artifact-retry
+      # Into cardtable's namespace of the fleet data store, kept 14 days (forge.yml's "E2E
+      # evidence" step says why).
+      # optional-secret: HADOKU_DATA_URL keep-evidence keeps an artifact without it
+      - uses: WolffM/hadoku-actions/keep-evidence@v1
         if: always()
         # Its own cap — see forge.yml's forge-e2e "E2E evidence" step.
         timeout-minutes: 5
         with:
           name: monkey-report-${{ github.run_attempt }}
+          key: ${{ secrets.KEY_SERVICE_CARDTABLE }}
+          namespace: cardtable
+          data-url: ${{ secrets.HADOKU_DATA_URL }}
           path: ${{ runner.temp }}/monkey-report.json
           if-no-files-found: warn
-          retention-days: 30
 
       # The nightly's outcome to the fleet execution log (report-job), like every unattended job.
       # A dispatch is somebody's proof run, watched by whoever started it, so it reports
@@ -244,14 +249,16 @@ jobs:
           done
           exit "$status"
 
-      - uses: ./.github/actions/upload-artifact-retry
+      - uses: WolffM/hadoku-actions/keep-evidence@v1
         if: always()
         timeout-minutes: 5
         with:
           name: sweep-report-${{ github.run_attempt }}
+          key: ${{ secrets.KEY_SERVICE_CARDTABLE }}
+          namespace: cardtable
+          data-url: ${{ secrets.HADOKU_DATA_URL }}
           path: ${{ runner.temp }}/sweep
           if-no-files-found: warn
-          retention-days: 30
 
       # As forge-monkey reports: the nightly only.
       - name: Report the outcome so a silent failure can't hide
@@ -306,14 +313,16 @@ jobs:
           apps/server/node_modules/.bin/tsx games/magic/server/src/play/monkey/pvp/cli.ts \
             --concurrency 2 --budget-ms $(( 50 * 60 * 1000 )) --out "${{ runner.temp }}/pvp-report.json" $PVP_ARGS
 
-      - uses: ./.github/actions/upload-artifact-retry
+      - uses: WolffM/hadoku-actions/keep-evidence@v1
         if: always()
         timeout-minutes: 5
         with:
           name: pvp-report-${{ github.run_attempt }}
+          key: ${{ secrets.KEY_SERVICE_CARDTABLE }}
+          namespace: cardtable
+          data-url: ${{ secrets.HADOKU_DATA_URL }}
           path: ${{ runner.temp }}/pvp-report.json
           if-no-files-found: warn
-          retention-days: 30
 
       # As forge-monkey reports: the nightly only.
       - name: Report the outcome so a silent failure can't hide

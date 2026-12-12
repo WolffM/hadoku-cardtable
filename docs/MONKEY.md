@@ -261,7 +261,7 @@ that never restored, a take-back the server refused (`restart-refused`, not `rat
 watcher that is not one or shows another turn or other lives than the seats. A lossy turn is not a
 finding, nor is a match the server ended: it is `crashed`, with the notice in `serverEnded`. CI: `forge-monkey.yml` with `pvp_args` (`gh workflow run forge-monkey.yml -f pvp_args="--set
 BLB --pods 2 --seed 7"`) runs the `forge-pvp` job instead of the monkey; its report is the
-`pvp-report` artifact.
+`pvp-report` evidence (kept in the data store, see AGENTS.md "CI evidence").
 
 ## Proof
 
@@ -316,7 +316,7 @@ The same workflow has a second job, `forge-sweep`: the card sweep on every set w
 `sweep/expected/<SET>.json`, nightly after the same cron, two matches at a time. A dispatch with
 `sweep_set=BLB` runs the sweep on that set instead of the monkey, and `sweep_args` adds sweep flags
 (`--seed 1129 --per-match 3`). Its report is the `sweep-report`
-artifact. Like the monkey it gates nothing, and its red pages the same way.
+evidence. Like the monkey it gates nothing, and its red pages the same way.
 
 Both stacks keep a finished match's game on its JVM for 10 s (`CARDTABLE_PLAY_OVER_GRACE_MS`,
 `RUN_STACK_ENV` in `monkey/pool.ts`), not play's ten minutes. At ten minutes, a run that

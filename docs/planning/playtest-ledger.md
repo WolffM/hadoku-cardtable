@@ -827,7 +827,8 @@ actually gets fixed"):**
 - A reported item becomes a two-browser spec of the operator's EXACT sequence (pointer steps, both screens
   recorded) that is RED on main before any fix; the fix lands only with it green, in the same land.
 - The spec's claw run is dispatched with `-f video=true`; the run keeps `alice.webm`/`bob.webm` of the
-  sequence (`forge-e2e-videos-<attempt>-<shard>`). The tracker publishes both videos on a review page
+  sequence (`forge-e2e-videos-<attempt>-<shard>`, in the data store since 2026-12-11: AGENTS.md
+  "CI evidence"). The tracker publishes both videos on a review page
   and writes the row as `landed <sha> — video: <link>`.
 - Only the operator writes ✅ ("shipped" is theirs). A second report on a landed row is a REGRESSION row
   naming the commit that caused it (AE18, AE19 are the first two).

@@ -220,6 +220,15 @@ scaffolding still to build. Read it before scaffolding or managing a wave.
   claws (`verify/land-<branch>`) before it pushes; `--local-check` is the old local path, never
   used on hokon. A new ledger row in a landing commit is `| AF??? |`; `scripts/land.sh`
   numbers it.
+- **CI evidence is in the data store, not Actions artifacts** (2026-12-11; Actions storage
+  is billed past 2 GB). forge.yml's and forge-monkey.yml's evidence, videos and reports
+  go through `WolffM/hadoku-actions/keep-evidence` to the `cardtable` namespace at
+  `ci/<UTC date>/hadoku-cardtable/<run id>-<attempt>/<name>.tar.gz`, kept 14 days; the
+  job summary prints each path. Fetch one with
+  `curl -sf -H "X-User-Key: $KEY_SERVICE_CARDTABLE" "$HADOKU_DATA_URL/data/cardtable/<path>" | tar -xz`
+  (the store is on the tailnet, not hadoku.me), or list a day with
+  `…/data/cardtable/ci/<date>/?list`. A run the store could not take (a fork PR on hosted)
+  still has a 3-day artifact of the same name.
 - **These scripts are the devkit's.** The claim, land, prove, watch-run, release and
   telemetry scripts under `scripts/` are one-line entry points of `packages/devkit`
   (MIT), which reads every cardtable value (paths, workflows, the ledger, the telemetry
