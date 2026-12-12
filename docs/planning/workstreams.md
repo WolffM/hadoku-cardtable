@@ -52,6 +52,12 @@ budget fixed up front.
 - Before the event: `fleet drain claw-8 --kind lease --reason …` (and claw-9, claw-10) planned over the event plus a margin. One
   hold keeps CI (cardtable's own forge-e2e included) off the claws hosting matches, and the reboot cycle never picks a claw with
   a planned drain. Kind **lease**, never maintenance (about 15 gates treat a maintenance node as expected-down).
+  **Stagger the three holds by 30 min or more at both ends** (fleet-manager#265, 8c88863): `fleet drain` now refuses a second
+  cardtable claw out at once, and "out" is a drain starting or ending within 30 min (a lease body does not count), so the
+  11-29 shape (all three starting and ending together) is refused at the second claw. E.g. claw-8 from T-90 to E+30, claw-9
+  T-60 to E+60, claw-10 T-30 to E+90 (T start, E end); `--force` only knowingly. Live once hadoku_site bumps fleet-manager
+  and mgmt-api redeploys. An agent install rolls one claw at a time: `fleet drain claw-8 claw-9 claw-10 --kind lease --for 20m
+  --reason … --each './install.sh "$FLEET_NODE"'`.
 - During it: no bare `fleet drain <node> --undo` (it cancels planned drains); no CI-heavy cardtable push (its jobs queue for the
   held claws and pile onto claw-4/5/6). No wave runs.
 - The tunnel: hadoku-fleet-manager#260 gives cloudflared its own cgroup with a memory floor (the 11-29 outage was the shared
