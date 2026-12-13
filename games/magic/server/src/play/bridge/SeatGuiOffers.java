@@ -136,6 +136,24 @@ abstract class SeatGuiOffers extends SeatGuiFrames {
         }, 250, TimeUnit.MILLISECONDS);
     }
 
+    /**
+     * The seat's Cancel ended its yield, or met one that had already ended, while its screen shows a composed wait:
+     * that wait goes up again, now, without the yield line and its Cancel. Forge says nothing here
+     * ({@code ProtocolGuiGame.updateAutoPassPrompt} re-prompts only while a yield is still on, and this client's
+     * {@code refreshYieldUi} draws nothing), so the bar kept its yield until the host's next notice, which waits on the
+     * other player: 36 s of a Forge AI's think in m-4bf452e03c8e (#355). Each act the server then saw refused put that
+     * bar back live ({@code SeatState.staleBar}), and each Cancel on it was dropped. Not when the seat has an input of its
+     * own: that input's prompt is the seat's screen, and it sends its own.
+     */
+    void redrawWaitAfterYield() {
+        if (!waitBar) { return; }
+        final Object open = myInput();
+        if (open != null && !(open instanceof forge.gamemodes.match.input.InputLockUI)) { return; }
+        final long at;
+        synchronized (waitLock) { at = ++heard; }
+        composeWait(at);
+    }
+
     /** Compose this seat's wait for notice {@code at}, unless a prompt or bar came after it. */
     private void composeWait(final long at) {
         synchronized (waitLock) {

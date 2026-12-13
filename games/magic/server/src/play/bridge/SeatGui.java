@@ -1328,12 +1328,16 @@ final class SeatGui extends SeatGuiOffers {
                 // into the live YieldController (see its own comment) instead of racing the
                 // click over the network, so this ordering is real rather than assumed.
                 if (lastEnable2 && END_TURN_LABEL.equals(lastLabel2)) { setPhaseDelayOff(true); }
-                if (cancelYield()) { return; }
+                if (cancelYield()) {
+                    redrawWaitAfterYield();
+                    return;
+                }
                 // A wait's bar, whose one live button is the yield's Cancel, composed while an earlier press was on its
                 // way and pressed after that press ended the yield. Sent on, Forge's ActGate would hold it for the
                 // seat's next input and answer that priority window as End Turn, yielding again.
                 if (waitBar) {
                     PlayBridge.dropped(match, seat, method, -1, "its yield had already ended");
+                    redrawWaitAfterYield();
                     return;
                 }
                 madeOn(input, method, -1);

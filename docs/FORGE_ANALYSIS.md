@@ -1612,6 +1612,26 @@ it, then clicked Incinerate ({1}{R}), lit, and Forge refused the click. All fact
   `AvailableActions.affordable`) all run under `withAiController` → `pricingForAPlayer`, so all three take the fix. Not
   covered: `SeatGui.affordableX`, still outside `pricingForAPlayer` (the open item above, unchanged).
 
+## A yield's Cancel taken, and the wait still says "Yielding" — 2026-12-13
+
+#355 (forge-monkey run 49082416191, m-4bf452e03c8e, pin `0ec281ba7`): seat 0 pressed End Turn, then Cancel on the
+"Yielding until end of turn" bar while the Forge AI thought for 36 s. The bridge's `cancelYield()` ended the yield, and
+the bar kept its yield line until the host's next notice. Facts at pin `0ec281ba7`.
+
+- **VERIFIED (read)** — nothing in Forge redraws a wait when a yield ends. `YieldController.clearActiveYieldAndDispatch`
+  (`forge-gui/.../gamemodes/match/YieldController.java:417-439`) tells the GUI `applyYieldUpdate` and then
+  `updateAutoPassPrompt`; the host's `ProtocolGuiGame.updateAutoPassPrompt` (`forge-gui/.../gamemodes/net/ProtocolGuiGame.java:533`)
+  sends `awaitNextInput` only while a yield is still on, and a client's `refreshYieldUi` is the empty default
+  (`forge-gui/.../gui/interfaces/IGuiGame.java:327`; only the desktop's `CMatchUI` draws, and only the phase markers).
+  `InputLockUI.selectButtonCancel` (`forge-gui/.../gamemodes/match/input/InputLockUI.java:99`) is the same clear. Forge's
+  own screen keeps the stale text too; its Cancel there is harmless.
+- **VERIFIED (`yield-cancel.jvm.test.ts`, two human seats, seat 1 holding priority as the silence)** — before the fix
+  the seat's prompt stayed "Yielding until end of turn … Waiting for B…" after the Cancel, and a click made on the End
+  Turn window, dropped as stale when it reached Forge, had the server re-send that bar with Cancel live
+  (`window-resent after:"refused" label2:"Cancel"`, the monkey's row). The bridge now composes the seat's wait again
+  when a Cancel ends its yield or meets one already over (`SeatGuiOffers.redrawWaitAfterYield`), unless the seat has
+  an input of its own.
+
 ## The jar wave w183: a restore's totals, Forge's "spell", the eval draw, the bridge's accessors — 2026-12-09
 
 Lanes B, C and D of w183, each on its own topic of `cardtable/w183` (pin `524828d561c`); F = the fork.

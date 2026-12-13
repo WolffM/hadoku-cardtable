@@ -119,4 +119,58 @@ forgeDescribe('Cancel on the yield bar, pressed again and again, against real Fo
 		},
 		120_000,
 	);
+
+	it(
+		'a Cancel that ends the yield while Forge is silent takes the yield line and its Cancel off the screen, and a refused act never puts them back',
+		async () => {
+			// #355 (m-4bf452e03c8e): the AI thought for 36 s after the Cancel, so Forge sent nothing. The bar kept saying
+			// "Yielding until end of turn", and each refused stale click had the server re-send it with a live Cancel,
+			// which the bridge then dropped as "its yield had already ended". Here seat 1 holding priority is the silence.
+			const s = await startScenario(config, { seed: 41, decks: DECKS, scenario: scenarioText('yield-silent'), skipOpening: true });
+			try {
+				expect(s.match.session.setFullControl(0, true)).toEqual({ ok: true });
+				expect(s.match.session.setFullControl(1, true)).toEqual({ ok: true });
+				await waitUntil(() => s.prompt(1).startsWith('Priority: B') && s.buttons(1)?.enable1 === true, "seat 1's own Main Phase 1", 60_000, s);
+				s.ok(1);
+				await waitUntil(
+					() => s.prompt(0).startsWith('Priority: A') && s.buttons(0)?.enable2 === true && s.buttons(0)?.label2 === 'End Turn',
+					"seat 0's window in seat 1's turn",
+					30_000,
+					s,
+				);
+				const endTurnInput = s.sent.findLast((x) => x.seat === 0 && x.envelope.input !== undefined)?.envelope.input;
+				expect(endTurnInput).toBeDefined();
+				s.cancel(0);
+				// Seat 1 now holds priority at its next window, so Forge says nothing more to seat 0 until it passes.
+				await waitUntil(() => YIELDING.test(s.prompt(0)) && s.buttons(0)?.enable2 === true, 'the yield bar over seat 1 holding priority', 30_000, s);
+				await waitUntil(() => s.prompt(1).startsWith('Priority: B') && s.buttons(1)?.enable1 === true, 'seat 1 holding priority', 30_000, s);
+
+				s.cancel(0);
+				await waitUntil(() => /Cancel ended its yield/.test(s.stderr()), 'the Cancel ending the yield', 10_000, s);
+				await waitUntil(
+					() => !YIELDING.test(s.prompt(0)) && /^Waiting for /.test(s.prompt(0)) && s.buttons(0)?.enable2 === false,
+					'the wait, with no yield line and no live Cancel',
+					5_000,
+					s,
+				);
+
+				// A click made on the End Turn window, refused when it finally reaches Forge: the server re-sends the bar the
+				// seat's last act took off its screen. That must not be the ended yield's.
+				const bears = s.card(0, 'Battlefield', 'Grizzly Bears');
+				s.match.session.fromClient(
+					0,
+					ClientFrameSchema.parse({ kind: 'act', method: 'selectCard', card: { kind: 'card', id: bears.id }, otherCardViewsToSelect: [], triggerEvent: null }),
+					endTurnInput,
+				);
+				await waitUntil(() => s.logs.some((e) => e.evt === 'bridge-dropped' && e.seat === 0 && e.method === 'selectCard'), 'the stale click dropped', 15_000, s);
+				await new Promise((r) => setTimeout(r, 3_000));
+				expect(s.logs.filter((e) => e.evt === 'window-resent' && e.seat === 0)).toEqual([]);
+				expect(YIELDING.test(s.prompt(0))).toBe(false);
+				expect(s.buttons(0)?.enable2).toBe(false);
+			} finally {
+				await s.stop();
+			}
+		},
+		120_000,
+	);
 });

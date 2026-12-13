@@ -1,0 +1,17 @@
+# Seat 1's turn, both seats human and under full control, so seat 1 holds priority at every window and
+# Forge sends seat 0 nothing while it does. Seat 0 has nothing to do: it presses End Turn at its first
+# window, then Cancel on the "Yielding until end of turn" bar while seat 1 sits on Beginning of Combat
+# (monkey run 49082416191, m-4bf452e03c8e, where the silence was the AI thinking: #355).
+turn=2
+activeplayer=ai
+activephase=MAIN1
+humanlife=20
+ailife=20
+humanhand=
+humanbattlefield=Grizzly Bears|Tapped
+humanlibrary=Mountain;Mountain;Mountain;Mountain
+humangraveyard=
+aihand=Grizzly Bears
+aibattlefield=Forest;Forest
+ailibrary=Forest;Forest;Forest;Forest
+aigraveyard=
