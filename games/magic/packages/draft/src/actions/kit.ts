@@ -56,7 +56,7 @@ export interface PackMark {
 }
 
 /** A card joined a seat's pool. */
-export interface DraftedEvent {
+interface DraftedEvent {
   seat: SeatId;
   card: DraftCard;
   /** The seat that passed the pack it came from; null for a pack the seat opened itself. */
@@ -85,7 +85,7 @@ export interface PickUseEvent {
 }
 
 /** A face-up card is being used outside a pick. */
-export interface NowUseEvent {
+interface NowUseEvent {
   seat: SeatId;
   holder: DraftCard;
   target: string | undefined;

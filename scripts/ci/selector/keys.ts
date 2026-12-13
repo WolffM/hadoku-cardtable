@@ -23,13 +23,8 @@ export interface Keys {
 export const emptyKeys = (): Keys => ({ testids: new Set(), prefixes: new Set(), attrs: new Set(), classes: new Set() });
 export const keyCount = (k: Keys): number => k.testids.size + k.prefixes.size + k.attrs.size + k.classes.size;
 
-export function keysOf(repo: Repo, file: string): Keys {
-  const raw = repo.read(file);
-  return raw === null ? emptyKeys() : file.endsWith('.css') ? cssKeys(raw) : tsxKeys(raw);
-}
-
 /** The classes and `data-*` attributes a stylesheet's selectors name. */
-export function cssKeys(css: string): Keys {
+function cssKeys(css: string): Keys {
   const k = emptyKeys();
   const selectors = stripCssComments(css).replace(/\{[^{}]*\}/g, '{}');
   for (const m of selectors.matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)) k.classes.add(m[1]);

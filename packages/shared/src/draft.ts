@@ -256,7 +256,7 @@ export const DraftSeenSchema = z.object({
  * more than the pack holds takes what is left. Absent on a round with no steps (pick 1, pass), and when
  * the seat holds no pack.
  */
-export const DraftStepViewSchema = z.object({
+const DraftStepViewSchema = z.object({
   kind: z.enum(['pick', 'burn']),
   n: z.number().int().positive(),
   done: z.number().int().nonnegative(),

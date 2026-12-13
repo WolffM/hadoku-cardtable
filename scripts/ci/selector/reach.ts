@@ -44,7 +44,7 @@ export function importersIn(repo: Repo, ...dirs: string[]): Map<string, string[]
 const entry = <K, V>(byKey: Map<K, Map<string, V>>, key: K): Map<string, V> => byKey.get(key) ?? byKey.set(key, new Map()).get(key)!;
 
 /** The names `importer` binds from `file`: imported name (`default` for a default import, `*` for a namespace) to local name. */
-export const bindings = (repo: Repo, importer: string, file: string): Map<string, string> => bindingsIn(repo, importer).get(file) ?? new Map();
+const bindings = (repo: Repo, importer: string, file: string): Map<string, string> => bindingsIn(repo, importer).get(file) ?? new Map();
 const bindingsIn = memo((repo, importer): Map<string | null, Map<string, string>> => {
   const byFile = new Map<string | null, Map<string, string>>();
   const src = repo.read(importer) ?? '';
@@ -67,7 +67,7 @@ const bindingsIn = memo((repo, importer): Map<string | null, Map<string, string>
 });
 
 /** The names `importer` re-exports from `file` (`export { a as b } from`, `export * from`): original name to exported name, `*` for all. */
-export const reexports = (repo: Repo, importer: string, file: string): Map<string, string> => reexportsIn(repo, importer).get(file) ?? new Map();
+const reexports = (repo: Repo, importer: string, file: string): Map<string, string> => reexportsIn(repo, importer).get(file) ?? new Map();
 const reexportsIn = memo((repo, importer): Map<string | null, Map<string, string>> => {
   const byFile = new Map<string | null, Map<string, string>>();
   const src = repo.read(importer) ?? '';
@@ -155,7 +155,7 @@ function walkUses(repo: Repo, importers: Map<string, string[]>, file: string, pa
  * `RADIUS` lines of each, or else the nearest above and below. A component
  * drawing half the board names, near any one edit, the few ids that edit moves.
  */
-export function keysNear(d: Decl, lines: number[] | null): Keys {
+function keysNear(d: Decl, lines: number[] | null): Keys {
   if (lines === null) return tsxKeys(d.text);
   const text = d.text.split('\n');
   const rel = lines.map((l) => l - d.start).filter((r) => r >= 0 && r < text.length);

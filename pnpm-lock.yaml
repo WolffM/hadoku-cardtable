@@ -316,9 +316,6 @@ importers:
       '@wolffm/themes':
         specifier: npm:@hadoku/themes@5.14.28
         version: '@hadoku/themes@5.14.28(react@19.2.8)'
-      '@wolffm/watchparty-ui':
-        specifier: npm:@hadoku/watchparty-ui@0.45.174
-        version: '@hadoku/watchparty-ui@0.45.174(@hadoku/task-ui-components@4.23.59(@hadoku/themes@5.14.28(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)'
       react:
         specifier: 19.2.8
         version: 19.2.8
