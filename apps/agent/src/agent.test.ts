@@ -29,7 +29,7 @@ import type { Log } from './jvm.ts';
 import { procStartTicks } from './jvm.ts';
 
 const { privateKey, publicKey } = generateKeyPairSync('ed25519');
-const cleanup: (() => void)[] = [];
+const cleanup: (() => unknown)[] = [];
 /**
  * Every fake JVM appends its pid here. The agent launches JVMs `detached` on an O_RDWR fifo, so a
  * fake one (`exec cat`) never sees EOF and outlives the test run: it has to be killed by pid.
@@ -46,9 +46,9 @@ function killFakeJvms(): void {
 	}
 	rmSync(fakeJvmPids);
 }
-afterEach(() => {
+afterEach(async () => {
 	killFakeJvms();
-	for (const c of cleanup.splice(0).reverse()) c();
+	for (const c of cleanup.splice(0).reverse()) await c();
 });
 afterAll(() => rmSync(join(fakeJvmPids, '..'), { recursive: true, force: true }));
 
@@ -176,7 +176,9 @@ async function startAgent(home: string, cg = fakeCgroups(), fenceMs: number | 'd
 		extra: (cgroups, extraLog, extraNow) => new DraftbotService(home, cgroups, extraLog, extraNow),
 	});
 	const port = await agent.listen();
-	cleanup.push(() => agent.close());
+	// A graceful stop: its heard, hold and JVM records are written off the loop, and one still in flight
+	// when its home is removed lands in it mid-removal (ENOTEMPTY, ci.yml run 49158590692 on claw-9).
+	cleanup.push(() => agent.shutdown('test'));
 	return { agent, port, cg };
 }
 
