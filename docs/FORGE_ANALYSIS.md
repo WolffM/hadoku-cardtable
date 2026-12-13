@@ -1631,6 +1631,37 @@ the bar kept its yield line until the host's next notice. Facts at pin `0ec281ba
   (`window-resent after:"refused" label2:"Cancel"`, the monkey's row). The bridge now composes the seat's wait again
   when a Cancel ends its yield or meets one already over (`SeatGuiOffers.redrawWaitAfterYield`), unless the seat has
   an input of its own.
+## The AI silent for a minute a priority: a refused play chosen 999 times — 2026-12-13
+
+#356 (forge-monkey run 49082416191, m-4bf452e03c8e, pin `0ec281ba7`): Mono R Prison (the monkey) against the Living End
+AI. In the seat's own turn 21 the AI held each priority for 7.5, 19, 60 and 107 s, and after each silence the seat
+was given priority again in the same step with the stack empty (MAIN1 `kept` at 08:29:51.670 after its pass at
+08:29:43.4; Beginning of Combat auto-passed at 08:29:51.731 and again at 08:30:11.592). Facts at pin `0ec281ba7`.
+
+- **VERIFIED (jstack, claw-5)** — it is the AI's own CPU, not the JVM starving. An AI-vs-AI `forge sim` of the same two
+  decks at `-Xmx1g` spent every sampled moment in `PhaseHandler.mainLoopStep`'s do-while
+  (`forge-game/.../phase/PhaseHandler.java:1176-1245`): `chooseSpellAbilityToPlay`, then `playChosenSpellAbility`, then
+  `copyLastState`; the GC threads had 12 s of CPU against the game thread's 100 s, and the JVM's log said
+  `PhaseHandler: AI looped too much with: [Channel — {2}{G}, Discard Colossal Skyturtle: …]` (95 times in 17 games, also
+  Shardless Agent and Violent Outburst's `Creatures you control get +1/+0`).
+- **VERIFIED (read)** — why it loops. A Living End deck's ruling (`ComboPlan.massReanimationRuling`) of PLAY gives
+  `WillPlay` without `canPlayAndPayFor` (`forge-ai/.../AiController.java`, `chooseSpellAbilitiesToPlayFromList`), and so
+  without `canPlaySa`'s check of a cast refused earlier this turn (`hasFailedToCast`). Forge refuses the play
+  (`ComputerUtil.handlePlayingSpellAbility`: "no legal targets" for the Channel with an empty graveyard, "AI failed to
+  play" when the payment fails) and remembers it, the next choice is the same play, refused at once by the same
+  memory, until the loop's cap of 999. `PlayerControllerAi.playChosenSpellAbility` returned true whatever happened, so
+  the loop took each refusal for an action (CR 117.3c) and gave the opponent priority again for nothing: the monkey's
+  second window in every step.
+- **VERIFIED (fork, pin `b26382605e5`)** — `AiRefusedPlayTest` red on `0ec281ba7` ("the AI chose 999 times in one
+  priority"; fork Test build 49164160101) and green after (49164146316, 49165180580: 3609 tests on Java 17 and 21). The
+  candidate loop skips a play refused this turn before any ruling is asked, `chooseSpellAbilityToPlay` passes when any
+  other plan hands one back (VetoLog `refused-play-chosen-again`), and `playChosenSpellAbility` returns whether the AI
+  did anything.
+- **VERIFIED (claw-5, `forge sim`, seed 12345, the two decks, side by side)** — `0ec281ba7`: 17 games in about half an hour,
+  95 loop warnings, games up to 462 s. `b26382605e5`: all 40 games, no loop warning, the longest 13 s.
+- **NOT CHECKED** — which play looped in m-4bf452e03c8e itself: the run kept no JVM log, and its board is not in the
+  report. The second priority window after every silence is this loop's mark, and the fix does not depend on which
+  play it was.
 
 ## The jar wave w183: a restore's totals, Forge's "spell", the eval draw, the bridge's accessors — 2026-12-09
 
