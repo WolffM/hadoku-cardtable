@@ -20,6 +20,7 @@ import type { LiveMatch } from '../../../../ui/src/play/live/match.ts';
 import { blockedSince, clearDeclineStreak, declineStreak, hasNoLegalAnswer, isBlocked, OBSERVER_GAP_MS, signatureOf, type DeclinedStreaks } from './seat-driver.ts';
 import type { LiveAsk } from './random-answer.ts';
 import { isRefusal, logEnd, makeLogTail, serverFlagsOf } from './run-match.ts';
+import { waitSaid } from './wire-transport.ts';
 import { seedArg, seedFrom } from './rng.ts';
 
 import { mkdtempSync, writeFileSync, appendFileSync, rmSync, truncateSync } from 'node:fs';
@@ -135,6 +136,51 @@ describe('isBlocked — who flag (b), stuck, waits on', () => {
     expect(isBlocked(seat({ hasPriority: false, enable2: true }))).toBe(true);
     expect(isBlocked(seat({ hasPriority: false, selectable: [12] }))).toBe(true);
     expect(isBlocked(seat({ hasPriority: false, asks: [{ method: 'getChoices' }] }))).toBe(true);
+    expect(isBlocked(seat({ hasPriority: true, enable1: true }), true)).toBe(true);
+    expect(isBlocked(seat({ hasPriority: true, asks: [{ method: 'getChoices' }] }), true)).toBe(true);
+  });
+
+  // Monkey run 49082416191, match m-4bf452e03c8e, the seat's own turn 21 against Living End: the server
+  // auto-passed seat 0 at Declare Attackers, Forge's host told the seat to wait ("Waiting for Forge AI..."),
+  // and the AI took 60 s, then 107 s, to answer. Priority never left seat 0 in the view the seat holds:
+  // Forge sent no delta while the AI thought, so the seat's own HasPriority stayed at the true it was
+  // given before it passed. Three `stuck` flags, on a game that went on.
+  it('a seat Forge told to wait after it last took priority is not what the game waits on, whatever its stale view says', () => {
+    expect(isBlocked(seat({ hasPriority: true }), true)).toBe(false);
+  });
+});
+
+describe('waitSaid — the order of a wait and the priority it ends', () => {
+  // m-4bf452e03c8e's own frames on seat 0's socket, wire seq 2932–2938 and 2939's shape after them.
+  const frame = (f: Record<string, unknown>): unknown => ({ matchId: 'm-4bf452e03c8e', frame: { kind: 'notify', ...f } });
+  const delta = frame({ method: 'applyDelta', payload: { packet: { seq: 1607, objectDeltas: { 268435456: { _type: 1, _id: 0, HasPriority: { t: 'bool', v: true } } } } } });
+  const wait = frame({ method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message: 'Waiting for Forge AI...', card: null });
+  const yieldWait = frame({
+    method: 'showPromptMessage',
+    player: { kind: 'player', id: 0 },
+    message: 'Yielding until end of turn.\nYou may cancel this yield to take an action.\n\nWaiting for Forge AI...',
+    card: null,
+  });
+  const window = frame({ method: 'showPromptMessage', player: { kind: 'player', id: 0 }, message: 'Priority: Seat 1\nTurn: 21 (Seat 1)\nPhase: Main phase, precombat\nStack: Empty', card: null });
+  const deadBar = frame({ method: 'updateButtons', owner: { kind: 'player', id: 0 }, label1: 'OK', label2: 'Cancel', enable1: false, enable2: false });
+  const cleared = frame({ method: 'clearWeaklySelectable' });
+
+  const fold = (frames: unknown[]): boolean => frames.reduce<boolean>((waited, f) => waitSaid(f) ?? waited, false);
+
+  it("a wait after the delta that gave the seat priority is Forge's word that its input ended", () => {
+    expect(fold([delta, cleared, delta, cleared, wait, deadBar])).toBe(true);
+    expect(fold([delta, yieldWait, deadBar])).toBe(true);
+  });
+
+  it('a delta or a window after the wait means the game moved since, and the view is current again', () => {
+    expect(fold([wait, deadBar, delta])).toBe(false);
+    expect(fold([wait, deadBar, window])).toBe(false);
+  });
+
+  it('only a prompt or a delta says anything about it', () => {
+    expect(waitSaid(deadBar)).toBeNull();
+    expect(waitSaid(cleared)).toBeNull();
+    expect(waitSaid({ frame: { kind: 'notify', method: 'flashIncorrectAction' } })).toBeNull();
   });
 });
 
