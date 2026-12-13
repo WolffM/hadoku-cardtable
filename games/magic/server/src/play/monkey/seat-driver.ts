@@ -35,6 +35,8 @@ export interface SeatDriverOptions {
   stuckMs: number;
   /** Server-side `flashIncorrectAction` / click-refused signals, fed in from the wire tap. */
   refusals: () => number;
+  /** Whether Forge told this seat to wait since its view last moved, from the wire tap (`Seat.waited`, {@link isBlocked}). */
+  waited: () => boolean;
   /** Server log lines this match's `ask-unanswerable`/`ask-unclassified` landed as, since the last read. */
   drainServerFlags: () => { evt: string; detail: string }[];
   /** This match's latest server log rows, appended to a flag whose cause is on the server's side of the wire. */
@@ -86,11 +88,16 @@ export function blockedSince(clock: { since: number; lastTick: number }, now: nu
  * dead "Waiting for …" bar while Forge's priority is theirs: a slow opponent is not this seat stuck,
  * and a game that stopped there is `no-finish`'s turn stall. A seat Forge gave priority to with
  * nothing to press is the softlock this flag is for.
+ *
+ * `waited`: Forge told the seat to wait after the last delta it sent ({@link SeatDriverOptions.waited}).
+ * The seat passed, and the HasPriority its view still shows is from before: Forge sends no delta while
+ * its AI thinks, so after an auto-pass in the seat's own turn the view keeps the seat's priority for as
+ * long as the AI takes. A priority Forge gives after the wait comes with a delta, which ends `waited`.
  */
-export function isBlocked(match: LiveMatch): boolean {
+export function isBlocked(match: LiveMatch, waited = false): boolean {
   if (match.asks.length > 0) return true;
   if (!match.inputLive) return false;
-  const holdsPriority = match.view?.players.find((p) => p.isViewer)?.hasPriority === true;
+  const holdsPriority = !waited && match.view?.players.find((p) => p.isViewer)?.hasPriority === true;
   const pressable = match.buttons?.enable1 === true || match.buttons?.enable2 === true || (match.selectables?.cards.size ?? 0) > 0;
   return holdsPriority || pressable;
 }
@@ -233,7 +240,7 @@ export async function driveSeat(
     }
 
     const signature = signatureOf(match);
-    const blocked = isBlocked(match);
+    const blocked = isBlocked(match, opts.waited());
     const tickAt = Date.now();
     clock.since = blockedSince(clock, tickAt, signature !== lastSignature);
     clock.lastTick = tickAt;

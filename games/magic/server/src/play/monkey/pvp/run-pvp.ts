@@ -138,7 +138,7 @@ export async function runPvp(opts: RunPvpOptions): Promise<PvpResult> {
     driveSeat(
       s.match,
       opts.rng,
-      { matchId, seed: opts.seed, deck: opts.decks, seat, stuckMs: opts.stuckMs, refusals: s.refusals, drainServerFlags: seat === 0 ? () => serverFlagsOf(drain(), matchId) : () => [], serverRows },
+      { matchId, seed: opts.seed, deck: opts.decks, seat, stuckMs: opts.stuckMs, refusals: s.refusals, waited: s.waited, drainServerFlags: seat === 0 ? () => serverFlagsOf(drain(), matchId) : () => [], serverRows },
       isOver,
     );
 

@@ -176,6 +176,7 @@ export async function runCards(opts: RunCardsOptions): Promise<CardResult[]> {
       seat: 0,
       stuckMs: opts.stuckMs,
       refusals: joined.refusals,
+      waited: joined.waited,
       drainServerFlags: () => {
         const rows = drainLog();
         // The server's rows name no card: one is the card's whose play was in flight when it was read.

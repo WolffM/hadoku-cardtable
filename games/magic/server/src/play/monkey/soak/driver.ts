@@ -290,7 +290,7 @@ async function matchLane(a: Account, lane: number, decks: { id: string; era: str
       const result = await driveSeat(
         match,
         rng,
-        { matchId, seed: 0, deck: { seat0: s0.id, seat1: s1.id }, seat: 0, stuckMs: 120_000, refusals: () => 0, drainServerFlags: () => [] },
+        { matchId, seed: 0, deck: { seat0: s0.id, seat1: s1.id }, seat: 0, stuckMs: 120_000, refusals: () => 0, waited: seat.waited, drainServerFlags: () => [] },
         isOver,
         args.tickMs,
       );

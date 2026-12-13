@@ -328,6 +328,7 @@ export async function runMatch(opts: RunMatchOptions): Promise<MatchResult> {
       seat: 0,
       stuckMs: opts.stuckMs,
       refusals: seat.refusals,
+      waited: seat.waited,
       drainServerFlags,
       serverRows: () => [
         ...lastServerRows(opts.serverLogFile, matchId, logStart),

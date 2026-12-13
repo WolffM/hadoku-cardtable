@@ -17,11 +17,11 @@ import { SERVER_FRAME_EXAMPLES } from '../../../../packages/forge-wire/src/examp
 
 import type { LiveMatch } from '../../../../ui/src/play/live/match.ts';
 
-import { blockedSince, clearDeclineStreak, declineStreak, hasNoLegalAnswer, isBlocked, OBSERVER_GAP_MS, signatureOf, type DeclinedStreaks } from './seat-driver.ts';
+import { blockedSince, clearDeclineStreak, declineStreak, driveSeat, hasNoLegalAnswer, isBlocked, OBSERVER_GAP_MS, signatureOf, type DeclinedStreaks } from './seat-driver.ts';
 import type { LiveAsk } from './random-answer.ts';
 import { isRefusal, logEnd, makeLogTail, serverFlagsOf } from './run-match.ts';
 import { waitSaid } from './wire-transport.ts';
-import { seedArg, seedFrom } from './rng.ts';
+import { makeRng, seedArg, seedFrom } from './rng.ts';
 
 import { mkdtempSync, writeFileSync, appendFileSync, rmSync, truncateSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -181,6 +181,54 @@ describe('waitSaid — the order of a wait and the priority it ends', () => {
     expect(waitSaid(deadBar)).toBeNull();
     expect(waitSaid(cleared)).toBeNull();
     expect(waitSaid({ frame: { kind: 'notify', method: 'flashIncorrectAction' } })).toBeNull();
+  });
+
+  // The whole loop over m-4bf452e03c8e's order of frames, its clock shrunk 100-fold: the seat is auto-passed,
+  // told to wait, and the AI says nothing for longer than `stuckMs`. `stuckMs` 150 ms stands for 20 s, and
+  // the 600 ms silence for the AI's 60 s.
+  const replay = async (frames: unknown[], waitedOf: (waited: boolean) => boolean): Promise<string[]> => {
+    const match = {
+      asks: [],
+      inputLive: true,
+      forgeSeq: 1607,
+      view: { turn: 21, phase: 'COMBAT_DECLARE_ATTACKERS', players: [{ isViewer: true, hasPriority: true }, { isViewer: false, hasPriority: false }] },
+      prompt: 'Waiting for Forge AI...',
+      buttons: { label1: 'OK', label2: 'Cancel', enable1: false, enable2: false },
+      selectables: null,
+      highlighted: null,
+      weaklySelectable: null,
+      spent: { cards: new Set<number>() },
+    } as unknown as LiveMatch;
+    const waited = frames.reduce<boolean>((w, f) => waitSaid(f) ?? w, false);
+    const until = Date.now() + 600;
+    const { flags } = await driveSeat(
+      match,
+      makeRng(1),
+      {
+        matchId: 'm-4bf452e03c8e',
+        seed: 3321375056,
+        deck: { seat0: 'Mono R Prison (William Asa)', seat1: 'Living End (StormGuyisme)' },
+        seat: 0,
+        stuckMs: 150,
+        refusals: () => 0,
+        waited: () => waitedOf(waited),
+        drainServerFlags: () => [],
+        policy: { answer: (_rng, ask) => ({ method: ask.method, result: null, declined: true }), act: () => null },
+      },
+      () => Date.now() > until,
+      10,
+    );
+    return flags.map((f) => f.kind);
+  };
+
+  it('a long AI think after the seat was told to wait raises no stuck; read the old way, the same frames did', async () => {
+    const recorded = [delta, cleared, delta, cleared, wait, deadBar];
+    expect(await replay(recorded, () => false)).toEqual(['stuck']);
+    expect(await replay(recorded, (waited) => waited)).toEqual([]);
+  });
+
+  it('a seat given priority after the wait, with nothing to press, is still the softlock stuck is for', async () => {
+    expect(await replay([wait, deadBar, delta], (waited) => waited)).toEqual(['stuck']);
   });
 });
 

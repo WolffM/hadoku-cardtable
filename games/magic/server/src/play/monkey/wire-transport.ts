@@ -83,6 +83,25 @@ export function isRefusal(payload: unknown): boolean {
   return frame?.kind === 'notify' && frame.method === 'flashIncorrectAction' && frame.cause !== 'unpayable';
 }
 
+/** Forge's wait, as its host composes it (`AbstractGuiGame.updatePromptForAwait`): "Waiting for …" last, under any yield line. */
+const WAIT_PROMPT = /(?:^|\n)Waiting for [^\n]*$/;
+
+/**
+ * What a frame says about whether this seat's input has ended: `true` for the wait Forge's host composes
+ * once the seat's input is over (`SeatGuiOffers.awaitNextInput`, dropped if anything of a later input
+ * came first), `false` for a delta or any other prompt (the game moved, or the seat has a window),
+ * `null` for a frame that says neither. The newest answer wins: a wait after the delta that gave the seat
+ * priority means that priority was passed. Forge sends no delta while its AI thinks, so the seat's view
+ * keeps the HasPriority it had before it passed until the AI acts (m-4bf452e03c8e: 60 s, then 107 s).
+ */
+export function waitSaid(payload: unknown): boolean | null {
+  const frame = (payload as { frame?: { kind?: string; method?: string; message?: unknown } }).frame;
+  if (frame?.kind !== 'notify') return null;
+  if (frame.method === 'applyDelta') return false;
+  if (frame.method !== 'showPromptMessage') return null;
+  return typeof frame.message === 'string' && WAIT_PROMPT.test(frame.message);
+}
+
 /**
  * Whether a board's trouble report means the match cannot go on. Two are a board noting how its
  * connect went while it keeps trying, which a real tab recovers from by itself: `slow-connect` (a
@@ -108,6 +127,8 @@ export interface Seat {
   close(): void;
   /** How many of the seat's acts Forge has turned away (`isRefusal`). */
   refusals(): number;
+  /** Whether the newest word on this seat's input is Forge's wait (`waitSaid`): its input has ended. */
+  waited(): boolean;
   /** The first trouble its board reported that ends the match (`troubleEndsMatch`), or null. */
   crashed(): SeatCrash | null;
 }
@@ -123,6 +144,7 @@ export function joinSeat(
   hooks: { onWire?(dir: 's2c' | 'c2s', payload: unknown): void; onTrouble?(what: MatchTrouble, detail: Record<string, unknown>): void } = {},
 ): Seat {
   let refusals = 0;
+  let waited = false;
   let crashed: SeatCrash | null = null;
   const transport = socketTransport({
     url: opts.origin,
@@ -132,6 +154,7 @@ export function joinSeat(
       onServerFrame: (payload) => {
         hooks.onWire?.('s2c', payload);
         if (isRefusal(payload)) refusals += 1;
+        waited = waitSaid(payload) ?? waited;
       },
       onClientFrame: (payload) => hooks.onWire?.('c2s', payload),
     },
@@ -154,6 +177,7 @@ export function joinSeat(
       closeSocketTransport(transport);
     },
     refusals: () => refusals,
+    waited: () => waited,
     crashed: () => crashed,
   };
 }
