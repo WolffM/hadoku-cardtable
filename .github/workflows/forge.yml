@@ -394,42 +394,14 @@ jobs:
 
       - uses: actions/checkout@v6
 
-      # Same as `check` — see the comments there.
-      - uses: WolffM/hadoku-actions/setup-pnpm@v1
-        id: pnpm
-        with:
-          npm-token: ${{ secrets.HADOKU_NPM_READ_TOKEN }}
-          vault-key: ${{ secrets.KEY_SERVICE_CARDTABLE }}
-
-      - name: Install
-        run: pnpm install --frozen-lockfile
-        env:
-          NODE_AUTH_TOKEN: ${{ steps.pnpm.outputs.npm-token }}
-
-      - name: Build the bundle
-        run: pnpm --filter @hadoku/ui build
-
-      - name: Build the server
-        run: pnpm --filter @hadoku/server build
-
-      - name: E2E — browser
-        run: pnpm --filter @hadoku/e2e run install-browsers
-
-      # Per-pin bundle (ledger Y26, carried forward by wave forge-claws): the
-      # jar and res/ are shared across every claw that has built this pin, so
-      # an install mid-run on ANOTHER job no longer invalidates this one — each
-      # pin gets its own cache entry under `scripts/forge-bundle.sh`'s cache
-      # root, never production's `~/.local/share/cardtable/jars/`. Exported via
-      # `GITHUB_ENV` so every later step's `$CARDTABLE_FORGE_JAR` /
-      # `$CARDTABLE_FORGE_RES` are this pin's bundle without repeating the
-      # lookup.
+      # Install, build, and this pin's Forge bundle (`.github/actions/setup` says why each).
       #
       # Two guards, because either alone is a check that can pass by doing
       # nothing:
       #
-      #   1. Forge present, or FAIL: this step. `scripts/forge-bundle.sh` exits
-      #      non-zero on a missing jar or a `res/` that is not Forge's, either
-      #      of which would make the specs skip.
+      #   1. Forge present, or FAIL: the setup's bundle step. `scripts/forge-bundle.sh`
+      #      exits non-zero on a missing jar or a `res/` that is not Forge's,
+      #      either of which would make the specs skip.
       #   2. Nothing skipped, or FAIL, in the e2e step. Guard 1 cannot see a
       #      skip from any OTHER cause. So Playwright also writes a JSON report,
       #      and the step asserts `stats.skipped == 0` from it — reading the
@@ -438,8 +410,15 @@ jobs:
       #      config (pinned 1.62.1; `playwright/lib/runner/index.js`). If an
       #      upgrade ever drops it, the report file is simply absent — and `jq`
       #      on an absent file exits non-zero, so that reds too rather than passing.
-      - name: Resolve the Forge bundle for this commit's pin
-        run: bash scripts/forge-bundle.sh >> "$GITHUB_ENV"
+      - uses: ./.github/actions/setup
+        with:
+          npm-token: ${{ secrets.HADOKU_NPM_READ_TOKEN }}
+          vault-key: ${{ secrets.KEY_SERVICE_CARDTABLE }}
+          build: 'true'
+          forge-bundle: 'true'
+
+      - name: E2E — browser
+        run: pnpm --filter @hadoku/e2e run install-browsers
 
       # Four free loopback ports for this job: `scripts/ci/pick-e2e-ports.mjs` says why.
       - name: E2E — pick this run's own ports
@@ -698,24 +677,16 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
-      # As in `ci.yml`'s `static`: setup-pnpm asserts the registry credential,
-      # and the token goes on the Install step's env only.
-      - uses: WolffM/hadoku-actions/setup-pnpm@v1
-        id: pnpm
+      - uses: ./.github/actions/setup
         with:
           npm-token: ${{ secrets.HADOKU_NPM_READ_TOKEN }}
           vault-key: ${{ secrets.KEY_SERVICE_CARDTABLE }}
-      - name: Install
-        run: pnpm install --frozen-lockfile
-        env:
-          NODE_AUTH_TOKEN: ${{ steps.pnpm.outputs.npm-token }}
+          build: 'true'
       - name: A dot-free, on-disk temp root (as in `ci.yml`)
         run: |
           mkdir -p "$HOME/runner-tmp"
           echo "TMPDIR=$HOME/runner-tmp" >> "$GITHUB_ENV"
 
-      - name: Build the bundle and the server
-        run: pnpm --filter @hadoku/ui build && pnpm --filter @hadoku/server build
       - name: E2E — browser
         run: pnpm --filter @hadoku/e2e run install-browsers
       # Its own ports, as forge-e2e's: on the fixed 19xxx defaults it shared a
@@ -812,24 +783,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      # Same as `check` and `forge-e2e` — see the comments on `check`.
-      - uses: WolffM/hadoku-actions/setup-pnpm@v1
-        id: pnpm
+      # Install and this pin's Forge bundle; no build, the suites run the source.
+      - uses: ./.github/actions/setup
         with:
           npm-token: ${{ secrets.HADOKU_NPM_READ_TOKEN }}
           vault-key: ${{ secrets.KEY_SERVICE_CARDTABLE }}
-
-      - name: Install
-        run: pnpm install --frozen-lockfile
-        env:
-          NODE_AUTH_TOKEN: ${{ steps.pnpm.outputs.npm-token }}
-
-      # Per-pin bundle (ledger Y26, carried forward by wave forge-claws) — see
-      # the identical step in `forge-e2e` for why. `GITHUB_ENV` carries
-      # `CARDTABLE_FORGE_JAR` / `CARDTABLE_FORGE_RES` to every later step in
-      # this job.
-      - name: Resolve the Forge bundle for this commit's pin
-        run: bash scripts/forge-bundle.sh >> "$GITHUB_ENV"
+          forge-bundle: 'true'
 
       # Not production's run directory: `runner.temp` is wiped per-job by the
       # runner itself, so no boot sweep logic is needed to keep this off

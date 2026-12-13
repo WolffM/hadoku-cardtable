@@ -101,31 +101,12 @@ jobs:
 
       - uses: actions/checkout@v6
 
-      - uses: WolffM/hadoku-actions/setup-pnpm@v1
-        id: pnpm
+      - uses: ./.github/actions/setup
         with:
           npm-token: ${{ secrets.HADOKU_NPM_READ_TOKEN }}
           vault-key: ${{ secrets.KEY_SERVICE_CARDTABLE }}
-
-      - name: Install
-        run: pnpm install --frozen-lockfile
-        env:
-          NODE_AUTH_TOKEN: ${{ steps.pnpm.outputs.npm-token }}
-
-      - name: Build the bundle
-        run: pnpm --filter @hadoku/ui build
-
-      - name: Build the server
-        run: pnpm --filter @hadoku/server build
-
-      # Per-pin bundle — see the identical step in forge.yml's `forge-e2e`/`forge-jvm`.
-      # This is what keeps the monkey's jar and res matched to THIS commit's
-      # own pin: a mismatch between a worktree's bridge source and a jar built
-      # for a different pin fails the JVM's own compile step (measured
-      # locally while proving this job — `bridge.stderr.txt` names the exact
-      # Forge API that moved), never Forge's own card logic.
-      - name: Resolve the Forge bundle for this commit's pin
-        run: bash scripts/forge-bundle.sh >> "$GITHUB_ENV"
+          build: 'true'
+          forge-bundle: 'true'
 
       # TWO MATCHES AT A TIME, EACH JVM CAPPED AT 1 GiB OF HEAP. The server's
       # default heap (`JVM_HEAP_MB` = 2048, packages/game-server/src/play/local-jvm.ts)
@@ -212,25 +193,12 @@ jobs:
 
       - uses: actions/checkout@v6
 
-      - uses: WolffM/hadoku-actions/setup-pnpm@v1
-        id: pnpm
+      - uses: ./.github/actions/setup
         with:
           npm-token: ${{ secrets.HADOKU_NPM_READ_TOKEN }}
           vault-key: ${{ secrets.KEY_SERVICE_CARDTABLE }}
-
-      - name: Install
-        run: pnpm install --frozen-lockfile
-        env:
-          NODE_AUTH_TOKEN: ${{ steps.pnpm.outputs.npm-token }}
-
-      - name: Build the bundle
-        run: pnpm --filter @hadoku/ui build
-
-      - name: Build the server
-        run: pnpm --filter @hadoku/server build
-
-      - name: Resolve the Forge bundle for this commit's pin
-        run: bash scripts/forge-bundle.sh >> "$GITHUB_ENV"
+          build: 'true'
+          forge-bundle: 'true'
 
       # The monkey's heap cap, for the monkey's reason (above).
       - name: Sweep — play every scripted card of each set
@@ -283,25 +251,12 @@ jobs:
 
       - uses: actions/checkout@v6
 
-      - uses: WolffM/hadoku-actions/setup-pnpm@v1
-        id: pnpm
+      - uses: ./.github/actions/setup
         with:
           npm-token: ${{ secrets.HADOKU_NPM_READ_TOKEN }}
           vault-key: ${{ secrets.KEY_SERVICE_CARDTABLE }}
-
-      - name: Install
-        run: pnpm install --frozen-lockfile
-        env:
-          NODE_AUTH_TOKEN: ${{ steps.pnpm.outputs.npm-token }}
-
-      - name: Build the bundle
-        run: pnpm --filter @hadoku/ui build
-
-      - name: Build the server
-        run: pnpm --filter @hadoku/server build
-
-      - name: Resolve the Forge bundle for this commit's pin
-        run: bash scripts/forge-bundle.sh >> "$GITHUB_ENV"
+          build: 'true'
+          forge-bundle: 'true'
 
       # The monkey's heap cap, for the monkey's reason (above).
       - name: Two seats — set-cube pod decks, watched, Restart turn pressed

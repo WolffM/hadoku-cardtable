@@ -1,0 +1,96 @@
+name: Install the workspace, then build it and resolve Forge when asked
+description: >-
+  What every job that runs this repo's code does after actions/checkout: the
+  fleet's setup-pnpm, a frozen install, and, by input, the UI bundle and the
+  server build, and this commit's per-pin Forge bundle. One copy, so the jobs
+  in ci.yml, forge.yml and forge-monkey.yml cannot drift apart.
+
+inputs:
+  npm-token:
+    description: secrets.HADOKU_NPM_READ_TOKEN (see the Install step below for why that one).
+    required: true
+  vault-key:
+    description: secrets.KEY_SERVICE_CARDTABLE.
+    required: true
+  build:
+    description: "'true': build the UI bundle and the server after the install."
+    required: false
+    default: 'false'
+  forge-bundle:
+    description: "'true': resolve this commit's Forge bundle into GITHUB_ENV (CARDTABLE_FORGE_JAR, CARDTABLE_FORGE_RES)."
+    required: false
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    # The fleet's composite action, not a hand-rolled setup-node block. It
+    # does setup-node (registry-url + scope) then corepack in that order —
+    # load-bearing, because `corepack enable` symlinks its shims next to the
+    # active node, and without setup-node first that is the host's /usr/bin.
+    #
+    # What it buys over a hand-rolled block: it ASSERTS the registry
+    # credential is non-empty and fails the job with a real message. An unset
+    # secret reads as an EMPTY STRING, not an error, so the failure mode is a
+    # bare 401 at the first `@wolffm/*` fetch — or, on a warm store, a green
+    # run that authenticated with nothing. This repo hit the 401 version on
+    # `2658ddf`, the commit that added its first `@wolffm/*` dependency.
+    #
+    # No `node-version`: the action reads the checkout's `.nvmrc`, the one
+    # place Node's version is written.
+    - uses: WolffM/hadoku-actions/setup-pnpm@v1
+      id: pnpm
+      with:
+        npm-token: ${{ inputs.npm-token }}
+        vault-key: ${{ inputs.vault-key }}
+
+    # NODE_AUTH_TOKEN must be HADOKU_NPM_READ_TOKEN — never GITHUB_TOKEN and
+    # never the account-wide hadoku_site PAT:
+    #
+    #   GITHUB_TOKEN is scoped to this repository. `@wolffm/rooms-protocol` is
+    #   a PRIVATE package owned by hadoku-watchparty, so it 403s unless this
+    #   repo is added to that package's "Manage Actions access" list. The
+    #   `packages: read` permission does NOT substitute for that — it shapes
+    #   the minted token, it does not grant package access.
+    #
+    #   The hadoku_site PAT had its read:packages stripped in the 2026-08-19
+    #   rotation, so it authenticates and then 403s on every fetch, which is
+    #   harder to diagnose than an empty variable.
+    #
+    # The token goes on THIS step's env: only. setup-pnpm deliberately does
+    # not export it, because that would make it ambient for every later step.
+    - name: Install
+      shell: bash
+      run: pnpm install --frozen-lockfile
+      env:
+        NODE_AUTH_TOKEN: ${{ steps.pnpm.outputs.npm-token }}
+
+    - name: Build the bundle
+      if: inputs.build == 'true'
+      shell: bash
+      run: pnpm --filter @hadoku/ui build
+
+    - name: Build the server
+      if: inputs.build == 'true'
+      shell: bash
+      run: pnpm --filter @hadoku/server build
+
+    # Per-pin bundle (ledger Y26, carried forward by wave forge-claws): the
+    # jar and res/ are shared across every claw that has built this pin, so
+    # an install mid-run on ANOTHER job no longer invalidates this one — each
+    # pin gets its own cache entry under `scripts/forge-bundle.sh`'s cache
+    # root, never production's `~/.local/share/cardtable/jars/`. Exported via
+    # `GITHUB_ENV` so every later step of the job reads this pin's bundle as
+    # `$CARDTABLE_FORGE_JAR` / `$CARDTABLE_FORGE_RES` without repeating the
+    # lookup. It keeps a job's jar and res matched to THIS commit's own pin:
+    # a bridge source built against a jar for a different pin fails the JVM's
+    # own compile step (`bridge.stderr.txt` names the Forge API that moved).
+    #
+    # Forge present, or FAIL: `scripts/forge-bundle.sh` exits non-zero on a
+    # missing jar or a `res/` that is not Forge's, either of which would make
+    # the specs skip. A skip from any other cause is the caller's to refuse
+    # (forge-e2e asserts `stats.skipped == 0` on Playwright's own report).
+    - name: Resolve the Forge bundle for this commit's pin
+      if: inputs.forge-bundle == 'true'
+      shell: bash
+      run: bash scripts/forge-bundle.sh >> "$GITHUB_ENV"
