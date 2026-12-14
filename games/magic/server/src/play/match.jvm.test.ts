@@ -20,8 +20,9 @@
  *
  * - **Fixed:** "Spirit Flames" v "Decay" — the two precons of the red run the
  *   manager hit (`fixtures/bridge-flying-seat1.ndjson`) — with a fixed seed.
- * - **Variety:** random precons from a seed printed in the log; rerun a red one
- *   with `CARDTABLE_PLAY_SEED=<that seed>`. This one is placed **into the warm
+ * - **Variety:** random precons from a seed printed in the log (`[jvm] … seed N`),
+ *   never in the test's name, which the fleet test store keys a test by; rerun a red
+ *   one with `CARDTABLE_PLAY_SEED=<that seed>`. This one is placed **into the warm
  *   JVM** once it has booted, so the leak check covers both ways a match reaches
  *   its JVM: into one already warm, or into one launched for it.
  *
@@ -93,7 +94,7 @@ forgeDescribe('a real Forge match in a child JVM', (config) => {
 			false,
 		],
 		[
-			`variety: random precons, seed ${variety}, into the warm JVM`,
+			'variety: random precons, into the warm JVM',
 			() => ({
 				seed: variety,
 				seats: [
@@ -128,7 +129,9 @@ forgeDescribe('a real Forge match in a child JVM', (config) => {
 				emit: (_m, seat, envelope) => sent.push({ seat, envelope }),
 			});
 			const started = Date.now();
-			const match = registry.create(spec());
+			const matchSpec = spec();
+			console.log(`[jvm] ${label}: seed ${matchSpec.seed}`);
+			const match = registry.create(matchSpec);
 			matches.push(match);
 			// Stopped however the case ends: a red one left its JVM (and the warm one)
 			// running, and the next case's own "no JVM left" read it (run 38298019713).
@@ -209,7 +212,7 @@ forgeDescribe('a real Forge match in a child JVM', (config) => {
 				if (dumpDir !== undefined && leaked(secrets, emitted).length > 0) {
 					// A red run is kept whole, so it can be diagnosed from data.
 					mkdirSync(dumpDir, { recursive: true });
-					writeFileSync(join(dumpDir, `leak-seat${seat}-${Date.now()}.json`), JSON.stringify({ label, seat, leaked: leaked(secrets, emitted), raw, sent }));
+					writeFileSync(join(dumpDir, `leak-seat${seat}-${Date.now()}.json`), JSON.stringify({ label, seed: matchSpec.seed, seat, leaked: leaked(secrets, emitted), raw, sent }));
 				}
 				/*
 				 * Non-vacuity: the leak check had something to look for. It cannot
