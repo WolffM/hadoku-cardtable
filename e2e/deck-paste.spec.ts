@@ -64,6 +64,8 @@ test('New deck opens the builder; Import there takes a pasted Arena list, one li
     // From the server, not the hand-off: the same deck, sideboard and all.
     await page.reload();
     await expect(page.getByTestId('main-count')).toHaveText('40', { timeout: UI_TIMEOUT });
+    // A deck opens on the format's cards; its sideboard is a press away.
+    await page.getByTestId('show-sideboard').click();
     await expect(page.getByTestId('side-count')).toHaveText('3');
     await expect(page.getByTestId('built-name')).toHaveValue(name);
     const named = (area: 'main-grid' | 'side-grid') => page.getByTestId(area).locator('[data-name]').evaluateAll((els) => [...new Set(els.map((el) => el.getAttribute('data-name')))].sort());

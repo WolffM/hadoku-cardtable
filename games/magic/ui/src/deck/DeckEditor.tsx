@@ -128,7 +128,8 @@ import { TopLayer } from '@hadoku/game-ui/topLayer.tsx';
 import { restartMark } from '@hadoku/ui-shell/motion';
 import { uiPx } from '@hadoku/ui-shell/settings';
 import { transformOf, usePanZoom, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP } from './pan.ts';
-import { cardHeightOf, cssPx, gridAt, largestCard, pilesAt, useBox } from '../components/cardFit.ts';
+import { cardHeightOf, cssPx, gridAt, largestCard, MIN_CARD_W, pilesAt, useBox } from '../components/cardFit.ts';
+import { keptShare, SplitDivider } from '../components/SplitDivider.tsx';
 import { MV_CAP, groupCards, mvLabel, sortCards, type SortKey } from './cardOrder.ts';
 import { addCopy, cardIndex, cardRuleOf, draftedSeat, type CardRule, emptyBuild, mainSummary, namedCardPool, removeCopy, withSuggestedBasics } from './build.ts';
 import { useNamedArt } from '../screens/libraryPeek.ts';
@@ -203,6 +204,9 @@ const BUILD_GRID_SLOTS = 16;
 
 /** The largest a card is drawn here, at 100%. */
 const MAX_CARD_W = 150;
+
+/** Where this browser keeps the pool's share of the editor's height, once the player has moved the line (`SplitDivider`). */
+export const POOL_SHARE_KEY = 'cardtable.deck.pool-share';
 
 const BASIC_NAMES = new Set(BASIC_LAND_NAMES);
 
@@ -497,7 +501,15 @@ export function DeckEditor({
    * the height its cards need and the deck the rest, so nothing scrolls, and
    * the split follows where the cards are, not a fixed share. Counted on the
    * whole pool, not the filtered one, so a filter never resizes the page.
+   *
+   * Where the player has moved the line between them (`SplitDivider`, the
+   * draft's own), the pool has their share of the height instead, never less
+   * than a row of the smallest card nor so much that the deck loses its strip
+   * or a row of its own, and the card width is the largest at which the pool's
+   * grid fits its share and the piles the rest, as the draft's pack scales to
+   * its row. The share is kept in this browser (`POOL_SHARE_KEY`).
    */
+  const [share, setShare] = useState<number | null>(() => keptShare(POOL_SHARE_KEY));
   const landGroups = useMemo(() => groupLands(lands), [lands]);
   const [measureGrid, gridBox] = useBox();
   const [measurePiles, pilesBox, pilesEl] = useBox<HTMLDivElement>();
@@ -529,7 +541,7 @@ export function DeckEditor({
     },
     [measurePiles, panZoom.bindDeck],
   );
-  const fit = useMemo(() => {
+  const layout = useMemo(() => {
     if (gridBox.width <= 0 || pilesBox.width <= 0) return null;
     const total = gridBox.height + pilesBox.height;
     // Beside the piles (not under them, as on a phone), the strip's own height is the deck's floor.
@@ -547,9 +559,33 @@ export function DeckEditor({
     const deckH = (w: number): number => Math.max(pilesAt(counts, w, pilesBox.width, pileGap).height + head, stripH);
     // A phone's floor: under it the cards are not readable, so the fit never goes below it and the rest pans.
     const floor = cssPx(pilesEl, '--cw-floor', 0);
-    const cardW = Math.max(floor, largestCard((w) => gridH(w) + deckH(w) <= total, uiPx(MAX_CARD_W, pilesEl)));
-    return { cardW, gridH: gridH(cardW), cols: pilesAt(counts, cardW, pilesBox.width, pileGap).cols };
+    const maxW = uiPx(MAX_CARD_W, pilesEl);
+    const colsAt = (w: number): number[] => pilesAt(counts, w, pilesBox.width, pileGap).cols;
+    // The pool's least: a row of the smallest card; the deck's: its strip, or a row of its own.
+    const least = cardHeightOf(Math.max(floor, MIN_CARD_W));
+    const most = total - Math.max(stripH, least + head);
+    /** The fit at the player's share of `total` for the pool, or (null) the fit's own split. */
+    const at = (s: number | null): { cardW: number; gridH: number; cols: number[] } => {
+      if (s === null || most <= least) {
+        const cardW = Math.max(floor, largestCard((w) => gridH(w) + deckH(w) <= total, maxW));
+        return { cardW, gridH: gridH(cardW), cols: colsAt(cardW) };
+      }
+      const poolH = Math.min(most, Math.max(least, s * total));
+      // Everything still fits at 100%, now inside the player's split: the pool's grid in its height, the deck in the rest.
+      const cardW = Math.max(floor, largestCard((w) => gridH(w) <= poolH && deckH(w) <= total - poolH, maxW));
+      return { cardW, gridH: poolH, cols: colsAt(cardW) };
+    };
+    return { total, at };
   }, [gridBox, pilesBox, piles, landGroups, sideTiles.length, build]);
+  const fit = useMemo(() => layout?.at(share) ?? null, [layout, share]);
+  /** The divider's ask: the pool at `s` of the height (null: the fit's own), and the share it stood at. */
+  const placePool = (_el: HTMLElement, s: number | null): number | null => {
+    if (layout === null) return s;
+    const stood = s === null ? null : layout.at(s).gridH / layout.total;
+    setShare(stood);
+    return stood;
+  };
+  const measurePool = (): { row: number; inner: number } | null => (layout === null || fit === null ? null : { row: fit.gridH, inner: layout.total });
 
   const count = mainDeckSize(deck);
   const complete = count >= minMain;
@@ -740,6 +776,8 @@ export function DeckEditor({
           </div>
         </div>
       </DropArea>
+
+      <SplitDivider storageKey={POOL_SHARE_KEY} testid="pool-divider" label="Cards and deck" className="deck-editor__divider" measure={measurePool} place={placePool} value={layout === null || fit === null ? null : fit.gridH / layout.total} />
 
       <DropArea area="deck" over={split.over} className="deck-editor__deck ct-panel" testid="deck-area">
         <div className="deck-editor__bar">

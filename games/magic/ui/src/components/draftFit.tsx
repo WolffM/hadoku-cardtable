@@ -4,13 +4,12 @@
  * One module, because the fit and the divider share the page's share and each body's last height.
  */
 
-import { useEffect, useRef, useState } from "react";
 import { nextFrame } from "@hadoku/ui-shell/motion";
 import { uiPx } from "@hadoku/ui-shell/settings";
-import { remember, remembered } from "@hadoku/ui-shell/storage";
 
 import { smallestFitHeight } from "./cardFit.ts";
 import { PACK_ROW_MIN, packRowHeight, POOL_MIN_H } from "./PackView.tsx";
+import { keptShare, SplitDivider } from "./SplitDivider.tsx";
 
 /** The nearest ancestor of `el` that scrolls vertically, if any. */
 function scrollBoxOf(el: HTMLElement): HTMLElement | null {
@@ -149,9 +148,8 @@ export function fitToWindow(
 
 /**
  * Where the player put the divider between the pack and the picks: the pack row's share of the draft's
- * height, kept in this browser beside the pack's layout (a convenience of the screen in front of them,
- * not a preference to follow them to another). Absent, or storage refused: the row `packRowHeight`
- * gives, today's split.
+ * height, kept in this browser beside the pack's layout (`SplitDivider`). Absent, or storage refused:
+ * the row `packRowHeight` gives, today's split.
  */
 export const PACK_SHARE_KEY = "cardtable.draft.pack-share";
 /** Sent when the share changes, so every draft body fits again at once. */
@@ -163,11 +161,7 @@ const innerOf = new WeakMap<Element, number>();
 
 /** This page's share: what the divider set, else what this browser kept, read once. */
 function shareNow(): number | null {
-  if (sharedShare === undefined)
-    sharedShare = remembered(PACK_SHARE_KEY, (raw) => {
-      const n = Number(raw);
-      return n > 0 && n < 1 ? n : null;
-    });
+  if (sharedShare === undefined) sharedShare = keptShare(PACK_SHARE_KEY);
   return sharedShare;
 }
 
@@ -177,79 +171,24 @@ function fitShare(share: number | null): void {
   window.dispatchEvent(new Event(PACK_SHARE_EVENT));
 }
 
-/** One arrow key's move of the divider: a share of the draft's height. */
-const PACK_SHARE_STEP = 0.03;
+/** The body's pack row and the height it is a share of, as last fitted. */
+function measured(el: HTMLElement): { row: number; inner: number } | null {
+  const body = el.closest<HTMLElement>(".draft__body");
+  const inner = body === null ? undefined : innerOf.get(body);
+  if (body === null || inner === undefined || inner <= 0) return null;
+  return { row: parseFloat(body.style.getPropertyValue("--pack-row")) || 0, inner };
+}
 
-/**
- * The line between the pack and the picks: dragged, or moved with the arrow keys once focused, it gives
- * the pack the height above it and the picks the rest (the pack's cards scale to their row, as they do
- * to the window). A double-click puts it back where the screen would have it.
- */
+/** Moves the pack's row to `share`, then reads back where the floors let it go, so a move past one does not pile up. */
+function placePack(el: HTMLElement, share: number | null): number | null {
+  fitShare(share);
+  const at = measured(el);
+  const stood = share === null || at === null ? share : at.row / at.inner;
+  fitShare(stood);
+  return stood;
+}
+
+/** The line between the pack and the picks: the pack's cards scale to their row, as they do to the window. */
 export function PackDivider() {
-  const ref = useRef<HTMLDivElement>(null);
-  const [now, setNow] = useState<number | null>(null);
-  const drag = useRef<{ y: number; row: number; inner: number } | null>(null);
-  /** The body's pack row and the height it is a share of, as last fitted. */
-  const measured = (): { row: number; inner: number } | null => {
-    const body = ref.current?.closest(".draft__body");
-    const inner = body == null ? undefined : innerOf.get(body);
-    if (body == null || inner === undefined || inner <= 0) return null;
-    return { row: parseFloat((body as HTMLElement).style.getPropertyValue("--pack-row")) || 0, inner };
-  };
-  /** Moves it to `share`, then reads back where the floors let it go, so a move past one does not pile up. */
-  const move = (share: number | null, keep: boolean): void => {
-    fitShare(share);
-    const at = measured();
-    const stood = share === null || at === null ? share : at.row / at.inner;
-    fitShare(stood);
-    if (keep) remember(PACK_SHARE_KEY, stood === null ? null : String(stood));
-    setNow(at === null ? null : at.row / at.inner);
-  };
-  useEffect(() => {
-    const at = measured();
-    setNow(at === null ? null : at.row / at.inner);
-  }, []);
-  return (
-    <div
-      ref={ref}
-      className="draft__divider"
-      data-testid="pack-divider"
-      role="separator"
-      aria-orientation="horizontal"
-      aria-label="Pack and picks"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={now === null ? undefined : Math.round(now * 100)}
-      tabIndex={0}
-      onPointerDown={(e) => {
-        if (e.button !== 0) return;
-        const at = measured();
-        if (at === null) return;
-        e.preventDefault();
-        e.currentTarget.setPointerCapture?.(e.pointerId);
-        drag.current = { y: e.clientY, ...at };
-      }}
-      onPointerMove={(e) => {
-        const from = drag.current;
-        if (from === null) return;
-        move((from.row + e.clientY - from.y) / from.inner, false);
-      }}
-      onPointerUp={() => {
-        if (drag.current === null) return;
-        drag.current = null;
-        move(shareNow(), true);
-      }}
-      onPointerCancel={() => {
-        drag.current = null;
-      }}
-      onDoubleClick={() => move(null, true)}
-      onKeyDown={(e) => {
-        const by = e.key === "ArrowUp" ? -PACK_SHARE_STEP : e.key === "ArrowDown" ? PACK_SHARE_STEP : 0;
-        if (by === 0) return;
-        e.preventDefault();
-        const at = measured();
-        if (at !== null) move(at.row / at.inner + by, true);
-      }}
-    />
-  );
+  return <SplitDivider storageKey={PACK_SHARE_KEY} testid="pack-divider" label="Pack and picks" className="draft__divider" measure={measured} place={placePack} />;
 }

@@ -13,6 +13,8 @@ import { ensureCosmeticsStyles } from '@wolffm/prefs-client/cosmetics';
 import '@wolffm/themes/style.css';
 import '@wolffm/themes/icons.css';
 import '@hadoku/magic-ui/styles.css';
+// The router's sheet (`screens/Screen.tsx`), where `.shell` is the column the editor fills: without it the editor drew at its content's height.
+import '@hadoku/magic-ui/screens/screens.css';
 import type { DraftCard } from '@hadoku/shared';
 import { DeckScreen } from '@hadoku/magic-ui/screens/DeckScreen.tsx';
 import poolData from '@hadoku/magic-ui/draft/pool.json';

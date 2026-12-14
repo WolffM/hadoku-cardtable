@@ -66,6 +66,13 @@
   flex: 1 1 auto;
 }
 
+/* The line between the pool and the deck (`SplitDivider`): it lies over the gap between them and takes
+   no room of its own (its height less the two gaps it sits across), so the areas' heights stay the fit's. */
+.deck-editor__divider {
+  flex: none;
+  margin-block: -10px;
+}
+
 .deck-editor:not([data-fit]) .deck-editor__pool {
   flex: 0 0 38%;
   --cw-raw: clamp(76px, min(12.5vh, (100cqi - 40px) / 9 - 6px), 140px);

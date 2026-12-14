@@ -1,0 +1,28 @@
+/* The line between two stacked card areas (`SplitDivider`): a grab bar, drawn only as a short handle
+   in the middle of the line. Where it lies is the screen's own class (`.draft__divider`,
+   `.deck-editor__divider`); it never takes room of its own from the areas it divides. */
+.split-divider {
+  position: relative;
+  z-index: 2;
+  height: 12px;
+  cursor: row-resize;
+  touch-action: none;
+  outline: none;
+}
+
+.split-divider::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 48px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line);
+  transform: translate(-50%, -50%);
+}
+
+.split-divider:hover::after,
+.split-divider:focus-visible::after {
+  background: var(--accent);
+}

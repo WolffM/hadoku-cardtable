@@ -137,36 +137,14 @@
   display: contents;
 }
 
-/* The line between the pack and the picks (`PackDivider`): it lies in the gap between their rows, over
-   the pack's row's foot, and takes no room of its own, so the rows' heights are `fitToWindow`'s alone. */
+/* The line between the pack and the picks (`PackDivider`, a `SplitDivider`): it lies in the gap between
+   their rows, over the pack's row's foot, and takes no room of its own, so the rows' heights are
+   `fitToWindow`'s alone. */
 .draft__divider {
   grid-row: pack;
   grid-column: 1 / -1;
   align-self: end;
-  position: relative;
-  z-index: 2;
-  height: 12px;
   transform: translateY(100%);
-  cursor: row-resize;
-  touch-action: none;
-  outline: none;
-}
-
-.draft__divider::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 48px;
-  height: 4px;
-  border-radius: 999px;
-  background: var(--line);
-  transform: translate(-50%, -50%);
-}
-
-.draft__divider:hover::after,
-.draft__divider:focus-visible::after {
-  background: var(--accent);
 }
 
 /* The draft rope: over the pack's top edge, drawn only through the
