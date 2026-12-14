@@ -8,6 +8,7 @@
  *     row is held from the first frame: every box is where it was before and after.
  *   - the curve drew a 6 and a 4 at the same height: each bar is its count's share of the tallest.
  *   - the two lists are named: "Your pool" over the pool, "Your deck" over the deck.
+ *   - the wheel over a card is the card's, and a scroll begun between cards is the list's until it ends.
  */
 import { expect, test, type Page } from '@playwright/test';
 
@@ -82,6 +83,61 @@ test('the two lists are named', async ({ page }) => {
   await page.goto(`${base}src/fit/deck.html`);
   await expect(page.getByTestId('pool-area').getByRole('heading', { name: 'Your pool' })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('deck-area').getByRole('heading', { name: 'Your deck' })).toBeVisible();
+});
+
+test('the wheel over a card is the card\'s; a scroll begun between cards keeps scrolling as cards pass under the pointer, and opens no card', async ({ page }) => {
+  // The operator, 2026-12-14: "scrolling while hovering a card is still scrolling the list. please make
+  // sure that scrolling the list only happens when not hovering a card". Measured before the fix: 120 px
+  // of wheel over a hovered card moved the list 120 px, and the enlarged card stayed one no longer there.
+  await page.goto(`${base}src/fit/deck.html`);
+  await expect(page.getByTestId('deck-editor')).toHaveAttribute('data-fit', '', { timeout: 30_000 });
+  // The fit measures, then lays out once more: wait for two reads a moment apart to agree.
+  const poolH = (): Promise<number> => page.getByTestId('side-grid').evaluate((el) => el.querySelector('.deck-editor__surface')!.getBoundingClientRect().height);
+  let was = -1;
+  await expect.poll(async () => { const now = await poolH(); const same = now === was; was = now; return same; }, { intervals: [200] }).toBe(true);
+  // Zoomed in three steps: the pool is longer than its area, with rows of cards and gaps between them.
+  for (let i = 0; i < 3; i++) await page.getByTestId('deck-zoom-in').click();
+  const panY = (): Promise<number> =>
+    page.getByTestId('side-grid').evaluate((el) => new DOMMatrix(getComputedStyle(el.querySelector('.deck-editor__surface')!).transform).m42);
+  const shown = (): Promise<number> => page.locator('.inspect .card__name').count();
+  // A card's middle, and a point between cards with a card just below it, for the list to slide under it.
+  const spots = await page.getByTestId('side-grid').evaluate((grid) => {
+    const v = grid.getBoundingClientRect();
+    const onCard = (x: number, y: number): boolean => document.elementFromPoint(x, y)?.closest('.deck-editor__card') != null;
+    const whole = [...grid.querySelectorAll('.deck-editor__card')].map((c) => c.getBoundingClientRect()).find((r) => r.top > v.top && r.bottom < v.bottom && r.left > v.left && r.right < v.right);
+    const card = whole === undefined ? null : { x: whole.left + whole.width / 2, y: whole.top + whole.height / 2 };
+    let gap: { x: number; y: number } | null = null;
+    for (let x = v.left + 40; x < v.right - 40 && gap === null; x += 9)
+      for (let y = v.top + 40; y < v.bottom - 80 && gap === null; y += 2) if (!onCard(x, y) && !onCard(x, y - 4) && onCard(x, y + 30)) gap = { x, y };
+    return { card, gap };
+  });
+  expect(spots.card, 'a card in view').not.toBeNull();
+  expect(spots.gap, 'a gap with a card below it').not.toBeNull();
+
+  await page.mouse.move(spots.card!.x, spots.card!.y);
+  await expect.poll(shown, { message: 'the hovered card opens' }).toBeGreaterThan(0);
+  const still = await panY();
+  await page.mouse.wheel(0, 120);
+  await page.waitForTimeout(300);
+  expect(await panY(), 'the wheel over a card leaves the list where it was').toBe(still);
+
+  await page.mouse.move(spots.gap!.x, spots.gap!.y);
+  await expect.poll(shown).toBe(0);
+  // A trackpad's run of small deltas, back to back as one gesture: the card below the gap (at most 30 px
+  // down) slides under the pointer within 8 of them, and the list goes on moving for all 20.
+  const room = await page.getByTestId('side-grid').evaluate((el) => {
+    const surface = el.querySelector('.deck-editor__surface')!;
+    return surface.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom;
+  });
+  expect(room, 'room below to scroll 80 px').toBeGreaterThan(90);
+  const start = await panY();
+  for (let i = 0; i < 20; i++) await page.mouse.wheel(0, 4);
+  await expect.poll(panY, { message: 'the whole run moved the list, past the card that came under the pointer' }).toBe(start - 80);
+  expect(
+    await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('.deck-editor__card') != null, [spots.gap!.x, spots.gap!.y] as const),
+    'a card is under the pointer now',
+  ).toBe(true);
+  expect(await shown(), 'no card opened while the list scrolled').toBe(0);
 });
 
 test.describe('on a taller window', () => {

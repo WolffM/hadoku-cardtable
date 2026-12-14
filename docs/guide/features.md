@@ -221,7 +221,8 @@ newest (the default), most drafted, most played or name. A star on a cube or
 set keeps it first in every sort, in the Library and in every room.
 **New deck** opens the deck builder on
 nothing. Pick a format (any era a room offers, Any card or Canadian
-Highlander) and its cards are listed at once, more of them as you scroll. The
+Highlander) and its cards are listed at once, more of them as you scroll (from
+between the cards: over a card the wheel turns its faces). The
 type, mana value and colour chips and the search box narrow the whole format,
 not just what is shown. Press cards in, up to four of each, with basics from
 the land counters.

@@ -1,7 +1,7 @@
 /**
  * A deck built from nothing lists the format's cards before anything is typed (the operator, 2026-12-14:
  * "it would be cool if the top list always showed something rather than only showing cards when i
- * type"): the first page shows at once, a wheel over the list pans it and the next page arrives as it
+ * type"): the first page shows at once, a wheel between its cards pans it and the next page arrives as it
  * nears the end, a chip narrows the list on the server rather than among what is already shown, and
  * the search box narrows it by name.
  *
@@ -30,7 +30,15 @@ test("New deck lists the format's cards before a name is typed, pages on as the 
     // Wheeled down, the list pans, and the next page arrives before its end shows.
     const grid = page.getByTestId('side-grid');
     const box = (await grid.boundingBox())!;
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    // Between cards: over one, the wheel is the card's.
+    const gap = await grid.evaluate((el) => {
+      const v = el.getBoundingClientRect();
+      for (let y = v.top + 20; y < v.bottom - 20; y += 3)
+        for (let x = v.left + 20; x < v.right - 20; x += 3) if (document.elementFromPoint(x, y)?.closest('.deck-editor__card') == null) return { x, y };
+      return null;
+    });
+    expect(gap, 'a point between cards').not.toBeNull();
+    await page.mouse.move(gap!.x, gap!.y);
     await expect
       .poll(
         async () => {

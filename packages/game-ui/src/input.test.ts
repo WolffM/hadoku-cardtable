@@ -6,7 +6,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { clickLatch, DRAG_SLOP_PX, guardTextSelection, pastSlop, pastSlopAcross, pastSlopUpward, retarget } from './input.ts';
+import { clickLatch, DRAG_SLOP_PX, guardTextSelection, pastSlop, pastSlopAcross, pastSlopUpward, retarget, WHEEL_GESTURE_GAP_MS, wheelLatch } from './input.ts';
 
 describe('pastSlop — a press is a drag from exactly px away', () => {
   const press = { x: 100, y: 300 };
@@ -200,5 +200,20 @@ describe('a press on the board selects text only when it lands on text', () => {
     undo();
     press(field, 300);
     expect(selectStart(name)).toBe(true);
+  });
+});
+
+describe('wheelLatch — a wheel gesture stays whose it began as', () => {
+  it('asks only at a gesture\'s first event, and again after the wheel goes quiet', () => {
+    const latch = wheelLatch<string>();
+    const asked: string[] = [];
+    const at = (timeStamp: number, now: string): string => latch({ timeStamp }, () => (asked.push(now), now));
+    expect(at(1000, 'list')).toBe('list');
+    // A card slides under the pointer mid-scroll: still the list's.
+    expect(at(1016, 'card')).toBe('list');
+    expect(at(1016 + WHEEL_GESTURE_GAP_MS, 'card')).toBe('list');
+    // Quiet for longer than the gap: a new gesture, over the card now.
+    expect(at(1017 + 2 * WHEEL_GESTURE_GAP_MS, 'card')).toBe('card');
+    expect(asked).toEqual(['list', 'card']);
   });
 });

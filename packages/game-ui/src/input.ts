@@ -96,6 +96,28 @@ export function clickLatch(): ClickLatch {
   };
 }
 
+/** How long a wheel goes quiet before its next event starts a new gesture. */
+export const WHEEL_GESTURE_GAP_MS = 250;
+
+/**
+ * Whose a wheel gesture is, decided by its first event and kept until the wheel goes quiet
+ * (`gapMs`), as a browser latches a scroll to the scroller it began in. A list that scrolls from
+ * the space between its cards, while a card's own wheel turns its faces, needs it: a scroll that
+ * began between cards slides a card under the still pointer, and without the latch the next event
+ * would be that card's and the scroll would stop dead, or worse, turn the card.
+ */
+export type WheelLatch<T> = (event: Pick<WheelEvent, 'timeStamp'>, decide: () => T) => T;
+
+export function wheelLatch<T>(gapMs = WHEEL_GESTURE_GAP_MS): WheelLatch<T> {
+  let last = -Infinity;
+  let owner: T;
+  return (event, decide) => {
+    if (event.timeStamp - last > gapMs) owner = decide();
+    last = event.timeStamp;
+    return owner;
+  };
+}
+
 /**
  * What is under a pointer's CURRENT position, for a move or a release listened for on `window` — never a
  * press, whose own target already is where it is.

@@ -7,6 +7,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { DraftCard } from '../draft/types.ts';
 import { draftCard } from '@hadoku/shared/draft-card.testing';
 import { setRolePlayer } from '@hadoku/game-ui/sound/index.ts';
+import { WHEEL_GESTURE_GAP_MS } from '@hadoku/game-ui/input.ts';
 import { resetFrames } from '@hadoku/ui-shell/motion';
 import type { SoundEvent } from '@hadoku/ui-shell/sound';
 import { PackView } from './PackView.tsx';
@@ -39,8 +40,15 @@ afterEach(() => {
 const open = (): number => [...document.querySelectorAll('.pack__slot')].findIndex((s) => s.hasAttribute('data-focused'));
 const tile = (i: number) => screen.getAllByTestId('card')[i]!;
 const step = (by: 1 | -1) => fireEvent.keyDown(window, { key: by > 0 ? 'ArrowRight' : 'ArrowLeft' });
+/** The wheel's clock: each event 16 ms after the last, one gesture until `quiet()`. */
+let wheelAt = 0;
+const quiet = (): void => {
+  wheelAt += 10 * WHEEL_GESTURE_GAP_MS;
+};
 const wheelOn = (el: Element, deltaY = 100): WheelEvent => {
   const e = new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true });
+  wheelAt += 16;
+  Object.defineProperty(e, 'timeStamp', { value: wheelAt });
   act(() => {
     el.dispatchEvent(e);
   });
@@ -97,10 +105,12 @@ describe('the fan', () => {
     const dfc = { ...card(0), name: 'Front', faces: [{ ...card(99), name: 'Back' }] } as DraftCard;
     render(createElement(PackView, { cards: [dfc, ...PACK.slice(1)], layout: 'fan', onPick: vi.fn(), disabled: false, emptyNote: '' }));
     for (const el of [tile(0), tile(1)]) {
+      quiet();
       expect(wheelOn(el).defaultPrevented).toBe(false);
       expect(open()).toBe(0);
     }
     const pack = screen.getByTestId('pack');
+    quiet();
     expect(wheelOn(pack).defaultPrevented).toBe(true);
     expect(open()).toBe(1);
     wheelOn(pack);
@@ -109,6 +119,9 @@ describe('the fan', () => {
     expect(open()).toBe(1);
     for (let i = 0; i < 5; i++) wheelOn(pack, -100);
     expect(open()).toBe(0);
+    // A gesture begun off a card stays the fan's when a card steps under the pointer.
+    expect(wheelOn(tile(0)).defaultPrevented).toBe(true);
+    expect(open()).toBe(1);
   });
 
   it('adds a trackpad\'s small wheel deltas up to one step a notch', () => {

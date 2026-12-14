@@ -66,6 +66,7 @@ import { createPortal } from 'react-dom';
 
 import type { DraftCard } from '../draft/types.ts';
 import { playRole } from '@hadoku/game-ui/sound/index.ts';
+import { wheelLatch } from '@hadoku/game-ui/input.ts';
 import { relatedCards } from '../draft/related.ts';
 import { burnMs, fuseFadeKeyframes, fuseKeyframes, ROPE_URGENT_MS, ropeClock, ropeState, type RopeState } from '../draft/rope.ts';
 import { animate, everyFrame, fromClock, nextFrame, prefersReducedMotion } from '@hadoku/ui-shell/motion';
@@ -586,14 +587,17 @@ export function PackView({ cards, layout, onPick, onLift, onLean, disabled: held
   // The wheel over the fan's box, off its cards, is the arrow keys: one card along per notch. A
   // trackpad's run of small deltas adds up to the same notch (`WHEEL_NOTCH_PX`), so a swipe steps a
   // card at a time rather than one per event. Over a card (or its related row) the wheel is the
-  // inspector's, and the page's. The phone carousel scrolls itself, so only the desktop fan listens.
+  // inspector's, and the page's: a gesture that began there stays theirs, and one that began off a
+  // card stays the fan's as the cards step under the pointer (`wheelLatch`). The phone carousel
+  // scrolls itself, so only the desktop fan listens.
   const wheelFan = desktopFan !== null && !disabled && count > 0;
   useEffect(() => {
     if (!wheelFan || root === null) return;
     let travelled = 0;
+    const fans = wheelLatch<boolean>();
     const onWheel = (event: WheelEvent): void => {
       if (event.defaultPrevented || event.ctrlKey) return;
-      if (event.target instanceof Element && event.target.closest('.pack__slot, .pack__related') !== null) return;
+      if (!fans(event, () => !(event.target instanceof Element && event.target.closest('.pack__slot, .pack__related') !== null))) return;
       const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
       if (delta === 0) return;
       event.preventDefault();

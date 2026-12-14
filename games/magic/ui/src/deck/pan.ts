@@ -32,8 +32,14 @@
  *
  * A wheel held with ctrl zooms (above). A plain wheel, or a trackpad's two-finger
  * scroll, pans the surface under it, as a scroll would: a built deck's card list
- * is longer than any screen. A wheel that cannot move its surface (everything
- * already shows) is left to the page.
+ * is longer than any screen. Over a card the wheel is the card's (the inspector
+ * turns its faces), so a scroll starts from the space between cards, and once
+ * started it keeps panning until the wheel goes quiet (`wheelLatch`), whatever
+ * card slides under the pointer; the inspector never sees it (the operator,
+ * 2026-12-14: "scrolling while hovering a card is still scrolling the list";
+ * scrolled under a hovered card, the enlarged card stayed one no longer there).
+ * A wheel that cannot move its surface (everything already shows) is left to
+ * the page.
  *
  * ## The end of a list
  *
@@ -52,7 +58,7 @@
 
 import { useCallback, useMemo, useRef, useState } from 'react';
 
-import { pastSlop } from '@hadoku/game-ui/input.ts';
+import { pastSlop, wheelLatch } from '@hadoku/game-ui/input.ts';
 
 /** A tile the deck editor's own gestures (a click, a mouse's native drag) already own. */
 const CARD_SELECTOR = '.deck-editor__card';
@@ -260,6 +266,8 @@ export function usePanZoom(onPanned?: (surface: Surface) => void): PanZoomHandle
         let pinchStart: { dist: number; zoom: number } | null = null;
         let swallowClick = false;
         let settle: ReturnType<typeof setTimeout> | undefined;
+        /** Whether this wheel gesture pans: it began off a card. */
+        const pansWheel = wheelLatch<boolean>();
 
         /** Moves this surface by `(dx, dy)` without a render; false when the clamp left it where it was. */
         const panSurface = (dx: number, dy: number): boolean => {
@@ -348,6 +356,8 @@ export function usePanZoom(onPanned?: (surface: Surface) => void): PanZoomHandle
             rezoom(viewRef.current.zoom * Math.exp(-e.deltaY / WHEEL_SENSITIVITY), e.clientX, e.clientY);
             return;
           }
+          if (!pansWheel(e, () => mayPan('mouse', e.target))) return;
+          e.stopPropagation();
           const unit = e.deltaMode === 1 ? WHEEL_LINE_PX : e.deltaMode === 2 ? el.clientHeight : 1;
           // Shift turns a mouse's one wheel sideways, as a page's own scroll does.
           const [dx, dy] = e.shiftKey && e.deltaX === 0 ? [e.deltaY, 0] : [e.deltaX, e.deltaY];
