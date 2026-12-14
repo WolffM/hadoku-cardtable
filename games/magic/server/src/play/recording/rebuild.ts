@@ -91,7 +91,7 @@ export async function readActionLog(dir: string, matchId: string): Promise<Actio
  */
 export async function writePublicStream(dir: string, matchId: string, lines: readonly unknown[]): Promise<void> {
 	await writeLines(publicStreamPath(dir, matchId), lines);
-	recordingChanged(dir, matchId);
+	void recordingChanged(dir, matchId);
 }
 
 /* ── canRebuild ──────────────────────────────────────────────────────────────────────────────── */

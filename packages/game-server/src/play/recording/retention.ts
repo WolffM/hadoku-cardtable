@@ -97,7 +97,7 @@ function remove(dir: string, entry: Entry, log: JsonLog, evt: string, errors: Sw
 		errors.push({ file: entry.name, error: (err as Error).message });
 	}
 	const recording = recordingOf(entry.name);
-	if (recording !== null) recordingChanged(dir, recording.id);
+	if (recording !== null) void recordingChanged(dir, recording.id);
 }
 
 /** One pass over `dir`: age-based expiry, then the size cap. See the module header. `capBytes` is overridable for a test; production never passes one. */

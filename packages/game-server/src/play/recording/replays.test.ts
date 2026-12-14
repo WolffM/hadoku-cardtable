@@ -4,6 +4,8 @@
  * route (`games/magic/server/src/http/replays.test.ts`) holds every body Magic serves; this holds
  * what the route does for any other game.
  */
+import { readFile, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import express from 'express';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as edgeMod from '../../edge-auth.ts';
@@ -11,8 +13,10 @@ import { httpCall } from '../../http-call.testing.ts';
 import { closeListened, listenApp } from '../../listen.testing.ts';
 import type { People, Person } from '../../people.ts';
 import { tempDirs } from '../../temp-dirs.testing.ts';
-import { attachReplays, type ReplayHooks, type ReplaysDeps } from './replays.ts';
-import { createMatchRecordingWriter, type RecordedHeader } from './writer.ts';
+import { recordingChanged } from './changes.ts';
+import { attachReplays, REPLAY_INDEX_FILE, type ReplayHooks, type ReplaysDeps } from './replays.ts';
+import { ACTIONS_SUFFIX, PUBLIC_SUFFIX } from './retention.ts';
+import { createMatchRecordingWriter, readLines, writeLines, type RecordedHeader } from './writer.ts';
 
 vi.hoisted(() => {
 	process.env.EDGE_AUTH_SECRET = 'test-edge-auth-secret';
@@ -129,5 +133,82 @@ describe("a game's replays, through its own hooks", () => {
 		const base = await openApp(dir, { people });
 		expect(((await get(base, '/api/replays')).body.replays as { names: string[] }[])[0]!.names).toEqual(['Ari', 'Bo', 'Cyrus']);
 		expect((await get(base, '/api/replays/m-toypeople1/people')).body).toEqual({ people: { 2: { name: 'Cyrus' } } });
+	});
+});
+
+describe('a restart reads only the recordings that changed while the server was down (#346)', () => {
+	/** A boot of the route on `dir`, and what its index said when it was built. */
+	async function boot(dir: string, extra: Partial<ReplaysDeps> = {}): Promise<{ base: string; built: { recordings: number; read: number } }> {
+		const logged: Record<string, unknown>[] = [];
+		const base = await openApp(dir, { log: (entry) => void logged.push(entry), ...extra });
+		// Every route awaits the boot index, which logs once it is built and saved.
+		expect((await get(base, '/api/replays/stored?ids=m-00000000')).status).toBe(200);
+		const built = logged.find((e) => e.evt === 'replay-index-built') as { recordings: number; read: number };
+		return { base, built };
+	}
+	const list = async (base: string): Promise<unknown> => (await get(base, '/api/replays?limit=100')).body.replays;
+
+	it('reads nothing a second time: the list after a restart is the list before it', async () => {
+		const dir = await recordingsDir();
+		await finished(dir, 'm-toypeople1', PEOPLE, '2026-01-01T00:00:00.000Z');
+		await finished(dir, 'm-toyvsai001', WITH_AI, '2026-01-01T00:00:01.000Z');
+		const first = await boot(dir);
+		expect(first.built).toMatchObject({ recordings: 2, read: 2 });
+		const second = await boot(dir);
+		expect(second.built).toMatchObject({ recordings: 2, read: 0 });
+		expect(await list(second.base)).toEqual(await list(first.base));
+	});
+
+	it('reads again a recording rewritten while it was down, and drops one removed', async () => {
+		const dir = await recordingsDir();
+		await finished(dir, 'm-toypeople1', PEOPLE, '2026-01-01T00:00:00.000Z');
+		await finished(dir, 'm-toyvsai001', WITH_AI, '2026-01-01T00:00:01.000Z');
+		await boot(dir);
+		const path = join(dir, `m-toypeople1${PUBLIC_SUFFIX}`);
+		const lines = (await readLines(path)).map((l) => JSON.parse(l) as Record<string, unknown>);
+		lines[lines.length - 1] = { ...lines[lines.length - 1], winner: 0 };
+		await writeLines(path, lines);
+		await rm(join(dir, `m-toyvsai001${PUBLIC_SUFFIX}`));
+		await rm(join(dir, `m-toyvsai001${ACTIONS_SUFFIX}`));
+		const after = await boot(dir);
+		expect(after.built).toMatchObject({ recordings: 1, read: 1 });
+		expect(await list(after.base)).toMatchObject([{ matchId: 'm-toypeople1', winner: 0 }]);
+	});
+
+	it("decides at boot whether it can rebuild a recording only its action log names: a deploy's new Forge changes the answer, not the file", async () => {
+		const dir = await recordingsDir();
+		await finished(dir, 'm-toypeople1', PEOPLE, '2026-01-01T00:00:00.000Z');
+		await rm(join(dir, `m-toypeople1${PUBLIC_SUFFIX}`));
+		// `/stored` answers from the row's source alone: the toy game's row hook draws no row without a stream's `game`.
+		const stored = async (base: string): Promise<unknown> => (await get(base, '/api/replays/stored?ids=m-toypeople1')).body.stored;
+		const rebuild = async (): Promise<null> => null;
+		const before = await boot(dir, { canRebuild: () => false, rebuild });
+		expect(await stored(before.base), 'a recording this server cannot play is not offered').toEqual([]);
+		const after = await boot(dir, { canRebuild: () => true, rebuild });
+		expect(after.built).toMatchObject({ recordings: 1, read: 0 });
+		expect(await stored(after.base)).toEqual(['m-toypeople1']);
+	});
+
+	it('reads the whole directory again over a saved index it cannot read, and saves a good one', async () => {
+		const dir = await recordingsDir();
+		await finished(dir, 'm-toypeople1', PEOPLE, '2026-01-01T00:00:00.000Z');
+		await boot(dir);
+		await writeFile(join(dir, REPLAY_INDEX_FILE), '{"v":1,"rows":[');
+		expect((await boot(dir)).built).toMatchObject({ recordings: 1, read: 1 });
+		expect((await boot(dir)).built).toMatchObject({ recordings: 1, read: 0 });
+	});
+
+	it("keeps an erased userId out of the saved index once the erase's notice settles", async () => {
+		const dir = await recordingsDir();
+		await finished(dir, 'm-toypeople1', PEOPLE, '2026-01-01T00:00:00.000Z');
+		await boot(dir);
+		expect(await readFile(join(dir, REPLAY_INDEX_FILE), 'utf8')).toContain('uid-cy');
+		// As `erase/recordings.ts` rewrites it: the seat's userId gone from the end line, then the notice awaited.
+		const path = join(dir, `m-toypeople1${PUBLIC_SUFFIX}`);
+		const lines = (await readLines(path)).map((l) => JSON.parse(l) as Record<string, unknown>);
+		lines[lines.length - 1] = { ...lines[lines.length - 1], seats: [{ seat: 2, claimed: true, playerId: 2 }] };
+		await writeLines(path, lines);
+		await recordingChanged(dir, 'm-toypeople1');
+		expect(await readFile(join(dir, REPLAY_INDEX_FILE), 'utf8')).not.toContain('uid-cy');
 	});
 });

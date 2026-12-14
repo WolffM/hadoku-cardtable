@@ -18,10 +18,12 @@
  *
  * Reads the recordings directory, never the live recorder's in-memory state, so this answers the
  * same way across a restart. The list and a replay's people are answered from an index of every
- * recording's row ({@link openReplayIndex}), read once at boot and again, one recording at a time,
+ * recording's row ({@link openReplayIndex}), built at boot and read again, one recording at a time,
  * whenever a writer of the directory says that recording changed (`changes.ts`): a request does no
  * disk work. A row is read a line at a time without keeping every envelope in memory: it needs the
- * header and the end, not the body. The detail route is the one place a whole stream is read.
+ * header and the end, not the body. The detail route is the one place a whole stream is read. The
+ * index is saved beside the recordings ({@link REPLAY_INDEX_FILE}), so a boot reads only the
+ * recordings that changed while the server was down.
  *
  * Mounted on `api`, which is already behind `requireMinTier`, the same gate as every other `/api`
  * route; `isAdmin` only decides whether a testing room's rows are in the list at all, the same rule
@@ -30,7 +32,8 @@
  * go on (`stillPlaying`): a best-of-three's game 1 is a hidden hand in games 2 and 3.
  */
 
-import { readdir, stat } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Request, Response, Router } from 'express';
 import { Router as makeRouter } from 'express';
@@ -170,17 +173,25 @@ interface Row {
 	hasActions: boolean;
 }
 
-type Summary = { header: RecordedHeader; seatsKnown: boolean; endedAt: string | null; winner: PublicEndLine['winner']; source: 'stream' | 'rebuild' | 'none'; pace: ReplayPace | null; users: { seat: number; userId: string }[] };
+/**
+ * A recording's list row as its files say it. `rebuildFrom` is null for a stream, and for a row only an
+ * action log names it is that log's header: whether this server can rebuild it is decided from it when
+ * the row is indexed ({@link withSource}), never saved, because a deploy that moves the Forge pin or the
+ * bridge changes the answer for a file that did not change.
+ */
+type FileRow = { header: RecordedHeader; seatsKnown: boolean; endedAt: string | null; winner: PublicEndLine['winner']; pace: ReplayPace | null; users: { seat: number; userId: string }[]; rebuildFrom: ActionsHeader | null };
+
+type Summary = FileRow & { source: 'stream' | 'rebuild' | 'none' };
 
 /** A recording's list row, read from its files; null when neither is one (an older stream and no action log, or no header). */
-async function readRow(dir: string, row: Row, canRebuild: (header: ActionsHeader) => boolean): Promise<Summary | null> {
+async function readRow(dir: string, row: Row): Promise<FileRow | null> {
 	if (row.hasPublic) {
 		const read = await firstAndLastLine(join(dir, `${row.matchId}${PUBLIC_SUFFIX}`));
 		const header = read === null ? null : readPublicHeader(parseJson<unknown>(read.first));
 		// An older stream draws no hand: it is no replay, but its action log may still rebuild one.
 		if (header !== null) {
 			const end = read === null ? null : parseJson<PublicEndLine>(read.last);
-			return { header, seatsKnown: true, endedAt: end?.t === 'end' ? end.endedAt : null, winner: end?.t === 'end' ? end.winner : null, source: 'stream', pace: read === null ? null : read.pace, users: publicUsers(end) };
+			return { header, seatsKnown: true, endedAt: end?.t === 'end' ? end.endedAt : null, winner: end?.t === 'end' ? end.winner : null, pace: read === null ? null : read.pace, users: publicUsers(end), rebuildFrom: null };
 		}
 	}
 	if (!row.hasActions) return null;
@@ -194,63 +205,183 @@ async function readRow(dir: string, row: Row, canRebuild: (header: ActionsHeader
 	const seats = Array.isArray(spec?.seats) && spec.seats.length > 0 ? spec.seats.map(({ name, ai }) => ({ name, ai })) : null;
 	const header: RecordedHeader = { matchId: actionsHeader.matchId, roomId: actionsHeader.roomId, seats: seats ?? [], game: null, startedAt: actionsHeader.startedAt };
 	const end = read === null ? null : parseJson<ActionsEndLine>(read.last);
-	// Whether this server can rebuild it is fixed for the process: asked once, as it is read.
-	return { header, seatsKnown: seats !== null, endedAt: end?.t === 'end' ? end.endedAt : null, winner: null, source: canRebuild(actionsHeader) ? 'rebuild' : 'none', pace: null, users: actionUsers(end) };
+	return { header, seatsKnown: seats !== null, endedAt: end?.t === 'end' ? end.endedAt : null, winner: null, pace: null, users: actionUsers(end), rebuildFrom: actionsHeader };
 }
 
-/** A recording as the index holds it: which of its files are on disk, and its list row. */
+/** Each of a recording's two files' identity (`ino:ctime:size`), public stream first; null where that file is not on disk. */
+type Keys = [publicKey: string | null, actionsKey: string | null];
+
+/** A recording as the index holds it: which of its files are on disk, as what, and its list row. */
 interface Indexed {
 	row: Row;
+	keys: Keys;
 	summary: Summary;
 }
 
 /** How many recordings the boot index reads at once: libuv's pool is four threads, and a live match's disk work shares it. */
 const INDEX_READS = 2;
 
-const present = (path: string): Promise<boolean> => stat(path).then(() => true, (err: NodeJS.ErrnoException) => (err.code === 'ENOENT' ? false : Promise.reject(err)));
+/**
+ * A file's identity, or null when it is not there. Every writer replaces a recording by a rename (a new
+ * inode) and nothing can set a ctime back, so a file whose identity is the one saved is the file that
+ * was read.
+ */
+async function keyOf(path: string): Promise<string | null> {
+	try {
+		const s = await stat(path, { bigint: true });
+		return `${s.ino}:${s.ctimeNs}:${s.size}`;
+	} catch (err) {
+		if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
+		throw err;
+	}
+}
+
+const keysOf = (dir: string, id: string): Promise<Keys> => Promise.all([keyOf(join(dir, `${id}${PUBLIC_SUFFIX}`)), keyOf(join(dir, `${id}${ACTIONS_SUFFIX}`))]);
+
+/** The saved index's file in the recordings directory: neither a recording nor a temp file to retention, the erase index or this one. */
+export const REPLAY_INDEX_FILE = '.replay-index.json';
+const REPLAY_INDEX_VERSION = 1;
+
+/** The index on disk: each recording's id, its files' identities when they were read, and what they said. */
+interface SavedIndex {
+	v: number;
+	rows: [id: string, keys: Keys, row: FileRow][];
+}
 
 /**
  * Every recording's row, by its own id (`<matchId>`, or an earlier epoch's `<matchId>-e<N>`), in
- * memory. Built once at boot, a few files at a time, off the event loop; then each recording a writer
- * says changed (`onRecordingChanged`) is read again, alone, after any read of it already under way. A
- * restart rebuilds it. One that is no replay, or cannot be read (logged), is not held: every route
- * answers it as missing. `ready` settles once the boot read is done, whatever it found.
+ * memory. Built at boot, off the event loop; then each recording a writer says changed
+ * (`onRecordingChanged`) is read again, alone, after any read of it already under way, and the index is
+ * saved before the writer's notice settles (an erase awaits it, so an erased userId leaves the saved
+ * index with the erase). One that is no replay, or cannot be read (logged), is not held: every route
+ * answers it as missing. `ready` settles once the boot index is built and saved, whatever it found.
+ *
+ * The boot starts from the saved index ({@link REPLAY_INDEX_FILE}) and reads again only a recording
+ * whose files' identities are not the ones saved: a restart changes no file. Read whole, the archive
+ * took 4 to 12 s on PPE's 933 recordings after every boot, and every replay request waited for it
+ * (#346). A saved index that is missing, unreadable or of another version is an empty one.
  */
 function openReplayIndex(dir: string, canRebuild: (header: ActionsHeader) => boolean, log: JsonLog): { ready: Promise<void>; entries(): IterableIterator<[string, Indexed]>; get(id: string): Indexed | undefined } {
 	const entries = new Map<string, Indexed>();
 	const reading = new Map<string, Promise<void>>();
+	const indexPath = join(dir, REPLAY_INDEX_FILE);
+	/** Saved rows the boot has not checked yet: kept in every save until it has, so a save mid-boot loses none. */
+	let unchecked = new Map<string, [Keys, FileRow]>();
+	let dirty = false;
+	let saving: Promise<void> = Promise.resolve();
+
+	/** Whether this server can rebuild a row only an action log names is fixed for the process: asked as the row is indexed. */
+	const withSource = (file: FileRow): Summary => ({ ...file, source: file.rebuildFrom === null ? 'stream' : canRebuild(file.rebuildFrom) ? 'rebuild' : 'none' });
+	const rowOf = (id: string, [publicKey, actionsKey]: Keys): Row => ({ matchId: id, hasPublic: publicKey !== null, hasActions: actionsKey !== null });
+
 	const read = async (id: string): Promise<void> => {
+		dirty = true;
 		try {
-			const [hasPublic, hasActions] = await Promise.all([present(join(dir, `${id}${PUBLIC_SUFFIX}`)), present(join(dir, `${id}${ACTIONS_SUFFIX}`))]);
-			const row = { matchId: id, hasPublic, hasActions };
-			const summary = hasPublic || hasActions ? await readRow(dir, row, canRebuild) : null;
-			if (summary === null) entries.delete(id);
-			else entries.set(id, { row, summary });
+			// Before the read: a file replaced after this is read with the identity of the one before, and read again at the next boot.
+			const keys = await keysOf(dir, id);
+			const row = rowOf(id, keys);
+			const file = row.hasPublic || row.hasActions ? await readRow(dir, row) : null;
+			if (file === null) entries.delete(id);
+			else entries.set(id, { row, keys, summary: withSource(file) });
 		} catch (err) {
 			entries.delete(id);
 			log({ evt: 'replay-list-read-failed', matchId: id, error: (err as Error).message });
 		}
 	};
 	const refresh = (id: string): Promise<void> => {
+		unchecked.delete(id);
 		const next = (reading.get(id) ?? Promise.resolve()).then(() => read(id));
 		reading.set(id, next);
 		void next.finally(() => reading.get(id) === next && reading.delete(id));
 		return next;
 	};
-	// Heard from before the directory is listed, so a write during the boot read is never missed.
-	onRecordingChanged(dir, (id) => void refresh(id));
+
+	/** The saved index, or an empty one. */
+	const load = async (): Promise<Map<string, [Keys, FileRow]>> => {
+		const none = new Map<string, [Keys, FileRow]>();
+		let text: string;
+		try {
+			text = await readFile(indexPath, 'utf8');
+		} catch (err) {
+			if ((err as NodeJS.ErrnoException).code !== 'ENOENT') log({ evt: 'replay-index-load-failed', error: (err as Error).message });
+			return none;
+		}
+		const saved = parseJson<Partial<SavedIndex>>(text);
+		if (saved?.v !== REPLAY_INDEX_VERSION || !Array.isArray(saved.rows)) return none;
+		return new Map(saved.rows.map(([id, keys, row]) => [id, [keys, row]]));
+	};
+
+	/** Write the index whole (a temp file renamed over it), if it changed since the last save. Not flushed: one lost costs a boot its reads, nothing else. */
+	const save = (): Promise<void> => {
+		const next = saving.then(async () => {
+			if (!dirty) return;
+			dirty = false;
+			const rows: SavedIndex['rows'] = [];
+			for (const [id, [keys, row]] of unchecked) if (!entries.has(id)) rows.push([id, keys, row]);
+			for (const [id, { keys, summary }] of entries) {
+				const { source: _source, ...row } = summary;
+				rows.push([id, keys, row]);
+			}
+			const tmp = `${indexPath}.${String(process.pid)}.${randomUUID()}.tmp`;
+			try {
+				await writeFile(tmp, JSON.stringify({ v: REPLAY_INDEX_VERSION, rows } satisfies SavedIndex));
+				await rename(tmp, indexPath);
+			} catch (err) {
+				dirty = true;
+				await rm(tmp, { force: true });
+				throw err;
+			}
+		});
+		// The chain outlives a failed save; that failure reaches the caller that asked for it.
+		saving = next.then(
+			() => undefined,
+			() => undefined,
+		);
+		return next;
+	};
+	const saveLogged = (): Promise<void> => save().catch((err: unknown) => log({ evt: 'replay-index-save-failed', error: (err as Error).message }));
+
+	// Heard from before the directory is listed, so a write during the boot is never missed.
+	onRecordingChanged(dir, (id) => refresh(id).then(saveLogged));
 	const ready = (async () => {
 		const started = Date.now();
+		const saved = await load();
+		for (const [id, row] of saved) if (!entries.has(id) && !reading.has(id)) unchecked.set(id, row);
 		const names = await readdir(dir).catch((err: NodeJS.ErrnoException) => {
 			if (err.code !== 'ENOENT') log({ evt: 'replay-dir-read-failed', dir, error: err.message });
 			return [];
 		});
 		const ids = [...new Set(names.flatMap((name) => recordingOf(name)?.id ?? []))];
+		// Every identity at once: one awaited stat per recording in turn waits behind whatever else the boot is doing.
+		const keyed = await Promise.all(ids.map((id) => keysOf(dir, id).then((keys) => [id, keys] as const, () => [id, null] as const)));
+		const stale: string[] = [];
+		for (const [id, keys] of keyed) {
+			const kept = unchecked.get(id);
+			unchecked.delete(id);
+			// Read again since the boot began: what that read found stands.
+			if (entries.has(id) || reading.has(id)) continue;
+			if (kept === undefined || keys === null || kept[0][0] !== keys[0] || kept[0][1] !== keys[1]) {
+				stale.push(id);
+				continue;
+			}
+			try {
+				entries.set(id, { row: rowOf(id, keys), keys, summary: withSource(kept[1]) });
+			} catch {
+				// A saved row this server cannot judge is read again, and a read that fails is logged there.
+				stale.push(id);
+			}
+		}
+		// Saved, but no longer in the directory: removed while the server was down.
+		if (unchecked.size > 0) dirty = true;
+		unchecked = new Map();
 		let next = 0;
-		await Promise.all(Array.from({ length: INDEX_READS }, async () => {
-			while (next < ids.length) await refresh(ids[next++]!);
-		}));
-		log({ evt: 'replay-index-built', recordings: entries.size, ms: Date.now() - started });
+		await Promise.all(
+			Array.from({ length: INDEX_READS }, async () => {
+				while (next < stale.length) await refresh(stale[next++]!);
+			}),
+		);
+		await saveLogged();
+		log({ evt: 'replay-index-built', recordings: entries.size, read: stale.length, ms: Date.now() - started });
 	})();
 	return { ready, entries: () => entries.entries(), get: (id) => entries.get(id) };
 }

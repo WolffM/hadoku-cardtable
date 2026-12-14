@@ -306,7 +306,8 @@ async function rewriteRecordings(dir: string, index: EndIndex, userId: string, c
 					await rewrite(path, lines);
 				}
 			} finally {
-				recordingChanged(dir, matchId);
+				// Awaited: the replay index saves itself before this settles, and the erase answers after.
+				await recordingChanged(dir, matchId);
 			}
 			changed++;
 		}

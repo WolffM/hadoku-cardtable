@@ -385,8 +385,8 @@ export function keepEarlierEpoch(dir: string, matchId: string, log: JsonLog): vo
 	} catch (err) {
 		log({ evt: 'recording-epoch-keep-failed', matchId, epoch: n, error: (err as Error).message });
 	}
-	recordingChanged(dir, matchId);
-	recordingChanged(dir, `${matchId}-e${String(n)}`);
+	void recordingChanged(dir, matchId);
+	void recordingChanged(dir, `${matchId}-e${String(n)}`);
 }
 
 const EPOCH_FILE = new RegExp(`^(.+)-e(\\d+)${PUBLIC_SUFFIX.replace(/\./g, '\\.')}$`);
@@ -417,7 +417,7 @@ function epochListing(dir: string): Map<string, number[]> {
 	}
 	if (!epochWatched.has(key)) {
 		epochWatched.add(key);
-		onRecordingChanged(dir, () => epochListings.delete(key));
+		onRecordingChanged(dir, () => void epochListings.delete(key));
 	}
 	epochListings.set(key, listing);
 	return listing;
@@ -468,7 +468,7 @@ export function createMatchRecordingWriter(deps: MatchRecordingWriterDeps): Matc
 			} else keepEarlierEpoch(deps.dir, deps.matchId, log);
 			const [actionsAt, publicAt] = epochPaths(deps.dir, id);
 			await Promise.all([land(actions, actionsAt!, actionsHeader, log, 'actions', deps.matchId), land(stream, publicAt!, publicHeader, log, 'public', deps.matchId)]);
-			recordingChanged(deps.dir, id);
+			void recordingChanged(deps.dir, id);
 		},
 	};
 }
