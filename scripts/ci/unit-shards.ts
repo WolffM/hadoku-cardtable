@@ -5,6 +5,13 @@
  * `unit-seconds.json` (rebuilt by `unit-seconds.ts`). `vitest.config.ts` installs the sequencer;
  * a run without `--shard` never calls it.
  *
+ * A file stays on its shard from run to run. The packing is over the table's own rows, whichever of
+ * them the tree still has, and a file the table lacks goes by a hash of its path, so a test file
+ * added or removed moves no other file: only a refit of the table does. The fleet test store keeps
+ * each shard as its own suite, and a test missing from its shard's previous main run keeps a red run
+ * red under burn-in (hadoku_site#841): packed over the tree instead, one new 1 s file moved 319
+ * files to another shard, and 27 % of main's unit runs had a test go missing.
+ *
  *   node scripts/ci/unit-shards.ts pick <i> <n>    shard i of n of this tree's unit files, one per line
  *
  * The jar suites (`*.jvm.test.ts`) are not unit files: ci.yml's `unit` excludes them, since without
@@ -12,6 +19,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { join, relative } from 'node:path';
 
 import { BaseSequencer, type TestSpecification } from 'vitest/node';
@@ -31,9 +39,19 @@ export function unitWeights(files: string[]): Seconds {
   return Object.fromEntries(files.map((f) => [f, table[f] ?? UNKNOWN_SECONDS]));
 }
 
-/** Shard `index` of `count` of these files, in path order, packed by measured seconds. */
+/** A file the table lacks: shard 1 to `count` by its path alone. */
+function byPath(file: string, count: number): number {
+  return (createHash('sha256').update(file).digest().readUInt32BE(0) % count) + 1;
+}
+
+/**
+ * Shard `index` of `count` of these files, in path order: each the table measures where the table's
+ * rows pack by their seconds, every other one by its path.
+ */
 export function unitShard(files: string[], index: number, count: number): string[] {
-  return assign(files, unitWeights(files), count)[index - 1];
+  const table = loadSeconds(join(import.meta.dirname, 'unit-seconds.json'));
+  const packed = new Map(assign(Object.keys(table), table, count).flatMap((shard, i) => shard.map((f) => [f, i + 1] as const)));
+  return files.filter((f) => (packed.get(f) ?? byPath(f, count)) === index).sort();
 }
 
 /**

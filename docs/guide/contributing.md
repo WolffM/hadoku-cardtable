@@ -134,8 +134,19 @@ Every CI job that runs tests posts every test, red runs included, to the
 fleet's test store through `WolffM/hadoku-actions/report-tests`: each unit
 shard (vitest writes `reports/vitest.json`, set in `vitest.config.ts`), each
 `forge-jvm` shard, each `forge-e2e` shard and `e2e-nightly` (Playwright JSON
-plus the e2e checker's node:test JUnit, `e2e/reports/node-test.xml`). It is
-advisory: a refused post is a warning, never a red job.
+plus the e2e checker's node:test JUnit, `e2e/reports/node-test.xml`). A
+refused post is a warning, never a red job.
+
+The unit shards and `e2e-nightly` are gated by the store's burn-in: a
+red run on `main` whose every failure is a test still new, or flaky on
+`main`, is cleared by the store and the job passes. The job summary names
+each such test for whoever wrote it. Anything else red stays red, and so does
+a run where the store gives no answer. A unit file stays on its shard from run
+to run (`scripts/ci/unit-shards.ts`), because the store reads a test missing
+from its shard as a reason not to clear. `forge-e2e` and `forge-jvm` run a
+selection of specs that follows the changed paths, so they are not gated yet
+(the store cannot yet tell a test that went missing from one that was not
+selected).
 
 ## Deploy
 

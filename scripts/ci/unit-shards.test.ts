@@ -48,6 +48,15 @@ describe('unit-shards', () => {
     expect(shardWith(heaviest)).not.toBe(shardWith(next));
   });
 
+  it('keeps every file on its shard when a test file is added or one is removed', () => {
+    const before = MATRIX.map((i) => unitShard(tracked, i, COUNT));
+    const added = [...tracked, 'packages/zz-new/src/added.test.ts'];
+    const removed = tracked.filter((f) => f !== tracked[tracked.length >> 1]);
+    for (const tree of [added, removed]) {
+      MATRIX.forEach((i, n) => expect(unitShard(tree, i, COUNT).filter((f) => tracked.includes(f))).toEqual(before[n].filter((f) => tree.includes(f))));
+    }
+  });
+
   it("holds every shard's measured seconds within 10 % of the heaviest", () => {
     const planned = MATRIX.map((i) => seconds(unitShard(tracked, i, COUNT)));
     expect((Math.max(...planned) - Math.min(...planned)) / Math.max(...planned)).toBeLessThanOrEqual(0.1);

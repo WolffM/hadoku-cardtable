@@ -189,13 +189,21 @@ jobs:
           echo "TMPDIR=$HOME/runner-tmp (was ${TMPDIR:-unset})"
 
       # vitest also writes `reports/vitest.json` (the root `vitest.config.ts` reporters).
+      # It continues on error: the burn-in gate below is the job's verdict on it.
       - name: Test
+        id: test
+        continue-on-error: true
         run: pnpm exec vitest run --passWithNoTests --shard=${{ matrix.shard }}/4 --exclude '**/*.jvm.test.ts'
 
       # Every test, red runs too, into the fleet test store (hadoku_site
       # docs/planning/unified-test-reporting-2026-11-23.md). One suite per shard: the
-      # store keeps one document per (repo, suite, run, attempt). Advisory: it never
-      # fails the job.
+      # store keeps one document per (repo, suite, run, attempt), so a file keeps its
+      # shard from run to run (`unit-shards.ts`). The gate (hadoku_site#720, #841,
+      # docs/planning/test-burn-in-2026-12-03.md there) is the job's verdict: a red Test
+      # step fails the job unless the store cleared the run on main, every failure a
+      # test still in burn-in (new, or flaky on main), every report read and no test
+      # missing since the shard's previous main run. With no answer it fails, and a
+      # green Test step passes without asking.
       - name: Report the tests
         if: always()
         uses: WolffM/hadoku-actions/report-tests@v1
@@ -204,6 +212,8 @@ jobs:
           kind: unit
           reports: vitest reports/vitest.json
           key: ${{ secrets.KEY_SERVICE_CARDTABLE }}
+          gate: 'true'
+          outcomes: ${{ steps.test.outcome }} reports/vitest.json
 
   # The built app: the draft e2e against the built server, and the image
   # boundary on the built bundle.
