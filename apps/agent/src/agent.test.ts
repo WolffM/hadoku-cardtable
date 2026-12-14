@@ -302,8 +302,10 @@ describe('host agent', () => {
 		clock.t += 2_000;
 		agent.tick();
 		await until('killed', () => !pidAlive(pid));
-		await until('exit recorded', () => agent.jvms.get('h1')!.exited);
-		expect(JSON.parse(readFileSync(join(agent.jvms.get('h1')!.dir, 'exit.json'), 'utf8')).reason).toMatch(/^fenced: no word from the coordinator for 11 s \(window 10 s\)$/);
+		const exitRecord = join(agent.jvms.get('h1')!.dir, 'exit.json');
+		// Written off the loop once the agent sees the exit: `exited` is true before it is in place.
+		await until('exit recorded', () => existsSync(exitRecord));
+		expect(JSON.parse(readFileSync(exitRecord, 'utf8')).reason).toMatch(/^fenced: no word from the coordinator for 11 s \(window 10 s\)$/);
 	});
 
 	it('by default rides out a coordinator that goes quiet for longer than the coordinator waits on a shared silence, and fences after (hokon stalls, 2026-11-27)', async () => {
@@ -323,9 +325,10 @@ describe('host agent', () => {
 		clock.t += AGENT_FENCE_MS - SHARED_HOLD_MS - FENCE_MS + 1000;
 		agent.tick();
 		await until('killed', () => !pidAlive(pid));
-		// exit.json is written once the agent sees the exit, which can trail the process dying.
-		await until('exit recorded', () => agent.jvms.get('h1')!.exited);
-		expect(JSON.parse(readFileSync(join(agent.jvms.get('h1')!.dir, 'exit.json'), 'utf8')).reason).toBe(`fenced: no word from the coordinator for ${AGENT_FENCE_MS / 1000 + 1} s (window ${AGENT_FENCE_MS / 1000} s)`);
+		// exit.json is written off the loop once the agent sees the exit, which can trail the process dying.
+		const exitRecord = join(agent.jvms.get('h1')!.dir, 'exit.json');
+		await until('exit recorded', () => existsSync(exitRecord));
+		expect(JSON.parse(readFileSync(exitRecord, 'utf8')).reason).toBe(`fenced: no word from the coordinator for ${AGENT_FENCE_MS / 1000 + 1} s (window ${AGENT_FENCE_MS / 1000} s)`);
 	});
 
 	it('holds its JVMs past the window for a coordinator that said it is restarting, across its own restart, until the next coordinator', async () => {
