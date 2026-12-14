@@ -19,30 +19,33 @@
  * everything else stays where the player put it (`arrangePiles`).
  */
 
-import { colorSymbolOf, type ColorSymbolId } from '../components/ColorSymbol.tsx';
+import {
+  CARD_TYPES,
+  cardTypeOf,
+  colorGroupOf,
+  COLOR_FILTERS,
+  COLOR_GROUPS,
+  compareCards as compare,
+  isCreatureFace,
+  isLandFace,
+  MV_CAP,
+  passesColors,
+  sortCards,
+  SORT_KEYS,
+  type CardType,
+  type ColorGroup,
+  type SortKey,
+} from '@hadoku/deck';
+
 import type { DraftCard } from '../draft/types.ts';
 
-/** The highest mana-value pile; higher mana values join it. */
-export const MV_CAP = 6;
+// The chips' and sorts' own rules are `@hadoku/deck`'s, so the server's card search pages by the same ones.
+export { CARD_TYPES, cardTypeOf, COLOR_FILTERS, isCreatureFace, isLandFace, MV_CAP, passesColors, sortCards, SORT_KEYS, type CardType, type ColorGroup, type SortKey };
+
 /** A mana value as its pile is headed: the last pile, which holds every higher value, as `6+`. */
 export const mvLabel = (mv: number | string): string => (Number(mv) >= MV_CAP ? `${MV_CAP}+` : String(mv));
 /** The mana-value piles' span, as a sort's glyph. */
 export const MV_SPAN = `0–${MV_CAP}`;
-
-export const isLandFace = (card: DraftCard): boolean => /\bLand\b/.test(card.typeLine);
-export const isCreatureFace = (card: DraftCard): boolean => /\bCreature\b/.test(card.typeLine);
-
-/** A card's one type, in the order the sort and the counts draw them. */
-export const CARD_TYPES = ['Creature', 'Planeswalker', 'Battle', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Land'] as const;
-export type CardType = (typeof CARD_TYPES)[number];
-const NAMED_TYPES = CARD_TYPES.filter((t) => t !== 'Creature' && t !== 'Land');
-
-/** Land if it is a land, else Creature if it is one, else the first of the rest its type line names; null for none of them. */
-export function cardTypeOf(card: DraftCard): CardType | null {
-  if (isLandFace(card)) return 'Land';
-  if (isCreatureFace(card)) return 'Creature';
-  return NAMED_TYPES.find((t) => new RegExp(`\\b${t}\\b`).test(card.typeLine)) ?? null;
-}
 
 /** How many of `cards` are each type, in `CARD_TYPES`'s order; a type with none is left out. */
 export function typeCounts(cards: readonly DraftCard[]): Array<[CardType, number]> {
@@ -53,33 +56,6 @@ export function typeCounts(cards: readonly DraftCard[]): Array<[CardType, number
   }
   return CARD_TYPES.flatMap((t) => (n.has(t) ? [[t, n.get(t)!] as [CardType, number]] : []));
 }
-
-export type ColorGroup = ColorSymbolId | 'L';
-const COLOR_GROUPS: readonly ColorGroup[] = ['W', 'U', 'B', 'R', 'G', 'M', 'C', 'L'];
-
-/** A colour filter's choices: the five colours, multicolour and colourless. */
-export const COLOR_FILTERS: readonly ColorSymbolId[] = ['W', 'U', 'B', 'R', 'G', 'M', 'C'];
-
-/** Whether `card` passes a colour filter: any of its colours chosen, or multicolour or colourless chosen and it is that. None chosen passes every card. */
-export function passesColors(card: DraftCard, chosen: ReadonlySet<ColorSymbolId>): boolean {
-  if (chosen.size === 0) return true;
-  if (card.colors.length === 0) return chosen.has('C');
-  if (card.colors.length > 1 && chosen.has('M')) return true;
-  return card.colors.some((c) => chosen.has(c));
-}
-
-function colorGroupOf(card: DraftCard): ColorGroup {
-  return isLandFace(card) ? 'L' : colorSymbolOf(card.colors);
-}
-const colorRank = (card: DraftCard): number => COLOR_GROUPS.indexOf(colorGroupOf(card));
-const typeRank = (card: DraftCard): number => {
-  const t = cardTypeOf(card);
-  return t === null ? CARD_TYPES.length : CARD_TYPES.indexOf(t);
-};
-
-export type SortKey = 'type' | 'mv' | 'color' | 'pick';
-/** The sorts, in the order the bar offers them. */
-export const SORT_KEYS: readonly SortKey[] = ['type', 'mv', 'color', 'pick'];
 
 /** A group's id: a mana value ('0'…'6', the last holding everything higher), a colour group, a type, or a run of picks ('P0', 'P1', …); 'L' is the lands by mana value or colour. */
 export type GroupId = string;
@@ -107,33 +83,8 @@ export function groupIds(by: SortKey, count = 0): readonly GroupId[] {
   return Array.from({ length: Math.ceil(count / PICK_PILE) }, (_, i) => `P${i}`);
 }
 
-const byName = (a: DraftCard, b: DraftCard): number => a.name.localeCompare(b.name);
-const byMv = (a: DraftCard, b: DraftCard): number => a.manaValue - b.manaValue;
-const byColor = (a: DraftCard, b: DraftCard): number => colorRank(a) - colorRank(b);
-const byType = (a: DraftCard, b: DraftCard): number => typeRank(a) - typeRank(b);
-
-const ORDER: Record<SortKey, ReadonlyArray<(a: DraftCard, b: DraftCard) => number>> = {
-  mv: [byMv, byColor, byName],
-  color: [byColor, byMv, byName],
-  type: [byType, byMv, byColor, byName],
-  // Arrival order: `sort` is stable, and nothing here tells two cards apart.
-  pick: [],
-};
 /** Inside a group, the keys after the one that made it: a mana-value pile by colour, a colour's or a type's by mana value. */
 const WITHIN: Record<SortKey, SortKey> = { mv: 'color', color: 'mv', type: 'mv', pick: 'pick' };
-
-function compare(key: SortKey, a: DraftCard, b: DraftCard): number {
-  for (const f of ORDER[key]) {
-    const r = f(a, b);
-    if (r !== 0) return r;
-  }
-  return 0;
-}
-
-/** `items` in `key`'s order, each read through `face`. */
-export function sortCards<T>(items: readonly T[], key: SortKey, face: (item: T) => DraftCard): T[] {
-  return [...items].sort((a, b) => compare(key, face(a), face(b)));
-}
 
 /**
  * `items` in `by`'s groups, in the groups' order, each sorted by the keys

@@ -50,9 +50,12 @@
  *
  * `#/decks/new` and `#/decks/built:<uuid>` open the same editor on no pool
  * (`BuiltDeckScreen`, below): a format (the eras a room offers, "Any
- * card", or Canadian Highlander, whose rules the editor holds the deck to), a card search over that format's sets (`GET /api/cards/search`)
- * whose answer is the editor's top area, with the deck's sideboard there while
- * nothing is searched, then a name, Save and Delete (`deck/builtDecks.ts`, over
+ * card", or Canadian Highlander, whose rules the editor holds the deck to), the
+ * format's cards as the editor's top area (`GET /api/cards/search` with a sort:
+ * every card of the format's sets, narrowed by the search box and the editor's
+ * own chips, in its sort, a page at a time as its pan nears the end; "pointed
+ * cards" is the rules' own list, by name), a Sideboard toggle that puts the
+ * deck's sideboard there instead, then a name, Save and Delete (`deck/builtDecks.ts`, over
  * `/api/me/built`). Once saved, every move saves itself like a drafted build
  * does. The first save gives the deck its id, and the address moves to it; the
  * screen that remounts there opens on the very state the first one left
@@ -73,20 +76,22 @@ import { CONSTRUCTED_LIMITS, type Deck } from '@hadoku/deck';
 import { FREE_PICK } from '@hadoku/shared';
 import { CANADIAN_HIGHLANDER } from '@hadoku/carddata/casual-formats';
 
-import { DeckEditor } from '../deck/DeckEditor.tsx';
+import { DeckEditor, type PoolFilter } from '../deck/DeckEditor.tsx';
+import type { SortKey } from '../deck/cardOrder.ts';
 import { PasteDeck, type PastedOpen } from '../deck/PasteDeck.tsx';
 import { handoff, NEW_DECK, NEW_DECK_NAME } from '../deck/newDeck.ts';
 import { builtRules, builtSeat, CHL_FORMAT } from '../deck/build.ts';
 import {
+  BROWSE_PAGE,
   builtDecksClient,
+  cardBrowse,
   cardLookup,
-  cardSearch,
   facesForNames,
   isBuiltDeckId,
   type BuiltDeck,
   type BuiltDecksClient,
+  type CardBrowse,
   type CardLookup,
-  type CardSearch,
 } from '../deck/builtDecks.ts';
 import { dckTextOf, savedBuild } from '../draft/deckFromPool.ts';
 import type { DraftCard } from '../draft/types.ts';
@@ -124,8 +129,8 @@ export interface DeckScreenProps {
   decks?: MyDecksClient;
   /** A built deck's store. Tests pass a client over a stub fetch. */
   built?: BuiltDecksClient;
-  /** A built deck's card search. Tests pass a stub. */
-  search?: CardSearch;
+  /** A built deck's card list, a page at a time. Tests pass a stub. */
+  browse?: CardBrowse;
   /** A built deck's lookup by name, for a saved deck's faces. Tests pass a stub. */
   lookup?: CardLookup;
 }
@@ -285,11 +290,11 @@ type BuiltLoad = { kind: 'loading' } | { kind: 'missing' } | { kind: 'ready'; st
 
 type BuiltSaveState = 'idle' | 'saving' | 'saved' | 'error';
 
-function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, search: givenSearch, lookup: givenLookup, checkDelayMs, saveDelayMs }: DeckScreenProps) {
+function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, browse: givenBrowse, lookup: givenLookup, checkDelayMs, saveDelayMs }: DeckScreenProps) {
   const shellRef = useChromeShell('fit');
   const client = useMemo(() => givenClient ?? tablesClient(), [givenClient]);
   const store = useMemo(() => givenBuilt ?? builtDecksClient(), [givenBuilt]);
-  const search = useMemo(() => givenSearch ?? cardSearch(), [givenSearch]);
+  const browse = useMemo(() => givenBrowse ?? cardBrowse(), [givenBrowse]);
   const lookup = useMemo(() => givenLookup ?? cardLookup(), [givenLookup]);
   const handed = useMemo(() => handoff.get(draftId), [draftId]);
   useEffect(() => {
@@ -346,26 +351,50 @@ function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, sear
     };
   }, [load.kind, formats, store, draftId, lookup]);
 
-  /* ── the search ── */
+  /* ── the card list: every card of the format, narrowed by the search and the editor's chips, a page at a time ── */
   const [query, setQuery] = useState(handed?.query ?? '');
+  /** The deck's sideboard in the top area, in place of the list. */
+  const [side, setSide] = useState(false);
+  /** The editor's chips and sort, as it last reported them: until then nothing is asked. */
+  const [ask, setAsk] = useState<{ filter: PoolFilter; sort: SortKey } | null>(null);
+  const onPoolAsk = useCallback((filter: PoolFilter, sort: SortKey) => setAsk({ filter, sort }), []);
   const [results, setResults] = useState<readonly DraftCard[]>(handed?.results ?? []);
   const [searchError, setSearchError] = useState<string | null>(null);
-  const searched = useRef(handed === undefined ? null : `${handed.query}|${handed.format}`);
+  /** What `results` are the list of, and whether a full page says there may be more. */
+  const listed = useRef(handed?.listed ?? { key: '', more: false });
+  /** A next page on its way: the pan asks once a frame while it sits near the end. */
+  const paging = useRef(false);
+  const rules = builtRules(format);
+  /**
+   * One page of the list. "Pointed cards" is the rules' own list, asked by name in one go, since only
+   * the rules know it; anything else is the server's browse.
+   */
+  const pageOf = useCallback(
+    async (q: string, at: { filter: PoolFilter; sort: SortKey }, offset: number): Promise<{ cards: readonly DraftCard[]; more: boolean }> => {
+      const sets = format === FREE_PICK ? [] : setsOf(format);
+      if (at.filter.pointed && rules?.points !== undefined) {
+        const lower = q.toLowerCase();
+        const names = Object.keys(rules.points).filter((n) => n.toLowerCase().includes(lower));
+        return { cards: await facesForNames(lookup, names, sets), more: false };
+      }
+      const cards = await browse(q, sets, { sort: at.sort, filter: at.filter, offset });
+      return { cards, more: cards.length === BROWSE_PAGE };
+    },
+    [format, setsOf, rules, lookup, browse],
+  );
+  const keyOf = (q: string, at: { filter: PoolFilter; sort: SortKey }): string =>
+    JSON.stringify([q, format, at.sort, at.filter.type, at.filter.mv, [...at.filter.colors].sort(), at.filter.pointed]);
   useEffect(() => {
+    if (ask === null || formats === null) return;
     const q = query.trim();
-    const asked = `${q}|${format}`;
-    if (searched.current === asked) return;
-    if (q === '') {
-      searched.current = asked;
-      setResults([]);
-      return;
-    }
+    const key = keyOf(q, ask);
+    if (listed.current.key === key) return;
     let live = true;
     const timer = setTimeout(() => {
-      search(q, format === FREE_PICK ? [] : setsOf(format)).then(
-        (cards) => {
+      pageOf(q, ask, 0).then(
+        ({ cards, more }) => {
           if (!live) return;
-          searched.current = asked;
+          listed.current = { key, more };
           setSearchError(null);
           setResults(cards);
         },
@@ -378,7 +407,25 @@ function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, sear
       live = false;
       clearTimeout(timer);
     };
-  }, [query, format, search, setsOf]);
+  }, [query, ask, formats, pageOf]);
+  const onMore = useCallback(() => {
+    if (ask === null || paging.current || !listed.current.more) return;
+    const key = listed.current.key;
+    if (key !== keyOf(query.trim(), ask)) return;
+    paging.current = true;
+    pageOf(query.trim(), ask, results.length).then(
+      ({ cards, more }) => {
+        paging.current = false;
+        if (listed.current.key !== key) return;
+        listed.current = { key, more };
+        setResults((r) => [...r, ...cards]);
+      },
+      (err: unknown) => {
+        paging.current = false;
+        setSearchError(messageOf(err));
+      },
+    );
+  }, [ask, query, pageOf, results.length]);
 
   /* ── save and delete ── */
   const stored = load.kind === 'ready' ? load.stored : null;
@@ -402,7 +449,7 @@ function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, sear
       }
       setSaveState('saved');
       if (stored === null) {
-        handoff.set(out.deck.id, { deck: out.deck, name: out.deck.name, format: out.deck.format, dck, faces: faces.current, query, results });
+        handoff.set(out.deck.id, { deck: out.deck, name: out.deck.name, format: out.deck.format, dck, faces: faces.current, query, results, listed: listed.current });
         navigate({ kind: 'decks', draftId: out.deck.id }, { replace: true });
       } else setLoad((l) => (l.kind === 'ready' ? { ...l, stored: out.deck } : l));
     });
@@ -447,6 +494,8 @@ function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, sear
     setName(deck.name);
     setFormat(FREE_PICK);
     setQuery('');
+    // What came in is what shows: a list with a sideboard opens on it.
+    setSide((savedBuild(deck.dck, true)?.sideboard.length ?? 0) > 0);
     setLoad({ kind: 'ready', stored: null, dck: deck.dck, faces: deck.faces });
     setOpened((n) => n + 1);
   };
@@ -522,17 +571,34 @@ function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, sear
           onSave={stored === null ? undefined : onSave}
           onChange={onChange}
           seatOf={seatOf}
-          searching={query.trim() !== ''}
+          searching={!side}
           minMain={CONSTRUCTED_LIMITS.minMainDeckSize}
-          rules={builtRules(format)}
+          rules={rules}
+          onPoolAsk={onPoolAsk}
+          onMore={onMore}
+          poolAsk={listed.current.key}
           poolHead={
-            <label className="deck-built__search">
-              <svg className="deck-built__search-glyph" viewBox="0 0 16 16" aria-hidden="true">
-                <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
-                <path d="M10.4 10.4 14 14" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-              </svg>
-              <input type="search" data-testid="card-search" aria-label="search cards" value={query} onChange={(e) => setQuery(e.target.value)} />
-            </label>
+            <>
+              <label className="deck-built__search">
+                <svg className="deck-built__search-glyph" viewBox="0 0 16 16" aria-hidden="true">
+                  <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                  <path d="M10.4 10.4 14 14" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                </svg>
+                <input
+                  type="search"
+                  data-testid="card-search"
+                  aria-label="search cards"
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setSide(false);
+                  }}
+                />
+              </label>
+              <button type="button" className="deck-editor__chip deck-built__side" data-testid="show-sideboard" aria-pressed={side} onClick={() => setSide((on) => !on)}>
+                Sideboard
+              </button>
+            </>
           }
         />
       ) : (

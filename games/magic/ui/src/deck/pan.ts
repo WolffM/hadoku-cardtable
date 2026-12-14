@@ -28,6 +28,19 @@
  * the point under the pointer moves up the content (CI's four "the zoom kept
  * the card under the pointer" reds, 11-20..22, were that).
  *
+ * ## The wheel
+ *
+ * A wheel held with ctrl zooms (above). A plain wheel, or a trackpad's two-finger
+ * scroll, pans the surface under it, as a scroll would: a built deck's card list
+ * is longer than any screen. A wheel that cannot move its surface (everything
+ * already shows) is left to the page.
+ *
+ * ## The end of a list
+ *
+ * `onPanned` hears every pan and wheel of a surface as it happens, so a list
+ * fetched a page at a time asks for the next page as the pan nears its end
+ * (`nearEnd`), not when the gesture is over.
+ *
  * ## A pan renders nothing
  *
  * A pan moves its surface by writing the transform straight onto it, and the
@@ -149,6 +162,15 @@ export function panBy(view: EditorView, surface: Surface, dx: number, dy: number
 
 /** How fast a wheel notch zooms: `WHEEL_SENSITIVITY` px of `deltaY` is one e-fold. */
 const WHEEL_SENSITIVITY = 100;
+/** A wheel counted in lines (`deltaMode` 1), as pixels. */
+const WHEEL_LINE_PX = 16;
+/** How long after the last wheel the editor renders the view the wheel left: one render a scroll, as a pan. */
+const WHEEL_SETTLE_MS = 120;
+
+/** Whether less than one viewport of `extent`'s content is left below the view at `offset` and `zoom`: time for the next page. */
+export function nearEnd(offset: Offset, zoom: number, extent: Extent): boolean {
+  return extent.contentH * zoom + offset.y - extent.viewH < extent.viewH;
+}
 /** What one press of the pill's − or + multiplies the zoom by. */
 export const ZOOM_STEP = 1.25;
 
@@ -162,11 +184,14 @@ export interface PanZoomHandle {
   readonly bindPool: (el: HTMLElement | null) => void;
   /** Ref callback: bind to the deck surface's viewport element. */
   readonly bindDeck: (el: HTMLElement | null) => void;
+  /** The pool's pan back to its start, the zoom kept: a list that is not the one panned through. */
+  readonly homePool: () => void;
+  /** Whether the pool's view is within a viewport of its content's end (`nearEnd`); false before it is bound. */
+  readonly poolNearEnd: () => boolean;
 }
 
 const SURFACES: readonly Surface[] = ['pool', 'deck'];
 
-/** A viewport's extent: its own client box, and its one child surface's unscaled layout box. */
 /** The viewport's content box (its padding is the cards' margin, and the fit measures without it) against its surface. */
 function extentOf(el: HTMLElement): Extent {
   const surface = el.firstElementChild as HTMLElement | null;
@@ -189,7 +214,9 @@ function extentOf(el: HTMLElement): Extent {
  * capturing at the press would retarget a tap's `click` from the card to the viewport, and the card
  * would never move. A press that did pan swallows the `click` it would otherwise end in.
  */
-export function usePanZoom(): PanZoomHandle {
+export function usePanZoom(onPanned?: (surface: Surface) => void): PanZoomHandle {
+  const onPannedRef = useRef(onPanned);
+  onPannedRef.current = onPanned;
   const [view, setViewState] = useState<EditorView>(IDENTITY_VIEW);
   /** The live view: ahead of `view` while a pan is under way, the same once it ends. */
   const viewRef = useRef(view);
@@ -232,6 +259,18 @@ export function usePanZoom(): PanZoomHandle {
         let pan: { id: number; from: { x: number; y: number }; last: { x: number; y: number }; moving: boolean } | null = null;
         let pinchStart: { dist: number; zoom: number } | null = null;
         let swallowClick = false;
+        let settle: ReturnType<typeof setTimeout> | undefined;
+
+        /** Moves this surface by `(dx, dy)` without a render; false when the clamp left it where it was. */
+        const panSurface = (dx: number, dy: number): boolean => {
+          const next = panBy(viewRef.current, surface, dx, dy, extentOf(el));
+          if (next === viewRef.current) return false;
+          viewRef.current = next;
+          const content = el.firstElementChild as HTMLElement | null;
+          if (content !== null) content.style.transform = transformOf(next.zoom, next[surface]);
+          onPannedRef.current?.(surface);
+          return true;
+        };
 
         const rezoom = (targetZoom: number, cx: number, cy: number): void => {
           // The surface's offset is from the viewport's content box (its padding is outside it), so
@@ -283,11 +322,7 @@ export function usePanZoom(): PanZoomHandle {
           const dx = e.clientX - pan.last.x;
           const dy = e.clientY - pan.last.y;
           pan.last = { x: e.clientX, y: e.clientY };
-          const next = panBy(viewRef.current, surface, dx, dy, extentOf(el));
-          if (next === viewRef.current) return;
-          viewRef.current = next;
-          const content = el.firstElementChild as HTMLElement | null;
-          if (content !== null) content.style.transform = transformOf(next.zoom, next[surface]);
+          panSurface(dx, dy);
         };
 
         const onPointerEnd = (e: PointerEvent): void => {
@@ -308,9 +343,18 @@ export function usePanZoom(): PanZoomHandle {
         };
 
         const onWheel = (e: WheelEvent): void => {
-          if (!e.ctrlKey) return;
+          if (e.ctrlKey) {
+            e.preventDefault();
+            rezoom(viewRef.current.zoom * Math.exp(-e.deltaY / WHEEL_SENSITIVITY), e.clientX, e.clientY);
+            return;
+          }
+          const unit = e.deltaMode === 1 ? WHEEL_LINE_PX : e.deltaMode === 2 ? el.clientHeight : 1;
+          // Shift turns a mouse's one wheel sideways, as a page's own scroll does.
+          const [dx, dy] = e.shiftKey && e.deltaX === 0 ? [e.deltaY, 0] : [e.deltaX, e.deltaY];
+          if (!panSurface(-dx * unit, -dy * unit)) return;
           e.preventDefault();
-          rezoom(viewRef.current.zoom * Math.exp(-e.deltaY / WHEEL_SENSITIVITY), e.clientX, e.clientY);
+          clearTimeout(settle);
+          settle = setTimeout(() => setView((v) => v), WHEEL_SETTLE_MS);
         };
 
         el.addEventListener('pointerdown', onPointerDown);
@@ -326,6 +370,7 @@ export function usePanZoom(): PanZoomHandle {
           el.removeEventListener('pointercancel', onPointerEnd);
           el.removeEventListener('click', onClick, true);
           el.removeEventListener('wheel', onWheel);
+          clearTimeout(settle);
         };
       },
     [setView],
@@ -333,7 +378,12 @@ export function usePanZoom(): PanZoomHandle {
 
   const bindPool = useMemo(() => bind('pool'), [bind]);
   const bindDeck = useMemo(() => bind('deck'), [bind]);
+  const homePool = useCallback((): void => setView((v) => (v.pool.x === 0 && v.pool.y === 0 ? v : { ...v, pool: { x: 0, y: 0 } })), [setView]);
+  const poolNearEnd = useCallback((): boolean => {
+    const el = els.current.pool;
+    return el !== undefined && nearEnd(viewRef.current.pool, viewRef.current.zoom, extentOf(el));
+  }, []);
 
   // Not `view`: a render inside a pan draws the surface where the pan has it, not where the last render did.
-  return { view: viewRef.current, reset, step, bindPool, bindDeck };
+  return { view: viewRef.current, reset, step, bindPool, bindDeck, homePool, poolNearEnd };
 }

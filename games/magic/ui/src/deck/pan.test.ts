@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 
-import { clampOffset, clampZoom, IDENTITY_VIEW, mayPan, panBy, pinchCenter, pinchDistance, transformOf, zoomAt, ZOOM_MAX, ZOOM_MIN, type Extent } from './pan.ts';
+import { clampOffset, clampZoom, IDENTITY_VIEW, mayPan, nearEnd, panBy, pinchCenter, pinchDistance, transformOf, zoomAt, ZOOM_MAX, ZOOM_MIN, type Extent } from './pan.ts';
 
 const ORIGIN = { pool: { x: 0, y: 0 }, deck: { x: 0, y: 0 } };
 const at = (x: number, y: number) => ({ pool: { x, y }, deck: { x: 0, y: 0 } });
@@ -123,6 +123,21 @@ describe('pinchDistance / pinchCenter', () => {
 
   it('center is the midpoint', () => {
     expect(pinchCenter(0, 0, 10, 20)).toEqual({ x: 5, y: 10 });
+  });
+});
+
+describe('nearEnd', () => {
+  const extent: Extent = { viewW: 400, viewH: 300, contentW: 400, contentH: 1000 };
+  it('is false while more than a viewport of content is left below the view', () => {
+    expect(nearEnd({ x: 0, y: 0 }, 1, extent)).toBe(false);
+    expect(nearEnd({ x: 0, y: -400 }, 1, extent)).toBe(false);
+  });
+  it('is true once less than a viewport is left, and for content that already fits', () => {
+    expect(nearEnd({ x: 0, y: -401 }, 1, extent)).toBe(true);
+    expect(nearEnd({ x: 0, y: 0 }, 1, { ...extent, contentH: 500 })).toBe(true);
+  });
+  it('counts the content at its zoom', () => {
+    expect(nearEnd({ x: 0, y: -401 }, 2, extent)).toBe(false);
   });
 });
 

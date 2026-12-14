@@ -57,15 +57,17 @@
  *
  * ## Built from nothing
  *
- * `build` has no pool. The top area is whatever the screen's card search
- * answered (`pool`, under the screen's own search box, `poolHead`), and a
+ * `build` has no pool. The top area is the screen's card list (`pool`, under
+ * the screen's own search box, `poolHead`): the editor reports its chips and
+ * sort (`onPoolAsk`), the screen sends the list they draw, and as the pool's
+ * pan nears its last card the editor asks for the next page (`onMore`). A
  * press there ADDS a copy (`build.ts`'s `addCopy`: up to the format's copy
  * limit, any number of a basic) where the other modes move one; a press on a
  * deck card takes a copy out. Each result carries how many the deck plays.
  * A card stays drawn in the deck after the search moves on: its face is kept
  * from the result it was added from, or from `deckFaces`, the faces the
- * screen found for a saved or pasted deck's cards. With nothing searched
- * (`searching` false) the top area is the deck's sideboard instead, moved to
+ * screen found for a saved or pasted deck's cards. With the screen's Sideboard
+ * toggle on (`searching` false) the top area is the deck's sideboard instead, moved to
  * and from the deck as a drafted pool is: a press there moves a copy into the
  * deck, and a deck card dragged onto it moves there. The meter counts to `minMain` (60)
  * and stops there: a built deck has no way onward here, it is saved and then
@@ -107,6 +109,8 @@ import {
   playingOnly,
   setBasicLand,
   sideboardSize,
+  passesFilter,
+  type CardFilter,
   type Deck,
   cardRequestOf,
 } from '@hadoku/deck';
@@ -115,7 +119,6 @@ import { CardTile } from '../components/CardTile.tsx';
 import { DeckPoints, deckRuleIssues, mainDeckColors, rulePoints } from '../components/DeckView.tsx';
 import { ManaPip } from '../components/ManaPip.tsx';
 import { CardSortBar } from '../components/CardSortBar.tsx';
-import type { ColorSymbolId } from '../components/ColorSymbol.tsx';
 import { mountInspector } from '../play/inspect/index.ts';
 import { deckFromPool, dckTextOf, draftBuild, savedBuild } from '../draft/deckFromPool.ts';
 import type { DraftCard, ManaColor } from '../draft/types.ts';
@@ -126,7 +129,7 @@ import { restartMark } from '@hadoku/ui-shell/motion';
 import { uiPx } from '@hadoku/ui-shell/settings';
 import { transformOf, usePanZoom, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP } from './pan.ts';
 import { cardHeightOf, cssPx, gridAt, largestCard, pilesAt, useBox } from '../components/cardFit.ts';
-import { MV_CAP, groupCards, mvLabel, isCreatureFace, isLandFace, passesColors, sortCards, type SortKey } from './cardOrder.ts';
+import { MV_CAP, groupCards, mvLabel, sortCards, type SortKey } from './cardOrder.ts';
 import { addCopy, cardIndex, cardRuleOf, draftedSeat, type CardRule, emptyBuild, mainSummary, namedCardPool, removeCopy, withSuggestedBasics } from './build.ts';
 import { useNamedArt } from '../screens/libraryPeek.ts';
 import type { SeatChoice, TablesClient, Verdict } from '../screens/tables.ts';
@@ -180,6 +183,15 @@ export interface DeckEditorProps {
    * the deck's sideboard, moved to and from the deck as a drafted pool is. Defaults to true.
    */
   searching?: boolean;
+  /**
+   * `build`: the top area's chips and sort, each time they change, so the screen asks for the list they
+   * draw (`BuiltDeckScreen`'s browse); the list it sends back is already narrowed and in order.
+   */
+  onPoolAsk?: (filter: PoolFilter, sort: SortKey) => void;
+  /** `build`: the pool's pan has come within a screen of its last card; the screen sends the next page, if there is one. */
+  onMore?: () => void;
+  /** `build`: a new list, not the next page of the last one: the pool's pan goes back to its start when it changes. */
+  poolAsk?: string;
   /** `build`: faces for a saved deck's cards, which no search has answered yet. */
   deckFaces?: readonly DraftCard[];
   /** Every change to the deck, as it is made. */
@@ -229,23 +241,14 @@ interface Tile {
 
 const faceOf = (t: Tile): DraftCard => t.face;
 
-type TypeFilter = 'creature' | 'spell' | 'land';
-interface PoolFilter {
-  colors: ReadonlySet<ColorSymbolId>;
-  type: TypeFilter | null;
-  mv: number | null;
+/** The top area's chips: the card list's own (`@hadoku/deck`'s `CardFilter`), and the rules' points list. */
+export interface PoolFilter extends CardFilter {
   /** Only the cards the rules' points list names. */
-  pointed: boolean;
+  readonly pointed: boolean;
 }
 
 function matchesFilter(card: DraftCard, f: PoolFilter, ruleOf: (name: string) => CardRule): boolean {
-  if (!passesColors(card, f.colors)) return false;
-  if (f.pointed && ruleOf(card.name).points === 0) return false;
-  if (f.type === 'creature' && !isCreatureFace(card)) return false;
-  if (f.type === 'spell' && (isCreatureFace(card) || isLandFace(card))) return false;
-  if (f.type === 'land' && !isLandFace(card)) return false;
-  if (f.mv !== null && Math.min(MV_CAP, card.manaValue) !== f.mv) return false;
-  return true;
+  return passesFilter(card, f) && (!f.pointed || ruleOf(card.name).points > 0);
 }
 
 /** A limited build is the drafter's one build (`draftBuild`); a sideboard step opens on the 75 it was given; a built deck on its save, or on nothing. */
@@ -296,6 +299,9 @@ export function DeckEditor({
   searching = true,
   deckFaces = NO_FACES,
   onChange,
+  onPoolAsk,
+  onMore,
+  poolAsk,
 }: DeckEditorProps) {
   const build = mode === 'build';
   /** `build`'s top area is the search's answer, not the sideboard. */
@@ -434,6 +440,11 @@ export function DeckEditor({
   /* ── the pool's filter and sort ── */
   const [filter, setFilter] = useState<PoolFilter>({ colors: new Set(), type: null, mv: null, pointed: false });
   const [sort, setSort] = useState<SortKey>('mv');
+  const onPoolAskRef = useRef(onPoolAsk);
+  onPoolAskRef.current = onPoolAsk;
+  useEffect(() => {
+    if (build) onPoolAskRef.current?.(filter, sort);
+  }, [build, filter, sort]);
   // Pick order is the pool's own: a tile is ranked by the first pick of its card.
   const pickRank = useMemo(() => {
     const rank = new Map<string, number>();
@@ -493,7 +504,17 @@ export function DeckEditor({
   const strip = useRef<HTMLElement | null>(null);
 
   // Stable ref callbacks: a new one each render would detach and rebind the pan's listeners mid-gesture.
-  const panZoom = usePanZoom();
+  /** `build`: the next page, once the pool's pan is within a screen of its last card. */
+  const askMore = useRef((): void => undefined);
+  const panZoom = usePanZoom((surface) => {
+    if (surface === 'pool') askMore.current();
+  });
+  askMore.current = (): void => {
+    if (results && onMore !== undefined && panZoom.poolNearEnd()) onMore();
+  };
+  // A page that does not fill the area, or one that came while the pan already sat at its end, asks again.
+  useEffect(() => askMore.current(), [pool, gridBox]);
+  useEffect(() => panZoom.homePool(), [poolAsk, panZoom.homePool]);
   const setPoolViewport = useCallback(
     (el: HTMLDivElement | null): void => {
       measureGrid(el);

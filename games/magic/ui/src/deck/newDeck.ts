@@ -26,6 +26,8 @@ export interface Handoff {
   faces: readonly DraftCard[];
   query: string;
   results: readonly DraftCard[];
+  /** What `results` are the list of (its query, format, chips and sort), and whether a full page says there may be more. */
+  listed: { key: string; more: boolean };
 }
 
 /** By the deck id the next screen mounts at; that screen takes its entry and deletes it. */

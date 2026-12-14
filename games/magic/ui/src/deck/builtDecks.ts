@@ -21,6 +21,7 @@
 
 import { z } from 'zod';
 import { DraftCardSchema, type DraftCard } from '@hadoku/shared';
+import type { CardFilter, SortKey } from '@hadoku/deck';
 
 import { apiBase, pageFetch, readJson, replyAs, writeJson, type Fetch } from '@hadoku/game-ui/http.ts';
 
@@ -126,11 +127,42 @@ export type CardSearch = (q: string, sets: readonly string[], limit?: number, to
 export function cardSearch(fetchImpl: Fetch = pageFetch, base: string = apiBase()): CardSearch {
   return async (q, sets, limit = SEARCH_LIMIT, tokens = false) => {
     const params = new URLSearchParams({ q, limit: String(limit) });
-    if (sets.length > 0) params.set('sets', sets.join(','));
     if (tokens) params.set('tokens', '1');
-    const what = { failed: null, miss: 'The server sent something this app cannot read as cards.' };
-    return (await readJson(`${base}cards/search?${params.toString()}`, z.object({ cards: z.array(DraftCardSchema) }), what, fetchImpl)).cards;
+    return searchCards(params, sets, fetchImpl, base);
   };
+}
+
+/** One page of the builder's list: its sort, its chips, and how many cards the pages before it held. */
+export interface BrowsePage {
+  readonly sort: SortKey;
+  readonly filter: CardFilter;
+  readonly offset: number;
+}
+
+/** How many cards one page of the builder's list holds: a full page says there may be more. */
+export const BROWSE_PAGE = 60;
+
+/**
+ * The builder's card list a page at a time: every card whose name contains `q` (empty: every card),
+ * in `sets` (none: any card), passing the page's chips, in its sort's order, from its offset
+ * (`GET /api/cards/search` with a `sort`).
+ */
+export type CardBrowse = (q: string, sets: readonly string[], page: BrowsePage) => Promise<DraftCard[]>;
+
+export function cardBrowse(fetchImpl: Fetch = pageFetch, base: string = apiBase()): CardBrowse {
+  return async (q, sets, { sort, filter, offset }) => {
+    const params = new URLSearchParams({ q, sort, offset: String(offset), limit: String(BROWSE_PAGE) });
+    if (filter.type !== null) params.set('type', filter.type);
+    if (filter.mv !== null) params.set('mv', String(filter.mv));
+    if (filter.colors.size > 0) params.set('colors', [...filter.colors].join(''));
+    return searchCards(params, sets, fetchImpl, base);
+  };
+}
+
+async function searchCards(params: URLSearchParams, sets: readonly string[], fetchImpl: Fetch, base: string): Promise<DraftCard[]> {
+  if (sets.length > 0) params.set('sets', sets.join(','));
+  const what = { failed: null, miss: 'The server sent something this app cannot read as cards.' };
+  return (await readJson(`${base}cards/search?${params.toString()}`, z.object({ cards: z.array(DraftCardSchema) }), what, fetchImpl)).cards;
 }
 
 /** Cards by name, in the order asked, `null` for a name that is no deck card; `sets` prefers an era's printing. */

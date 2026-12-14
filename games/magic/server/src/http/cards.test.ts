@@ -209,6 +209,52 @@ describe('GET /api/cards/search', () => {
 	});
 });
 
+describe('GET /api/cards/search with a sort: the builder\'s list, a page at a time', () => {
+	const BEARS = card('Grizzly Bears', 'lea', '200', '1993-08-05', { type_line: 'Creature — Bear', mana_cost: '{1}{G}', cmc: 2, colors: ['G'] });
+	const CHARM = card('Boros Charm', 'gtc', '148', '2013-02-01', { mana_cost: '{R}{W}', cmc: 2, colors: ['R', 'W'] });
+	const WASTELAND = card('Wasteland', 'tmp', '330', '1997-10-14', { type_line: 'Land', mana_cost: '', cmc: 0, colors: [] });
+	const BROWSE = [...CORPUS, BEARS, CHARM, WASTELAND];
+	const names = async (get: Awaited<ReturnType<typeof serve>>, query: string) => {
+		const res = await get(`/api/cards/search?${query}`);
+		expect(res.status, query).toBe(200);
+		return SearchBody.parse(res.json).cards.map((c) => c.name);
+	};
+
+	it('an empty q is every deck card, in the sort\'s order: by mana value, then colour, then name', async () => {
+		const get = await serve({ catalog: await catalogOf(BROWSE), rateLimit: null });
+		expect(await names(get, 'sort=mv')).toEqual(['Wasteland', 'Chain Lightning', 'Lightning Bolt', 'Lightning Helix', 'Shock', 'Grizzly Bears', 'Boros Charm']);
+		expect(await names(get, 'q=&sort=color')).toEqual(['Chain Lightning', 'Lightning Bolt', 'Lightning Helix', 'Shock', 'Grizzly Bears', 'Boros Charm', 'Wasteland']);
+		expect(await names(get, 'sort=type')).toEqual(['Grizzly Bears', 'Lightning Bolt', 'Lightning Helix', 'Shock', 'Boros Charm', 'Chain Lightning', 'Wasteland']);
+	});
+
+	it("narrows by the builder's chips: a type, a mana value, colours", async () => {
+		const get = await serve({ catalog: await catalogOf(BROWSE), rateLimit: null });
+		expect(await names(get, 'sort=mv&type=creature')).toEqual(['Grizzly Bears']);
+		expect(await names(get, 'sort=mv&type=spell&mv=2')).toEqual(['Boros Charm']);
+		expect(await names(get, 'sort=mv&type=land')).toEqual(['Wasteland']);
+		expect(await names(get, 'sort=mv&colors=G')).toEqual(['Grizzly Bears']);
+		expect(await names(get, 'sort=mv&colors=M')).toEqual(['Boros Charm']);
+		expect(await names(get, 'sort=mv&colors=CG')).toEqual(['Wasteland', 'Grizzly Bears']);
+	});
+
+	it('pages continue one another, and q keeps every card containing it, in the same order', async () => {
+		const get = await serve({ catalog: await catalogOf(BROWSE), rateLimit: null });
+		const all = await names(get, 'sort=mv');
+		const pages = [...(await names(get, 'sort=mv&limit=3')), ...(await names(get, 'sort=mv&limit=3&offset=3')), ...(await names(get, 'sort=mv&limit=3&offset=6'))];
+		expect(pages).toEqual(all);
+		expect(await names(get, 'sort=mv&offset=99')).toEqual([]);
+		expect(await names(get, 'q=lightning&sort=mv')).toEqual(['Chain Lightning', 'Lightning Bolt', 'Lightning Helix']);
+		expect(await names(get, 'q=lightning&sort=mv&sets=M10')).toEqual(['Lightning Bolt']);
+	});
+
+	it('refuses a bad sort, offset, type, mana value or colour, and tokens with a sort', async () => {
+		const get = await serve({ catalog: await catalogOf(BROWSE), rateLimit: null });
+		for (const query of ['sort=name', 'sort=mv&offset=-1', 'sort=mv&offset=1.5', 'sort=mv&type=artifact', 'sort=mv&mv=7', 'sort=mv&mv=x', 'sort=mv&colors=X', 'sort=mv&tokens=1', 'sort=mv&type=land&type=spell']) {
+			expect((await get(`/api/cards/search?${query}`)).status, query).toBe(400);
+		}
+	});
+});
+
 describe('POST /api/cards/named', () => {
 	const named = (get: Awaited<ReturnType<typeof serve>>, body: unknown, as?: string) => get('/api/cards/named', as, body);
 

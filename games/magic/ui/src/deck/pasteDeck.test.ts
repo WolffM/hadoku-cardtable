@@ -103,7 +103,7 @@ function stubTables() {
 
 describe('New deck → Import → the builder', () => {
   const openNew = (lookup: CardLookup, built = stubBuilt()) => {
-    render(createElement(DeckScreen, { draftId: NEW_DECK, standalone: true, client: stubTables(), built, search: async () => [], lookup, checkDelayMs: 0, saveDelayMs: 0 }));
+    render(createElement(DeckScreen, { draftId: NEW_DECK, standalone: true, client: stubTables(), built, browse: async () => [], lookup, checkDelayMs: 0, saveDelayMs: 0 }));
     return built;
   };
 
@@ -170,7 +170,7 @@ describe('New deck → Import → the builder', () => {
     const built = stubBuilt();
     const stored = await built.save({ name: 'Stored', format: 'free', dck: '[metadata]\nName=Stored\n[Main]\n20 Island\n' });
     if (!stored.ok) throw new Error(stored.message);
-    render(createElement(DeckScreen, { draftId: stored.deck.id, standalone: true, client: stubTables(), built, search: async () => [], lookup: stubLookup(), checkDelayMs: 0, saveDelayMs: 0 }));
+    render(createElement(DeckScreen, { draftId: stored.deck.id, standalone: true, client: stubTables(), built, browse: async () => [], lookup: stubLookup(), checkDelayMs: 0, saveDelayMs: 0 }));
     await screen.findByTestId('deck-editor');
     expect(screen.getByTestId('built-delete')).toBeTruthy();
     expect(screen.queryByTestId('built-import')).toBeNull();

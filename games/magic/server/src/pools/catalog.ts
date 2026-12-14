@@ -63,6 +63,13 @@
  * answered. `sets` narrows it to cards printed in one of those sets (an era),
  * each answered as the first listed set printed it.
  *
+ * `browseCatalog(catalog, q, { sets, sort, filter, offset, limit })` is the
+ * same builder's card list when it pages rather than looks a name up: every
+ * deck card whose name contains `q` (an empty `q` is every one), narrowed by
+ * the builder's chips (`filter`, `@hadoku/deck`'s `passesFilter`) and in the
+ * builder's own order (`sort`, `compareCards`), `offset` matches in. A page
+ * is the list the screen would draw from there, so the next page continues it.
+ *
  * `printingById(catalog, scryfallId)` is the card as that one printing printed it: how an imported
  * cube saved with only its cards' ids is dealt in the cube's own printing.
  *
@@ -77,6 +84,7 @@
 
 import { readFileSync } from 'node:fs';
 import { foldName, isAlchemySet, normaliseName } from '@hadoku/carddata';
+import { compareCards, passesFilter, type CardFilter, type SortKey } from '@hadoku/deck';
 import { DraftCardSchema, RaritySchema, type DraftCard, type Rarity } from '@hadoku/shared';
 import { jsonLogger } from '@hadoku/service-kernel/log';
 
@@ -174,11 +182,13 @@ interface CatalogState {
 	setNames: Map<string, string>;
 	/** `printingsOf`'s answers so far, by canonical key: a basic land has hundreds of printings to sort, and a match start asks for every card of two decks. */
 	sortedPrintings: Map<string, readonly CardPrinting[]>;
+	/** `searchable` in each sort's order, made the first time a browse asks for that sort. */
+	browseOrder: Map<SortKey, readonly CatalogState['searchable'][number][]>;
 }
 
 const log = jsonLogger('cardtable-pools');
 
-const EMPTY_STATE: CatalogState = { cards: new Map(), aliases: new Map(), printings: new Map(), inSet: new Map(), alchemy: new Set(), printingsByKey: new Map(), byId: new Map(), searchable: [], setNames: new Map(), sortedPrintings: new Map() };
+const EMPTY_STATE: CatalogState = { cards: new Map(), aliases: new Map(), printings: new Map(), inSet: new Map(), alchemy: new Set(), printingsByKey: new Map(), byId: new Map(), searchable: [], setNames: new Map(), sortedPrintings: new Map(), browseOrder: new Map() };
 
 /** A type line's first word that says the card is no deck's card: a plane, a scheme, a vanguard, a sticker sheet, a token. */
 const NOT_A_DECK_CARD = /^(plane|phenomenon|scheme|ongoing|vanguard|dungeon|stickers|conspiracy|token|hero|card|emblem)\b/i;
@@ -186,6 +196,11 @@ const NOT_A_DECK_CARD = /^(plane|phenomenon|scheme|ongoing|vanguard|dungeon|stic
 /** Most cards `search` answers at once, and its default. */
 export const SEARCH_MAX = 100;
 export const SEARCH_DEFAULT = 40;
+
+/** A page's size: what was asked, inside 1 and {@link SEARCH_MAX}. */
+function pageOf(options: CardSearch): number {
+	return Math.max(1, Math.min(SEARCH_MAX, Math.floor(options.limit ?? SEARCH_DEFAULT)));
+}
 
 /** Uppercase the set so a caller's case never misses; the file's own keys are already uppercase (`build-catalog.ts` upper-cases `setCode`). */
 function printingKey(setCode: string, collectorNumber: string): string {
@@ -290,7 +305,7 @@ function parseCatalogState(path: string): CatalogState | null {
 
 	log({ evt: 'catalog-loaded', path, cards: cards.size, aliases: aliases.size, printings: printings.size, alchemy: alchemy.size, rejected, printingsRejected });
 
-	return { cards, aliases, printings, inSet, alchemy, printingsByKey, byId, searchable, setNames, sortedPrintings: new Map() };
+	return { cards, aliases, printings, inSet, alchemy, printingsByKey, byId, searchable, setNames, sortedPrintings: new Map(), browseOrder: new Map() };
 }
 
 /** Oldest first; an undated printing after every dated one; then by set, then by collector number as a number. */
@@ -374,6 +389,18 @@ export function loadCardCatalog(path: string): CardCatalog {
 			return true;
 		},
 	};
+	/**
+	 * The card as `sets` (an era) prints it: the first listed set with a printing of it, else null (not in
+	 * the era). No sets: the card as the catalog keeps it.
+	 */
+	const eraOf = (setsAsked: readonly string[] | undefined): ((key: string, name: string) => DraftCard | null) => {
+		const sets = setsAsked?.map((s) => s.trim().toUpperCase()).filter((s) => s !== '') ?? [];
+		return (key, name) => {
+			if (sets.length === 0) return state.cards.get(key) ?? null;
+			for (const set of sets) if (state.inSet.has(`${set}|${key}`)) return catalog.byNameInSet(name, set);
+			return null;
+		};
+	};
 	QUERIES.set(catalog, {
 		printingById(scryfallId: string): DraftCard | null {
 			const key = state.byId.get(scryfallId);
@@ -415,15 +442,8 @@ export function loadCardCatalog(path: string): CardCatalog {
 		search(query: string, options: CardSearch): DraftCard[] {
 			const q = normaliseName(query);
 			if (q === '') return [];
-			const limit = Math.max(1, Math.min(SEARCH_MAX, Math.floor(options.limit ?? SEARCH_DEFAULT)));
-			const sets = options.sets?.map((s) => s.trim().toUpperCase()).filter((s) => s !== '') ?? [];
-			/** The card as the era prints it: the first listed set with a printing of it, else null (not in the era). */
-			const inEra = (key: string, name: string): DraftCard | null => {
-				for (const set of sets) {
-					if (state.inSet.has(`${set}|${key}`)) return catalog.byNameInSet(name, set);
-				}
-				return null;
-			};
+			const limit = pageOf(options);
+			const inEra = eraOf(options.sets);
 			const prefix: DraftCard[] = [];
 			const inside: DraftCard[] = [];
 			for (const entry of state.searchable) {
@@ -432,10 +452,35 @@ export function loadCardCatalog(path: string): CardCatalog {
 				if (at < 0) continue;
 				const group = at === 0 ? prefix : inside;
 				if (group === inside && prefix.length + inside.length >= limit) continue;
-				const card = sets.length === 0 ? (state.cards.get(entry.key) ?? null) : inEra(entry.key, entry.name);
+				const card = inEra(entry.key, entry.name);
 				if (card !== null) group.push(card);
 			}
 			return [...prefix, ...inside].slice(0, limit);
+		},
+
+		browse(query: string, options: CardBrowse): DraftCard[] {
+			const q = normaliseName(query);
+			const limit = pageOf(options);
+			const inEra = eraOf(options.sets);
+			let order = state.browseOrder.get(options.sort);
+			if (order === undefined) {
+				const cardOf = (entry: CatalogState['searchable'][number]): DraftCard => state.cards.get(entry.key)!;
+				// Stable over the name order `searchable` is already in, so pick order is by name.
+				order = [...state.searchable].sort((a, b) => compareCards(options.sort, cardOf(a), cardOf(b)));
+				state.browseOrder.set(options.sort, order);
+			}
+			let skip = Math.max(0, Math.floor(options.offset ?? 0));
+			const out: DraftCard[] = [];
+			for (const entry of order) {
+				if (out.length >= limit) break;
+				if (q !== '' && !entry.norm.includes(q)) continue;
+				if (options.filter !== undefined && !passesFilter(state.cards.get(entry.key)!, options.filter)) continue;
+				const card = inEra(entry.key, entry.name);
+				if (card === null) continue;
+				if (skip > 0) skip -= 1;
+				else out.push(card);
+			}
+			return out;
 		},
 	});
 	return catalog;
@@ -447,6 +492,7 @@ interface CatalogQueries {
 	printingsOf(name: string): CardPrintings | null;
 	named(names: readonly string[], options: CardSearch): (DraftCard | null)[];
 	search(query: string, options: CardSearch): DraftCard[];
+	browse(query: string, options: CardBrowse): DraftCard[];
 }
 
 /** Any catalog-shaped object: a stand-in that `loadCardCatalog` never made answers nothing. */
@@ -459,6 +505,15 @@ export interface CardSearch {
 	sets?: readonly string[];
 	/** At most this many, capped at {@link SEARCH_MAX}. */
 	limit?: number;
+}
+
+export interface CardBrowse extends CardSearch {
+	/** The builder's sort: the order every match is answered in. */
+	sort: SortKey;
+	/** The builder's chips: only cards that pass them. */
+	filter?: CardFilter;
+	/** Matches to pass over first: how many the pages before this one held. */
+	offset?: number;
 }
 
 /** `name`'s paper printings with art, oldest first (see the header). `null` for a name the catalog does not know. */
@@ -474,6 +529,11 @@ export function printingById(catalog: CatalogLike, scryfallId: string): DraftCar
 /** A pasted list's names, each its card or `null`, in the order asked; `sets` prefers an era's printing (see the header). */
 export function cardsNamed(catalog: CatalogLike, names: readonly string[], options: Pick<CardSearch, 'sets'> = {}): (DraftCard | null)[] {
 	return QUERIES.get(catalog)?.named(names, options) ?? names.map(() => null);
+}
+
+/** The deck builder's list, a page at a time: every card containing `query` that passes `filter`, in `sort`'s order (see the header). */
+export function browseCatalog(catalog: CatalogLike, query: string, options: CardBrowse): DraftCard[] {
+	return QUERIES.get(catalog)?.browse(query, options) ?? [];
 }
 
 /** The deck builder's search: by name prefix, then substring; `sets` narrows it to an era (see the header). */

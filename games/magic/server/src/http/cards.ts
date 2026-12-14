@@ -11,6 +11,11 @@
  *   (`play/token-art.ts`, each `cardId` its `t:<tokenscript>`) follow the cards, at most
  *   {@link TOKEN_SHARE_MAX} and a third of the page, and the cards fill the rest.
  *
+ *   With `sort=<type|mv|color|pick>` it is the builder's card list a page at a time instead
+ *   (`browseCatalog`): `q` may be empty (every card), every match containing it, in that sort's
+ *   order, narrowed by the builder's chips (`type=<creature|spell|land>`, `mv=<0…6>`, `colors=` some
+ *   of `WUBRGMC`), `offset=<n>` matches in. No tokens.
+ *
  * GET /api/cards/printings?name=<card name> → `{ name, printings: [{ scryfallId, set, collectorNumber, releasedAt, artist, setName }] }`
  *
  *   A card's paper printings with art, oldest first (`printingsOf`): the art picker's choices, and
@@ -33,7 +38,8 @@ import { refuse } from '@hadoku/game-server/http/room-core';
 import { jsonLogger } from '@hadoku/service-kernel/log';
 import { z } from 'zod';
 
-import { cardsNamed, printingsOf, searchCatalog, SEARCH_DEFAULT, SEARCH_MAX, type CardCatalog } from '../pools/catalog.js';
+import { COLOR_FILTERS, MV_CAP, SORT_KEYS, TYPE_FILTERS, type CardFilter, type ColorChip, type SortKey, type TypeFilter } from '@hadoku/deck';
+import { browseCatalog, cardsNamed, printingsOf, searchCatalog, SEARCH_DEFAULT, SEARCH_MAX, type CardCatalog } from '../pools/catalog.js';
 import { searchTokens, TOKEN_ART_KEY, tokenName, tokenPrintings } from '../play/token-art.js';
 
 export interface CardsDeps {
@@ -66,6 +72,27 @@ function one(value: unknown): string | null {
 	return typeof value === 'string' ? value : null;
 }
 
+/** The furthest a browse pages in: more cards than the catalog holds. */
+const OFFSET_MAX = 100_000;
+
+/** A browse's chips and offset from the query string, or what is wrong with them. */
+function browseOf(query: Request['query']): { filter: CardFilter; offset: number } | string {
+	const offsetText = query.offset === undefined ? '0' : one(query.offset);
+	if (offsetText === null || !/^\d+$/.test(offsetText) || Number(offsetText) > OFFSET_MAX) return `offset is a whole number from 0 to ${OFFSET_MAX}`;
+	const type = query.type === undefined ? null : one(query.type);
+	if (type !== null && !TYPE_FILTERS.includes(type as TypeFilter)) return `type is one of ${TYPE_FILTERS.join(', ')}, or absent`;
+	if (query.type !== undefined && type === null) return 'type is one value';
+	const mvText = query.mv === undefined ? null : one(query.mv);
+	if (query.mv !== undefined && (mvText === null || !/^\d+$/.test(mvText) || Number(mvText) > MV_CAP)) return `mv is a whole number from 0 to ${MV_CAP}, or absent`;
+	const colorsText = query.colors === undefined ? '' : one(query.colors);
+	const colors = [...(colorsText ?? '')];
+	if (colorsText === null || colors.some((c) => !COLOR_FILTERS.includes(c as ColorChip))) return `colors is some of ${COLOR_FILTERS.join('')}, or absent`;
+	return {
+		filter: { colors: new Set(colors as ColorChip[]), type: type as TypeFilter | null, mv: mvText === null ? null : Number(mvText) },
+		offset: Number(offsetText),
+	};
+}
+
 export function attachCards(api: Router, deps: CardsDeps): void {
 	const log = deps.log ?? jsonLogger('cardtable-cards');
 	const cfg = deps.rateLimit === undefined ? CARDS_RATE_LIMIT : deps.rateLimit;
@@ -83,8 +110,13 @@ export function attachCards(api: Router, deps: CardsDeps): void {
 	});
 
 	api.get('/cards/search', (req: Request, res: Response) => {
-		const q = one(req.query.q);
-		if (q === null || q.trim() === '' || q.length > TEXT_MAX) return refuse(res, 400, `q is the text to search for, 1 to ${TEXT_MAX} characters`);
+		const sortRaw = req.query.sort === undefined ? undefined : one(req.query.sort);
+		if (sortRaw !== undefined && !SORT_KEYS.includes(sortRaw as SortKey)) return refuse(res, 400, `sort is one of ${SORT_KEYS.join(', ')}, or absent`);
+		const sort = sortRaw as SortKey | undefined;
+		const q = req.query.q === undefined && sort !== undefined ? '' : one(req.query.q);
+		if (q === null || (sort === undefined && q.trim() === '') || q.length > TEXT_MAX) {
+			return refuse(res, 400, `q is the text to search for, 1 to ${TEXT_MAX} characters (or empty, with a sort)`);
+		}
 		const limitRaw = req.query.limit;
 		let limit: number | undefined;
 		if (limitRaw !== undefined) {
@@ -100,6 +132,14 @@ export function attachCards(api: Router, deps: CardsDeps): void {
 		}
 		const tokens = one(req.query.tokens);
 		if (req.query.tokens !== undefined && tokens !== '1') return refuse(res, 400, 'tokens is 1, or absent');
+		if (sort !== undefined) {
+			if (req.query.tokens !== undefined) return refuse(res, 400, 'tokens is not with a sort');
+			const browse = browseOf(req.query);
+			if (typeof browse === 'string') return refuse(res, 400, browse);
+			if (!searchLimit(req, res)) return;
+			res.json({ cards: browseCatalog(deps.catalog, q, { ...(sets === undefined ? {} : { sets }), ...(limit === undefined ? {} : { limit }), sort, ...browse }) });
+			return;
+		}
 		if (!searchLimit(req, res)) return;
 		const page = limit ?? SEARCH_DEFAULT;
 		const found = tokens === '1' && (sets === undefined || sets.length === 0) ? searchTokens(q, Math.min(TOKEN_SHARE_MAX, Math.floor(page / 3))) : [];

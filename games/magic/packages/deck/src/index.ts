@@ -1,7 +1,7 @@
 /*
  * @hadoku/deck — turning a pool of cards into something you can play or export.
  *
- * Four files, in dependency order:
+ * Five files, in dependency order:
  *
  *   1. `deck.ts` — the pool → deck model. Maindeck, sideboard, basic lands, and
  *      the two rules a cube deck actually has (40 cards, and you drafted it).
@@ -15,6 +15,8 @@
  *   4. `prebuilt.ts` — a prebuilt deck: a `.dck` plus the format and date it was
  *      built for, loaded from text, validated against a pool, and written back
  *      byte-identical.
+ *   5. `card-order.ts` — what a card list's filter chips and sorts mean, so the
+ *      deck builder and the server's card search narrow and order alike.
  *
  * The package is pure string and set work. It has no filesystem access and no
  * node builtins, because it is bundled into the browser: anything that needs a
@@ -112,3 +114,27 @@ export {
   type PrebuiltDeck,
   type PrebuiltDeckOverrides,
 } from './prebuilt.ts';
+
+export {
+  CARD_TYPES,
+  cardTypeOf,
+  colorGroupOf,
+  COLOR_FILTERS,
+  COLOR_GROUPS,
+  compareCards,
+  isCreatureFace,
+  isLandFace,
+  MV_CAP,
+  passesColors,
+  passesFilter,
+  sortCards,
+  SORT_KEYS,
+  TYPE_FILTERS,
+  type CardFilter,
+  type CardType,
+  type ColorChip,
+  type ColorGroup,
+  type OrderedCard,
+  type SortKey,
+  type TypeFilter,
+} from './card-order.ts';

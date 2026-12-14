@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /*
  * A deck built from nothing (wave 125 §D): `build.ts`'s moves, and `#/decks/new` →
- * `#/decks/built:<uuid>` end to end over stub stores — search, add by search, counts above 1,
+ * `#/decks/built:<uuid>` end to end over stub stores — the format's list before anything is typed,
+ * narrowed by the search and the chips, add by search, the sideboard toggle, counts above 1,
  * basics, name, save, reopen, delete; and Canadian Highlander, the one format with its rules in view
  * (points on the results, the meter's cells, one of each, banned cards, the count against 100).
  */
@@ -10,7 +11,7 @@ import { createElement } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { DraftCard } from '@hadoku/shared';
 import { parseDck } from '@hadoku/carddata/dck';
-import { basicLand, cardRequestOf, deckFromDeckFile, mainDeckSize, type Deck } from '@hadoku/deck';
+import { basicLand, cardRequestOf, deckFromDeckFile, mainDeckSize, passesFilter, sortCards, type Deck } from '@hadoku/deck';
 
 import poolData from '../draft/pool.json';
 import { serveNamedArt } from '../play/art.testing.ts';
@@ -20,7 +21,7 @@ import { tablesClient, type TableFormat, type Verdict } from '../screens/tables.
 import { DeckScreen } from '../screens/DeckScreen.tsx';
 import { addCopy, builtSeat, CHL_FORMAT, copiesOf, emptyBuild, removeCopy } from './build.ts';
 import { dckTextOf } from '../draft/deckFromPool.ts';
-import { BUILT_PREFIX, type BuiltDeck, type BuiltDecksClient, type CardLookup, type CardSearch } from './builtDecks.ts';
+import { BROWSE_PAGE, BUILT_PREFIX, type BrowsePage, type BuiltDeck, type BuiltDecksClient, type CardBrowse, type CardLookup } from './builtDecks.ts';
 
 beforeEach(serveNamedArt);
 
@@ -112,14 +113,16 @@ function stubBuilt(): BuiltDecksClient & { decks: Map<string, BuiltDeck> } {
   };
 }
 
-function stubSearch(): CardSearch & { asked: Array<{ q: string; sets: readonly string[] }> } {
-  const asked: Array<{ q: string; sets: readonly string[] }> = [];
-  const search = async (q: string, sets: readonly string[]) => {
-    asked.push({ q, sets });
+/** The server's browse over `ALL`, by the same chips and sorts (`@hadoku/deck`), a page at a time. */
+function stubBrowse(): CardBrowse & { asked: Array<{ q: string; sets: readonly string[]; page: BrowsePage }> } {
+  const asked: Array<{ q: string; sets: readonly string[]; page: BrowsePage }> = [];
+  const browse = async (q: string, sets: readonly string[], page: BrowsePage) => {
+    asked.push({ q, sets, page });
     const lower = q.toLowerCase();
-    return ALL.filter((c) => c.name.toLowerCase().includes(lower) && (sets.length === 0 || sets.includes(c.setCode)));
+    const found = ALL.filter((c) => c.name.toLowerCase().includes(lower) && (sets.length === 0 || sets.includes(c.setCode)) && passesFilter(c, page.filter));
+    return sortCards(found, page.sort, (c) => c).slice(page.offset, page.offset + BROWSE_PAGE);
   };
-  return Object.assign(search, { asked });
+  return Object.assign(browse, { asked });
 }
 
 function stubLookup(): CardLookup & { asked: Array<{ names: readonly string[]; sets: readonly string[] }> } {
@@ -136,44 +139,65 @@ const resultNamed = (name: string): HTMLElement => results().find((r) => r.datas
 const count = (): number => Number(screen.getByTestId('main-count').textContent);
 
 describe('#/decks/new', () => {
-  const props = (draftId: string, built: BuiltDecksClient, search: CardSearch, tables = stubTables(), lookup: CardLookup = stubLookup()) => ({
+  const props = (draftId: string, built: BuiltDecksClient, browse: CardBrowse, tables = stubTables(), lookup: CardLookup = stubLookup()) => ({
     draftId,
     standalone: true,
     client: tables.client,
     built,
-    search,
+    browse,
     lookup,
     checkDelayMs: 0,
     saveDelayMs: 0,
   });
 
-  it('searches the format and adds by search, four copies at most, kept once the search moves on', async () => {
-    const search = stubSearch();
+  it("lists the format's cards before anything is typed, narrows them by the search, and adds by search, four copies at most, kept once the search moves on", async () => {
+    const search = stubBrowse();
     render(createElement(DeckScreen, props('new', stubBuilt(), search)));
     await screen.findByTestId('deck-editor');
     expect(count()).toBe(0);
     expect(screen.queryByTestId('built-delete')).toBeNull();
+    await waitFor(() => expect(results()).toHaveLength(ALL.length));
+    expect(search.asked.at(-1)).toEqual({ q: '', sets: [], page: { sort: 'mv', filter: { colors: new Set(), type: null, mv: null, pointed: false }, offset: 0 } });
+    expect(results().map((r) => r.dataset['name'])).toEqual(sortCards(ALL, 'mv', (c) => c).map((c) => c.name));
 
     await waitFor(() => expect((screen.getByTestId('built-format') as HTMLSelectElement).disabled).toBe(false));
     fireEvent.change(screen.getByTestId('built-format'), { target: { value: ERA.id } });
     fireEvent.change(screen.getByTestId('card-search'), { target: { value: SPELL.name.slice(0, 4) } });
-    await waitFor(() => expect(results().length).toBeGreaterThan(0));
-    expect(search.asked.at(-1)).toEqual({ q: SPELL.name.slice(0, 4), sets: ERA.sets });
+    await waitFor(() => expect(search.asked.at(-1)).toMatchObject({ q: SPELL.name.slice(0, 4), sets: ERA.sets }));
+    await waitFor(() => expect(results().every((r) => r.dataset['name']!.toLowerCase().includes(SPELL.name.slice(0, 4).toLowerCase()))).toBe(true));
 
     for (let i = 0; i < 5; i += 1) fireEvent.click(within(resultNamed(SPELL.name)).getByTestId('card'));
     expect(count()).toBe(4);
     expect(within(resultNamed(SPELL.name)).getByTestId('result-count').textContent).toBe('×4');
 
     fireEvent.change(screen.getByTestId('card-search'), { target: { value: '' } });
-    await waitFor(() => expect(results()).toHaveLength(0));
+    await waitFor(() => expect(results().length).toBeGreaterThan(1));
     expect(count()).toBe(4);
     fireEvent.click(within(screen.getByTestId('main-grid')).getAllByTestId('card')[0]!);
     expect(count()).toBe(3);
   });
 
+  it("asks the server by the chips and the sort, and the sideboard toggle puts the deck's sideboard in the list's place", async () => {
+    const search = stubBrowse();
+    render(createElement(DeckScreen, props('new', stubBuilt(), search)));
+    await screen.findByTestId('deck-editor');
+    await waitFor(() => expect(results()).toHaveLength(ALL.length));
+    fireEvent.click(screen.getByTestId('type-land'));
+    await waitFor(() => expect(search.asked.at(-1)!.page.filter.type).toBe('land'));
+    await waitFor(() => expect(results()).toHaveLength(ALL.filter(isLand).length));
+    fireEvent.click(screen.getByTestId('mv-2'));
+    await waitFor(() => expect(search.asked.at(-1)!.page.filter).toMatchObject({ type: 'land', mv: 2 }));
+
+    fireEvent.click(screen.getByTestId('show-sideboard'));
+    expect(screen.getByTestId('show-sideboard').getAttribute('aria-pressed')).toBe('true');
+    expect(results()).toHaveLength(0);
+    fireEvent.change(screen.getByTestId('card-search'), { target: { value: SPELL.name } });
+    expect(screen.getByTestId('show-sideboard').getAttribute('aria-pressed')).toBe('false');
+  });
+
   it('names and saves a new deck, moves to its id, and the remounted screen opens on the same deck and saves its moves', async () => {
     const built = stubBuilt();
-    const search = stubSearch();
+    const search = stubBrowse();
     render(createElement(DeckScreen, props('new', built, search)));
     await screen.findByTestId('deck-editor');
     fireEvent.change(screen.getByTestId('card-search'), { target: { value: SPELL.name } });
@@ -206,7 +230,7 @@ describe('#/decks/new', () => {
 
   it("opens a stored deck cold with its cards' faces found in one lookup, sideboard too, and deletes it on the second press", async () => {
     const built = stubBuilt();
-    const search = stubSearch();
+    const search = stubBrowse();
     const lookup = stubLookup();
     const SIDE = CARDS.find((c) => !isLand(c) && c.name !== SPELL.name)!;
     let deck = addCopy(addCopy(emptyBuild('Stored'), cardRequestOf(SPELL)), basicLand('Plains'));
@@ -216,8 +240,11 @@ describe('#/decks/new', () => {
     render(createElement(DeckScreen, props(stored.deck.id, built, search, stubTables(), lookup)));
     await screen.findByTestId('deck-editor');
     expect(count()).toBe(3);
-    expect(search.asked).toEqual([]);
     expect(lookup.asked).toEqual([{ names: [SPELL.name, SIDE.name], sets: [] }]);
+    await waitFor(() => expect(search.asked).toHaveLength(1));
+    expect(search.asked[0]).toMatchObject({ q: '', page: { offset: 0 } });
+    expect(screen.queryByTestId('side-count')).toBeNull();
+    fireEvent.click(screen.getByTestId('show-sideboard'));
     expect(screen.getByTestId('side-count').textContent).toBe('2');
     const names = within(screen.getByTestId('main-grid'))
       .getAllByTestId('card')
@@ -238,7 +265,7 @@ describe('#/decks/new', () => {
     const inEra = await built.save({ name: 'Islands', format: ERA.id, dck });
     const anyCard = await built.save({ name: 'Islands', format: 'free', dck });
     if (!inEra.ok || !anyCard.ok) throw new Error('save refused');
-    render(createElement(DeckScreen, props(inEra.deck.id, built, stubSearch(), tables)));
+    render(createElement(DeckScreen, props(inEra.deck.id, built, stubBrowse(), tables)));
     await screen.findByTestId('deck-editor');
     expect(count()).toBe(60);
     await waitFor(() => expect(screen.getByTestId('deck-meter').dataset['verdict']).toBe('legal'));
@@ -246,7 +273,7 @@ describe('#/decks/new', () => {
 
     cleanup();
     tables.checks.length = 0;
-    render(createElement(DeckScreen, props(anyCard.deck.id, built, stubSearch(), tables)));
+    render(createElement(DeckScreen, props(anyCard.deck.id, built, stubBrowse(), tables)));
     await screen.findByTestId('deck-editor');
     expect(count()).toBe(60);
     expect(screen.getByTestId('deck-meter').dataset['verdict']).toBeUndefined();
@@ -255,7 +282,7 @@ describe('#/decks/new', () => {
   });
 
   it('builds Canadian Highlander: points on the tiles, ten cells to the cap, one of each, banned cards refused, against 100', async () => {
-    const search = stubSearch();
+    const search = stubBrowse();
     const tables = stubTables();
     render(createElement(DeckScreen, props('new', stubBuilt(), search, tables)));
     await screen.findByTestId('deck-editor');
@@ -269,7 +296,7 @@ describe('#/decks/new', () => {
     const cells = (): HTMLElement[] => within(points()).queryAllByTestId('point-cell');
 
     const sol = await find('Sol Ring');
-    expect(search.asked.at(-1)).toEqual({ q: 'Sol Ring', sets: [] });
+    expect(search.asked.at(-1)).toMatchObject({ q: 'Sol Ring', sets: [] });
     expect(within(sol).getByTestId('card-points').textContent).toBe('3');
     expect(points().textContent).toBe('0/10');
     expect(cells()).toHaveLength(10);
@@ -307,7 +334,8 @@ describe('#/decks/new', () => {
     await waitFor(() => expect(results().length).toBeGreaterThan(CHL_CARDS.length));
     expect(results().every((r) => within(r).queryByTestId('card-points') !== null)).toBe(false);
     fireEvent.click(screen.getByTestId('pointed-only'));
-    expect(results().map((r) => r.dataset['name']).sort()).toEqual(['Mana Crypt', 'Mystical Tutor', 'Sol Ring', 'Tinker']);
+    // The rules' own list, asked by name: every pointed card whose name holds the search, wherever a page of the browse stopped.
+    await waitFor(() => expect(results().map((r) => r.dataset['name']).sort()).toEqual(['Mana Crypt', 'Mystical Tutor', 'Sol Ring', 'Tinker']));
     expect(screen.getByTestId('pointed-only').textContent).toBe('P');
 
     expect(count()).toBe(4);
@@ -326,14 +354,14 @@ describe('#/decks/new', () => {
     const legal = await built.save({ name: 'Ten', format: CHL_FORMAT, dck: '[metadata]\nName=Ten\n[Main]\n1 Sol Ring\n1 Mana Crypt\n1 Mystical Tutor\n97 Island\n' });
     const over = await built.save({ name: 'Thirteen', format: CHL_FORMAT, dck: '[metadata]\nName=Thirteen\n[Main]\n1 Sol Ring\n1 Mana Crypt\n1 Mystical Tutor\n1 Tinker\n96 Island\n' });
     if (!legal.ok || !over.ok) throw new Error('save refused');
-    render(createElement(DeckScreen, props(legal.deck.id, built, stubSearch(), tables)));
+    render(createElement(DeckScreen, props(legal.deck.id, built, stubBrowse(), tables)));
     await screen.findByTestId('deck-editor');
     expect(count()).toBe(100);
     expect((screen.getByTestId('built-format') as HTMLSelectElement).value).toBe(CHL_FORMAT);
     await waitFor(() => expect(screen.getByTestId('deck-meter').dataset['verdict']).toBe('legal'));
 
     cleanup();
-    render(createElement(DeckScreen, props(over.deck.id, built, stubSearch(), tables)));
+    render(createElement(DeckScreen, props(over.deck.id, built, stubBrowse(), tables)));
     await screen.findByTestId('deck-editor');
     expect(count()).toBe(100);
     await waitFor(() => expect(screen.getByTestId('deck-meter').dataset['verdict']).toBe('illegal'));
@@ -342,7 +370,7 @@ describe('#/decks/new', () => {
   });
 
   it('says so for a built deck that is not there', async () => {
-    render(createElement(DeckScreen, { draftId: `${BUILT_PREFIX}gone`, standalone: true, client: stubTables().client, built: stubBuilt(), search: stubSearch(), lookup: stubLookup() }));
+    render(createElement(DeckScreen, { draftId: `${BUILT_PREFIX}gone`, standalone: true, client: stubTables().client, built: stubBuilt(), browse: stubBrowse(), lookup: stubLookup() }));
     expect((await screen.findByTestId('built-missing')).textContent).toContain('No such deck');
   });
 });
