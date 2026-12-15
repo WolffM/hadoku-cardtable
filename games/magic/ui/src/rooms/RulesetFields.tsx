@@ -5,12 +5,16 @@
  * suggestions filled in), a cube in the Library, and a room's settings (`MatchRules.tsx`).
  *
  * A blank field is the format's own rule, and is left out of the ruleset. Save stays off while a
- * field holds something the schema refuses; that field is marked. Canadian Highlander is a preset:
- * Forge's deck rules for it (`@hadoku/carddata/casual-formats`), over the deck part.
+ * field holds something the schema refuses; that field is marked. Canadian Highlander, Commander,
+ * Duel Commander and Oathbreaker are presets: their deck rules (`@hadoku/carddata/casual-formats`, through
+ * `casualRules`), over the deck part. A command zone format's preset sets the starting life too, its
+ * own (Duel Commander's 20) or none, which Forge's Commander makes 40.
  */
 
 import { useId, useMemo, useState, type ReactNode } from 'react';
-import { CANADIAN_HIGHLANDER } from '@hadoku/carddata/casual-formats';
+import { CANADIAN_HIGHLANDER, COMMANDER, DUEL_COMMANDER, OATHBREAKER, type CasualFormat } from '@hadoku/carddata/casual-formats';
+import { FormatTabs } from '../screens/constructed-mode/FormatTabs.tsx';
+import { casualRules } from '../deck/build.ts';
 import { DEFAULT_RULESET, RulesetSchema, type CubePrimer, type DraftFormat, type DraftPack, type DraftStep, type Ruleset } from '@hadoku/shared';
 import { Icon } from '@wolffm/themes';
 
@@ -30,12 +34,15 @@ export interface RulesetText {
   restricted: string;
   /** One `Card name = n` a line. */
   points: string;
+  /** The deck's command zone: blank for none. */
+  command: '' | 'commander' | 'oathbreaker';
+  bannedAsCommander: string;
   /** The chosen format's index in the draft's formats; blank for the one the seats fit (`draft.choice`). */
   choice: string;
 }
 type TextKey = keyof RulesetText;
 
-const NUMBERS: readonly { key: Exclude<TextKey, 'banned' | 'restricted' | 'points' | 'choice'>; label: string }[] = [
+const NUMBERS: readonly { key: Exclude<TextKey, 'banned' | 'restricted' | 'points' | 'choice' | 'command' | 'bannedAsCommander'>; label: string }[] = [
   { key: 'minMain', label: 'Minimum deck' },
   { key: 'maxMain', label: 'Maximum deck' },
   { key: 'maxSideboard', label: 'Sideboard' },
@@ -43,10 +50,25 @@ const NUMBERS: readonly { key: Exclude<TextKey, 'banned' | 'restricted' | 'point
   { key: 'maxPoints', label: 'Points cap' },
   { key: 'startingLife', label: 'Starting life' },
 ];
-const LISTS: readonly { key: 'banned' | 'restricted' | 'points'; label: string }[] = [
+const LISTS: readonly { key: 'banned' | 'restricted' | 'points' | 'bannedAsCommander'; label: string }[] = [
   { key: 'banned', label: 'Banned' },
   { key: 'restricted', label: 'Restricted' },
   { key: 'points', label: 'Points' },
+  { key: 'bannedAsCommander', label: 'Banned as commander' },
+];
+
+const COMMAND_TABS: readonly { id: 'none' | 'commander' | 'oathbreaker'; label: string }[] = [
+  { id: 'none', label: 'None' },
+  { id: 'commander', label: 'Commander' },
+  { id: 'oathbreaker', label: 'Oathbreaker' },
+];
+
+/** The presets, in order: the casual formats a room's deck rules can be set to at one press. */
+const PRESETS: readonly { id: string; format: CasualFormat }[] = [
+  { id: 'chl', format: CANADIAN_HIGHLANDER },
+  { id: 'commander', format: COMMANDER },
+  { id: 'duel-commander', format: DUEL_COMMANDER },
+  { id: 'oathbreaker', format: OATHBREAKER },
 ];
 
 const numText = (n: number | null | undefined): string => (typeof n === 'number' ? String(n) : '');
@@ -65,6 +87,8 @@ export function rulesetText(ruleset: Ruleset | null): RulesetText {
     points: Object.entries(deck.points ?? {})
       .map(([name, n]) => `${name} = ${n}`)
       .join('\n'),
+    command: deck.command ?? '',
+    bannedAsCommander: (deck.bannedAsCommander ?? []).join('\n'),
     choice: numText(ruleset?.draft.choice),
   };
 }
@@ -106,6 +130,8 @@ export function rulesetOf(text: RulesetText, base: Ruleset | null): { ok: true; 
       banned: lines(text.banned).length > 0 ? lines(text.banned) : undefined,
       restricted: lines(text.restricted).length > 0 ? lines(text.restricted) : undefined,
       points: Object.keys(points).length > 0 ? points : undefined,
+      command: text.command === '' ? undefined : text.command,
+      bannedAsCommander: lines(text.bannedAsCommander).length > 0 ? lines(text.bannedAsCommander) : undefined,
     }).filter(([, v]) => v !== undefined),
   );
   const life = num('startingLife');
@@ -201,16 +227,23 @@ export function RulesetFields({
 }) {
   const set = (key: TextKey, value: string): void => onChange({ ...text, [key]: value });
   const group = useId();
-  const preset = (): void => {
-    const deck = CANADIAN_HIGHLANDER.deck;
-    onChange({ ...text, ...rulesetText({ ...DEFAULT_RULESET, deck: { ...deck, banned: [...deck.banned], restricted: [...(deck.restricted ?? [])], points: { ...deck.points } } }), startingLife: text.startingLife, choice: text.choice });
+  // A preset replaces the deck part; a command zone format's sets the life it is played at too.
+  const preset = (format: CasualFormat): void => {
+    const startingLife = format.deck.command === undefined ? text.startingLife : numText(format.startingLife);
+    onChange({ ...text, ...rulesetText({ ...DEFAULT_RULESET, deck: casualRules(format) }), startingLife, choice: text.choice });
   };
   return (
     <div className="ruleset" data-testid="ruleset-fields">
       <div className="ruleset__presets">
-        <button type="button" className="button" data-testid="ruleset-preset-chl" disabled={disabled} onClick={preset}>
-          {CANADIAN_HIGHLANDER.name}
-        </button>
+        {PRESETS.map(({ id, format }) => (
+          <button key={id} type="button" className="button" data-testid={`ruleset-preset-${id}`} disabled={disabled} onClick={() => preset(format)}>
+            {format.name}
+          </button>
+        ))}
+      </div>
+      <div className="ruleset__field" data-testid="ruleset-command">
+        <span>Command zone</span>
+        <FormatTabs tabs={COMMAND_TABS} value={text.command === '' ? 'none' : text.command} disabled={disabled} testId="ruleset-command" onChoose={(id) => set('command', id === 'none' ? '' : id)} />
       </div>
       <div className="ruleset__numbers">
         {NUMBERS.map(({ key, label }) => (

@@ -126,14 +126,14 @@ type PoolColor = (typeof POOL_COLORS)[number];
 const MANA_ATOM: ReadonlyMap<number, PoolColor> = new Map(POOL_COLORS.map((c, i) => [1 << i, c]));
 
 /**
- * A `ManaMapType` property (`PlayerView.Mana`, `{ t: 'map', v: [[byte, int], …] }`) as how much of
- * each colour is floating, in `POOL_COLORS` order. Zero counts are dropped (Forge sends all six
- * colours on every update), and an unknown key is ignored rather than guessed at.
+ * A map of whole numbers (`IntegerMapType`, `ManaMapType`: `{ t: 'map', v: [[key, value], …] }`) as
+ * one: each key (a byte, short or int) to its value (an int or long), an entry of any other shape left
+ * out. Empty for an absent property or one of another type.
  */
-export function manaPoolOf(obj: PropertyBag | undefined, prop: string): { color: PoolColor; count: number }[] {
+export function intMapOf(obj: PropertyBag | undefined, prop: string): Map<number, number> {
+  const out = new Map<number, number>();
   const v = tagOf(obj, prop);
-  if (v === undefined || v.t !== 'map' || !Array.isArray(v.v)) return [];
-  const counts = new Map<PoolColor, number>();
+  if (v === undefined || v.t !== 'map' || !Array.isArray(v.v)) return out;
   for (const entry of v.v as unknown[]) {
     if (!Array.isArray(entry)) continue;
     const [key, value] = entry as ({ t?: unknown; v?: unknown } | null | undefined)[];
@@ -141,9 +141,22 @@ export function manaPoolOf(obj: PropertyBag | undefined, prop: string): { color:
     if (key.t !== 'byte' && key.t !== 'int' && key.t !== 'short') continue;
     if (value.t !== 'int' && value.t !== 'long') continue;
     if (typeof key.v !== 'number' || typeof value.v !== 'number') continue;
-    const color = MANA_ATOM.get(key.v);
-    if (color === undefined || value.v <= 0) continue;
-    counts.set(color, (counts.get(color) ?? 0) + value.v);
+    out.set(key.v, (out.get(key.v) ?? 0) + value.v);
+  }
+  return out;
+}
+
+/**
+ * A `ManaMapType` property (`PlayerView.Mana`, `{ t: 'map', v: [[byte, int], …] }`) as how much of
+ * each colour is floating, in `POOL_COLORS` order. Zero counts are dropped (Forge sends all six
+ * colours on every update), and an unknown key is ignored rather than guessed at.
+ */
+export function manaPoolOf(obj: PropertyBag | undefined, prop: string): { color: PoolColor; count: number }[] {
+  const counts = new Map<PoolColor, number>();
+  for (const [atom, n] of intMapOf(obj, prop)) {
+    const color = MANA_ATOM.get(atom);
+    if (color === undefined || n <= 0) continue;
+    counts.set(color, (counts.get(color) ?? 0) + n);
   }
   return POOL_COLORS.filter((c) => counts.has(c)).map((c) => ({ color: c, count: counts.get(c)! }));
 }

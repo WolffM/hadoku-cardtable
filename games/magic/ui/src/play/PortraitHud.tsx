@@ -10,7 +10,7 @@ import { untucked } from './arrangement.ts';
 import type { BoardInteraction } from './interaction.ts';
 import { ExileArt, GraveyardArt, HandArt, InitiativeArt, MonarchArt } from './marks.tsx';
 import { compactCount } from './portrait.ts';
-import { LibraryCount, ManaPool, PlayerCounters, PlayerFace, PoisonMark, type SeatCounters } from './seat.tsx';
+import { CommanderMarks, LibraryCount, ManaPool, PlayerCounters, PlayerFace, PoisonMark, type SeatCounters } from './seat.tsx';
 
 /** What a chip's pile buttons open: the board's pile viewer. */
 type OpenPile = (playerId: number, zone: 'graveyard' | 'exile') => void;
@@ -48,7 +48,7 @@ function SeatChip({
   const handCount = player.isViewer && player.hand !== null ? player.hand.length : player.handCount;
   const { poison } = counted;
   const designations = designationsOf(player);
-  const marks = poison > 0 || counted.others.length > 0 || designations.length > 0;
+  const marks = poison > 0 || counted.others.length > 0 || designations.length > 0 || (player.commanderDamage ?? []).length > 0 || (player.commanderCasts ?? []).length > 0;
   const pool = (player.manaPool ?? []).length > 0;
   const pile = (zone: 'graveyard' | 'exile', count: number, art: ReactNode) => (
     <button type="button" className="seat-chip__zone" data-count={zone} data-owner={side === 'me' ? 'you' : 'them'} aria-label={`${zone} ${count}`} onClick={() => onOpenPile(player.id, zone)}>
@@ -82,6 +82,7 @@ function SeatChip({
             <span className="seat-chip__marks">
               {poison > 0 && <PoisonMark count={poison} />}
               <PlayerCounters counters={counted.others} />
+              <CommanderMarks player={player} />
               {designations.map((d) => (
                 <span key={d} className="seat-chip__designation" data-designation={d} data-tip={DESIGNATION_WORD[d]} role="img" aria-label={DESIGNATION_WORD[d]}>
                   {d === 'monarch' ? <MonarchArt /> : <InitiativeArt />}

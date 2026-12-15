@@ -33,7 +33,7 @@ import {
   type DeckColor,
 } from '@hadoku/deck';
 import { FREE_PICK, type RulesetDeck } from '@hadoku/shared';
-import { CANADIAN_HIGHLANDER } from '@hadoku/carddata/casual-formats';
+import { CANADIAN_HIGHLANDER, COMMANDER, DUEL_COMMANDER, OATHBREAKER, type CasualFormat } from '@hadoku/carddata/casual-formats';
 import { cardRef } from '@hadoku/carddata/art';
 import { parseCardRequest, type DeckEntry } from '@hadoku/carddata/dck';
 
@@ -48,31 +48,56 @@ export function draftedSeat(draftId: string, deck: Deck): SeatChoice {
   return { deck: { dck: dckTextOf(deck) }, rules: { kind: 'draft', draftId } };
 }
 
-/** Canadian Highlander, the one casual format a deck is built for: stored as the built deck's `format`. */
+/** Canadian Highlander's id as a built deck's `format`. */
 export const CHL_FORMAT = 'chl';
 
-/** Canadian Highlander's deck rules, Forge's own (`@hadoku/carddata/casual-formats`), in a ruleset's shape. */
-const CHL_RULES: RulesetDeck = (({ banned, restricted, points, ...rest }) => ({
-  ...rest,
-  banned: [...banned],
-  ...(restricted === undefined ? {} : { restricted: [...restricted] }),
-  points: { ...points },
-}))(CANADIAN_HIGHLANDER.deck);
+/**
+ * The casual formats a deck is built for, each by the id a built deck stores as its `format`: Canadian
+ * Highlander, and the command zone formats (Commander, Duel Commander, Oathbreaker), 1v1 all.
+ */
+/** Commander's id as a built deck's `format`: a pasted list with a commander opens under it. */
+export const COMMANDER_BUILD = 'commander';
 
-/** The rules a built deck is held to in the editor: Canadian Highlander's own, or none (an era's are the server's). */
+export const CASUAL_BUILDS: readonly { id: string; format: CasualFormat }[] = [
+  { id: CHL_FORMAT, format: CANADIAN_HIGHLANDER },
+  { id: COMMANDER_BUILD, format: COMMANDER },
+  { id: 'duel-commander', format: DUEL_COMMANDER },
+  { id: 'oathbreaker', format: OATHBREAKER },
+];
+const casualBuild = (format: string): CasualFormat | undefined => CASUAL_BUILDS.find((b) => b.id === format)?.format;
+
+/**
+ * A casual format's deck rules (`@hadoku/carddata/casual-formats`, Forge's own or, for Duel Commander,
+ * the format's list) in a ruleset's shape: what a built deck for it is held to, and what a room's preset
+ * for it sets.
+ */
+export function casualRules(format: CasualFormat): RulesetDeck {
+  const { banned, restricted, points, bannedAsCommander, ...rest } = format.deck;
+  return {
+    ...rest,
+    banned: [...banned],
+    ...(restricted === undefined ? {} : { restricted: [...restricted] }),
+    ...(points === undefined ? {} : { points: { ...points } }),
+    ...(bannedAsCommander === undefined ? {} : { bannedAsCommander: [...bannedAsCommander] }),
+  };
+}
+
+const CASUAL_RULES = new Map(CASUAL_BUILDS.map(({ id, format }) => [id, casualRules(format)]));
+
+/** The rules a built deck is held to in the editor: a casual format's own, or none (an era's are the server's). */
 export function builtRules(format: string): RulesetDeck | undefined {
-  return format === CHL_FORMAT ? CHL_RULES : undefined;
+  return CASUAL_RULES.get(format);
 }
 
 /**
  * A built deck's seat, in the gate's shape: an era's own rules (`standard`, the arm every
- * constructed era uses). "Any card" and Canadian Highlander have none to ask about: Free pick's
- * arm checks nothing but the `.dck` shape, which the room's gate checks at ready anyway, and
- * Canadian Highlander's rules are judged in the editor (`builtRules`) until a room with that preset
+ * constructed era uses). "Any card" and the casual formats have none to ask about: Free pick's
+ * arm checks nothing but the `.dck` shape, which the room's gate checks at ready anyway, and a
+ * casual format's rules are judged in the editor (`builtRules`) until a room with that preset
  * plays the deck. So it is null, and the editor asks nothing.
  */
 export function builtSeat(format: string, deck: Deck): SeatChoice | null {
-  return format === FREE_PICK || format === CHL_FORMAT ? null : { deck: { dck: dckTextOf(deck) }, rules: { kind: 'standard', format } };
+  return format === FREE_PICK || casualBuild(format) !== undefined ? null : { deck: { dck: dckTextOf(deck) }, rules: { kind: 'standard', format } };
 }
 
 /** What a built deck's rules say of one card, by name: the copies it may play (0: banned) and one copy's points. */
@@ -122,6 +147,26 @@ export function addCopy(deck: Deck, card: CardRequest, limit: number = CONSTRUCT
   }
   if (copiesOf(deck, card.name) >= limit) return deck;
   return { ...deck, main: mergeEntries([...deck.main, { count: 1, card }]) };
+}
+
+/**
+ * A built deck with `card` in its command zone: a copy its main deck plays (any printing) moves there,
+ * any other card is added. One copy, once: a card already there stays where it is. How many the zone
+ * may hold is the rules' to say (`commandIssues`), not this move's.
+ */
+export function toCommand(deck: Deck, card: CardRequest): Deck {
+  const command = deck.command ?? [];
+  if (command.some((e) => e.card.name === card.name)) return deck;
+  const held = deck.main.find((e) => e.card.name === card.name)?.card;
+  const rest = held === undefined ? deck : removeCopy(deck, held);
+  return { ...rest, command: [...command, { count: 1, card: held ?? card }] };
+}
+
+/** A built deck with `card` out of its command zone: into the main deck (up to `limit` copies) when `toMain`, else out of the deck. */
+export function fromCommand(deck: Deck, card: CardRequest, toMain: boolean, limit?: number): Deck {
+  const key = cardKey(card);
+  const rest: Deck = { ...deck, command: (deck.command ?? []).filter((e) => cardKey(e.card) !== key) };
+  return toMain ? addCopy(rest, card, limit) : rest;
 }
 
 /** One fewer copy of `card` in a built deck; the last copy leaves it. */

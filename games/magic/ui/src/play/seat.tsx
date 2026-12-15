@@ -394,6 +394,33 @@ export function PlayerCounters({ counters }: { counters: SeatCounters['others'] 
   );
 }
 
+/** What one cast of a commander adds to its next (CR 903.8): {2}. */
+const COMMANDER_TAX = 2;
+
+/**
+ * A Commander game's two counts, in the counters' track and their manner (the glyph, then the number;
+ * the words in `data-tip` and `aria-label`): the commander damage this player has taken, a mark for
+ * each commander that has dealt any (21 from one loses), and the tax on each of their own commanders
+ * cast before, `+2` a cast. Nothing in a game without them.
+ */
+export function CommanderMarks({ player }: { player: BoardPlayer }) {
+  return (
+    <>
+      {(player.commanderDamage ?? []).map((d) => (
+        <span key={`d${d.cardId}`} className="seat__counter" data-counter="commander-damage" data-tip={`${d.damage} commander damage from ${d.name}`} aria-label={`${d.damage} commander damage from ${d.name}`}>
+          <i className="ms ms-commander" aria-hidden="true" />
+          {d.damage}
+        </span>
+      ))}
+      {(player.commanderCasts ?? []).map((c) => (
+        <span key={`t${c.cardId}`} className="seat__counter" data-counter="commander-tax" data-tip={`${c.name} costs ${c.casts * COMMANDER_TAX} more`} aria-label={`${c.name} costs ${c.casts * COMMANDER_TAX} more`}>
+          <i className="ms ms-commander" aria-hidden="true" />+{c.casts * COMMANDER_TAX}
+        </span>
+      ))}
+    </>
+  );
+}
+
 /**
  * A seat's library count, as a MARK rather than a word (item 10: *"can we get symbols to display hand/deck
  * size instead of words?"*): three stacked trapezoids and the number. Your own opens your deck list (the

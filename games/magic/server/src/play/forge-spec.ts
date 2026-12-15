@@ -92,6 +92,12 @@ export interface ForgeSpecFields {
 	 * {@link restore} keeps its snapshot's own life and ignores it. Omitted: Forge's 20.
 	 */
 	startingLife?: number;
+	/**
+	 * The game type: Forge's Commander or Oathbreaker (`GameLobby.applyVariant`, which deals each deck's
+	 * `[Commander]` section into the command zone and, for Commander, adds 20 life), a room ruleset's
+	 * `deck.command`. A {@link startingLife} is set after, so Duel Commander's 20 wins. Omitted: Constructed.
+	 */
+	command?: 'commander' | 'oathbreaker';
 }
 
 /** `MatchSpec`, with Forge's own fields back and `seats` widened to {@link ForgeSeatSpec}[]. Every real Magic match's spec is this type. */

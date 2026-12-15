@@ -74,6 +74,13 @@ export interface Deck {
   readonly main: readonly DeckEntry[];
   readonly sideboard: readonly DeckEntry[];
   readonly basics: readonly DeckEntry[];
+  /**
+   * The command zone of a Commander, Duel Commander or Oathbreaker deck: its commander (or a pair),
+   * or its Oathbreaker and signature spell. Forge's `[Commander]` section (`DeckSection.Commander`),
+   * which `RegisteredPlayer.forVariants` deals into the command zone at the start. Absent for every
+   * other deck.
+   */
+  readonly command?: readonly DeckEntry[];
 }
 
 /**
@@ -116,6 +123,21 @@ export function totalCards(entries: readonly DeckEntry[]): number {
 /** Cards in the maindeck as it would be exported — picks plus basic lands. */
 export function mainDeckSize(deck: Deck): number {
   return totalCards(deck.main) + totalCards(deck.basics);
+}
+
+/** Cards in the command zone. */
+export function commandSize(deck: Deck): number {
+  return totalCards(deck.command ?? []);
+}
+
+/**
+ * The deck's size as a format counts it: the maindeck and the command zone together, so a
+ * Commander deck is 100 (99 and its commander, or 98 and a pair) and an Oathbreaker deck 60 (58, its
+ * Oathbreaker and its signature spell). Forge counts the 99 against `Range.is(99)` (DeckFormat.java:78)
+ * and the commanders apart; the sum is the same rule, said as the deck count a player reads.
+ */
+export function deckSize(deck: Deck): number {
+  return mainDeckSize(deck) + commandSize(deck);
 }
 
 /** Cards left in the sideboard. */
@@ -227,6 +249,20 @@ export type DeckIssueKind =
   | 'restricted'
   /** Something in the basics pile that is not one of Forge's five basic lands. */
   | 'not-a-basic-land'
+  /** A Commander or Oathbreaker deck with nothing to lead it (`command.ts`). */
+  | 'no-commander'
+  /** A command zone card that may not lead the deck, or one the table does not know. */
+  | 'illegal-commander'
+  /** A card the format lets the deck play but not lead (Duel Commander's list). */
+  | 'banned-as-commander'
+  /** Two commanders that cannot be partners. */
+  | 'illegal-partners'
+  /** More cards in the command zone than the format holds. */
+  | 'too-many-commanders'
+  /** An Oathbreaker with no signature spell. */
+  | 'no-signature-spell'
+  /** A card outside the commander's colour identity. */
+  | 'outside-identity'
   /** More copies played than the drafted pool actually contained. */
   | 'more-copies-than-drafted'
   /** More points across maindeck and sideboard than the format's cap. */
@@ -348,6 +384,7 @@ export function deckFromDeckFile(file: DeckFile, name?: string): Deck {
     main: mergeEntries([...(file.sections.get('main') ?? [])]),
     sideboard: mergeEntries([...(file.sections.get('sideboard') ?? [])]),
     basics: [],
+    ...(file.sections.has('commander') ? { command: mergeEntries([...file.sections.get('commander')!]) } : {}),
   };
 }
 
@@ -363,6 +400,7 @@ export function toDeckFile(deck: Deck): DeckFile {
   const main = mergeEntries([...deck.main, ...deck.basics]);
   if (main.length > 0) sections.set('main', main);
   if (deck.sideboard.length > 0) sections.set('sideboard', mergeEntries(deck.sideboard));
+  if (deck.command !== undefined && deck.command.length > 0) sections.set('commander', mergeEntries(deck.command));
 
   return {
     name: deck.name,

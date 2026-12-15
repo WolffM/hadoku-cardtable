@@ -112,3 +112,44 @@ describe('the format choice', () => {
     expect(out.ok && out.ruleset.draft.choice).toBe(1);
   });
 });
+
+describe('the command zone and its presets', () => {
+  const saved = (onSave: ReturnType<typeof vi.fn>): Ruleset => {
+    fireEvent.click(screen.getByTestId('rules-save'));
+    return onSave.mock.lastCall![0] as Ruleset;
+  };
+
+  it('Duel Commander sets its deck rules, its banned-as-commander list and 20 life; Commander clears the life to Forge\'s 40', () => {
+    const { onSave } = dialog({ ...BOLT, game: { startingLife: 30 } });
+    fireEvent.click(screen.getByTestId('ruleset-preset-duel-commander'));
+    expect(screen.getByTestId('ruleset-command-tab-commander').getAttribute('aria-selected')).toBe('true');
+    const duel = saved(onSave);
+    expect(duel.deck).toMatchObject({ minMain: 100, maxMain: 100, maxCopies: 1, command: 'commander' });
+    expect(duel.deck.bannedAsCommander).toContain('Edgar Markov');
+    expect(duel.game).toEqual({ startingLife: 20 });
+
+    fireEvent.click(screen.getByTestId('ruleset-preset-commander'));
+    const commander = saved(onSave);
+    expect(commander.deck.command).toBe('commander');
+    expect(commander.deck.bannedAsCommander).toBeUndefined();
+    expect(commander.game).toEqual({});
+  });
+
+  it('Canadian Highlander keeps the life the room set, and has no command zone', () => {
+    const { onSave } = dialog({ ...BOLT, deck: { command: 'oathbreaker' }, game: { startingLife: 30 } });
+    fireEvent.click(screen.getByTestId('ruleset-preset-chl'));
+    const chl = saved(onSave);
+    expect(chl.deck.command).toBeUndefined();
+    expect(chl.deck.maxPoints).toBe(10);
+    expect(chl.game).toEqual({ startingLife: 30 });
+  });
+
+  it('chooses the command zone by hand, and keeps it through the text round trip', () => {
+    const { onSave } = dialog(BOLT);
+    expect(screen.getByTestId('ruleset-command-tab-none').getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(screen.getByTestId('ruleset-command-tab-oathbreaker'));
+    const ruleset = saved(onSave);
+    expect(ruleset.deck.command).toBe('oathbreaker');
+    expect(rulesetOf(rulesetText(ruleset), ruleset)).toEqual({ ok: true, ruleset });
+  });
+});

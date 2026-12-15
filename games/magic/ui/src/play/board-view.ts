@@ -436,6 +436,18 @@ export interface BoardPlayer {
    */
   command?: readonly BoardCard[];
   /**
+   * The commander damage this player has taken (`PlayerView.CommanderDamage`: a commander's card id →
+   * the combat damage it has dealt this player; 21 from one commander loses, CR 903.10a), one entry a
+   * commander that has dealt any. Absent for none.
+   */
+  commanderDamage?: readonly { cardId: number; name: string; damage: number }[];
+  /**
+   * How many times each of this player's commanders has been cast from the command zone
+   * (`PlayerView.CommanderCast`, by its card id): each cast adds {2} to the next (CR 903.8). Absent
+   * for none.
+   */
+  commanderCasts?: readonly { cardId: number; name: string; casts: number }[];
+  /**
    * The watchparty character this seat picked, as an id. The server sends every seat's identity on
    * `forge:seats` (`live/match.ts`'s `adoptSeats`), keyed by Forge player id, and `toBoardView` joins
    * it here through `AdaptOptions.avatarByPlayerId`; the fixture path supplies none. `PlayerFace`

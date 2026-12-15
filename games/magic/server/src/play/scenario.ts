@@ -527,6 +527,8 @@ export interface ScenarioOptions {
 	scenario?: string;
 	/** `MatchSpec.skipOpening`: a board room's opening — no coin toss, no mulligan. */
 	skipOpening?: boolean;
+	/** `MatchSpec.command`: a Commander or Oathbreaker game, each deck's `[Commander]` section dealt to its command zone. */
+	command?: 'commander' | 'oathbreaker';
 	/**
 	 * TEST-only: what reaches the match of each bridge line — the line, a
 	 * changed one, or `null` to lose it on the way, as a frame lost between the
@@ -623,6 +625,7 @@ export async function startScenario(config: JvmHostConfig, options: ScenarioOpti
 		],
 		...(options.scenario === undefined ? {} : { scenario: options.scenario }),
 		...(options.skipOpening === undefined ? {} : { skipOpening: options.skipOpening }),
+		...(options.command === undefined ? {} : { command: options.command }),
 	});
 	const current = (): Match => registry.get(first.id) ?? first;
 	function press(seat: number, method: 'selectButtonOk' | 'selectButtonCancel'): void {

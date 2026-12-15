@@ -119,3 +119,37 @@ test("the format is a tab, and a family's year is its slider: Canadian Highlande
     await alice.context.close();
   }
 });
+
+test("a Commander deck: a card dragged onto the command zone leads it, and the list keeps to the commander's colours", async ({ browser }) => {
+  test.setTimeout(2 * 60_000);
+  const alice = await openFriend(browser, 'alice');
+  try {
+    const page = alice.page;
+    await page.goto(`${PREFIX}/#/decks/new`);
+    await expect(page.getByTestId('deck-editor')).toHaveAttribute('data-mode', 'build', { timeout: UI_TIMEOUT });
+    await expect(page.getByTestId('command-pile')).toHaveCount(0);
+    await page.getByTestId('built-format-tab-commander').click({ timeout: UI_TIMEOUT });
+    const zone = page.getByTestId('command-pile');
+    await expect(zone).toBeVisible();
+    await expect(page.getByTestId('deck-meter')).toHaveText('0/100');
+    await expect(page.getByTestId('deck-rules')).toHaveText('the command zone has no commander');
+
+    const search = page.getByTestId('card-search');
+    const named = (name: string) => page.locator(`[data-testid="search-result"][data-name="${name}"]`);
+    // Alania is blue and red: listed while nothing leads the deck.
+    await search.fill('Alania');
+    await expect(named('Alania, Divergent Storm')).toHaveCount(1, { timeout: UI_TIMEOUT });
+
+    await search.fill('Beza');
+    await named('Beza, the Bounding Spring').getByTestId('card').dragTo(zone);
+    await expect(zone.getByTestId('card')).toHaveCount(1);
+    await expect(page.getByTestId('deck-meter')).toHaveText('1/100');
+    await expect(page.getByTestId('deck-rules')).toHaveCount(0);
+
+    // Beza is white: Alania is no longer a card this deck may play.
+    await search.fill('Alania');
+    await expect(page.getByTestId('search-result')).toHaveCount(0, { timeout: UI_TIMEOUT });
+  } finally {
+    await alice.context.close();
+  }
+});

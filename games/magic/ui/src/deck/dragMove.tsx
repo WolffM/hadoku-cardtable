@@ -14,6 +14,10 @@
  * which no area covered (the operator, 2026-10-21: "i am not able to drag
  * cards back out of the side-board in drafting view").
  *
+ * A deck with a command zone (the builder's, under a Commander or Oathbreaker format) has a third area,
+ * `command`, inside the deck's: a card let go on it moves there from either, and one dragged out of
+ * it goes to the deck when let go on the deck, else back out of the deck.
+ *
  * A screen whose piles the player arranges (the draft's picks) also takes a
  * card let go ON a pile (`onPlace`): the pile is the one its cards name
  * (`pile`), and the card goes before the card it was let go on, or at the
@@ -22,13 +26,14 @@
 
 import { useState, type ComponentProps, type DragEvent, type ReactNode } from 'react';
 
-export type Area = 'pool' | 'deck';
+export type Area = 'pool' | 'deck' | 'command';
 
 const DRAG_FROM: Record<Area, string> = {
   pool: 'application/x-cardtable-from-pool',
   deck: 'application/x-cardtable-from-deck',
+  command: 'application/x-cardtable-from-command',
 };
-const other = (area: Area): Area => (area === 'pool' ? 'deck' : 'pool');
+const AREAS = Object.keys(DRAG_FROM) as Area[];
 
 /**
  * A card a split's drag picks up, from `from`, carrying `dragKey` (whatever the
@@ -59,17 +64,21 @@ export function DraggableCard({ from, dragKey, pile = null, ...rest }: { from: A
 /** The area a card drag left, read off its types (a drag's data is unreadable until the drop); null for any other drag. */
 function draggedFrom(e: DragEvent): Area | null {
   const types = [...(e.dataTransfer?.types ?? [])];
-  if (types.includes(DRAG_FROM.pool)) return 'pool';
-  if (types.includes(DRAG_FROM.deck)) return 'deck';
-  return null;
+  return AREAS.find((area) => types.includes(DRAG_FROM[area])) ?? null;
 }
 
-/** Where a card drag over `e.target` would go: the other area, unless it is over its own. */
+/**
+ * Where a card drag over `e.target` would go: nowhere over its own area; the command zone over it;
+ * out of the command zone, the deck over the deck and the pool anywhere else; else the other area.
+ */
 function destination(e: DragEvent): { from: Area; to: Area } | null {
   const from = draggedFrom(e);
   if (from === null) return null;
   const over = (e.target as Element | null)?.closest?.('[data-drop-area]')?.getAttribute('data-drop-area');
-  return over === from ? null : { from, to: other(from) };
+  if (over === from) return null;
+  if (over === 'command') return { from, to: 'command' };
+  if (from === 'command') return { from, to: over === 'deck' ? 'deck' : 'pool' };
+  return { from, to: from === 'pool' ? 'deck' : 'pool' };
 }
 
 /** The pile a drag over `e.target` is on, and the card it would go before (null: the pile's end); null off every arranged pile. */
@@ -94,11 +103,11 @@ export interface CardSplit {
 }
 
 /**
- * The drop half of a split: `onMove(key, to)` for a card let go anywhere in it off its own area, and
+ * The drop half of a split: `onMove(key, to, from)` for a card let go anywhere in it off its own area, and
  * `onPlace(key, pile, before)` for one let go on an arranged pile of the deck's (after its move, if it
  * came from the sideboard).
  */
-export function useCardSplit(onMove: (key: string, to: Area) => void, onPlace?: (key: string, pile: string, before: string | null) => void): CardSplit {
+export function useCardSplit(onMove: (key: string, to: Area, from: Area) => void, onPlace?: (key: string, pile: string, before: string | null) => void): CardSplit {
   const [over, setOver] = useState<Area | null>(null);
   const placing = (e: DragEvent): { pile: string; before: string | null } | null => (onPlace === undefined ? null : placeOf(e));
   return {
@@ -125,7 +134,7 @@ export function useCardSplit(onMove: (key: string, to: Area) => void, onPlace?: 
         e.preventDefault();
         const key = e.dataTransfer.getData(DRAG_FROM[from]);
         if (key === '') return;
-        if (move !== null) onMove(key, move.to);
+        if (move !== null) onMove(key, move.to, from);
         if (place !== null && place.before !== key && (move?.to ?? from) === 'deck') onPlace?.(key, place.pile, place.before);
       },
       onDragEnd: () => setOver(null),

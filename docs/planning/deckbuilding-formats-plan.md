@@ -9,6 +9,8 @@ second builder nothing reached, was deleted on 2026-12-14 for exactly this reaso
 
 ## 1. The format picker
 
+**Done** (on main 2026-12-15, `79455e720`; the three command zone tabs with §2).
+
 **Ruled.** The builder's format `<select>` goes ("the dropdown is kind of unacceptable"). In its
 place the room's own picker, the same components (`screens/constructed-mode/FormatTabs.tsx`,
 `components/YearSlider.tsx`), never a copy:
@@ -23,6 +25,16 @@ Commander, Duel Commander) or `n/60` with its command zone (Oathbreaker), from `
 format, not from the screen.
 
 ## 2. Commander, Duel Commander and Oathbreaker
+
+**Done, but one part.** The deck's `command` section and its rules (`@hadoku/deck`'s `command.ts`:
+colour identity by CR 903.4, who may lead, partners, the signature spell); Duel Commander's list
+(`carddata/src/formats/duel-commander.json`, from duelcommander.org's of 2026-11-30, over
+Vintage's); the gate; the room presets; the builder's command zone pile and identity-narrowed list;
+the bridge's `applyVariant`; and the board's tax and commander damage. `commander.jvm.test.ts` proves
+in real Forge: each variant's deal and life, a commander cast from its command zone, its cast
+counted and its combat damage counted on the wire. **Not proved in real Forge:** the "return it to
+the command zone?" choice when a commander dies. It is Forge's generic confirm, which the board
+already answers, but no jar test has killed a commander yet.
 
 **Ruled:** 1v1 first (every cardtable match is two seats; multiplayer is its own later workstream);
 both Standard Commander and Duel Commander; Oathbreaker in the same pass.

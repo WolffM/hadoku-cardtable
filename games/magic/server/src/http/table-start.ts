@@ -20,7 +20,7 @@ import { gameOf, loadedOf, playersOf, TABLE_SEATS, tableAi, type LoadedPlayer, t
 export const MAX_MATCHES_PER_PERSON = 5;
 
 export function attachTableStart(api: Router, ctx: TablesContext): void {
-	const { deps, rooms, log, gauntlets, contextFor, context, tableFor, resolveTable, wrongGameType, liveMatchId, unknownPool, tablePoolOf, dealsDecks, dealRandom, seatOnBoard, rulesOf, rulesetDeckOf, startingLifeOf, clockOf, poolName, pickLibraryBotDeckText, draftedBotDeck, draftedDeckOf } = ctx;
+	const { deps, rooms, log, gauntlets, contextFor, context, tableFor, resolveTable, wrongGameType, liveMatchId, unknownPool, tablePoolOf, dealsDecks, dealRandom, seatOnBoard, rulesOf, rulesetDeckOf, gameRulesOf, clockOf, poolName, pickLibraryBotDeckText, draftedBotDeck, draftedDeckOf } = ctx;
 
 	const gate = express.Router();
 	gate.use(express.json({ limit: '256kb' }));
@@ -312,7 +312,7 @@ export function attachTableStart(api: Router, ctx: TablesContext): void {
 			// own drafted pool for a draft room, never `room.format` unmodified.
 			format: pool,
 			handSmoothing: room.settings.handSmoothing,
-			...startingLifeOf(room),
+			...gameRulesOf(room),
 			...clockOf(room),
 			...(chooser === undefined ? {} : { chooser }),
 			...(scenario === undefined ? {} : { scenario }),

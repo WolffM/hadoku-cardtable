@@ -14,7 +14,8 @@
  *   With `sort=<type|mv|color|pick>` it is the builder's card list a page at a time instead
  *   (`browseCatalog`): `q` may be empty (every card), every match containing it, in that sort's
  *   order, narrowed by the builder's chips (`type=<creature|spell|land>`, `mv=<0…6>`, `colors=` some
- *   of `WUBRGMC`), `offset=<n>` matches in. No tokens.
+ *   of `WUBRGMC`) and a commander's colours (`identity=` some of `WUBRG`, empty for a colourless
+ *   commander's: every card whose colour identity is within them), `offset=<n>` matches in. No tokens.
  *
  * GET /api/cards/printings?name=<card name> → `{ name, printings: [{ scryfallId, set, collectorNumber, releasedAt, artist, setName }] }`
  *
@@ -38,7 +39,7 @@ import { refuse } from '@hadoku/game-server/http/room-core';
 import { jsonLogger } from '@hadoku/service-kernel/log';
 import { z } from 'zod';
 
-import { COLOR_FILTERS, MV_CAP, SORT_KEYS, TYPE_FILTERS, type CardFilter, type ColorChip, type SortKey, type TypeFilter } from '@hadoku/deck';
+import { COLOR_FILTERS, DECK_COLORS, MV_CAP, SORT_KEYS, TYPE_FILTERS, type CardFilter, type ColorChip, type DeckColor, type SortKey, type TypeFilter } from '@hadoku/deck';
 import { browseCatalog, cardsNamed, printingsOf, searchCatalog, SEARCH_DEFAULT, SEARCH_MAX, type CardCatalog } from '../pools/catalog.js';
 import { searchTokens, TOKEN_ART_KEY, tokenName, tokenPrintings } from '../play/token-art.js';
 
@@ -87,8 +88,16 @@ function browseOf(query: Request['query']): { filter: CardFilter; offset: number
 	const colorsText = query.colors === undefined ? '' : one(query.colors);
 	const colors = [...(colorsText ?? '')];
 	if (colorsText === null || colors.some((c) => !COLOR_FILTERS.includes(c as ColorChip))) return `colors is some of ${COLOR_FILTERS.join('')}, or absent`;
+	const identityText = query.identity === undefined ? undefined : one(query.identity);
+	const identity = identityText === undefined ? undefined : [...(identityText ?? '')];
+	if (identityText === null || identity?.some((c) => !(DECK_COLORS as readonly string[]).includes(c)) === true) return `identity is some of ${DECK_COLORS.join('')}, or absent`;
 	return {
-		filter: { colors: new Set(colors as ColorChip[]), type: type as TypeFilter | null, mv: mvText === null ? null : Number(mvText) },
+		filter: {
+			colors: new Set(colors as ColorChip[]),
+			type: type as TypeFilter | null,
+			mv: mvText === null ? null : Number(mvText),
+			...(identity === undefined ? {} : { identity: new Set(identity as DeckColor[]) }),
+		},
 		offset: Number(offsetText),
 	};
 }

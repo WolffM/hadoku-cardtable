@@ -144,8 +144,52 @@ function inlineArray(items: readonly string[]): string {
   return `[${items.map(quote).join(', ')}]`;
 }
 
-/** The casual formats transcribed: those Forge ships with deck rules a format pool cannot say by sets alone. */
-const CASUAL_FORMATS = [{ file: 'Canadian Highlander.txt', constant: 'CANADIAN_HIGHLANDER' }] as const;
+/** A command zone format's deck rules, which Forge keeps in code (DeckFormat.java:78-84), not its format file. */
+interface CommandRules {
+  readonly command: 'commander' | 'oathbreaker';
+  /** The deck with its command zone: Forge's main range plus the command zone's cards. */
+  readonly size: number;
+  readonly maxSideboard: number;
+}
+
+interface CasualSource {
+  /** Forge's file, under `Casual/`. */
+  readonly file: string;
+  readonly constant: string;
+  /** Set for a command zone format, whose size and singleton rule are Forge's code's. */
+  readonly rules?: CommandRules;
+  /** A format Forge does not ship, read from one of ours that cites its own source, its banned list laid over `file`'s pool's. */
+  readonly ours?: { readonly name: string; readonly file: string; readonly pool: string };
+}
+
+/**
+ * The casual formats transcribed: those Forge ships with deck rules a format pool cannot say by sets
+ * alone. Commander is 99 and a commander (`Range.is(99)`, DeckFormat.java:78), Oathbreaker 58 and two
+ * (`Range.is(58)`, :82), each with a sideboard of up to 10 and one copy of a card. Duel Commander is
+ * not Forge's: its lists are `duel-commander.json`'s, from the format's own site, laid over Vintage's
+ * banned list (the ante, Conspiracy and offensive cards every sanctioned format bans), the way
+ * Canadian Highlander's `CardPool:Vintage` lays its own over it.
+ */
+const CASUAL_FORMATS: readonly CasualSource[] = [
+  { file: 'Canadian Highlander.txt', constant: 'CANADIAN_HIGHLANDER' },
+  { file: 'Commander.txt', constant: 'COMMANDER', rules: { command: 'commander', size: 100, maxSideboard: 10 } },
+  {
+    file: 'Commander.txt',
+    constant: 'DUEL_COMMANDER',
+    rules: { command: 'commander', size: 100, maxSideboard: 10 },
+    ours: { name: 'Duel Commander', file: 'duel-commander.json', pool: 'Vintage' },
+  },
+  { file: 'Oathbreaker.txt', constant: 'OATHBREAKER', rules: { command: 'oathbreaker', size: 60, maxSideboard: 10 } },
+];
+
+/** `duel-commander.json`: a format Forge does not ship, as its own site lists it. */
+interface OurFormat {
+  readonly source: string;
+  readonly updated: string;
+  readonly startingLife: number;
+  readonly banned: readonly string[];
+  readonly bannedAsCommander: readonly string[];
+}
 
 /** The Forge commit a formats directory was read from: `<forge>/forge-gui/res/formats` is three below the checkout. */
 export function forgeCommitOf(formatsDir: string): string {
@@ -155,6 +199,37 @@ export function forgeCommitOf(formatsDir: string): string {
 /** True when `formatsDir` holds the casual formats this generator reads: an initialised `forge/`. */
 export function hasCasualFormats(formatsDir: string): boolean {
   return CASUAL_FORMATS.every((f) => existsSync(join(formatsDir, 'Casual', f.file)));
+}
+
+function commandLines(rules: CommandRules): string[] {
+  return [
+    `    minMain: ${String(rules.size)},`,
+    `    maxMain: ${String(rules.size)},`,
+    `    maxSideboard: ${String(rules.maxSideboard)},`,
+    '    maxCopies: 1,',
+    `    command: ${quote(rules.command)},`,
+  ];
+}
+
+/** A format of ours (`ours.file`), its banned list laid over `ours.pool`'s Forge list. */
+function ourBlock(constant: string, rules: CommandRules, ours: NonNullable<CasualSource['ours']>, byName: ReadonlyMap<string, { parsed: ParsedFormat; source: string }>): string {
+  const data = JSON.parse(readFileSync(join(HERE, ours.file), 'utf8')) as OurFormat;
+  const base = byName.get(ours.pool);
+  if (base === undefined) throw new Error(`${ours.file}: its pool ${ours.pool} names no Forge format`);
+  return [
+    `/** ${ours.name}, from \`${ours.file}\` (${data.source}, as of ${data.updated}); banned: \`${base.source}\`'s list plus its own. */`,
+    `export const ${constant}: CasualFormat = {`,
+    `  name: ${quote(ours.name)},`,
+    `  source: ${quote(ours.file)},`,
+    `  bannedSource: ${quote(base.source)},`,
+    `  startingLife: ${String(data.startingLife)},`,
+    '  deck: {',
+    ...commandLines(rules),
+    `    banned: ${stringArray([...base.parsed.banned, ...data.banned], '    ')},`,
+    `    bannedAsCommander: ${stringArray(data.bannedAsCommander, '    ')},`,
+    '  },',
+    '};',
+  ].join('\n');
 }
 
 /** The text of `casual-formats.generated.ts`, read from `formatsDir` at Forge commit `commit`. */
@@ -167,24 +242,37 @@ export function casualFormatsText(formatsDir: string, commit: string): string {
     }
   }
 
-  const blocks = CASUAL_FORMATS.map(({ file, constant }) => {
+  const blocks = CASUAL_FORMATS.map(({ file, constant, rules, ours }) => {
     const source = `Casual/${file}`;
     const own = parseFormatFile(readFileSync(join(formatsDir, source), 'utf8'));
+    if (ours !== undefined) return ourBlock(constant, rules!, ours, byName);
     const base = own.cardPool === null ? null : byName.get(own.cardPool);
     if (own.cardPool !== null && base === undefined) throw new Error(`${source}: CardPool:${own.cardPool} names no format`);
-    if (own.maxPoints === null || Object.keys(own.points).length === 0) throw new Error(`${source}: no MaxPoints:/Points:`);
-    if (own.minDeckSize === null) throw new Error(`${source}: no MinDeckSize:`);
     const banned = [...(base?.parsed.banned ?? []), ...own.banned];
-    const points = Object.entries(own.points)
-      .map(([name, n]) => `      ${quote(name)}: ${String(n)},`)
-      .join('\n');
-    return [
-      `/** ${own.name}, from \`${source}\`${base === null || base === undefined ? '' : `; banned: \`${base.source}\`'s list plus its own`}. */`,
+    const head = [
+      `/** ${own.name}, from \`${source}\`${base === null || base === undefined ? '' : `; banned: \`${base.source}\`'s list plus its own`}${rules === undefined ? '' : `; its size and singleton rule Forge's \`DeckFormat.${own.name}\``}. */`,
       `export const ${constant}: CasualFormat = {`,
       `  name: ${quote(own.name)},`,
       `  source: ${quote(source)},`,
       `  bannedSource: ${base === null || base === undefined ? 'null' : quote(base.source)},`,
       '  deck: {',
+    ];
+    if (rules !== undefined) {
+      return [
+        ...head,
+        ...commandLines(rules),
+        `    banned: ${stringArray(banned, '    ')},`,
+        '  },',
+        '};',
+      ].join('\n');
+    }
+    if (own.maxPoints === null || Object.keys(own.points).length === 0) throw new Error(`${source}: no MaxPoints:/Points:`);
+    if (own.minDeckSize === null) throw new Error(`${source}: no MinDeckSize:`);
+    const points = Object.entries(own.points)
+      .map(([name, n]) => `      ${quote(name)}: ${String(n)},`)
+      .join('\n');
+    return [
+      ...head,
       `    minMain: ${String(own.minDeckSize)},`,
       ...(own.singleton ? ['    maxCopies: 1,'] : []),
       `    banned: ${stringArray(banned, '    ')},`,
@@ -203,7 +291,9 @@ export function casualFormatsText(formatsDir: string, commit: string): string {
  *   node src/formats/gen-format-history.ts --casual --formats=<forge-gui/res/formats>
  *
  * Source: Forge's own casual format files at commit ${commit}, the deck
- * rules each declares (\`Singleton:\`, \`MinDeckSize:\`, \`MaxPoints:\`, \`Points:\`) in
+ * rules each declares (\`Singleton:\`, \`MinDeckSize:\`, \`MaxPoints:\`, \`Points:\`) or, for a
+ * command zone format, Forge's \`DeckFormat\` keeps in code, and Duel Commander's own lists
+ * (\`duel-commander.json\`), in
  * the shape of a ruleset's deck part (\`@hadoku/shared\`'s \`RulesetDeck\`), so a
  * preset is this object and nothing else. \`casual-formats.test.ts\` regenerates
  * it from an initialised \`forge/\` and fails on any difference.
@@ -213,7 +303,7 @@ export function casualFormatsText(formatsDir: string, commit: string): string {
  * Forge is GPL-3.0-or-later and so is this repo.
  */
 
-/** A casual format's deck rules, transcribed from one Forge format file. */
+/** A casual format's deck rules, transcribed from Forge (or, for Duel Commander, the format's own list). */
 export interface CasualFormat {
   /** Forge's own name for the format. */
   readonly name: string;
@@ -221,14 +311,21 @@ export interface CasualFormat {
   readonly source: string;
   /** The file its banned list starts from (its \`CardPool:\`), or null. */
   readonly bannedSource: string | null;
+  /** Each seat's starting life, where the format sets it apart from its game type's own. */
+  readonly startingLife?: number;
   readonly deck: {
     readonly minMain: number;
-    /** 1 when Forge says \`Singleton:true\`. */
+    readonly maxMain?: number;
+    readonly maxSideboard?: number;
+    /** 1 when Forge says \`Singleton:true\`, and for every command zone format. */
     readonly maxCopies?: number;
     readonly banned: readonly string[];
     readonly restricted?: readonly string[];
-    readonly points: Readonly<Record<string, number>>;
-    readonly maxPoints: number;
+    readonly points?: Readonly<Record<string, number>>;
+    readonly maxPoints?: number;
+    /** The deck's command zone, and the game type it is played as (\`@hadoku/shared\`'s \`RulesetDeck.command\`). */
+    readonly command?: 'commander' | 'oathbreaker';
+    readonly bannedAsCommander?: readonly string[];
   };
 }
 

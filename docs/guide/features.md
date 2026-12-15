@@ -154,6 +154,16 @@ actual rules headless on the server.
 straight from the deck library, or by clicking **Create room**, setting
 **Game type** to **Constructed**, and opening the room.
 
+**Commander.** A room's rules (**Room settings**) have presets for Canadian
+Highlander, Commander, Duel Commander and Oathbreaker, and a **Command zone**
+choice of their own. Each is a 1v1 game. Commander deals each deck's commander,
+or its pair of partners, into its command zone at 40 life. Duel Commander is the
+same game at 20, with its own banned list and its list of cards a deck may play
+but not lead. Oathbreaker deals an Oathbreaker and its signature spell, at 20.
+A commander is cast from its command zone as a card is from a hand, each cast
+costing {2} more than the last. A seat shows that tax beside its counters, and
+the commander damage it has taken from each commander: 21 from one loses.
+
 **In a tournament.** A round's first game carries both its players onto the board when it starts, wherever they are in the room, once; a player who leaves it is never pulled back, and every later game waits for their own **Enter game**. A tournament room's bracket, standings and podium show what people played: a game between two bots, and a bot no person met, are not drawn, in any phase; the standings keep the server's places, and each bot's record counts all its games.
 
 **What it does not do.** No card image ever ships in this repo. A card's art
@@ -220,19 +230,26 @@ tab, and a draft room's Cube and Set tabs, have one search box and one sort:
 newest (the default), most drafted, most played or name. A star on a cube or
 set keeps it first in every sort, in the Library and in every room.
 **New deck** opens the deck builder on
-nothing. Pick a format from its tabs (Standard, Modern, Legacy, Vintage,
-Canadian Highlander or Free play) and, for the first four, its year on the
+nothing. Pick a format from its tabs: Standard, Modern, Legacy, Vintage,
+Canadian Highlander, Commander, Duel Commander, Oathbreaker or Free play. For the first four, pick its year on the
 slider a room uses; the deck count says how many cards it needs, and its cards are listed at once, more of them as you scroll (from
 between the cards: over a card the wheel turns its faces). The
 type, mana value and colour chips and the search box narrow the whole format,
 not just what is shown. Press cards in, up to four of each, with basics from
-the land counters.
+the land counters. Under Commander, Duel Commander and Oathbreaker the deck's
+first pile is its command zone. Drag a card onto it to lead the deck (two
+partners lead together, an Oathbreaker beside its signature spell); once
+nothing more can join it, the list keeps to its colours. Press a card there to
+take it out, or drag it into the deck. The deck is judged as it is built: a
+card outside the commander's colours, a commander that cannot lead or one
+Duel Commander bans from leading is named above the deck.
 Or press **Import** at its top and paste a list: an export from Arena, MTGO, Moxfield,
 Archidekt, MTGGoldfish or TappedOut, or a Forge or XMage `.dck`, with its
 `Sideboard` heading, `SB:` lines or the blank line before the sideboard. Every
 card is looked up at once; a line nothing matched stays on screen to be fixed
 where it is, and **Open** goes on with the cards found. The builder fills with
-the list's main deck, sideboard and name, ready to save. **Sideboard** beside
+the list's main deck, sideboard and name, ready to save; a list with a
+`Commander` heading opens as a Commander deck with its commander in the command zone. **Sideboard** beside
 the search box puts the deck's sideboard in the top row instead: press a card to
 move it into the deck, or drag a deck card onto it. The line between the top row
 and the deck drags, as the draft's line between the pack and the picks does,

@@ -35,6 +35,7 @@ import type { Fetch } from '@hadoku/game-ui/http.ts';
 import { tablesClient, type Verdict } from '../screens/tables.ts';
 import { draftedSeat, cardIndex, mainSummary, libraryDeckPool, libraryDeckText, suggestBasics } from './build.ts';
 import { splitBasics } from '../draft/deckFromPool.ts';
+import { dataTransfer, dragCard } from './dragMove.testing.ts';
 
 // A card known by its name is answered as the server answers it (`GET /api/cards/art`).
 beforeEach(serveNamedArt);
@@ -117,30 +118,6 @@ const sideboarded = (pool: readonly DraftCard[]): string => dckTextOf(deckFromPo
 const ALL_SIDEBOARDED = sideboarded(POOL);
 
 /** A stand-in `DataTransfer`: jsdom has none, and the editor's drag reads only these members. */
-function dataTransfer() {
-  const data = new Map<string, string>();
-  return {
-    effectAllowed: '',
-    dropEffect: '',
-    setData: (type: string, value: string) => void data.set(type, value),
-    getData: (type: string) => data.get(type) ?? '',
-    get types() {
-      return [...data.keys()];
-    },
-  };
-}
-
-/** Drag a tile (its draggable wrapper) and drop it on an area. */
-function drag(tile: HTMLElement, onto: string): void {
-  const dt = dataTransfer();
-  const source = tile.closest('[draggable]')!;
-  fireEvent.dragStart(source, { dataTransfer: dt });
-  const area = screen.getByTestId(onto);
-  fireEvent.dragOver(area, { dataTransfer: dt });
-  fireEvent.drop(area, { dataTransfer: dt });
-  fireEvent.dragEnd(source, { dataTransfer: dt });
-}
-
 /* ── the pure half ── */
 
 /** A card with only what `suggestBasics` reads: a cost and a type line. */
@@ -380,26 +357,26 @@ describe('DeckEditor — limited', () => {
   it('moves a card by a drag onto the other area, and only onto the other area', () => {
     render(createElement(DeckEditor, { mode: 'limited', draftId: DRAFT_ID, pool: POOL, savedDeck: ALL_SIDEBOARDED }));
     // Dropped back onto its own area: nothing moves.
-    drag(cardsIn('side-grid')[0]!, 'pool-area');
+    dragCard(cardsIn('side-grid')[0]!, screen.getByTestId('pool-area'));
     expect(screen.getByTestId('main-count').textContent).toBe('0');
 
-    drag(cardsIn('side-grid')[0]!, 'deck-area');
+    dragCard(cardsIn('side-grid')[0]!, screen.getByTestId('deck-area'));
     expect(screen.getByTestId('main-count').textContent).toBe('1');
-    drag(cardsIn('side-grid')[0]!, 'deck-area');
+    dragCard(cardsIn('side-grid')[0]!, screen.getByTestId('deck-area'));
     expect(screen.getByTestId('main-count').textContent).toBe('2');
 
-    drag(within(screen.getByTestId('main-grid')).getAllByTestId('card')[0]!, 'deck-area');
+    dragCard(within(screen.getByTestId('main-grid')).getAllByTestId('card')[0]!, screen.getByTestId('deck-area'));
     expect(screen.getByTestId('main-count').textContent).toBe('2');
-    drag(within(screen.getByTestId('main-grid')).getAllByTestId('card')[0]!, 'pool-area');
+    dragCard(within(screen.getByTestId('main-grid')).getAllByTestId('card')[0]!, screen.getByTestId('pool-area'));
     expect(screen.getByTestId('main-count').textContent).toBe('1');
     expect(screen.getByTestId('side-count').textContent).toBe('44');
   });
 
   it('a card dragged out of its area and dropped anywhere off it moves to the other area, both ways', () => {
     render(createElement(DeckEditor, { mode: 'limited', draftId: DRAFT_ID, pool: POOL, savedDeck: ALL_SIDEBOARDED }));
-    drag(cardsIn('side-grid')[0]!, 'deck-editor');
+    dragCard(cardsIn('side-grid')[0]!, screen.getByTestId('deck-editor'));
     expect(screen.getByTestId('main-count').textContent).toBe('1');
-    drag(within(screen.getByTestId('main-grid')).getAllByTestId('card')[0]!, 'deck-editor');
+    dragCard(within(screen.getByTestId('main-grid')).getAllByTestId('card')[0]!, screen.getByTestId('deck-editor'));
     expect(screen.getByTestId('main-count').textContent).toBe('0');
     expect(screen.getByTestId('side-count').textContent).toBe('45');
   });
@@ -777,7 +754,7 @@ describe('DeckEditor — sideboard', () => {
     expect(Number(screen.getByTestId('main-count').textContent)).toBe(61);
     expect(Number(screen.getByTestId('side-count').textContent)).toBe(14);
 
-    drag(within(screen.getByTestId('main-grid')).getAllByTestId('card')[0]!, 'pool-area');
+    dragCard(within(screen.getByTestId('main-grid')).getAllByTestId('card')[0]!, screen.getByTestId('pool-area'));
     expect(Number(screen.getByTestId('main-count').textContent)).toBe(60);
     expect(Number(screen.getByTestId('side-count').textContent)).toBe(15);
   });

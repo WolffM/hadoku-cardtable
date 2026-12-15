@@ -23,7 +23,7 @@ export interface PastedLine extends ListLine {
 export interface Pasted {
   /** The deck's name, when the paste carried one. */
   readonly name: string | null;
-  /** The lines of the deck's two boards, in the order pasted. */
+  /** The lines of the deck's boards (main, sideboard, command zone), in the order pasted. */
   readonly lines: readonly PastedLine[];
 }
 
@@ -69,11 +69,12 @@ export function foundCount(pasted: Pasted): number {
 
 /** The deck the found lines make, as `.dck` text, and the faces its cards are drawn with. A missed line is left out. */
 export function pastedDeck(pasted: Pasted, name: string): { dck: string; faces: DraftCard[] } {
-  const entries = (board: 'main' | 'sideboard'): DeckEntry[] =>
+  const entries = (board: 'main' | 'sideboard' | 'command'): DeckEntry[] =>
     mergeEntries(
       pasted.lines.flatMap((l) => (l.board !== board || l.card === null ? [] : [{ count: l.count, card: l.card === 'basic' ? basicLand(l.name) : cardRequestOf(l.card) }])),
     );
   const faces = new Map<string, DraftCard>();
   for (const l of pasted.lines) if (l.card !== null && l.card !== 'basic') faces.set(l.card.name, l.card);
-  return { dck: dckTextOf({ name, main: entries('main'), sideboard: entries('sideboard'), basics: [] }), faces: [...faces.values()] };
+  const command = entries('command');
+  return { dck: dckTextOf({ name, main: entries('main'), sideboard: entries('sideboard'), basics: [], ...(command.length === 0 ? {} : { command }) }), faces: [...faces.values()] };
 }

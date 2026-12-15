@@ -168,7 +168,7 @@ import express, { type NextFunction, type Request, type Response, type Router } 
 import { deckFromDeckFile, isBasicLand, poolOf, withDraftNotes } from '@hadoku/deck';
 import { LIBRARY_CARD_COSTS } from '@hadoku/deck/library';
 import { parseDck, type DeckEntry } from '@hadoku/carddata/dck';
-import { clockOn, CONSTRUCTED_GAME_TYPE, DECK_EDITS_OFF, DEFAULT_ROOM_SETTINGS, draftedDeckId, FREE_PICK, GAME_CLOCK_MS, MATCH_FORMAT, RandomOptionsSchema, secureRandom, type ClockStart, type RandomPool, type RoomTable, type Look, type Ruleset, type RulesetDeck, type SeatDeckRow, type TableViewRow } from '@hadoku/shared';
+import { clockOn, CONSTRUCTED_GAME_TYPE, DECK_EDITS_OFF, DEFAULT_ROOM_SETTINGS, draftedDeckId, FREE_PICK, GAME_CLOCK_MS, MATCH_FORMAT, RandomOptionsSchema, secureRandom, type ClockStart, type DraftCard, type RandomPool, type RoomTable, type Look, type Ruleset, type RulesetDeck, type SeatDeckRow, type TableViewRow } from '@hadoku/shared';
 
 import { botPoolAt, notesAt, type DraftRooms } from '../room/draftRooms.js';
 import { botDeckText } from '../room/botDeck.js';
@@ -259,6 +259,8 @@ export interface TablesDeps {
 	schedule?: (fn: () => void, ms: number) => void;
 	/** Each format's card costs (`play/deck-colors.ts`), read when asked: the recordings plugin builds it after this attaches. The library's alone without it. */
 	deckCosts?: () => DeckCosts | undefined;
+	/** A card's text by name (the card catalog), for the gate's command zone rules. Absent, every commander is refused. */
+	cards?: (name: string) => DraftCard | null;
 }
 
 /** What `matchStart` reads off a match: all of it in `jvm.json`, so a restart keeps it. */
@@ -353,6 +355,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	const contextFor = (memberId: string): GateContext => ({
 		library,
 		draftPool: draftPoolForMember(memberId, deps.draftRooms),
+		...(deps.cards === undefined ? {} : { cardFacts: (name: string) => deps.cards!(name) ?? undefined }),
 	});
 
 	/** The gate as the CALLER sees it: for the routes whose deck is the caller's own. */
@@ -747,10 +750,15 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		return deck === undefined ? {} : { deck };
 	}
 
-	/** The room ruleset's starting life for play's start body (`StartMatchBody.startingLife`). Nothing when the room sets none. */
-	function startingLifeOf(room: MagicRoomView): { startingLife?: number } {
-		const startingLife = room.settings.ruleset?.game.startingLife;
-		return startingLife === undefined ? {} : { startingLife };
+	/**
+	 * The room ruleset's game for play's start body: its starting life (`StartMatchBody.startingLife`) and its
+	 * command zone's game type (`StartMatchBody.command`). Nothing of either when the room sets none.
+	 */
+	function gameRulesOf(room: MagicRoomView): { startingLife?: number; command?: 'commander' | 'oathbreaker' } {
+		const ruleset = room.settings.ruleset;
+		const startingLife = ruleset?.game.startingLife;
+		const command = ruleset?.deck.command;
+		return { ...(startingLife === undefined ? {} : { startingLife }), ...(command === undefined ? {} : { command }) };
 	}
 
 	function rulesOf(pool: string): DeckRules {
@@ -1211,7 +1219,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 
 	const ctx: TablesContext = {
 		deps, rooms, library, log, random, gauntlets, contextFor, context, tableFor, resolveTable, wrongGameType, unknownPool, liveMatchId, tablePoolOf, randomPoolOf, dealsDecks, dealRandom, seatOnBoard,
-		rulesOf, draftRulesOf, rulesetDeckOf, startingLifeOf, clockOf, poolName, tableDeckOfLibrary, pickLibraryBotDeckId, pickLibraryBotDeckText, draftedBotDeck, draftedDeckOf,
+		rulesOf, draftRulesOf, rulesetDeckOf, gameRulesOf, clockOf, poolName, tableDeckOfLibrary, pickLibraryBotDeckId, pickLibraryBotDeckText, draftedBotDeck, draftedDeckOf,
 	};
 	rooms.useGameHooks(tableHooks(ctx));
 	deps.draftRooms?.setPodLookup((podId) => rooms.podDraft(podId));

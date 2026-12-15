@@ -54,6 +54,7 @@ export type TableDeckRow = z.infer<typeof TableDeckRowSchema>;
 export const DECK_ISSUE_KINDS = [
   'under-minimum-size', 'over-maximum-size', 'sideboard-out-of-range', 'not-in-pool', 'over-the-copy-limit',
   'banned', 'restricted', 'not-a-basic-land', 'more-copies-than-drafted', 'over-points',
+  'no-commander', 'illegal-commander', 'banned-as-commander', 'illegal-partners', 'too-many-commanders', 'no-signature-spell', 'outside-identity',
   'no-metadata', 'unchecked-section', 'ambiguous-character',
 ] as const;
 

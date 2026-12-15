@@ -397,6 +397,28 @@
   width: max-content;
 }
 
+/* The command zone, the deck's first pile under a Commander or Oathbreaker format (`DeckEditor`'s
+   `command-pile`): a card-sized slot while it is empty, somewhere to let a card go, lit as the deck is
+   while a card let go would land in it. */
+.deck-editor .pile[data-drop-area='command'] .pile__cols {
+  min-height: calc(var(--cw) / var(--card-ratio));
+  border-radius: var(--radius);
+  outline: 2px dashed var(--line);
+  outline-offset: -2px;
+  transition:
+    outline-color 120ms,
+    background-color 120ms;
+}
+
+.deck-editor .pile[data-drop-area='command']:not([data-empty]) .pile__cols {
+  outline-color: transparent;
+}
+
+.deck-editor .pile[data-drop-area='command'][data-drop-over] .pile__cols {
+  outline-color: var(--accent);
+  background-color: color-mix(in srgb, var(--accent) 8%, var(--bg-raised));
+}
+
 .deck-editor__landcard {
   position: relative;
 }

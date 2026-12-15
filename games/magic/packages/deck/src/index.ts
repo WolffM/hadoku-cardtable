@@ -53,6 +53,8 @@ export {
   poolOf,
   setBasicLand,
   sideboardSize,
+  commandSize,
+  deckSize,
   toDeckFile,
   totalCards,
   type Deck,
@@ -76,6 +78,14 @@ export {
   type WriteDckOptions,
 } from './dck-write.ts';
 export { serializeDraftNotes, withDraftNotes } from './draft-notes.ts';
+export {
+  colorIdentity,
+  commandIssues,
+  commandZoneSettled,
+  type CardFacts,
+  type CommandCard,
+  type CommandKind,
+} from './command.ts';
 
 export {
   CONSTRUCTED_LIMITS,

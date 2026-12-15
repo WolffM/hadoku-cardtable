@@ -11,7 +11,7 @@ const read = (text: string, deck = true): string[] =>
   readCardList(text, { deck }).lines.map((l) => `${l.board} ${String(l.count)} ${l.name}${l.set === null ? '' : ` [${l.set}]`}`);
 
 const boards = (text: string): Record<ListBoard, number> => {
-  const n: Record<ListBoard, number> = { main: 0, sideboard: 0, maybe: 0 };
+  const n: Record<ListBoard, number> = { main: 0, sideboard: 0, command: 0, maybe: 0 };
   for (const l of readCardList(text, { deck: true }).lines) n[l.board] += l.count;
   return n;
 };
@@ -54,8 +54,8 @@ describe('readCardList — one export from each source', () => {
     expect(read(moxfield)).toEqual(['main 1 Sol Ring [CMR]', 'main 1 Arcane Signet [PLST]', 'main 1 Brainstorm [STA]', 'sideboard 2 Pyroblast [ICE]']);
   });
 
-  it("Moxfield's commander export: the commander is a main-deck card", () => {
-    expect(read(['Commander', "1 Atraxa, Praetors' Voice (2X2) 190", '', 'Deck', '1 Sol Ring (CMR) 472'].join('\n'))).toEqual(["main 1 Atraxa, Praetors' Voice [2X2]", 'main 1 Sol Ring [CMR]']);
+  it("Moxfield's commander export: the commander is in the command zone", () => {
+    expect(read(['Commander', "1 Atraxa, Praetors' Voice (2X2) 190", '', 'Deck', '1 Sol Ring (CMR) 472'].join('\n'))).toEqual(["command 1 Atraxa, Praetors' Voice [2X2]", 'main 1 Sol Ring [CMR]']);
   });
 
   it("MTGGoldfish's and TappedOut's `4x` counts and `SB:` lines", () => {
@@ -70,14 +70,14 @@ describe('readCardList — one export from each source', () => {
 
   it("Archidekt's categories and labels: a Sideboard or Maybeboard category says the board", () => {
     const archidekt = ['1x Sol Ring (c21) 263 [Ramp]', "1x Atraxa, Praetors' Voice (2x2) 190 [Commander{top}]", '1x Pyroblast (ice) 213 [Sideboard] ^Have,#37d67a^', '1x Mana Crypt (2xm) 270 [Maybeboard]'].join('\n');
-    expect(read(archidekt)).toEqual(['main 1 Sol Ring [C21]', "main 1 Atraxa, Praetors' Voice [2X2]", 'sideboard 1 Pyroblast [ICE]', 'maybe 1 Mana Crypt [2XM]']);
+    expect(read(archidekt)).toEqual(['main 1 Sol Ring [C21]', "command 1 Atraxa, Praetors' Voice [2X2]", 'sideboard 1 Pyroblast [ICE]', 'maybe 1 Mana Crypt [2XM]']);
   });
 
   it("Forge's .dck: [metadata]'s name, [Main], [Sideboard], [Commander]; other sections read past", () => {
     const dck = ['[metadata]', 'Name=Mono Red', 'Description=fast', '[Commander]', '1 Krenko, Mob Boss|M13', '[Main]', '4 Lightning Bolt|M10', '20 Mountain|ZNR|1', '[Sideboard]', '3 Abrade|DMU', '[Planes]', '1 Akoum|HOP'].join('\n');
     const list = readCardList(dck, { deck: true });
     expect(list.name).toBe('Mono Red');
-    expect(read(dck)).toEqual(['main 1 Krenko, Mob Boss [M13]', 'main 4 Lightning Bolt [M10]', 'main 20 Mountain [ZNR]', 'sideboard 3 Abrade [DMU]']);
+    expect(read(dck)).toEqual(['command 1 Krenko, Mob Boss [M13]', 'main 4 Lightning Bolt [M10]', 'main 20 Mountain [ZNR]', 'sideboard 3 Abrade [DMU]']);
   });
 
   it("XMage's .dck: NAME:, [SET:number] printings, SB: lines, and its LAYOUT lines read past", () => {
@@ -111,11 +111,11 @@ describe('readCardList — what a line keeps and what it drops', () => {
   });
 
   it('more than one blank-line gap is a list grouped by blank lines, not a sideboard', () => {
-    expect(boards('4 Goblin Guide\n4 Monastery Swiftspear\n\n4 Lightning Bolt\n\n20 Mountain')).toEqual({ main: 32, sideboard: 0, maybe: 0 });
+    expect(boards('4 Goblin Guide\n4 Monastery Swiftspear\n\n4 Lightning Bolt\n\n20 Mountain')).toEqual({ main: 32, sideboard: 0, command: 0, maybe: 0 });
   });
 
   it('a heading turns the blank-line sideboard off', () => {
-    expect(boards('Deck\n4 Goblin Guide\n\n4 Lightning Bolt')).toEqual({ main: 8, sideboard: 0, maybe: 0 });
+    expect(boards('Deck\n4 Goblin Guide\n\n4 Lightning Bolt')).toEqual({ main: 8, sideboard: 0, command: 0, maybe: 0 });
   });
 
   it('a cube list reads blank lines as nothing, and Cube Cobra’s # maybeboard as off the cube', () => {

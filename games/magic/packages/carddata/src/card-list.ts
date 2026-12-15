@@ -25,8 +25,9 @@
  * such gap is a list grouped by blank lines rather than split, and stays one
  * board. A cube list ignores blank lines.
  *
- * A commander is a main-deck card here (a deck has no command zone in this
- * app's model). Arena lists a companion under `Companion` and again in the
+ * A `Commander` heading's cards, and a Forge `[Commander]` section's, go to
+ * the command zone (`command`); a cube list reads them as cards of the cube.
+ * Arena lists a companion under `Companion` and again in the
  * sideboard; it is read once, in the sideboard.
  *
  * Browser-safe: no node builtins, only `./dck.ts`, so the deck builder bundles
@@ -36,7 +37,7 @@
 import { parseCardLine } from './dck.ts';
 
 /** Where a line's cards go. `maybe` is a site's "considering" list: read, and in no deck. */
-export type ListBoard = 'main' | 'sideboard' | 'maybe';
+export type ListBoard = 'main' | 'sideboard' | 'command' | 'maybe';
 
 /** One card line of a list. */
 export interface ListLine {
@@ -73,8 +74,8 @@ const HEADINGS: ReadonlyMap<string, ListBoard | null> = new Map([
   ['main', 'main'],
   ['mainboard', 'main'],
   ['maindeck', 'main'],
-  ['commander', 'main'],
-  ['commanders', 'main'],
+  ['commander', 'command'],
+  ['commanders', 'command'],
   ['companion', 'sideboard'],
   ['sideboard', 'sideboard'],
   ['maybeboard', 'maybe'],
@@ -86,7 +87,7 @@ const HEADINGS: ReadonlyMap<string, ListBoard | null> = new Map([
 /** Forge's own sections (`DeckSection.java`) that hold the deck's cards; any other section is read past. */
 const FORGE_SECTIONS: ReadonlyMap<string, ListBoard> = new Map([
   ['main', 'main'],
-  ['commander', 'main'],
+  ['commander', 'command'],
   ['sideboard', 'sideboard'],
 ]);
 
@@ -135,8 +136,10 @@ function readCard(text: string): { board: ListBoard | null; count: number; name:
   const category = ARCHIDEKT_CATEGORY_RE.exec(line);
   if (category !== null) {
     line = line.slice(0, category.index);
-    const words = category[1]!.split(',').map((w) => w.trim().toLowerCase());
+    // `Commander{top}`: the category, and Archidekt's own `{…}` flag on it.
+    const words = category[1]!.split(',').map((w) => w.replace(/\{[^}]*\}/g, '').trim().toLowerCase());
     if (words.includes('sideboard')) board = 'sideboard';
+    else if (words.includes('commander')) board = 'command';
     else if (words.includes('maybeboard')) board = 'maybe';
   }
 

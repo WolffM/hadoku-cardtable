@@ -35,6 +35,14 @@ export const RulesetDeckSchema = z.strictObject({
     .refine((points) => Object.keys(points).length <= RULESET_NAMES_MAX, { error: `points may list at most ${RULESET_NAMES_MAX} cards` })
     .optional(),
   maxPoints: count(0, 1000).nullable().optional(),
+  /**
+   * The deck has a command zone (Forge's `[Commander]` section) and the game is played as that
+   * variant: `commander` is Commander's (a commander or a legal pair, every card within their colours),
+   * `oathbreaker` an Oathbreaker and its signature spell. Absent: no command zone.
+   */
+  command: z.enum(['commander', 'oathbreaker']).optional(),
+  /** Cards the deck may play but not lead (Duel Commander's "banned as commander"). */
+  bannedAsCommander: z.array(cardName).max(RULESET_NAMES_MAX).optional(),
 });
 export type RulesetDeck = z.infer<typeof RulesetDeckSchema>;
 

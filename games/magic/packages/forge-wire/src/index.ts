@@ -224,6 +224,7 @@ export {
   cardName,
   coreTypes,
   gameOf,
+  intMapOf,
   manaPoolOf,
   type PropertyBag,
 } from './state.ts';

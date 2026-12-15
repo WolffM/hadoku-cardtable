@@ -237,6 +237,14 @@ describe('GET /api/cards/search with a sort: the builder\'s list, a page at a ti
 		expect(await names(get, 'sort=mv&colors=CG')).toEqual(['Wasteland', 'Grizzly Bears']);
 	});
 
+	it("narrows by a commander's colours: every card whose identity is within them, an empty one colourless cards alone", async () => {
+		const get = await serve({ catalog: await catalogOf(BROWSE), rateLimit: null });
+		expect(await names(get, 'sort=mv&identity=G')).toEqual(['Wasteland', 'Grizzly Bears']);
+		expect(await names(get, 'sort=mv&identity=RW')).toEqual(['Wasteland', 'Chain Lightning', 'Lightning Bolt', 'Lightning Helix', 'Shock', 'Boros Charm']);
+		expect(await names(get, 'sort=mv&identity=')).toEqual(['Wasteland']);
+		expect((await get('/api/cards/search?sort=mv&identity=M')).status).toBe(400);
+	});
+
 	it('pages continue one another, and q keeps every card containing it, in the same order', async () => {
 		const get = await serve({ catalog: await catalogOf(BROWSE), rateLimit: null });
 		const all = await names(get, 'sort=mv');

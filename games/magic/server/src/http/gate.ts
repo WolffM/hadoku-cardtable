@@ -63,6 +63,8 @@ import {
 	poolEntries,
 	poolIssues,
 	rulesetPool,
+	commandIssues,
+	type CardFacts,
 	withDraftNotes,
 	type Deck,
 	type DeckIssue,
@@ -109,6 +111,11 @@ export interface GateContext {
 	library: TablesLibrary;
 	/** Null when the server has no draft rooms (no cube pool loaded). */
 	draftPool: DraftPoolLookup | null;
+	/**
+	 * Each card's type line and rules text, by name, for a deck with a command zone (`commandIssues`):
+	 * the card catalog. Absent, no card is known, so every commander is refused.
+	 */
+	cardFacts?: CardFacts;
 }
 
 type Parse<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -262,7 +269,7 @@ function codepoint(ch: string): string {
  *     (`PlayBridge.parseDeck`).
  *   - the characters `ambiguousCharacter` finds, above.
  */
-function dckShapeIssues(text: string, file: ReturnType<typeof parseDck>): DeckIssueRow[] {
+function dckShapeIssues(text: string, file: ReturnType<typeof parseDck>, command: boolean): DeckIssueRow[] {
 	const issues: DeckIssueRow[] = [];
 
 	const lines = text.split(/\r?\n/);
@@ -291,7 +298,7 @@ function dckShapeIssues(text: string, file: ReturnType<typeof parseDck>): DeckIs
 	}
 
 	for (const [section, entries] of file.sections) {
-		if (CHECKED_SECTIONS.has(section)) continue;
+		if (CHECKED_SECTIONS.has(section) || (command && section === 'commander')) continue;
 		const first = entries[0];
 		if (first === undefined) continue;
 		const total = entries.reduce((n, e) => n + e.count, 0);
@@ -356,14 +363,20 @@ export function checkSeat(seat: SeatRequest, ctx: GateContext): SeatVerdict | Se
 		text = seat.deck.dck;
 	}
 	const file = parseDck(text);
-	const shape = dckShapeIssues(text, file);
+	const ruleset = seat.rules.kind === 'draft' ? undefined : seat.rules.deck;
+	const shape = dckShapeIssues(text, file, ruleset?.command !== undefined);
 	const deck = deckFromDeckFile(file);
+	// A command zone's rules: its commander, and every card inside their colours (`@hadoku/deck`'s `command.ts`).
+	const command =
+		ruleset?.command === undefined
+			? []
+			: commandIssues(deck, ruleset.command, ctx.cardFacts ?? (() => undefined), new Set(ruleset.bannedAsCommander ?? [])).map(wireIssue);
 	const deckName = deck.name === '' ? 'Unnamed deck' : deck.name;
 
 	if (seat.rules.kind === 'standard') {
 		const format = ctx.library.format(seat.rules.format);
 		if (format === undefined) return { error: `no format ${JSON.stringify(seat.rules.format)}` };
-		const issues = [...shape, ...formatIssues(deck, rulesetPool(format.pool, seat.rules.deck)).map(wireIssue)];
+		const issues = [...shape, ...formatIssues(deck, rulesetPool(format.pool, seat.rules.deck)).map(wireIssue), ...command];
 		return {
 			deckName,
 			rulesName: poolLabel(seat.rules.format, ctx.library, 'your'),
@@ -376,7 +389,7 @@ export function checkSeat(seat: SeatRequest, ctx: GateContext): SeatVerdict | Se
 
 	if (seat.rules.kind === 'free') {
 		// Free pick's own rules are none, so without a ruleset this is the shape alone.
-		const issues = [...shape, ...formatIssues(deck, rulesetPool(FREE_FORMAT, seat.rules.deck)).map(wireIssue)];
+		const issues = [...shape, ...formatIssues(deck, rulesetPool(FREE_FORMAT, seat.rules.deck)).map(wireIssue), ...command];
 		return { deckName, rulesName: poolLabel(FREE_PICK, ctx.library, 'your'), legal: issues.length === 0, issues, note: null, text };
 	}
 

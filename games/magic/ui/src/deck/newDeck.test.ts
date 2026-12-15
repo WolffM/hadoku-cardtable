@@ -21,6 +21,7 @@ import { tablesClient, type TableFormat, type Verdict } from '../screens/tables.
 import { DeckScreen } from '../screens/DeckScreen.tsx';
 import { addCopy, builtSeat, CHL_FORMAT, copiesOf, emptyBuild, removeCopy } from './build.ts';
 import { dckTextOf } from '../draft/deckFromPool.ts';
+import { dragCard } from './dragMove.testing.ts';
 import { BROWSE_PAGE, BUILT_PREFIX, type BrowsePage, type BuiltDeck, type BuiltDecksClient, type CardBrowse, type CardLookup } from './builtDecks.ts';
 
 beforeEach(serveNamedArt);
@@ -36,7 +37,17 @@ const isLand = (c: DraftCard): boolean => /\bLand\b/.test(c.typeLine);
 const SPELL = CARDS.find((c) => !isLand(c))!;
 /** Canadian Highlander's points cards (3, 5, 2, 3) and a card it bans, drawn as a pool spell under their names. */
 const CHL_CARDS: DraftCard[] = ['Sol Ring', 'Mana Crypt', 'Mystical Tutor', 'Tinker', 'Chaos Orb'].map((name, i) => ({ ...SPELL, name, cardId: `chl:${i}` }));
-const ALL = [...CARDS, ...CHL_CARDS];
+/** Two partner commanders, a card in their colours and one outside them, as the catalog has them. */
+const PARTNER = 'Partner (You can have two commanders if both have partner.)';
+const COMMAND_CARDS: DraftCard[] = (
+  [
+    { name: "Kraum, Ludevic's Opus", typeLine: 'Legendary Creature — Zombie Horror', manaCost: ['3', 'U', 'R'], colors: ['U', 'R'], manaValue: 5, oracleText: `Flying, haste\nWhenever an opponent casts their second spell each turn, draw a card.\n${PARTNER}` },
+    { name: 'Tymna the Weaver', typeLine: 'Legendary Creature — Human Cleric', manaCost: ['1', 'W', 'B'], colors: ['W', 'B'], manaValue: 3, oracleText: `Lifelink\nAt the beginning of each of your postcombat main phases, you may pay X life, where X is the number of opponents that were dealt combat damage this turn. If you do, draw X cards.\n${PARTNER}` },
+    { name: 'Lightning Bolt', typeLine: 'Instant', manaCost: ['R'], colors: ['R'], manaValue: 1, oracleText: 'Lightning Bolt deals 3 damage to any target.' },
+    { name: 'Llanowar Elves', typeLine: 'Creature — Elf Druid', manaCost: ['G'], colors: ['G'], manaValue: 1, oracleText: '{T}: Add {G}.' },
+  ] satisfies Partial<DraftCard>[]
+).map((card, i) => ({ ...SPELL, ...card, cardId: `cmd:${i}` }));
+const ALL = [...CARDS, ...CHL_CARDS, ...COMMAND_CARDS];
 
 const ERA: TableFormat = { id: '2010-07-16', name: 'Standard (M11)', effective: '2010-07-16', sets: [SPELL.setCode], banned: [], cardCount: 1, source: 'standard', family: 'standard' };
 const FREE: TableFormat = { ...ERA, id: 'free', name: 'Free pick', sets: [], source: 'free' };
@@ -373,6 +384,65 @@ describe('#/decks/new', () => {
     await waitFor(() => expect(screen.getByTestId('deck-meter').dataset['verdict']).toBe('illegal'));
     expect(screen.getByTestId('deck-rules').textContent).toBe('13 points, the limit is 10');
     expect(tables.checks).toEqual([]);
+  });
+
+  it('builds Commander: a card dragged onto the command zone leads, partners lead together, the list keeps to their colours, against 100', async () => {
+    const search = stubBrowse();
+    const tables = stubTables();
+    render(createElement(DeckScreen, props('new', stubBuilt(), search, tables)));
+    await screen.findByTestId('deck-editor');
+    expect(screen.queryByTestId('command-pile')).toBeNull();
+    fireEvent.click(screen.getByTestId('built-format-tab-commander'));
+    const zone = (): HTMLElement => screen.getByTestId('command-pile');
+    const inZone = (): string[] => within(zone()).queryAllByTestId('card').map((c) => c.closest<HTMLElement>('[data-name]')!.dataset['name']!);
+    const listed = (): string[] => results().map((r) => r.dataset['name']!);
+    const find = async (name: string): Promise<HTMLElement> => {
+      fireEvent.change(screen.getByTestId('card-search'), { target: { value: name } });
+      await waitFor(() => expect(listed()).toContain(name));
+      return within(resultNamed(name)).getByTestId('card');
+    };
+    expect(inZone()).toEqual([]);
+    expect(screen.getByTestId('deck-meter').textContent).toBe('0/100');
+    expect(screen.getByTestId('deck-rules').textContent).toBe('the command zone has no commander');
+
+    dragCard(await find("Kraum, Ludevic's Opus"), zone());
+    expect(inZone()).toEqual(["Kraum, Ludevic's Opus"]);
+    expect(count()).toBe(1);
+    expect(screen.queryByTestId('deck-rules')).toBeNull();
+
+    // A partner leads alone, so the list waits for a second before it keeps to their colours.
+    expect(search.asked.at(-1)!.page.filter.identity).toBeUndefined();
+    dragCard(await find('Tymna the Weaver'), zone());
+    expect(inZone()).toEqual(["Kraum, Ludevic's Opus", 'Tymna the Weaver']);
+    expect(count()).toBe(2);
+    expect(screen.queryByTestId('deck-rules')).toBeNull();
+    fireEvent.change(screen.getByTestId('card-search'), { target: { value: '' } });
+    await waitFor(() => expect(listed()).toContain('Lightning Bolt'));
+    expect([...search.asked.at(-1)!.page.filter.identity!].sort()).toEqual(['B', 'R', 'U', 'W']);
+    expect(listed()).not.toContain('Llanowar Elves');
+
+    // Pressed, a commander leaves the deck; dragged onto the deck, it is one of its 99.
+    fireEvent.click(within(zone()).getAllByTestId('card')[0]!);
+    expect(inZone()).toEqual(['Tymna the Weaver']);
+    dragCard(within(zone()).getByTestId('card'), screen.getByTestId('deck-area'));
+    expect(inZone()).toEqual([]);
+    expect(count()).toBe(1);
+    expect(within(screen.getByTestId('main-grid')).getAllByTestId('card')).toHaveLength(1);
+    expect(screen.getByTestId('deck-rules').textContent).toBe('the command zone has no commander');
+    expect(tables.checks).toEqual([]);
+  });
+
+  it('opens a stored Commander deck with its commander in the zone, and judges a card outside its colours', async () => {
+    const built = stubBuilt();
+    const saved = await built.save({ name: 'Kraum', format: 'commander', dck: "[metadata]\nName=Kraum\n[Commander]\n1 Kraum, Ludevic's Opus\n[Main]\n1 Lightning Bolt\n1 Llanowar Elves\n97 Island\n" });
+    if (!saved.ok) throw new Error('save refused');
+    render(createElement(DeckScreen, props(saved.deck.id, built, stubBrowse())));
+    await screen.findByTestId('deck-editor');
+    expect(screen.getByTestId('built-format-tab-commander').getAttribute('aria-selected')).toBe('true');
+    expect(within(screen.getByTestId('command-pile')).getAllByTestId('card')).toHaveLength(1);
+    expect(count()).toBe(100);
+    await waitFor(() => expect(screen.getByTestId('deck-meter').dataset['verdict']).toBe('illegal'));
+    expect(screen.getByTestId('deck-rules').textContent).toBe("Llanowar Elves is outside the commander's colours");
   });
 
   it('says so for a built deck that is not there', async () => {

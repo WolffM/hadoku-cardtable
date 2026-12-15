@@ -159,6 +159,7 @@ import {
   enumOf,
   gameOf,
   idsOf,
+  intMapOf,
   intOf,
   manaPoolOf,
   strOf,
@@ -1232,6 +1233,8 @@ export function toBoardView(
     const holdsStorm = hand?.some((c) => hasKeyword(c.keywords, 'storm') || hasKeyword(heldGrants?.get(c.id), 'storm')) === true;
     const isActive = pid === activePlayerId;
     const extraTurns = readInt(p, 'ExtraTurnCount');
+    const commanderDamage = [...intMapOf(p, 'CommanderDamage')].filter(([, n]) => n > 0).map(([cardId, damage]) => ({ cardId, name: nameOfCard(state, cardId), damage }));
+    const commanderCasts = [...intMapOf(p, 'CommanderCast')].filter(([, n]) => n > 0).map(([cardId, casts]) => ({ cardId, name: nameOfCard(state, cardId), casts }));
     return {
       id: pid,
       name: playerName(pid),
@@ -1255,6 +1258,8 @@ export function toBoardView(
       counters: countersOf(p),
       ...(emblems.length === 0 ? {} : { emblems }),
       ...(command.length === 0 ? {} : { command }),
+      ...(commanderDamage.length === 0 ? {} : { commanderDamage }),
+      ...(commanderCasts.length === 0 ? {} : { commanderCasts }),
       ...(holdsStorm ? { storm: prop(game, 'StormCount') === undefined ? 0 : readInt(game, 'StormCount') } : {}),
       ...(extraTurns > 0 ? { extraTurns } : {}),
       ...(isActive && boolOf(p, 'IsExtraTurn') ? { extraTurn: true as const } : {}),

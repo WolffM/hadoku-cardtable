@@ -74,7 +74,7 @@ export function parseCubeList(text: string): ParsedCubeList {
 	const header = csvCells(lines[0] ?? '').map((c) => c.toLowerCase());
 
 	const entries: readonly Entry[] =
-		header.length > 1 && header[0] === 'name' ? csvEntries(lines.slice(1), header) : readCardList(text).lines.filter((l) => l.board === 'main');
+		header.length > 1 && header[0] === 'name' ? csvEntries(lines.slice(1), header) : readCardList(text).lines.filter((l) => l.board === 'main' || l.board === 'command');
 
 	const names: string[] = [];
 	for (const { count, name } of entries) {

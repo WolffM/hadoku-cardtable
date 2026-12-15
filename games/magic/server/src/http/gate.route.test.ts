@@ -13,7 +13,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { CANADIAN_HIGHLANDER } from '@hadoku/carddata/formats';
+import { CANADIAN_HIGHLANDER, COMMANDER, DUEL_COMMANDER } from '@hadoku/carddata/formats';
+import type { DraftCard } from '@hadoku/shared';
 import * as edge from '@hadoku/game-server/edge-auth';
 import { edgeHeaders } from '@hadoku/game-server/edge-headers.testing';
 
@@ -30,6 +31,20 @@ vi.hoisted(() => {
 
 const library = loadTablesLibrary(REPO_ROOT, undefined, { pools: 'later' });
 
+/** The catalog's text for the cards the Commander checks below name, as the server's catalog has them. */
+const card = (name: string, manaCost: string[], colors: DraftCard['colors'], typeLine: string, oracleText: string): DraftCard =>
+	({ cardId: name.toLowerCase(), name, manaCost, manaValue: manaCost.length, colors, typeLine, oracleText, setCode: 'TST', collectorNumber: '1', rarity: 'rare' });
+const CARDS = new Map<string, DraftCard>(
+	[
+		card("Kraum, Ludevic's Opus", ['3', 'U', 'R'], ['U', 'R'], 'Legendary Creature — Zombie Horror', 'Flying, haste\nPartner (You can have two commanders if both have partner.)'),
+		card('Tymna the Weaver', ['1', 'W', 'B'], ['W', 'B'], 'Legendary Creature — Human Cleric', 'Lifelink\nPartner (You can have two commanders if both have partner.)'),
+		card('Edgar Markov', ['3', 'R', 'W', 'B'], ['R', 'W', 'B'], 'Legendary Creature — Vampire Knight', 'Eminence — Whenever you cast another Vampire spell, if Edgar Markov is in the command zone or on the battlefield, create a 1/1 black Vampire creature token.'),
+		card('Lightning Bolt', ['R'], ['R'], 'Instant', 'Lightning Bolt deals 3 damage to any target.'),
+		card('Llanowar Elves', ['G'], ['G'], 'Creature — Elf Druid', '{T}: Add {G}.'),
+		card('Island', [], [], 'Basic Land — Island', '({T}: Add {U}.)'),
+	].map((c) => [c.name, c]),
+);
+
 // The room registry is required: tables with no rooms to read do not compile.
 // @ts-expect-error rooms is required
 const _noRooms: Parameters<typeof routes.attachTables>[1] = { library, draftRooms: null, log: () => {} };
@@ -44,7 +59,7 @@ beforeAll(async () => {
 	app.use(edge.requireMinTier);
 	const api = express.Router();
 	api.use(express.json({ limit: '1mb' }));
-	routes.attachTables(api, { library, draftRooms: null, rooms: await openLobby({ dir }), log: () => {} });
+	routes.attachTables(api, { library, draftRooms: null, rooms: await openLobby({ dir }), log: () => {}, cards: (name) => CARDS.get(name) ?? null });
 	app.use('/api', api);
 	({ base } = await listenApp(app));
 });
@@ -72,9 +87,37 @@ const TEN = ['Black Lotus', 'Sol Ring'];
 const ELEVEN = [...TEN, 'Psychic Frog'];
 const chl = (dck: string) => ({ deck: { dck }, rules: { kind: 'free', deck: CANADIAN_HIGHLANDER.deck } });
 
+/** A Commander deck: `command` in its command zone, `spells` once each, the rest Islands, 100 in all. */
+function commanderDeck(command: readonly string[], spells: readonly string[]): string {
+	return ['[metadata]', 'Name=Commander', '[Commander]', ...command.map((n) => `1 ${n}`), '[Main]', ...spells.map((n) => `1 ${n}`), `${100 - command.length - spells.length} Island`, ''].join('\n');
+}
+
+describe('POST /api/tables/check, Free play with a command zone format', () => {
+	const rules = (deck: typeof COMMANDER.deck) => ({ kind: 'free', deck: { ...deck, banned: [...deck.banned], ...(deck.bannedAsCommander === undefined ? {} : { bannedAsCommander: [...deck.bannedAsCommander] }) } });
+
+	it("takes two partners and a deck inside their colours, its [Commander] section counted and checked rather than refused", async () => {
+		const res = await check({ deck: { dck: commanderDeck(["Kraum, Ludevic's Opus", 'Tymna the Weaver'], ['Lightning Bolt']) }, rules: rules(COMMANDER.deck) });
+		expect(res.json).toMatchObject({ legal: true, issues: [] });
+	});
+
+	it('refuses a card outside the commander\'s colours, a missing commander, and the same [Commander] section where the rules have no command zone', async () => {
+		const off = await check({ deck: { dck: commanderDeck(["Kraum, Ludevic's Opus", 'Tymna the Weaver'], ['Llanowar Elves']) }, rules: rules(COMMANDER.deck) });
+		expect((off.json.issues as { kind: string; cardName: string | null }[]).map((i) => [i.kind, i.cardName])).toEqual([['outside-identity', 'Llanowar Elves']]);
+		const none = await check({ deck: { dck: commanderDeck([], ['Lightning Bolt']) }, rules: rules(COMMANDER.deck) });
+		expect((none.json.issues as { kind: string }[]).map((i) => i.kind)).toEqual(['no-commander']);
+		const plain = await check({ deck: { dck: commanderDeck(['Tymna the Weaver'], []) }, rules: { kind: 'free' } });
+		expect((plain.json.issues as { kind: string }[]).map((i) => i.kind)).toEqual(['unchecked-section']);
+	});
+
+	it("refuses Duel Commander's banned-as-commander card as the commander", async () => {
+		const res = await check({ deck: { dck: commanderDeck(['Edgar Markov'], []) }, rules: rules(DUEL_COMMANDER.deck) });
+		expect((res.json.issues as { kind: string; cardName: string | null }[]).map((i) => [i.kind, i.cardName])).toEqual([['banned-as-commander', 'Edgar Markov']]);
+	});
+});
+
 describe('POST /api/tables/check, Free play’s pool with the Canadian Highlander preset', () => {
 	it('the preset prices the cards as Forge does', () => {
-		expect(ELEVEN.map((n) => CANADIAN_HIGHLANDER.deck.points[n])).toEqual([7, 3, 1]);
+		expect(ELEVEN.map((n) => CANADIAN_HIGHLANDER.deck.points?.[n])).toEqual([7, 3, 1]);
 	});
 
 	it('refuses an 11-point 100-card singleton deck as over-points', async () => {

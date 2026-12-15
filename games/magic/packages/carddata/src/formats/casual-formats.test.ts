@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { CANADIAN_HIGHLANDER, CASUAL_FORMATS_FORGE_COMMIT } from './casual-formats.generated.ts';
+import { CANADIAN_HIGHLANDER, COMMANDER, DUEL_COMMANDER, OATHBREAKER, CASUAL_FORMATS_FORGE_COMMIT } from './casual-formats.generated.ts';
 import { DEFAULT_FORMATS_DIR, casualFormatsText, forgeCommitOf, hasCasualFormats, parseFormatFile } from './gen-format-history.ts';
 
 const res = process.env.CARDTABLE_FORGE_RES;
@@ -31,13 +31,35 @@ describe('Canadian Highlander, as committed', () => {
   it('is singleton, 100 cards, 10 points, with Forge\'s points and Vintage\'s banned list', () => {
     expect(CASUAL_FORMATS_FORGE_COMMIT).toMatch(/^[0-9a-f]{40}$/);
     const { deck } = CANADIAN_HIGHLANDER;
+    const points = deck.points ?? {};
     expect([deck.minMain, deck.maxCopies, deck.maxPoints]).toEqual([100, 1, 10]);
-    expect(deck.points['Black Lotus']).toBe(7);
-    expect(deck.points['Sol Ring']).toBe(3);
-    expect(Object.values(deck.points).every((n) => Number.isInteger(n) && n >= 1)).toBe(true);
+    expect(points['Black Lotus']).toBe(7);
+    expect(points['Sol Ring']).toBe(3);
+    expect(Object.values(points).every((n) => Number.isInteger(n) && n >= 1)).toBe(true);
     expect(deck.banned).toContain('Shahrazad');
     expect(new Set(deck.banned).size).toBe(deck.banned.length);
     expect(CANADIAN_HIGHLANDER.bannedSource).toBe('Sanctioned/Vintage.txt');
+  });
+});
+
+describe('the command zone formats, as committed', () => {
+  it('Commander is 100 singleton with a commander, Forge\'s banned list', () => {
+    expect(COMMANDER.deck).toMatchObject({ minMain: 100, maxMain: 100, maxSideboard: 10, maxCopies: 1, command: 'commander' });
+    expect(COMMANDER.deck.banned).toContain('Dockside Extortionist');
+    expect(COMMANDER.startingLife).toBeUndefined();
+  });
+
+  it("Duel Commander is Commander's shape at 20 life, Vintage's banned list plus its own, and its banned-as-commander list", () => {
+    expect(DUEL_COMMANDER.deck).toMatchObject({ minMain: 100, maxMain: 100, maxCopies: 1, command: 'commander' });
+    expect(DUEL_COMMANDER.startingLife).toBe(20);
+    expect(DUEL_COMMANDER.deck.banned).toEqual(expect.arrayContaining(['Shahrazad', 'Sol Ring', 'Ragavan, Nimble Pilferer']));
+    expect(DUEL_COMMANDER.deck.banned).not.toContain('Dockside Extortionist');
+    expect(DUEL_COMMANDER.deck.bannedAsCommander).toContain('Edgar Markov');
+    expect(new Set(DUEL_COMMANDER.deck.banned).size).toBe(DUEL_COMMANDER.deck.banned.length);
+  });
+
+  it('Oathbreaker is 60 singleton with an Oathbreaker and its spell', () => {
+    expect(OATHBREAKER.deck).toMatchObject({ minMain: 60, maxMain: 60, maxCopies: 1, command: 'oathbreaker' });
   });
 });
 

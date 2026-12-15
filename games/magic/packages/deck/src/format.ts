@@ -42,7 +42,7 @@ import type { CardRequest, DeckEntry } from '@hadoku/carddata/dck';
 import {
   LIMITED_MIN_MAIN_DECK_SIZE,
   isBasicLand,
-  mainDeckSize,
+  deckSize,
   sideboardSize,
   type Deck,
   type DeckIssue,
@@ -170,9 +170,10 @@ export function formatIssues(deck: Deck, format: FormatPool): DeckIssue[] {
   const issues: DeckIssue[] = [];
 
   // DeckFormat.java:263-264 reads the range's ends; :401 and :405 compare the
-  // maindeck count against them. `mainDeckSize` counts basics too, because
-  // `toDeckFile` merges them into the main section — they are maindeck cards.
-  const main = mainDeckSize(deck);
+  // maindeck count against them. `deckSize` counts basics too, because
+  // `toDeckFile` merges them into the main section — they are maindeck cards —
+  // and the command zone, which a Commander format's size includes.
+  const main = deckSize(deck);
   if (main < minMain) {
     issues.push({
       kind: 'under-minimum-size',
@@ -348,6 +349,9 @@ export interface DeckRuleOverrides {
   readonly restricted?: readonly string[] | undefined;
   readonly points?: Readonly<Record<string, number>> | undefined;
   readonly maxPoints?: number | null | undefined;
+  /** The deck's command zone (`command.ts`), which `formatIssues` counts and `commandIssues` checks. */
+  readonly command?: 'commander' | 'oathbreaker' | undefined;
+  readonly bannedAsCommander?: readonly string[] | undefined;
 }
 
 /**
@@ -482,6 +486,7 @@ function cardsByName(deck: Deck): NameGroup[] {
   for (const entry of deck.main) add(entry, true);
   for (const entry of deck.basics) add(entry, true);
   for (const entry of deck.sideboard) add(entry, false);
+  for (const entry of deck.command ?? []) add(entry, true);
 
   return order.map((name) => ({
     name,

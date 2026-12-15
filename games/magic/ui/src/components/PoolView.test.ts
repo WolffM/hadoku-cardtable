@@ -19,6 +19,7 @@ import { DeckEditor } from '../deck/DeckEditor.tsx';
 import type { DeckStoreClient } from '../deck/deckStore.ts';
 import { useDraftBuild } from '../deck/useDraftBuild.ts';
 import { PoolView } from './PoolView.tsx';
+import { dragCard } from '../deck/dragMove.testing.ts';
 
 afterEach(() => {
   cleanup();
@@ -27,29 +28,6 @@ afterEach(() => {
 });
 
 const PICKS: DraftCard[] = (poolData as { cards: DraftCard[] }).cards.filter((_, i) => i % 11 === 0).slice(0, 45);
-
-/** A stand-in `DataTransfer`: jsdom has none. */
-function dataTransfer() {
-  const data = new Map<string, string>();
-  return {
-    effectAllowed: '',
-    dropEffect: '',
-    setData: (type: string, value: string) => void data.set(type, value),
-    getData: (type: string) => data.get(type) ?? '',
-    get types() {
-      return [...data.keys()];
-    },
-  };
-}
-
-function drag(tile: HTMLElement, onto: HTMLElement): void {
-  const dt = dataTransfer();
-  const source = tile.closest('[draggable="true"]')!;
-  fireEvent.dragStart(source, { dataTransfer: dt });
-  fireEvent.dragOver(onto, { dataTransfer: dt });
-  fireEvent.drop(onto, { dataTransfer: dt });
-  fireEvent.dragEnd(source, { dataTransfer: dt });
-}
 
 const names = (el: HTMLElement): string[] => within(el).queryAllByTestId('card').map((c) => c.querySelector('.card__name')!.textContent!);
 
@@ -88,13 +66,13 @@ describe('the picks: the deck in progress and its sideboard', () => {
     expect(names(side)).toEqual([]);
     const first = within(screen.getByTestId('pool-main')).getAllByTestId('card')[0]!;
     const name = first.querySelector('.card__name')!.textContent!;
-    drag(first, side);
+    dragCard(first, side);
     expect(names(screen.getByTestId('pool-side'))).toEqual([name]);
     expect(names(screen.getByTestId('pool-main'))).not.toContain(name);
     // Dropped back on its own side: nothing moves.
-    drag(within(screen.getByTestId('pool-side')).getByTestId('card'), screen.getByTestId('pool-sideboard'));
+    dragCard(within(screen.getByTestId('pool-side')).getByTestId('card'), screen.getByTestId('pool-sideboard'));
     expect(names(screen.getByTestId('pool-side'))).toEqual([name]);
-    drag(within(screen.getByTestId('pool-side')).getByTestId('card'), screen.getByTestId('pool-main'));
+    dragCard(within(screen.getByTestId('pool-side')).getByTestId('card'), screen.getByTestId('pool-main'));
     expect(names(screen.getByTestId('pool-side'))).toEqual([]);
   });
 
@@ -107,7 +85,7 @@ describe('the picks: the deck in progress and its sideboard', () => {
     await act(async () => undefined);
     const card = within(screen.getByTestId('pool-main')).getAllByTestId('card')[0]!;
     const name = card.querySelector('.card__name')!.textContent!;
-    drag(card, screen.getByTestId('pool-sideboard'));
+    dragCard(card, screen.getByTestId('pool-sideboard'));
     // Shown at once; sent later.
     expect(names(screen.getByTestId('pool-side'))).toEqual([name]);
     expect(store.save).not.toHaveBeenCalled();
@@ -130,7 +108,7 @@ describe('the picks: the deck in progress and its sideboard', () => {
     await act(async () => undefined);
     const card = within(screen.getByTestId('pool-main')).getAllByTestId('card')[3]!;
     const name = card.querySelector('.card__name')!.textContent!;
-    drag(card, screen.getByTestId('pool-sideboard'));
+    dragCard(card, screen.getByTestId('pool-sideboard'));
     await waitFor(() => expect(store.save).toHaveBeenCalledTimes(1));
     expect((store.save as ReturnType<typeof vi.fn>).mock.calls[0]![0]).toBe('r-pod');
     cleanup();
@@ -155,22 +133,22 @@ describe('the picks: the deck in progress and its sideboard', () => {
     await act(async () => undefined);
     const card = within(screen.getByTestId('pool-main')).getAllByTestId('card')[2]!;
     const name = card.querySelector('.card__name')!.textContent!;
-    drag(card, screen.getByTestId('pool-sideboard'));
+    dragCard(card, screen.getByTestId('pool-sideboard'));
     await waitFor(() => expect(saved).toContain(name));
 
     // Out of the sideboard onto the picks' open row, beside the piles; then out onto the pool's heading.
-    drag(within(screen.getByTestId('pool-side')).getByTestId('card'), document.querySelector<HTMLElement>('.pool__curve')!);
+    dragCard(within(screen.getByTestId('pool-side')).getByTestId('card'), document.querySelector<HTMLElement>('.pool__curve')!);
     expect(names(screen.getByTestId('pool-side'))).toEqual([]);
     expect(names(screen.getByTestId('pool-main'))).toContain(name);
     await waitFor(() => expect(store.save).toHaveBeenCalledTimes(2));
     expect(saved).not.toContain(name);
 
-    drag(within(screen.getByTestId('pool-main')).getAllByTestId('card')[0]!, screen.getByTestId('pool-sideboard'));
-    drag(within(screen.getByTestId('pool-side')).getByTestId('card'), screen.getByTestId('pool-count'));
+    dragCard(within(screen.getByTestId('pool-main')).getAllByTestId('card')[0]!, screen.getByTestId('pool-sideboard'));
+    dragCard(within(screen.getByTestId('pool-side')).getByTestId('card'), screen.getByTestId('pool-count'));
     expect(names(screen.getByTestId('pool-side'))).toEqual([]);
 
     // A pick dropped off the picks, beside the sideboard, still goes to the sideboard: the move is the same both ways.
-    drag(within(screen.getByTestId('pool-main')).getAllByTestId('card')[0]!, document.querySelector<HTMLElement>('.pool__curve')!);
+    dragCard(within(screen.getByTestId('pool-main')).getAllByTestId('card')[0]!, document.querySelector<HTMLElement>('.pool__curve')!);
     expect(names(screen.getByTestId('pool-side'))).toHaveLength(1);
   });
 
@@ -259,7 +237,7 @@ describe('the sort bar over the picks', () => {
     const moving = within(screen.getByTestId(`pool-bucket-${second}`)).getAllByTestId('card')[0]!;
     const name = moving.querySelector('.card__name')!.textContent!;
     const before = target.querySelector('.card__name')!.textContent!;
-    drag(moving, target);
+    dragCard(moving, target);
     const pile = names(screen.getByTestId(`pool-bucket-${first}`));
     expect(pile, 'it joined the pile it was let go on').toContain(name);
     expect(pile.indexOf(name)).toBe(pile.indexOf(before) - 1);
@@ -282,7 +260,7 @@ describe('the sort bar over the picks', () => {
     expect(was).toBe(PICKS.filter((c) => /\bCreature\b/.test(c.typeLine) && !/\bLand\b/.test(c.typeLine)).length);
     fireEvent.click(screen.getByTestId('card-sort-color-W'));
     const creature = within(screen.getByTestId('pool-main')).getAllByTestId('card').find((t) => /\bCreature\b/.test(t.querySelector('.card__type')!.textContent!) && !/\bLand\b/.test(t.querySelector('.card__type')!.textContent!))!;
-    drag(creature, screen.getByTestId('pool-sideboard'));
+    dragCard(creature, screen.getByTestId('pool-sideboard'));
     expect(creatures()).toBe(was - 1);
   });
 

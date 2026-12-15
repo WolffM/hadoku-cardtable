@@ -2226,3 +2226,24 @@ describe('a card nothing touched is not built again, and a view that says nothin
     expect(hurt.players.find((p) => p.isViewer)!.battlefield.every((c, i) => c === before.players.find((p) => p.isViewer)!.battlefield[i])).toBe(true);
   });
 });
+
+describe("a Commander game's counts: the commander damage a player has taken and the casts of each of their commanders", () => {
+  const intMap = (pairs: [number, number][]) => ({ t: 'map' as const, v: pairs.map(([k, n]): [{ t: 'int'; v: number }, { t: 'int'; v: number }] => [{ t: 'int', v: k }, { t: 'int', v: n }]) });
+  const withPlayer = (state: Map<string, WireObject>, playerId: number, props: Record<string, unknown>): void => {
+    const key = deltaKey(DELTA_TYPE.player, playerId);
+    state.set(key, { ...state.get(key)!, ...props } as WireObject);
+  };
+
+  it('reads each map by the commander’s card id, names the commander, and leaves a nought out', () => {
+    const state = baseState();
+    const commander = adapt(state).players.flatMap((p) => p.battlefield)[0]!;
+    withPlayer(state, 1, { CommanderDamage: intMap([[commander.id, 7], [99_999, 0]]) });
+    withPlayer(state, 0, { CommanderCast: intMap([[commander.id, 2]]) });
+    const players = adapt(state).players;
+    const seat = (id: number) => players.find((p) => p.id === id)!;
+    expect(seat(1).commanderDamage).toEqual([{ cardId: commander.id, name: commander.card.name, damage: 7 }]);
+    expect(seat(0).commanderCasts).toEqual([{ cardId: commander.id, name: commander.card.name, casts: 2 }]);
+    expect(seat(0).commanderDamage).toBeUndefined();
+    expect(seat(1).commanderCasts).toBeUndefined();
+  });
+});

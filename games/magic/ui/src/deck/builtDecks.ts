@@ -155,6 +155,7 @@ export function cardBrowse(fetchImpl: Fetch = pageFetch, base: string = apiBase(
     if (filter.type !== null) params.set('type', filter.type);
     if (filter.mv !== null) params.set('mv', String(filter.mv));
     if (filter.colors.size > 0) params.set('colors', [...filter.colors].join(''));
+    if (filter.identity !== undefined) params.set('identity', [...filter.identity].join(''));
     return searchCards(params, sets, fetchImpl, base);
   };
 }

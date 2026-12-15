@@ -259,7 +259,7 @@ import { addWork } from './live/work-meter.ts';
 import { pinFlight } from './flight.ts';
 import { installPlaced } from './live/placed.ts';
 import { closeUp, DEPARTURE_MAX_MS, departuresOf, installDepartures, type Departure } from './live/departures.ts';
-import { LibraryCount, ManaPool, PlayerCounters, PlayerFace, SeatStatus, type SeatCounters } from './seat.tsx';
+import { CommanderMarks, LibraryCount, ManaPool, PlayerCounters, PlayerFace, SeatStatus, type SeatCounters } from './seat.tsx';
 import { PileView } from './PileView.tsx';
 import { useCardMenu } from './card-menu/CardMenu.tsx';
 import { observeZoneBoxes, type ZoneBoxes } from './zone-box.ts';
@@ -412,6 +412,7 @@ function PlayerArea({
             <div className="seat__counts">
               <LibraryCount player={player} onOpenDeck={onOpenDeck} look={SEAT_LIBRARY} shown={player.libraryCount} data-testid="library-count" />
               <PlayerCounters counters={counted.others} />
+              <CommanderMarks player={player} />
             </div>
             <ManaPool player={player} interaction={interaction} />
           </div>

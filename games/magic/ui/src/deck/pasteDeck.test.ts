@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createElement } from 'react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { DraftCard } from '@hadoku/shared';
 import { parseDck } from '@hadoku/carddata/dck';
 import { basicLand, deckFromDeckFile, mainDeckSize, sideboardSize } from '@hadoku/deck';
@@ -151,6 +151,18 @@ describe('New deck → Import → the builder', () => {
     await waitFor(() => expect(screen.queryByTestId('new-deck')).toBeNull());
     expect(screen.getByTestId('main-count').textContent).toBe('24');
     expect((screen.getByTestId('built-name') as HTMLInputElement).value).toBe('New deck');
+  });
+
+  it('a list with a Commander heading opens as a Commander deck, its commander in the command zone', async () => {
+    openNew(stubLookup());
+    await screen.findByTestId('deck-editor');
+    fireEvent.click(screen.getByTestId('built-import'));
+    fireEvent.change(screen.getByTestId('new-deck-list'), { target: { value: `Commander\n1 ${A.name}\n\nDeck\n20 Island` } });
+    fireEvent.click(screen.getByTestId('new-deck-import'));
+    await waitFor(() => expect(screen.queryByTestId('new-deck')).toBeNull());
+    expect(screen.getByTestId('built-format-tab-commander').getAttribute('aria-selected')).toBe('true');
+    expect(within(screen.getByTestId('command-pile')).getAllByTestId('card')).toHaveLength(1);
+    expect(screen.getByTestId('main-count').textContent).toBe('21');
   });
 
   it('says so for a list with no cards in it, and closing leaves the builder as it was', async () => {

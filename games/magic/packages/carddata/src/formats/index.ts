@@ -88,6 +88,9 @@ export {
 
 export {
   CANADIAN_HIGHLANDER,
+  COMMANDER,
+  DUEL_COMMANDER,
+  OATHBREAKER,
   CASUAL_FORMATS_FORGE_COMMIT,
   type CasualFormat,
 } from './casual-formats.generated.ts';

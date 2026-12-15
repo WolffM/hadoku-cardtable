@@ -103,7 +103,10 @@ import {
   cardKey,
   DECK_COLORS,
   isBasicLand,
-  mainDeckSize,
+  colorIdentity,
+  commandIssues,
+  commandZoneSettled,
+  deckSize,
   moveToMain,
   moveToSideboard,
   playingOnly,
@@ -112,6 +115,7 @@ import {
   passesFilter,
   type CardFilter,
   type Deck,
+  type DeckColor,
   cardRequestOf,
 } from '@hadoku/deck';
 
@@ -131,7 +135,7 @@ import { transformOf, usePanZoom, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP } from './pan.ts
 import { cardHeightOf, cssPx, gridAt, largestCard, MIN_CARD_W, pilesAt, useBox } from '../components/cardFit.ts';
 import { keptShare, SplitDivider } from '../components/SplitDivider.tsx';
 import { MV_CAP, groupCards, mvLabel, sortCards, type SortKey } from './cardOrder.ts';
-import { addCopy, cardIndex, cardRuleOf, draftedSeat, type CardRule, emptyBuild, mainSummary, namedCardPool, removeCopy, withSuggestedBasics } from './build.ts';
+import { addCopy, cardIndex, cardRuleOf, draftedSeat, type CardRule, emptyBuild, fromCommand, mainSummary, namedCardPool, removeCopy, toCommand, withSuggestedBasics } from './build.ts';
 import { useNamedArt } from '../screens/libraryPeek.ts';
 import type { SeatChoice, TablesClient, Verdict } from '../screens/tables.ts';
 import './deckEditor.css';
@@ -358,7 +362,7 @@ export function DeckEditor({
   }, [known]);
 
   // ONE counter across both areas — see the header.
-  const { mainTiles, sideTiles } = useMemo(() => {
+  const { mainTiles, sideTiles, commandTiles } = useMemo(() => {
     let n = 0;
     const tilesOf = (entries: readonly DeckEntry[], basic: boolean): Tile[] => {
       const out: Tile[] = [];
@@ -380,7 +384,7 @@ export function DeckEditor({
         const request = cardRequestOf(face);
         return { key: cardKey(request), copy: 0, face: { ...face, cardId: `w${n++}` }, request, basic: false };
       });
-    return { mainTiles: [...main, ...basics], sideTiles: results ? answer() : tilesOf(deck.sideboard, false) };
+    return { mainTiles: [...main, ...basics], sideTiles: results ? answer() : tilesOf(deck.sideboard, false), commandTiles: tilesOf(deck.command ?? [], false) };
   }, [deck, faces, facesByName, namedArt, results, pool]);
   /**
    * Cards by the key a deck entry carries, for the counts, the colours and Auto. A drafted deck's
@@ -395,11 +399,13 @@ export function DeckEditor({
   }, [build, pool, mainTiles]);
 
   /* ── moves ── */
+  /** A card taken from the list keeps the face it was shown with: the list is gone once the search moves on. */
+  const keepFace = (tile: Tile): void => setAdded((a) => (a.some((f) => cardKey(cardRequestOf(f)) === tile.key) ? a : [...a, tile.face]));
   const toMain = (tile: Tile): void => {
     if (results) {
       const { copies } = ruleOf(tile.face.name);
       if (copies === 0) return;
-      if (!faces.has(tile.key)) setAdded((a) => [...a, tile.face]);
+      keepFace(tile);
       setDeck((d) => addCopy(d, tile.request, copies));
     } else setDeck((d) => moveToMain(d, tile.request));
     setLanded((l) => ({ key: tile.key, to: 'deck', n: (l?.n ?? 0) + 1 }));
@@ -418,13 +424,21 @@ export function DeckEditor({
     setDeck((d) => moveToSideboard(d, tile.request));
     setLanded((l) => ({ key: tile.key, to: 'pool', n: (l?.n ?? 0) + 1 }));
   };
-  const dropOnto = (to: Area, key: string): void => {
-    const tile = (to === 'deck' ? sideTiles : mainTiles).find((t) => t.key === key);
+  /** A card into the command zone, from the list or the deck; or (`toMain`) out of it into the deck, else out of the deck. */
+  const intoCommand = (tile: Tile): void => {
+    if (results) keepFace(tile);
+    setDeck((d) => toCommand(d, tile.request));
+  };
+  const outOfCommand = (tile: Tile, toMain = false): void => setDeck((d) => fromCommand(d, tile.request, toMain, ruleOf(tile.face.name).copies));
+  const dropOnto = (to: Area, key: string, from: Area): void => {
+    const tile = (from === 'pool' ? sideTiles : from === 'deck' ? mainTiles : commandTiles).find((t) => t.key === key);
     if (tile === undefined) return;
-    if (to === 'deck') toMain(tile);
+    if (to === 'command') intoCommand(tile);
+    else if (from === 'command') outOfCommand(tile, to === 'deck');
+    else if (to === 'deck') toMain(tile);
     else toSide(tile, true);
   };
-  const split = useCardSplit((key, to) => dropOnto(to, key));
+  const split = useCardSplit((key, to, from) => dropOnto(to, key, from));
   const setBasic = (c: ManaColor, count: number): void => setDeck((d) => setBasicLand(d, basicLand(BASIC_LAND_OF[c]), Math.max(0, count)));
   const autoBasics = (): void => setDeck((d) => withSuggestedBasics(d, poolIndex, minMain));
   /** A chunk that would not load for Auto build: the one fault it can have. */
@@ -444,11 +458,23 @@ export function DeckEditor({
   /* ── the pool's filter and sort ── */
   const [filter, setFilter] = useState<PoolFilter>({ colors: new Set(), type: null, mv: null, pointed: false });
   const [sort, setSort] = useState<SortKey>('mv');
+  /**
+   * Under a format with a command zone, once it can take no more (`commandZoneSettled`: a commander
+   * waits for its partner) the list holds only cards within its colours (the commander's identity,
+   * CR 903.4; `@hadoku/deck`'s `colorIdentity`). Keyed by its letters, so a move that leaves the
+   * colours as they were asks nothing again.
+   */
+  const zone = rules?.command;
+  /** The zone's pile: under a format with one, and under any other while the deck holds command cards, so they can be moved out. */
+  const drawsZone = zone !== undefined || commandTiles.length > 0;
+  const commanders = commandTiles.map(faceOf);
+  const identityKey = zone === undefined || !commandZoneSettled(zone, commanders) ? null : [...new Set(commanders.flatMap((c) => [...colorIdentity(c)]))].sort().join('');
+  const asked = useMemo<PoolFilter>(() => (identityKey === null ? filter : { ...filter, identity: new Set([...identityKey] as DeckColor[]) }), [filter, identityKey]);
   const onPoolAskRef = useRef(onPoolAsk);
   onPoolAskRef.current = onPoolAsk;
   useEffect(() => {
-    if (build) onPoolAskRef.current?.(filter, sort);
-  }, [build, filter, sort]);
+    if (build) onPoolAskRef.current?.(asked, sort);
+  }, [build, asked, sort]);
   // Pick order is the pool's own: a tile is ranked by the first pick of its card.
   const pickRank = useMemo(() => {
     const rank = new Map<string, number>();
@@ -460,11 +486,11 @@ export function DeckEditor({
   }, [pool]);
   const shownPool = useMemo(() => {
     // "Pointed cards" holds only while the rules list points: its chip goes with them.
-    const applied = rules?.points === undefined ? { ...filter, pointed: false } : filter;
+    const applied = rules?.points === undefined ? { ...asked, pointed: false } : asked;
     const kept = sideTiles.filter((t) => matchesFilter(t.face, applied, ruleOf));
     const arrived = sort === 'pick' ? [...kept].sort((a, b) => (pickRank.get(a.key) ?? Infinity) - (pickRank.get(b.key) ?? Infinity)) : kept;
     return sortCards(arrived, sort, faceOf);
-  }, [sideTiles, filter, sort, pickRank, ruleOf, rules]);
+  }, [sideTiles, asked, sort, pickRank, ruleOf, rules]);
   /** How many of each name the deck holds, counted once a render rather than once a result (a search's `×n`). */
   const copies = useMemo(() => {
     const n = new Map<string, number>();
@@ -548,7 +574,7 @@ export function DeckEditor({
     // its full shape's while the deck has room for it, its compact shape's under that.
     const beside = strip.current?.parentElement != null && getComputedStyle(strip.current.parentElement).flexDirection === 'row';
     const strips = beside && strip.current !== null ? stripHeights(strip.current) : { full: 0, compact: 0 };
-    const counts = [...piles.map((p) => p.length), landGroups.length];
+    const counts = [...(drawsZone ? [Math.max(1, commandTiles.length)] : []), ...piles.map((p) => p.length), landGroups.length];
     // The gaps, a pile's head and the room under its last card, as the stylesheet draws them (at the UI scale).
     const gridEl = pilesEl?.closest('.deck-editor')?.querySelector('[data-testid="side-grid"]');
     const gridGap = cssPx(gridEl, 'column-gap', 6);
@@ -577,8 +603,10 @@ export function DeckEditor({
       return { cardW, gridH: poolH, cols: colsAt(cardW), compact };
     };
     return { total, at };
-  }, [gridBox, pilesBox, piles, landGroups, sideTiles.length, build]);
+  }, [gridBox, pilesBox, piles, landGroups, sideTiles.length, build, drawsZone, commandTiles.length]);
   const fit = useMemo(() => layout?.at(share) ?? null, [layout, share]);
+  /** Where the mana value piles start in the fit's columns: after the command zone's, when there is one. */
+  const pileAt = drawsZone ? 1 : 0;
   /** The divider's ask: the pool at `s` of the height (null: the fit's own), and the share it stood at. */
   const placePool = (_el: HTMLElement, s: number | null): number | null => {
     if (layout === null) return s;
@@ -588,7 +616,7 @@ export function DeckEditor({
   };
   const measurePool = (): { row: number; inner: number } | null => (layout === null || fit === null ? null : { row: fit.gridH, inner: layout.total });
 
-  const count = mainDeckSize(deck);
+  const count = deckSize(deck);
   const complete = count >= minMain;
 
   /* ── limited: the server's verdict, asked once the deck is at its floor and has stopped moving ── */
@@ -659,7 +687,13 @@ export function DeckEditor({
   // A save that failed, or a check that could not be asked. Never a verdict.
   const fault = saveState === 'error' ? saveIssues.join(', ') : (checkError ?? buildError);
   // The room's rules: what they refuse beyond the floor, which is the meter's.
-  const ruleIssues = rules === undefined ? [] : deckRuleIssues(deck, rules).filter((issue) => issue.kind !== 'under-minimum-size');
+  const ruleIssues =
+    rules === undefined
+      ? []
+      : [
+          ...deckRuleIssues(deck, rules).filter((issue) => issue.kind !== 'under-minimum-size'),
+          ...(zone === undefined ? [] : commandIssues(deck, zone, (name) => facesByName.get(name), new Set(rules.bannedAsCommander ?? []))),
+        ];
   const points = rulePoints(deck, rules);
   // The server's word, or with none to ask, the rules' own: nothing past the floor refused.
   const judged: 'pending' | 'legal' | 'illegal' =
@@ -826,6 +860,16 @@ export function DeckEditor({
         <div className="deck-editor__body">
           <div className="deck-editor__piles" data-testid="main-grid" ref={setDeckViewport}>
             <div className="deck-editor__surface deck-editor__surface--piles" style={{ transform: transformOf(panZoom.view.zoom, panZoom.view.deck) }}>
+              {drawsZone && (
+                <CardPile
+                  testid="command-pile"
+                  head={<i className="ms ms-commander" aria-label="command zone" />}
+                  items={commandTiles}
+                  cols={fit?.cols[0] ?? 1}
+                  drop={{ area: 'command', over: split.over === 'command' }}
+                  render={(t) => <EditorCard key={`${t.key}#${t.copy}`} tile={t} from="command" onMove={(tile) => outOfCommand(tile)} flash={0} />}
+                />
+              )}
               {piles.map((pile, mv) => (
                 <CardPile
                   key={mv}
@@ -833,7 +877,7 @@ export function DeckEditor({
                   mv={mv}
                   head={mvLabel(mv)}
                   items={pile}
-                  cols={fit?.cols[mv] ?? 1}
+                  cols={fit?.cols[mv + pileAt] ?? 1}
                   render={(t) => <EditorCard key={`${t.key}#${t.copy}`} tile={t} from="deck" onMove={toSide} flash={flash(t, 'deck') ? landed!.n : 0} coin={coinOf(t, 'deck')} />}
                 />
               ))}
@@ -842,7 +886,7 @@ export function DeckEditor({
                 head={<i className="ms ms-land" aria-label="lands" />}
                 items={landGroups}
                 n={lands.length}
-                cols={fit?.cols[piles.length] ?? 1}
+                cols={fit?.cols[piles.length + pileAt] ?? 1}
                 render={({ tile, n }) => (
                   <div key={`${tile.key}#${tile.basic ? 'b' : 'm'}`} className="deck-editor__landcard">
                     <EditorCard tile={tile} from="deck" onMove={toSide} flash={flash(tile, 'deck') ? landed!.n : 0} coin={coinOf(tile, 'deck')} />

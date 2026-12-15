@@ -2363,6 +2363,21 @@ describe('wave 33 §B', () => {
     expect(untouched.targetPlayerIds).toEqual([]);
   });
 
+  it("a Commander game's counts draw beside a seat's counters: the commander damage it took as it is, its commander's tax at 2 a cast", () => {
+    const state = new Map(foldPackets(loadPackets(fixture)).state);
+    const commander = toBoardView(withServerArt(state, TEST_ART), 27, { viewerPlayerId: fixture.viewerPlayerId }).players.flatMap((p) => p.battlefield)[0]!;
+    const key = deltaKey(DELTA_TYPE.player, 1);
+    const intMap = (pairs: [number, number][]) => ({ t: 'map' as const, v: pairs.map(([k, n]): [{ t: 'int'; v: number }, { t: 'int'; v: number }] => [{ t: 'int', v: k }, { t: 'int', v: n }]) });
+    state.set(key, { ...state.get(key)!, CommanderDamage: intMap([[commander.id, 7]]), CommanderCast: intMap([[commander.id, 2]]) } as WireObject);
+    const { seat } = renderBoard(toBoardView(withServerArt(state, TEST_ART), 27, { viewerPlayerId: fixture.viewerPlayerId }));
+    const theirBar = seat(1).querySelector<HTMLElement>('[data-player-bar]')!;
+    const damage = theirBar.querySelector<HTMLElement>('[data-counter="commander-damage"]')!;
+    const tax = theirBar.querySelector<HTMLElement>('[data-counter="commander-tax"]')!;
+    expect([damage.textContent, damage.dataset.tip]).toEqual(['7', `7 commander damage from ${commander.card.name}`]);
+    expect([tax.textContent, tax.dataset.tip]).toEqual(['+4', `${commander.card.name} costs 4 more`]);
+    expect(seat(0).querySelectorAll('[data-counter^="commander"]')).toHaveLength(0);
+  });
+
   it('item 4: a seat’s energy/experience counters draw beside its hand/library counts, abbreviated, and only when non-zero; poison draws beside its life total', () => {
     const state = new Map(foldPackets(loadPackets(fixture)).state);
     const key = deltaKey(DELTA_TYPE.player, 1);

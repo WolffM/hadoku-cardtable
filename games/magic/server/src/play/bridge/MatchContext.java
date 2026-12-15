@@ -21,6 +21,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import forge.game.Game;
+import forge.game.GameType;
 import forge.game.player.RegisteredPlayer;
 import forge.gamemodes.match.HostedMatch;
 import forge.gamemodes.match.input.ActGate;
@@ -135,6 +136,14 @@ final class MatchContext {
      * A {@link #restore} keeps its snapshot's own life and ignores it.
      */
     final Integer startingLife;
+
+    /**
+     * Optional. The game type, a room ruleset's command zone ({@code ForgeSpecFields.command}):
+     * {@link GameType#Commander} or {@link GameType#Oathbreaker}, applied to the lobby before it starts
+     * ({@code GameLobby.applyVariant}), so {@code RegisteredPlayer.forVariants} deals each deck's
+     * {@code [Commander]} section into its command zone and Commander adds 20 life. {@code null}: Constructed.
+     */
+    final GameType variant;
 
     final List<PlayBridge.SeatConfig> seats = new ArrayList<>();
 
@@ -309,6 +318,12 @@ final class MatchContext {
         rng = root.has("rng") && !root.get("rng").isJsonNull() ? root.get("rng").getAsLong() : null;
         chooser = root.has("chooser") && !root.get("chooser").isJsonNull() ? root.get("chooser").getAsInt() : null;
         startingLife = root.has("startingLife") && !root.get("startingLife").isJsonNull() ? root.get("startingLife").getAsInt() : null;
+        final String command = root.has("command") && !root.get("command").isJsonNull() ? root.get("command").getAsString() : null;
+        variant = command == null ? null : switch (command) {
+            case "commander" -> GameType.Commander;
+            case "oathbreaker" -> GameType.Oathbreaker;
+            default -> throw new IllegalArgumentException("command is commander or oathbreaker, not " + command);
+        };
         final JsonObject headless = root.has("headless") && root.get("headless").isJsonObject() ? root.getAsJsonObject("headless") : null;
         headlessBestOf = headless == null ? 0 : headless.get("bestOf").getAsInt();
         headlessGameS = headless == null ? 0 : headless.get("gameS").getAsInt();

@@ -74,13 +74,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { CONSTRUCTED_LIMITS, type Deck } from '@hadoku/deck';
 import { FREE_PICK } from '@hadoku/shared';
-import { CANADIAN_HIGHLANDER } from '@hadoku/carddata/casual-formats';
 
 import { DeckEditor, type PoolFilter } from '../deck/DeckEditor.tsx';
 import type { SortKey } from '../deck/cardOrder.ts';
 import { PasteDeck, type PastedOpen } from '../deck/PasteDeck.tsx';
 import { handoff, NEW_DECK, NEW_DECK_NAME } from '../deck/newDeck.ts';
-import { builtRules, builtSeat, CHL_FORMAT } from '../deck/build.ts';
+import { builtRules, builtSeat, CASUAL_BUILDS, COMMANDER_BUILD } from '../deck/build.ts';
 import {
   BROWSE_PAGE,
   builtDecksClient,
@@ -95,7 +94,7 @@ import {
 } from '../deck/builtDecks.ts';
 import { dckTextOf, savedBuild } from '../draft/deckFromPool.ts';
 import type { DraftCard } from '../draft/types.ts';
-import { FORMAT_TABS, erasOf, isEra, type FormatFamily, type TableFormat } from './tables.ts';
+import { FORMAT_TABS, erasOf, isEra, type TableFormat } from './tables.ts';
 import { eraStops, FormatTabs, type FormatTab } from './constructed-mode/FormatTabs.tsx';
 import { YearSlider } from '../components/YearSlider.tsx';
 import { deckStoreClient, type DeckStoreClient, type Mine } from '../deck/deckStore.ts';
@@ -338,7 +337,7 @@ function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, brow
         return;
       }
       const deck = savedBuild(stored.dck, true);
-      const names = deck === null ? [] : [...deck.main, ...deck.sideboard].map((e) => e.card.name);
+      const names = deck === null ? [] : [...(deck.command ?? []), ...deck.main, ...deck.sideboard].map((e) => e.card.name);
       const sets = formats.find((f) => f.id === stored.format)?.sets ?? [];
       const faces = await facesForNames(lookup, names, stored.format === FREE_PICK ? [] : sets);
       if (!live) return;
@@ -385,7 +384,7 @@ function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, brow
     [format, setsOf, rules, lookup, browse],
   );
   const keyOf = (q: string, at: { filter: PoolFilter; sort: SortKey }): string =>
-    JSON.stringify([q, format, at.sort, at.filter.type, at.filter.mv, [...at.filter.colors].sort(), at.filter.pointed]);
+    JSON.stringify([q, format, at.sort, at.filter.type, at.filter.mv, [...at.filter.colors].sort(), at.filter.pointed, at.filter.identity === undefined ? null : [...at.filter.identity].sort()]);
   useEffect(() => {
     if (ask === null || formats === null) return;
     const q = query.trim();
@@ -494,10 +493,12 @@ function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, brow
     setPasting(false);
     deckRef.current = null;
     setName(deck.name);
-    setFormat(FREE_PICK);
+    const pasted = savedBuild(deck.dck, true);
+    // A list with a commander is a Commander deck; any other may hold any card.
+    setFormat((pasted?.command?.length ?? 0) > 0 ? COMMANDER_BUILD : FREE_PICK);
     setQuery('');
     // What came in is what shows: a list with a sideboard opens on it.
-    setSide((savedBuild(deck.dck, true)?.sideboard.length ?? 0) > 0);
+    setSide((pasted?.sideboard.length ?? 0) > 0);
     setLoad({ kind: 'ready', stored: null, dck: deck.dck, faces: deck.faces });
     setOpened((n) => n + 1);
   };
@@ -616,40 +617,40 @@ function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, brow
   );
 }
 
-/** A built deck's format, as a tab: one of the four families with eras, Canadian Highlander, or Free play. */
-type BuildTab = FormatFamily | 'chl' | 'free';
+/** A built deck's format, as a tab: one of the four families with eras (`FormatFamily`), a casual format by its id, or Free play. */
+type BuildTab = string;
 
-/** The tab a format is under: an era's family, Canadian Highlander's own, or Free play's (any card at all). */
+/** The tab a format is under: an era's family, a casual format's own, or Free play's (any card at all). */
 function tabOf(format: string, formats: readonly TableFormat[]): BuildTab {
-  if (format === CHL_FORMAT) return 'chl';
-  return formats.find((f) => f.id === format && isEra(f))?.family ?? 'free';
+  if (CASUAL_BUILDS.some((b) => b.id === format)) return format;
+  return formats.find((f) => f.id === format && isEra(f))?.family ?? FREE_TAB;
 }
+
+const FREE_TAB = 'free';
 
 /**
  * The formats a built deck may be for, as the room's own picker draws them (`FormatTabs`, `YearSlider`;
  * the operator, 2026-12-14, of the dropdown: "start by choosing the first set … and then the time
  * period"): a tab for each, then, under a family with eras, the era by its year. A family keeps the era
  * it is on; choosing it fresh takes its newest. A family's tab is drawn once its eras have loaded;
- * Canadian Highlander and Free play need nothing loaded and are pressable at once.
+ * the casual formats and Free play need nothing loaded and are pressable at once.
  */
 function FormatPicker({ formats, value, onChange }: { formats: readonly TableFormat[] | null; value: string; onChange: (id: string) => void }) {
   const all = formats ?? [];
   const tabs: FormatTab<BuildTab>[] = [
     ...FORMAT_TABS.filter((t) => erasOf(all, t.id).length > 0),
-    { id: 'chl', label: CANADIAN_HIGHLANDER.name },
-    { id: 'free', label: 'Free play' },
+    ...CASUAL_BUILDS.map(({ id, format }) => ({ id, label: format.name })),
+    { id: FREE_TAB, label: 'Free play' },
   ];
   const tab = tabOf(value, all);
+  const family = FORMAT_TABS.find((t) => t.id === tab)?.id ?? null;
   const choose = (next: BuildTab): void => {
     if (next === tab) return;
-    if (next === 'chl') onChange(CHL_FORMAT);
-    else if (next === 'free') onChange(FREE_PICK);
-    else {
-      const newest = erasOf(all, next)[0];
-      if (newest !== undefined) onChange(newest.id);
-    }
+    const nextFamily = FORMAT_TABS.find((t) => t.id === next)?.id;
+    const era = nextFamily === undefined ? undefined : erasOf(all, nextFamily)[0];
+    if (era !== undefined) onChange(era.id);
+    else onChange(next === FREE_TAB ? FREE_PICK : next);
   };
-  const family = tab === 'chl' || tab === 'free' ? null : tab;
   return (
     <div className="lobby__formatrow" data-testid="built-format" data-format={value}>
       <FormatTabs tabs={tabs} value={tab} testId="built-format" onChoose={choose} />

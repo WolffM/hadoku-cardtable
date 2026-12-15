@@ -299,7 +299,7 @@ export interface TablesContext {
 	rulesOf(pool: string): DeckRules;
 	draftRulesOf(draftId: string): DeckRules;
 	rulesetDeckOf(ruleset: Ruleset | null | undefined): { deck?: RulesetDeck };
-	startingLifeOf(room: MagicRoomView): { startingLife?: number };
+	gameRulesOf(room: MagicRoomView): { startingLife?: number; command?: 'commander' | 'oathbreaker' };
 	clockOf(room: MagicRoomView): { clockMs?: [number, number]; clockStart?: ClockStart };
 	poolName(pool: string): string;
 	tableDeckOfLibrary(deckId: string, rules: DeckRules, owner: string): TableDeck | null;

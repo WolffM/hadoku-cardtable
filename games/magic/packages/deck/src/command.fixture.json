@@ -1,0 +1,272 @@
+{
+ "atraxa, praetors' voice": {
+  "name": "Atraxa, Praetors' Voice",
+  "manaCost": [
+   "G",
+   "W",
+   "U",
+   "B"
+  ],
+  "colors": [
+   "B",
+   "G",
+   "U",
+   "W"
+  ],
+  "typeLine": "Legendary Creature \u2014 Phyrexian Angel Horror",
+  "oracleText": "Flying, vigilance, deathtouch, lifelink\nAt the beginning of your end step, proliferate. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)",
+  "power": "4"
+ },
+ "kraum, ludevic's opus": {
+  "name": "Kraum, Ludevic's Opus",
+  "manaCost": [
+   "3",
+   "U",
+   "R"
+  ],
+  "colors": [
+   "R",
+   "U"
+  ],
+  "typeLine": "Legendary Creature \u2014 Zombie Horror",
+  "oracleText": "Flying, haste\nWhenever an opponent casts their second spell each turn, draw a card.\nPartner (You can have two commanders if both have partner.)",
+  "power": "4"
+ },
+ "tymna the weaver": {
+  "name": "Tymna the Weaver",
+  "manaCost": [
+   "1",
+   "W",
+   "B"
+  ],
+  "colors": [
+   "B",
+   "W"
+  ],
+  "typeLine": "Legendary Creature \u2014 Human Cleric",
+  "oracleText": "Lifelink\nAt the beginning of each of your postcombat main phases, you may pay X life, where X is the number of opponents that were dealt combat damage this turn. If you do, draw X cards.\nPartner (You can have two commanders if both have partner.)",
+  "power": "2"
+ },
+ "pir, imaginative rascal": {
+  "name": "Pir, Imaginative Rascal",
+  "manaCost": [
+   "2",
+   "G"
+  ],
+  "colors": [
+   "G"
+  ],
+  "typeLine": "Legendary Creature \u2014 Human",
+  "oracleText": "Partner with Toothy, Imaginary Friend (When this creature enters, target player may put Toothy into their hand from their library, then shuffle.)\nIf one or more counters would be put on a permanent your team controls, that many plus one of each of those kinds of counters are put on that permanent instead.",
+  "power": "1"
+ },
+ "toothy, imaginary friend": {
+  "name": "Toothy, Imaginary Friend",
+  "manaCost": [
+   "3",
+   "U"
+  ],
+  "colors": [
+   "U"
+  ],
+  "typeLine": "Legendary Creature \u2014 Illusion",
+  "oracleText": "Partner with Pir, Imaginative Rascal (When this creature enters, target player may put Pir into their hand from their library, then shuffle.)\nWhenever you draw a card, put a +1/+1 counter on Toothy.\nWhen Toothy leaves the battlefield, draw a card for each +1/+1 counter on it.",
+  "power": "1"
+ },
+ "kozilek, the great distortion": {
+  "name": "Kozilek, the Great Distortion",
+  "manaCost": [
+   "8",
+   "C",
+   "C"
+  ],
+  "colors": [],
+  "typeLine": "Legendary Creature \u2014 Eldrazi",
+  "oracleText": "When you cast this spell, if you have fewer than seven cards in hand, draw cards equal to the difference.\nMenace\nDiscard a card with mana value X: Counter target spell with mana value X.",
+  "power": "12"
+ },
+ "forest": {
+  "name": "Forest",
+  "manaCost": [],
+  "colors": [],
+  "typeLine": "Basic Land \u2014 Forest",
+  "oracleText": "({T}: Add {G}.)"
+ },
+ "tundra": {
+  "name": "Tundra",
+  "manaCost": [],
+  "colors": [],
+  "typeLine": "Land \u2014 Plains Island",
+  "oracleText": "({T}: Add {W} or {U}.)"
+ },
+ "basilica screecher": {
+  "name": "Basilica Screecher",
+  "manaCost": [
+   "1",
+   "B"
+  ],
+  "colors": [
+   "B"
+  ],
+  "typeLine": "Creature \u2014 Bat",
+  "oracleText": "Flying\nExtort (Whenever you cast a spell, you may pay {W/B}. If you do, each opponent loses 1 life and you gain that much life.)",
+  "power": "1"
+ },
+ "wilson, refined grizzly": {
+  "name": "Wilson, Refined Grizzly",
+  "manaCost": [
+   "1",
+   "G"
+  ],
+  "colors": [
+   "G"
+  ],
+  "typeLine": "Legendary Creature \u2014 Bear Warrior",
+  "oracleText": "This spell can't be countered.\nReach, vigilance, trample\nWard {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nChoose a Background (You can have a Background as a second commander.)",
+  "power": "2"
+ },
+ "candlekeep sage": {
+  "name": "Candlekeep Sage",
+  "manaCost": [
+   "2",
+   "U"
+  ],
+  "colors": [
+   "U"
+  ],
+  "typeLine": "Legendary Enchantment \u2014 Background",
+  "oracleText": "Commander creatures you own have \"When this creature enters or leaves the battlefield, draw a card.\""
+ },
+ "nissa, who shakes the world": {
+  "name": "Nissa, Who Shakes the World",
+  "manaCost": [
+   "3",
+   "G",
+   "G"
+  ],
+  "colors": [
+   "G"
+  ],
+  "typeLine": "Legendary Planeswalker \u2014 Nissa",
+  "oracleText": "Whenever you tap a Forest for mana, add an additional {G}.\n+1: Put three +1/+1 counters on up to one target noncreature land you control. Untap it. It becomes a 0/0 Elemental creature with vigilance and haste that's still a land.\n\u22128: You get an emblem with \"Lands you control have indestructible.\" Search your library for any number of Forest cards, put them onto the battlefield tapped, then shuffle."
+ },
+ "lightning bolt": {
+  "name": "Lightning Bolt",
+  "manaCost": [
+   "R"
+  ],
+  "colors": [
+   "R"
+  ],
+  "typeLine": "Instant",
+  "oracleText": "Lightning Bolt deals 3 damage to any target."
+ },
+ "counterspell": {
+  "name": "Counterspell",
+  "manaCost": [
+   "U",
+   "U"
+  ],
+  "colors": [
+   "U"
+  ],
+  "typeLine": "Instant",
+  "oracleText": "Counter target spell."
+ },
+ "llanowar elves": {
+  "name": "Llanowar Elves",
+  "manaCost": [
+   "G"
+  ],
+  "colors": [
+   "G"
+  ],
+  "typeLine": "Creature \u2014 Elf Druid",
+  "oracleText": "{T}: Add {G}.",
+  "power": "1"
+ },
+ "grist, the hunger tide": {
+  "name": "Grist, the Hunger Tide",
+  "manaCost": [
+   "1",
+   "B",
+   "G"
+  ],
+  "colors": [
+   "B",
+   "G"
+  ],
+  "typeLine": "Legendary Planeswalker \u2014 Grist",
+  "oracleText": "As long as Grist isn't on the battlefield, it's a 1/1 Insect creature in addition to its other types.\n+1: Create a 1/1 black and green Insect creature token, then mill a card. If an Insect card was milled this way, put a loyalty counter on Grist and repeat this process.\n\u22122: You may sacrifice a creature. When you do, destroy target creature or planeswalker.\n\u22125: Each opponent loses life equal to the number of creature cards in your graveyard."
+ },
+ "sol ring": {
+  "name": "Sol Ring",
+  "manaCost": [
+   "1"
+  ],
+  "colors": [],
+  "typeLine": "Artifact",
+  "oracleText": "{T}: Add {C}{C}."
+ },
+ "delver of secrets // insectile aberration": {
+  "name": "Delver of Secrets // Insectile Aberration",
+  "manaCost": [
+   "U"
+  ],
+  "colors": [
+   "U"
+  ],
+  "typeLine": "Creature \u2014 Human Wizard // Creature \u2014 Human Insect",
+  "oracleText": "At the beginning of your upkeep, look at the top card of your library. You may reveal that card. If an instant or sorcery card is revealed this way, transform this creature.",
+  "faces": [
+   {
+    "manaCost": [],
+    "colors": [
+     "U"
+    ],
+    "typeLine": "Creature \u2014 Human Insect",
+    "oracleText": "Flying"
+   }
+  ]
+ },
+ "nicol bolas, dragon-god": {
+  "name": "Nicol Bolas, Dragon-God",
+  "manaCost": [
+   "U",
+   "B",
+   "B",
+   "B",
+   "R"
+  ],
+  "colors": [
+   "B",
+   "R",
+   "U"
+  ],
+  "typeLine": "Legendary Planeswalker \u2014 Bolas",
+  "oracleText": "Nicol Bolas has all loyalty abilities of all other planeswalkers on the battlefield.\n+1: You draw a card. Each opponent exiles a card from their hand or a permanent they control.\n\u22123: Destroy target creature or planeswalker.\n\u22128: Each opponent who doesn't control a legendary creature or planeswalker loses the game."
+ },
+ "thrasios, triton hero": {
+  "name": "Thrasios, Triton Hero",
+  "manaCost": [
+   "G",
+   "U"
+  ],
+  "colors": [
+   "G",
+   "U"
+  ],
+  "typeLine": "Legendary Creature \u2014 Merfolk Wizard",
+  "oracleText": "{4}: Scry 1, then reveal the top card of your library. If it's a land card, put it onto the battlefield tapped. Otherwise, draw a card.\nPartner (You can have two commanders if both have partner.)",
+  "power": "1"
+ },
+ "mox emerald": {
+  "name": "Mox Emerald",
+  "manaCost": [
+   "0"
+  ],
+  "colors": [],
+  "typeLine": "Artifact",
+  "oracleText": "{T}: Add {G}."
+ }
+}

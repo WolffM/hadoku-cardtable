@@ -7,12 +7,19 @@
  * screen would put it in, and the next page continues it.
  */
 
+import type { DeckColor } from './colors.ts';
+import { colorIdentity } from './command.ts';
+
 /** The fields of a card these rules read; `@hadoku/shared`'s `DraftCard` has them all. */
 export interface OrderedCard {
   readonly name: string;
   readonly typeLine: string;
   readonly colors: readonly string[];
   readonly manaValue: number;
+  /** Read by the identity filter alone (`colorIdentity`), with its other faces. */
+  readonly manaCost?: readonly string[] | undefined;
+  readonly oracleText?: string | undefined;
+  readonly faces?: readonly { readonly manaCost?: readonly string[] | undefined; readonly colors: readonly string[]; readonly typeLine: string; readonly oracleText?: string | undefined }[] | undefined;
 }
 
 /** The highest mana-value pile; higher mana values join it. */
@@ -56,6 +63,11 @@ export interface CardFilter {
   readonly type: TypeFilter | null;
   /** A mana value; `MV_CAP` holds every higher one. */
   readonly mv: number | null;
+  /**
+   * A commander's colours: only cards whose colour identity is within them (`command.ts`'s
+   * `colorIdentity`); empty, a colourless commander's, only colourless cards. Absent: any card.
+   */
+  readonly identity?: ReadonlySet<DeckColor> | undefined;
 }
 
 /** Whether `card` passes every chip of `f`. */
@@ -65,6 +77,7 @@ export function passesFilter(card: OrderedCard, f: CardFilter): boolean {
   if (f.type === 'spell' && (isCreatureFace(card) || isLandFace(card))) return false;
   if (f.type === 'land' && !isLandFace(card)) return false;
   if (f.mv !== null && Math.min(MV_CAP, card.manaValue) !== f.mv) return false;
+  if (f.identity !== undefined) for (const c of colorIdentity(card)) if (!f.identity.has(c)) return false;
   return true;
 }
 

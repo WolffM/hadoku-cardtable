@@ -1169,6 +1169,10 @@ public final class PlayBridge {
             Thread.sleep(50);
         }
 
+        // A Commander or Oathbreaker room: Forge's own lobby deals each deck's command zone and its life.
+        if (match.variant != null) {
+            lobby.applyVariant(match.variant);
+        }
         final Runnable start = lobby.startGame();
         if (start == null) {
             match.fatal("Forge refused to start the match (lobby.startGame returned null)", null);
