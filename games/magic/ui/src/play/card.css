@@ -299,11 +299,6 @@
   margin-left: calc(var(--card-back-w) * -0.6);
 }
 
-/* A card this seat may not see (`BoardCard.hidden`): the same back, filling the card's own box. */
-.card-back.card {
-  --card-back-w: 100%;
-}
-
 /*
  * A held card an effect forbids its owner to cast (Reflector Mage's, Silence's):
  * greyed by a veil over the face — a layer OVER the image, never a filter ON it:

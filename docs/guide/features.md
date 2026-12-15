@@ -235,7 +235,8 @@ the list's main deck, sideboard and name, ready to save. **Sideboard** beside
 the search box puts the deck's sideboard in the top row instead: press a card to
 move it into the deck, or drag a deck card onto it. The line between the top row
 and the deck drags, as the draft's line between the pack and the picks does,
-and both are kept in your browser; a double-click puts either back. A named deck saves itself as it
+and both are kept in your browser; a double-click puts either back. Dragged
+low, the curve and land counters beside the deck fold up small to make room. A named deck saves itself as it
 is built, and once it reaches 60 cards it is offered under a room's **My decks**.
 Deleting a deck you built keeps every match, replay and stat it played.
 

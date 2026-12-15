@@ -48,3 +48,8 @@
   clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
   background: color-mix(in srgb, var(--ink-faint) 34%, transparent);
 }
+
+/* A card this seat may not see (`play/HiddenCard.tsx`): the same back, filling the card's own box. */
+.card-back.card {
+  --card-back-w: 100%;
+}

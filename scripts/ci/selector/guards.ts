@@ -85,7 +85,7 @@ export const GUARDS: Guard[] = [
     // (`AbilityChip.tsx`, the emblem chips `seat.tsx` draws).
     // `packages/game-ui/src/front/front-card.css`: the front card, read by `PatchNotesCard.tsx` and
     // `Gallery.tsx`, two trees, so a game mounting either one gets the card painted.
-    paths: /^(games\/magic\/ui\/src\/(styles|screens\/(screens|LibraryScreen|SoundBuilder)|components\/(spectate|card-back)|rooms\/CloseRoom|play\/live\/placed)|packages\/(ui-shell\/src\/chrome\/(chrome|trim)|game-ui\/src\/(components\/Button|front\/front-card)))\.css$/,
+    paths: /^(games\/magic\/ui\/src\/(styles|screens\/(screens|LibraryScreen|SoundBuilder)|components\/spectate|rooms\/CloseRoom|play\/live\/placed)|packages\/(ui-shell\/src\/chrome\/(chrome|trim)|game-ui\/src\/(components\/Button|front\/front-card)))\.css$/,
     specs: ['table-fit.spec.ts'],
     jvm: [],
   },

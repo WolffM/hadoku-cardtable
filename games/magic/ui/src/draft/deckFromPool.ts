@@ -136,19 +136,3 @@ export function savedBuild(text: string | null | undefined, allowBasics: boolean
 export function dckTextOf(deck: Deck): string {
   return writeDck(toDeckFile(deck));
 }
-
-/**
- * A file name that survives a download folder.
- *
- * Lower-cased, non-word runs collapsed to a single dash, trimmed. A deck name
- * comes from a draft id, which comes from a URL, so it can hold anything; a
- * name that produced a path separator would be a file written somewhere the
- * person did not ask for.
- */
-export function dckFilename(deck: Deck): string {
-  const slug = deck.name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  return `${slug === '' ? 'draft' : slug}.dck`;
-}

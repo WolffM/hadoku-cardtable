@@ -30,7 +30,7 @@ import { BACK_FACE } from '@hadoku/carddata/art';
 import { CardTile } from '../components/CardTile.tsx';
 import { mountInspector } from '../play/inspect/index.ts';
 
-import { DeckColors } from '../components/DeckView.tsx';
+import { DeckColors } from '../components/DeckFacts.tsx';
 import { ManaCost } from '../components/ManaPip.tsx';
 import { DECK_COLORS, type DeckColor } from '@hadoku/deck';
 import type { DeckStyle } from '@hadoku/deck/library';

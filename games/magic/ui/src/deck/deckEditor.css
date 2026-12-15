@@ -543,6 +543,46 @@
   background: color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
+/* The strip, compact (`data-compact`): what the deck keeps when the line is dragged low. The curve
+   flattens, the basics pair up two to a row with narrower steps, and the two Autos share a row as
+   their icons, so the deck's floor is about half the full strip's. */
+.deck-editor__strip[data-compact] {
+  gap: 6px;
+}
+
+.deck-editor__strip[data-compact] .deck-editor__curve {
+  height: 36px;
+}
+
+.deck-editor__strip[data-compact] .deck-editor__basics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.deck-editor__strip[data-compact] .deck-editor__basic {
+  height: 24px;
+}
+
+.deck-editor__strip[data-compact] .deck-editor__step {
+  width: 17px;
+  height: 22px;
+  font-size: 13px;
+}
+
+.deck-editor__strip[data-compact] .deck-editor__basic-n {
+  gap: 2px;
+  font-size: 12px;
+}
+
+.deck-editor__strip[data-compact] .deck-editor__auto {
+  height: 24px;
+}
+
+.deck-editor__strip[data-compact] .deck-editor__auto-label {
+  display: none;
+}
+
 /* ── the meter, and the way onward it becomes ── */
 
 .deck-editor__meter,

@@ -58,6 +58,7 @@
 
 import { forwardRef, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 
+import { CardBack } from './CardBack.tsx';
 import { seatStatus } from '../draft/seatStatus.ts';
 import type { DraftView } from '../draft/types.ts';
 import { isWaiting } from '../draft/types.ts';
@@ -86,7 +87,6 @@ import {
   type Pile,
   type Room,
 } from './pack-queue.ts';
-import './card-back.css';
 import './spectate.css';
 
 /** Where a pack is drawn: its centre in box units and its turn. */
@@ -590,7 +590,7 @@ function BurnPips({ seatId, count }: { seatId: number; count: number }) {
 const STACK = [-1, 0, 1];
 
 /** A pack's three backs: one element for every pack and hand, so a step's re-render never redraws them. */
-const BACKS = STACK.map((k) => <span key={k} className="card-back packq__card" style={{ '--k': k } as CSSProperties} />);
+const BACKS = STACK.map((k) => <CardBack key={k} className="packq__card" style={{ '--k': k } as CSSProperties} />);
 
 /** One waiting pack: placed by its centre and turn; its pose's shake lives on the stack inside. */
 const Pack = forwardRef<HTMLSpanElement, { pose: Pose; place: { left: string; top: string }; testId: string }>(function Pack(

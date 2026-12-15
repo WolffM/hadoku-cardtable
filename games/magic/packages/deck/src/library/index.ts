@@ -57,7 +57,7 @@ export {
  * library deck's colours in the BROWSER, where `readFileSync` is not a thing
  * and `GET /api/tables/decks` sends card names without costs.
  *
- * Hand it to `DeckView.tsx`'s `deckColorsByName` — the one exported fold — in
+ * Hand it to `@hadoku/deck`'s `deckColorsByName` — the one exported fold — in
  * place of a fixture's own `manaCost`. The two are the same data.
  */
 export { LIBRARY_CARD_COSTS } from './deck-costs.generated.ts';

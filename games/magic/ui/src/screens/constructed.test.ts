@@ -3988,7 +3988,7 @@ describe('draftedDeckOf', () => {
  * Every other suite in this file offers `DECKS`, whose maindeck is one line of
  * sixty Islands — enough to prove a `PUT` went out, useless for a colour. So
  * this one hands the stub the REAL `.dck` files, read off disk exactly as the
- * server reads them, and the two decks are the two `DeckView.test.ts` chose for
+ * server reads them, and the two decks are the two `DeckFacts.test.ts` chose for
  * the two facts that are hard:
  *
  *   - **Matthew Costa's UW Delver** is two colours, and its white is four
@@ -4000,11 +4000,11 @@ describe('draftedDeckOf', () => {
  *
  * ## What "one fold" means here, and why it is asserted rather than trusted
  *
- * The screen never folds anything itself: it calls `DeckView.tsx`'s
+ * The screen never folds anything itself: it calls `@hadoku/deck`'s
  * `deckColorsByName` against `@hadoku/deck/library`'s `LIBRARY_CARD_COSTS`. So
  * the risk is not a wrong fold, it is a wrong MAP — a shipped slice that has
  * drifted from `decks/pools/*.generated.json` would colour a deck differently
- * here than `DeckView` colours it, which is exactly the disagreement wave 26
+ * here than the deck builder colours it, which is exactly the disagreement wave 26
  * exported one fold to prevent. Each case therefore recomputes the answer from
  * the frozen pool's own `manaCost` and asserts the dropdown matches it.
  * (`games/magic/packages/deck`'s `library.test.ts` guards the map itself, byte for byte.)
@@ -4018,7 +4018,7 @@ describe('draftedDeckOf', () => {
  * for a deck's art, both of which are folds over a real card list. So these read
  * the real `.dck` files off disk exactly as the server reads them.
  */
-/** `games/magic/ui/src/screens` → the repo root, as `DeckView.test.ts` does it. */
+/** `games/magic/ui/src/screens` → the repo root, as `DeckFacts.test.ts` does it. */
 const ROOT = resolve(import.meta.dirname ?? 'games/magic/ui/src/screens', '..', '..', '..', '..', '..');
 const readRepo = (repoPath: string): string => readFileSync(resolve(ROOT, repoPath), 'utf8');
 

@@ -21,7 +21,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { parseDck } from '@hadoku/carddata/dck';
 
 import { DRAFT_CHANNEL, SERVER_RESTARTING_EVENT, parseDraftView, stateMessage } from '@hadoku/shared';
 
@@ -346,98 +345,15 @@ function completeState(): TableState {
   return initialState({ ...base, complete: true, viewer: { ...base.viewer, pack: [], pool } });
 }
 
-describe('a finished draft ends in a deck, not a list of names', () => {
-  it('ends when the server says so, not when the pool is full', () => {
+describe('a finished draft hands over to the deck builder', () => {
+  // The pod sends a drafter whose draft is done to the deck builder (`PodScreen`'s `toBuilder`), the
+  // one place a deck is built; the draft screen itself only says the draft is over.
+  it('is complete when the server says so, not when the pool is full', () => {
     const { complete: _said, ...unsaid } = completeState().view;
     mount(initialState(unsaid));
     expect(screen.getByTestId('draft-screen').dataset.complete).toBe('false');
-    expect(screen.queryByTestId('deck-view')).toBeNull();
-  });
-
-  it('replaces the pack and pool with the deck builder', () => {
+    cleanup();
     mount(completeState());
     expect(screen.getByTestId('draft-screen').dataset.complete).toBe('true');
-    expect(screen.getByTestId('deck-view')).toBeTruthy();
-    expect(screen.queryByTestId('pack')).toBeNull();
-    expect(screen.queryByTestId('pool')).toBeNull();
-  });
-
-  it('opens with everything sideboarded and says what is missing', () => {
-    mount(completeState());
-    expect(screen.getByTestId('main-count').textContent).toBe('0');
-    expect(screen.getByTestId('side-count').textContent).toBe('45');
-    expect(screen.getByTestId('deck-problems').textContent).toContain('at least 40');
-  });
-
-  it('promotes a card to the maindeck and the counts follow', () => {
-    mount(completeState());
-    const first = within(screen.getByTestId('side-list')).getAllByTestId('deck-row')[0];
-    const name = first.dataset.cardName;
-    const before = Number(screen.getByTestId('side-count').textContent);
-    fireEvent.click(within(first).getByRole('button'));
-
-    expect(Number(screen.getByTestId('main-count').textContent)).toBeGreaterThan(0);
-    expect(Number(screen.getByTestId('side-count').textContent)).toBeLessThan(before);
-    expect(
-      within(screen.getByTestId('main-list'))
-        .getAllByTestId('deck-row')
-        .some((row) => row.dataset.cardName === name),
-    ).toBe(true);
-  });
-
-  it('adds basic lands, which come from the table and not from the pool', () => {
-    mount(completeState());
-    fireEvent.click(screen.getByLabelText('one more Island'));
-    fireEvent.click(screen.getByLabelText('one more Island'));
-    expect(screen.getByTestId('basic-Island-count').textContent).toBe('2');
-    // Basics count toward the maindeck and not toward the drafted pool.
-    expect(screen.getByTestId('main-count').textContent).toBe('2');
-    expect(screen.getByTestId('side-count').textContent).toBe('45');
-  });
-
-  it('draws no card art and no WotC marks — pips are ours, and there is no img', () => {
-    const { container } = mount(completeState());
-    expect(container.querySelectorAll('img')).toHaveLength(0);
-    // Every symbol on a row is a `.pip` span drawn by `ManaPip`.
-    const pips = container.querySelectorAll('.deckrow__cost .pip');
-    expect(pips.length).toBeGreaterThan(0);
-    for (const pip of pips) expect(pip.tagName).toBe('SPAN');
-  });
-
-  // ── the done-when: the export round-trips through the real parser ────
-  it('downloads a .dck that parseDck reads back as the same deck', () => {
-    const written: { filename: string; text: string }[] = [];
-    mount(completeState(), {
-      onDownloadDeck: (filename: string, text: string) => written.push({ filename, text }),
-    });
-
-    // Build something worth exporting: ten cards and seventeen Forests.
-    for (const row of within(screen.getByTestId('side-list')).getAllByTestId('deck-row').slice(0, 10)) {
-      fireEvent.click(within(row).getByRole('button'));
-    }
-    for (let i = 0; i < 17; i += 1) fireEvent.click(screen.getByLabelText('one more Forest'));
-
-    fireEvent.click(screen.getByTestId('download-dck'));
-
-    expect(written).toHaveLength(1);
-    expect(written[0].filename.endsWith('.dck')).toBe(true);
-
-    const parsed = parseDck(written[0].text);
-    const main = parsed.sections.get('main') ?? [];
-    const side = parsed.sections.get('sideboard') ?? [];
-    const count = (rows: readonly { count: number }[]) =>
-      rows.reduce((n, r) => n + r.count, 0);
-
-    // Seventeen Forests plus whatever the ten clicks promoted.
-    expect(count(main)).toBe(Number(screen.getByTestId('main-count').textContent));
-    expect(count(side)).toBe(Number(screen.getByTestId('side-count').textContent));
-    // The drafted pool is intact: 45 cards, basics excluded.
-    expect(count(main) + count(side) - 17).toBe(45);
-    expect(main.some((e) => e.card.name === 'Forest' && e.count === 17)).toBe(true);
-    // And every card in the file names a printing the draft actually dealt.
-    for (const entry of [...main, ...side]) {
-      if (entry.card.name === 'Forest') continue;
-      expect(entry.card.set).not.toBeNull();
-    }
   });
 });

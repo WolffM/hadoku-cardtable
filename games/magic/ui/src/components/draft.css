@@ -400,13 +400,6 @@
   white-space: nowrap;
 }
 
-/* A finished draft's deck view has the whole body. */
-.draft__body--complete {
-  display: block;
-  height: auto;
-  overflow: visible;
-}
-
 /* A phone has no room for the picks beside the pod: pack, then picks, then seats, and the page
    scrolls. The pack and the picks keep their rows' heights (`fitToWindow` takes them from the window
    there, not the page), so each fits its cards to a box that is there before them, fan or grid. */

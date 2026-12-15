@@ -67,17 +67,11 @@ bridge fails the match after the JVM is committed. Every door is tested in
 `tables.test.ts` ("bypass routes"), and the socket carries no deck at all
 (`sideboard` is answered `null` by the bridge).
 
-What is NOT the same yet: nothing in the UI builds a deck out of a drafted pool
-(`#/deck/<id>` is still the reserved stub), so the draft arm is reachable from
-the API and proven by `tables.test.ts` (a deck written by the UI's own
-`deckFromPool` + `dckTextOf`, checked and started), but not from a screen.
-The draft's `DeckView` can already download that `.dck`; what is missing is a
-"play this deck" step that hands `{ dck, rules: { kind: 'draft', draftId } }`
-to `#/play` (a button in `components/DeckView.tsx` plus a seat source in
-`screens/ConstructedScreen.tsx` — no server change). The hard limit is Forge's,
-not ours: the bridge reads both decks at launch and the draft arm checks only
-the caller's own pool, so a friend's drafted deck cannot be seated until decks
-can arrive after launch. Drafted-vs-AI and drafted-vs-library work today.
+A drafted pool is built into a deck in the deck builder (`#/decks/draft:<id>`,
+`screens/DeckScreen.tsx` over `deck/DeckEditor.tsx`), the one place the UI
+builds any deck; the draft arm checks it against the caller's own pool
+(`tables.test.ts`: a deck written by the UI's own `deckFromPool` + `dckTextOf`,
+checked and started).
 
 ## HTTP
 

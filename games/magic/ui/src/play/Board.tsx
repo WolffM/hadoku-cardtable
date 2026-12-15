@@ -276,7 +276,6 @@ import './card.css';
 import './card-badges.css';
 import './face.css';
 import './portrait.css';
-import '../components/card-back.css';
 
 /** No battlefield card is leaving: one array, so a seat with none draws the same every time. */
 const NOTHING_LEAVING: readonly Departure[] = [];

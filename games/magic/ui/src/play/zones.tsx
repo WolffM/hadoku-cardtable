@@ -8,6 +8,7 @@
 
 import { Fragment, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 
+import { CardBack } from '../components/CardBack.tsx';
 import { CardOnBoard } from './CardOnBoard.tsx';
 import type { BoardCard, BoardPlayer } from './board-view.ts';
 import { LEAVING_GAP_ATTR, withLeaving, type Departure } from './live/departures.ts';
@@ -354,7 +355,7 @@ export function HiddenHand({ player, ownerSide, interaction }: { player: BoardPl
         {Array.from({ length: player.handCount }, (_, i) => {
           const shown = player.handShown?.[i] ?? null;
           return shown === null ? (
-            <li key={`back-${i}`} className="card-back" data-card-back="" aria-hidden="true" />
+            <CardBack key={`back-${i}`} as="li" faceDown />
           ) : (
             <CardOnBoard key={shown.id} entry={shown} interaction={interaction} />
           );

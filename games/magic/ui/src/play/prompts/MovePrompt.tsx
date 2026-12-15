@@ -60,6 +60,7 @@
 import { oneEachFit } from '@hadoku/forge-wire';
 import { useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 
+import { CardBack } from '../../components/CardBack.tsx';
 import { cardOrWordsFace, PromptShell } from './PromptShell.tsx';
 import { refName, translateTargetWords, type PromptLookup } from './lookup.ts';
 import { moveBetween, moveItem, orderProblems, type OrderLists } from './rules.ts';
@@ -90,9 +91,9 @@ const zoneWord = (d: Destination | undefined, side: Side): string =>
 function ZoneGhost({ destination }: { destination: Destination }) {
   return (
     <div className="prompt__library" data-testid="zone-library" data-zone={destination.zone} data-end={destination.end} aria-hidden="true">
-      <span className="card-back" />
-      <span className="card-back" />
-      <span className="card-back" />
+      <CardBack />
+      <CardBack />
+      <CardBack />
     </div>
   );
 }

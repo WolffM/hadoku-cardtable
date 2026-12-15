@@ -39,7 +39,7 @@
  * A room whose cube carries a ruleset hands its deck part in (`rules`). Its
  * floor is the meter's, and what else it refuses (a banned card, too many
  * copies, too many points) shows on one `deck-rules` line, as the room's gate
- * words it (`DeckView.tsx`'s `deckRuleIssues`); a points list adds the deck's
+ * words it (`DeckFacts.tsx`'s `deckRuleIssues`); a points list adds the deck's
  * total against its cap. Play still waits on the server's verdict, which
  * applies the same rules.
  *
@@ -116,7 +116,7 @@ import {
 } from '@hadoku/deck';
 
 import { CardTile } from '../components/CardTile.tsx';
-import { DeckPoints, deckRuleIssues, mainDeckColors, rulePoints } from '../components/DeckView.tsx';
+import { DeckPoints, deckRuleIssues, mainDeckColors, rulePoints } from '../components/DeckFacts.tsx';
 import { ManaPip } from '../components/ManaPip.tsx';
 import { CardSortBar } from '../components/CardSortBar.tsx';
 import { mountInspector } from '../play/inspect/index.ts';
@@ -544,11 +544,10 @@ export function DeckEditor({
   const layout = useMemo(() => {
     if (gridBox.width <= 0 || pilesBox.width <= 0) return null;
     const total = gridBox.height + pilesBox.height;
-    // Beside the piles (not under them, as on a phone), the strip's own height is the deck's floor.
+    // Beside the piles (not under them, as on a phone), the strip's own height is the deck's floor:
+    // its full shape's while the deck has room for it, its compact shape's under that.
     const beside = strip.current?.parentElement != null && getComputedStyle(strip.current.parentElement).flexDirection === 'row';
-    // Its content, not its box: the box is stretched to the piles' height.
-    const last = strip.current?.lastElementChild;
-    const stripH = beside && last != null ? last.getBoundingClientRect().bottom - strip.current!.getBoundingClientRect().top : 0;
+    const strips = beside && strip.current !== null ? stripHeights(strip.current) : { full: 0, compact: 0 };
     const counts = [...piles.map((p) => p.length), landGroups.length];
     // The gaps, a pile's head and the room under its last card, as the stylesheet draws them (at the UI scale).
     const gridEl = pilesEl?.closest('.deck-editor')?.querySelector('[data-testid="side-grid"]');
@@ -556,24 +555,26 @@ export function DeckEditor({
     const pileGap = cssPx(pilesEl, 'column-gap', 8);
     const head = pileChrome(pilesEl);
     const gridH = (w: number): number => Math.ceil(Math.max(gridAt(build ? BUILD_GRID_SLOTS : sideTiles.length, w, gridBox.width, gridGap).height, cardHeightOf(w)));
-    const deckH = (w: number): number => Math.max(pilesAt(counts, w, pilesBox.width, pileGap).height + head, stripH);
+    const deckH = (w: number, stripH: number): number => Math.max(pilesAt(counts, w, pilesBox.width, pileGap).height + head, stripH);
     // A phone's floor: under it the cards are not readable, so the fit never goes below it and the rest pans.
     const floor = cssPx(pilesEl, '--cw-floor', 0);
     const maxW = uiPx(MAX_CARD_W, pilesEl);
     const colsAt = (w: number): number[] => pilesAt(counts, w, pilesBox.width, pileGap).cols;
-    // The pool's least: a row of the smallest card; the deck's: its strip, or a row of its own.
+    // The pool's least: a row of the smallest card; the deck's: its strip at its most compact, or a row of its own.
     const least = cardHeightOf(Math.max(floor, MIN_CARD_W));
-    const most = total - Math.max(stripH, least + head);
-    /** The fit at the player's share of `total` for the pool, or (null) the fit's own split. */
-    const at = (s: number | null): { cardW: number; gridH: number; cols: number[] } => {
+    const most = total - Math.max(strips.compact, least + head);
+    /** The fit at the player's share of `total` for the pool, or (null) the fit's own split; `compact`: the strip's shape there. */
+    const at = (s: number | null): { cardW: number; gridH: number; cols: number[]; compact: boolean } => {
       if (s === null || most <= least) {
-        const cardW = Math.max(floor, largestCard((w) => gridH(w) + deckH(w) <= total, maxW));
-        return { cardW, gridH: gridH(cardW), cols: colsAt(cardW) };
+        const cardW = Math.max(floor, largestCard((w) => gridH(w) + deckH(w, strips.full) <= total, maxW));
+        return { cardW, gridH: gridH(cardW), cols: colsAt(cardW), compact: false };
       }
       const poolH = Math.min(most, Math.max(least, s * total));
+      const compact = total - poolH < strips.full;
+      const stripH = compact ? strips.compact : strips.full;
       // Everything still fits at 100%, now inside the player's split: the pool's grid in its height, the deck in the rest.
-      const cardW = Math.max(floor, largestCard((w) => gridH(w) <= poolH && deckH(w) <= total - poolH, maxW));
-      return { cardW, gridH: poolH, cols: colsAt(cardW) };
+      const cardW = Math.max(floor, largestCard((w) => gridH(w) <= poolH && deckH(w, stripH) <= total - poolH, maxW));
+      return { cardW, gridH: poolH, cols: colsAt(cardW), compact };
     };
     return { total, at };
   }, [gridBox, pilesBox, piles, landGroups, sideTiles.length, build]);
@@ -855,7 +856,7 @@ export function DeckEditor({
               />
             </div>
           </div>
-          <aside className="deck-editor__strip" ref={strip}>
+          <aside className="deck-editor__strip" ref={strip} data-testid="deck-strip" data-compact={fit?.compact === true ? '' : undefined}>
             <Curve curve={curve} />
             {allowBasics && (
               <div className="deck-editor__basics" data-testid="basics">
@@ -876,12 +877,12 @@ export function DeckEditor({
                     </div>
                   );
                 })}
-                <button type="button" className="deck-editor__auto" data-testid="basics-auto" title="suggest basic lands" onClick={autoBasics}>
-                  <i className="ms ms-land" aria-hidden="true" /> Auto
+                <button type="button" className="deck-editor__auto" data-testid="basics-auto" title="suggest basic lands" aria-label="Auto" onClick={autoBasics}>
+                  <i className="ms ms-land" aria-hidden="true" /> <span className="deck-editor__auto-label">Auto</span>
                 </button>
                 {mode === 'limited' && (
-                  <button type="button" className="deck-editor__auto" data-testid="deck-auto-build" title="build the whole deck" onClick={autoBuild}>
-                    <i className="ms ms-multicolor" aria-hidden="true" /> Auto build
+                  <button type="button" className="deck-editor__auto" data-testid="deck-auto-build" title="build the whole deck" aria-label="Auto build" onClick={autoBuild}>
+                    <i className="ms ms-multicolor" aria-hidden="true" /> <span className="deck-editor__auto-label">Auto build</span>
                   </button>
                 )}
               </div>
@@ -893,6 +894,25 @@ export function DeckEditor({
       <TopLayer />
     </div>
   );
+}
+
+/**
+ * The strip's content height in its full shape and in its compact one (`data-compact`): its content's,
+ * not its box's, which is stretched to the piles'. Read by setting the shape and putting it back, so
+ * the fit can choose the shape for a split before either is drawn.
+ */
+function stripHeights(el: HTMLElement): { full: number; compact: number } {
+  const was = el.hasAttribute('data-compact');
+  const content = (): number => {
+    const last = el.lastElementChild;
+    return last === null ? 0 : last.getBoundingClientRect().bottom - el.getBoundingClientRect().top;
+  };
+  el.removeAttribute('data-compact');
+  const full = content();
+  el.setAttribute('data-compact', '');
+  const compact = content();
+  if (!was) el.removeAttribute('data-compact');
+  return { full, compact };
 }
 
 /** The zoom, as the board's own pill draws it: the percentage is the reset, beside a − and a +. */

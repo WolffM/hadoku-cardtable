@@ -20,7 +20,7 @@ import {
 import { deckColorsByName, mainDeckSize, moveToMain, type Deck, type DeckColor } from '@hadoku/deck';
 import { LIBRARY_CARD_COSTS, LIBRARY_DECK_STYLES, type DeckStyle } from '@hadoku/deck/library';
 
-import { mainDeckColors } from '../components/DeckView.tsx';
+import { mainDeckColors } from '../components/DeckFacts.tsx';
 import { cardIndex, withSuggestedBasics } from '../deck/build.ts';
 import { artCredit, useAnyArtist } from '../draft/artists.ts';
 import { artReady, cardImageUrl } from '../draft/cardImage.ts';

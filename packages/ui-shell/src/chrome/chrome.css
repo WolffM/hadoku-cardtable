@@ -333,7 +333,6 @@
  */
 .cardtable-chrome .draft,
 .cardtable-chrome .board,
-.cardtable-chrome .deck,
 .cardtable-chrome .rooms,
 .cardtable-chrome .spectate {
   background-color: var(--color-bg);
@@ -341,8 +340,6 @@
 
 .cardtable-chrome .draft,
 .cardtable-chrome .board,
-.cardtable-chrome .deck,
-.cardtable-chrome .deckrow,
 .cardtable-chrome .rooms,
 .cardtable-chrome .spectate,
 .cardtable-chrome .conn,

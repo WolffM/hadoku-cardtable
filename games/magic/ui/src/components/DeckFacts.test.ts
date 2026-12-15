@@ -26,11 +26,10 @@
  * ## Two levels, on purpose
  *
  * `deckColorsByName` is exercised against the decklists directly — that is the
- * arm the room screen needs (§F), where a deck is a list of names. Then
- * `DeckView` and `DeckEditor` are rendered and cards are clicked INTO the
+ * arm the room screen needs (§F), where a deck is a list of names. Then the
+ * deck builder (`DeckEditor`) is rendered and cards are clicked INTO the
  * maindeck, which is the only way to prove the pips on screen follow the deck
- * rather than the pool: both components open with the whole pool in the
- * sideboard.
+ * rather than the pool: it opens with the whole pool in the sideboard.
  *
  * `.test.ts` + `createElement` and the jsdom pragma on line 1, for the reasons
  * `screens/lobby.test.ts` gives.
@@ -41,7 +40,7 @@ import { resolve } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { createElement } from 'react';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 import { parseDck, type DeckFile } from '@hadoku/carddata/dck';
 import { LIBRARY, deckPath, poolFixturePath, type FormatFamily, type LibraryCollection } from '@hadoku/deck/library';
@@ -51,7 +50,7 @@ import { DeckEditor } from '../deck/DeckEditor.tsx';
 import { deckFromPool, dckTextOf } from '../draft/deckFromPool.ts';
 
 import { deckColorsByName, foldDeckColors, manaTokensOf, type DeckColor } from '@hadoku/deck';
-import { DeckColors, DeckView } from './DeckView.tsx';
+import { DeckColors } from './DeckFacts.tsx';
 
 // A slow case's own budget, which must never undercut CI's (vitest.config.ts):
 // 20 s here, 60 s on a shared CI runner where the default is already 30 s.
@@ -169,15 +168,6 @@ function poolOfLibraryDeck(deck: DeckFile, fixture: FrozenPool): DraftCard[] {
 function pipsOnScreen(): string[] {
   const box = screen.getByTestId('deck-colors');
   return [...box.querySelectorAll('[data-color]')].map((el) => el.getAttribute('data-color') ?? '');
-}
-
-/** Move one named card from the sideboard into the maindeck. */
-function playCard(name: string, press: (row: HTMLElement) => void): void {
-  const row = screen
-    .getAllByTestId('deck-row')
-    .find((el) => el.getAttribute('data-card-name') === name);
-  if (row === undefined) throw new Error(`no row for ${name}`);
-  press(row);
 }
 
 /* ── the data half ───────────────────────────────────────────────────── */
@@ -382,51 +372,6 @@ describe('the pips a deck shows', () => {
   });
 });
 
-describe('DeckView follows the maindeck, not the pool', () => {
-  const press = (row: HTMLElement): void => {
-    fireEvent.click(within(row).getByTitle('↑'));
-  };
-
-  it("shows the colours of what has been played, as UW Delver's cards go in", () => {
-    const { deck, fixture } = libraryDeck(UW_DELVER.collection, UW_DELVER.file);
-    render(
-      createElement(DeckView, {
-        draftId: 'uw-delver-as-a-pool',
-        pool: poolOfLibraryDeck(deck, fixture),
-        onDownload: () => {},
-      }),
-    );
-
-    // Everything opens in the sideboard, so a pool of five colours would still
-    // be a deck of none.
-    expect(pipsOnScreen()).toEqual([]);
-
-    playCard('Delver of Secrets', press);
-    expect(pipsOnScreen()).toEqual(['U']);
-
-    playCard('Geist of Saint Traft', press);
-    expect(pipsOnScreen()).toEqual(['W', 'U']);
-
-    // `{R/P}`: a red card in the maindeck that the deck can cast for two life.
-    playCard('Gut Shot', press);
-    expect(pipsOnScreen()).toEqual(['W', 'U']);
-  });
-
-  it('counts basic lands as the colours they are', () => {
-    const { deck, fixture } = libraryDeck(MONO_GREEN.collection, MONO_GREEN.file);
-    render(
-      createElement(DeckView, {
-        draftId: 'mono-green-as-a-pool',
-        pool: poolOfLibraryDeck(deck, fixture),
-        onDownload: () => {},
-      }),
-    );
-    expect(pipsOnScreen()).toEqual([]);
-    fireEvent.click(screen.getByLabelText('one more Forest'));
-    expect(pipsOnScreen()).toEqual(['G']);
-  });
-});
-
 describe('DeckEditor shows the same colours over the same model', () => {
   /** The editor draws every card as a `CardTile`; a click on one moves it. */
   function pickCard(name: string): void {
@@ -453,5 +398,17 @@ describe('DeckEditor shows the same colours over the same model', () => {
     expect(pipsOnScreen()).toEqual(['U']);
     pickCard('Geist of Saint Traft');
     expect(pipsOnScreen()).toEqual(['W', 'U']);
+    // `{R/P}`: a red card in the maindeck that the deck can cast for two life.
+    pickCard('Gut Shot');
+    expect(pipsOnScreen()).toEqual(['W', 'U']);
+  });
+
+  it('counts basic lands as the colours they are', () => {
+    const { deck, fixture } = libraryDeck(MONO_GREEN.collection, MONO_GREEN.file);
+    const pool = poolOfLibraryDeck(deck, fixture);
+    render(createElement(DeckEditor, { mode: 'limited', draftId: 'mono-green-as-a-pool', pool, savedDeck: dckTextOf(deckFromPool('mono-green-as-a-pool', pool)) }));
+    expect(pipsOnScreen()).toEqual([]);
+    fireEvent.click(screen.getByLabelText('one more Forest'));
+    expect(pipsOnScreen()).toEqual(['G']);
   });
 });

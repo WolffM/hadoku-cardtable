@@ -67,6 +67,7 @@ import type { ConnectionState } from "@hadoku/game-ui/components/connection-stat
 import { viewerSeat, type DraftView } from "../draft/types.ts";
 import type { DraftAskView, DraftUse } from "@hadoku/shared";
 import { CardTile } from "./CardTile.tsx";
+import { CardBack } from "./CardBack.tsx";
 import {
   explainRejection,
   hiddenPackSize,
@@ -84,7 +85,6 @@ import {
 } from "../draft/table.ts";
 import { BurnPile, type BurnArrival } from "./BurnPile.tsx";
 import { ConnectionBanner } from "@hadoku/game-ui/components/ConnectionBanner.tsx";
-import { DeckView } from "./DeckView.tsx";
 import { useFitScale } from "./cardFit.ts";
 import { fitToWindow, PackDivider } from "./draftFit.tsx";
 import { useNewPackSound } from "../draft/packSound.ts";
@@ -146,11 +146,6 @@ export interface DraftScreenProps {
    * `connectionFacts(draft)`; see `@hadoku/game-ui/components/connection-state.ts`.
    */
   connection?: ConnectionState | null;
-  /**
-   * Where the finished deck's `.dck` goes. Absent means the browser downloads
-   * it, which is what production wants; a test passes one to read the bytes.
-   */
-  onDownloadDeck?: (filename: string, text: string) => void;
   /** The room's own bar, drawn at the top of the side column (`PodScreen`). */
   side?: ReactNode;
   /** A spectator's choice of whose pack and picks to watch. Absent: the seats are not pressable. */
@@ -169,7 +164,6 @@ export function DraftScreen({
   onUse,
   onLean,
   connection = null,
-  onDownloadDeck,
   side,
   onWatch,
   buildStore = null,
@@ -389,114 +383,100 @@ export function DraftScreen({
 
       <div
         className={
-          complete
-            ? "draft__body draft__body--complete"
-            : burnPile
-              ? "draft__body draft__body--burns"
-              : "draft__body"
+          burnPile ? "draft__body draft__body--burns" : "draft__body"
         }
         ref={fitToWindow}
       >
         <main className="draft__main" ref={mainRef}>
-          {complete ? (
-            <DeckView
-              draftId={view.draftId}
-              pool={pool}
-              {...(onDownloadDeck ? { onDownload: onDownloadDeck } : {})}
+          {rope !== undefined && (
+            <PickRope
+              timer={rope}
+              pickKey={pickKey}
             />
-          ) : (
-            <>
-              {rope !== undefined && (
-                <PickRope
-                  timer={rope}
-                  pickKey={pickKey}
-                />
-              )}
-              {asks.map((a) => (
-                <section
-                  key={a.id}
-                  className="draft__ask"
-                  data-testid="draft-ask"
-                  data-ask={a.id}
-                  data-source={a.source}
-                  role="group"
-                  aria-label={a.source}
-                >
-                  <h2 className="draft__ask-title">
-                    {a.source}: {a.title}
-                  </h2>
-                  <div className="draft__ask-choices">
-                    {a.options?.map((o) => (
-                      <button
-                        key={o.key}
-                        type="button"
-                        className="button"
-                        data-testid="draft-ask-option"
-                        data-key={o.key}
-                        disabled={stalled}
-                        onClick={() => onAnswer?.(a.id, o.key)}
-                      >
-                        {o.label}
-                      </button>
-                    ))}
-                    {a.cards?.map((c) => (
-                      <CardTile
-                        key={c.cardId}
-                        card={c}
-                        disabled={stalled}
-                        onPick={(cardId) => onAnswer?.(a.id, cardId)}
-                      />
-                    ))}
-                  </div>
-                </section>
-              ))}
-              {hidden > 0 && asks.length === 0 && !awaiting && (
-                <button
-                  type="button"
-                  className="button"
-                  data-testid="draft-blind-pick"
-                  data-cards={hidden}
-                  disabled={stalled}
-                  onClick={() => onPick?.("blind", burning ? { burn: true } : undefined)}
-                >
-                  Draft a card at random
-                </button>
-              )}
-              {burnPile && <BurnPile cards={burned} recentlyAdded={recentlyBurned} />}
-              <PackView
-                cards={waiting ? [] : visiblePack(state)}
-                layout={layout}
-                onPick={watching ? undefined : handlePick}
-                onLift={setLift}
-                // Only a timed pick of the seat's own has anything to lean toward.
-                onLean={watching || rope === undefined ? undefined : onLean}
-                disabled={!watching && (blocked !== null || stalled)}
-                emptyNote={emptyNote}
-                chosen={first}
-                burn={burning}
-              />
-              {!spectating && <PackDivider />}
-              {!spectating && (
-                <PoolView
-                  cards={pool}
-                  recentlyAdded={recentlyAdded}
-                  sideboard={build.sideboard}
-                  layout={build.layout}
-                  {...(watching
-                    ? {}
-                    : {
-                        onMove: build.move,
-                        onLayout: build.arrange,
-                        dropping: lift,
-                      })}
-                  owner={
-                    view.viewer.kind === "watcher"
-                      ? (view.seats[view.viewer.seatId]?.displayName ?? null)
-                      : null
-                  }
-                />
-              )}
-            </>
+          )}
+          {asks.map((a) => (
+            <section
+              key={a.id}
+              className="draft__ask"
+              data-testid="draft-ask"
+              data-ask={a.id}
+              data-source={a.source}
+              role="group"
+              aria-label={a.source}
+            >
+              <h2 className="draft__ask-title">
+                {a.source}: {a.title}
+              </h2>
+              <div className="draft__ask-choices">
+                {a.options?.map((o) => (
+                  <button
+                    key={o.key}
+                    type="button"
+                    className="button"
+                    data-testid="draft-ask-option"
+                    data-key={o.key}
+                    disabled={stalled}
+                    onClick={() => onAnswer?.(a.id, o.key)}
+                  >
+                    {o.label}
+                  </button>
+                ))}
+                {a.cards?.map((c) => (
+                  <CardTile
+                    key={c.cardId}
+                    card={c}
+                    disabled={stalled}
+                    onPick={(cardId) => onAnswer?.(a.id, cardId)}
+                  />
+                ))}
+              </div>
+            </section>
+          ))}
+          {hidden > 0 && asks.length === 0 && !awaiting && (
+            <button
+              type="button"
+              className="button"
+              data-testid="draft-blind-pick"
+              data-cards={hidden}
+              disabled={stalled}
+              onClick={() => onPick?.("blind", burning ? { burn: true } : undefined)}
+            >
+              Draft a card at random
+            </button>
+          )}
+          {burnPile && <BurnPile cards={burned} recentlyAdded={recentlyBurned} />}
+          <PackView
+            cards={waiting ? [] : visiblePack(state)}
+            layout={layout}
+            onPick={watching ? undefined : handlePick}
+            onLift={setLift}
+            // Only a timed pick of the seat's own has anything to lean toward.
+            onLean={watching || rope === undefined ? undefined : onLean}
+            disabled={!watching && (blocked !== null || stalled)}
+            emptyNote={emptyNote}
+            chosen={first}
+            burn={burning}
+          />
+          {!spectating && <PackDivider />}
+          {!spectating && (
+            <PoolView
+              cards={pool}
+              recentlyAdded={recentlyAdded}
+              sideboard={build.sideboard}
+              layout={build.layout}
+              {...(watching
+                ? {}
+                : {
+                    onMove: build.move,
+                    onLayout: build.arrange,
+                    dropping: lift,
+                  })}
+              owner={
+                view.viewer.kind === "watcher"
+                  ? (view.seats[view.viewer.seatId]?.displayName ?? null)
+                  : null
+              }
+            />
           )}
         </main>
         {/* One column: the room's bar and the pod as a circle with the pack and pick at its
@@ -740,7 +720,7 @@ export const GHOST_PACK = 15;
 
 /**
  * The pack as `PackView` lays it out, dealt face down: the same fit (`usePackFit`), the same slots, fan
- * or grid. Here, not beside the pack: its backs are `card-back.css`'s, which this screen's tree reaches.
+ * or grid, its slots holding `CardBack`s.
  */
 export function PackSkeleton({ layout }: { layout: PackLayout }) {
   const { measure, box, desktopFan, mode, style } = usePackFit(layout, GHOST_PACK);
@@ -759,7 +739,7 @@ export function PackSkeleton({ layout }: { layout: PackLayout }) {
               data-focused={mode === "fan" && i === 0 ? "" : undefined}
               style={x === null ? undefined : ({ "--fan-x": `${x.toFixed(1)}px`, zIndex: fanLayer(i, 0, GHOST_PACK) } as CSSProperties)}
             >
-              <span className="card-back draft-ghost__card" />
+              <CardBack className="draft-ghost__card" />
             </div>
           );
         })}

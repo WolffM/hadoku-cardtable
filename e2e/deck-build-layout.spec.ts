@@ -144,6 +144,44 @@ test.describe('on a taller window', () => {
   // Room past the deck's strip of counters, so the line has somewhere to go.
   test.use({ viewport: { width: 1600, height: 1200 } });
 
+  test('dragged low, the strip beside the deck goes compact, so the deck can be shorter than the full strip; everything in it still shows', async ({ page }) => {
+    // The operator, 2026-12-14: "can we do something to allow dragging the vertical divider further down? … the
+    // content on the right side for the mana buttons and the curve indicator". The full strip (curve, five
+    // basics, Auto, Auto build) was the deck's floor; compact, its basics pair up and the Autos are icons.
+    await page.goto(`${base}src/fit/deck.html`);
+    await expect(page.getByTestId('deck-editor')).toHaveAttribute('data-fit', '', { timeout: 30_000 });
+    const strip = page.getByTestId('deck-strip');
+    const content = (): Promise<number> => strip.evaluate((el) => el.lastElementChild!.getBoundingClientRect().bottom - el.getBoundingClientRect().top);
+    await expect(strip).not.toHaveAttribute('data-compact');
+    const full = await content();
+
+    const line = page.getByTestId('pool-divider');
+    const b = (await line.boundingBox())!;
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width / 2, b.y + 2000, { steps: 10 });
+    await page.mouse.up();
+
+    await expect(strip).toHaveAttribute('data-compact', '');
+    const deckH = await page.getByTestId('deck-area').evaluate((el) => el.getBoundingClientRect().height);
+    expect(deckH, `the deck went below the full strip's ${full} px`).toBeLessThan(full);
+    // Every stepper and both Autos inside the strip's box: compact, not clipped.
+    const clipped = await strip.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return [...el.querySelectorAll('button')].filter((btn) => {
+        const r = btn.getBoundingClientRect();
+        return r.height === 0 || r.top < box.top - 0.5 || r.bottom > box.bottom + 0.5 || r.left < box.left - 0.5 || r.right > box.right + 0.5;
+      }).map((btn) => btn.getAttribute('aria-label') ?? btn.textContent);
+    });
+    expect(clipped, 'buttons outside the strip').toEqual([]);
+    await page.getByTestId('basic-Forest-more').click();
+    await expect(page.getByTestId('basic-Forest-count')).toHaveText('1');
+
+    await line.dblclick();
+    await expect(strip).not.toHaveAttribute('data-compact');
+    expect(await content()).toBeCloseTo(full, 0);
+  });
+
   test("the line between the pool and the deck is the draft's: dragged, the pool takes the height above it; kept over a reload; arrow keys move it; a double-click resets it", async ({ page }) => {
     await page.goto(`${base}src/fit/deck.html`);
     const editor = page.getByTestId('deck-editor');

@@ -27,7 +27,6 @@ import { DeckEditor, type SaveOutcome } from './DeckEditor.tsx';
 import { buildLimitedDeck } from '@hadoku/draft/deckbuild';
 import { transformOf } from './pan.ts';
 import { DeckScreen } from '../screens/DeckScreen.tsx';
-import { DeckView } from '../components/DeckView.tsx';
 import { mountInspector } from '../play/inspect/index.ts';
 import { TopLayer } from '@hadoku/game-ui/topLayer.tsx';
 import { currentRoute } from '@hadoku/game-ui/screens/route.ts';
@@ -589,20 +588,6 @@ describe('DeckEditor — limited', () => {
     expect(screen.getByTestId('deck-meter').getAttribute('aria-valuemax'), 'no rules: Limited’s 40').toBe('40');
     expect(screen.queryByTestId('deck-points')).toBeNull();
     expect(screen.queryByTestId('deck-rules')).toBeNull();
-  });
-
-  it("the finished draft's deck view checks by the room's rules too", () => {
-    const rules = { minMain: 20, banned: ['Giver of Runes'], points: { 'Mother of Runes': 3 }, maxPoints: 2 };
-    render(createElement(DeckView, { draftId: DRAFT_ID, pool: POOL, onDownload: () => {}, rules }));
-    expect(screen.getByText('maindeck, 20 minimum')).toBeTruthy();
-    expect(screen.getByTestId('deck-points').textContent).toBe('3/2');
-    const problems = within(screen.getByTestId('deck-problems'))
-      .getAllByRole('listitem')
-      .map((li) => li.textContent!);
-    expect(problems).toContain('3 points, the limit is 2');
-    expect(problems.some((p) => p.includes('Giver of Runes'))).toBe(true);
-    expect(problems.some((p) => p.includes('at least 20')), 'the room’s floor, not Limited’s').toBe(true);
-    expect(problems.some((p) => p.includes('at least 40'))).toBe(false);
   });
 
   it('Auto sets the basics Forge would suggest, and the deck reaches 40', () => {

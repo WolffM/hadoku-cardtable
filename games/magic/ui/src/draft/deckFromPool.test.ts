@@ -32,7 +32,6 @@ import {
 } from '@hadoku/deck';
 
 import {
-  dckFilename,
   dckTextOf,
   deckFromPool,
   defaultDeckName,
@@ -185,21 +184,3 @@ describe('the exported .dck round-trips through the real parser', () => {
   });
 });
 
-describe('the file name', () => {
-  it('is a slug of the deck name and always ends in .dck', () => {
-    expect(dckFilename(deckFromPool('draft:fx-open', []))).toBe('cube-draft-draft-fx-open.dck');
-  });
-
-  it('cannot produce a path separator, whatever the draft id holds', () => {
-    const deck = deckFromPool('../../etc/passwd', []);
-    const name = dckFilename(deck);
-    expect(name).not.toContain('/');
-    expect(name).not.toContain('\\');
-    expect(name).not.toContain('..');
-    expect(name.endsWith('.dck')).toBe(true);
-  });
-
-  it('never degenerates to a bare extension', () => {
-    expect(dckFilename({ name: '///', main: [], sideboard: [], basics: [] })).toBe('draft.dck');
-  });
-});

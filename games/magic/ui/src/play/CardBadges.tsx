@@ -17,6 +17,7 @@
 import { createContext, useContext, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 
 import { CardTile } from '../components/CardTile.tsx';
+import { CardBack } from '../components/CardBack.tsx';
 import { colorWordToken, ManaPip } from '../components/ManaPip.tsx';
 import { boardPT, type BoardCard, type BoardCardChoice, type BoardCardState, type BoardCardWaiting, type PTState } from './board-view.ts';
 import { counterGlyph, keywordGlyph, keywordTags } from './card-words.ts';
@@ -234,7 +235,7 @@ export function HeldCards({ entry }: { entry: BoardCard }) {
     <span className="board-card__held" aria-label={`${entry.card.name} holds`}>
       {holds.map((h) => (
         <span key={h.id} className="board-card__held-card" data-held={h.id}>
-          {h.card === null ? <span className="card-back" data-card-back="" aria-hidden="true" /> : <CardTile card={h.card} />}
+          {h.card === null ? <CardBack faceDown /> : <CardTile card={h.card} />}
         </span>
       ))}
     </span>

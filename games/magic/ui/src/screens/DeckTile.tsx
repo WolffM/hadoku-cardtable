@@ -7,7 +7,7 @@
  */
 import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react';
 
-import { DeckColors } from '../components/DeckView.tsx';
+import { DeckColors } from '../components/DeckFacts.tsx';
 import { DeckArt, type DeckOption } from './deckChooser.tsx';
 import { DeckStyleTag } from './DeckStyleTag.tsx';
 
