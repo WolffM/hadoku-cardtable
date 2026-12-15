@@ -629,7 +629,8 @@ function tabOf(format: string, formats: readonly TableFormat[]): BuildTab {
  * The formats a built deck may be for, as the room's own picker draws them (`FormatTabs`, `YearSlider`;
  * the operator, 2026-12-14, of the dropdown: "start by choosing the first set … and then the time
  * period"): a tab for each, then, under a family with eras, the era by its year. A family keeps the era
- * it is on; choosing it fresh takes its newest.
+ * it is on; choosing it fresh takes its newest. A family's tab is drawn once its eras have loaded;
+ * Canadian Highlander and Free play need nothing loaded and are pressable at once.
  */
 function FormatPicker({ formats, value, onChange }: { formats: readonly TableFormat[] | null; value: string; onChange: (id: string) => void }) {
   const all = formats ?? [];
@@ -651,7 +652,7 @@ function FormatPicker({ formats, value, onChange }: { formats: readonly TableFor
   const family = tab === 'chl' || tab === 'free' ? null : tab;
   return (
     <div className="lobby__formatrow" data-testid="built-format" data-format={value}>
-      <FormatTabs tabs={tabs} value={tab} disabled={formats === null} testId="built-format" onChoose={choose} />
+      <FormatTabs tabs={tabs} value={tab} testId="built-format" onChoose={choose} />
       {family !== null && (
         <YearSlider
           testId="built-year"

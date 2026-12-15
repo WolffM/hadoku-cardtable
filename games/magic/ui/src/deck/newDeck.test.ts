@@ -163,9 +163,8 @@ describe('#/decks/new', () => {
     // The format's tabs: Free play first chosen, then a family, which takes its newest era and draws its years.
     expect(screen.getByTestId('built-format-tab-free').getAttribute('aria-selected')).toBe('true');
     expect(screen.queryByTestId('built-year')).toBeNull();
-    await waitFor(() => expect((screen.getByTestId('built-format-tab-standard') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(await screen.findByTestId('built-format-tab-standard'));
     expect(screen.queryByTestId('built-format-tab-modern')).toBeNull();
-    fireEvent.click(screen.getByTestId('built-format-tab-standard'));
     expect(screen.getByTestId('built-format').dataset['format']).toBe(ERA.id);
     expect(screen.getByTestId('built-format-tab-standard').getAttribute('aria-selected')).toBe('true');
     expect(screen.getByTestId('built-year-year').getAttribute('aria-valuetext')).toBe('2010');
