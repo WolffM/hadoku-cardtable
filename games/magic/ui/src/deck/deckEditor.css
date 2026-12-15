@@ -816,7 +816,6 @@
 }
 
 .deck-built__name,
-.deck-built__format,
 .deck-built__save,
 .deck-built__delete,
 .deck-built__search > input {
@@ -834,11 +833,6 @@
   min-width: 0;
   max-width: 320px;
   font-weight: 600;
-}
-
-.deck-built__format {
-  flex: 0 1 200px;
-  min-width: 0;
 }
 
 .deck-built__save {

@@ -598,9 +598,11 @@
  * height in every mode (Classic's era `<select>` would otherwise stand 4px over the pills), and a
  * control a mode adds later takes it too (`e2e/room-header-height.spec.ts`). Classic's tabs name its
  * year slider with no label beside them. The large mode tiles a room with no mode yet draws are a
- * different thing, not a bar.
+ * different thing, not a bar. The deck builder's format row is the same row outside a room, so it
+ * takes the same height.
  */
-.lobby__card {
+.lobby__card,
+.lobby__formatrow {
   --lobby-control-h: calc(0.7rem + 2px + 12px * 1.4);
 }
 

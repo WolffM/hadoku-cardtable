@@ -737,7 +737,7 @@
  },
  {
   "context": "",
-  "selector": ".lobby__card",
+  "selector": ".lobby__card, .lobby__formatrow",
   "declarations": [
    "--lobby-control-h: calc(0.7rem + 2px + 12px * 1.4)"
   ]

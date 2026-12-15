@@ -95,7 +95,9 @@ import {
 } from '../deck/builtDecks.ts';
 import { dckTextOf, savedBuild } from '../draft/deckFromPool.ts';
 import type { DraftCard } from '../draft/types.ts';
-import { FORMAT_TABS, erasOf, type TableFormat } from './tables.ts';
+import { FORMAT_TABS, erasOf, isEra, type FormatFamily, type TableFormat } from './tables.ts';
+import { eraStops, FormatTabs, type FormatTab } from './constructed-mode/FormatTabs.tsx';
+import { YearSlider } from '../components/YearSlider.tsx';
 import { deckStoreClient, type DeckStoreClient, type Mine } from '../deck/deckStore.ts';
 import { BackLink } from './BackLink.tsx';
 import { navigate } from '@hadoku/game-ui/screens/route.ts';
@@ -530,7 +532,6 @@ function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, brow
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
-        <FormatSelect formats={formats} value={format} onChange={setFormat} />
         <button
           type="button"
           className="deck-built__save"
@@ -551,6 +552,7 @@ function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, brow
           </button>
         )}
       </nav>
+      <FormatPicker formats={formats} value={format} onChange={setFormat} />
       {pasting && <PasteDeck lookup={lookup} onClose={() => setPasting(false)} onOpen={takePasted} />}
       {fault !== null && (
         <p className="ct-error deck-screen__error" role="alert" data-testid="built-error">
@@ -614,24 +616,51 @@ function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, brow
   );
 }
 
-/** The formats a built deck may be for: "Any card", Canadian Highlander, then each family's eras, newest first. */
-function FormatSelect({ formats, value, onChange }: { formats: readonly TableFormat[] | null; value: string; onChange: (id: string) => void }) {
+/** A built deck's format, as a tab: one of the four families with eras, Canadian Highlander, or Free play. */
+type BuildTab = FormatFamily | 'chl' | 'free';
+
+/** The tab a format is under: an era's family, Canadian Highlander's own, or Free play's (any card at all). */
+function tabOf(format: string, formats: readonly TableFormat[]): BuildTab {
+  if (format === CHL_FORMAT) return 'chl';
+  return formats.find((f) => f.id === format && isEra(f))?.family ?? 'free';
+}
+
+/**
+ * The formats a built deck may be for, as the room's own picker draws them (`FormatTabs`, `YearSlider`;
+ * the operator, 2026-12-14, of the dropdown: "start by choosing the first set … and then the time
+ * period"): a tab for each, then, under a family with eras, the era by its year. A family keeps the era
+ * it is on; choosing it fresh takes its newest.
+ */
+function FormatPicker({ formats, value, onChange }: { formats: readonly TableFormat[] | null; value: string; onChange: (id: string) => void }) {
+  const all = formats ?? [];
+  const tabs: FormatTab<BuildTab>[] = [
+    ...FORMAT_TABS.filter((t) => erasOf(all, t.id).length > 0),
+    { id: 'chl', label: CANADIAN_HIGHLANDER.name },
+    { id: 'free', label: 'Free play' },
+  ];
+  const tab = tabOf(value, all);
+  const choose = (next: BuildTab): void => {
+    if (next === tab) return;
+    if (next === 'chl') onChange(CHL_FORMAT);
+    else if (next === 'free') onChange(FREE_PICK);
+    else {
+      const newest = erasOf(all, next)[0];
+      if (newest !== undefined) onChange(newest.id);
+    }
+  };
+  const family = tab === 'chl' || tab === 'free' ? null : tab;
   return (
-    <select className="deck-built__format" data-testid="built-format" aria-label="format" value={value} disabled={formats === null} onChange={(e) => onChange(e.target.value)}>
-      <option value={FREE_PICK}>Any card</option>
-      <option value={CHL_FORMAT}>{CANADIAN_HIGHLANDER.name}</option>
-      {FORMAT_TABS.map((tab) => {
-        const eras = erasOf(formats ?? [], tab.id);
-        return eras.length === 0 ? null : (
-          <optgroup key={tab.id} label={tab.label}>
-            {eras.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.name}
-              </option>
-            ))}
-          </optgroup>
-        );
-      })}
-    </select>
+    <div className="lobby__formatrow" data-testid="built-format" data-format={value}>
+      <FormatTabs tabs={tabs} value={tab} disabled={formats === null} testId="built-format" onChoose={choose} />
+      {family !== null && (
+        <YearSlider
+          testId="built-year"
+          label={`${FORMAT_TABS.find((t) => t.id === family)!.label} year`}
+          stops={eraStops(erasOf(all, family))}
+          value={value}
+          onChange={onChange}
+        />
+      )}
+    </div>
   );
 }

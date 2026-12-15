@@ -80,3 +80,42 @@ test("New deck lists the format's cards before a name is typed, pages on as the 
     await alice.context.close();
   }
 });
+
+test("the format is a tab, and a family's year is its slider: Canadian Highlander counts to 100, a year narrows the list to its sets", async ({ browser }) => {
+  test.setTimeout(2 * 60_000);
+  const alice = await openFriend(browser, 'alice');
+  try {
+    const page = alice.page;
+    await page.goto(`${PREFIX}/#/decks/new`);
+    await expect(page.getByTestId('deck-editor')).toHaveAttribute('data-mode', 'build', { timeout: UI_TIMEOUT });
+    const picker = page.getByTestId('built-format');
+    const meter = page.getByTestId('deck-meter');
+    await expect(page.getByTestId('built-format-tab-free')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('built-year')).toHaveCount(0);
+    await expect(meter).toHaveText('0/60');
+
+    // A family: its newest year, on its slider.
+    await page.getByTestId('built-format-tab-modern').click({ timeout: UI_TIMEOUT });
+    const newest = await picker.getAttribute('data-format');
+    const year = /^modern-(\d{4})-/.exec(newest ?? '')?.[1];
+    expect(year, "Modern's newest era").toBeDefined();
+    await expect(page.getByTestId('built-year')).toBeVisible();
+    await expect(page.getByTestId('built-year-year')).toHaveAttribute('aria-valuetext', year!);
+
+    // A year earlier is an era of its own, and the list is that era's.
+    await page.getByTestId('built-year-earlier').click();
+    await expect.poll(() => picker.getAttribute('data-format'), { timeout: UI_TIMEOUT }).not.toBe(newest);
+    await expect(page.getByTestId('search-result').first()).toBeVisible({ timeout: UI_TIMEOUT });
+
+    // Canadian Highlander: no years, a hundred cards.
+    await page.getByTestId('built-format-tab-chl').click();
+    await expect(page.getByTestId('built-year')).toHaveCount(0);
+    await expect(meter).toHaveText('0/100');
+
+    await page.getByTestId('built-format-tab-free').click();
+    await expect(picker).toHaveAttribute('data-format', 'free');
+    await expect(meter).toHaveText('0/60');
+  } finally {
+    await alice.context.close();
+  }
+});

@@ -220,8 +220,9 @@ tab, and a draft room's Cube and Set tabs, have one search box and one sort:
 newest (the default), most drafted, most played or name. A star on a cube or
 set keeps it first in every sort, in the Library and in every room.
 **New deck** opens the deck builder on
-nothing. Pick a format (any era a room offers, Any card or Canadian
-Highlander) and its cards are listed at once, more of them as you scroll (from
+nothing. Pick a format from its tabs (Standard, Modern, Legacy, Vintage,
+Canadian Highlander or Free play) and, for the first four, its year on the
+slider a room uses; the deck count says how many cards it needs, and its cards are listed at once, more of them as you scroll (from
 between the cards: over a card the wheel turns its faces). The
 type, mana value and colour chips and the search box narrow the whole format,
 not just what is shown. Press cards in, up to four of each, with basics from

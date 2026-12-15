@@ -160,8 +160,15 @@ describe('#/decks/new', () => {
     expect(search.asked.at(-1)).toEqual({ q: '', sets: [], page: { sort: 'mv', filter: { colors: new Set(), type: null, mv: null, pointed: false }, offset: 0 } });
     expect(results().map((r) => r.dataset['name'])).toEqual(sortCards(ALL, 'mv', (c) => c).map((c) => c.name));
 
-    await waitFor(() => expect((screen.getByTestId('built-format') as HTMLSelectElement).disabled).toBe(false));
-    fireEvent.change(screen.getByTestId('built-format'), { target: { value: ERA.id } });
+    // The format's tabs: Free play first chosen, then a family, which takes its newest era and draws its years.
+    expect(screen.getByTestId('built-format-tab-free').getAttribute('aria-selected')).toBe('true');
+    expect(screen.queryByTestId('built-year')).toBeNull();
+    await waitFor(() => expect((screen.getByTestId('built-format-tab-standard') as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.queryByTestId('built-format-tab-modern')).toBeNull();
+    fireEvent.click(screen.getByTestId('built-format-tab-standard'));
+    expect(screen.getByTestId('built-format').dataset['format']).toBe(ERA.id);
+    expect(screen.getByTestId('built-format-tab-standard').getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByTestId('built-year-year').getAttribute('aria-valuetext')).toBe('2010');
     fireEvent.change(screen.getByTestId('card-search'), { target: { value: SPELL.name.slice(0, 4) } });
     await waitFor(() => expect(search.asked.at(-1)).toMatchObject({ q: SPELL.name.slice(0, 4), sets: ERA.sets }));
     await waitFor(() => expect(results().every((r) => r.dataset['name']!.toLowerCase().includes(SPELL.name.slice(0, 4).toLowerCase()))).toBe(true));
@@ -286,7 +293,7 @@ describe('#/decks/new', () => {
     const tables = stubTables();
     render(createElement(DeckScreen, props('new', stubBuilt(), search, tables)));
     await screen.findByTestId('deck-editor');
-    fireEvent.change(screen.getByTestId('built-format'), { target: { value: CHL_FORMAT } });
+    fireEvent.click(screen.getByTestId('built-format-tab-chl'));
     const find = async (name: string): Promise<HTMLElement> => {
       fireEvent.change(screen.getByTestId('card-search'), { target: { value: name } });
       await waitFor(() => expect(results().some((r) => r.dataset['name'] === name)).toBe(true));
@@ -342,7 +349,7 @@ describe('#/decks/new', () => {
     expect(screen.getByTestId('deck-meter').textContent).toBe('4/100');
     expect(tables.checks).toEqual([]);
 
-    fireEvent.change(screen.getByTestId('built-format'), { target: { value: 'free' } });
+    fireEvent.click(screen.getByTestId('built-format-tab-free'));
     expect(screen.queryByTestId('pointed-only')).toBeNull();
     await waitFor(() => expect(results().length).toBeGreaterThan(CHL_CARDS.length));
     expect(screen.queryByTestId('card-points')).toBeNull();
@@ -357,7 +364,7 @@ describe('#/decks/new', () => {
     render(createElement(DeckScreen, props(legal.deck.id, built, stubBrowse(), tables)));
     await screen.findByTestId('deck-editor');
     expect(count()).toBe(100);
-    expect((screen.getByTestId('built-format') as HTMLSelectElement).value).toBe(CHL_FORMAT);
+    expect(screen.getByTestId('built-format-tab-chl').getAttribute('aria-selected')).toBe('true');
     await waitFor(() => expect(screen.getByTestId('deck-meter').dataset['verdict']).toBe('legal'));
 
     cleanup();
