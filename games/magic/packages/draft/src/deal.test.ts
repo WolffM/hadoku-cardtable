@@ -273,6 +273,24 @@ describe('deal — set-cube: the plan\'s set-cube style is dealt exactly like a 
     }
   });
 
+  // A player's report, 2026-12-15: a 360-card cube holding 100 Black Lotus dealt one Lotus to
+  // most packs and nothing but Lotus to the last ones, because a pack refused a name it held.
+  it('a cube with many copies of one card deals them where the shuffle put them', () => {
+    const lotus = draftCard({ cardId: 'lotus', name: 'Black Lotus', manaCost: [], manaValue: 0 });
+    const cube = [...makeCube('rest', 260), ...Array.from({ length: 100 }, () => lotus)];
+    const plan: DraftPlan = { rounds: [0, 1, 2].map(() => ({ kind: 'cube' as const, cubeId: 'lotus' })) as DraftPlan['rounds'] };
+    const perPack: number[] = [];
+    for (let seed = 0; seed < 20; seed++) {
+      const packs = deal(plan, () => cube, `lotus-${seed}`, 8, 15).flat();
+      const counts = packs.map((pack) => pack.filter((c) => c.name === 'Black Lotus').length);
+      expect(counts.reduce((a, b) => a + b, 0), `seed ${seed}`).toBe(100);
+      perPack.push(...counts);
+    }
+    // 15 of 360 with 100 marked: 4.2 a pack on average, and 13 or more in one about once in 10^6 packs.
+    expect(Math.max(...perPack)).toBeLessThan(13);
+    expect(perPack.filter((n) => n >= 2).length / perPack.length).toBeGreaterThan(0.9);
+  });
+
   it('two DIFFERENT sets in a custom plan each deal from their own non-basic list (ALA + ALA Reborn composes the same way two cubes do)', () => {
     const alaSources = (src: PoolSource): readonly DraftCard[] => {
       if (src.kind === 'set' && src.code === 'ALA') return makeSet('ALA', 180);

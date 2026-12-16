@@ -34,7 +34,10 @@
  * would run past the end of that pass starts seeing a name again. Each later
  * pass is a FRESH shuffle of its own (the operator, 2026-11-07: a replayed
  * pass made ROE's round-2 last pack a near-copy of seat 1's first pack, "we
- * should not be doing that"), and no pack takes a name it already holds. `poolShortfall` answers "how short" as a value, for a caller that
+ * should not be doing that"), and a pack dealt across the end of a pass takes
+ * no name from the new pass that it took from the old one. Within one pass a
+ * pack holds whatever the shuffle gave it, so a cube that lists a card many
+ * times deals those copies evenly. `poolShortfall` answers "how short" as a value, for a caller that
  * wants to say so before dealing at all.
  *
  * ## Realistic rounds are not sliced from a pool at all
@@ -110,19 +113,23 @@ interface Cursor {
 }
 
 /**
- * The next card for a pack holding `held`: the next of this pass not already in the pack, swapped
- * forward so the pass stays a whole permutation of the pool. Past the end of a pass, a new pass in
- * a fresh order (its own seed; the first pass's seed is unchanged, so a first pass deals as it did).
+ * The next card for `pack`: the next of this pass, in the order it was shuffled, so a cube that
+ * lists a card many times deals its copies wherever the shuffle put them. Past the end of a pass,
+ * a new pass in a fresh order (its own seed; the first pass's seed is unchanged, so a first pass
+ * deals as it did), and what the pack already took becomes `carried`: the new pass hands this pack
+ * none of those names, swapping a later card forward so the pass stays a whole permutation of the
+ * pool. A pass that has nothing else left gives the repeat.
  */
-function nextCard(cursor: Cursor, seed: string, held: ReadonlySet<string>): DraftCard {
+function nextCard(cursor: Cursor, seed: string, pack: readonly DraftCard[], carried: Set<string>): DraftCard {
   if (cursor.pos >= cursor.shuffled.length) {
     cursor.pass += 1;
     cursor.shuffled = shuffle(cursor.pool, derive(seed, 'deal', cursor.key, 'pass', cursor.pass));
     cursor.pos = 0;
+    for (const card of pack) carried.add(card.name);
   }
   const order = cursor.shuffled;
   let at = cursor.pos;
-  while (at < order.length && held.has(order[at]!.name)) at++;
+  while (at < order.length && carried.has(order[at]!.name)) at++;
   if (at < order.length && at !== cursor.pos) [order[cursor.pos], order[at]] = [order[at]!, order[cursor.pos]!];
   return order[cursor.pos++]!;
 }
@@ -212,12 +219,8 @@ function dealAll(
     const round: DraftCard[][] = [];
     for (let s = 0; s < seatCount; s++) {
       const pack: DraftCard[] = [];
-      const held = new Set<string>();
-      for (let i = 0; i < size; i++) {
-        const card = nextCard(cursor, seed, held);
-        pack.push(card);
-        held.add(card.name);
-      }
+      const carried = new Set<string>();
+      for (let i = 0; i < size; i++) pack.push(nextCard(cursor, seed, pack, carried));
       round.push(opened(src, pack).map((card, i) => withDealtId(card, r, s, i)));
     }
     rounds.push(round);
