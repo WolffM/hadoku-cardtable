@@ -1,5 +1,5 @@
 /*
- * A deck's name, and — once its tournament is over — renaming and deleting it.
+ * A deck's name, a copy of it as a built deck, and — once its tournament is over — renaming and deleting it.
  * The head of the Decks page's editor (`DeckScreen`, standalone): the tiles are
  * the room's own deck chooser, and a tile is one button, so its actions live
  * where the deck is opened (the operator, 2026-10-19). The delete is also each
@@ -15,7 +15,20 @@ import './LibraryScreen.css';
 import '@hadoku/game-ui/components/Button.css';
 import { uiLength } from '@hadoku/ui-shell/settings';
 
-export function DeckManage({ deck, client, onRenamed, onDeleted }: { deck: MyDeck; client: MyDecksClient; onRenamed: (deck: MyDeck) => void; onDeleted: () => void }) {
+export function DeckManage({
+  deck,
+  client,
+  onRenamed,
+  onDeleted,
+  onCopy,
+}: {
+  deck: MyDeck;
+  client: MyDecksClient;
+  onRenamed: (deck: MyDeck) => void;
+  onDeleted: () => void;
+  /** A copy of this deck as a built one: a drafted deck's own cards and art never change, its copy's may. */
+  onCopy?: (() => void) | undefined;
+}) {
   const [naming, setNaming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [fault, setFault] = useState<string | null>(null);
@@ -67,6 +80,11 @@ export function DeckManage({ deck, client, onRenamed, onDeleted }: { deck: MyDec
         <strong className="decks__name" data-testid="decks-name">
           {deck.name}
         </strong>
+      )}
+      {naming === null && onCopy !== undefined && (
+        <button type="button" className="decks__icon ct-action" aria-label="Copy" data-testid="decks-copy" onClick={onCopy}>
+          <Icon name="copy" size={uiLength('0.9rem')} />
+        </button>
       )}
       {naming === null && (
         <DeleteConfirm deck={deck} client={client} onDeleted={onDeleted} testId="decks-delete" className="decks__actions">

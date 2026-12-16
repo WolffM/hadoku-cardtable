@@ -28,14 +28,10 @@
   outline-offset: -2px;
 }
 
-.library-cards__mark,
-.library-cards__marks {
+.library-cards__mark {
   display: flex;
   gap: 3px;
   pointer-events: none;
-}
-
-.library-cards__mark {
   position: absolute;
   z-index: 1;
   top: 6px;
@@ -79,78 +75,9 @@
   border-bottom: 0;
 }
 
-.library-cards__strip {
-  display: grid;
-  /* Fixed tracks: the art is the track's width at a card's ratio, so a flexible track would make its height depend on how many columns fit, which the printing count and the scrollbar change. */
-  grid-template-columns: repeat(auto-fill, 140px);
-  /* A tile clips its overflow, which drops its grid minimum to zero: auto rows past the max-height would share it out and clip each tile to its name bar. */
-  grid-auto-rows: max-content;
-  gap: 8px;
+/* The strip of printings (`components/PrintingStrip.tsx`) scrolls inside the page, under the art it changes. */
+.library-cards__picker .printings {
   max-height: calc(100dvh - 220px);
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-  overscroll-behavior: contain;
-}
-
-.library-cards__printing {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  padding: 0;
-  overflow: hidden;
-  font: inherit;
-  color: var(--ink);
-  background: var(--bg-raised);
-  border: 1px solid var(--color-border);
-  border-radius: var(--hdk-radius-sm);
-  cursor: pointer;
-}
-
-.library-cards__printing:hover:not(:disabled),
-.library-cards__printing:focus-visible {
-  border-color: var(--accent);
-}
-
-.library-cards__printing[aria-pressed='true'] {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
-}
-
-.library-cards__printing img {
-  display: block;
-  width: 100%;
-  aspect-ratio: var(--card-ratio);
-  object-fit: contain;
-  background: var(--color-bg-card);
-}
-
-.library-cards__printing .library-cards__marks {
-  position: absolute;
-  top: 4px;
-  left: 4px;
-}
-
-.library-cards__printing .library-cards__marks:not(:empty) {
-  padding: 2px 3px;
-  border-radius: var(--hdk-radius-sm);
-  background: var(--bg-raised);
-  color: var(--accent);
-}
-
-.library-cards__set {
-  display: flex;
-  justify-content: space-between;
-  gap: 4px;
-  padding: 3px 6px;
-  font-size: 11px;
-}
-
-.library-cards__set > :first-child {
-  font-weight: 600;
-}
-
-.library-cards__set > :last-child:not(:first-child) {
-  color: var(--ink-dim);
 }
 
 .library-cards__reset {

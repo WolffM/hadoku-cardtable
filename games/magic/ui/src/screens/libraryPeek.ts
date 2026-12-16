@@ -50,13 +50,19 @@ function isNamedArt(v: unknown): v is NamedArt {
   return typeof scryfallId === 'string' && (backs === undefined || (Array.isArray(backs) && backs.every((b) => typeof b === 'string')));
 }
 
+/**
+ * What marks an asked name as a card of the caller's own, asked by its name alone (`mine=`): the
+ * printing their art rules draw it as. No card's name starts with it, so it shares the one table.
+ */
+const OWN = '\u0001';
+
 async function ask(names: readonly string[]): Promise<void> {
-  const query = names.map((n) => `n=${encodeURIComponent(n)}`).join('&');
+  const query = names.map((n) => (n.startsWith(OWN) ? `mine=${encodeURIComponent(n.slice(OWN.length))}` : `n=${encodeURIComponent(n)}`)).join('&');
   const res = await getJson(`${apiBase()}cards/art?${query}`, fetchArt);
   if (!res.ok) throw new Error(`GET cards/art answered ${res.status}`);
-  const art = ((await res.json()) as { art?: Record<string, unknown> }).art ?? {};
+  const { art = {}, mine = {} } = (await res.json()) as { art?: Record<string, unknown>; mine?: Record<string, unknown> };
   for (const name of names) {
-    const found = art[name];
+    const found = name.startsWith(OWN) ? mine[name.slice(OWN.length)] : art[name];
     told.set(name, isNamedArt(found) ? found : null);
   }
 }
@@ -168,6 +174,21 @@ export function namedPeekLine(line: DeckLine, costs?: Readonly<Record<string, st
 /** A deck's lines: the wire sends names and sets. `costs`, see {@link libraryFace}. */
 export function libraryPeekList(main: readonly DeckLine[], sideboard: readonly DeckLine[], costs?: Readonly<Record<string, string>>): PeekList {
   return { main: main.map((l) => namedPeekLine(l, costs)), sideboard: sideboard.map((l) => namedPeekLine(l, costs)) };
+}
+
+/**
+ * The art a card of the caller's own is drawn with, by its name alone: their pick, then "always use
+ * oldest art", then its default: what a match draws a deck line with no printing of its own as.
+ */
+export function ownCardArtId(name: string): string | undefined {
+  return artOf(`${OWN}${name}`)?.scryfallId;
+}
+
+/** The caller's art rules changed: every answer made from them is asked again, and the screens drawing them draw again. */
+export function forgetOwnArt(): void {
+  for (const name of [...told.keys()]) if (name.startsWith(OWN)) told.delete(name);
+  version += 1;
+  for (const listener of listeners) listener();
 }
 
 /** A card's art id by its ref (`Name|SET`) — what a table card's deck art is (`TableCard.tsx`). */

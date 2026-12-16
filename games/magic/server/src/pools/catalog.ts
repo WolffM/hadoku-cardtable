@@ -84,6 +84,7 @@
 
 import { readFileSync } from 'node:fs';
 import { foldName, isAlchemySet, normaliseName } from '@hadoku/carddata';
+import { parseCardRef } from '@hadoku/carddata/art';
 import { compareCards, passesFilter, type CardFilter, type SortKey } from '@hadoku/deck';
 import { DraftCardSchema, RaritySchema, type DraftCard, type Rarity } from '@hadoku/shared';
 import { jsonLogger } from '@hadoku/service-kernel/log';
@@ -182,6 +183,8 @@ interface CatalogState {
 	setNames: Map<string, string>;
 	/** `printingsOf`'s answers so far, by canonical key: a basic land has hundreds of printings to sort, and a match start asks for every card of two decks. */
 	sortedPrintings: Map<string, readonly CardPrinting[]>;
+	/** Upper-case set code -> the day its first card was released, made the first time a set's day is asked. */
+	setDates?: Map<string, string>;
 	/** `searchable` in each sort's order, made the first time a browse asks for that sort. */
 	browseOrder: Map<SortKey, readonly CatalogState['searchable'][number][]>;
 }
@@ -409,6 +412,20 @@ export function loadCardCatalog(path: string): CardCatalog {
 			return catalog.byPrinting(key.slice(0, at), key.slice(at + 1));
 		},
 
+		setReleasedAt(set: string): string | null {
+			if (state.setDates === undefined) {
+				const dates = new Map<string, string>();
+				for (const [at, ref] of state.printings) {
+					if (ref.releasedAt === undefined) continue;
+					const code = at.slice(0, at.indexOf(':'));
+					const held = dates.get(code);
+					if (held === undefined || ref.releasedAt < held) dates.set(code, ref.releasedAt);
+				}
+				state.setDates = dates;
+			}
+			return state.setDates.get(set.trim().toUpperCase()) ?? null;
+		},
+
 		printingsOf(name: string): CardPrintings | null {
 			const key = keyOf(name);
 			const card = key === null ? undefined : state.cards.get(key);
@@ -430,11 +447,12 @@ export function loadCardCatalog(path: string): CardCatalog {
 
 		named(names: readonly string[], options: CardSearch): (DraftCard | null)[] {
 			const sets = options.sets?.map((s) => s.trim().toUpperCase()).filter((s) => s !== '') ?? [];
-			return names.map((name) => {
+			return names.map((asked) => {
+				const { name, set: own } = parseCardRef(asked);
 				const key = keyOf(name);
 				const card = key === null ? undefined : state.cards.get(key);
 				if (key === null || card === undefined || NOT_A_DECK_CARD.test(card.typeLine.trim())) return null;
-				for (const set of sets) if (state.inSet.has(`${set}|${key}`)) return catalog.byNameInSet(name, set);
+				for (const set of own === null ? sets : [own.trim().toUpperCase(), ...sets]) if (state.inSet.has(`${set}|${key}`)) return catalog.byNameInSet(name, set);
 				return card;
 			});
 		},
@@ -490,6 +508,7 @@ export function loadCardCatalog(path: string): CardCatalog {
 interface CatalogQueries {
 	printingById(scryfallId: string): DraftCard | null;
 	printingsOf(name: string): CardPrintings | null;
+	setReleasedAt(set: string): string | null;
 	named(names: readonly string[], options: CardSearch): (DraftCard | null)[];
 	search(query: string, options: CardSearch): DraftCard[];
 	browse(query: string, options: CardBrowse): DraftCard[];
@@ -514,6 +533,11 @@ export interface CardBrowse extends CardSearch {
 	filter?: CardFilter;
 	/** Matches to pass over first: how many the pages before this one held. */
 	offset?: number;
+}
+
+/** The day (`YYYY-MM-DD`) the set `set` (Scryfall's code) released its first card; null for a set the catalog has no dated printing of. */
+export function setReleasedAt(catalog: CatalogLike, set: string): string | null {
+	return QUERIES.get(catalog)?.setReleasedAt(set) ?? null;
 }
 
 /** `name`'s paper printings with art, oldest first (see the header). `null` for a name the catalog does not know. */

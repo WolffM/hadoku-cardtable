@@ -31,11 +31,12 @@ import {
   setBasicLand,
   type Deck,
   type DeckColor,
+  type DraftedPrinting,
 } from '@hadoku/deck';
 import { FREE_PICK, type RulesetDeck } from '@hadoku/shared';
 import { CANADIAN_HIGHLANDER, COMMANDER, DUEL_COMMANDER, OATHBREAKER, type CasualFormat } from '@hadoku/carddata/casual-formats';
 import { cardRef } from '@hadoku/carddata/art';
-import { parseCardRequest, type DeckEntry } from '@hadoku/carddata/dck';
+import { DEFAULT_ART_INDEX, parseCardRequest, type DeckEntry } from '@hadoku/carddata/dck';
 
 import { dckTextOf } from '../draft/deckFromPool.ts';
 import type { DraftCard } from '../draft/types.ts';
@@ -121,9 +122,64 @@ export function cardRuleOf(rules: RulesetDeck | undefined): (name: string) => Ca
   });
 }
 
-/** A deck built from nothing: no pool, no sideboard, as many copies as the format allows. */
+/**
+ * A deck built from nothing: no pool, no sideboard, as many copies as the format allows. Its lines
+ * name a printing only where one is chosen for it (`Deck.chosenPrintings`).
+ */
 export function emptyBuild(name: string): Deck {
-  return { name, main: [], sideboard: [], basics: [] };
+  return { name, main: [], sideboard: [], basics: [], chosenPrintings: true };
+}
+
+/**
+ * A card by its name alone, no printing chosen: how a built deck writes a card added from the list,
+ * so its owner's art rules decide its art until the deck chooses one ({@link choosePrinting}).
+ */
+export function byNameAlone(card: CardRequest): CardRequest {
+  return { ...card, set: null, collectorNumber: null, artIndex: DEFAULT_ART_INDEX };
+}
+
+/** Every line of a built deck, the command zone first. */
+const linesOf = (deck: Deck): readonly DeckEntry[] => [...(deck.command ?? []), ...deck.main, ...deck.sideboard];
+
+/** The card a built deck already plays under `name`, with the printing it chose if it chose one; undefined when it plays none. */
+export function heldCard(deck: Deck, name: string): CardRequest | undefined {
+  return linesOf(deck).find((e) => e.card.name === name)?.card;
+}
+
+/** A printing a deck's line can name: its set, and its collector number in it. */
+export interface ChosenPrinting {
+  set: string;
+  collectorNumber: string | null;
+}
+
+/** The printing a built deck chose for the card named `name`, if it chose one. */
+export function chosenPrinting(deck: Deck, name: string): ChosenPrinting | undefined {
+  const card = heldCard(deck, name);
+  return card === undefined || card.set === null ? undefined : { set: card.set, collectorNumber: card.collectorNumber };
+}
+
+/**
+ * A built deck with every copy of the card named `name` drawn as `printing`: the deck's own art for
+ * it, ahead of its owner's art rules. `null` takes the choice back, and the card follows the rules again.
+ */
+export function choosePrinting(deck: Deck, name: string, printing: ChosenPrinting | null): Deck {
+  const as = (entries: readonly DeckEntry[]): DeckEntry[] =>
+    mergeEntries(entries.map((e) => (e.card.name !== name ? e : { count: e.count, card: printing === null ? byNameAlone(e.card) : { ...byNameAlone(e.card), ...printing } })));
+  return { ...deck, main: as(deck.main), sideboard: as(deck.sideboard), ...(deck.command === undefined ? {} : { command: as(deck.command) }), chosenPrintings: true };
+}
+
+/**
+ * A deck saved before decks chose their printings, as one that does: every line then named the
+ * printing the list showed its card as (`faces`, the same lookup's answer now), chosen by nobody, so
+ * such a line goes by its name alone. A line naming any other printing came from a pasted list, and
+ * stays the deck's choice. A deck that already says so is returned as it is.
+ */
+export function withChosenPrintings(deck: Deck, faces: readonly DraftedPrinting[]): Deck {
+  if (deck.chosenPrintings === true) return deck;
+  const shown = new Map(faces.map((f) => [f.name, cardKey(cardRequestOf(f))]));
+  const as = (entries: readonly DeckEntry[]): DeckEntry[] =>
+    mergeEntries(entries.map((e) => (e.card.set === null || shown.get(e.card.name) !== cardKey(e.card) ? e : { count: e.count, card: byNameAlone(e.card) })));
+  return { ...deck, main: as(deck.main), sideboard: as(deck.sideboard), ...(deck.command === undefined ? {} : { command: as(deck.command) }), chosenPrintings: true };
 }
 
 /** Copies of the card named `name` the main deck plays, every printing and the basics counter included. */
@@ -146,7 +202,8 @@ export function addCopy(deck: Deck, card: CardRequest, limit: number = CONSTRUCT
     return setBasicLand(deck, basic, had + 1);
   }
   if (copiesOf(deck, card.name) >= limit) return deck;
-  return { ...deck, main: mergeEntries([...deck.main, { count: 1, card }]) };
+  // One printing per card: a copy more of a card the deck plays is that card as the deck has it.
+  return { ...deck, main: mergeEntries([...deck.main, { count: 1, card: heldCard(deck, card.name) ?? card }]) };
 }
 
 /**

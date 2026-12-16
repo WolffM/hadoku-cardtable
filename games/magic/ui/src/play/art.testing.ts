@@ -6,7 +6,7 @@
  */
 import { DELTA_TYPE } from '@hadoku/forge-wire';
 
-import { namedArt } from '../../../server/src/http/card-art.ts';
+import { namedArt, ownArt } from '../../../server/src/http/card-art.ts';
 import { createArtIds, type ArtIds } from '../../../server/src/play/art-ids.ts';
 import { resetNamedArtForTests } from '../screens/libraryPeek.ts';
 import { withArt, type WireObj } from '../../../server/src/play/visibility.ts';
@@ -38,7 +38,8 @@ export function serverArtId(name: string, set = ''): string | undefined {
 /** Every card a screen knows only by its name is answered as `GET /api/cards/art` answers it, from a fresh page. */
 export function serveNamedArt(): void {
   resetNamedArtForTests(async (input) => {
-    const names = new URL(String(input), 'http://localhost').searchParams.getAll('n');
-    return new Response(JSON.stringify({ art: namedArt(names, ART) }), { status: 200, headers: { 'content-type': 'application/json' } });
+    const asked = new URL(String(input), 'http://localhost').searchParams;
+    // `mine=`: a caller with no art rules of their own, so each card's default.
+    return new Response(JSON.stringify({ art: namedArt(asked.getAll('n'), ART), mine: ownArt(asked.getAll('mine'), ART, null) }), { status: 200, headers: { 'content-type': 'application/json' } });
   });
 }

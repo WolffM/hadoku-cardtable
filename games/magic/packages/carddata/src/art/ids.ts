@@ -95,10 +95,16 @@ export function cardRef(name: string, setCode?: string | null): string {
   return setCode == null || setCode === '' ? name : artIdKey(name, setCode);
 }
 
-/** {@link cardRef}'s two halves. */
-export function parseCardRef(ref: string): { name: string; set: string | null } {
-  const bar = ref.indexOf('|');
-  return bar < 0 ? { name: ref, set: null } : { name: ref.slice(0, bar), set: ref.slice(bar + 1) || null };
+/** A card as one exact printing: {@link cardRef} and the collector number its line names (`Name|SET|123`); without one, {@link cardRef}. */
+export function printingRef(name: string, setCode: string | null | undefined, collectorNumber: string | null | undefined): string {
+  const ref = cardRef(name, setCode);
+  return ref === name || collectorNumber == null || collectorNumber === '' ? ref : `${ref}|${collectorNumber}`;
+}
+
+/** The halves of a {@link cardRef}, and the collector number of a {@link printingRef}. */
+export function parseCardRef(ref: string): { name: string; set: string | null; collector: string | null } {
+  const [name = '', set = '', collector = ''] = ref.split('|');
+  return { name, set: set || null, collector: set === '' ? null : collector || null };
 }
 
 /**

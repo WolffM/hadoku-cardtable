@@ -92,6 +92,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
+import { Icon } from '@wolffm/themes';
+import { BACK_FACE, printingRef } from '@hadoku/carddata/art';
 import type { CardRequest, DeckEntry } from '@hadoku/carddata/dck';
 import { DECK_EDITS_BETWEEN_GAMES, type RulesetDeck } from '@hadoku/shared';
 import {
@@ -130,13 +132,15 @@ import { DraggableCard, DropArea, useCardSplit, type Area } from './dragMove.tsx
 import { CardPile, pileChrome } from '../components/CardPile.tsx';
 import { TopLayer } from '@hadoku/game-ui/topLayer.tsx';
 import { restartMark } from '@hadoku/ui-shell/motion';
-import { uiPx } from '@hadoku/ui-shell/settings';
+import { uiLength, uiPx } from '@hadoku/ui-shell/settings';
 import { transformOf, usePanZoom, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP } from './pan.ts';
 import { cardHeightOf, cssPx, gridAt, largestCard, MIN_CARD_W, pilesAt, useBox } from '../components/cardFit.ts';
 import { keptShare, SplitDivider } from '../components/SplitDivider.tsx';
 import { MV_CAP, groupCards, mvLabel, sortCards, type SortKey } from './cardOrder.ts';
-import { addCopy, cardIndex, cardRuleOf, draftedSeat, type CardRule, emptyBuild, fromCommand, mainSummary, namedCardPool, removeCopy, toCommand, withSuggestedBasics } from './build.ts';
-import { useNamedArt } from '../screens/libraryPeek.ts';
+import { addCopy, byNameAlone, cardIndex, cardRuleOf, choosePrinting, chosenPrinting, draftedSeat, type CardRule, emptyBuild, fromCommand, mainSummary, namedCardPool, removeCopy, toCommand, withSuggestedBasics } from './build.ts';
+import { artClient, type ArtClient } from './artRules.ts';
+import { DeckArtPicker } from './DeckArtPicker.tsx';
+import { deckCardArtId, ownCardArtId, useNamedArt } from '../screens/libraryPeek.ts';
 import type { SeatChoice, TablesClient, Verdict } from '../screens/tables.ts';
 import './deckEditor.css';
 
@@ -201,6 +205,8 @@ export interface DeckEditorProps {
   deckFaces?: readonly DraftCard[];
   /** Every change to the deck, as it is made. */
   onChange?: (deck: Deck) => void;
+  /** `build`: the player's art rules and a card's printings, for the art picker. Defaults to the server's. */
+  art?: ArtClient;
 }
 
 /** `build`: how many results the top area is sized for. More pan; fewer never resize the page. */
@@ -223,6 +229,13 @@ const NO_FACES: readonly DraftCard[] = [];
 function fallbackFace(card: CardRequest): DraftCard {
   const face = namedCardPool([card])[0]!;
   return BASIC_NAMES.has(card.name) ? { ...face, typeLine: `Basic Land — ${face.name}`, colors: [], manaValue: 0 } : face;
+}
+
+/** `face` drawn as the printing `scryfallId` names: its own image, and its back's for a face that has one. */
+function withArt(face: DraftCard, scryfallId: string | undefined): DraftCard {
+  if (scryfallId === undefined || scryfallId === face.scryfallId) return face;
+  const faces = face.faces?.map((f) => (f.scryfallId === undefined ? f : { ...f, scryfallId: f.scryfallId.endsWith(BACK_FACE) ? `${scryfallId}${BACK_FACE}` : scryfallId }));
+  return { ...face, scryfallId, ...(faces === undefined ? {} : { faces }) };
 }
 
 function facesByKey(pool: readonly DraftCard[]): Map<string, DraftCard[]> {
@@ -310,6 +323,7 @@ export function DeckEditor({
   onPoolAsk,
   onMore,
   poolAsk,
+  art: givenArt,
 }: DeckEditorProps) {
   const build = mode === 'build';
   /** `build`'s top area is the search's answer, not the sideboard. */
@@ -369,9 +383,11 @@ export function DeckEditor({
       for (const entry of entries) {
         const key = cardKey(entry.card);
         const known = faces.get(key) ?? [];
+        // A built deck's card is drawn as the match will draw it: the printing its line chose, else its owner's art for it.
+        const drawn = !build || basic ? undefined : entry.card.set === null ? ownCardArtId(entry.card.name) : deckCardArtId(printingRef(entry.card.name, entry.card.set, entry.card.collectorNumber));
         for (let i = 0; i < entry.count; i += 1) {
           const base = known.length > 0 ? known[i % known.length]! : (facesByName.get(entry.card.name) ?? fallbackFace(entry.card));
-          out.push({ key, copy: i, face: { ...base, cardId: `w${n++}` }, request: entry.card, basic });
+          out.push({ key, copy: i, face: { ...withArt(base, drawn), cardId: `w${n++}` }, request: entry.card, basic });
         }
       }
       return out;
@@ -381,11 +397,12 @@ export function DeckEditor({
     // `build`'s search answer, one tile per card; it is never taken from.
     const answer = (): Tile[] =>
       pool.map((face): Tile => {
-        const request = cardRequestOf(face);
+        // By its name alone: the deck chooses a printing in its art picker, never by which one the list showed.
+        const request = byNameAlone(cardRequestOf(face));
         return { key: cardKey(request), copy: 0, face: { ...face, cardId: `w${n++}` }, request, basic: false };
       });
     return { mainTiles: [...main, ...basics], sideTiles: results ? answer() : tilesOf(deck.sideboard, false), commandTiles: tilesOf(deck.command ?? [], false) };
-  }, [deck, faces, facesByName, namedArt, results, pool]);
+  }, [deck, faces, facesByName, namedArt, results, pool, build]);
   /**
    * Cards by the key a deck entry carries, for the counts, the colours and Auto. A drafted deck's
    * are its pool's; a built deck's are the faces its tiles are drawn with, so a saved line pinned to
@@ -400,7 +417,7 @@ export function DeckEditor({
 
   /* ── moves ── */
   /** A card taken from the list keeps the face it was shown with: the list is gone once the search moves on. */
-  const keepFace = (tile: Tile): void => setAdded((a) => (a.some((f) => cardKey(cardRequestOf(f)) === tile.key) ? a : [...a, tile.face]));
+  const keepFace = (tile: Tile): void => setAdded((a) => (a.some((f) => f.name === tile.face.name) ? a : [...a, tile.face]));
   const toMain = (tile: Tile): void => {
     if (results) {
       const { copies } = ruleOf(tile.face.name);
@@ -439,6 +456,11 @@ export function DeckEditor({
     else toSide(tile, true);
   };
   const split = useCardSplit((key, to, from) => dropOnto(to, key, from));
+  /** `build`: what opens a deck card's art picker. A basic land is a counter with no line to choose a printing on. */
+  const artButton = (tile: Tile): (() => void) | undefined => (build && !tile.basic ? () => setArtOf(tile.face.name) : undefined);
+  /** `build`: the card whose art picker is open, by name. */
+  const [artOf, setArtOf] = useState<string | null>(null);
+  const art = useMemo(() => givenArt ?? artClient(), [givenArt]);
   const setBasic = (c: ManaColor, count: number): void => setDeck((d) => setBasicLand(d, basicLand(BASIC_LAND_OF[c]), Math.max(0, count)));
   const autoBasics = (): void => setDeck((d) => withSuggestedBasics(d, poolIndex, minMain));
   /** A chunk that would not load for Auto build: the one fault it can have. */
@@ -867,7 +889,7 @@ export function DeckEditor({
                   items={commandTiles}
                   cols={fit?.cols[0] ?? 1}
                   drop={{ area: 'command', over: split.over === 'command' }}
-                  render={(t) => <EditorCard key={`${t.key}#${t.copy}`} tile={t} from="command" onMove={(tile) => outOfCommand(tile)} flash={0} />}
+                  render={(t) => <EditorCard key={`${t.key}#${t.copy}`} tile={t} from="command" onMove={(tile) => outOfCommand(tile)} flash={0} onArt={artButton(t)} />}
                 />
               )}
               {piles.map((pile, mv) => (
@@ -878,7 +900,7 @@ export function DeckEditor({
                   head={mvLabel(mv)}
                   items={pile}
                   cols={fit?.cols[mv + pileAt] ?? 1}
-                  render={(t) => <EditorCard key={`${t.key}#${t.copy}`} tile={t} from="deck" onMove={toSide} flash={flash(t, 'deck') ? landed!.n : 0} coin={coinOf(t, 'deck')} />}
+                  render={(t) => <EditorCard key={`${t.key}#${t.copy}`} tile={t} from="deck" onMove={toSide} flash={flash(t, 'deck') ? landed!.n : 0} coin={coinOf(t, 'deck')} onArt={artButton(t)} />}
                 />
               ))}
               <CardPile
@@ -889,7 +911,7 @@ export function DeckEditor({
                 cols={fit?.cols[piles.length + pileAt] ?? 1}
                 render={({ tile, n }) => (
                   <div key={`${tile.key}#${tile.basic ? 'b' : 'm'}`} className="deck-editor__landcard">
-                    <EditorCard tile={tile} from="deck" onMove={toSide} flash={flash(tile, 'deck') ? landed!.n : 0} coin={coinOf(tile, 'deck')} />
+                    <EditorCard tile={tile} from="deck" onMove={toSide} flash={flash(tile, 'deck') ? landed!.n : 0} coin={coinOf(tile, 'deck')} onArt={artButton(tile)} />
                     {n > 1 && (
                       <span className="deck-editor__badge" data-testid="land-count">
                         ×{n}
@@ -935,6 +957,16 @@ export function DeckEditor({
         </div>
       </DropArea>
 
+      {artOf !== null && (
+        <DeckArtPicker
+          name={artOf}
+          chosen={chosenPrinting(deck, artOf)}
+          defaultId={deckCardArtId(artOf)}
+          client={art}
+          onChoose={(printing) => setDeck((d) => choosePrinting(d, artOf, printing))}
+          onClose={() => setArtOf(null)}
+        />
+      )}
       <TopLayer />
     </div>
   );
@@ -995,7 +1027,22 @@ interface Coin {
 }
 
 /** A tile in either area: click moves it, and it drags to the other area. A listed card carries its points coin. */
-function EditorCard({ tile, from, onMove, flash, coin }: { tile: Tile; from: Area; onMove: (t: Tile) => void; flash: number; coin?: Coin | undefined }) {
+function EditorCard({
+  tile,
+  from,
+  onMove,
+  flash,
+  coin,
+  onArt,
+}: {
+  tile: Tile;
+  from: Area;
+  onMove: (t: Tile) => void;
+  flash: number;
+  coin?: Coin | undefined;
+  /** A built deck's card: opens its art picker. */
+  onArt?: (() => void) | undefined;
+}) {
   const card = useRef<HTMLDivElement>(null);
   // Each move of the same card lands it from the start; the mark stays until another card moves.
   useLayoutEffect(() => {
@@ -1008,6 +1055,11 @@ function EditorCard({ tile, from, onMove, flash, coin }: { tile: Tile; from: Are
         <span className="deck-editor__coin" data-testid="card-points" data-over={coin.over ? '' : undefined} title="points">
           {coin.points}
         </span>
+      )}
+      {onArt !== undefined && (
+        <button type="button" className="deck-editor__art" data-testid="card-art" aria-label={`Art of ${tile.face.name}`} draggable={false} onPointerDown={(e) => e.stopPropagation()} onClick={onArt}>
+          <Icon name="image" size={uiLength('0.75rem')} />
+        </button>
       )}
     </DraggableCard>
   );

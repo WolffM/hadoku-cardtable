@@ -7,9 +7,11 @@
  *
  * `picks` maps a card's normalised name (trimmed, lower case: `normaliseName`) to the Scryfall id of
  * the printing its owner picked; `oldest` is "Always use oldest art". The server resolves them at
- * match start, a pick before "oldest" before the default printing (`server/src/play/art-pins.ts`).
- * `tokenPicks` maps a token's key (`t:<tokenscript>`, its `cardId` in a search) the same way; a token
- * is never drawn by "oldest", and its printings are its key's (`printings('t:…')`).
+ * match start: a deck's own chosen printing first, then a pick, then "oldest", then the default
+ * printing (`server/src/play/art-pins.ts`).
+ * `tokenPicks` maps a token's key (`t:<tokenscript>`, its `cardId` in a search) the same way; under
+ * "oldest" a token is drawn as the printing whose set came out first (`oldestOf`), and its printings
+ * are its key's (`printings('t:…')`).
  *
  * The PUT replaces the whole document, so every change is a read, the change, then the write
  * (`changeArt`): a change made in another tab since this page last read is kept, not overwritten.
@@ -20,6 +22,8 @@
 import { z } from 'zod';
 
 import { apiBase, pageFetch, readJson, replyAs, writeJson, type Fetch } from '@hadoku/game-ui/http.ts';
+
+import { forgetOwnArt } from '../screens/libraryPeek.ts';
 
 const ArtRulesSchema = z.object({ oldest: z.boolean(), picks: z.record(z.string(), z.string()), tokenPicks: z.record(z.string(), z.string()).optional() });
 export type ArtRules = z.infer<typeof ArtRulesSchema>;
@@ -34,6 +38,18 @@ const PrintingSchema = z.object({
   setName: z.string().nullable().default(null),
 });
 export type CardPrinting = z.infer<typeof PrintingSchema>;
+
+/**
+ * The printing "always use oldest art" draws. A card's printings come oldest first, so it is the
+ * first; a token's come default first, each dated by its set, so it is the earliest dated (none when
+ * no set of its is dated).
+ */
+export function oldestOf(printings: readonly CardPrinting[], token: boolean): string | undefined {
+  if (!token) return printings[0]?.scryfallId;
+  let oldest: CardPrinting | undefined;
+  for (const p of printings) if (p.releasedAt !== null && (oldest === undefined || p.releasedAt < oldest.releasedAt!)) oldest = p;
+  return oldest?.scryfallId;
+}
 
 export type ArtChange = { ok: true; rules: ArtRules } | { ok: false; message: string };
 
@@ -76,6 +92,7 @@ export function artClient(fetchImpl: Fetch = pageFetch, base: string = apiBase()
 
     async putArt(rules) {
       const stored = replyAs(await writeJson(`${base}me/art`, 'PUT', rules, null, fetchImpl), ArtRulesSchema, 'The server sent something this app cannot read as your card art.');
+      if (stored.ok) forgetOwnArt();
       return stored.ok ? { ok: true, rules: stored.data } : stored;
     },
 

@@ -28,7 +28,7 @@
  *
  * The Library sorts a deck by whether it is yours yet (operator, 2026-11-23): a drafted deck is
  * `touched` once renamed, starred, or played outside its tournament, and not `concluded` while its
- * tournament runs (no rename, delete or art rule applies then). `concludedAt` is when the
+ * tournament runs (no rename or delete then; its art is its draft's for good, `play/art-pins.ts`). `concludedAt` is when the
  * tournament ended: the pod's own `endedAt`, kept since pods record it; for a pod that finished
  * before that (or whose room is gone) the tournament record's `endedAt` (`tournaments.json`, one per
  * pod that played a round); null when neither knows, and then no game counts as "outside" it.

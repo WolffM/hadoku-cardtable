@@ -87,32 +87,38 @@ happen instantly when clicked").
 
 ## 4. Which art a card is drawn with
 
-**The operator's order, 2026-12-14** (replacing wave 125's of 2026-11-23):
+**Done, but the menus outside the builder.** The operator's order of 2026-12-14 (replacing wave
+125's of 2026-11-23), with the rulings of 2026-12-15:
 
-1. **A draft's or cube's own printing**: a drafted or cube deck is never art-altered.
-2. **The deck's own choice**: the printing its line names, chosen in the builder.
+1. **A draft's or cube's own printing**: a drafted or cube deck is never art-altered, during its
+   tournament or after ("even after a tournament ends the deck is not editable"). **Copy**, beside
+   its name in the Library, makes a built deck of it, which is the player's own to change.
+2. **The deck's own choice**: the printing its line names, chosen in the builder's art picker or
+   named by the list it was pasted from ("yes, if the pasted list contains specific versions").
 3. **The player's library pick** for the card (Library → Cards, `/api/me/art`'s `picks`).
-4. **"Always use oldest art"**, when on.
-5. **The default**, the newest printing. (Unverified: today's default is whichever printing
-   `build-catalog` chose for the name; check it is the newest before writing it down as one.)
+4. **"Always use oldest art"**, when on. A token too, by the day its set was released.
+5. **The default**: the printing the catalog keeps for the name.
 
-Still owed to make this true everywhere:
+One of the app's own decks (the Gauntlet's, a precon, the AI's) names a set on every line and chose
+none of them, so the player's rules draw its cards ("yes, art choices apply, but deck specific art
+choices trump that"). A token has no deck line: the library pick, then "oldest".
 
-- **One resolver** in a shared package, used by the match's start (`play/art-pins.ts`), the art
-  lookup the menus ask (`http/card-art.ts`) and the Library's preview (`LibraryCards.tsx`'s
-  `drawnPrinting`, today a second copy of the order). The lookup is asked with its context (who,
-  which deck), so the builder, the deck chooser, a peek, the sideboard step and a table card draw
-  what the match will. Your art draws your cards on both screens and in the replay (11-23's owner rule, kept).
-- **A deck line names a printing only when someone chose one**: a card added from the search is
-  written by name alone, or every deck would outrank the library pick.
-- **The builder's art popout**: a card's printings, the Library's own strip (one component, lifted
-  out of `LibraryCards.tsx`), writing the deck's choice; "for all my decks" writes the library pick.
+How it is held:
 
-**Open, the operator's to answer:**
+- **A deck says when its printings are chosen**: `printings=chosen` in its `[metadata]`
+  (`@hadoku/carddata/dck`'s `PRINTINGS_KEY`), which the builder writes. In such a deck a line names
+  a printing only where one was chosen, and a card added from the list is written by name alone.
+  A deck without it (a library list, a drafted pool, a deck saved before the key) is read as it
+  always was. A built deck saved before the key opens as one with it: a line naming the printing
+  the list showed goes by name alone (`build.ts`'s `withChosenPrintings`).
+- **One reading of the rules**: `play/art-pins.ts`'s `ruledPrinting` (pick, then oldest), asked by a
+  match's start and by the menus' lookup (`GET /api/cards/art?mine=<name>`), so the builder draws a
+  deck's card as the match will.
+- **The builder's art picker** (`deck/DeckArtPicker.tsx`): a card's printings on the Library's own
+  strip (`components/PrintingStrip.tsx`); "This deck" writes the deck's line, "All my decks" the
+  library pick.
 
-1. A drafted deck after its tournament ends: still locked (the order above reads so; it reverses
-   11-23's "once the tournament ends it is yours")?
-2. A pasted Arena or Moxfield list's printings: the deck's choice?
-3. The app's own decks (the Gauntlet's, precons, the AI's): locked like a cube, or the player's art
-   rules apply when they play one?
-4. Token art: the library pick only, no per-deck token art?
+Still owed: the deck chooser, a peek, the sideboard step and a table card ask the art of a line by
+its name and set, without its owner's rules, so a card the rules redraw shows its default there.
+The Library's preview (`LibraryCards.tsx`'s `drawnPrinting`) reads the rules from the strip it
+draws, a second reading of the same order.

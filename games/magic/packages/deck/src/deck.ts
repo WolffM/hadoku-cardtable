@@ -27,7 +27,10 @@
  */
 
 import {
+  choosesPrintings,
   DEFAULT_ART_INDEX,
+  PRINTINGS_CHOSEN,
+  PRINTINGS_KEY,
   type CardRequest,
   type DeckEntry,
   type DeckFile,
@@ -81,6 +84,12 @@ export interface Deck {
    * other deck.
    */
   readonly command?: readonly DeckEntry[];
+  /**
+   * A built deck's lines name a printing only where its builder chose one (`@hadoku/carddata`'s
+   * `PRINTINGS_KEY`): that printing is the deck's own art, and a line by name alone follows its
+   * owner's art rules. Absent for a drafted pool and a library list, whose sets nobody chose.
+   */
+  readonly chosenPrintings?: true;
 }
 
 /**
@@ -385,6 +394,7 @@ export function deckFromDeckFile(file: DeckFile, name?: string): Deck {
     sideboard: mergeEntries([...(file.sections.get('sideboard') ?? [])]),
     basics: [],
     ...(file.sections.has('commander') ? { command: mergeEntries([...file.sections.get('commander')!]) } : {}),
+    ...(choosesPrintings(file) ? { chosenPrintings: true as const } : {}),
   };
 }
 
@@ -404,7 +414,7 @@ export function toDeckFile(deck: Deck): DeckFile {
 
   return {
     name: deck.name,
-    metadata: new Map([['name', deck.name]]),
+    metadata: new Map([['name', deck.name], ...(deck.chosenPrintings === true ? [[PRINTINGS_KEY, PRINTINGS_CHOSEN] as const] : [])]),
     sections,
   };
 }

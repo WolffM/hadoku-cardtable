@@ -3,20 +3,31 @@
  * its player's art rules (`users/document.ts`'s `art`: a hand pick per card name, and "always use
  * oldest art"), and written into the match spec (`ForgeSeatSpec.artPins`) so the recording's header
  * carries them and a replay draws what the match drew. `art-ids.ts` reads them for the faces each
- * seat OWNS; the operator's settled order (`docs/planning/wave125-2026-11-23.md`, "Settled"):
+ * seat OWNS; the operator's order of 2026-12-14 and rulings of 12-15
+ * (`docs/planning/deckbuilding-formats-plan.md` §4):
  *
- *   1. a drafted deck still in its tournament: its drafted printing, locked: the seat gets no pins;
- *   2. otherwise the player's hand pick for the card;
- *   3. then "always use oldest art", when on: the card's oldest paper printing (`printingsOf`'s first);
- *   4. then the default printing (no pin: `art-ids.ts` decides as it always did).
+ *   1. a drafted or cube deck: its drafted printing, for good (not only while its tournament runs):
+ *      the seat gets no card pins. A copy of one is a built deck, and follows the rest;
+ *   2. the deck's own choice: a line that names a set, in a deck whose lines name one only where its
+ *      builder chose it (`@hadoku/carddata/dck`'s `choosesPrintings`): no pin, the line decides
+ *      (`art-ids.ts` draws a deck's card as its line names it);
+ *   3. otherwise the player's hand pick for the card;
+ *   4. then "always use oldest art", when on: the card's oldest paper printing (`printingsOf`'s first);
+ *   5. then the default printing (no pin: `art-ids.ts` decides as it always did).
+ *
+ * A deck that does not say its printings were chosen (a library list, the Gauntlet's, a precon, a
+ * deck saved before the key) names a set on every line, chosen by nobody: the player's rules apply
+ * to every card of it, as they did before decks chose.
  *
  * A pick is honoured only when it IS a printing of that card (`printingsOf`), so a document can
  * never draw one card as another's picture. An AI seat, a seat with no player or no deck, a player
  * with no rules: no pins.
  *
- * A token pick (`tokenPicks`, keyed `t:<script>`) is pinned the same way, checked against that
- * token's own printings, and only for a token one of the match's decks makes (`token-art.ts`), so a
- * match and its recording carry the pins it can draw and none of the rest.
+ * A token has no deck line, so its player's rules alone decide it (`token-art.ts`'s `tokenPins`): the
+ * pick (`tokenPicks`, keyed `t:<script>`), checked against that token's own printings, then under
+ * "oldest" the printing whose set was released first. Only for a token one of the match's decks
+ * makes, so a match and its recording carry the pins it can draw and none of the rest. A drafted
+ * deck's seat pins none, as it pins no card.
  *
  * It never delays a start. The documents are read in-process off local disk (`UserStore.get`) while
  * the JVM boots; {@link pinArtAtStart} gives the read {@link ART_PINS_BUDGET_MS}, and a document that
@@ -24,14 +35,14 @@
  * the first face was drawn are dropped too (`art-ids.ts`'s seal), so a board never changes its art
  * mid-game.
  */
-import { parseDck } from '@hadoku/carddata/dck';
+import { choosesPrintings, parseDck } from '@hadoku/carddata/dck';
 import type { JsonLog } from '@hadoku/service-kernel/log';
 
 import { printingsOf, type CatalogLike } from '../pools/catalog.js';
 import type { ArtRules, MagicUserStore } from '../users/index.js';
 import { normaliseName } from '@hadoku/carddata';
 import { artPinKey, artPinsSealed } from './art-ids.js';
-import { tokenPins, tokensMadeBy } from './token-art.js';
+import { setDayOf, tokenPins, tokensMadeBy } from './token-art.js';
 import type { ArtPins, ForgeSeatSpec } from './forge-spec.js';
 
 /** One seat, as the start path knows it. */
@@ -40,7 +51,7 @@ export interface ArtPinSeat {
 	userId: string | null;
 	/** Its `.dck` text, or null for a random precon. */
 	deck: string | null;
-	/** A drafted deck whose tournament is still running: its drafted printings are locked. */
+	/** A drafted or cube deck: its drafted printings are locked, during its tournament and after. */
 	locked: boolean;
 }
 
@@ -70,29 +81,44 @@ export const ART_PINS_BUDGET_MS = 1_000;
 
 const TIMED_OUT = Symbol('timed-out');
 
-/** Every card name a deck's lines name, main and sideboard, once each. */
-function deckNames(deck: string): string[] {
-	const names = new Set<string>();
-	for (const entries of parseDck(deck).sections.values()) for (const { card } of entries) names.add(card.name);
-	return [...names];
+/**
+ * The printing a player's rules draw a card of theirs as, by its name alone (steps 3 and 4 of the
+ * header's order): their hand pick when it is a printing of that card, else its oldest paper printing
+ * under "always use oldest art". Undefined: the rules say nothing, and the default printing stands.
+ * The one reading of the rules: a match's pins and the menus' lookup (`http/card-art.ts`) both ask it.
+ */
+export function ruledPrinting(rules: ArtRules, catalog: CatalogLike, name: string): string | undefined {
+	const printings = printingsOf(catalog, name)?.printings;
+	if (printings === undefined || printings.length === 0) return undefined;
+	const pick = rules.picks[artPinKey(catalog, name)] ?? rules.picks[normaliseName(name)];
+	const picked = pick === undefined ? undefined : printings.find((p) => p.scryfallId === pick);
+	return picked?.scryfallId ?? (rules.oldest ? printings[0]!.scryfallId : undefined);
+}
+
+/** What a deck's lines say of each card name, once each: whether a line names its set. */
+function deckNames(deck: string): { chosen: boolean; names: Map<string, { set: boolean }> } {
+	const file = parseDck(deck);
+	const names = new Map<string, { set: boolean }>();
+	for (const entries of file.sections.values()) {
+		for (const { card } of entries) names.set(card.name, { set: (names.get(card.name)?.set ?? false) || card.set !== null });
+	}
+	return { chosen: choosesPrintings(file), names };
 }
 
 /**
- * One seat's pins from its player's rules, in the settled order (see the header), then its token
- * picks for the tokens in `made` (the names of the tokens the match's decks make, `tokensMadeBy`);
- * undefined when nothing is pinned.
+ * One seat's pins from its player's rules, in the order of the header, then its tokens' for those in
+ * `made` (the names of the tokens the match's decks make, `tokensMadeBy`); undefined when nothing is
+ * pinned.
  */
 export function pinsFor(deck: string, rules: ArtRules, catalog: CatalogLike | null, made: ReadonlySet<string> = tokensMadeBy([deck])): ArtPins | undefined {
 	if (catalog === null) return undefined;
-	const pins: Record<string, string> = tokenPins(rules.tokenPicks ?? {}, made);
-	for (const name of deckNames(deck)) {
+	const pins: Record<string, string> = tokenPins(rules.tokenPicks ?? {}, made, rules.oldest ? setDayOf(catalog) : null);
+	const { chosen, names } = deckNames(deck);
+	for (const [name, line] of names) {
+		if (chosen && line.set) continue;
 		const key = artPinKey(catalog, name);
 		if (key in pins) continue;
-		const printings = printingsOf(catalog, name)?.printings;
-		if (printings === undefined || printings.length === 0) continue;
-		const pick = rules.picks[key] ?? rules.picks[normaliseName(name)];
-		const picked = pick === undefined ? undefined : printings.find((p) => p.scryfallId === pick);
-		const id = picked?.scryfallId ?? (rules.oldest ? printings[0]!.scryfallId : undefined);
+		const id = ruledPrinting(rules, catalog, name);
 		if (id !== undefined) pins[key] = id;
 	}
 	return Object.keys(pins).length === 0 ? undefined : pins;

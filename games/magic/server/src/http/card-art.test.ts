@@ -29,6 +29,43 @@ describe('the art of a card known only by its name', () => {
 	});
 });
 
+describe("one exact printing, and a card of the caller's own", () => {
+	// The fixture prints Maha twice in Bloomburrow: its own frame (100) and a second collector number (289).
+	const MAHA = 'Maha, Its Feathers Night';
+	const [FRAME, OTHER] = ['cf3320ec-c4e8-405a-982d-e009c58c9e21', 'bfd53428-56c3-4c99-828d-665e3c2d15a8'];
+
+	it("a collector number after the set names one printing of it: what a built deck's chosen line is asked by", () => {
+		const art = namedArt([`${MAHA}|BLB`, `${MAHA}|BLB|289`, `${MAHA}|BLB|100`, `${MAHA}|BLB|999`], ART);
+		expect(art[`${MAHA}|BLB`]).toEqual({ scryfallId: FRAME });
+		expect(art[`${MAHA}|BLB|289`]).toEqual({ scryfallId: OTHER });
+		expect(art[`${MAHA}|BLB|100`]).toEqual({ scryfallId: FRAME });
+		// A number the set does not hold: the set's own printing.
+		expect(art[`${MAHA}|BLB|999`]).toEqual({ scryfallId: FRAME });
+	});
+
+	it("mine= answers a card by its owner's rules, else its default, beside art; with no rules reader, every default", async () => {
+		const catalog = loadCardCatalog(resolve(import.meta.dirname, '../../../../../e2e/fixtures/sets-catalog.json'));
+		const keys: ArtKeys = { keyFor: () => undefined, settled: async () => undefined };
+		const ask = async (own: Parameters<typeof attachCardArt>[1]['own']): Promise<unknown> => {
+			const api = express.Router();
+			attachCardArt(api, { art: ART, keys, ...(own === undefined ? {} : { own }) });
+			const { server, base } = await listenApp(express().use('/api', api));
+			try {
+				return await (await fetch(`${base}/api/cards/art?n=Plains&mine=${encodeURIComponent(MAHA)}&mine=Akrasan%20Squire&mine=Not%20A%20Card`)).json();
+			} finally {
+				server.close();
+			}
+		};
+		const defaults = { art: { Plains: ART.card('Plains') }, mine: { [MAHA]: { scryfallId: FRAME }, 'Akrasan Squire': { scryfallId: '59fdc045-b938-4321-aec3-51685cbbaa52' } } };
+		expect(await ask(undefined)).toEqual(defaults);
+		expect(await ask({ catalog, rules: async () => undefined })).toEqual(defaults);
+		// A pick for Maha; the Squire has none, and "oldest" is off.
+		expect(await ask({ catalog, rules: async () => ({ oldest: false, picks: { [MAHA.toLowerCase()]: OTHER } }) })).toEqual({ ...defaults, mine: { ...defaults.mine, [MAHA]: { scryfallId: OTHER } } });
+		// A reader that fails is a caller with no rules, never a failed page.
+		expect(await ask({ catalog, rules: async () => Promise.reject(new Error('disk')) })).toEqual(defaults);
+	});
+});
+
 describe('GET /api/art/<id>: where every card image comes from', () => {
 	const ID = '59fdc045-b938-4321-aec3-51685cbbaa52';
 	const KEY = `${'e'.repeat(64)}.jpg`;

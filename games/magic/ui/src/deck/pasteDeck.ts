@@ -12,7 +12,10 @@ import type { DeckEntry } from '@hadoku/carddata/dck';
 import { BASIC_LAND_NAMES, basicLand, cardRequestOf, mergeEntries } from '@hadoku/deck';
 import type { DraftCard } from '@hadoku/shared';
 
+import { cardRef } from '@hadoku/carddata/art';
+
 import { dckTextOf } from '../draft/deckFromPool.ts';
+import { byNameAlone, emptyBuild } from './build.ts';
 import type { CardLookup } from './builtDecks.ts';
 
 /** One line of the paste, and the card it names: a face, `basic` for a basic land, `null` when nothing answered. */
@@ -31,12 +34,13 @@ const BASIC_BY_LOWER = new Map(BASIC_LAND_NAMES.map((n) => [n.toLowerCase(), n])
 
 /** `lines` with their cards: one lookup for every name not a basic. */
 async function find(lines: readonly ListLine[], lookup: CardLookup): Promise<PastedLine[]> {
-  const names = [...new Set(lines.filter((l) => !BASIC_BY_LOWER.has(l.name.toLowerCase())).map((l) => l.name))];
-  const cards = names.length === 0 ? [] : await lookup(names, []);
-  const byName = new Map(names.map((n, i) => [n, cards[i] ?? null]));
+  // Each by its name and the set its line names (`cardRef`): the card as that set printed it, when it did.
+  const refs = [...new Set(lines.filter((l) => !BASIC_BY_LOWER.has(l.name.toLowerCase())).map((l) => cardRef(l.name, l.set)))];
+  const cards = refs.length === 0 ? [] : await lookup(refs, []);
+  const byRef = new Map(refs.map((ref, i) => [ref, cards[i] ?? null]));
   return lines.map((l) => {
     const basic = BASIC_BY_LOWER.get(l.name.toLowerCase());
-    return basic !== undefined ? { ...l, name: basic, card: 'basic' } : { ...l, card: byName.get(l.name) ?? null };
+    return basic !== undefined ? { ...l, name: basic, card: 'basic' } : { ...l, card: byRef.get(cardRef(l.name, l.set)) ?? null };
   });
 }
 
@@ -67,14 +71,23 @@ export function foundCount(pasted: Pasted): number {
   return pasted.lines.reduce((n, l) => n + (l.card === null ? 0 : l.count), 0);
 }
 
-/** The deck the found lines make, as `.dck` text, and the faces its cards are drawn with. A missed line is left out. */
+/** Whether a line named a printing that was found: the set it names printed the card it found. */
+function printed(line: PastedLine): boolean {
+  return line.set !== null && line.card !== null && line.card !== 'basic' && line.card.setCode.toUpperCase() === line.set;
+}
+
+/**
+ * The deck the found lines make, as `.dck` text, and the faces its cards are drawn with. A missed
+ * line is left out. A line that named a printing keeps it as the deck's own choice of art; any other
+ * card goes by its name alone, as one added from the builder's list does (`build.ts`'s `byNameAlone`).
+ */
 export function pastedDeck(pasted: Pasted, name: string): { dck: string; faces: DraftCard[] } {
   const entries = (board: 'main' | 'sideboard' | 'command'): DeckEntry[] =>
     mergeEntries(
-      pasted.lines.flatMap((l) => (l.board !== board || l.card === null ? [] : [{ count: l.count, card: l.card === 'basic' ? basicLand(l.name) : cardRequestOf(l.card) }])),
+      pasted.lines.flatMap((l) => (l.board !== board || l.card === null ? [] : [{ count: l.count, card: l.card === 'basic' ? basicLand(l.name) : printed(l) ? cardRequestOf(l.card) : byNameAlone(cardRequestOf(l.card)) }])),
     );
   const faces = new Map<string, DraftCard>();
   for (const l of pasted.lines) if (l.card !== null && l.card !== 'basic') faces.set(l.card.name, l.card);
   const command = entries('command');
-  return { dck: dckTextOf({ name, main: entries('main'), sideboard: entries('sideboard'), basics: [], ...(command.length === 0 ? {} : { command }) }), faces: [...faces.values()] };
+  return { dck: dckTextOf({ ...emptyBuild(name), main: entries('main'), sideboard: entries('sideboard'), ...(command.length === 0 ? {} : { command }) }), faces: [...faces.values()] };
 }

@@ -800,6 +800,58 @@
   pointer-events: none;
 }
 
+/* A built deck's card opens its art picker from its own corner: shown under the pointer, and always where there is none. */
+.deck-editor__art {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  z-index: 1;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 2px solid var(--bg);
+  border-radius: 999px;
+  background: var(--bg-raised);
+  color: var(--ink);
+  box-shadow: 0 1px 4px var(--shadow);
+  cursor: pointer;
+}
+
+.deck-editor__card:hover > .deck-editor__art,
+.deck-editor__art:focus-visible {
+  display: inline-flex;
+}
+
+@media (hover: none) {
+  .deck-editor__art {
+    display: inline-flex;
+  }
+}
+
+.deck-editor__art:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.deck-editor__card > .deck-editor__coin ~ .deck-editor__art {
+  right: 30px;
+}
+
+/* The art picker's strip (`components/PrintingStrip.tsx`) scrolls inside its panel. */
+.deck-art {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.deck-art .printings {
+  max-height: 60dvh;
+}
+
 .deck-editor__result:has(> .deck-editor__card > .deck-editor__coin) > .deck-editor__badge {
   right: 30px;
 }

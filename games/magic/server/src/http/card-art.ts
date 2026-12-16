@@ -23,12 +23,18 @@
  * GET /api/cards/art?n=<ref>&n=<ref>… → `{ art: { [ref]: { scryfallId, backs? } } }`
  *
  * The art of a card a browser knows only by its name and the set its list pins (`cardRef`:
- * `Name|SET`, or a bare name) — a library deck's line, a basic land, a list read back from its
+ * `Name|SET`, or a bare name; `printingRef`'s `Name|SET|123` for the one printing a built deck chose) — a library deck's line, a basic land, a list read back from its
  * `.dck` text — decided where every other card's is (`play/art-ids.ts`), so a deck's card here is
  * the same printing the board draws it as, and the
  * browser holds no table of its own to look a name up in. `backs` names the faces drawn as the
  * card's back image (`<id>#back`). A name with no art is left out. Member-gated like every `/api`
  * route; a lookup in memory, so it needs no per-caller limit beyond the cap on names.
+ *
+ * `&mine=<name>` asks for a card of the CALLER's by its name alone, and answers beside `art` as
+ * `mine: { [name]: … }`: the printing their own art rules draw it as (their pick, then "always use
+ * oldest art": `play/art-pins.ts`'s `ruledPrinting`, the reading a match's start makes), else the
+ * card's default. What the deck builder draws a line with no printing of its own as, so the deck on
+ * screen is the deck the match will draw. A caller with no account, or no rules, gets the default.
  */
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
@@ -40,7 +46,10 @@ import { corpusDir } from '@hadoku/carddata/corpus-dir';
 import { BACK_FACE, cdnUrlFor, parseCardRef, resolveArtUrl, SCRYFALL_ID_PATTERN, type ArtImageSize } from '@hadoku/carddata/art';
 
 import type { ArtKeys } from '../pools/art-keys.js';
+import type { CatalogLike } from '../pools/catalog.js';
 import type { ArtIds } from '../play/art-ids.js';
+import { ruledPrinting } from '../play/art-pins.js';
+import type { ArtRules } from '../users/index.js';
 
 /** The most cards one request answers: a 75 has fewer distinct ones. */
 const MAX_NAMES = 200;
@@ -115,7 +124,15 @@ export function artLocation(scryfallId: string, size: ArtImageSize, keys: ArtKey
 	return key === undefined ? resolveArtUrl(scryfallId, {}, { size }) : cdnUrlFor(key);
 }
 
-export function attachCardArt(api: Router, deps: { art: ArtIds; keys: ArtKeys; corpusDir?: () => string }): void {
+export interface CardArtDeps {
+	art: ArtIds;
+	keys: ArtKeys;
+	corpusDir?: () => string;
+	/** The caller's art rules and the catalog their picks are checked against: what `mine=` is answered from. Absent: `mine=` answers each card's default. */
+	own?: { catalog: CatalogLike; rules: (req: Request) => Promise<ArtRules | undefined> };
+}
+
+export function attachCardArt(api: Router, deps: CardArtDeps): void {
 	const corpus = deps.corpusDir ?? corpusDir;
 	const image = (back: boolean) => (req: Request, res: Response) => {
 		const id = String(req.params.id ?? '');
@@ -151,17 +168,38 @@ export function attachCardArt(api: Router, deps: { art: ArtIds; keys: ArtKeys; c
 
 	api.get('/cards/art', (req: Request, res: Response) => {
 		const names = [req.query.n].flat().filter((n): n is string => typeof n === 'string' && n.trim() !== '');
-		if (names.length > MAX_NAMES) return refuse(res, 400, `at most ${MAX_NAMES} names`);
-		res.json({ art: namedArt(names, deps.art) });
+		const mine = [req.query.mine].flat().filter((n): n is string => typeof n === 'string' && n.trim() !== '');
+		if (names.length + mine.length > MAX_NAMES) return refuse(res, 400, `at most ${MAX_NAMES} names`);
+		const art = namedArt(names, deps.art);
+		if (mine.length === 0) {
+			res.json({ art });
+			return;
+		}
+		const own = deps.own;
+		void (own === undefined ? Promise.resolve(undefined) : own.rules(req).catch(() => undefined)).then((rules) => {
+			res.json({ art, mine: ownArt(mine, deps.art, rules === undefined || own === undefined ? null : (name) => ruledPrinting(rules, own.catalog, name)) });
+		});
 	});
+}
+
+/** Each named card's art as its owner's rules draw it (`ruled`, by name; null: no rules), else its default; a name with none is left out. */
+export function ownArt(names: Iterable<string>, art: ArtIds, ruled: ((name: string) => string | undefined) | null): Record<string, { scryfallId: string; backs?: string[] }> {
+	const out: Record<string, { scryfallId: string; backs?: string[] }> = {};
+	for (const name of new Set(names)) {
+		const scryfallId = ruled?.(name) ?? art.card(name)?.scryfallId;
+		if (scryfallId === undefined) continue;
+		const backs = art.backs(name);
+		out[name] = { scryfallId, ...(backs.length === 0 ? {} : { backs }) };
+	}
+	return out;
 }
 
 /** Each card ref's art, and the faces drawn as its back image; a ref with none is left out. */
 export function namedArt(refs: Iterable<string>, art: ArtIds): Record<string, { scryfallId: string; backs?: string[] }> {
 	const out: Record<string, { scryfallId: string; backs?: string[] }> = {};
 	for (const ref of new Set(refs)) {
-		const { name, set } = parseCardRef(ref);
-		const found = art.card(name, set);
+		const { name, set, collector } = parseCardRef(ref);
+		const found = art.card(name, set, collector);
 		if (found === undefined) continue;
 		const backs = art.backs(name, set);
 		out[ref] = { ...found, ...(backs.length === 0 ? {} : { backs }) };

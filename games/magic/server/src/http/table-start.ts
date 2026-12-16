@@ -1,11 +1,10 @@
 /** The gate on play's start route, `POST /api/play/matches` (`routes.ts`'s header has its bodies), mounted ahead of play's own handler. */
 import { createHash } from 'node:crypto';
 import express, { type NextFunction, type Request, type Response, type Router } from 'express';
-import { podOfDeckId, WAITING_ON_SEAT } from '@hadoku/shared';
+import { WAITING_ON_SEAT } from '@hadoku/shared';
 import { refuse } from '@hadoku/game-server/http/room-core';
 import { botSeatAcrossFrom } from '../room/draftRooms.js';
 import { draftIdOfPool } from '../room/format-id.js';
-import { magicView } from '../room/magic-view.js';
 import { aiEntrantSeat, isAiEntrant } from '../room/pods.js';
 import type { ArtPinSeat } from '../play/art-pins.js';
 import { checkSeat, parseStartRequest, publicVerdict, refusalLine, type SeatVerdict } from './gate.js';
@@ -322,17 +321,13 @@ export function attachTableStart(api: Router, ctx: TablesContext): void {
 
 	/**
 	 * Each seat as its art pins are resolved: its player's account, its deck, and whether that deck is
-	 * a drafted one whose tournament still runs (its pod's room is gone-or-done otherwise, as
-	 * `http/decks.ts`'s `concluded` reads it): such a deck keeps its drafted art. `null` is the AI.
+	 * a drafted one: such a deck keeps its drafted art, during its tournament and after. `null` is the AI.
 	 */
 	function artPinSeatsOf(roomId: string, pool: string, seated: readonly (LoadedPlayer | null)[], aiDeck: string | null): ArtPinSeat[] {
 		const users = new Map(rooms.usersOf(roomId).map((u) => [u.memberId, u.userId]));
 		return seated.map((p) => {
 			if (p === null) return { userId: null, deck: aiDeck, locked: false };
-			const drafted = draftedDeckOf(pool, p.member.id, p.deck.text);
-			const podId = drafted === undefined ? null : podOfDeckId(drafted);
-			const pod = podId === null ? undefined : magicView(rooms.get(podId));
-			return { userId: users.get(p.member.id) ?? null, deck: p.deck.text, locked: pod !== undefined && gameOf(pod).pod?.phase !== 'done' };
+			return { userId: users.get(p.member.id) ?? null, deck: p.deck.text, locked: draftedDeckOf(pool, p.member.id, p.deck.text) !== undefined };
 		});
 	}
 

@@ -21,13 +21,16 @@
  *
  *   A card's paper printings with art, oldest first (`printingsOf`): the art picker's choices, and
  *   `printings[0]` is what "always use oldest art" means. 404 for a name the catalog does not know.
- *   A token's key (`t:<tokenscript>`) answers that token's printings, its default first, undated.
+ *   A token's key (`t:<tokenscript>`) answers that token's printings, its default first, each dated by
+ *   its set's day (null where the catalog cannot date the set): the earliest is its oldest art.
  *
  * POST /api/cards/named `{ names: string[], sets?: string[] }` → `{ cards: (DraftCard | null)[] }`
  *
  *   A pasted deck list's cards in one ask (`cardsNamed`), and a saved deck's faces when it opens:
  *   each name's card in the order asked, as the first of `sets` printed it when one did, else as the
  *   catalog keeps it; `null` for a name that is no deck card. At most {@link NAMED_MAX} names.
+ *   A name may carry the set its own line names (`Name|SET`, `cardRef`): that card as that set
+ *   printed it when it did, before `sets`. A pasted list's printings are found so.
  *
  * All three answer from memory, but a search walks every card name, and one is sent per keystroke: each
  * is limited per caller (`perCallerLimit`) like every costly act. Member-gated like every `/api` route.
@@ -41,7 +44,7 @@ import { z } from 'zod';
 
 import { COLOR_FILTERS, DECK_COLORS, MV_CAP, SORT_KEYS, TYPE_FILTERS, type CardFilter, type ColorChip, type DeckColor, type SortKey, type TypeFilter } from '@hadoku/deck';
 import { browseCatalog, cardsNamed, printingsOf, searchCatalog, SEARCH_DEFAULT, SEARCH_MAX, type CardCatalog } from '../pools/catalog.js';
-import { searchTokens, TOKEN_ART_KEY, tokenName, tokenPrintings } from '../play/token-art.js';
+import { datedTokenPrintings, searchTokens, setDayOf, TOKEN_ART_KEY, tokenName } from '../play/token-art.js';
 
 export interface CardsDeps {
 	catalog: CardCatalog;
@@ -167,7 +170,7 @@ export function attachCards(api: Router, deps: CardsDeps): void {
 		if (name === null || name.trim() === '' || name.length > TEXT_MAX) return refuse(res, 400, `name is a card name, 1 to ${TEXT_MAX} characters`);
 		if (!printingsLimit(req, res)) return;
 		if (TOKEN_ART_KEY.test(name)) {
-			const printings = tokenPrintings(name);
+			const printings = datedTokenPrintings(name, setDayOf(deps.catalog));
 			if (printings === null) return refuse(res, 404, 'no token by that key');
 			res.json({ name: tokenName(name), printings });
 			return;

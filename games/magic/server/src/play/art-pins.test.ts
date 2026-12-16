@@ -22,7 +22,8 @@ import { ACTIONS_SUFFIX, PUBLIC_SUFFIX } from '@hadoku/game-server/play/recordin
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.ts';
 import type { ForgeMatchSpec, ForgeSeatSpec } from './forge-spec.ts';
 import { createRecorder } from './recording/recorder.ts';
-import { tokenPrintings } from './token-art.ts';
+import { oldestTokenPrinting, setDayOf, tokenPrintings } from './token-art.ts';
+import { toScryfallSetCode } from '@hadoku/carddata/set-codes';
 
 const tempDir = tempDirs('art-pins-test-');
 
@@ -95,12 +96,28 @@ describe('resolving a seat\'s pins: the settled order', () => {
 		expect(await resolveArtPins([seat('alice')], { read, catalog })).toEqual([{ 'lightning bolt': BOLT_LEA.id }]);
 	});
 
-	it('a drafted deck still in its tournament ignores both the pick and oldest', async () => {
+	it('a drafted deck ignores both the pick and oldest', async () => {
 		const { catalog, store, read } = await setup();
 		await store.update('alice', (doc) => {
 			doc.art = { oldest: true, picks: { 'lightning bolt': BOLT_LEA.id } };
 		});
 		expect(await resolveArtPins([seat('alice', true)], { read, catalog })).toEqual([undefined]);
+	});
+
+	it("a deck that says its printings were chosen: a line naming a set is the deck's own art, ahead of the pick and of oldest; a line by name alone follows the player's rules", async () => {
+		const { catalog, store, read } = await setup();
+		await store.update('alice', (doc) => {
+			doc.art = { oldest: true, picks: { 'lightning bolt': BOLT_M11.id, shock: SHOCK_M10.id } };
+		});
+		const chosen = '[metadata]\nName=Burn\nprintings=chosen\n[main]\n4 Lightning Bolt|M10\n4 Shock\n4 Delver of Secrets\n';
+		const [pins] = await resolveArtPins([seat('alice', false, chosen)], { read, catalog });
+		// Bolt's line chose M10: no pin, so the line decides. Shock is picked; Delver falls to oldest.
+		expect(pins).toEqual({ shock: SHOCK_M10.id, 'delver of secrets // insectile aberration': DELVER_ISD.id });
+		const art = createArtIds(catalog, [chosen], [{ artPins: pins! }]);
+		expect(art.face({ name: 'Lightning Bolt', set: 'M10', seat: 0 })?.scryfallId).toBe(defaultBolt(catalog));
+		// The same lines in a deck that does not say so (a library list): chosen by nobody, the rules apply to all.
+		const [plain] = await resolveArtPins([seat('alice', false, chosen.replace('printings=chosen\n', ''))], { read, catalog });
+		expect(plain?.['lightning bolt']).toBe(BOLT_M11.id);
 	});
 
 	it("a pick that is not a printing of the card is never honoured: another card's picture cannot stand in", async () => {
@@ -225,7 +242,7 @@ describe('token pins', () => {
 		expect(spec.seats.map((s) => s.artPins)).toEqual([{ [GOBLIN]: goblins[1] }, undefined]);
 		// The other seat's card can make your token (Beast Within): any deck in the match counts.
 		expect(await resolveArtPins([seat('alice'), seat(null, false, FODDER)], { read, catalog })).toEqual([{ [GOBLIN]: goblins[1] }, undefined]);
-		// No deck makes a Goblin: no pin. A drafted deck still in its tournament: none at all.
+		// No deck makes a Goblin: no pin. A drafted deck: none at all.
 		expect(await resolveArtPins([seat('alice'), seat(null)], { read, catalog })).toEqual([undefined, undefined]);
 		expect(await resolveArtPins([seat('alice', true, FODDER)], { read, catalog })).toEqual([undefined]);
 	});
@@ -241,6 +258,38 @@ describe('token pins', () => {
 		expect(art.face(goblin)?.scryfallId).toBe(plain);
 		// The pin is the token's, keyed by its script: a face with no token image key never reads it.
 		expect(art.face({ name: 'Goblin Token', set: 'M10', seat: 0 })?.scryfallId).not.toBe(pick);
+	});
+});
+
+describe('a token under "always use oldest art"', () => {
+	const FODDER = '[main]\n4 Dragon Fodder\n';
+	const GOBLIN = 't:r_1_1_goblin';
+
+	it("is drawn as the printing whose set was released first; a pick still comes before it, and oldest off pins nothing", async () => {
+		const sets = [...new Set(tokenPrintings(GOBLIN)!.map((p) => p.set).filter((s) => s !== ''))];
+		expect(sets.length).toBeGreaterThan(1);
+		// One card in each of two of the Goblin's sets dates them: the second listed is the older.
+		const [newer, older] = sets as [string, string];
+		const scry = (set: string): string => (toScryfallSetCode(set) ?? set).toLowerCase();
+		const catalog = await catalogOf([card('Shock', scry(newer), '1', '2015-01-01'), card('Lightning Bolt', scry(older), '1', '1999-01-01')]);
+		const store: MagicUserStore = createMagicUserStore(join(await tempDir(), 'users'), () => undefined);
+		const read = artRulesOf(store);
+		const oldest = tokenPrintings(GOBLIN)!.find((p) => p.set === older)!.scryfallId;
+		expect(oldestTokenPrinting(GOBLIN, setDayOf(catalog))?.scryfallId).toBe(oldest);
+
+		await store.update('alice', (doc) => {
+			doc.art = { oldest: true, picks: {} };
+		});
+		expect((await resolveArtPins([seat('alice', false, FODDER)], { read, catalog }))[0]?.[GOBLIN]).toBe(oldest);
+		const picked = tokenPrintings(GOBLIN)!.find((p) => p.scryfallId !== oldest)!.scryfallId;
+		await store.update('alice', (doc) => {
+			doc.art = { oldest: true, picks: {}, tokenPicks: { [GOBLIN]: picked } };
+		});
+		expect((await resolveArtPins([seat('alice', false, FODDER)], { read, catalog }))[0]?.[GOBLIN]).toBe(picked);
+		await store.update('alice', (doc) => {
+			doc.art = { oldest: false, picks: {} };
+		});
+		expect(await resolveArtPins([seat('alice', false, FODDER)], { read, catalog })).toEqual([undefined]);
 	});
 });
 

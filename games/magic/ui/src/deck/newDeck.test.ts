@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { DraftCard } from '@hadoku/shared';
-import { parseDck } from '@hadoku/carddata/dck';
+import { choosesPrintings, parseDck } from '@hadoku/carddata/dck';
 import { basicLand, cardRequestOf, deckFromDeckFile, mainDeckSize, passesFilter, sortCards, type Deck } from '@hadoku/deck';
 
 import poolData from '../draft/pool.json';
@@ -19,7 +19,8 @@ import { currentRoute } from '@hadoku/game-ui/screens/route.ts';
 import type { Fetch } from '@hadoku/game-ui/http.ts';
 import { tablesClient, type TableFormat, type Verdict } from '../screens/tables.ts';
 import { DeckScreen } from '../screens/DeckScreen.tsx';
-import { addCopy, builtSeat, CHL_FORMAT, copiesOf, emptyBuild, removeCopy } from './build.ts';
+import { addCopy, builtSeat, byNameAlone, CHL_FORMAT, choosePrinting, chosenPrinting, copiesOf, emptyBuild, removeCopy, withChosenPrintings } from './build.ts';
+import type { ArtClient, ArtRules, CardPrinting } from './artRules.ts';
 import { dckTextOf } from '../draft/deckFromPool.ts';
 import { dragCard } from './dragMove.testing.ts';
 import { BROWSE_PAGE, BUILT_PREFIX, type BrowsePage, type BuiltDeck, type BuiltDecksClient, type CardBrowse, type CardLookup } from './builtDecks.ts';
@@ -81,6 +82,33 @@ describe('build.ts — a deck from nothing', () => {
     expect(copiesOf(deck, SPELL.name)).toBe(1);
     deck = removeCopy(removeCopy(deck, bolt), basicLand('Island'));
     expect(mainDeckSize(deck)).toBe(0);
+  });
+
+  it("a deck's own art: a chosen printing is written on every copy of the card, a copy added later takes it, and the choice can be taken back", () => {
+    const plain = byNameAlone(bolt);
+    let deck = addCopy(addCopy(emptyBuild(''), plain), plain);
+    expect(chosenPrinting(deck, SPELL.name)).toBeUndefined();
+    deck = choosePrinting(deck, SPELL.name, { set: 'XXX', collectorNumber: '9' });
+    expect(deck.main).toEqual([{ count: 2, card: otherPrinting }]);
+    expect(chosenPrinting(deck, SPELL.name)).toEqual({ set: 'XXX', collectorNumber: '9' });
+    // The list's card is by name alone; the deck's printing of it is the one a new copy is.
+    deck = addCopy(deck, plain);
+    expect(deck.main).toEqual([{ count: 3, card: otherPrinting }]);
+    expect(choosePrinting(deck, SPELL.name, null).main).toEqual([{ count: 3, card: plain }]);
+  });
+
+  it('a deck saved before decks chose printings: a line naming the printing the list showed goes by name alone, any other printing stays its choice', () => {
+    const SIDE = CARDS.find((c) => !isLand(c) && c.name !== SPELL.name)!;
+    const pasted = { ...cardRequestOf(SIDE), set: 'XXX', collectorNumber: '9' };
+    const old: Deck = { name: 'Old', main: [{ count: 4, card: bolt }], sideboard: [{ count: 2, card: pasted }], basics: [] };
+    expect(choosesPrintings(parseDck(dckTextOf(old)))).toBe(false);
+    const opened = withChosenPrintings(old, [SPELL, SIDE]);
+    expect(opened.main).toEqual([{ count: 4, card: byNameAlone(bolt) }]);
+    expect(opened.sideboard).toEqual([{ count: 2, card: pasted }]);
+    expect(choosesPrintings(parseDck(dckTextOf(opened)))).toBe(true);
+    // Once it says so, its lines are read as they are: a chosen printing equal to the list's stays chosen.
+    const chosen: Deck = { ...emptyBuild('New'), main: [{ count: 1, card: bolt }] };
+    expect(withChosenPrintings(chosen, [SPELL])).toBe(chosen);
   });
 
   it("asks the gate about an era's rules, and about nothing for Any card", () => {
@@ -273,6 +301,70 @@ describe('#/decks/new', () => {
     fireEvent.click(screen.getByTestId('built-delete'));
     await waitFor(() => expect(built.decks.size).toBe(0));
     await waitFor(() => expect(currentRoute()).toEqual({ kind: 'decks' }));
+  });
+
+  it("a card added from the list is saved by its name alone; its art picker chooses this deck's printing, takes it back, and picks for all my decks", async () => {
+    const built = stubBuilt();
+    const printing = (scryfallId: string, set: string, collectorNumber: string, releasedAt: string): CardPrinting => ({ scryfallId, set, collectorNumber, releasedAt, artist: 'Someone', setName: null });
+    const OLD = printing('00000000-0000-4000-8000-000000000001', 'LEA', '161', '1993-08-05');
+    const NEW = printing('00000000-0000-4000-8000-000000000002', 'M10', '146', '2009-07-17');
+    const puts: ArtRules[] = [];
+    let rules: ArtRules = { oldest: false, picks: {} };
+    const art: ArtClient = {
+      getArt: async () => rules,
+      putArt: async (next) => {
+        puts.push(next);
+        rules = next;
+        return { ok: true, rules };
+      },
+      printings: async () => [OLD, NEW],
+    };
+    render(createElement(DeckScreen, { ...props('new', built, stubBrowse()), art }));
+    await screen.findByTestId('deck-editor');
+    fireEvent.change(screen.getByTestId('card-search'), { target: { value: SPELL.name } });
+    await waitFor(() => expect(results().length).toBeGreaterThan(0));
+    fireEvent.click(within(resultNamed(SPELL.name)).getByTestId('card'));
+    fireEvent.click(within(resultNamed(SPELL.name)).getByTestId('card'));
+    // The list's cards have no art picker: a deck's card does.
+    expect(within(resultNamed(SPELL.name)).queryByTestId('card-art')).toBeNull();
+    fireEvent.change(screen.getByTestId('built-name'), { target: { value: 'Art' } });
+    fireEvent.click(screen.getByTestId('built-save'));
+    await waitFor(() => expect(built.decks.size).toBe(1));
+    const id = [...built.decks.keys()][0]!;
+    const line = () => {
+      const file = parseDck(built.decks.get(id)!.dck);
+      expect(choosesPrintings(file)).toBe(true);
+      const { card, count } = deckFromDeckFile(file).main[0]!;
+      return [count, card.name, card.set, card.collectorNumber];
+    };
+    expect(line()).toEqual([2, SPELL.name, null, null]);
+
+    // The saved deck, opened at its own id: its moves save themselves.
+    cleanup();
+    render(createElement(DeckScreen, { ...props(id, built, stubBrowse()), art }));
+    await screen.findByTestId('deck-editor');
+    fireEvent.click(within(screen.getByTestId('main-grid')).getAllByTestId('card-art')[0]!);
+    const picker = await screen.findByTestId('deck-art');
+    const printings = (): HTMLElement[] => within(picker).getAllByTestId('deck-art-printing');
+    await waitFor(() => expect(printings()).toHaveLength(2));
+    expect(printings().map((p) => p.getAttribute('aria-pressed'))).toEqual(['false', 'false']);
+    expect(printings()[0]!.hasAttribute('data-oldest')).toBe(true);
+
+    // This deck: both copies are written as the printing pressed.
+    fireEvent.click(printings()[0]!);
+    await waitFor(() => expect(line()).toEqual([2, SPELL.name, 'LEA', '161']));
+    expect(printings().map((p) => p.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+    // Pressed again: the choice is taken back, and the card goes by its name alone.
+    fireEvent.click(printings()[0]!);
+    await waitFor(() => expect(line()).toEqual([2, SPELL.name, null, null]));
+
+    // All my decks: the player's own art for the card, and the deck's line is left as it is.
+    fireEvent.click(within(picker).getByTestId('deck-art-scope-tab-all'));
+    fireEvent.click(printings()[1]!);
+    await waitFor(() => expect(puts).toEqual([{ oldest: false, picks: { [SPELL.name.toLowerCase()]: NEW.scryfallId } }]));
+    await waitFor(() => expect(printings().map((p) => p.getAttribute('aria-pressed'))).toEqual(['false', 'true']));
+    expect(line()).toEqual([2, SPELL.name, null, null]);
+    fireEvent.click(screen.getByTestId('deck-art-backdrop'));
   });
 
   it("asks the gate about a full deck under its era's rules, and the meter carries the answer; Any card asks nothing", async () => {

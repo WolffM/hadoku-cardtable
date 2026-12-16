@@ -153,3 +153,82 @@ test("a Commander deck: a card dragged onto the command zone leads it, and the l
     await alice.context.close();
   }
 });
+
+test("a deck card's art picker: this deck's printing is drawn at once and after a reload, and a pick for all my decks draws a card the deck chose nothing for", async ({ browser }) => {
+  test.setTimeout(3 * 60_000);
+  const alice = await openFriend(browser, 'alice');
+  const api = alice.context.request;
+  const artUrl = `${PREFIX}/api/me/art`;
+  // Alice's art rules are the server's, and other specs read them: put back as found.
+  const before = (await (await api.get(artUrl)).json()) as unknown;
+  try {
+    const page = alice.page;
+    await page.goto(`${PREFIX}/#/decks/new`);
+    await expect(page.getByTestId('deck-editor')).toHaveAttribute('data-mode', 'build', { timeout: UI_TIMEOUT });
+    const search = page.getByTestId('card-search');
+    const named = (name: string) => page.locator(`[data-testid="search-result"][data-name="${name}"]`);
+    const inDeck = (name: string) => page.getByTestId('main-grid').locator(`[data-name="${name}"]`).first();
+    const artOf = (name: string) => inDeck(name).locator('img.card__art').getAttribute('src');
+    // Maha is printed twice in one set (a second collector number); Naturalize in two sets.
+    const MAHA = 'Maha, Its Feathers Night';
+    for (const name of [MAHA, 'Naturalize']) {
+      await search.fill(name.slice(0, 6));
+      await named(name).getByTestId('card').click({ timeout: UI_TIMEOUT });
+    }
+    await expect(page.getByTestId('main-count')).toHaveText('2');
+    const deckName = `art ${Date.now()}`;
+    await page.getByTestId('built-name').fill(deckName);
+    await page.getByTestId('built-save').click();
+    await page.waitForURL(/#\/decks\/built(:|%3A)[0-9a-f-]{36}$/, { timeout: UI_TIMEOUT });
+
+    /** Open `name`'s picker from its card in the deck: its two printings. */
+    const open = async (name: string) => {
+      await inDeck(name).hover();
+      await inDeck(name).getByTestId('card-art').click();
+      await expect(page.getByTestId('deck-art')).toBeVisible({ timeout: UI_TIMEOUT });
+      await expect(page.getByTestId('deck-art-printing')).toHaveCount(2, { timeout: UI_TIMEOUT });
+    };
+    const unpressed = page.locator('[data-testid="deck-art-printing"][aria-pressed="false"]');
+    const close = () => page.getByTestId('deck-art-close').click();
+
+    // This deck: the printing the deck is not drawing yet. The card draws it at once.
+    await open(MAHA);
+    const mahaWas = await artOf(MAHA);
+    const other = page.locator('[data-testid="deck-art-printing"]:not([data-default])');
+    await expect(other).toHaveCount(1);
+    const chosen = (await other.getAttribute('data-scryfall-id'))!;
+    await other.click();
+    await expect(other).toHaveAttribute('aria-pressed', 'true');
+    await close();
+    await expect.poll(() => artOf(MAHA), { timeout: UI_TIMEOUT, message: "the deck's card is drawn as the printing chosen" }).toContain(chosen);
+    expect(mahaWas).not.toContain(chosen);
+    // The deck saves its own moves a moment after each: the server holds the line, set and collector number, before the reload.
+    await expect
+      .poll(
+        async () => ((await (await api.get(`${PREFIX}/api/me/library`)).json()) as { built: { name: string; dck: string }[] }).built.find((d) => d.name === deckName)?.dck,
+        { timeout: UI_TIMEOUT, message: 'the saved line names the printing' },
+      )
+      .toContain('[289]');
+
+    await page.reload();
+    await expect(page.getByTestId('main-count')).toHaveText('2', { timeout: UI_TIMEOUT });
+    await expect.poll(() => artOf(MAHA), { timeout: UI_TIMEOUT, message: 'the chosen printing, after a reload' }).toContain(chosen);
+
+    // All my decks: Naturalize, which this deck chose nothing for, is drawn as the pick.
+    await open('Naturalize');
+    await page.getByTestId('deck-art-scope-tab-all').click();
+    await expect(unpressed).toHaveCount(2);
+    // Neither of its two is the catalog's default printing here: any will do.
+    const pick = page.getByTestId('deck-art-printing').first();
+    const picked = (await pick.getAttribute('data-scryfall-id'))!;
+    await pick.click();
+    await expect(pick).toHaveAttribute('aria-pressed', 'true', { timeout: UI_TIMEOUT });
+    await close();
+    await expect.poll(() => artOf('Naturalize'), { timeout: UI_TIMEOUT, message: 'a card the deck chose nothing for follows the pick' }).toContain(picked);
+    // Maha's line is the deck's own: the pick for another card leaves it.
+    expect(await artOf(MAHA)).toContain(chosen);
+  } finally {
+    await api.put(artUrl, { data: before });
+    await alice.context.close();
+  }
+});

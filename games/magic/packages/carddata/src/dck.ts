@@ -284,6 +284,22 @@ export function parseDck(text: string): DeckFile {
   return { name: metadata.get('name') ?? null, metadata, sections };
 }
 
+/**
+ * The `[metadata]` key of a deck whose lines name a printing only where its builder chose one
+ * (`printings=chosen`): a card added from the search is written by name alone, and a line with a set
+ * is that deck's own art choice, drawn before its owner's art rules (`play/art-pins.ts`'s order).
+ * A deck without it (a library list, a drafted pool, a deck saved before the key) names a set on
+ * every line, chosen by nobody. Not one of Forge's keys: `DeckFileHeader` reads the ones it knows
+ * and leaves the rest.
+ */
+export const PRINTINGS_KEY = 'printings';
+export const PRINTINGS_CHOSEN = 'chosen';
+
+/** Whether this deck's lines name a printing only where its builder chose one ({@link PRINTINGS_KEY}). */
+export function choosesPrintings(deck: Pick<DeckFile, 'metadata'>): boolean {
+  return deck.metadata.get(PRINTINGS_KEY) === PRINTINGS_CHOSEN;
+}
+
 /** Total card count in a section, summing the per-line counts. */
 export function countCards(deck: DeckFile, section = 'main'): number {
   let total = 0;

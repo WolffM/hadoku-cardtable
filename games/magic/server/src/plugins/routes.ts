@@ -14,6 +14,8 @@ import { attachDiscord } from '../http/discord.js';
 import { eventDiscordShape } from '../http/event-discord.js';
 import { attachEvents } from '../http/events.js';
 import { attachMe } from '../http/me.js';
+import { accountIdOf } from '@hadoku/game-server/edge-auth';
+import { isStorableUserId } from '@hadoku/game-server/users/store';
 import { printingsOf } from '../pools/catalog.js';
 import { usersEraseStep } from '@hadoku/game-server/erase/users';
 import { magicUserStore } from '../users/index.js';
@@ -96,7 +98,17 @@ export const routesPlugin: CardtablePlugin = {
 			},
 		});
 		attachTournaments(api, { tournaments: state.tournaments, people, roundsOf: (eventId) => draftRecordStore().roundsOf(eventId) });
-		attachCardArt(api, { art: createArtIds(state.catalog), keys: state.artKeys });
+		attachCardArt(api, {
+			art: createArtIds(state.catalog),
+			keys: state.artKeys,
+			own: {
+				catalog: state.catalog,
+				rules: async (req) => {
+					const userId = accountIdOf(req);
+					return userId === null || !isStorableUserId(userId) ? undefined : (await magicUserStore().get(userId)).art;
+				},
+			},
+		});
 		attachCards(api, { catalog: state.catalog, ...(CONFIG.testNoRateLimits ? { rateLimit: null } : {}) });
 		// Every event also in the Discord server's Events tab, through ArchiveBot (prod only: it holds the secret).
 		// The lobby restored its rooms in `stores`, so the boot sweep sees every event's room.

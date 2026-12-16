@@ -8,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { DraftCard } from '@hadoku/shared';
-import { parseDck } from '@hadoku/carddata/dck';
+import { parseCardRef } from '@hadoku/carddata/art';
+import { choosesPrintings, parseDck } from '@hadoku/carddata/dck';
 import { basicLand, deckFromDeckFile, mainDeckSize, sideboardSize } from '@hadoku/deck';
 
 import poolData from '../draft/pool.json';
@@ -35,7 +36,8 @@ function stubLookup(): CardLookup & { asked: string[][] } {
   const asked: string[][] = [];
   const lookup = async (names: readonly string[]) => {
     asked.push([...names]);
-    return names.map((n) => CARDS.find((c) => c.name.toLowerCase() === n.toLowerCase()) ?? null);
+    // As the server answers: a name may carry the set its line names (`Name|SET`), which is that card's printing when the set printed it.
+    return names.map((n) => CARDS.find((c) => c.name.toLowerCase() === parseCardRef(n).name.toLowerCase()) ?? null);
   };
   return Object.assign(lookup, { asked });
 }
@@ -47,7 +49,7 @@ describe('pasteDeck.ts', () => {
   it('finds every name in one lookup, basics by name alone, and says which lines nothing answered', async () => {
     const lookup = stubLookup();
     const pasted = await findPasted(ARENA, lookup);
-    expect(lookup.asked).toEqual([[A.name, B.name.slice(0, -1), C.name]]);
+    expect(lookup.asked).toEqual([[`${A.name}|${A.setCode.toUpperCase()}`, `${B.name.slice(0, -1)}|XXX`, C.name]]);
     expect(pasted.name).toBe('Pasted Pool');
     expect(missed(pasted).map((l) => l.text)).toEqual([`3 ${B.name.slice(0, -1)} (XXX) 9`]);
     expect(foundCount(pasted)).toBe(4 + 17 + 2);
@@ -75,6 +77,19 @@ describe('pasteDeck.ts', () => {
     expect(deck.main[1]!.card).toEqual(basicLand('Mountain'));
     expect(deck.sideboard.map((e) => [e.count, e.card.name])).toEqual([[2, C.name]]);
     expect(faces.map((f) => f.name)).toEqual([A.name, C.name]);
+  });
+
+  it("a line that names a printing keeps it as the deck's own art; a line that names none goes by its name alone", async () => {
+    const pasted = await findPasted(ARENA, stubLookup());
+    const file = parseDck(pastedDeck(pasted, 'Pasted Pool').dck);
+    expect(choosesPrintings(file)).toBe(true);
+    const deck = deckFromDeckFile(file);
+    // A's line named A's own set: the printing found is the one it asked for.
+    expect([deck.main[0]!.card.set, deck.main[0]!.card.collectorNumber]).toEqual([A.setCode, A.collectorNumber]);
+    expect([deck.sideboard[0]!.card.set, deck.sideboard[0]!.card.collectorNumber]).toEqual([null, null]);
+    // A set that did not print the card is no printing of it: the card is found, by its name alone.
+    const other = await findPasted(`Deck\n2 ${C.name} (XXX) 4`, stubLookup());
+    expect(deckFromDeckFile(parseDck(pastedDeck(other, 'x').dck)).main[0]!.card.set).toBeNull();
   });
 });
 

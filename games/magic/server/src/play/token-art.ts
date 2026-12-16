@@ -16,7 +16,10 @@
  */
 import { SCRYFALL_ID_PATTERN } from '@hadoku/carddata/art';
 import { parseDck } from '@hadoku/carddata/dck';
+import { toScryfallSetCode } from '@hadoku/carddata/set-codes';
 import type { DraftCard } from '@hadoku/shared';
+
+import { setReleasedAt, type CatalogLike } from '../pools/catalog.js';
 
 import table from './art-ids.json' with { type: 'json' };
 import tokenIndex from './token-index.json' with { type: 'json' };
@@ -31,7 +34,8 @@ export interface TokenPrinting {
 	/** The art table's set code (Forge's); empty for a default row no set row shares. */
 	set: string;
 	collectorNumber: string;
-	releasedAt: null;
+	/** The day its set was released, where a caller dated it ({@link datedTokenPrintings}); a token's row carries none. */
+	releasedAt: string | null;
 	artist: null;
 	/** A token's set is Forge's code, which the catalog's Scryfall names do not key. */
 	setName: null;
@@ -85,6 +89,11 @@ const BY_KEY = new Map(TOKENS.map((t) => [t.key, t]));
 /** A token's printings, its default first; null for a key that is no token with art. */
 export function tokenPrintings(key: string): readonly TokenPrinting[] | null {
 	return BY_KEY.has(key) ? PRINTINGS.get(key)! : null;
+}
+
+/** {@link tokenPrintings}, each dated by its set's day: what the picker's strip marks the oldest from. */
+export function datedTokenPrintings(key: string, dayOf: SetDay): TokenPrinting[] | null {
+	return tokenPrintings(key)?.map((p) => ({ ...p, releasedAt: p.set === '' ? null : dayOf(p.set) })) ?? null;
 }
 
 /** Whether `scryfallId` is one of the printings of the token `key` names. */
@@ -153,15 +162,41 @@ export function tokensMadeBy(decks: readonly (string | null)[]): Set<string> {
 	return out;
 }
 
+/** The day a set (Forge's code, as a token's printing names it) was released, or null: what "oldest" is read from. */
+export type SetDay = (set: string) => string | null;
+
+/** {@link SetDay} over the card catalog: the day the set's first card was released there. */
+export function setDayOf(catalog: CatalogLike): SetDay {
+	return (set) => setReleasedAt(catalog, toScryfallSetCode(set) ?? set);
+}
+
 /**
- * The token pins a seat draws from its player's picks: each pick of a token with art, of one of its
- * printings, and of a token whose name is in `made` ({@link tokensMadeBy} over the match's decks).
+ * A token's oldest printing: the one whose set was released first. A token's rows carry no date of
+ * their own, so its set's day stands for it; a printing with no set, or a set `dayOf` cannot date,
+ * is never the oldest. Undefined when no printing can be dated.
  */
-export function tokenPins(picks: Readonly<Record<string, string>>, made: ReadonlySet<string>): Record<string, string> {
+export function oldestTokenPrinting(key: string, dayOf: SetDay): TokenPrinting | undefined {
+	let oldest: { printing: TokenPrinting; day: string } | undefined;
+	for (const printing of datedTokenPrintings(key, dayOf) ?? []) {
+		const day = printing.releasedAt;
+		if (day !== null && (oldest === undefined || day < oldest.day)) oldest = { printing, day };
+	}
+	return oldest?.printing;
+}
+
+/**
+ * The token pins a seat draws from its player's rules, for the tokens whose name is in `made`
+ * ({@link tokensMadeBy} over the match's decks): the player's pick of a token with art, when it is
+ * one of that token's printings; else, under "always use oldest art" (`oldest`, a set's day), its
+ * oldest printing. A token has no deck line, so nothing else decides it.
+ */
+export function tokenPins(picks: Readonly<Record<string, string>>, made: ReadonlySet<string>, oldest: SetDay | null = null): Record<string, string> {
 	const pins: Record<string, string> = {};
-	for (const [key, id] of Object.entries(picks)) {
-		const name = tokenName(key);
-		if (name !== undefined && made.has(name.toLowerCase()) && isTokenPrinting(key, id)) pins[key] = id;
+	for (const t of TOKENS) {
+		if (!made.has(t.lowerName)) continue;
+		const pick = picks[t.key];
+		const id = pick !== undefined && isTokenPrinting(t.key, pick) ? pick : oldest === null ? undefined : oldestTokenPrinting(t.key, oldest)?.scryfallId;
+		if (id !== undefined) pins[t.key] = id;
 	}
 	return pins;
 }

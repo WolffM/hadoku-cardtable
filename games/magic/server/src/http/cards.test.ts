@@ -128,7 +128,7 @@ describe('GET /api/cards/printings', () => {
 		expect(ala).toEqual([...ala].sort((a, b) => a - b));
 	});
 
-	it("a token's key answers that token's printings from the art table, its default row first, each once", async () => {
+	it("a token's key answers that token's printings from the art table, its default row first, each once, dated by its set", async () => {
 		const get = await serve({ catalog: await catalogOf(CORPUS), rateLimit: null });
 		const res = await get('/api/cards/printings?name=t:b_2_2_zombie');
 		expect(res.status).toBe(200);
@@ -138,7 +138,10 @@ describe('GET /api/cards/printings', () => {
 		expect(body.printings[0]!.scryfallId).toBe((artTable as { ids: Record<string, string> }).ids['t:b_2_2_zombie']);
 		expect(new Set(body.printings.map((p) => p.scryfallId))).toEqual(new Set(rows.map(([, id]) => id)));
 		expect(body.printings).toHaveLength(new Set(rows.map(([, id]) => id)).size);
-		expect(body.printings.slice(1).every((p) => p.set !== '' && p.releasedAt === null)).toBe(true);
+		expect(body.printings.slice(1).every((p) => p.set !== '')).toBe(true);
+		// Dated by its set, where the catalog has a card of that set: this corpus prints M10 alone of the Zombie's sets.
+		const dated = body.printings.filter((p) => p.releasedAt !== null);
+		expect(dated.map((p) => [p.set, p.releasedAt])).toEqual([['M10', '2009-07-17']]);
 		expect((await get('/api/cards/printings?name=t:not_a_token')).status).toBe(404);
 	});
 
@@ -279,6 +282,17 @@ describe('POST /api/cards/named', () => {
 		expect(cards.map((c) => [c?.name, c?.setCode])).toEqual([
 			['Lightning Bolt', '2ED'],
 			['Lightning Helix', 'RAV'],
+		]);
+	});
+
+	it("a name with the set its own line names is that card as that set printed it, ahead of sets; a set that never printed it changes nothing", async () => {
+		const get = await serve({ catalog: await catalogOf(CORPUS), rateLimit: null });
+		const cards = NamedBody.parse((await named(get, { names: ['Lightning Bolt|LEA', 'lightning bolt|lea', 'Lightning Bolt|RAV', 'Lightning Bolt'], sets: ['2ED'] })).json).cards;
+		expect(cards.map((c) => [c?.name, c?.setCode, c?.collectorNumber])).toEqual([
+			['Lightning Bolt', 'LEA', '161'],
+			['Lightning Bolt', 'LEA', '161'],
+			['Lightning Bolt', '2ED', '162'],
+			['Lightning Bolt', '2ED', '162'],
 		]);
 	});
 

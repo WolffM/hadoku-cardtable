@@ -26,6 +26,7 @@ import { expect, it } from 'vitest';
 
 import { jvmHostConfig, liveJvmCount, type JvmHostConfig } from '@hadoku/game-server/play/local-jvm';
 import { cardName, DELTA_TYPE, idsOf, intMapOf, intOf } from '@hadoku/forge-wire';
+import { PRINTINGS_CHOSEN, PRINTINGS_KEY } from '@hadoku/carddata/dck';
 import type { BridgeLine } from './bridge-protocol.js';
 import { rawStatesOf } from './fixtures/transcript.js';
 import { createMatchRegistry } from './match.js';
@@ -35,9 +36,13 @@ import { finishMulligan, forgeDescribe, forgeJvmHostFactory, inOwnMain, passUnti
 
 const available = jvmHostConfig(BRIDGE_SOURCE);
 
-/** A deck with `command` in its `[Commander]` section and Mountains to 100 (Forge checks no legality: the gate does). */
+/**
+ * A deck with `command` in its `[Commander]` section and Mountains to 100 (Forge checks no legality: the gate does).
+ * Written as the builder writes one: its cards by name alone, and the key that says its printings are
+ * chosen (`@hadoku/carddata/dck`'s `PRINTINGS_KEY`), which is ours and which Forge must read past.
+ */
 function deck(name: string, command: readonly string[], size: number): string {
-	return ['[metadata]', `Name=${name}`, '[Commander]', ...command.map((c) => `1 ${c}`), '[Main]', `${size - command.length} Mountain`, ''].join('\n');
+	return ['[metadata]', `Name=${name}`, `${PRINTINGS_KEY}=${PRINTINGS_CHOSEN}`, '[Commander]', ...command.map((c) => `1 ${c}`), '[Main]', `${size - command.length} Mountain`, ''].join('\n');
 }
 
 interface Seen {

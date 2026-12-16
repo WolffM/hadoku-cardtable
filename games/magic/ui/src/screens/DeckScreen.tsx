@@ -73,13 +73,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { CONSTRUCTED_LIMITS, type Deck } from '@hadoku/deck';
-import { FREE_PICK } from '@hadoku/shared';
+import { DECK_NAME_MAX, FREE_PICK } from '@hadoku/shared';
 
 import { DeckEditor, type PoolFilter } from '../deck/DeckEditor.tsx';
+import type { ArtClient } from '../deck/artRules.ts';
 import type { SortKey } from '../deck/cardOrder.ts';
 import { PasteDeck, type PastedOpen } from '../deck/PasteDeck.tsx';
 import { handoff, NEW_DECK, NEW_DECK_NAME } from '../deck/newDeck.ts';
-import { builtRules, builtSeat, CASUAL_BUILDS, COMMANDER_BUILD } from '../deck/build.ts';
+import { builtRules, builtSeat, CASUAL_BUILDS, COMMANDER_BUILD, emptyBuild, withChosenPrintings } from '../deck/build.ts';
 import {
   BROWSE_PAGE,
   builtDecksClient,
@@ -92,7 +93,7 @@ import {
   type CardBrowse,
   type CardLookup,
 } from '../deck/builtDecks.ts';
-import { dckTextOf, savedBuild } from '../draft/deckFromPool.ts';
+import { dckTextOf, draftBuild, savedBuild } from '../draft/deckFromPool.ts';
 import type { DraftCard } from '../draft/types.ts';
 import { FORMAT_TABS, erasOf, isEra, type TableFormat } from './tables.ts';
 import { eraStops, FormatTabs, type FormatTab } from './constructed-mode/FormatTabs.tsx';
@@ -134,6 +135,8 @@ export interface DeckScreenProps {
   browse?: CardBrowse;
   /** A built deck's lookup by name, for a saved deck's faces. Tests pass a stub. */
   lookup?: CardLookup;
+  /** A built deck's art picker: the player's art rules and a card's printings. Tests pass a stub. */
+  art?: ArtClient;
 }
 
 /** The deck screen: a built deck's (`new` or `built:<uuid>`), or a drafted pool's. */
@@ -152,9 +155,11 @@ function PodDeckScreen({
   podSource = livePodSource,
   standalone = false,
   decks: givenDecks,
+  built: givenBuilt,
 }: DeckScreenProps) {
   const shellRef = useChromeShell('fit');
   const store = useMemo(() => givenStore ?? deckStoreClient(), [givenStore]);
+  const built = useMemo(() => givenBuilt ?? builtDecksClient(), [givenBuilt]);
   const client = useMemo(() => givenClient ?? tablesClient(), [givenClient]);
   const { value: loaded, error: loadError } = useLoad(
     () => store.mine(draftId).then((mine): Loaded => (mine === null ? { kind: 'no-seat' } : { kind: 'ready', mine })),
@@ -217,13 +222,32 @@ function PodDeckScreen({
     })().catch((err: unknown) => fail(messageOf(err)));
   };
 
+  /** The build as the editor last saved it; until it saves, the one the screen opened on. */
+  const latest = useRef<string | null>(null);
+  /**
+   * A copy of this deck as a built one, opened in the builder. A drafted deck's cards and art are
+   * its draft's for good (the operator, 2026-12-15); the copy is the player's own, to change as any
+   * deck they built: its lines keep the drafted printings as its own choice of art.
+   */
+  const copy = (): void => {
+    if (loaded?.kind !== 'ready' || myDeck === null) return;
+    const saved = latest.current ?? loaded.mine.deck;
+    const deck = savedBuild(saved, true) ?? draftBuild(draftId, loaded.mine.pool, null);
+    const name = `${myDeck.name} copy`.slice(0, DECK_NAME_MAX);
+    setPlayError(null);
+    built.save({ name, format: FREE_PICK, dck: dckTextOf({ ...deck, name, chosenPrintings: true }) }).then(
+      (out) => (out.ok ? navigate({ kind: 'decks', draftId: out.deck.id }) : setPlayError(out.message)),
+      (err: unknown) => setPlayError(messageOf(err)),
+    );
+  };
+
   return (
     <div ref={shellRef} className="shell shell--fit deck-screen" data-testid="deck">
       {standalone && (
         <nav className="shell__head">
           <BackLink to={{ kind: 'decks' }} label="Decks" testId="back-to-decks" />
           {myDeck !== null && (
-            <DeckManage deck={myDeck} client={decksClient} onRenamed={setRenamed} onDeleted={() => navigate({ kind: 'decks' })} />
+            <DeckManage deck={myDeck} client={decksClient} onRenamed={setRenamed} onDeleted={() => navigate({ kind: 'decks' })} onCopy={loaded?.kind === 'ready' ? copy : undefined} />
           )}
         </nav>
       )}
@@ -253,9 +277,10 @@ function PodDeckScreen({
           client={client}
           checkDelayMs={checkDelayMs}
           saveDelayMs={saveDelayMs}
-          onSave={(dck) =>
-            store.save(draftId, dck).then((outcome) => (outcome.ok ? { ok: true } : { ok: false, issues: outcome.issues }))
-          }
+          onSave={(dck) => {
+            latest.current = dck;
+            return store.save(draftId, dck).then((outcome) => (outcome.ok ? { ok: true } : { ok: false, issues: outcome.issues }));
+          }}
           onPlay={standalone ? undefined : play}
         />
       ) : (
@@ -291,7 +316,7 @@ type BuiltLoad = { kind: 'loading' } | { kind: 'missing' } | { kind: 'ready'; st
 
 type BuiltSaveState = 'idle' | 'saving' | 'saved' | 'error';
 
-function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, browse: givenBrowse, lookup: givenLookup, checkDelayMs, saveDelayMs }: DeckScreenProps) {
+function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, browse: givenBrowse, lookup: givenLookup, art, checkDelayMs, saveDelayMs }: DeckScreenProps) {
   const shellRef = useChromeShell('fit');
   const client = useMemo(() => givenClient ?? tablesClient(), [givenClient]);
   const store = useMemo(() => givenBuilt ?? builtDecksClient(), [givenBuilt]);
@@ -343,7 +368,8 @@ function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, brow
       if (!live) return;
       setName(stored.name);
       setFormat(stored.format);
-      setLoad({ kind: 'ready', stored, dck: stored.dck, faces });
+      // A deck saved before decks chose their printings opens as one that does (`withChosenPrintings`).
+      setLoad({ kind: 'ready', stored, dck: deck === null ? stored.dck : dckTextOf(withChosenPrintings(deck, faces)), faces });
     })().catch((err: unknown) => {
       if (live) setLoadError(messageOf(err));
     });
@@ -434,7 +460,7 @@ function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, brow
   const faces = useRef<readonly DraftCard[]>([]);
   const [saveState, setSaveState] = useState<BuiltSaveState>(stored === null ? 'idle' : 'saved');
   const [saveError, setSaveError] = useState<string | null>(null);
-  const dckOf = (deck: Deck | null, as: string): string => dckTextOf({ ...(deck ?? savedBuild(load.kind === 'ready' ? load.dck : null, true) ?? { main: [], sideboard: [], basics: [] }), name: as });
+  const dckOf = (deck: Deck | null, as: string): string => dckTextOf({ ...(deck ?? savedBuild(load.kind === 'ready' ? load.dck : null, true) ?? emptyBuild('')), name: as });
   const trimmed = name.trim();
 
   const save = (): void => {
@@ -567,6 +593,7 @@ function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, brow
           draftId={stored?.id ?? NEW_DECK}
           pool={results}
           deckFaces={load.faces}
+          art={art}
           savedDeck={load.dck}
           client={client}
           checkDelayMs={checkDelayMs}

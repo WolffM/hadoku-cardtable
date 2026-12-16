@@ -28,12 +28,14 @@
  * ## Art pins (wave 125 §B)
  *
  * A seat's `artPins` (`forge-spec.ts`; resolved at match start by `art-pins.ts` from its player's
- * hand picks and "always use oldest art") decide a card OWNED by that seat before anything above:
+ * hand picks and "always use oldest art", for every card its deck did not choose a printing for)
+ * decide a card OWNED by that seat before anything above:
  * a face says whose it is (`ArtFace.seat`, its owner's place in the game's players, which is its
  * seat), and that seat's pin for the card's name is its art, its back as `<id>#back`. An opponent's
  * pins never touch your cards, and a face nobody owns (or a lookup by name alone) never reads a pin.
- * A drafted deck still in its tournament keeps its drafted printing because `art-pins.ts` gives
- * that seat no pins at all, so the deck's own lines decide it as before. A token is pinned by the
+ * A drafted deck keeps its drafted printing because `art-pins.ts` gives that seat no pins at all,
+ * and a built deck's chosen printing because it gives that card none, so the deck's own lines
+ * decide them as before. A token is pinned by the
  * tokenscript its image key names (`t:<script>`, `token-art.ts`), before the table's row for it.
  *
  * The pins are read off the seat specs themselves, so pins written while the JVM boots are seen;
@@ -74,8 +76,8 @@ export interface ArtFace {
 
 export interface ArtIds {
 	face(face: ArtFace): CardArt | undefined;
-	/** A card by its name and the Forge set a list names it by (none: any printing). */
-	card(name: string, set?: string | null): CardArt | undefined;
+	/** A card by its name and the Forge set a list names it by (none: any printing); `collector` names one exact printing of that set. */
+	card(name: string, set?: string | null, collector?: string | null): CardArt | undefined;
 	/** A card's id, then its back image's (`<id>#back`) when it has one. */
 	images(name: string, set?: string | null): string[];
 	/** The names of a card's faces drawn as its back image: a transformed card's other side. */
@@ -179,11 +181,11 @@ export function createArtIds(catalog: ArtCatalog | null, decks: readonly (string
 		return printed ?? (scryfallSet === null ? null : catalog.byNameInSet(name, scryfallSet)) ?? catalog.byName(name);
 	}
 
-	function cardId(name: string, asked: string | null | undefined, seat?: number | null): string | undefined {
+	function cardId(name: string, asked: string | null | undefined, seat?: number | null, exact?: string | null): string | undefined {
 		if (name.trim() === '') return undefined;
 		const pin = pinned(name, seat);
 		if (pin !== undefined) return pin;
-		const { set, collector } = printingOf(name, asked);
+		const { set, collector } = exact == null ? printingOf(name, asked) : { set: asked, collector: exact };
 		const scryfallSet = toScryfallSetCode(set);
 		return (
 			(catalog === null || collector === null || set == null ? undefined : byPrinting(catalog, set, collector)?.scryfallId) ??
@@ -209,7 +211,7 @@ export function createArtIds(catalog: ArtCatalog | null, decks: readonly (string
 	}
 
 	const ids: ArtIds = {
-		card: (name, set) => art(cardId(name, set)),
+		card: (name, set, collector) => art(cardId(name, set, null, collector)),
 		face({ name, set, imageKey, front, seat }) {
 			if (sealed === null) {
 				sealed = seats.map((s) => s.artPins);

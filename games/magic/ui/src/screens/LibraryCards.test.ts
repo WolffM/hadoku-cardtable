@@ -10,9 +10,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import type { DraftCard } from '@hadoku/shared';
 import { draftCard } from '@hadoku/shared/draft-card.testing';
 
-import type { ArtClient, ArtRules, CardPrinting } from '../deck/artRules.ts';
+import { oldestOf, type ArtClient, type ArtRules, type CardPrinting } from '../deck/artRules.ts';
 import { OldestArtToggle } from '../settings/GameSettings.tsx';
-import { drawnPrinting, filterStrip, LibraryCards, printingStrip, type StripPrinting } from './LibraryCards.tsx';
+import { filterStrip, printingStrip, type StripPrinting } from '../components/PrintingStrip.tsx';
+import { drawnPrinting, LibraryCards } from './LibraryCards.tsx';
 
 afterEach(() => {
   cleanup();
@@ -36,7 +37,7 @@ const card = (name: string): DraftCard => draftCard({ name, manaCost: ['R'], col
 
 describe('printingStrip', () => {
   it('keeps the server’s order and marks the first oldest, the default and the pick', () => {
-    const strip = printingStrip(BOLT, 'a25', 'm10');
+    const strip = printingStrip(BOLT, 'a25', 'm10', oldestOf(BOLT, false));
     expect(strip.map((p) => p.set)).toEqual(['LEA', 'M10', 'A25', 'SLD']);
     expect(strip.map((p) => [p.oldest, p.isDefault, p.picked])).toEqual([
       [true, false, false],
@@ -47,10 +48,19 @@ describe('printingStrip', () => {
     expect(strip.map((p) => p.year)).toEqual(['1993', '2009', '2018', null]);
   });
 
+  it("a token's printings come default first, dated by their sets: its oldest is the earliest dated, and none when no set is dated", () => {
+    const goblin = [printing('g-default', 'M19', '2018-07-13'), printing('g-old', 'ALA', '2008-10-03'), printing('g-bare', '', null)];
+    expect(oldestOf(goblin, true)).toBe('g-old');
+    expect(printingStrip(goblin, undefined, 'g-default', oldestOf(goblin, true)).map((p) => p.oldest)).toEqual([false, true, false]);
+    expect(oldestOf([printing('g-bare', '', null)], true)).toBeUndefined();
+    // "Always use oldest art" draws it, under a pick.
+    expect(drawnPrinting(printingStrip(goblin, undefined, 'g-default', oldestOf(goblin, true)), true, 'g-default')).toBe('g-old');
+  });
+
   it('draws your pick, else the oldest when that rule is on, else the default', () => {
-    expect(drawnPrinting(printingStrip(BOLT, 'a25', 'm10'), true, 'm10')).toBe('a25');
-    expect(drawnPrinting(printingStrip(BOLT, undefined, 'm10'), true, 'm10')).toBe('lea');
-    expect(drawnPrinting(printingStrip(BOLT, undefined, 'm10'), false, 'm10')).toBe('m10');
+    expect(drawnPrinting(printingStrip(BOLT, 'a25', 'm10', oldestOf(BOLT, false)), true, 'm10')).toBe('a25');
+    expect(drawnPrinting(printingStrip(BOLT, undefined, 'm10', oldestOf(BOLT, false)), true, 'm10')).toBe('lea');
+    expect(drawnPrinting(printingStrip(BOLT, undefined, 'm10', oldestOf(BOLT, false)), false, 'm10')).toBe('m10');
   });
 });
 

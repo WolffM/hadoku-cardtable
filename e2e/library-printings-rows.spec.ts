@@ -60,7 +60,7 @@ const fits = (page: Page): Promise<TileFit[]> =>
     els.map((el) => {
       const box = el.getBoundingClientRect();
       const img = el.querySelector('img')!.getBoundingClientRect();
-      const set = el.querySelector('.library-cards__set')!.getBoundingClientRect();
+      const set = el.querySelector('.printings__set')!.getBoundingClientRect();
       const strip = el.parentElement!;
       return { id: el.getAttribute('data-scryfall-id') ?? '', tile: box.height, image: img.height, imageWidth: img.width, set: set.bottom - box.top, scrollbar: strip.offsetWidth - strip.clientWidth };
     }),

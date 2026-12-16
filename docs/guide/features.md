@@ -254,7 +254,11 @@ the search box puts the deck's sideboard in the top row instead: press a card to
 move it into the deck, or drag a deck card onto it. The line between the top row
 and the deck drags, as the draft's line between the pack and the picks does,
 and both are kept in your browser; a double-click puts either back. Dragged
-low, the curve and land counters beside the deck fold up small to make room. A named deck saves itself as it
+low, the curve and land counters beside the deck fold up small to make room.
+Point at a card in the deck and press the picture button on it to choose its
+art: **This deck** draws every copy in this deck as the printing pressed (press
+it again to take the choice back), and **All my decks** picks it for every deck
+that chose none. A named deck saves itself as it
 is built, and once it reaches 60 cards it is offered under a room's **My decks**.
 Deleting a deck you built keeps every match, replay and stat it played.
 
@@ -265,10 +269,17 @@ pick it, or **Reset to default**. With the box empty, the tab shows the cards
 already picked. The search finds tokens too: type "zombie" for every Zombie
 token, open one and pick its art the same way, and the tokens your cards make
 are drawn with it. **Always use oldest art**, in Settings, draws every other card
-as its oldest printing; a hand pick still wins. The choice is fixed when a match starts,
+as its oldest printing, and a token as the printing from its oldest set. A
+card's art is decided in this order: a drafted deck's own printing, the
+printing its deck chose (in the builder, or named by the list it was pasted
+from), your pick here, the oldest art when that is on, then the default.
+One of the app's own decks (the Gauntlet's, a precon) chose nothing, so your
+picks draw its cards. The choice is fixed when a match starts,
 drawn that way on both screens and in the replay, and never changes the
-opponent's cards. A drafted deck keeps its drafted art while its tournament
-runs. Every drafted deck shows cover art, including decks from sets and
+opponent's cards. A drafted deck keeps its drafted art for good. **Copy**, beside
+its name in the Library, makes a deck of your own from it, with the same
+cards and art, to change as you like.
+Every drafted deck shows cover art, including decks from sets and
 imported cubes.
 
 **What it does not do.** A drafted deck whose tournament is still running can't

@@ -287,6 +287,7 @@ export {
   artIdKey,
   cardRef,
   parseCardRef,
+  printingRef,
   backFaceNames,
   mergeArtIdIndexes,
   scryfallIdFor,

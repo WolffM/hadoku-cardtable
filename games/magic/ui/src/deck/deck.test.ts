@@ -18,7 +18,7 @@ import { createElement, Profiler, useEffect, useRef, type ReactNode } from 'reac
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { DraftCard } from '@hadoku/shared';
 import { draftCard } from '@hadoku/shared/draft-card.testing';
-import { parseDck } from '@hadoku/carddata/dck';
+import { choosesPrintings, parseDck } from '@hadoku/carddata/dck';
 import { basicLand, type Deck, deckFromDeckFile, moveToMain, moveToSideboard, setBasicLand, cardRequestOf, cardKey } from '@hadoku/deck';
 
 import poolData from '../draft/pool.json';
@@ -31,6 +31,7 @@ import { mountInspector } from '../play/inspect/index.ts';
 import { TopLayer } from '@hadoku/game-ui/topLayer.tsx';
 import { currentRoute } from '@hadoku/game-ui/screens/route.ts';
 import type { DeckStoreClient, Mine } from './deckStore.ts';
+import type { BuiltDeckDraft, BuiltDecksClient } from './builtDecks.ts';
 import type { Fetch } from '@hadoku/game-ui/http.ts';
 import { tablesClient, type Verdict } from '../screens/tables.ts';
 import { draftedSeat, cardIndex, mainSummary, libraryDeckPool, libraryDeckText, suggestBasics } from './build.ts';
@@ -964,6 +965,36 @@ describe('DeckScreen', () => {
     expect(mainDeckSizeOf(calls[0]!.dck)).toBe(41);
     fireEvent.click(screen.getByTestId('back-to-decks'));
     expect(currentRoute()).toEqual({ kind: 'decks' });
+  });
+
+  // The operator, 2026-12-15: a drafted deck never changes its art, "however, it should be possible to make a copy of it, and the copy be editable".
+  it('standalone: Copy saves the build as a built deck of its own, its drafted printings its chosen art, and opens it', async () => {
+    const drafted = savedWith(POOL, 23, { Plains: 17 });
+    const { store } = stubStore({ pool: POOL, deck: drafted });
+    const mine = { id: DRAFT_ID, name: 'Evan Nov 29 Cube', cube: 'Cube', createdAt: 1, pool: POOL, deck: drafted, concluded: true, touched: false, concludedAt: 2 };
+    const saved: BuiltDeckDraft[] = [];
+    const built: BuiltDecksClient = {
+      list: async () => [],
+      save: async (deck) => {
+        saved.push(deck);
+        return { ok: true, deck: { id: 'built:copy', name: deck.name, format: deck.format, dck: deck.dck, createdAt: 1, updatedAt: 1 } };
+      },
+      remove: async () => ({ ok: true }),
+    };
+    const decks = { list: async () => [mine], rename: async () => ({ ok: false as const, message: 'no' }), remove: async () => ({ ok: true as const }) };
+    render(createElement(DeckScreen, { draftId: DRAFT_ID, store, decks, built, client: stubApi({ check: () => legal }).client, checkDelayMs: 0, saveDelayMs: 0, standalone: true }));
+    await screen.findByTestId('deck-editor');
+    fireEvent.click(await screen.findByTestId('decks-copy'));
+    await waitFor(() => expect(currentRoute()).toEqual({ kind: 'decks', draftId: 'built:copy' }));
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({ name: 'Evan Nov 29 Cube copy', format: 'free' });
+    const copy = parseDck(saved[0]!.dck);
+    expect(choosesPrintings(copy)).toBe(true);
+    const original = parseDck(drafted);
+    expect(copy.sections.get('main')).toEqual(original.sections.get('main'));
+    expect(copy.sections.get('sideboard')).toEqual(original.sections.get('sideboard'));
+    // Every drafted line names its printing, which the copy keeps as its own choice.
+    expect(copy.sections.get('main')!.filter((e) => !['Plains'].includes(e.card.name)).every((e) => e.card.set !== null)).toBe(true);
   });
 
   // The operator, 2026-11-19: "the main room page should be the default landing zone for whenever things are done".
