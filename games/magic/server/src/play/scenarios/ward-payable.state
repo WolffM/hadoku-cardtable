@@ -1,0 +1,15 @@
+# Ward, paid: alice casts Lightning Bolt at bob's Aboleth Spawn (Ward {2}) with two Mountains still
+# untapped, so Forge asks her for {2} and she pays; the Bolt resolves.
+turn=1
+activeplayer=human
+activephase=MAIN1
+humanlife=20
+ailife=20
+humanhand=Lightning Bolt
+humanbattlefield=Mountain;Mountain;Mountain
+humanlibrary=Forest;Forest;Forest;Forest;Forest;Forest
+humangraveyard=
+aihand=
+aibattlefield=Aboleth Spawn
+ailibrary=Forest;Forest;Forest;Forest;Forest;Forest
+aigraveyard=
