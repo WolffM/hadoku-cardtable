@@ -49,7 +49,7 @@ forgeTest.describe(() => {
       const first = await packOfSize(alice.page, 15, "alice's first pack");
       expect(librarians(first), 'the first pack holds a Librarian').toBeGreaterThan(0);
       await expect(alice.page.getByTestId('draft-use'), 'nothing to use before she holds one').toHaveCount(0);
-      // The six AI seats draft from the same half-Librarian cube on their own clock, and what they draft face up is
+      // The six AI seats draft from the same Librarian cube on their own clock, and what they draft face up is
       // public too, so every face-up check here reads alice's and bob's own seats, never the whole table's list.
       for (const p of players) await expect(p.page.locator(HUMAN_FACE_UP), `${p.name}: nothing is face up in front of alice or bob yet`).toHaveCount(0);
       await pickNamed(alice.page, LIBRARIAN);

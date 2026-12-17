@@ -13,7 +13,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { dealPod, logLines, packCards, packOfSize, pickNamed, seedCube, UI_TIMEOUT, useOf } from './draftActions.ts';
+import { dealPod, LOG_LINES, logLines, packCards, packOfSize, pickNamed, seedCube, settledLog, UI_TIMEOUT, useOf } from './draftActions.ts';
 import { makeTitled } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
@@ -115,6 +115,7 @@ forgeTest.describe(() => {
       for (const p of players) await expect(p.page.getByTestId('face-up-0'), `${p.name}: sees alice's Agent face up`).toContainText(AGENT, { timeout: UI_TIMEOUT });
       await bobTakesTwo(bob.page, AGENT);
       await expect(packCards(bob.page), 'bob waits on alice').toHaveCount(0, { timeout: UI_TIMEOUT });
+      await settledLog(alice.page);
 
       /* ── her second pack: the Agent pressed, one card pressed, the whole pack taken ── */
       const second = await packOfSize(alice.page, 14, "alice's second pack");
@@ -130,11 +131,15 @@ forgeTest.describe(() => {
       const pool = alice.page.getByTestId('pool');
       // Fifteen cards stack in the pool's columns, so a name may be covered: it is asked for, not looked at.
       for (const name of hers) await expect(pool.getByText(name, { exact: true }), `${name} is in her pool`).not.toHaveCount(0);
+      // The Agent she used is turned face down, and every Agent among the cards she took is then drafted face up
+      // in its own right: those lie face up and no other, and the log's latest lines say so in that order.
+      const agents = second.length - hers.length;
+      const told = [`e2e-alice turned face down ${AGENT}`, ...Array.from({ length: agents }, () => `e2e-alice drafted face up ${AGENT}`)].slice(-LOG_LINES);
       for (const p of players) {
-        await expect(logLines(p.page).filter({ hasText: `e2e-alice turned face down ${AGENT}` }), `${p.name}: is told the Agent was turned face down`).toHaveCount(1, { timeout: UI_TIMEOUT });
-        // An Agent among the cards she took is drafted face up in its own right; with none, nothing is face up any more.
-        if (second.includes(AGENT)) await expect(p.page.getByTestId('face-up-0'), `${p.name}: the Agents she took lie face up`).toContainText(AGENT, { timeout: UI_TIMEOUT });
-        else await expect(p.page.getByTestId('face-up'), `${p.name}: nothing is face up any more`).toHaveCount(0);
+        await expect.poll(async () => (await logLines(p.page).allTextContents()).slice(-told.length), { message: `${p.name}: is told what the Agent did`, timeout: UI_TIMEOUT }).toEqual(told);
+        const faceUp = p.page.getByTestId('face-up-0');
+        if (agents === 0) await expect(faceUp, `${p.name}: nothing is face up in front of alice any more`).toHaveCount(0);
+        else await expect(faceUp, `${p.name}: only the Agents she took lie face up`).toHaveText(`e2e-alice: ${Array.from({ length: agents }, () => AGENT).join(', ')}`);
       }
 
       /* ── bob's next pack is not that one: it is the next pack to reach alice, passed on whole ── */

@@ -8,13 +8,14 @@
  *
  * No cube on a claw holds these cards, so a spec writes its own into the
  * server's import store before the stack boots (`draft-pools.spec.ts` has the
- * mechanism): half copies of the card under test, half distinct Innistrad
+ * mechanism): `SEEDED_COPIES` of the card under test, the rest distinct Innistrad
  * cards, both from the stack's catalog fixture (`fixtures/build-sets-catalog.ts`
- * keeps every card with a draft action by name). With half of every pack that
- * card, the first pack in front of alice holds one however the cube is
- * shuffled, and any other card is a name that occurs once in the whole draft,
- * which is what lets the pack bob receives be told apart from any other. A
- * cube with `spare` cards more than the pod deals leaves a pack unopened.
+ * keeps every card with a draft action by name). The first pack
+ * in front of alice all but surely holds that card, and any other card is a name
+ * that occurs once in the whole draft, which is what lets the pack bob receives
+ * be told apart from any other. A pack holds as many copies as the shuffle gave
+ * it (`deal.ts`), about six of fifteen, so a test never counts on one a pack.
+ * A cube with `spare` cards more than the pod deals leaves a pack unopened.
  */
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -38,21 +39,27 @@ export const CUBE_ID = 'e2e-draft-actions';
 export const CUBE_NAME = 'E2E Draft Actions';
 /** Eight seats, three packs of fifteen. */
 const CUBE_SIZE = 360;
+/**
+ * Copies of the card under test. Fewer, and a first pack may hold none (2.5e-4 here); more, and a pack may be
+ * nearly nothing else, when a test wants two other cards from it (two or fewer of fifteen: 3.5e-4 here, 3.1e-3
+ * at half the cube, which failed a run).
+ */
+const SEEDED_COPIES = 150;
 
 /**
- * A cube of `CUBE_SIZE + spare` cards: `copies` of them are `name` (half of the
- * dealt size unless told), the rest Innistrad cards, distinct for as long as
- * the catalog has more (it has for half a cube). A test whose card must be
+ * A cube of `CUBE_SIZE + spare` cards: `copies` of them are `name`
+ * (`SEEDED_COPIES` unless told), the rest Innistrad cards, distinct for as long as
+ * the catalog has more (it has for the usual cube). A test whose card must be
  * scarce asks for fewer copies, and then looks for it pack by pack.
  */
-export function seedCube(name: string, spare = 0, copies = CUBE_SIZE / 2): void {
+export function seedCube(name: string, spare = 0, copies = SEEDED_COPIES): void {
   const catalog = JSON.parse(readFileSync(PLAY_CATALOG, 'utf8')) as { cards: Record<string, { name: string; setCode: string; typeLine: string }> };
   const wanted = CUBE_SIZE - copies + spare;
   const innistrad = Object.values(catalog.cards)
     .filter((c) => c.setCode === 'ISD' && !c.typeLine.startsWith('Basic Land'))
     .map((c) => c.name)
     .sort();
-  if (innistrad.length < CUBE_SIZE / 2) throw new Error(`the catalog fixture has only ${innistrad.length} Innistrad cards`);
+  if (innistrad.length < CUBE_SIZE - SEEDED_COPIES + spare) throw new Error(`the catalog fixture has only ${innistrad.length} Innistrad cards`);
   const others = Array.from({ length: wanted }, (_, i) => innistrad[i % innistrad.length]!);
   const names = [...others, ...Array.from({ length: copies }, () => name)];
   rmSync(PLAY_CUBES_DIR, { recursive: true, force: true });
@@ -121,11 +128,34 @@ export async function pickFromPack(page: Page, which: string | number | Locator,
 export const pickNamed = (page: Page, name: string) => pickFromPack(page, name);
 
 export const useOf = (page: Page, name: string) => page.locator(`[data-testid="draft-use"][data-card="${name}"]`);
+/** How many of the log's latest lines the screen draws (`DraftScreen.tsx`'s `LOG_LINES`): an older line is on no page. */
+export const LOG_LINES = 6;
 export const logLines = (page: Page) => page.getByTestId('draft-log').locator('li');
 
 /**
+ * The log's lines once two readings a moment apart agree: the AI seats have run out of packs. They log what
+ * they draft too, so until then any line may be pushed off the screen by theirs.
+ */
+export async function settledLog(page: Page): Promise<string[]> {
+  let last: string[] | null = null;
+  await expect
+    .poll(
+      async () => {
+        const now = await logLines(page).allTextContents();
+        const same = last !== null && now.join('\n') === last.join('\n');
+        last = now;
+        return same;
+      },
+      { message: 'the AI seats stop drafting once every pack waits on a person', timeout: UI_TIMEOUT, intervals: [1_500] },
+    )
+    .toBe(true);
+  return last ?? [];
+}
+
+/**
  * A draft room on the seeded cube, dealt: alice at seat 0, bob at `bobSeat` (1 unless told; `'watch'`
- * gives his seat back and watches), AI in the rest, both on the pack grid.
+ * gives his seat back and watches), AI in the rest, both on the pack grid, and the AI seats done with
+ * every pack they can reach before alice picks.
  */
 export async function dealPod(alice: Player, bob: Player, origin: string, bobSeat: number | 'watch' = 1): Promise<void> {
   const players = [alice, bob];
@@ -173,4 +203,5 @@ export async function dealPod(alice: Player, bob: Player, origin: string, bobSea
     const grid = p.page.getByRole('group', { name: 'Pack layout' }).getByRole('button', { name: 'grid' });
     if ((await grid.getAttribute('aria-pressed')) !== 'true') await grid.click();
   }
+  await settledLog(alice.page);
 }

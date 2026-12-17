@@ -10,10 +10,9 @@
  *   keeps the last card of her own pack and is passed other seats' last cards,
  *   so she ends the round with more cards than a round deals a seat.
  *
- * For the Archdemon the cube holds it in one card of eight, so a card drafted
- * at random is seldom another copy; alice looks for hers pack by pack. For the
- * Dredger it holds enough that alice's own first pack has one (its describe
- * says how sure that is).
+ * The cube holds the card in one of eight, so a card drafted at random is seldom
+ * another Archdemon and bob can draft a whole round without a Dredger; alice
+ * looks for hers pack by pack.
  */
 import { expect, test, type Page } from '@playwright/test';
 
@@ -28,9 +27,9 @@ const titled = makeTitled(forge);
 const ARCHDEMON = 'Archdemon of Paliano';
 const DREDGER = 'Canal Dredger';
 const PACK = 15;
-/** Copies of the Archdemon in the cube of 360. */
+/** Copies of the card under test in the cube of 360. */
 const COPIES = 45;
-/** How many packs alice looks through for her Archdemon before the test gives up. */
+/** How many packs alice looks through for the card under test before the test gives up. */
 const SEARCH = 6;
 
 const poolCount = (page: Page) => page.getByTestId('pool-count');
@@ -155,26 +154,14 @@ forgeTest.describe(() => {
 });
 
 /*
- * The Dredger's cube is planned, not searched. A dealt pack holds one card of a name (`deal.ts`'s
- * `nextCard` skips a name the pack already holds), and alice's pack is the first dealt: the first 15
- * names of the shuffle, or more where one repeats. With c Dredgers in 360 cards it misses with
- * p ≤ C(360−c, 15) / C(360, 15): 9.5·10⁻⁴ at c = 131, the fewest copies under 10⁻³ (1.0·10⁻³ at 130).
- * Bob's pack is never all Dredgers, p = 0: his last pack in the round is 2 cards of one dealt pack,
- * which held one Dredger at most, so however the bots rank it his pack of 2 has another card. (A pack
- * repeats a name only once its pass has no other name left: not in round one, 229 of 360 are others.)
+ * Too few Dredgers in the cube and alice finds none; too many and bob, who must never take one, is passed a
+ * pack of nothing else, because a pack holds as many as the shuffle gave it (`deal.ts`). Alice sits before
+ * bob, so she takes a Dredger whenever her pack has one. Over 2000 seeds of the engine with `COPIES`, alice
+ * found none in `SEARCH` packs twice and bob never had such a pack.
  */
-const DREDGER_COPIES = 131;
-
-/** C(360 − copies, 15) / C(360, 15): the odds that the first pack dealt holds none of `copies` cards. */
-function missOdds(copies: number): number {
-  let p = 1;
-  for (let i = 0; i < PACK; i++) p *= (360 - copies - i) / (360 - i);
-  return p;
-}
-
 forgeTest.describe(() => {
   forgeTest.beforeEach(() => {
-    seedCube(DREDGER, 0, DREDGER_COPIES);
+    seedCube(DREDGER, 0, COPIES);
   });
 
   forgeTest(
@@ -188,15 +175,15 @@ forgeTest.describe(() => {
       await dealPod(alice, bob, stack.origin);
 
       /* ── alice drafts a Dredger: face up in front of her seat, on both screens ── */
-      const found = await draftByName(alice.page, DREDGER, 1, `alice's own first pack misses one with p ≤ C(${360 - DREDGER_COPIES}, 15) / C(360, 15) = ${missOdds(DREDGER_COPIES).toExponential(1)}`);
+      const found = await draftByName(alice.page, DREDGER, SEARCH, 'the cube holds it in one card of eight');
       for (const p of players) await expect(p.page.getByTestId('face-up-0'), `${p.name}: sees alice's Dredger face up`).toContainText(DREDGER, { timeout: UI_TIMEOUT });
 
       /* ── both draft down to a pack of two; bob never takes a Dredger, so he is not such a seat ── */
       const dredgerAsk = bob.page.locator(`[data-testid="draft-ask"][data-source="${DREDGER}"]`);
       for (let pick = 1; pick < PACK; pick++) {
         if (pick > found) {
-          await packOfSize(alice.page, PACK - pick + 1, `alice's pack ${pick}`);
-          await pickFromPack(alice.page, 0);
+          const hers = await packOfSize(alice.page, PACK - pick + 1, `alice's pack ${pick}`);
+          await pickFromPack(alice.page, Math.max(0, hers.indexOf(DREDGER)));
           // Her fourteenth pick leaves a last card, which is hers at once: the count may already be past it.
           if (pick < PACK - 1) await expect(poolCount(alice.page)).toHaveText(String(pick), { timeout: UI_TIMEOUT });
         }

@@ -14,7 +14,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { dealPod, logLines, packOfSize, pickNamed, seedCube, UI_TIMEOUT } from './draftActions.ts';
+import { dealPod, logLines, packOfSize, pickNamed, seedCube, settledLog, UI_TIMEOUT } from './draftActions.ts';
 import { makeTitled } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
@@ -24,23 +24,6 @@ const titled = makeTitled(forge);
 
 const AUTOMATON = 'Lurking Automaton';
 const SEARCHER = 'Aether Searcher';
-
-/** The log's lines once two readings a moment apart agree: the AI seats have run out of packs. */
-async function settledLog(page: Page): Promise<string[]> {
-  let last: string[] | null = null;
-  await expect
-    .poll(
-      async () => {
-        const now = await logLines(page).allTextContents();
-        const same = last !== null && now.join('\n') === last.join('\n');
-        last = now;
-        return same;
-      },
-      { message: 'the AI seats stop drafting once every pack waits on a person', timeout: UI_TIMEOUT, intervals: [1_500] },
-    )
-    .toBe(true);
-  return last ?? [];
-}
 
 /** The log's last `n` lines. */
 const tail = async (page: Page, n: number): Promise<string[]> => (await logLines(page).allTextContents()).slice(-n);
@@ -104,7 +87,6 @@ forgeTest.describe(() => {
       /* ── alice drafts a Searcher: the table is told ── */
       const first = await packOfSize(alice.page, 15, "alice's first pack");
       expect(first, 'the first pack holds a Searcher').toContain(SEARCHER);
-      await settledLog(alice.page);
       await pickNamed(alice.page, SEARCHER);
       for (const p of players) {
         await expect.poll(() => tail(p.page, 1), { message: `${p.name}: is told she revealed it`, timeout: UI_TIMEOUT }).toEqual([`e2e-alice revealed ${SEARCHER}`]);
