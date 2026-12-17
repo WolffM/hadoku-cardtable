@@ -15,6 +15,6 @@
   "dependencies": {
     "@hadoku/carddata": "workspace:*",
     "@hadoku/shared": "workspace:*",
-    "@wolffm/rooms-protocol": "npm:@hadoku/rooms-protocol@0.45.176"
+    "@wolffm/rooms-protocol": "npm:@hadoku/rooms-protocol@0.45.177"
   }
 }
