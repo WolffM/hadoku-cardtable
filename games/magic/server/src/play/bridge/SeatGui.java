@@ -920,10 +920,15 @@ final class SeatGui extends SeatGuiOffers {
      * The abilities of a permanent Forge left off this offer, as {@code withheld}, each with its label
      * and {@code at}, its place among the abilities the picker lists for that card. Never an answer:
      * the reply is read off {@code abilities} alone. Left out when nothing is withheld.
+     * <p>
+     * A fact about a click, so only the ask a click at priority opened carries it: the one asked while
+     * this seat's open input is its priority window. Forge asks the same question with no input open
+     * for every trigger it puts on the stack, the trigger its one option, and for a card an effect
+     * plays. Nobody clicked for those, and a planeswalker's own trigger is answered like any other.
      * <ul>
      * <li>A planeswalker: the loyalty abilities it cannot pay or may not activate now (Karn
      * Liberated's −3 at 1 loyalty): every ability shows every time, only the payable ones clickable.</li>
-     * <li>A land or another mana source, clicked at priority: its non-mana abilities Forge cannot
+     * <li>A land or another mana source: its non-mana abilities Forge cannot
      * take now (Raging Ravine's animation with two lands out), among its abilities on the
      * battlefield. A click that offered its mana alone was answered with no question and tapped it;
      * withheld, the click is a question, so the seat sees every choice the source has, the ones it
@@ -934,13 +939,13 @@ final class SeatGui extends SeatGuiOffers {
         final Game game = liveGame();
         if (game == null) { return; }
         try {
+            if (!(myInput() instanceof forge.gamemodes.match.input.InputPassPriority)) { return; }
             final forge.game.card.Card host = game.findById(hostCard.getId());
             if (host == null || !host.isInPlay()) { return; }
             final java.util.Set<Integer> offered = new java.util.HashSet<>();
             for (final SpellAbilityView v : abilities) { offered.add(v.getId()); }
             final JsonArray out = host.isPlaneswalker() ? PromptFacts.withheldOf(host, offered, SpellAbility::isPwAbility, sa -> true)
-                : myInput() instanceof forge.gamemodes.match.input.InputPassPriority && PromptFacts.isManaSource(host)
-                    ? PromptFacts.withheldOf(host, offered, PromptFacts::onBattlefield, sa -> !sa.isManaAbility())
+                : PromptFacts.isManaSource(host) ? PromptFacts.withheldOf(host, offered, PromptFacts::onBattlefield, sa -> !sa.isManaAbility())
                 : new JsonArray();
             if (!out.isEmpty()) { f.add("withheld", out); }
         } catch (final RuntimeException ex) {

@@ -235,6 +235,19 @@ describe('the bridge source', () => {
 		expect(sites).toEqual([]);
 	});
 
+	it('names what a permanent cannot take now only on the ask a click at priority opened: a trigger’s ask, asked with no input open, names nothing withheld', () => {
+		const text = SOURCES.get('SeatGui.java') ?? '';
+		const start = text.indexOf('private void withheld(');
+		expect(start, 'SeatGui.java reads what an offer withheld').toBeGreaterThan(-1);
+		const body = text.slice(start, text.indexOf('\n    }\n', start));
+		const gate = body.indexOf('if (!(myInput() instanceof forge.gamemodes.match.input.InputPassPriority)) { return; }');
+		const reads = [...body.matchAll(/PromptFacts\.withheldOf\(/g)].map((m) => m.index);
+		expect(gate, 'it returns unless the seat’s open input is its priority window').toBeGreaterThan(-1);
+		expect(reads.length, 'a planeswalker’s loyalty abilities and a mana source’s other abilities').toBe(2);
+		expect(reads.every((at) => at > gate), 'and reads neither before that').toBe(true);
+		expect([...SOURCES].filter(([, source]) => source.includes('"withheld"')).map(([name]) => name), 'no other bridge file sends the field').toEqual(['SeatGui.java']);
+	});
+
 	it('carries what forge-wire models: the act switch is its client acts, and every server method is sent', () => {
 		const all = [...SOURCES.values()].join('\n');
 		const start = all.indexOf('void act(final JsonObject frame');
