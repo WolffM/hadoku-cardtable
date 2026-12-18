@@ -1,0 +1,17 @@
+# e2e/w187c-ability-cost.spec.ts: a permanent shows what its ability costs now.
+# Seat 0 (human), uncontested Main Phase 1 of its own turn, controls Tamiyo's Logbook
+# ({5}{U}, {T}: Draw a card; {1} less to activate for each other artifact it controls)
+# and two Ornithopters: the ability costs {3}{U}. Seat 1 controls no artifact.
+turn=1
+activeplayer=human
+activephase=MAIN1
+humanlife=20
+ailife=20
+humanhand=
+humanbattlefield=Tamiyo's Logbook;Ornithopter;Ornithopter;Island;Island;Island;Island;Island;Island
+humanlibrary=Island;Island;Island;Island;Island;Island
+humangraveyard=
+aihand=
+aibattlefield=Island;Island
+ailibrary=Island;Island;Island;Island;Island;Island
+aigraveyard=
