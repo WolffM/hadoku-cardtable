@@ -27,7 +27,9 @@ const titled = makeTitled(forge);
 
 const STATION = 'Summoning Station';
 const confirm = (page: Page): Locator => page.getByTestId('live-confirm');
-const pinchers = (page: Page): Locator => page.locator('.seat[data-viewer] [data-zone="battlefield"] [data-board-card]').filter({ hasText: 'Pincher' });
+/** Alice's Pinchers, by the card's own name: the Station's text names a Pincher too. */
+const pinchers = (page: Page): Locator =>
+  page.locator('[data-zone="battlefield"][data-owner="you"] [data-board-card]').filter({ has: page.locator('.card__name', { hasText: 'Pincher' }) });
 
 /** Alice's priority judgements from `from` on, as `evt rule plays`. */
 const aliceStops = (stack: PlayStack, from: number): string[] =>
