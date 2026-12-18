@@ -7,7 +7,7 @@
  * Null for a seat whose deck this server never saw (a random Forge precon,
  * `deck: null`): the bridge picks it inside the JVM.
  */
-import { parseDck } from '@hadoku/carddata/dck';
+import { choosesPrintings, parseDck } from '@hadoku/carddata/dck';
 import { deckColorsByName, type DeckColor } from '@hadoku/deck';
 import { LIBRARY_CARD_COSTS } from '@hadoku/deck/library';
 
@@ -76,6 +76,10 @@ export interface DeckListLine {
 	count: number;
 	name: string;
 	cost: string;
+	/** The set the line names: the printing it is drawn as. */
+	set?: string;
+	/** Its player's art rules come before that printing (`art-pins.ts`): asked for as theirs. */
+	mine?: true;
 }
 
 /** A deck's list as the deck peek draws it (`DeckPeek.tsx`): its name, and each section's lines. */
@@ -85,10 +89,22 @@ export interface DeckList {
 	sideboard: DeckListLine[];
 }
 
-/** `text`'s list, each line costed off `costs` — the format's own map (`DeckCosts`), so a drafted card has its cost too. */
-export function deckListOf(text: string, costs: Readonly<Record<string, string>>): DeckList {
+/**
+ * `text`'s list, each line costed off `costs` — the format's own map (`DeckCosts`), so a drafted card has its cost too.
+ * `locked`: a drafted deck, whose art is the draft's; any other deck's line is its player's to
+ * redraw by their art rules, unless the deck chose its printing (`choosesPrintings`).
+ */
+export function deckListOf(text: string, costs: Readonly<Record<string, string>>, locked: boolean): DeckList {
 	const parsed = parseDck(text);
-	const lines = (section: string): DeckListLine[] => (parsed.sections.get(section) ?? []).map((e) => ({ name: e.card.name, count: e.count, cost: costs[e.card.name] ?? '' }));
+	const chosen = choosesPrintings(parsed);
+	const lines = (section: string): DeckListLine[] =>
+		(parsed.sections.get(section) ?? []).map((e) => ({
+			name: e.card.name,
+			count: e.count,
+			cost: costs[e.card.name] ?? '',
+			...(e.card.set === null ? {} : { set: e.card.set }),
+			...(locked || (chosen && e.card.set !== null) ? {} : { mine: true as const }),
+		}));
 	return { name: parsed.metadata.get('name') ?? '', main: lines('main'), sideboard: lines('sideboard') };
 }
 

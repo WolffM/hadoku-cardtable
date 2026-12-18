@@ -1019,7 +1019,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		const deck = next === null ? null : 'deck' in next ? readDeck(next.deck) : (readPlayerState(next.state)?.deck ?? null);
 		if (deck === null) return refuse(res, 404, 'no deck of yours in this room');
 		const costs = deps.deckCosts?.()?.(effectivePoolOf(found.room)) ?? LIBRARY_CARD_COSTS;
-		res.json(deckListOf(deck.text, costs));
+		res.json(deckListOf(deck.text, costs, draftedDeckOf(effectivePoolOf(found.room), found.me, deck.text) !== undefined));
 	});
 
 	tables.put('/rooms/:roomId/deck', (req: Request, res: Response) => {

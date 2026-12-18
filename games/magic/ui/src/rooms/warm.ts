@@ -29,7 +29,7 @@ import {
   type TableFormat,
   type TablesClient,
 } from '../screens/tables.ts';
-import { primeNamedArt } from '../screens/libraryPeek.ts';
+import { primeNamedArt, ruledLines } from '../screens/libraryPeek.ts';
 import type { RoomView } from './api.ts';
 
 export interface WarmRoom {
@@ -64,7 +64,7 @@ async function readRoom(view: RoomView, tables: TablesClient): Promise<WarmRoom 
   if (poolId === '') return { view, table: table.table, catalogue };
   const sweep = await legalDecksIn(tables, poolId, catalogue.decks);
   // The tiles' art is named by the server, card by card: asked now, the grid draws with it.
-  await primeNamedArt(catalogue.decks.filter((d) => sweep.ids.has(d.id)).flatMap((d) => d.main));
+  await primeNamedArt(catalogue.decks.filter((d) => sweep.ids.has(d.id)).flatMap((d) => ruledLines(d.main)));
   // A refused sweep is not handed on: the screen asks again and reports it.
   return sweep.error === null ? { view, table: table.table, catalogue, sweep } : { view, table: table.table, catalogue };
 }

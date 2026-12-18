@@ -31,7 +31,7 @@ import { assignDeckArt, libraryDeckArt, rankDeckArt, traitsOfDraftCard, withCove
 import { DeckPeek, usePeekHover, useTouchPeek, type PeekLine, type PeekList } from './DeckPeek.tsx';
 import { FADE_MS, useDeckSwap } from './deckSwap.ts';
 import { DeckTile } from './DeckTile.tsx';
-import { libraryPeekList, namedPeekLine } from './libraryPeek.ts';
+import { libraryPeekList, namedPeekLine, ruledLines } from './libraryPeek.ts';
 import type { TableDeck, TableFormat } from './tables.ts';
 import './deckChooser.css';
 
@@ -71,13 +71,13 @@ export interface DeckOption {
 /** What a deck's peek draws. */
 export type PeekedDeck = Pick<DeckOption, 'label' | 'name' | 'pilot' | 'colors' | 'deckStyle'> & { list: PeekList };
 
-/** A library deck as its tile and its peek draw it: the wire sends its lines by name. */
+/** A library deck as its tile and its peek draw it: the wire sends its lines by name, and whoever looks would play it by their own art rules. */
 export function libraryDeckPeek(d: TableDeck): PeekedDeck {
   return {
     label: d.name,
     name: d.archetype,
     pilot: d.pilot,
-    list: libraryPeekList(d.main, d.sideboard),
+    list: libraryPeekList(ruledLines(d.main), ruledLines(d.sideboard)),
     deckStyle: LIBRARY_DECK_STYLES[d.id],
     colors: deckColorsByName(
       d.main.map((line) => line.name),
@@ -434,8 +434,11 @@ export function DeckArt({ artId }: { artId: string | undefined }) {
  * shows that one (`assignDeckArt`), then `coverArtId` — the cover of the cube or
  * set it was drafted from (`MyDeck.coverArtId`) — and the empty band only when
  * there is none of those.
+ *
+ * `built`: a deck its player built, with no pool. Its cards are looked up by name, by their
+ * player's art rules wherever the deck chose no printing; a drafted deck's art is the draft's.
  */
-export function draftedDeckOption(value: string, label: string, deck: Deck, pool: readonly DraftCard[], coverArtId?: string): DeckOption {
+export function draftedDeckOption(value: string, label: string, deck: Deck, pool: readonly DraftCard[], coverArtId?: string, built = false): DeckOption {
   // A drafted card carries its own id and its own mana value, so the art rule
   // needs no lookup table here — the pool IS the table.
   const byName = new Map(pool.map((card) => [card.name, card]));
@@ -443,7 +446,7 @@ export function draftedDeckOption(value: string, label: string, deck: Deck, pool
   const draftedLine = (entry: { card: { name: string; set: string | null }; count: number }): PeekLine => {
     const card = byName.get(entry.card.name);
     return card === undefined
-      ? namedPeekLine({ name: entry.card.name, count: entry.count, set: entry.card.set ?? undefined })
+      ? namedPeekLine({ name: entry.card.name, count: entry.count, set: entry.card.set ?? undefined, mine: built && !(deck.chosenPrintings === true && entry.card.set !== null) })
       : { name: card.name, count: entry.count, cost: card.manaCost, manaValue: card.manaValue, face: card };
   };
   return {

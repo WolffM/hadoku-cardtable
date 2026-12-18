@@ -284,7 +284,9 @@ card's art is decided in this order: a drafted deck's own printing, the
 printing its deck chose (in the builder, or named by the list it was pasted
 from), your pick here, the oldest art when that is on, then the default.
 One of the app's own decks (the Gauntlet's, a precon) chose nothing, so your
-picks draw its cards. The choice is fixed when a match starts,
+picks draw its cards. Every place a deck of yours is shown draws it that way:
+its tile and its list in the Library and in a room, the Gauntlet's decks, your
+deck's list during a match, the sideboard step and the art on a table's card. The choice is fixed when a match starts,
 drawn that way on both screens and in the replay, and never changes the
 opponent's cards. A drafted deck keeps its drafted art for good. **Copy**, beside
 its name in the Library, makes a deck of your own from it, with the same

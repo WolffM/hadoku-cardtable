@@ -578,7 +578,8 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 					const spec = match?.spec as ForgeMatchSpec | undefined;
 					const deck = seat === null ? null : (spec?.seats[seat]?.deck ?? null);
 					if (deck === null) return refuse(res, 404, 'no deck of yours in that match');
-					res.json(deckListOf(deck, deckCosts(spec?.format)));
+					// A seat the match pinned no art for drew every line as named: a drafted deck's, or a player with no rules.
+					res.json(deckListOf(deck, deckCosts(spec?.format), spec?.seats[seat!]?.artPins === undefined));
 				});
 
 				if (deps.probe !== true) return;

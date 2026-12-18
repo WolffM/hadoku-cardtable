@@ -27,7 +27,7 @@
  */
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { primeNamedArt } from '../screens/libraryPeek.ts';
+import { primeNamedArt, ruledLines } from '../screens/libraryPeek.ts';
 import { Icon } from '@wolffm/themes';
 import { formatAgo, formatAttr, formatRecord, formatWinRate, StatsCard, WinBar, type RenderAttr, type StatsCache } from '@wolffm/game-stats-ui';
 import { winRate, type BreakdownRow, type GameStatsClient, type StatAttrs } from '@wolffm/prefs-client/games';
@@ -186,7 +186,7 @@ export function deckLookup(tables: Pick<TablesClient, 'decks'> = tablesClient(),
     library ??= tables.decks();
     const d = (await library).find((deck) => deck.id === deckId);
     if (d === undefined) return null;
-    await primeNamedArt([...d.main, ...d.sideboard]);
+    await primeNamedArt(ruledLines([...d.main, ...d.sideboard]));
     return room.libraryDeckPeek(d);
   };
 }

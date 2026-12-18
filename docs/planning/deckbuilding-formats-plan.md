@@ -87,7 +87,7 @@ happen instantly when clicked").
 
 ## 4. Which art a card is drawn with
 
-**Done, but the menus outside the builder.** The operator's order of 2026-12-14 (replacing wave
+**Done.** The operator's order of 2026-12-14 (replacing wave
 125's of 2026-11-23), with the rulings of 2026-12-15:
 
 1. **A draft's or cube's own printing**: a drafted or cube deck is never art-altered, during its
@@ -118,7 +118,14 @@ How it is held:
   strip (`components/PrintingStrip.tsx`); "This deck" writes the deck's line, "All my decks" the
   library pick.
 
-Still owed: the deck chooser, a peek, the sideboard step and a table card ask the art of a line by
-its name and set, without its owner's rules, so a card the rules redraw shows its default there.
-The Library's preview (`LibraryCards.tsx`'s `drawnPrinting`) reads the rules from the strip it
-draws, a second reading of the same order.
+The menus read the same order (2026-12-17). A line of a deck its viewer plays is asked as theirs
+(`screens/libraryPeek.ts`'s `NamedCard.mine`, the route's `mine=<Name|SET>`: their rules, else the
+line's printing): a library or Gauntlet deck's every line, a built deck's lines that chose no
+printing. A seat's own list (`deckListOf`) says which lines are, from the match's own pins or the
+room's drafted check, and a table card's art is the printing its seat's match pinned
+(`TableSeatDeck.artId`).
+
+Still owed: a library deck another player sits with is drawn in the menus by its viewer's rules,
+and in the match by its player's. The Library's preview (`LibraryCards.tsx`'s `drawnPrinting`)
+reads the rules from the strip it draws, a second reading of the same order. A basic has no
+per-deck art.

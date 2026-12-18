@@ -7,11 +7,12 @@
  * A match's seats are its table's seats, in order: the series records Forge's
  * winning seat as the table seat (`room/series.ts`), and so does this.
  */
-import { cardRef } from '@hadoku/carddata/art';
+import { cardRef, parseCardRef } from '@hadoku/carddata/art';
 import { parseDck } from '@hadoku/carddata/dck';
 import { manaValueOf } from '@hadoku/deck';
 import type { TableGame, TableGameLive, TableSeatDeck } from '@hadoku/shared';
 
+import { artPinKey } from './art-ids.js';
 import { seatDeckColors, type DeckCosts } from './deck-colors.js';
 import type { ForgeMatchSpec } from './forge-spec.js';
 import type { RoomView } from '../room/lobby.js';
@@ -48,7 +49,10 @@ export function seatDeck(spec: Pick<ForgeMatchSpec, 'seats' | 'format'>, seat: n
 	if (text === null) return null;
 	const deck = parseDck(text);
 	const main = deck.sections.get('main') ?? [];
-	return { name: deck.name ?? '', colors: seatDeckColors(spec, seat, costs) ?? [], art: deckArtCard(main, costs(spec.format)) };
+	const art = deckArtCard(main, costs(spec.format));
+	// The printing the match drew that card as for this seat, when its player's art rules chose one.
+	const artId = art === null ? undefined : spec.seats[seat]?.artPins?.[artPinKey(null, parseCardRef(art).name)];
+	return { name: deck.name ?? '', colors: seatDeckColors(spec, seat, costs) ?? [], art, ...(artId === undefined ? {} : { artId }) };
 }
 
 /** What `tableGame` reads of a match. */

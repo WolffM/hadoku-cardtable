@@ -8,10 +8,10 @@ import { LIBRARY_DECK_STYLES } from '@hadoku/deck/library';
 
 import type { DeckOption } from '../deckChooser.tsx';
 import { assignDeckArt, libraryDeckArt } from '../deckArt.ts';
-import { libraryPeekList } from '../libraryPeek.ts';
+import { libraryPeekList, ruledLines } from '../libraryPeek.ts';
 
 function gauntletDeckOption(d: GauntletDeck): DeckOption {
-  const list = libraryPeekList(d.main, d.sideboard);
+  const list = libraryPeekList(ruledLines(d.main), ruledLines(d.sideboard));
   const deckStyle = LIBRARY_DECK_STYLES[d.id];
   return {
     value: d.id,

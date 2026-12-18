@@ -162,7 +162,7 @@ function SeatArt({ deck }: { deck: TableSeatDeck | null }) {
   useNamedArt();
   return (
     <span className="table-card__art">
-      <DeckArt artId={deck?.art == null ? undefined : deckCardArtId(deck.art)} />
+      <DeckArt artId={deck?.artId ?? (deck?.art == null ? undefined : deckCardArtId(deck.art))} />
     </span>
   );
 }

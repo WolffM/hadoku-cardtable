@@ -51,6 +51,8 @@ export interface PeekLine {
   readonly manaValue: number;
   /** The card a hover on the line enlarges. */
   readonly face: DraftCard;
+  /** Its art was asked by its viewer's rules (`libraryPeek.ts`'s `NamedCard.mine`). */
+  readonly mine?: true;
 }
 
 export interface PeekList {

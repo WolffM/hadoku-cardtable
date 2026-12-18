@@ -30,6 +30,19 @@ describe('seatDeck', () => {
 		// A random Forge precon: the server never saw it.
 		expect(seatDeck(spec, 1, costs)).toBeNull();
 	});
+
+	it("says the printing its seat's match drew that card as, when the player's art rules chose one", () => {
+		const deck = dck('Goblins', '20 Mountain\n4 Goblin Matron|ULG\n4 Goblin Lackey');
+		const spec: Pick<ForgeMatchSpec, 'seats'> = {
+			seats: [
+				{ name: 'a', ai: false, deck, artPins: { 'goblin matron': 'pinned-matron', 'goblin lackey': 'pinned-lackey' } },
+				{ name: 'b', ai: false, deck, artPins: { 'goblin lackey': 'pinned-lackey' } },
+			],
+		};
+		expect(seatDeck(spec, 0, costs)).toEqual({ name: 'Goblins', colors: ['R'], art: 'Goblin Matron|ULG', artId: 'pinned-matron' });
+		// No pin for the card that stands for the deck: its line's own printing, looked up.
+		expect(seatDeck(spec, 1, costs)).toEqual({ name: 'Goblins', colors: ['R'], art: 'Goblin Matron|ULG' });
+	});
 });
 
 describe('tableGame', () => {

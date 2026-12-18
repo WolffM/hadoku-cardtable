@@ -28,6 +28,9 @@ export interface OwnDeckLine {
   count: number;
   name: string;
   cost?: string;
+  /** The set its line names, and whether its player's art rules come before it: the art it is drawn with. */
+  set?: string;
+  mine?: boolean;
 }
 
 export interface OwnDeck {
@@ -45,7 +48,9 @@ function isLines(v: unknown): v is OwnDeckLine[] {
         l !== null &&
         typeof (l as OwnDeckLine).name === 'string' &&
         typeof (l as OwnDeckLine).count === 'number' &&
-        ((l as OwnDeckLine).cost === undefined || typeof (l as OwnDeckLine).cost === 'string'),
+        ((l as OwnDeckLine).cost === undefined || typeof (l as OwnDeckLine).cost === 'string') &&
+        ((l as OwnDeckLine).set === undefined || typeof (l as OwnDeckLine).set === 'string') &&
+        ((l as OwnDeckLine).mine === undefined || typeof (l as OwnDeckLine).mine === 'boolean'),
     )
   );
 }

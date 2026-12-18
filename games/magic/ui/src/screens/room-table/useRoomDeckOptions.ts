@@ -177,7 +177,7 @@ export function useRoomDeckOptions({
             }),
             ...myDecks.built.flatMap((b) => {
               const deck = savedBuild(b.dck, true);
-              return deck === null || mainDeckSize(deck) < CONSTRUCTED_LIMITS.minMainDeckSize ? [] : [{ option: draftedDeckOption(`${MY_DECK}${b.id}`, b.name, deck, []), dck: b.dck }];
+              return deck === null || mainDeckSize(deck) < CONSTRUCTED_LIMITS.minMainDeckSize ? [] : [{ option: draftedDeckOption(`${MY_DECK}${b.id}`, b.name, deck, [], undefined, true), dck: b.dck }];
             }),
           ],
     [myDecks, namedArt],

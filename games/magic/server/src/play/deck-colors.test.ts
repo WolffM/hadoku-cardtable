@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DeckColorsSchema } from '@hadoku/shared';
 
-import { roomDeckCosts, seatDeckColors, type CatalogCosts } from './deck-colors.js';
+import { deckListOf, roomDeckCosts, seatDeckColors, type CatalogCosts } from './deck-colors.js';
 import type { ForgeMatchSpec } from './forge-spec.js';
 
 const costs: Record<string, string> = { 'Lightning Bolt': '{R}', 'Grizzly Bears': '{1}{G}', 'Gut Shot': '{R/P}', Naturalize: '{1}{G}' };
@@ -16,6 +16,33 @@ const red = '[metadata]\nName=Red\n[main]\n4 Lightning Bolt|M10\n20 Mountain\n';
 const gruul = '[metadata]\nName=Gruul\n[Main]\n4 Lightning Bolt\n4 Grizzly Bears\n18 Forest|M10\n';
 const splashSide = '[metadata]\nName=Side\n[main]\n4 Lightning Bolt\n[Sideboard]\n2 Naturalize\n';
 const colourless = '[metadata]\nName=Rocks\n[main]\n4 Gut Shot\n20 Wastes\n';
+
+describe("a deck's list, and whose art each line is", () => {
+	it("a line is its player's to redraw by their art rules, with the set it names", () => {
+		expect(deckListOf(red, costs, false)).toEqual({
+			name: 'Red',
+			main: [
+				{ count: 4, name: 'Lightning Bolt', cost: '{R}', set: 'M10', mine: true },
+				{ count: 20, name: 'Mountain', cost: '', mine: true },
+			],
+			sideboard: [],
+		});
+	});
+
+	it("a drafted deck's lines are the draft's: none is redrawn", () => {
+		expect(deckListOf(red, costs, true).main).toEqual([
+			{ count: 4, name: 'Lightning Bolt', cost: '{R}', set: 'M10' },
+			{ count: 20, name: 'Mountain', cost: '' },
+		]);
+	});
+
+	it('a deck that chose its printings keeps the lines that name one, and the rest follow the rules', () => {
+		expect(deckListOf(red.replace('Name=Red', 'Name=Red\nprintings=chosen'), costs, false).main).toEqual([
+			{ count: 4, name: 'Lightning Bolt', cost: '{R}', set: 'M10' },
+			{ count: 20, name: 'Mountain', cost: '', mine: true },
+		]);
+	});
+});
 
 describe("a seat's deck colours, for the match's music", () => {
 	const spec = (deck: string | null): Pick<ForgeMatchSpec, 'seats'> => ({ seats: [{ name: 'a', ai: false, deck }, { name: 'b', ai: false, deck: gruul }] });

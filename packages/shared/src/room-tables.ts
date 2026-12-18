@@ -75,6 +75,8 @@ export const TableSeatDeckSchema = z.strictObject({
   name: z.string(),
   colors: z.array(ManaColorSchema).max(5),
   art: z.string().nullable(),
+  /** The printing its seat's match drew that card as, by its player's art rules; absent: `art`'s own. */
+  artId: z.string().optional(),
 });
 export type TableSeatDeck = z.infer<typeof TableSeatDeckSchema>;
 

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { LIBRARY_CARD_COSTS } from '@hadoku/deck/library';
-import { libraryFace, libraryPeekList, namedPeekLine } from './libraryPeek.ts';
+import { libraryFace, libraryPeekList, namedPeekLine, primeNamedArt, resetNamedArtForTests, ruledLines } from './libraryPeek.ts';
 
 /*
  * `libraryFace`/`namedPeekLine`/`libraryPeekList` used to read ONLY `LIBRARY_CARD_COSTS`
@@ -55,5 +55,32 @@ describe('libraryFace, namedPeekLine, libraryPeekList: an optional per-deck cost
   it('with no override, libraryPeekList is exactly the old LIBRARY_CARD_COSTS behaviour', () => {
     const list = libraryPeekList([{ name: QARSI, count: 1 }], []);
     expect(list.main[0]!.cost).toEqual(['1', 'B', 'B']);
+  });
+});
+
+describe("a card of a deck its viewer plays: asked by their art rules", () => {
+  it("ruledLines marks every line, but a line whose printing its deck chose", () => {
+    const lines = [{ name: 'Mountain', count: 20 }, { name: 'Lightning Bolt', count: 4, set: 'LEA' }];
+    expect(ruledLines(lines).map((l) => l.mine)).toEqual([true, true]);
+    expect(ruledLines(lines, true).map((l) => l.mine)).toEqual([true, false]);
+  });
+
+  it('is asked as mine= with its line\'s set, apart from the same card asked by its line alone, and drawn as answered', async () => {
+    const asked: string[] = [];
+    resetNamedArtForTests(async (input) => {
+      const url = new URL(String(input), 'http://x');
+      asked.push(url.search);
+      const art = Object.fromEntries(url.searchParams.getAll('n').map((ref) => [ref, { scryfallId: `line:${ref}` }]));
+      const mine = Object.fromEntries(url.searchParams.getAll('mine').map((ref) => [ref, { scryfallId: `ruled:${ref}` }]));
+      return new Response(JSON.stringify({ art, mine }));
+    });
+    const [ruled, chosen] = ruledLines([{ name: 'Lightning Bolt', count: 4, set: 'LEA' }, { name: 'Lightning Bolt', count: 4, set: 'LEA' }], false);
+    await primeNamedArt([ruled!, { ...chosen!, mine: false }]);
+    expect(asked).toEqual(['?mine=Lightning%20Bolt%7CLEA&n=Lightning%20Bolt%7CLEA']);
+    expect(libraryFace(ruled!).scryfallId).toBe('ruled:Lightning Bolt|LEA');
+    expect(libraryFace({ name: 'Lightning Bolt', set: 'LEA' }).scryfallId).toBe('line:Lightning Bolt|LEA');
+    const line = namedPeekLine(ruled!);
+    expect(line.mine).toBe(true);
+    expect(namedPeekLine({ name: 'Lightning Bolt', count: 4, set: 'LEA' }).mine).toBeUndefined();
   });
 });

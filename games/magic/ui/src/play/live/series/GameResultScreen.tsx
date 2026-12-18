@@ -43,7 +43,7 @@ import { DeckEditor, type ReadyState } from '../../../deck/DeckEditor.tsx';
 import { deckStoreClient } from '../../../deck/deckStore.ts';
 import { dckTextOf } from '../../../draft/deckFromPool.ts';
 import { libraryDeckText, namedCardPool } from '../../../deck/build.ts';
-import { useNamedArt } from '../../../screens/libraryPeek.ts';
+import { ruledLines, useNamedArt } from '../../../screens/libraryPeek.ts';
 import { ActionButton } from '@hadoku/game-ui/components/ActionButton.tsx';
 import { Avatar } from '@hadoku/game-ui/components/Avatar.tsx';
 import { PlayerName } from '@hadoku/game-ui/room/look.tsx';
@@ -365,7 +365,7 @@ export function SideboardStep({
   const parsed = useMemo(() => (typeof text === 'string' ? deckFromDeckFile(parseDck(text)) : null), [text]);
   const namedArt = useNamedArt();
   const pool = useMemo(
-    () => draftPool ?? (parsed === null ? [] : namedCardPool([...parsed.main, ...parsed.sideboard].map((e) => e.card))),
+    () => draftPool ?? (parsed === null ? [] : namedCardPool(ruledLines([...parsed.main, ...parsed.sideboard].map((e) => e.card), parsed.chosenPrintings === true))),
     [draftPool, parsed, namedArt],
   );
   const [readyState, setReadyState] = useState<ReadyState>('idle');

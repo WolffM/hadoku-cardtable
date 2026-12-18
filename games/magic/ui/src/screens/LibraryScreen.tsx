@@ -35,7 +35,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '@wolffm/themes';
-import { parseDck } from '@hadoku/carddata/dck';
+import { choosesPrintings, parseDck } from '@hadoku/carddata/dck';
 import { deckColorsByName } from '@hadoku/deck';
 import { LIBRARY_CARD_COSTS } from '@hadoku/deck/library';
 import { cubePoolKey, type CubeListing, type ImportCubeBody, type Ruleset } from '@hadoku/shared';
@@ -77,7 +77,7 @@ import {
 import { HomeHead } from './HomeHead.tsx';
 import { LibraryCards } from './LibraryCards.tsx';
 import { NEW_DECK } from '../deck/newDeck.ts';
-import { libraryPeekList, useNamedArt } from './libraryPeek.ts';
+import { libraryPeekList, ruledLines, useNamedArt } from './libraryPeek.ts';
 import './LibraryScreen.css';
 import '@hadoku/game-ui/components/Button.css';
 
@@ -126,7 +126,7 @@ export interface LibraryTile extends LibraryEntry {
 /** A built deck as a tile: its list by name, as a library deck's is. */
 function builtDeckOption(deck: BuiltDeck): DeckOption {
   const file = parseDck(deck.dck);
-  const lines = (section: string) => (file.sections.get(section) ?? []).map((e) => ({ name: e.card.name, count: e.count, set: e.card.set ?? undefined }));
+  const lines = (section: string) => ruledLines((file.sections.get(section) ?? []).map((e) => ({ name: e.card.name, count: e.count, set: e.card.set ?? undefined })), choosesPrintings(file));
   const list = libraryPeekList(lines('main'), lines('sideboard'));
   return {
     value: deck.id,

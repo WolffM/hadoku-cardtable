@@ -46,7 +46,7 @@ export function firstFaces(options: readonly { artId?: string | undefined }[]): 
 /** The cards of a list's first screen of tiles whose art the server has not said yet: a tile drawn now would gain its art later. */
 export function firstUnanswered(options: readonly { list?: PeekList | undefined }[]): string[] {
   return unansweredArt(
-    options.slice(0, ART_FIRST).flatMap((o) => (o.list?.main ?? []).filter((l) => l.face.scryfallId === undefined).map((l) => ({ name: l.name, set: l.face.setCode }))),
+    options.slice(0, ART_FIRST).flatMap((o) => (o.list?.main ?? []).filter((l) => l.face.scryfallId === undefined).map((l) => ({ name: l.name, set: l.face.setCode, mine: l.mine }))),
   );
 }
 

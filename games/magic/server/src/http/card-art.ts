@@ -30,11 +30,12 @@
  * card's back image (`<id>#back`). A name with no art is left out. Member-gated like every `/api`
  * route; a lookup in memory, so it needs no per-caller limit beyond the cap on names.
  *
- * `&mine=<name>` asks for a card of the CALLER's by its name alone, and answers beside `art` as
- * `mine: { [name]: … }`: the printing their own art rules draw it as (their pick, then "always use
+ * `&mine=<ref>` asks for a card of a deck the CALLER plays, and answers beside `art` as
+ * `mine: { [ref]: … }`: the printing their own art rules draw it as (their pick, then "always use
  * oldest art": `play/art-pins.ts`'s `ruledPrinting`, the reading a match's start makes), else the
- * card's default. What the deck builder draws a line with no printing of its own as, so the deck on
- * screen is the deck the match will draw. A caller with no account, or no rules, gets the default.
+ * printing the ref names, else the card's default. What the deck builder, a deck's tile and its
+ * peek draw a line its deck chose no printing for as, so the deck on screen is the deck the match
+ * will draw. A caller with no account, or no rules, gets the ref's own printing.
  */
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
@@ -182,14 +183,19 @@ export function attachCardArt(api: Router, deps: CardArtDeps): void {
 	});
 }
 
-/** Each named card's art as its owner's rules draw it (`ruled`, by name; null: no rules), else its default; a name with none is left out. */
-export function ownArt(names: Iterable<string>, art: ArtIds, ruled: ((name: string) => string | undefined) | null): Record<string, { scryfallId: string; backs?: string[] }> {
+/**
+ * Each card ref's art as its owner's rules draw it (`ruled`, by name; null: no rules), else the
+ * printing the ref names, else its default: what a match draws a line of a deck that chose no
+ * printing for it as. Keyed by what was asked; a ref with no art is left out.
+ */
+export function ownArt(refs: Iterable<string>, art: ArtIds, ruled: ((name: string) => string | undefined) | null): Record<string, { scryfallId: string; backs?: string[] }> {
 	const out: Record<string, { scryfallId: string; backs?: string[] }> = {};
-	for (const name of new Set(names)) {
-		const scryfallId = ruled?.(name) ?? art.card(name)?.scryfallId;
+	for (const ref of new Set(refs)) {
+		const { name, set, collector } = parseCardRef(ref);
+		const scryfallId = ruled?.(name) ?? art.card(name, set, collector)?.scryfallId;
 		if (scryfallId === undefined) continue;
-		const backs = art.backs(name);
-		out[name] = { scryfallId, ...(backs.length === 0 ? {} : { backs }) };
+		const backs = art.backs(name, set);
+		out[ref] = { scryfallId, ...(backs.length === 0 ? {} : { backs }) };
 	}
 	return out;
 }

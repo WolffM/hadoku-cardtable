@@ -14,6 +14,9 @@
  * deck's `.dck` plays one printing, and the board draws that printing, so a peek, a chooser or the
  * sideboard step asking by the name alone drew another one (1,449 of 1,459 library decks had a card
  * whose art differed between the two).
+ *
+ * A card of a deck its viewer plays is asked as theirs (`NamedCard.mine`, the route's `mine=`): the
+ * match draws it by their art rules before its line's printing, and so does every menu.
  */
 
 import { useSyncExternalStore } from 'react';
@@ -110,6 +113,23 @@ function want(name: string): Promise<void> {
 export interface NamedCard {
   name: string;
   set?: string | null | undefined;
+  /**
+   * A card of a deck the viewer plays, whose deck chose no printing for it: their art rules draw it
+   * (their pick, then "always use oldest art") before the printing its list names, as a match does.
+   */
+  mine?: boolean | undefined;
+}
+
+/** What `card` is asked by: its ref, marked when its viewer's rules come first. */
+const refOf = (card: NamedCard): string => (card.mine === true ? `${OWN}${cardRef(card.name, card.set)}` : cardRef(card.name, card.set));
+
+/**
+ * A deck's lines as its viewer's art rules draw them. `chosen`: the deck names a printing only where
+ * its builder chose one (`@hadoku/carddata/dck`'s `choosesPrintings`), and such a line keeps it. A
+ * drafted deck's lines are never passed here: its art is the draft's.
+ */
+export function ruledLines<T extends NamedCard>(lines: readonly T[], chosen = false): (T & { mine: boolean })[] {
+  return lines.map((line) => ({ ...line, mine: !(chosen && line.set != null) }));
 }
 
 /** The server's answer for `ref`: undefined until it has given one, and asked for then. */
@@ -125,12 +145,12 @@ export function namedArtAnswered(refs: Iterable<string>): Promise<void> {
 
 /** Resolves once the server has answered for every one of `cards` — for a list built once, off a screen. */
 export function primeNamedArt(cards: Iterable<NamedCard>): Promise<void> {
-  return namedArtAnswered([...cards].map((c) => cardRef(c.name, c.set)));
+  return namedArtAnswered([...cards].map(refOf));
 }
 
 /** Of these cards, the ones the server has not said the art of yet, as refs: a face drawn from one now has no art, and gains it when the answer lands. */
 export function unansweredArt(cards: Iterable<NamedCard>): string[] {
-  return [...new Set([...cards].map((c) => cardRef(c.name, c.set)))].filter((ref) => !told.has(ref));
+  return [...new Set([...cards].map(refOf))].filter((ref) => !told.has(ref));
 }
 
 /** Draw again when the server has told this page more cards' art: the count of answers, for a memo's deps. */
@@ -159,20 +179,21 @@ export function resetNamedArtForTests(fetchImpl: Fetch): void {
  * (`play/live/own-deck.tsx`) may be a drafted cube's, which that static table was never built to
  * cover: its caller passes the match's own per-line costs instead, straight off the wire.
  */
-export function libraryFace({ name, set }: NamedCard, costs: Readonly<Record<string, string>> = LIBRARY_CARD_COSTS): DraftCard {
+export function libraryFace(card: NamedCard, costs: Readonly<Record<string, string>> = LIBRARY_CARD_COSTS): DraftCard {
+  const { name, set } = card;
   const printed = costs[name] ?? '';
-  const art = artOf(cardRef(name, set));
+  const art = artOf(refOf(card));
   return namedFace(name, manaTokensOf(printed), manaValueOf(printed), art?.scryfallId, art?.backs, set ?? '');
 }
 
 /** A deck line known by its name and set (`libraryFace`). */
-export function namedPeekLine(line: DeckLine, costs?: Readonly<Record<string, string>>): PeekLine {
+export function namedPeekLine(line: DeckLine & Pick<NamedCard, 'mine'>, costs?: Readonly<Record<string, string>>): PeekLine {
   const face = libraryFace(line, costs);
-  return { name: line.name, count: line.count, cost: face.manaCost, manaValue: face.manaValue, face };
+  return { name: line.name, count: line.count, cost: face.manaCost, manaValue: face.manaValue, face, ...(line.mine === true ? { mine: true } : {}) };
 }
 
 /** A deck's lines: the wire sends names and sets. `costs`, see {@link libraryFace}. */
-export function libraryPeekList(main: readonly DeckLine[], sideboard: readonly DeckLine[], costs?: Readonly<Record<string, string>>): PeekList {
+export function libraryPeekList(main: readonly (DeckLine & Pick<NamedCard, 'mine'>)[], sideboard: readonly (DeckLine & Pick<NamedCard, 'mine'>)[], costs?: Readonly<Record<string, string>>): PeekList {
   return { main: main.map((l) => namedPeekLine(l, costs)), sideboard: sideboard.map((l) => namedPeekLine(l, costs)) };
 }
 
@@ -181,7 +202,7 @@ export function libraryPeekList(main: readonly DeckLine[], sideboard: readonly D
  * oldest art", then its default: what a match draws a deck line with no printing of its own as.
  */
 export function ownCardArtId(name: string): string | undefined {
-  return artOf(`${OWN}${name}`)?.scryfallId;
+  return artOf(refOf({ name, mine: true }))?.scryfallId;
 }
 
 /** The caller's art rules changed: every answer made from them is asked again, and the screens drawing them draw again. */

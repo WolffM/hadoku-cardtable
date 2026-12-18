@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { loadCardCatalog } from '../pools/catalog.js';
 import { createArtIds } from '../play/art-ids.js';
 import type { ArtKeys } from '../pools/art-keys.js';
-import { attachCardArt, namedArt } from './card-art.js';
+import { attachCardArt, namedArt, ownArt } from './card-art.js';
 
 const ART = createArtIds(loadCardCatalog(resolve(import.meta.dirname, '../../../../../e2e/fixtures/sets-catalog.json')));
 
@@ -61,6 +61,13 @@ describe("one exact printing, and a card of the caller's own", () => {
 		expect(await ask({ catalog, rules: async () => undefined })).toEqual(defaults);
 		// A pick for Maha; the Squire has none, and "oldest" is off.
 		expect(await ask({ catalog, rules: async () => ({ oldest: false, picks: { [MAHA.toLowerCase()]: OTHER } }) })).toEqual({ ...defaults, mine: { ...defaults.mine, [MAHA]: { scryfallId: OTHER } } });
+		// A pick is by name: it draws the card whatever printing the line names.
+		expect(ownArt([`${MAHA}|BLB|100`, 'Plains|ALA', 'Not A Card|ALA'], ART, (name) => (name === MAHA ? OTHER : undefined))).toEqual({
+			[`${MAHA}|BLB|100`]: { scryfallId: OTHER },
+			// No rule for it: the printing its line names, not the card's default.
+			'Plains|ALA': ART.card('Plains', 'ALA'),
+		});
+		expect(ART.card('Plains', 'ALA')).not.toEqual(ART.card('Plains'));
 		// A reader that fails is a caller with no rules, never a failed page.
 		expect(await ask({ catalog, rules: async () => Promise.reject(new Error('disk')) })).toEqual(defaults);
 	});

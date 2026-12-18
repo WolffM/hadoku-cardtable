@@ -10,6 +10,7 @@
  */
 import { expect, test } from '@playwright/test';
 
+import { ART_ROUTE } from './art.ts';
 import { PREFIX } from './identities.ts';
 import { openFriend } from './play/browser.ts';
 
@@ -227,6 +228,18 @@ test("a deck card's art picker: this deck's printing is drawn at once and after 
     await expect.poll(() => artOf('Naturalize'), { timeout: UI_TIMEOUT, message: 'a card the deck chose nothing for follows the pick' }).toContain(picked);
     // Maha's line is the deck's own: the pick for another card leaves it.
     expect(await artOf(MAHA)).toContain(chosen);
+
+    // Outside the builder too: with Naturalize alone in it, the deck's Library tile is drawn as the pick.
+    await inDeck(MAHA).getByTestId('card').click();
+    await expect(page.getByTestId('main-count')).toHaveText('1');
+    await expect
+      .poll(async () => ((await (await api.get(`${PREFIX}/api/me/library`)).json()) as { built: { name: string; dck: string }[] }).built.find((d) => d.name === deckName)?.dck, { timeout: UI_TIMEOUT })
+      .not.toContain('Maha');
+    // This stack serves no image, so a tile never gets as far as an <img>: the claim is the art it asks for.
+    const asked = page.waitForRequest((r) => ART_ROUTE.test(new URL(r.url()).pathname) && r.url().includes(picked), { timeout: UI_TIMEOUT });
+    await page.goto(`${PREFIX}/#/library`);
+    await expect(page.getByTestId('deck-option').filter({ hasText: deckName })).toBeVisible({ timeout: UI_TIMEOUT });
+    await asked;
   } finally {
     await api.put(artUrl, { data: before });
     await alice.context.close();
