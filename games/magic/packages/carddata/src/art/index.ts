@@ -293,6 +293,7 @@ export {
   scryfallIdFor,
   tokenArtId,
   tokenKeyOf,
+  tokenMakers,
   type ArtIdIndex,
   type ArtIdSource,
   type ArtIdTableFile,

@@ -12,7 +12,11 @@
  *      that face of the card its front names, so a back is its own front's printing;
  *   3. the card by its name and set ({@link ArtIds.card});
  *   4. the card a `c:` image key names: an effect ("Teferi's Effect") draws its source's art;
- *   5. an emblem draws the card that made it.
+ *   5. an emblem draws the card that made it;
+ *   6. a token none of the above finds, one nobody printed (Summoning Station's Pincher), draws the
+ *      card that made it, as that card is drawn in this match. The table's `makers` names the cards
+ *      whose Forge script makes each such token: the one this match's decks play, else the only one
+ *      there is. A token several cards make, none of them in a deck, has no known maker and no art.
  *
  * And a card by its name and set. A card this match's decks name is drawn as the deck's own line
  * names it — its set, and a drafted line's collector number — whatever set Forge reports for it, so
@@ -42,7 +46,7 @@
  * the first face stamped seals them ({@link artPinsSealed}), so a pin that arrives later is never
  * half-applied to a board already drawn.
  */
-import { artIdIndex, artIdIndexFromTable, artIdKey, BACK_FACE, backFaceNames, mergeArtIdIndexes, tokenArtId, tokenKeyOf, type ArtIdSource, type ArtIdTableFile } from '@hadoku/carddata/art';
+import { artIdIndex, artIdIndexFromTable, artIdKey, BACK_FACE, backFaceNames, mergeArtIdIndexes, tokenArtId, tokenKeyOf, tokenMakers, type ArtIdSource, type ArtIdTableFile } from '@hadoku/carddata/art';
 import { toScryfallSetCode } from '@hadoku/carddata/set-codes';
 import { parseDck } from '@hadoku/carddata/dck';
 import type { DraftCard } from '@hadoku/shared';
@@ -86,6 +90,8 @@ export interface ArtIds {
 
 /** The bundled cube's printings first (a cube card is the printing its cube was built from), then the committed table. */
 const TABLE = mergeArtIdIndexes(artIdIndex((pool as { cards: ArtIdSource[] }).cards), artIdIndexFromTable(table as ArtIdTableFile));
+/** The cards that make each token the table has no picture of, by `t:<script>`. */
+const MAKERS = tokenMakers(table as ArtIdTableFile);
 
 const EMBLEM_NAME = /^Emblem\s*[—–-]\s*/;
 const CARD_KEY = /^c:([^|]+)\|([A-Za-z0-9]+)/;
@@ -96,21 +102,27 @@ interface DeckPrinting {
 	collector: string | null;
 }
 
-/** Each card name these `.dck` texts pin a set for → the printings their lines name, in file order. */
-function deckPrintings(decks: readonly (string | null)[]): Map<string, DeckPrinting[]> {
-	const out = new Map<string, DeckPrinting[]>();
+/**
+ * What these `.dck` texts say of their cards: every card name they play (a two-faced card by its
+ * front's too, as Forge's scripts name it), and each name they pin a set for → the printings their
+ * lines name, in file order.
+ */
+function deckLines(decks: readonly (string | null)[]): { names: Set<string>; printings: Map<string, DeckPrinting[]> } {
+	const names = new Set<string>();
+	const printings = new Map<string, DeckPrinting[]>();
 	for (const deck of decks) {
 		if (deck === null) continue;
 		for (const entries of parseDck(deck).sections.values()) {
 			for (const { card } of entries) {
+				names.add(card.name).add(card.name.split(' // ')[0]!);
 				if (card.set === null) continue;
-				const lines = out.get(card.name) ?? [];
+				const lines = printings.get(card.name) ?? [];
 				if (!lines.some((l) => sameSet(l.set, card.set!) && l.collector === card.collectorNumber)) lines.push({ set: card.set, collector: card.collectorNumber });
-				out.set(card.name, lines);
+				printings.set(card.name, lines);
 			}
 		}
 	}
-	return out;
+	return { names, printings };
 }
 
 /** One edition, whichever vocabulary names it: a drafted line writes Scryfall's code, Forge's wire its own. */
@@ -144,7 +156,7 @@ export function artPinKey(catalog: Pick<ArtCatalog, 'byName'> | null, name: stri
  * table alone. `seats` are the match's seat specs, read for their `artPins` (see the header).
  */
 export function createArtIds(catalog: ArtCatalog | null, decks: readonly (string | null)[] = [], seats: readonly { artPins?: ArtPins }[] = []): ArtIds {
-	const printings = deckPrintings(decks);
+	const { names: played, printings } = deckLines(decks);
 	/** Each seat's pins as the first face drew them; null until then. */
 	let sealed: readonly (ArtPins | undefined)[] | null = null;
 	const pinsOf = (seat: number): ArtPins | undefined => (sealed ?? seats.map((s) => s.artPins))[seat];
@@ -210,6 +222,13 @@ export function createArtIds(catalog: ArtCatalog | null, decks: readonly (string
 		return id === undefined ? undefined : back === true ? `${id}${BACK_FACE}` : id;
 	}
 
+	/** The card that made a token nobody printed, drawn as the token's owner draws that card. */
+	function makerId(tokenKey: string, seat: number | null | undefined): string | undefined {
+		const makers = MAKERS.get(tokenKey) ?? [];
+		const maker = makers.find((name) => played.has(name)) ?? (makers.length === 1 ? makers[0] : undefined);
+		return maker === undefined ? undefined : cardId(maker, null, seat);
+	}
+
 	const ids: ArtIds = {
 		card: (name, set, collector) => art(cardId(name, set, null, collector)),
 		face({ name, set, imageKey, front, seat }) {
@@ -227,7 +246,8 @@ export function createArtIds(catalog: ArtCatalog | null, decks: readonly (string
 				other ??
 					cardId(name, set, seat) ??
 					(keyed === null ? undefined : cardId(keyed[1]!, keyed[2]!, seat)) ??
-					(emblem === undefined ? undefined : cardId(emblem, set, seat)),
+					(emblem === undefined ? undefined : cardId(emblem, set, seat)) ??
+					(tokenKey === undefined ? undefined : makerId(tokenKey, seat)),
 			);
 		},
 		images(name, set) {

@@ -63,6 +63,12 @@ export interface ArtIdTableFile {
   /** Human note in the committed file. Carried so the type matches the file. */
   readonly note?: string;
   readonly ids: Readonly<Record<string, string>>;
+  /**
+   * `t:<script>` → the cards whose Forge script makes that token, for a token `ids` has no
+   * `t:<script>` row for: one nobody printed. Names, never ids, so a token is drawn as its maker is
+   * drawn in that match ({@link tokenMakers}).
+   */
+  readonly makers?: Readonly<Record<string, readonly string[]>>;
 }
 
 /** The version `scripts/art/build-art-ids.ts` writes. Version 2: a value may carry {@link BACK_FACE}. */
@@ -209,6 +215,21 @@ export function tokenArtId(index: ArtIdIndex, imageKey: string | null | undefine
   const m = TOKEN_IMAGE_KEY.exec(imageKey ?? '');
   if (m === null) return undefined;
   return m[2] === undefined ? index.get(`t:${m[1]}`) : scryfallIdFor(index, `t:${m[1]}`, m[2]);
+}
+
+/**
+ * The cards that make each token the table has no picture of, by the token's key (`t:<script>`,
+ * {@link tokenKeyOf}): a token with no printing of its own is drawn with the art of the card that
+ * made it. Committed JSON, so an entry that is not a list of names is dropped rather than trusted.
+ */
+export function tokenMakers(table: ArtIdTableFile): ReadonlyMap<string, readonly string[]> {
+  const out = new Map<string, readonly string[]>();
+  for (const [key, names] of Object.entries(table.makers ?? {})) {
+    if (!Array.isArray(names)) continue;
+    const makers = names.filter((name): name is string => typeof name === 'string' && name.length > 0);
+    if (makers.length > 0) out.set(key, makers);
+  }
+  return out;
 }
 
 /** The `t:<script>` a token's `ImageKey` names (`t:b_2_2_zombie|2XM|29|1` → `t:b_2_2_zombie`): what a token pin is keyed by. Undefined for anything else. */

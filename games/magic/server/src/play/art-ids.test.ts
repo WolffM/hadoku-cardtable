@@ -2,8 +2,10 @@
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import type { DraftCard } from '@hadoku/shared';
+
 import { loadCardCatalog } from '../pools/catalog.js';
-import { createArtIds } from './art-ids.js';
+import { createArtIds, type ArtCatalog } from './art-ids.js';
 import TABLE from './art-ids.json' with { type: 'json' };
 
 /** The e2e stack's own committed catalog (ISD, ALA, ARB): never the host's. */
@@ -75,6 +77,39 @@ describe('which Scryfall id a card is', () => {
 		expect(ids.face({ name: 'Emblem — Akrasan Squire', set: 'ALA', seat: 0 })).toEqual({ scryfallId: PIN });
 		const script = 'c_3_3_a_phyrexian_wurm_lifelink';
 		expect(ids.face({ name: 'Phyrexian Wurm Token', set: '2XM', imageKey: `t:${script}|2XM|30|1`, seat: 0 })?.scryfallId).toBe(TABLE.ids[`t:${script}|2XM`]);
+	});
+
+	it('a token nobody printed is drawn with the art of the card that made it, as its owner draws that card', () => {
+		const pincher = { name: 'Pincher Token', set: '', imageKey: 't:c_2_2_pincher' };
+		const STATION = TABLE.ids['Summoning Station'];
+		expect(TABLE.makers['t:c_2_2_pincher']).toEqual(['Summoning Station']);
+		expect(createArtIds(CATALOG).face({ ...pincher, seat: 0 })).toEqual({ scryfallId: STATION });
+		expect(createArtIds(null).face(pincher), 'a token nobody owns, by the table alone').toEqual({ scryfallId: STATION });
+
+		// Its owner's pin for the maker draws the token too; the other seat's does not, and a pin for the token itself wins.
+		const PIN = 'aaaaaaaa-0000-4000-8000-000000000002';
+		const TOKEN_PIN = 'aaaaaaaa-0000-4000-8000-000000000003';
+		const pinned = createArtIds(CATALOG, [], [{ artPins: { 'summoning station': PIN } }, { artPins: { 't:c_2_2_pincher': TOKEN_PIN } }]);
+		expect(pinned.face({ ...pincher, seat: 0 })).toEqual({ scryfallId: PIN });
+		expect(pinned.face({ ...pincher, seat: 1 })).toEqual({ scryfallId: TOKEN_PIN });
+	});
+
+	it('a token several cards make is drawn as the one its match plays, and has no art when none is known', () => {
+		const [key, makers] = Object.entries(TABLE.makers).find(([, names]) => names.length > 1)!;
+		// The table knows none of these makers' art: a catalog that knows each by its name says which was asked for.
+		const catalog: ArtCatalog = { byName: (name) => (makers.includes(name) ? ({ name, scryfallId: `id of ${name}` } as DraftCard) : null), byPrinting: () => null, byNameInSet: () => null };
+		const token = { name: 'Some Token', set: '', imageKey: key, seat: 0 };
+		for (const maker of makers) {
+			expect(createArtIds(catalog, ['[main]\n4 Plains\n', `[main]\n1 ${maker}\n`]).face(token), maker).toEqual({ scryfallId: `id of ${maker}` });
+		}
+		expect(createArtIds(catalog, ['[main]\n4 Plains\n']).face(token), 'no deck plays any of its makers').toBeUndefined();
+	});
+
+	it('a token with a picture of its own never draws its maker, and every maker listed is for a token with none', () => {
+		const drawn = new Set(Object.keys(TABLE.ids).filter((key) => key.startsWith('t:')).map((key) => key.split('|')[0]));
+		expect(Object.keys(TABLE.makers).filter((key) => drawn.has(key))).toEqual([]);
+		expect(Object.keys(TABLE.makers).length).toBeGreaterThan(100);
+		for (const [key, names] of Object.entries(TABLE.makers)) expect([...names].sort(), key).toEqual(names);
 	});
 
 	it('a card nobody knows, and a face with no name, have none', () => {

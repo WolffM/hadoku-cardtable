@@ -36,6 +36,7 @@ import {
   mergeArtIdIndexes,
   scryfallIdFor,
   tokenArtId,
+  tokenMakers,
   ART_ID_TABLE_VERSION,
   type ArtIdIndex,
   type ArtIdSource,
@@ -359,5 +360,21 @@ describe('backFaceNames: a two-image card’s other faces, by the table alone', 
     expect(backFaceNames(KNOWN, scryfallIdFor(KNOWN, 'Bonecrusher Giant', 'ELD')), 'an adventure is one image').toEqual([]);
     expect(backFaceNames(KNOWN, `${etali}${BACK_FACE}`)).toEqual([]);
     expect(backFaceNames(KNOWN, undefined)).toEqual([]);
+  });
+});
+
+describe('tokenMakers: the cards that make a token nobody printed', () => {
+  it('reads the committed table: Summoning Station makes the Pincher, by the key its image key names', () => {
+    expect(tokenMakers(TABLE).get('t:c_2_2_pincher')).toEqual(['Summoning Station']);
+    expect(tokenArtId(KNOWN, 't:c_2_2_pincher'), 'the token has no picture of its own').toBeUndefined();
+  });
+
+  it('is empty for a table with no makers, and drops an entry that is not a list of names', () => {
+    expect(tokenMakers({ version: ART_ID_TABLE_VERSION, ids: {} }).size).toBe(0);
+    const makers = { 't:a': ['One', 'Two'], 't:b': 'One', 't:c': [], 't:d': [7, 'Three', ''] } as unknown as Record<string, string[]>;
+    expect([...tokenMakers({ version: ART_ID_TABLE_VERSION, ids: {}, makers })]).toEqual([
+      ['t:a', ['One', 'Two']],
+      ['t:d', ['Three']],
+    ]);
   });
 });
