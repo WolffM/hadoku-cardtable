@@ -37,7 +37,7 @@ budget fixed up front.
 
 ## Now
 
-- **w187 dispatched 12-17** (`docs/planning/wave187-2026-12-17.md`, base eb27df5f9): the operator's four reports of 12-17 (AF751–AF754), four lanes, no pin move.
+- **w187 closed 12-17** (A 92f0f2bb9, C c07e970c4, B 76ec5d785, D cce684cab; notes 0ecb065ef; PPE on cce684cab, main CI 50211397780 + Forge 50211397760 green; 1 h 25 min, four lanes in parallel throughout): AF751–AF754 landed, each red on base then green (A 50201633215 → 50203877687, C 50201572275 → 50204452471, B 50201260591 → 50205714634, D 50201606049 → 50209501380), **awaiting the operator's ✅ on PPE**. Players got: a planeswalker's trigger opens no menu; a token nobody printed wears its maker's art; a permanent shows what its ability costs now; a play that appears between your own triggers gets its window (`new-play`). Not checked by anyone: C's look shots (run 50204452471's videos), and D on the exact prod board (the opponent's combat-damage step, eight on the stack).
 - **The next tournament:** prod is on v0.94.0 with a green full run behind it. Before the event: the tournament runbook below.
 - **R-CHLB closed 12-10** (57bb457ba, 0b2b9e045, 85a4bd73d; CI 48708044631 green; PPE on 85a4bd73d): Canadian Highlander in the deck builder, AF750 awaits ✅ on PPE; two pending release notes. The 12-10 rulings (332228e23) reached main mid-flight and took a second land.
 - **R-AGENTFSYNC closed 12-10** (0ce287d36, f0e3af218; CI 48692141911 green): the agent's run records are unflushed and written off the loop, the manifest flushed off it (a kernel-stack sample showed the wait in the temp file's create, not only the fsync). Deployed on claw-8/9/10 01:42–01:43Z, no agent-lost. #342 closed 12-14 on fleet-manager's re-measure (0 stalls >= 8 s, none under natural load; was 21 and 282 >= 2 s); its 12-17 02:07Z re-run reopens it if they return.
@@ -72,10 +72,6 @@ budget fixed up front.
 | R-HOSTED | a game hosted in cardtable gets the start countdown and room settings it has standalone (NS-3b) | operator ruling 12-10 | held 12-10: bomberman's embed has Start, countdown and settings since bomberman f718436; only the unused relay path lacks them; back to the operator | M | no | — | — |
 | R-BUNDLE | every game is a bundle the site loads: no `@hadoku/magic-ui` imports in `apps/ui`, the route list leaves the platform (NU-9, GU-2) | operator ruling 12-10 | programme, after the next wave | L | no | — | — |
 | R-SEAT | one seat path: the room's seats, the table's rules (Gauntlet hold, deck state, table lock) as hooks (LS-15) | operator ruling 12-10 | programme, after the next wave | L | no | — | — |
-| AF751 | a planeswalker's own trigger opens the ability picker | operator 12-17 | w187 A (dispatched 12-17); read, not yet reproduced: a trigger's one-ability ask carries the walker's `withheld` loyalty abilities | S | no | — | `SeatGui.java`, `self-answer.ts` |
-| AF752 | a Pincher token has no art: no token of it was ever printed | operator 12-17, m-790382ea648a | w187 B (dispatched 12-17); measured: no `art-ids.json` row, no Scryfall token | S | no | — | `art-ids.ts`, `token-art.spec.ts` |
-| AF753 | a permanent's activated ability shows the cost it has now (Tamiyo's Logbook) | operator 12-17 | w187 C (dispatched 12-17); only held cards carry a changed cost today | M | no | — | `SeatGuiOffers.java`, `CardBadges.tsx` |
-| AF754 | no window between your own two triggers when the first one gives you a play (Summoning Station untapped) | operator 12-17, m-790382ea648a | w187 D (dispatched 12-17); measured: input 168 `auto-passed` `own-spell`, then two `click-refused` | M | no | — | `auto.ts`, `auto-passed`, `own-spell` |
 
 ## Elsewhere: another repo owns it
 
@@ -124,6 +120,10 @@ reports are not filed (kept below). The code rulings are R-* rows in the queue.
 ## Watch (W): promoted at 3× in 14 days or once in prod
 
 | id | what | from | expires | key | match |
+| W-NEWPLAY | `new-play` over-stops in real play (a Vehicle crewable once an ETB creature enters; an ability affordable once an own trigger adds mana): count `new-play` holds the seat passed without acting vs used, prod log, first week after the release | w187 D | 2027-01-16 |  | `games/magic/server/src/play/auto.ts`, `new-play` |
+| W-ABILITYCOSTS | `abilityCostsJson` copies every activated ability on the battlefield each state frame, per seat, while any non-spell cost static is out; frame cost unmeasured on a big board; promote on a `frames` DEGRADED line for `match` or a capacity p95 rise | w187 C | 2027-01-16 |  | `games/magic/server/src/play/bridge/BoardFacts.java`, `abilityCosts` |
+| W-TOKENMAKER | 11 multi-maker tokens with no printing still draw no art when no deck in the match names a maker (the maker is read from data, not the bridge's live `tokenSources`); 2 tokens never draw (`b_0_0_army`, `u_empower`); promote on one prod report | w187 B | 2027-01-16 |  | `games/magic/server/src/play/art-ids.ts`, `visibility.ts` |
+| W-ARTROWRED | a new scenario card reddens ci.yml (`build-art-ids.test.ts`) on a verify branch until land.sh's art hook adds its row: 2 sightings in w187 (50204456242 C, 50205007755 D); promote at a third wave | w187 | 2027-01-16 |  | `scripts/art/build-art-ids.test.ts` |
 | --- | --- | --- | --- | --- | --- |
 | W-AGENTTMP | apps/agent/src/agent.test.ts manifest-off-the-loop case failed ENOTEMPTY on runner-tmp once (ci.yml 48701140671 unit 3/4, jit-claw-4), green on the next three runs | R-CHLB | 2027-01-09 | `hadoku-cardtable/unit/agent-manifest-enotempty` | `apps/agent/src/agent.test.ts` |
 | W-JVMOUTDISK | the Forge JVM appends out.jsonl to the same saturated ext4 root as CI; its writes may block the game thread, unmeasured | R-AGENTFSYNC | 2027-01-09 |  |  |
@@ -184,6 +184,9 @@ reports are not filed (kept below). The code rulings are R-* rows in the queue.
 ## Hygiene (H): rides along only
 
 | id | what | size | expires | key | match |
+| H-OWNSPELLDOC | `match.ts:205` still says a seat's own spell "is passed as own-spell always" (w187 D added `new-play`) |  | 2027-01-16 |  | `games/magic/server/src/play/match.ts` |
+| H-COSTDUP | `match.ts` `heldChange` and `adapter.ts` `changedCost` compute less/more the same way |  | 2027-01-16 |  | `games/magic/server/src/play/match.ts`, `games/magic/ui/src/play/adapter.ts` |
+| H-W187DOCS | `scenarios/README.md` has no rows for the w187a–d scenarios; `scripts/ci/e2e-seconds.json` none for the four new specs; `docs/guide/features.md` no line for changed costs; `art-ids.json`'s `makers` section was written by a scratch call of the build script's functions, not a full rebuild (`build-art-ids.ts --forge-res` on a claw, then diff) |  | 2027-01-16 |  | `scripts/art/build-art-ids.ts`, `scripts/ci/e2e-seconds.json` |
 | --- | --- | --- | --- | --- | --- |
 | H-CHLE2E | no real-browser e2e drives the CHL builder (jsdom only) |  | 2027-01-09 |  | `e2e/w125-new-deck.spec.ts` |
 | H-CHLNAMES | a CHL built deck is judged locally, so a misspelt card name goes unchecked until a room seats it (/api/tables/check already takes {kind:free, deck}) |  | 2027-01-09 |  | `games/magic/ui/src/deck/build.ts` |
