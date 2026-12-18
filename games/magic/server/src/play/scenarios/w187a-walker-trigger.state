@@ -1,0 +1,19 @@
+# w187a-walker-trigger.jvm.test.ts, e2e/w187a-walker-trigger.spec.ts: the operator, 2026-12-17: "passive
+# planeswalker abilities should not open the planeswalker menu when they trigger, they should behave
+# like normal triggered effects." Alice (seat 0) has Saheeli, Sublime Artificer (the card it was
+# reported on: "Whenever you cast a noncreature spell, create a 1/1 Servo", and one loyalty ability)
+# and Professor Onyx at 1 loyalty (a walker with a trigger of its own whose -3 and -8 she cannot pay),
+# and a Lotus Petal in hand: a noncreature spell that costs nothing, so the cast asks for no payment.
+turn=1
+activeplayer=human
+activephase=MAIN1
+humanlife=20
+ailife=20
+humanhand=Lotus Petal
+humanbattlefield=Saheeli, Sublime Artificer|Counters:LOYALTY=5;Professor Onyx|Counters:LOYALTY=1;Island;Island
+humanlibrary=Island;Island;Island;Island;Island;Island
+humangraveyard=
+aihand=
+aibattlefield=Plains
+ailibrary=Plains;Plains;Plains;Plains;Plains;Plains
+aigraveyard=
