@@ -23,7 +23,9 @@ const MAKER = 'Summoning Station';
 
 /** Every art request answered at once with a stand-in: the claim is which id each tile asks for, not the CDN. */
 const ART_STAND_IN = '<svg xmlns="http://www.w3.org/2000/svg" width="488" height="680"><rect width="488" height="680" fill="#2a3a5a"/></svg>';
-const standIn = (page: Page): Promise<void> => page.route(ART_ROUTE, (route) => route.fulfill({ contentType: 'image/svg+xml', body: ART_STAND_IN }));
+const standIn = async (page: Page): Promise<void> => {
+  await page.route(ART_ROUTE, (route) => route.fulfill({ contentType: 'image/svg+xml', body: ART_STAND_IN }));
+};
 
 /** The art id a tile's image asks for (`/api/art/<id>`), or '' for a tile drawn without art. */
 const artIdOf = (src: string): string => /\/api\/art\/([^/?#]+)/.exec(src)?.[1] ?? '';
