@@ -37,6 +37,7 @@ budget fixed up front.
 
 ## Now
 
+- **w187 dispatched 12-17** (`docs/planning/wave187-2026-12-17.md`, base eb27df5f9): the operator's four reports of 12-17 (AF751–AF754), four lanes, no pin move.
 - **The next tournament:** prod is on v0.94.0 with a green full run behind it. Before the event: the tournament runbook below.
 - **R-CHLB closed 12-10** (57bb457ba, 0b2b9e045, 85a4bd73d; CI 48708044631 green; PPE on 85a4bd73d): Canadian Highlander in the deck builder, AF750 awaits ✅ on PPE; two pending release notes. The 12-10 rulings (332228e23) reached main mid-flight and took a second land.
 - **R-AGENTFSYNC closed 12-10** (0ce287d36, f0e3af218; CI 48692141911 green): the agent's run records are unflushed and written off the loop, the manifest flushed off it (a kernel-stack sample showed the wait in the temp file's create, not only the fsync). Deployed on claw-8/9/10 01:42–01:43Z, no agent-lost. #342 closed 12-14 on fleet-manager's re-measure (0 stalls >= 8 s, none under natural load; was 21 and 282 >= 2 s); its 12-17 02:07Z re-run reopens it if they return.
@@ -71,6 +72,10 @@ budget fixed up front.
 | R-HOSTED | a game hosted in cardtable gets the start countdown and room settings it has standalone (NS-3b) | operator ruling 12-10 | held 12-10: bomberman's embed has Start, countdown and settings since bomberman f718436; only the unused relay path lacks them; back to the operator | M | no | — | — |
 | R-BUNDLE | every game is a bundle the site loads: no `@hadoku/magic-ui` imports in `apps/ui`, the route list leaves the platform (NU-9, GU-2) | operator ruling 12-10 | programme, after the next wave | L | no | — | — |
 | R-SEAT | one seat path: the room's seats, the table's rules (Gauntlet hold, deck state, table lock) as hooks (LS-15) | operator ruling 12-10 | programme, after the next wave | L | no | — | — |
+| AF751 | a planeswalker's own trigger opens the ability picker | operator 12-17 | w187 A (dispatched 12-17); read, not yet reproduced: a trigger's one-ability ask carries the walker's `withheld` loyalty abilities | S | no | — | `SeatGui.java`, `self-answer.ts` |
+| AF752 | a Pincher token has no art: no token of it was ever printed | operator 12-17, m-790382ea648a | w187 B (dispatched 12-17); measured: no `art-ids.json` row, no Scryfall token | S | no | — | `art-ids.ts`, `token-art.spec.ts` |
+| AF753 | a permanent's activated ability shows the cost it has now (Tamiyo's Logbook) | operator 12-17 | w187 C (dispatched 12-17); only held cards carry a changed cost today | M | no | — | `SeatGuiOffers.java`, `CardBadges.tsx` |
+| AF754 | no window between your own two triggers when the first one gives you a play (Summoning Station untapped) | operator 12-17, m-790382ea648a | w187 D (dispatched 12-17); measured: input 168 `auto-passed` `own-spell`, then two `click-refused` | M | no | — | `auto.ts`, `auto-passed`, `own-spell` |
 
 ## Elsewhere: another repo owns it
 
