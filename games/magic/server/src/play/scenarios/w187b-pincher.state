@@ -1,0 +1,16 @@
+# A token nobody printed: Summoning Station's "{T}: Create a 2/2 colorless Pincher creature token."
+# The operator, 2026-12-17: "pincher token is missing art." Alice (`human…`, seat 0) has the Station
+# untapped in her own main phase; bob (`ai…`, seat 1) has nothing to answer it with.
+turn=1
+activeplayer=human
+activephase=MAIN1
+humanlife=20
+ailife=20
+humanhand=
+humanbattlefield=Summoning Station;Island
+humanlibrary=Island;Island;Island;Island;Island;Island
+humangraveyard=
+aihand=
+aibattlefield=Mountain
+ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+aigraveyard=
