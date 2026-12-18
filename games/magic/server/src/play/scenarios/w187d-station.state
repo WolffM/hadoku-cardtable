@@ -1,0 +1,19 @@
+# w187d-new-play.jvm.test.ts, e2e/w187d-new-play.spec.ts: a play that appears between a seat's own
+# triggers. Alice (seat 0) holds Pyroclasm in her own Main 1 with a TAPPED Summoning Station ("{T}:
+# create a 2/2 Pincher"; "whenever an artifact is put into a graveyard from the battlefield, you may
+# untap Summoning Station") and two Memnites. Pyroclasm kills both Memnites at once, so two untap
+# triggers go on the stack, both hers. Yes to the first untaps the Station while the second still
+# waits: the Station's own ability is a play she did not have when she last held priority.
+turn=1
+activeplayer=human
+activephase=MAIN1
+humanlife=20
+ailife=20
+humanhand=Pyroclasm
+humanbattlefield=Summoning Station|Tapped;Memnite;Memnite;Mountain;Mountain
+humanlibrary=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+humangraveyard=
+aihand=
+aibattlefield=
+ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+aigraveyard=
