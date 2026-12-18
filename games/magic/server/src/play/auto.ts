@@ -352,6 +352,7 @@ function phaseAbilityNow(policy: StopPolicy, facts: PromptFacts): boolean {
  * {@link StopJudgement.plays} names the cards); `play-stop` (the same, in a
  * phase that stops only for a play — {@link StopPolicy.stopWithPlayOnTheirTurn});
  * `copy-available` (the seat's own spell, held for a copier — {@link StopPolicy.holdForSpellCopy});
+ * `new-play` (the seat's own item, held for a play one of its permanents did not have at its last window — {@link StopPolicy.holdForNewPlay});
  * `mana-floating` (a pass that would end the step with mana it takes — {@link passEmptiesPool}).
  * Passed: `skip-phase`, `own-spell`, `nothing-to-do`.
  */
@@ -367,6 +368,7 @@ export type StopRule =
 	| 'has-play'
 	| 'play-stop'
 	| 'copy-available'
+	| 'new-play'
 	| 'mana-floating'
 	| 'skip-phase'
 	| 'own-spell'
@@ -376,7 +378,10 @@ export interface StopJudgement {
 	/** The phase label to pass, or null when the player must be asked. */
 	readonly pass: string | null;
 	readonly rule: StopRule;
-	/** For `has-play`, `play-stop` and `copy-available` (the copiers alone): the offered cards that are a play ({@link PromptFacts.nonManaSources}). */
+	/**
+	 * For `has-play`, `play-stop`, `copy-available` (the copiers alone) and `new-play` (the new plays
+	 * alone): the offered cards that are a play ({@link PromptFacts.nonManaSources}).
+	 */
 	readonly plays?: readonly number[];
 }
 
@@ -431,9 +436,11 @@ export function judgeStop(facts: PromptFacts, policy: StopPolicy): StopJudgement
 		return keep('stack-held');
 	} else if (policy.passOwnSpell && facts.stackTopMine) {
 		// The seat's own spell, back at the caster. Forge hands the caster
-		// priority and this hands it on — unless a playable card copies it (see both fields).
+		// priority and this hands it on — unless a playable card copies it, or something of the
+		// seat's that resolved since its last window gave a permanent of its own a play (see the fields).
 		const copiers = policy.holdForSpellCopy ? copiersFor(facts) : [];
 		if (copiers.length > 0) return { pass: null, rule: 'copy-available', plays: copiers };
+		if (policy.holdForNewPlay && facts.newPlays.length > 0) return { pass: null, rule: 'new-play', plays: facts.newPlays };
 		// Its own upkeep cost on the stack with a fetchland in hand's reach: this window is the only one
 		// the fetch can pay it from (the bridge's `phaseRestricted`), so it falls to the play check below.
 		if (!phaseAbilityNow(policy, facts)) return pass(facts, 'own-spell');

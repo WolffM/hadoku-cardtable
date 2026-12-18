@@ -71,6 +71,25 @@ export interface SeatNotes {
 	 * null when not known, which counts none of it.
 	 */
 	floating?: ReturnType<typeof manaPoolOf> | null;
+	/** The permanents this seat controls now, by card id; absent or null when the board does not say. */
+	permanents?: readonly number[] | null;
+	/** The seat's priority window before this one ({@link rememberWindow}); absent or null when it has had none. */
+	before?: WindowBefore | null;
+}
+
+/**
+ * One priority window of a seat, as the next one is measured against it ({@link PromptFacts.newPlays}).
+ */
+export interface WindowBefore {
+	/** Forge's turn counter and phase as that window's prompt named them: a window of another step measures nothing in this one. */
+	readonly turn: number | null;
+	readonly phase: PhaseType | null;
+	/** That window's stack was empty: the seat was not yet holding priority over a stack. */
+	readonly stackEmpty: boolean;
+	/** What the seat could play in it ({@link PromptFacts.nonManaSources}); null when Forge had not said. */
+	readonly plays: readonly number[] | null;
+	/** The permanents the seat controlled in it. */
+	readonly permanents: readonly number[];
 }
 
 /* ── The structured facts the decisions are made on ──────────────────── */
@@ -176,6 +195,15 @@ export interface PromptFacts {
 	 * a land IS a legitimate payment source, and a payment decision must still see it.
 	 */
 	readonly nonManaSources: readonly number[] | null;
+	/**
+	 * The plays among {@link nonManaSources} that the seat did not have when it last held priority
+	 * over a stack in this same step, each on a permanent it already controlled then
+	 * (`SeatNotes.before`): a Summoning Station its own first trigger untapped while the second
+	 * waits. A play it already had is not in it, nor is one on a card that has only just entered
+	 * or sits in its hand, nor anything when the window before was another step's, had an empty
+	 * stack, or left Forge's answer unknown. Read only by {@link StopPolicy.holdForNewPlay}.
+	 */
+	readonly newPlays: readonly number[];
 	/**
 	 * This seat's permanents with an ability activatable now that is restricted
 	 * to this phase (`SeatNotes.phaseRestrictedIds`), and, while a cost the seat
@@ -344,6 +372,7 @@ const UNKNOWN_WINDOW: PromptFacts = {
 	cancelLive: false,
 	sources: null,
 	nonManaSources: null,
+	newPlays: [],
 	phaseRestricted: [],
 	animates: [],
 	tappers: [],
@@ -384,6 +413,30 @@ function repeated(ids: readonly number[]): number[] {
 	return [...twice];
 }
 
+/** {@link PromptFacts.newPlays}: `plays` measured against the seat's window `before`, in the step the prompt names. */
+function playsNewSince(before: WindowBefore | null, turn: number | null, phase: PhaseType | null, plays: readonly number[] | null): number[] {
+	if (before === null || before.plays === null || plays === null || before.stackEmpty) return [];
+	if (turn === null || phase === null || before.turn !== turn || before.phase !== phase) return [];
+	const had = new Set(before.plays);
+	const controlled = new Set(before.permanents);
+	return plays.filter((id) => controlled.has(id) && !had.has(id));
+}
+
+/**
+ * This priority window as the seat's next one will remember it ({@link WindowBefore}), or null for
+ * a window that is not the seat's own priority. Reads the prompt's `Turn:` line, so it lives here.
+ */
+export function rememberWindow(notes: SeatNotes, facts: PromptFacts): WindowBefore | null {
+	if (facts.window !== 'priority' || !facts.mine || notes.prompt === null || notes.prompt.method !== 'showPromptMessage') return null;
+	return {
+		turn: priorityStatus(notes.prompt.message).turn,
+		phase: facts.phase,
+		stackEmpty: facts.stackEmpty,
+		plays: facts.nonManaSources,
+		permanents: notes.permanents ?? [],
+	};
+}
+
 /**
  * Forge's frames for this seat, as {@link PromptFacts}. **The only prose reader.**
  *
@@ -401,7 +454,7 @@ export function readPromptFacts(notes: SeatNotes): PromptFacts {
 		notes.playerId !== null && prompt.player.id === notes.playerId && buttons.owner.id === notes.playerId;
 
 	const priority = PRIORITY_PROMPT.exec(message)?.[1];
-	const { owner, phase: phaseLabel, stack } = priorityStatus(message);
+	const { turn, owner, phase: phaseLabel, stack } = priorityStatus(message);
 	const cost = PAY_MANA.exec(message)?.[1]?.trim() ?? null;
 
 	// A payment window is Forge's payment input: it names a mana cost AND its
@@ -411,11 +464,13 @@ export function readPromptFacts(notes: SeatNotes): PromptFacts {
 
 	const all = notes.actionable;
 	const manaOnly = notes.manaOnlyIds;
+	const phase = phaseLabel === null ? null : (PHASE_BY_UI_NAME[phaseLabel] ?? null);
+	const nonManaSources = all === null ? null : [...new Set(all)].filter((id) => !(manaOnly?.has(id) ?? false));
 	const poolPays = new Set<string>(prompt.poolPays ?? []);
 	const floating = (notes.floating ?? []).reduce((n, m) => n + (poolPays.has(m.color) ? m.count : 0), 0);
 	return {
 		window,
-		phase: phaseLabel === null ? null : (PHASE_BY_UI_NAME[phaseLabel] ?? null),
+		phase,
 		phaseLabel,
 		myTurn: priority !== undefined && owner !== null && priority === owner,
 		stackEmpty: stack === 0,
@@ -432,7 +487,8 @@ export function readPromptFacts(notes: SeatNotes): PromptFacts {
 			new Set(all ?? []).size + floating < fewestManaToPay(cost),
 		cancelLive: buttons.enable2 === true,
 		sources: all === null ? null : [...new Set(all)],
-		nonManaSources: all === null ? null : [...new Set(all)].filter((id) => !(manaOnly?.has(id) ?? false)),
+		nonManaSources,
+		newPlays: window === 'priority' ? playsNewSince(notes.before ?? null, turn, phase, nonManaSources) : [],
 		phaseRestricted: notes.phaseRestrictedIds ?? [],
 		animates: notes.animatesIds ?? [],
 		tappers: notes.tappersIds ?? [],

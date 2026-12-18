@@ -239,6 +239,19 @@ export interface StopPolicy {
 	 */
 	readonly holdForSpellCopy: boolean;
 	/**
+	 * {@link passOwnSpell}'s other exception: the seat's own item on top of the stack is kept
+	 * when a permanent it already controlled has a play it did not have when it last held
+	 * priority over this stack (`new-play`, {@link PromptFacts.newPlays}).
+	 *
+	 * With two triggers of its own on the stack, what the first does as it resolves can hand the
+	 * seat a play for the window before the second: "you may untap Summoning Station" untaps it,
+	 * and its token ability can be used again before the next untap asks. Passing that window as
+	 * the seat's own skips the only moment for it. A play the seat had all along is still passed
+	 * on, and so is a card that has only just entered. Unlike a stop for a card in hand this one
+	 * tells the table nothing: the permanent and what changed on it are on the table to read.
+	 */
+	readonly holdForNewPlay: boolean;
+	/**
 	 * How the order of simultaneous abilities and replacement effects is settled.
 	 * *"Select order for simultaneous abilities"* is Forge's
 	 * `getGui().order(...)` (`PlayerControllerHuman.java:2309-2313`, `:2136`), and
@@ -297,6 +310,7 @@ export const DEFAULT_STOP_POLICY: StopPolicy = {
 	blockStopIsTheDeclaration: true,
 	passOwnSpell: true,
 	holdForSpellCopy: true,
+	holdForNewPlay: true,
 	// Ordering is a full-control thing: Forge's own order unless asked.
 	orderSimultaneous: 'forge',
 };
@@ -363,6 +377,7 @@ export const FULL_CONTROL_POLICY: StopPolicy = {
 	blockStopIsTheDeclaration: false,
 	passOwnSpell: false,
 	holdForSpellCopy: true,
+	holdForNewPlay: true,
 	orderSimultaneous: 'ask',
 };
 

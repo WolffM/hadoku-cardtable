@@ -6,7 +6,7 @@
  * {@link Autopilot.openAsk} before the seat is shown it.
  */
 
-import { cardName, type ChoiceOption, type ClientFrame, type ServerFrame, type TriggerDecision } from '@hadoku/forge-wire';
+import { cardName, DELTA_TYPE, deltaKey, idsOf, type ChoiceOption, type ClientFrame, type ServerFrame, type TriggerDecision } from '@hadoku/forge-wire';
 import { stopAt, stopCovers, type StopPhase } from '@hadoku/shared';
 import type { ClientOutcome, MatchShell } from '@hadoku/game-server/play/match/shell';
 
@@ -26,9 +26,11 @@ import {
 import {
 	PAY_MANA,
 	readPromptFacts,
+	rememberWindow,
 	type PromptFacts,
 	type SeatNotes,
 	type StopWindow,
+	type WindowBefore,
 } from '../prompt-facts.js';
 import { FULL_CONTROL_POLICY, type StopPolicy } from '../stop-policy.js';
 import { arrangeAsk, digAsk, exileOrder, sameCardsOrder } from '../arrange.js';
@@ -85,6 +87,12 @@ export class Autopilot {
 	justDiscarded: { ids: ReadonlySet<number>; timer: NodeJS.Timeout } | null = null;
 	/** Every name either seat's deck (or a test scenario) plays — offered by a card-name ask whatever the format. */
 	private deckNames: ReadonlySet<string> | null = null;
+	/**
+	 * Each seat's last two priority windows, by seat: the one whose prompt it was last judged on and
+	 * the one before it. A window judged again (its bar re-sent, a yield pressed on it) is still
+	 * measured against the one before it, never against itself.
+	 */
+	private readonly windows = new Map<number, { prompt: ServerFrame; latest: WindowBefore; before: WindowBefore | null }>();
 
 	/**
 	 * Remember (`ACCEPT`/`DECLINE`) or forget (`ASK`) this seat's answer to one
@@ -270,6 +278,8 @@ export class Autopilot {
 			openAsks: s.asks.size,
 			creatures: s.projector.creatureCount(),
 			floating: s.projector.floatingMana(),
+			permanents: s.playerId === null ? null : idsOf(s.history.board.get(deltaKey(DELTA_TYPE.player, s.playerId)), 'Battlefield'),
+			before: this.windowBefore(s),
 			stackTopActivator,
 			// Read only for the seat's own spell (`StopPolicy.holdForSpellCopy`).
 			...(ownSpell ? { stackTopTypes: s.projector.stackTopSpellTypes(), spellCopiers: this.spellCopiersOffered(s) } : {}),
@@ -284,6 +294,26 @@ export class Autopilot {
 					}
 				: {}),
 		};
+	}
+
+	/** The seat's priority window before the one its prompt in hand opens, or null when it has had none. */
+	private windowBefore(s: SeatState): WindowBefore | null {
+		const kept = this.windows.get(s.seat);
+		if (kept === undefined) return null;
+		return kept.prompt === s.prompt ? kept.before : kept.latest;
+	}
+
+	/**
+	 * Keep the priority window in hand for the seat's next one to be measured against
+	 * (`prompt-facts.ts`'s `rememberWindow`). A second read of one prompt refreshes it only while
+	 * Forge's offer is still known: a pass drops the offer, and the window's plays are what it had.
+	 */
+	private rememberWindow(s: SeatState, { notes, facts }: WindowRead): void {
+		const seen = rememberWindow(notes, facts);
+		if (seen === null || s.prompt === null) return;
+		const kept = this.windows.get(s.seat);
+		if (kept === undefined || kept.prompt !== s.prompt) this.windows.set(s.seat, { prompt: s.prompt, latest: seen, before: kept?.latest ?? null });
+		else if (seen.plays !== null) kept.latest = seen;
 	}
 
 	/**
@@ -446,7 +476,8 @@ export class Autopilot {
 	 * Returns whether it passed, so the caller withholds the `updateButtons` frame of a stop the
 	 * seat was never given.
 	 */
-	maybeAutoPass(s: SeatState, { facts }: WindowRead): boolean {
+	maybeAutoPass(s: SeatState, read: WindowRead): boolean {
+		const { facts } = read;
 		// The prompt in hand was already passed on, so these buttons belong to the input
 		// AFTER it (see `SeatState.passedOn`): not ours to press for.
 		s.lastStop = null;
@@ -454,6 +485,7 @@ export class Autopilot {
 			s.lastStop = { rule: 'passed-on' };
 			return false;
 		}
+		this.rememberWindow(s, read);
 		if (s.ai || this.session.shell.status !== 'running') {
 			s.lastStop = { rule: 'gated' };
 			return false;
@@ -517,6 +549,7 @@ export class Autopilot {
 				mine: facts.mine,
 				sources: facts.sources?.length ?? null,
 				nonManaSources: facts.nonManaSources?.length ?? null,
+				newPlays: facts.newPlays.length,
 				phaseRestricted: facts.phaseRestricted.length,
 				animates: facts.animates.length,
 				tappers: facts.tappers.length,

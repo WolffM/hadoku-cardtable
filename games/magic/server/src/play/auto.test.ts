@@ -34,7 +34,9 @@ import {
 	PHASE_BY_UI_NAME,
 	fewestManaToPay,
 	readPromptFacts,
+	rememberWindow,
 	type SeatNotes,
+	type WindowBefore,
 } from './prompt-facts.js';
 import {
 	DEFAULT_STOP_POLICY,
@@ -1698,6 +1700,7 @@ function facts(over: Partial<ReturnType<typeof readPromptFacts>> = {}): ReturnTy
 		cancelLive: false,
 		sources,
 		nonManaSources: sources,
+		newPlays: [],
 		phaseRestricted: [],
 		animates: [],
 		tappers: [],
@@ -1854,6 +1857,7 @@ describe('a stop preference is a VALUE — the next request is not a branch', ()
 			stopToTap: true,
 			passOwnSpell: true,
 			holdForSpellCopy: true,
+			holdForNewPlay: true,
 			orderSimultaneous: 'forge',
 			attackStopIsTheDeclaration: true,
 			blockStopIsTheDeclaration: true,
@@ -3265,5 +3269,212 @@ describe('full control asks only real questions', () => {
 		push(h, 0, autoBar(true, me));
 		push(h, 0, prompt('Pay Mana Cost: {U}', me));
 		expect(h.host.commands.filter((c) => c.t === 'act')).toEqual([]);
+	});
+});
+
+/*
+ * The operator, 2026-12-17 (m-790382ea648a): *"i should be able to respond to the question 'Use
+ * triggered ability of Summoning Station?' by activating my summoning station to make a new token.
+ * however, it's not clickable."* The window between the seat's two untap triggers was passed as
+ * its own; the first trigger had just untapped the Station. `StopPolicy.holdForNewPlay`.
+ */
+describe('new-play: the seat’s own item is held while a permanent it already controlled has a play it did not have at its last window', () => {
+	const STATION = 34;
+	const OTHER = 35;
+	const SPELL = 67;
+	const BETWEEN = 'Priority: A\nTurn: 15 (B)\nPhase: Combat Damage Step\nStack: 1 to Resolve.';
+	const OWN_TRIGGER = { stackEmpty: false, phase: 'COMBAT_DAMAGE' as const, phaseLabel: 'Combat Damage Step', myTurn: false, stackTopMine: true };
+	/** The seat's window over both triggers: the Station tapped, nothing to play. */
+	const BEFORE: WindowBefore = { turn: 15, phase: 'COMBAT_DAMAGE', stackEmpty: false, plays: [], permanents: [STATION, OTHER] };
+
+	describe('judgeStop, over the fact', () => {
+		it('keeps the window and names the new plays alone', () => {
+			expect(judgeStop(facts({ ...OWN_TRIGGER, sources: [STATION, SPELL], newPlays: [STATION] }), DEFAULT_STOP_POLICY)).toEqual({ pass: null, rule: 'new-play', plays: [STATION] });
+		});
+
+		it.each([
+			['a play the seat already had when it last held priority', { ...OWN_TRIGGER, sources: [STATION, SPELL], newPlays: [] }, DEFAULT_STOP_POLICY, 'own-spell'],
+			['nothing to play at all', { ...OWN_TRIGGER, newPlays: [] }, DEFAULT_STOP_POLICY, 'own-spell'],
+			['the policy field off', { ...OWN_TRIGGER, sources: [STATION], newPlays: [STATION] }, { ...DEFAULT_STOP_POLICY, holdForNewPlay: false }, 'own-spell'],
+			['the opponent’s item on top: its plays, as today', { ...OWN_TRIGGER, stackTopMine: false, sources: [STATION, SPELL], newPlays: [STATION] }, DEFAULT_STOP_POLICY, 'has-play'],
+			['an empty stack outside a stop: skipped, as today', { ...OWN_TRIGGER, stackEmpty: true, stackTopMine: false, sources: [STATION], newPlays: [STATION] }, DEFAULT_STOP_POLICY, 'skip-phase'],
+			['a policy that holds every stack window: held as that', { ...OWN_TRIGGER, sources: [STATION], newPlays: [STATION] }, { ...DEFAULT_STOP_POLICY, passStackWindows: false }, 'stack-held'],
+			['full control: held as a stack window', { ...OWN_TRIGGER, sources: [STATION], newPlays: [STATION] }, FULL_CONTROL_POLICY, 'stack-held'],
+			['a seat that keeps its own spells anyway: its plays, as today', { ...OWN_TRIGGER, sources: [STATION, SPELL], newPlays: [STATION] }, { ...DEFAULT_STOP_POLICY, passOwnSpell: false }, 'has-play'],
+		] as const)('%s → %s', (_what, over, policy, rule) => {
+			expect(judgeStop(facts(over), policy).rule).toBe(rule);
+		});
+
+		it('a copier still holds the seat’s own spell as copy-available, with the copier named', () => {
+			const twincast = parseCardScript('Name:Twincast\nManaCost:U U\nTypes:Instant\nA:SP$ CopySpellAbility | ValidTgts$ Instant,Sorcery | TargetType$ Spell | MayChooseTarget$ True')[0]!.copies;
+			const bolt = { ...OWN_TRIGGER, stackTopTypes: ['Instant'], sources: [SPELL, STATION], spellCopiers: new Map([[SPELL, twincast]]) };
+			expect(judgeStop(facts({ ...bolt, newPlays: [STATION] }), DEFAULT_STOP_POLICY)).toEqual({ pass: null, rule: 'copy-available', plays: [SPELL] });
+			expect(judgeStop(facts({ ...bolt, newPlays: [] }), DEFAULT_STOP_POLICY)).toEqual({ pass: null, rule: 'copy-available', plays: [SPELL] });
+		});
+
+		it('the phase-only arm is as it was: with no new play it falls to the play check, with or without the field', () => {
+			const upkeepTrigger = facts({ phase: 'UPKEEP', phaseLabel: 'Upkeep step', myTurn: true, stackEmpty: false, stackTopMine: true, sources: [70], phaseRestricted: [70] });
+			for (const holdForNewPlay of [true, false]) {
+				expect(judgeStop(upkeepTrigger, { ...DEFAULT_STOP_POLICY, holdForNewPlay })).toEqual({ pass: null, rule: 'has-play', plays: [70] });
+				expect(judgeStop({ ...upkeepTrigger, phaseRestricted: [] }, { ...DEFAULT_STOP_POLICY, holdForNewPlay }).rule).toBe('own-spell');
+			}
+		});
+	});
+
+	describe('readPromptFacts: which plays are new', () => {
+		const read = (actionable: readonly number[] | null, before: WindowBefore | null | undefined, over: Partial<SeatNotes> = {}): readonly number[] =>
+			readPromptFacts({ ...notesFor(BETWEEN, buttons(true), actionable), permanents: [STATION, OTHER], before, ...over }).newPlays;
+
+		it('the Station the first trigger untapped: offered now, not at the window before, controlled then', () => {
+			expect(read([STATION], BEFORE)).toEqual([STATION]);
+		});
+
+		it.each([
+			['a play the seat already had at the window before', [STATION], { ...BEFORE, plays: [STATION] }],
+			['a permanent that only just entered: it was not the seat’s at the window before', [STATION], { ...BEFORE, permanents: [OTHER] }],
+			['a card in hand that became castable: never a permanent', [SPELL], BEFORE],
+			['no window before this one', [STATION], null],
+			['a seat that was never told of one', [STATION], undefined],
+			['a window before in another turn', [STATION], { ...BEFORE, turn: 14 }],
+			['a window before in another step of this turn', [STATION], { ...BEFORE, phase: 'COMBAT_DECLARE_BLOCKERS' as const }],
+			['a window before whose turn or phase is not known', [STATION], { ...BEFORE, turn: null }],
+			['a window before with an empty stack: the seat’s own cast, not something resolving', [STATION], { ...BEFORE, stackEmpty: true }],
+			['a window before where Forge had not said what the seat could play', [STATION], { ...BEFORE, plays: null }],
+			['Forge not having said what the seat can play now', null, BEFORE],
+			['nothing offered now', [], BEFORE],
+		] as const)('%s → none', (_what, actionable, before) => {
+			expect(read(actionable, before)).toEqual([]);
+		});
+
+		it('a permanent newly offered for its mana alone is no play, so it is not a new one', () => {
+			expect(read([STATION, OTHER], BEFORE, { manaOnlyIds: new Set([STATION]) })).toEqual([OTHER]);
+			expect(read([STATION], BEFORE, { manaOnlyIds: new Set([STATION]) })).toEqual([]);
+		});
+
+		it('only a priority window has new plays: a confirm or a payment has none', () => {
+			const confirm = readPromptFacts({ ...notesFor('Use triggered ability of Summoning Station (34)?', buttons(true), [STATION]), permanents: [STATION], before: BEFORE });
+			expect(confirm.window).toBe('other');
+			expect(confirm.newPlays).toEqual([]);
+		});
+
+		it('rememberWindow keeps a priority window of the seat’s own, with its turn, step, stack, plays and permanents', () => {
+			const notes: SeatNotes = { ...notesFor(BETWEEN, buttons(true), [STATION, OTHER], new Set([OTHER])), permanents: [STATION, OTHER] };
+			expect(rememberWindow(notes, readPromptFacts(notes))).toEqual({ turn: 15, phase: 'COMBAT_DAMAGE', stackEmpty: false, plays: [STATION], permanents: [STATION, OTHER] });
+			const empty: SeatNotes = notesFor('Priority: A\nTurn: 15 (B)\nPhase: Combat Damage Step\nStack: Empty', buttons(true), null);
+			expect(rememberWindow(empty, readPromptFacts(empty))).toEqual({ turn: 15, phase: 'COMBAT_DAMAGE', stackEmpty: true, plays: null, permanents: [] });
+			const confirm: SeatNotes = notesFor('Use triggered ability of Summoning Station (34)?', buttons(true), [STATION]);
+			expect(rememberWindow(confirm, readPromptFacts(confirm))).toBeNull();
+			const theirs: SeatNotes = { ...notes, playerId: 2 };
+			expect(rememberWindow(theirs, readPromptFacts(theirs))).toBeNull();
+		});
+	});
+
+	describe('through the match', () => {
+		const OVER_TWO = 'Priority: A\nTurn: 15 (B)\nPhase: Combat Damage Step\nStack: 2 to Resolve.';
+		const gameKey = String(((3 << 28) | 1) >>> 0);
+
+		/** The seat's battlefield holds exactly `cards`, each with a name, through Forge's state channel. */
+		function battlefield(h: Harness, seq: number, cards: readonly (readonly [number, string])[]): void {
+			const me = playerOf(h, 0);
+			const objects: Record<string, unknown> = {};
+			for (const [id, name] of cards) {
+				objects[String(((0 << 28) | id) >>> 0)] = { _type: 0, _id: id, Zone: { t: 'enum', c: 'forge.game.zone.ZoneType', v: 'Battlefield' }, CurrentState: { t: 'int', v: 0 } };
+				objects[String(((4 << 28) | ((id * 16) & 0x0fffffff)) >>> 0)] = { _type: 4, _id: id * 16, Name: { t: 'str', v: name }, Type: { t: 'cardtype', sup: [], core: ['Artifact'], sub: [], all: false, exc: [] } };
+			}
+			push(h, 0, deltaFrame(seq, { [String(((1 << 28) | me) >>> 0)]: { _type: 1, _id: me, Battlefield: { t: 'list', v: cards.map(([id]) => ({ t: 'int', v: id })) } } }, objects));
+		}
+
+		/** One priority window of seat 0 as Forge sends it: its offer, its prompt, its bar. */
+		function window(h: Harness, message: string, offer: readonly number[]): void {
+			const me = playerOf(h, 0);
+			push(h, 0, weaklyFrame([...offer]));
+			push(h, 0, prompt(message, me));
+			push(h, 0, buttons(true, me));
+		}
+
+		/** A match with the seat's own trigger on top of the stack on turn 15, and the Station on its battlefield. */
+		function opened(): Harness {
+			const h = harness({}, { open: true });
+			push(h, 0, deltaFrame(4000, { [gameKey]: { _type: 3, _id: 1, Turn: { t: 'int', v: 15 } } }));
+			battlefield(h, 4001, [[STATION, 'Summoning Station']]);
+			putOnStack(h, 0, 5, playerOf(h, 0));
+			return h;
+		}
+
+		const passes = (h: Harness): number => h.host.commands.filter((c) => c.t === 'act' && c.frame.kind === 'act' && c.frame.method === 'selectButtonOk').length;
+		const judgements = (h: Harness): unknown[] =>
+			h.logs.filter((l) => l.seat === 0 && ((l.evt === 'prompt-forwarded' && l.kind === 'priority') || l.evt === 'auto-passed')).map((l) => [l.evt, l.rule, ...(l.plays === undefined ? [] : [l.plays])]);
+
+		it('the Station tapped over both triggers, offered once the first has resolved: that window is the seat’s, and the log names the Station', () => {
+			const h = opened();
+			window(h, OVER_TWO, []);
+			expect(passes(h), 'its own two triggers, nothing to play: passed').toBe(1);
+			window(h, BETWEEN, [STATION]);
+			expect(passes(h), 'the window between them is not passed').toBe(1);
+			expect(h.match.seats[0]!.lastStop).toEqual({ rule: 'new-play', plays: [STATION] });
+			expect(judgements(h)).toEqual([
+				['auto-passed', 'own-spell'],
+				['prompt-forwarded', 'new-play', [{ id: STATION, name: 'Summoning Station' }]],
+			]);
+		});
+
+		it('a Station that was offered over both triggers is no new play: both windows pass as the seat’s own', () => {
+			const h = opened();
+			window(h, OVER_TWO, [STATION]);
+			window(h, BETWEEN, [STATION]);
+			expect(passes(h)).toBe(2);
+			expect(judgements(h)).toEqual([
+				['auto-passed', 'own-spell'],
+				['auto-passed', 'own-spell'],
+			]);
+		});
+
+		it('a permanent that entered between the two windows does not hold the second by itself', () => {
+			const h = opened();
+			window(h, OVER_TWO, []);
+			battlefield(h, 4002, [[STATION, 'Summoning Station'], [OTHER, 'Pincher Token']]);
+			window(h, BETWEEN, [OTHER]);
+			expect(passes(h)).toBe(2);
+			expect(judgements(h).at(-1)).toEqual(['auto-passed', 'own-spell']);
+		});
+
+		it('the same window judged again is measured against the window before it, not against itself', () => {
+			const h = opened();
+			// On the seat's own turn, where Auto Yield passes nothing and only judges the open window again.
+			window(h, OVER_TWO.replace('(B)', '(A)'), []);
+			window(h, BETWEEN.replace('(B)', '(A)'), [STATION]);
+			expect(h.match.session.setAutoYield(0, true)).toEqual({ ok: true });
+			expect(passes(h), 'still held').toBe(1);
+			expect(h.match.seats[0]!.lastStop).toEqual({ rule: 'new-play', plays: [STATION] });
+		});
+
+		it('the next window over the same stack, with nothing new since the kept one, passes again', () => {
+			const h = opened();
+			window(h, OVER_TWO, []);
+			window(h, BETWEEN, [STATION]);
+			// The seat made its Pincher: the Station is tapped again and the token is new.
+			battlefield(h, 4002, [[STATION, 'Summoning Station'], [OTHER, 'Pincher Token']]);
+			window(h, BETWEEN, []);
+			expect(passes(h)).toBe(2);
+			expect(judgements(h).at(-1)).toEqual(['auto-passed', 'own-spell']);
+		});
+
+		it('Auto Yield on the other seat’s turn passes it, as it passes every window of theirs', () => {
+			const h = opened();
+			window(h, OVER_TWO, []);
+			expect(h.match.session.setAutoYield(0, true)).toEqual({ ok: true });
+			window(h, BETWEEN, [STATION]);
+			expect(passes(h)).toBe(2);
+			expect(h.logs.findLast((l) => l.evt === 'auto-passed')).toMatchObject({ rule: 'auto-yield', why: 'auto-yield' });
+		});
+
+		it('full control keeps both windows, as it keeps every window', () => {
+			const h = opened();
+			h.match.session.setFullControl(0, true);
+			window(h, OVER_TWO, []);
+			window(h, BETWEEN, [STATION]);
+			expect(passes(h)).toBe(0);
+			expect(h.match.seats[0]!.lastStop).toEqual({ rule: 'gated' });
+		});
 	});
 });
