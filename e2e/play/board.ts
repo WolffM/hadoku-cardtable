@@ -1349,16 +1349,16 @@ export async function enterMyGames(pages: readonly Page[], matchUrl: RegExp, tim
 
 /**
  * A paired player on their table's page into its game: the game carries its players in by itself,
- * once (`tableDoor.ts`'s `gameToFollow`); a page the carry does not reach (one that was at the game
- * already) has the page's one way on, and the player's press.
+ * once (`tableDoor.ts`'s `gameToFollow`), so the page's one way in is Enter game for a player the
+ * carry has not reached yet and Return to game for one it had already taken in before they came here.
  */
 export async function enterFromTablePage(page: Page, matchUrl: RegExp, timeout = 30_000): Promise<void> {
   const arrived = (): boolean => matchUrl.test(page.url());
   // The carry can take the player on before the table's page has drawn, so either is where they start.
   await expect.poll(async () => arrived() || (await page.getByTestId('table-page').isVisible()), { timeout, message: 'on the table page, or already carried into its game' }).toBe(true);
-  const enter = door(page, 'enter');
-  await expect.poll(async () => arrived() || (await enter.isVisible()), { timeout, message: 'carried into the game, or its Enter game offered' }).toBe(true);
-  await pressUntilCarried(page, enter, matchUrl, timeout, 'into the game: carried, or by Enter game');
+  const way = door(page, 'enter').or(door(page, 'return'));
+  await expect.poll(async () => arrived() || (await way.isVisible()), { timeout, message: 'carried into the game, or its way in offered' }).toBe(true);
+  await pressUntilCarried(page, way, matchUrl, timeout, 'into the game: carried, or by its way in');
 }
 
 /**

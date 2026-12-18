@@ -199,7 +199,7 @@ forgeTest(
           expect((await h.api('POST', `/tables/rooms/${roomId}/gauntlet/choose`, { deck: mine, table: tableId })).status).toBe(200);
         }
         await expect.poll(async () => (await view(loser.api, tableId)).phase, { timeout: 30_000, message: `${tableId}: every choice in, the game is dealt` }).toBe('playing');
-        // The table's own page offers its game: Enter game, each human's own press.
+        // Each game carries its humans in as it is dealt; from the table's own page, where this takes them, its one way in goes back.
         for (const h of humans) {
           await h.page.goto(`${stack.origin}${PREFIX}/#/room/${roomId}/table/${tableId}`);
           await enterFromTablePage(h.page, MATCH_URL);
