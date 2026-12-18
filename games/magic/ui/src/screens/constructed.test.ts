@@ -2449,8 +2449,10 @@ describe('the table’s pool', () => {
     it('game 2 their own screen started carries me in the same', async () => {
       const server = await mountRoom(waiting());
       await screen.findByTestId('room-table-link');
-      Object.assign(server.table, { matchId: MATCH, series: { ...server.table.series!, phase: 'playing' } });
-      await waitFor(() => expect(currentRoute()).toEqual({ kind: 'match', matchId: MATCH }));
+      // Its own game id: the case above enters MATCH on its start's answer, which can land after that case is over.
+      const theirs = 'm-0000000000b2';
+      Object.assign(server.table, { matchId: theirs, series: { ...server.table.series!, phase: 'playing' } });
+      await waitFor(() => expect(currentRoute()).toEqual({ kind: 'match', matchId: theirs }));
       expect(lastCall(server.calls, '/play/matches'), 'theirs asked; mine followed').toBeUndefined();
     });
   });
