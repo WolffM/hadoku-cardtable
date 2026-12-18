@@ -1,6 +1,6 @@
 /*
- * The cards a match can show — every card of BOTH seats' decks (main and sideboard), plus a test
- * scenario's named cards, deduplicated by name and set — and their art ids, for `@hadoku/shared`'s
+ * The cards a match can show — every card of BOTH seats' decks (main and sideboard), the table's
+ * commander (`sharedCommander`, which no deck names), plus a test scenario's named cards, deduplicated by name and set — and their art ids, for `@hadoku/shared`'s
  * `forge:art`. Read off the match's own spec: the `.dck` text each seat was started with, and the
  * scenario's `[state]` text. A seat on a random Forge precon (`deck: null`) names nothing here — the
  * bridge picks it inside the JVM — and its cards rely on the client's decode-before-flip guard alone
@@ -41,7 +41,7 @@ interface SpecCard {
 	set: string | null;
 }
 
-export function matchCards(spec: Pick<ForgeMatchSpec, 'seats' | 'scenario'>): SpecCard[] {
+export function matchCards(spec: Pick<ForgeMatchSpec, 'seats' | 'scenario' | 'sharedCommander'>): SpecCard[] {
 	const cards = new Map<string, SpecCard>();
 	const add = (name: string, set: string | null): void => {
 		const key = `${name}|${set ?? ''}`;
@@ -53,11 +53,12 @@ export function matchCards(spec: Pick<ForgeMatchSpec, 'seats' | 'scenario'>): Sp
 			for (const { card } of entries) add(card.name, card.set);
 		}
 	}
+	if (spec.sharedCommander !== undefined) add(spec.sharedCommander, null);
 	for (const name of scenarioCardNames(spec.scenario ?? '')) add(name, null);
 	return [...cards.values()];
 }
 
 /** Every art id the match's cards draw — each card's, and its back's — for `forge:art`. */
-export function artOf(spec: Pick<ForgeMatchSpec, 'seats' | 'scenario'>, ids: ArtIds): string[] {
+export function artOf(spec: Pick<ForgeMatchSpec, 'seats' | 'scenario' | 'sharedCommander'>, ids: ArtIds): string[] {
 	return [...new Set(matchCards(spec).flatMap((card) => ids.images(card.name, card.set)))];
 }

@@ -29,8 +29,17 @@ describe('RulesetSchema', () => {
     ['a pass with a count', { ...DEFAULT_RULESET, draft: { formats: [{ title: 't', seats: [2, 2], packs: [{ size: 8, steps: [{ kind: 'pass', n: 1 }] }] }], choice: null } }],
     ['a format with no packs', { ...DEFAULT_RULESET, draft: { formats: [{ title: 't', seats: [2, 2], packs: [] }], choice: null } }],
     ['a missing part', { deck: {}, game: {} }],
+    ["a table's commander over two lines", { ...DEFAULT_RULESET, game: { sharedCommander: 'Smokestack\n[Main]' } }],
+    ["a table's commander beside the deck's own command zone", { ...DEFAULT_RULESET, deck: { command: 'commander' }, game: { sharedCommander: 'Smokestack' } }],
   ])('refuses %s', (_, ruleset) => {
     expect(RulesetSchema.safeParse(ruleset).success).toBe(false);
+  });
+
+  it("accepts the table's commander, and says which field a deck's own command zone clashes with", () => {
+    const shared = { ...DEFAULT_RULESET, game: { startingLife: 20, sharedCommander: 'Smokestack' } };
+    expect(RulesetSchema.parse(shared)).toEqual(shared);
+    const clash = RulesetSchema.safeParse({ ...shared, deck: { command: 'oathbreaker' } });
+    expect(clash.success ? [] : clash.error.issues.map((i) => i.path)).toEqual([['game', 'sharedCommander']]);
   });
 
   it('refuses a points table of more than 2000 cards', () => {

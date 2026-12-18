@@ -152,4 +152,24 @@ describe('the command zone and its presets', () => {
     expect(ruleset.deck.command).toBe('oathbreaker');
     expect(rulesetOf(rulesetText(ruleset), ruleset)).toEqual({ ok: true, ruleset });
   });
+
+  it("names the table's commander, keeps it through the round trip and a preset with no command zone, and gives it up for a deck's own", () => {
+    const { onSave } = dialog(BOLT);
+    const field = (): HTMLInputElement => screen.getByTestId('ruleset-sharedCommander') as HTMLInputElement;
+    fireEvent.change(field(), { target: { value: ' Smokestack ' } });
+    const shared = saved(onSave);
+    expect(shared.game).toEqual({ startingLife: 3, sharedCommander: 'Smokestack' });
+    expect(rulesetOf(rulesetText(shared), shared)).toEqual({ ok: true, ruleset: shared });
+
+    fireEvent.click(screen.getByTestId('ruleset-preset-chl'));
+    expect(saved(onSave).game).toEqual({ startingLife: 3, sharedCommander: 'Smokestack' });
+
+    fireEvent.click(screen.getByTestId('ruleset-command-tab-commander'));
+    expect(field().value).toBe('');
+    expect(field().disabled).toBe(true);
+    expect(saved(onSave)).toMatchObject({ deck: { command: 'commander' }, game: { startingLife: 3 } });
+
+    fireEvent.click(screen.getByTestId('ruleset-command-tab-none'));
+    expect(field().disabled).toBe(false);
+  });
 });

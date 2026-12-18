@@ -276,6 +276,13 @@ export function relayAvatarToMatch(rooms: TablesRooms, registry: TablesMatches |
 	}
 }
 
+/** A room ruleset's game as play's start body carries it (`StartMatchBody`): `routes.ts`'s `gameRulesOf`. */
+export interface GameRules {
+	startingLife?: number;
+	command?: 'commander' | 'oathbreaker';
+	sharedCommander?: string;
+}
+
 /** The table router's state and the helpers its other files call: `attachTables`' own, so every file reads the same rooms, registry and Gauntlets. */
 export interface TablesContext {
 	deps: TablesDeps;
@@ -299,7 +306,7 @@ export interface TablesContext {
 	rulesOf(pool: string): DeckRules;
 	draftRulesOf(draftId: string): DeckRules;
 	rulesetDeckOf(ruleset: Ruleset | null | undefined): { deck?: RulesetDeck };
-	gameRulesOf(room: MagicRoomView): { startingLife?: number; command?: 'commander' | 'oathbreaker' };
+	gameRulesOf(room: MagicRoomView): GameRules | { error: string };
 	clockOf(room: MagicRoomView): { clockMs?: [number, number]; clockStart?: ClockStart };
 	poolName(pool: string): string;
 	tableDeckOfLibrary(deckId: string, rules: DeckRules, owner: string): TableDeck | null;

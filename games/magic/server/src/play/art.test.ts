@@ -28,6 +28,12 @@ describe('the cards a match can show', () => {
 		expect(cards.filter((c) => c.name === 'Lightning Bolt')).toHaveLength(1);
 	});
 
+	it("names the table's commander, which no deck holds", () => {
+		const cards = matchCards({ seats: [{ name: 'a', ai: false, deck: alice }, { name: 'b', ai: false, deck: bob }], sharedCommander: 'Smokestack' });
+		expect(cards).toContainEqual({ name: 'Smokestack', set: null });
+		expect(cards).toHaveLength(7);
+	});
+
 	it('names nothing for a random precon, and every card a scenario places', () => {
 		const scenario = 'turn=1\nhumanhand=Volcanic Hammer;Mountain\nhumanbattlefield=Mountain|Tapped:True\naibattlefield=Grizzly Bears\nailibrary=\n';
 		const cards = matchCards({ seats: [{ name: 'a', ai: false, deck: null }, { name: 'b', ai: false, deck: null }], scenario });

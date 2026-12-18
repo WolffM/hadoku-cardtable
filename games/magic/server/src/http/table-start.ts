@@ -210,6 +210,8 @@ export function attachTableStart(api: Router, ctx: TablesContext): void {
 				botDeck = picked;
 			}
 		}
+		const game = gameRulesOf(room);
+		if ('error' in game) return refuse(res, 409, game.error);
 		const registry = deps.matches?.() ?? null;
 		if (registry === null) return refuse(res, 503, 'this server cannot seat a room at a match (no match registry)');
 		const playing = registry.active().filter((m) => m.status === 'starting' || m.status === 'running');
@@ -311,7 +313,7 @@ export function attachTableStart(api: Router, ctx: TablesContext): void {
 			// own drafted pool for a draft room, never `room.format` unmodified.
 			format: pool,
 			handSmoothing: room.settings.handSmoothing,
-			...gameRulesOf(room),
+			...game,
 			...clockOf(room),
 			...(chooser === undefined ? {} : { chooser }),
 			...(scenario === undefined ? {} : { scenario }),

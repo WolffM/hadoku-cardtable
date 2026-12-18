@@ -9,6 +9,9 @@
  * Duel Commander and Oathbreaker are presets: their deck rules (`@hadoku/carddata/casual-formats`, through
  * `casualRules`), over the deck part. A command zone format's preset sets the starting life too, its
  * own (Duel Commander's 20) or none, which Forge's Commander makes 40.
+ *
+ * The shared commander (`game.sharedCommander`) is the table's one card for every seat's command zone, so it
+ * is offered only while the deck has no command zone of its own: choosing one clears it.
  */
 
 import { useId, useMemo, useState, type ReactNode } from 'react';
@@ -37,12 +40,14 @@ export interface RulesetText {
   /** The deck's command zone: blank for none. */
   command: '' | 'commander' | 'oathbreaker';
   bannedAsCommander: string;
+  /** The one card every seat's command zone starts with (`game.sharedCommander`): blank for none. */
+  sharedCommander: string;
   /** The chosen format's index in the draft's formats; blank for the one the seats fit (`draft.choice`). */
   choice: string;
 }
 type TextKey = keyof RulesetText;
 
-const NUMBERS: readonly { key: Exclude<TextKey, 'banned' | 'restricted' | 'points' | 'choice' | 'command' | 'bannedAsCommander'>; label: string }[] = [
+const NUMBERS: readonly { key: Exclude<TextKey, 'banned' | 'restricted' | 'points' | 'choice' | 'command' | 'bannedAsCommander' | 'sharedCommander'>; label: string }[] = [
   { key: 'minMain', label: 'Minimum deck' },
   { key: 'maxMain', label: 'Maximum deck' },
   { key: 'maxSideboard', label: 'Sideboard' },
@@ -89,6 +94,7 @@ export function rulesetText(ruleset: Ruleset | null): RulesetText {
       .join('\n'),
     command: deck.command ?? '',
     bannedAsCommander: (deck.bannedAsCommander ?? []).join('\n'),
+    sharedCommander: ruleset?.game.sharedCommander ?? '',
     choice: numText(ruleset?.draft.choice),
   };
 }
@@ -136,7 +142,9 @@ export function rulesetOf(text: RulesetText, base: Ruleset | null): { ok: true; 
   );
   const life = num('startingLife');
   const choice = text.choice === '' ? null : Number(text.choice);
-  const candidate = { deck, game: life === undefined ? {} : { startingLife: life }, draft: { ...(base?.draft ?? DEFAULT_RULESET.draft), choice } };
+  const shared = text.sharedCommander.trim();
+  const game = { ...(life === undefined ? {} : { startingLife: life }), ...(shared === '' ? {} : { sharedCommander: shared }) };
+  const candidate = { deck, game, draft: { ...(base?.draft ?? DEFAULT_RULESET.draft), choice } };
   const parsed = RulesetSchema.safeParse(candidate);
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
@@ -227,11 +235,13 @@ export function RulesetFields({
 }) {
   const set = (key: TextKey, value: string): void => onChange({ ...text, [key]: value });
   const group = useId();
-  // A preset replaces the deck part; a command zone format's sets the life it is played at too.
+  // A preset replaces the deck part; a command zone format's sets the life it is played at too, and takes the table's commander away.
   const preset = (format: CasualFormat): void => {
-    const startingLife = format.deck.command === undefined ? text.startingLife : numText(format.startingLife);
-    onChange({ ...text, ...rulesetText({ ...DEFAULT_RULESET, deck: casualRules(format) }), startingLife, choice: text.choice });
+    const own = format.deck.command !== undefined;
+    const startingLife = own ? numText(format.startingLife) : text.startingLife;
+    onChange({ ...text, ...rulesetText({ ...DEFAULT_RULESET, deck: casualRules(format) }), startingLife, sharedCommander: own ? '' : text.sharedCommander, choice: text.choice });
   };
+  const command = (id: 'none' | 'commander' | 'oathbreaker'): void => onChange(id === 'none' ? { ...text, command: '' } : { ...text, command: id, sharedCommander: '' });
   return (
     <div className="ruleset" data-testid="ruleset-fields">
       <div className="ruleset__presets">
@@ -243,8 +253,19 @@ export function RulesetFields({
       </div>
       <div className="ruleset__field" data-testid="ruleset-command">
         <span>Command zone</span>
-        <FormatTabs tabs={COMMAND_TABS} value={text.command === '' ? 'none' : text.command} disabled={disabled} testId="ruleset-command" onChoose={(id) => set('command', id === 'none' ? '' : id)} />
+        <FormatTabs tabs={COMMAND_TABS} value={text.command === '' ? 'none' : text.command} disabled={disabled} testId="ruleset-command" onChoose={command} />
       </div>
+      <label className="ruleset__field">
+        <span>Shared commander</span>
+        <input
+          type="text"
+          data-testid="ruleset-sharedCommander"
+          aria-invalid={invalid.has('sharedCommander') || undefined}
+          value={text.sharedCommander}
+          disabled={disabled || text.command !== ''}
+          onChange={(e) => set('sharedCommander', e.target.value)}
+        />
+      </label>
       <div className="ruleset__numbers">
         {NUMBERS.map(({ key, label }) => (
           <label key={key} className="ruleset__field">

@@ -197,7 +197,7 @@ import { jsonLogger } from '@hadoku/service-kernel/log';
 import { tableHooks } from './table-hooks.js';
 import { attachTableLibrary } from './table-library.js';
 import { attachTableStart } from './table-start.js';
-import { draftPoolForMember, EMPTY_SEAT, gameOf, ownDeckView, parseDeckBody, parseSitBody, parseTableBody, playersOf, readDeck, readPlayerState, relayAvatarToMatch, seriesTextOf, TABLE_SEATS, tableAi, type TableDeck, type TablePlayer, type TablePlayerState, type TablesContext } from './table-state.js';
+import { draftPoolForMember, EMPTY_SEAT, gameOf, ownDeckView, parseDeckBody, parseSitBody, parseTableBody, playersOf, readDeck, readPlayerState, relayAvatarToMatch, seriesTextOf, TABLE_SEATS, tableAi, type GameRules, type TableDeck, type TablePlayer, type TablePlayerState, type TablesContext } from './table-state.js';
 
 export { BOT_GAME_RETRY_MS, BOT_GAME_TIMEOUT_MS } from './table-hooks.js';
 export { MAX_MATCHES_PER_PERSON } from './table-start.js';
@@ -750,13 +750,27 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		return deck === undefined ? {} : { deck };
 	}
 
+	/** The life Forge starts a Constructed game at (`RegisteredPlayer`'s own), which its Commander adds 20 to. */
+	const DEFAULT_STARTING_LIFE = 20;
+
 	/**
 	 * The room ruleset's game for play's start body: its starting life (`StartMatchBody.startingLife`) and its
 	 * command zone's game type (`StartMatchBody.command`). Nothing of either when the room sets none.
+	 *
+	 * The table's commander (`game.sharedCommander`, `StartMatchBody.sharedCommander`) is played as Forge's
+	 * Commander, whose rules for a commander are the ones it asks for, at the room's own life: Forge's
+	 * Commander adds 20, so a room that says nothing is sent Forge's 20 by name. It goes by the catalog's
+	 * own spelling of it, and a name no card has is an error here, before a JVM is committed to the match.
 	 */
-	function gameRulesOf(room: MagicRoomView): { startingLife?: number; command?: 'commander' | 'oathbreaker' } {
+	function gameRulesOf(room: MagicRoomView): GameRules | { error: string } {
 		const ruleset = room.settings.ruleset;
+		const named = ruleset?.game.sharedCommander;
 		const startingLife = ruleset?.game.startingLife;
+		if (named !== undefined) {
+			const card = deps.cards?.(named);
+			if (card === null || card === undefined) return { error: `this room's rules put ${JSON.stringify(named)} in every command zone, and no card has that name` };
+			return { startingLife: startingLife ?? DEFAULT_STARTING_LIFE, command: 'commander', sharedCommander: card.name };
+		}
 		const command = ruleset?.deck.command;
 		return { ...(startingLife === undefined ? {} : { startingLife }), ...(command === undefined ? {} : { command }) };
 	}

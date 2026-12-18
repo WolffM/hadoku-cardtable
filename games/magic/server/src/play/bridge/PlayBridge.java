@@ -417,6 +417,25 @@ public final class PlayBridge {
         return deck;
     }
 
+    /**
+     * Each of {@code decks} with the card called {@code name} as its whole command zone: the table's commander
+     * ({@link MatchContext#sharedCommander}). Put into the parsed deck and never written as a {@code [Commander]}
+     * line, because Forge's reader moves a card that could lead no deck out of that section and into the main
+     * deck ({@code Deck.normalizeDeferredSections}); a game deals whatever the section holds
+     * ({@code RegisteredPlayer.forVariants}) and makes it a commander.
+     */
+    static void shareCommander(final List<Deck> decks, final String name) {
+        final PaperCard commander = StaticData.instance().getCommonCards().getCard(name);
+        if (commander == null) {
+            throw new IllegalArgumentException("no card named " + name + " to be the table's commander");
+        }
+        for (final Deck deck : decks) {
+            final CardPool zone = deck.getOrCreate(DeckSection.Commander);
+            zone.clear();
+            zone.add(commander);
+        }
+    }
+
     /** {@code lines} of a card section, each naming its card by {@link #forgeCardName}; anything else as it was. */
     static List<String> forgeCardLines(final List<String> lines, final Function<String, CardRules> rules) {
         final List<String> out = new ArrayList<>(lines.size());
@@ -1109,6 +1128,9 @@ public final class PlayBridge {
         final List<Deck> decks = new ArrayList<>();
         for (final SeatConfig s : seats) {
             decks.add(s.deck() != null ? parseDeck(s.deck()) : randomPrecon(random));
+        }
+        if (match.sharedCommander != null) {
+            shareCommander(decks, match.sharedCommander);
         }
 
         for (int i = 0; i < seats.size(); i++) {

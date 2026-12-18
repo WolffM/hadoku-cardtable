@@ -49,6 +49,15 @@ export type RulesetDeck = z.infer<typeof RulesetDeckSchema>;
 /** Starting hand size and the mulligan rule come later. */
 export const RulesetGameSchema = z.strictObject({
   startingLife: count(1, 999).optional(),
+  /**
+   * One card every seat starts with in its command zone, as its commander: the table's, beside each
+   * deck and never in one, whatever its type or colours. Commander's rules for the card and nothing
+   * else of the format: it costs {2} more for each time it was cast from there, and its owner may put
+   * it back when it goes to a graveyard, exile, a hand or a library. The deck's size, colours and
+   * life stay the room's own (20 where `startingLife` says nothing). Never with `deck.command`, whose
+   * command zone is the deck's.
+   */
+  sharedCommander: cardName.regex(/^[^\r\n]+$/, { error: 'one card name, on one line' }).optional(),
 });
 export type RulesetGame = z.infer<typeof RulesetGameSchema>;
 
@@ -84,11 +93,16 @@ export const RulesetDraftSchema = z
   .refine((draft) => draft.choice === null || draft.choice < draft.formats.length, { error: 'draft.choice must name one of draft.formats' });
 export type RulesetDraft = z.infer<typeof RulesetDraftSchema>;
 
-export const RulesetSchema = z.strictObject({
-  deck: RulesetDeckSchema,
-  game: RulesetGameSchema,
-  draft: RulesetDraftSchema,
-});
+export const RulesetSchema = z
+  .strictObject({
+    deck: RulesetDeckSchema,
+    game: RulesetGameSchema,
+    draft: RulesetDraftSchema,
+  })
+  .refine((ruleset) => ruleset.deck.command === undefined || ruleset.game.sharedCommander === undefined, {
+    path: ['game', 'sharedCommander'],
+    error: 'a deck with a command zone of its own cannot be given the table\'s commander too',
+  });
 export type Ruleset = z.infer<typeof RulesetSchema>;
 
 /** No custom rule anywhere: every part is the format's own. */

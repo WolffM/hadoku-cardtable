@@ -28,6 +28,7 @@ const DECK_ERROR = 'each deck is .dck text (at most 64 KiB) or null';
 const SCENARIO_ERROR = 'scenario is the text of a puzzle [state] section (at most 64 KiB)';
 const FORMAT_ERROR = 'format is a format id';
 const STARTING_LIFE_ERROR = 'startingLife is a whole number 1..999';
+const SHARED_COMMANDER_ERROR = 'sharedCommander is one card name';
 const CLOCK_ERROR = `clockMs is each seat's time left, two whole numbers of ms 0..${GAME_CLOCK_MS}`;
 const clockLeft = z.int({ error: CLOCK_ERROR }).min(0, { error: CLOCK_ERROR }).max(GAME_CLOCK_MS, { error: CLOCK_ERROR });
 
@@ -41,6 +42,8 @@ const deck = z.string({ error: DECK_ERROR }).min(1, { error: DECK_ERROR }).max(M
  * `{ opponent?, decks?, names?, scenario?, format?, handSmoothing?, chooser?, startingLife?, clockMs?, clockStart?, avatars? }`.
  * `startingLife` is both seats' (a room ruleset's `game.startingLife`); absent is Forge's 20.
  * `command` plays the match as Forge's Commander or Oathbreaker (a room ruleset's `deck.command`).
+ * `sharedCommander` is the one card every seat's command zone starts with (a room ruleset's
+ * `game.sharedCommander`), in a `command: 'commander'` match.
  * `clockMs` runs the chess clock from each seat's time left; absent, there is none. `clockStart`
  * is when it may first run (the room's `clockStart` setting); absent is `'ready'`.
  * `avatars` is each seat's portrait for a match no room started: a probe-only test hatch
@@ -67,6 +70,7 @@ export const StartMatchBodySchema = z.preprocess(
       chooser: z.union([z.literal(0), z.literal(1)], { error: 'chooser is 0 or 1' }).optional(),
       startingLife: z.int({ error: STARTING_LIFE_ERROR }).min(1, { error: STARTING_LIFE_ERROR }).max(999, { error: STARTING_LIFE_ERROR }).optional(),
       command: z.enum(['commander', 'oathbreaker'], { error: "command is 'commander' or 'oathbreaker'" }).optional(),
+      sharedCommander: z.string({ error: SHARED_COMMANDER_ERROR }).regex(/^[^\r\n]{1,200}$/, { error: SHARED_COMMANDER_ERROR }).optional(),
       clockMs: z.tuple([clockLeft, clockLeft], { error: CLOCK_ERROR }).optional(),
       clockStart: ClockStartSchema.optional(),
       avatars: z.tuple([avatar, avatar], { error: AVATARS_ERROR }).optional(),

@@ -145,6 +145,13 @@ final class MatchContext {
      */
     final GameType variant;
 
+    /**
+     * Optional. The table's commander, a room ruleset's ({@code ForgeSpecFields.sharedCommander}): the name of
+     * the one card {@link PlayBridge#play} puts in every deck's command zone, in a {@link GameType#Commander}
+     * {@link #variant}. {@code null}: each deck's command zone is its own.
+     */
+    final String sharedCommander;
+
     final List<PlayBridge.SeatConfig> seats = new ArrayList<>();
 
     /**
@@ -324,6 +331,10 @@ final class MatchContext {
             case "oathbreaker" -> GameType.Oathbreaker;
             default -> throw new IllegalArgumentException("command is commander or oathbreaker, not " + command);
         };
+        sharedCommander = root.has("sharedCommander") && !root.get("sharedCommander").isJsonNull() ? root.get("sharedCommander").getAsString() : null;
+        if (sharedCommander != null && variant != GameType.Commander) {
+            throw new IllegalArgumentException("sharedCommander is for a command: commander match");
+        }
         final JsonObject headless = root.has("headless") && root.get("headless").isJsonObject() ? root.getAsJsonObject("headless") : null;
         headlessBestOf = headless == null ? 0 : headless.get("bestOf").getAsInt();
         headlessGameS = headless == null ? 0 : headless.get("gameS").getAsInt();

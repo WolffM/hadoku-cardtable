@@ -98,6 +98,14 @@ export interface ForgeSpecFields {
 	 * `deck.command`. A {@link startingLife} is set after, so Duel Commander's 20 wins. Omitted: Constructed.
 	 */
 	command?: 'commander' | 'oathbreaker';
+	/**
+	 * The table's commander, a room ruleset's `game.sharedCommander`: the one card `PlayBridge.java` puts in
+	 * every deck's command zone, in place of whatever the deck had there, in a {@link command} `'commander'`
+	 * match. By name and not as a `[Commander]` line in each deck's text, because Forge's deck reader moves a
+	 * card that could lead no deck (an artifact, say) from that section into the main deck
+	 * (`Deck.normalizeDeferredSections`, Deck.java:385-409).
+	 */
+	sharedCommander?: string;
 }
 
 /** `MatchSpec`, with Forge's own fields back and `seats` widened to {@link ForgeSeatSpec}[]. Every real Magic match's spec is this type. */

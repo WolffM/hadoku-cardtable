@@ -164,6 +164,16 @@ A commander is cast from its command zone as a card is from a hand, each cast
 costing {2} more than the last. A seat shows that tax beside its counters, and
 the commander damage it has taken from each commander: 21 from one loses.
 
+**A shared commander.** A cube's or a room's rules can name one card as the
+**Shared commander**: every seat starts with its own copy in its command zone,
+beside the deck it built and whatever the card is (an artifact, say). It follows
+Commander's rules for a commander and nothing else of the format: it costs {2}
+more for each time it was cast from the command zone, and when it would go to a
+graveyard, exile, a hand or a library its owner may put it back there instead.
+Decks keep their own size and colours, and the game its own life (20 unless the
+rules say otherwise). It cannot be combined with a **Command zone** of the deck's
+own.
+
 **In a tournament.** A round's first game carries both its players onto the board when it starts, wherever they are in the room, once; a player who leaves it is never pulled back, and every later game waits for their own **Enter game**. A tournament room's bracket, standings and podium show what people played: a game between two bots, and a bot no person met, are not drawn, in any phase; the standings keep the server's places, and each bot's record counts all its games.
 
 **What it does not do.** No card image ever ships in this repo. A card's art

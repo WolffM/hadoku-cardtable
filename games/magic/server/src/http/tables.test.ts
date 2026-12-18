@@ -517,7 +517,7 @@ afterEach(async () => {
  * rooms), and `host` stands in for the JVM pool — a restart's re-attaches
  * through its `orphans`/`attach`.
  */
-async function boot(opts: { lobby?: FakeLobby; host?: MatchHostFactory<BridgeLine, BridgeCommand> } = {}): Promise<Harness> {
+async function boot(opts: { lobby?: FakeLobby; host?: MatchHostFactory<BridgeLine, BridgeCommand>; cards?: (name: string) => DraftCard | null } = {}): Promise<Harness> {
 	const cube = loadPool(CUBE_FILE);
 	if (!cube.ok) throw new Error(`cube pool did not load: ${cube.detail}`);
 	const rooms = createDraftRooms({ presence: testPresence, ...singlePoolResolver(cube.pool), now: () => 1_700_000_000_000 });
@@ -552,6 +552,7 @@ async function boot(opts: { lobby?: FakeLobby; host?: MatchHostFactory<BridgeLin
 		// The fake's rooms are not whole views (`FakeLobby`): the routes read only what they carry.
 		rooms: lobby as unknown as TablesRooms,
 		matches: () => attached?.matches ?? null,
+		...(opts.cards === undefined ? {} : { cards: opts.cards }),
 	});
 	const playBodies: Record<string, unknown>[] = [];
 	api.use('/play/matches', (req, _res, next) => {
@@ -1322,6 +1323,42 @@ describe('a room table', () => {
 		expect((await putDeck(plain, 'alice', deckBody(UG_POLYMORPH))).status).toBe(200);
 		expect((await start(plain, { room: ROOM, bot: true }, '/api/play/matches', 'application/json', edgeHeaders('alice'))).status).toBe(201);
 		expect(plain.specs[0]).not.toHaveProperty('startingLife');
+	});
+
+	/** A catalog of one card, found however its name is cased. */
+	const smokestackOnly = (name: string): DraftCard | null => (name.toLowerCase() === 'smokestack' ? ({ name: 'Smokestack' } as DraftCard) : null);
+
+	it("starts a match with the table's commander, as Commander at the room's own life, each deck the one its player loaded", async () => {
+		const h = await boot({ cards: smokestackOnly });
+		const room = openRoom(h);
+		room.settings.ruleset = ruleset({ game: { sharedCommander: 'smokestack' } });
+		await bothLoaded(h);
+		await setReady(h, 'alice');
+		await setReady(h, 'bob');
+		expect((await startRoom(h, 'alice')).status).toBe(201);
+		// The catalog's spelling of the card, and Forge's 20 by name: its Commander alone would make it 40.
+		expect(h.playBodies[0]).toMatchObject({ command: 'commander', sharedCommander: 'Smokestack', startingLife: 20, decks: [library.deck(UG_POLYMORPH)?.text, library.deck(SECOND_DECK)?.text] });
+		expect(h.specs[0]).toMatchObject({ command: 'commander', sharedCommander: 'Smokestack', startingLife: 20 });
+
+		const lifted = await boot({ cards: smokestackOnly });
+		const room7 = lifted.lobby.open(ROOM, [{ id: ALICE, name: 'user-alice' }]);
+		room7.settings.ruleset = ruleset({ game: { sharedCommander: 'Smokestack', startingLife: 7 } });
+		expect((await putDeck(lifted, 'alice', deckBody(UG_POLYMORPH))).status).toBe(200);
+		expect((await start(lifted, { room: ROOM, bot: true }, '/api/play/matches', 'application/json', edgeHeaders('alice'))).status).toBe(201);
+		expect(lifted.specs[0]).toMatchObject({ command: 'commander', sharedCommander: 'Smokestack', startingLife: 7 });
+	});
+
+	it("refuses to start a table whose commander is no card, before a match is made", async () => {
+		const h = await boot({ cards: smokestackOnly });
+		const room = openRoom(h);
+		room.settings.ruleset = ruleset({ game: { sharedCommander: 'Smokestak' } });
+		await bothLoaded(h);
+		await setReady(h, 'alice');
+		await setReady(h, 'bob');
+		const res = await startRoom(h, 'alice');
+		expect(res.status).toBe(409);
+		expect(String(res.body.error)).toBe('this room\'s rules put "Smokestak" in every command zone, and no card has that name');
+		expect(h.specs).toHaveLength(0);
 	});
 
 	// Lane testing-states, 2026-10-23: a board-state testing room's own
