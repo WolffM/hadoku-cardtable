@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
 import { expect, type Locator, type Page } from '@playwright/test';
 
 import { ZONE_BOXES } from '../../games/magic/ui/src/play/zone-box.ts';
-import { E2E_ERA, enterMatch, twoLegalDecks } from './enter.ts';
+import { E2E_ERA, MATCH_URL, enterMatch, twoLegalDecks } from './enter.ts';
 export { MATCH_URL, matchIdOf } from './enter.ts';
 import { isPhone, pressInMenu, raiseHand } from './phone.ts';
 import { createStreamedRoomByApi, submitCreateRoom } from './rooms.ts';
@@ -1241,16 +1241,27 @@ export async function press(page: Page, testId: string): Promise<void> {
 }
 
 /**
- * The operator: *"the next game does not open by itself; players click to enter
- * it."* Once the next game exists on THIS screen — every seat has readied the sideboard step (or a
- * solo Rematch against the AI has agreed) — it stays on "Enter game" until pressed. Call this once
- * PER SCREEN, after every `readyFromSideboard` call that was going to reach a new match has
- * returned (a 2-player series needs BOTH readied before either screen's "Enter game" appears).
+ * The operator, 2026-12-17: *"when i click ready, it should take me into the game immediately if my
+ * opponent is also ready. otherwise it can take me back to the lobby until my opponent is ready."*
+ * Once every seat has readied the sideboard step (or a solo Rematch against the AI has agreed), each
+ * screen is walked into the next game with no further press: the one whose Ready completed the pair
+ * from its sideboard step, the one who readied first from the room it waits in. This presses
+ * nothing: it returns once THIS page is on a match with no result or sideboard screen over it,
+ * which a finished game's own address never is.
  */
-export async function pressEnterGame(page: Page): Promise<void> {
-  const enter = page.getByTestId('game-result-enter');
-  await expect(enter, 'the next game exists; "Enter game" is offered').toBeVisible({ timeout: 30_000 });
-  await enter.click();
+export async function walkedIntoNextGame(page: Page, timeout = 120_000): Promise<void> {
+  await expect
+    .poll(async () => MATCH_URL.test(page.url()) && (await page.getByTestId('game-result').count()) === 0, { timeout, message: 'walked into the next game, with no press' })
+    .toBe(true);
+}
+
+/**
+ * A Ready on the sideboard step that the other player has yet to match: the step gives way to the
+ * room, where this player waits to be carried into the game.
+ */
+export async function waitsInRoom(page: Page, timeout = 30_000): Promise<void> {
+  await page.waitForURL(ROOM_PAGE, { timeout });
+  await expect(page.getByTestId('sideboard-step'), 'the sideboard step is gone').toHaveCount(0);
 }
 
 /** Which way in a table's one link is (`tableDoor.ts`), as its `data-door` says. */
@@ -1266,7 +1277,7 @@ export function door(page: Page, kind?: DoorKind): Locator {
   return page.locator(kind === undefined ? 'a[data-door]' : `a[data-door="${kind}"]`);
 }
 
-/** Presses the door once it says `kind`. A game is never walked into: Enter game is a press. */
+/** Presses the door once it says `kind`. */
 export async function pressDoor(page: Page, kind: DoorKind, timeout = 30_000): Promise<void> {
   const link = door(page, kind);
   await expect(link, `the table's way in says ${kind}`).toBeVisible({ timeout });
@@ -1337,9 +1348,9 @@ export async function enterMyGames(pages: readonly Page[], matchUrl: RegExp, tim
 }
 
 /**
- * A paired player on their table's page into its game: a round's FIRST game carries its players in
- * by itself, once (`tableDoor.ts`'s `firstGameToFollow`); any later one (a game the table plays
- * again) waits on the page's one way on, Enter game, and the player's press.
+ * A paired player on their table's page into its game: the game carries its players in by itself,
+ * once (`tableDoor.ts`'s `gameToFollow`); a page the carry does not reach (one that was at the game
+ * already) has the page's one way on, and the player's press.
  */
 export async function enterFromTablePage(page: Page, matchUrl: RegExp, timeout = 30_000): Promise<void> {
   const arrived = (): boolean => matchUrl.test(page.url());
@@ -1354,7 +1365,7 @@ export async function enterFromTablePage(page: Page, matchUrl: RegExp, timeout =
  * Presses `link` until the page's URL matches `matchUrl` (a pattern of the whole URL, or a test of it),
  * where the room may also carry the player by itself while a press is on its way. Every press is bounded and awaited, so none outlives this step: a
  * press left retrying keeps waiting for a link with the same selector and presses the next one drawn,
- * and the gate into a series' next game (`game-result-enter`) is `data-door="enter"` as well.
+ * and a stale result screen's gate into its series' newer game (`game-result-enter`) is `data-door="enter"` as well.
  */
 export async function pressUntilCarried(page: Page, link: Locator, matchUrl: RegExp | ((url: URL) => boolean), timeout: number, message: string): Promise<void> {
   const arrived = (): boolean => (matchUrl instanceof RegExp ? matchUrl.test(page.url()) : matchUrl(new URL(page.url())));
@@ -1390,20 +1401,6 @@ export async function intoReplacedGame(page: Page, fresh: (hash: string) => bool
   const enter = door(page, 'enter');
   await expect.poll(async () => arrived() || (await enter.isVisible()), { timeout, message: 'the next game’s board, or its table’s Enter game' }).toBe(true);
   await pressUntilCarried(page, enter, (url) => fresh(url.hash), timeout, 'into the next game: carried, or by Enter game');
-}
-
-/**
- * Into a series' next game from outside the board, by whichever gate this screen has: the sideboard
- * step's own "Enter game" (`game-result-enter`) or the table's door once it says Enter game. Returns
- * once the page's own URL matches `matchUrl` (which must anchor the match route, e.g. `/#\/match\//`)
- * and is not the address it was called on, so a result screen on game 1's board is not taken for
- * game 2. A page already in the next game has arrived: the gate is drawn only until its press lands,
- * and a wait that started before it drew can see it gone (hadoku-cardtable#304).
- */
-export async function pressIntoGame2(page: Page, matchUrl: RegExp, timeout: number): Promise<void> {
-  const from = page.url();
-  const gate = page.getByTestId('game-result-enter').or(door(page, 'enter')).first();
-  await pressUntilCarried(page, gate, (url) => url.href !== from && matchUrl.test(url.href), timeout, 'the next game exists, and the page is in it: by its Enter game, or already');
 }
 
 /** Draw a box from empty table around every card in `ids`, and let go. */

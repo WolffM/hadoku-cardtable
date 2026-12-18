@@ -4,7 +4,7 @@ import type { RoomTable, TableGame } from '@hadoku/shared';
 const entered = vi.hoisted(() => [] as unknown[]);
 vi.mock('../play/live/matchStart.ts', () => ({ enterMatch: (...args: unknown[]) => entered.push(args) }));
 
-import { doorGo, firstGameToFollow, seatAt, tableDoor } from './tableDoor.ts';
+import { doorGo, gameToFollow, seatAt, tableDoor } from './tableDoor.ts';
 
 const series = (phase: RoomTable['series']['phase'], played = 0): RoomTable['series'] => ({
   length: 3,
@@ -65,16 +65,17 @@ describe('a table’s one way in', () => {
 });
 
 describe('the game a room carries a player into', () => {
-  it('is their series’ first game, while they have not been at it', () => {
+  it('is the game up at their table, the first of its series or a later one, while they have not been at it', () => {
     const table = { matchId: 'm-1', series: series('playing') };
-    expect(firstGameToFollow(table, undefined, 0)).toBe('m-1');
-    expect(firstGameToFollow(table, game([false, true]), 0)).toBe('m-1');
+    expect(gameToFollow(table, undefined, 0)).toBe('m-1');
+    expect(gameToFollow(table, game([false, true]), 0)).toBe('m-1');
+    expect(gameToFollow({ matchId: 'm-2', series: series('playing', 1) }, game([false, false]), 0), 'game 2').toBe('m-2');
   });
 
-  it('is never a game they left, a later game, a watcher’s, or no game', () => {
-    expect(firstGameToFollow({ matchId: 'm-1', series: series('playing') }, game([true, false]), 0), 'left it').toBeNull();
-    expect(firstGameToFollow({ matchId: 'm-2', series: series('playing', 1) }, game([false, false]), 0), 'game 2').toBeNull();
-    expect(firstGameToFollow({ matchId: 'm-1', series: series('playing') }, game([false, false]), null), 'a watcher').toBeNull();
-    expect(firstGameToFollow({ matchId: null, series: series('seating') }, undefined, 0), 'no game yet').toBeNull();
+  it('is never a game they left, a watcher’s, or no game', () => {
+    expect(gameToFollow({ matchId: 'm-1', series: series('playing') }, game([true, false]), 0), 'left it').toBeNull();
+    expect(gameToFollow({ matchId: 'm-2', series: series('playing', 1) }, game([true, false]), 0), 'left game 2').toBeNull();
+    expect(gameToFollow({ matchId: 'm-1', series: series('playing') }, game([false, false]), null), 'a watcher').toBeNull();
+    expect(gameToFollow({ matchId: null, series: series('sideboarding', 1) }, undefined, 0), 'no game yet').toBeNull();
   });
 });

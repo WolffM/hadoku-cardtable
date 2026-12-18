@@ -4,9 +4,11 @@
  *
  * It is read off the room's own record and nothing else — the table's game, its series, and
  * whether this player has been at that game (`TableGame.entered`, the server's) — so a reload, a
- * second tab or a different road to the page cannot change it. Enter game is the player's own press
- * (the operator, 2026-11-16 and 2026-11-19), except a round's FIRST game, which carries its players
- * in once (`firstGameToFollow`; the 2026-10-19 ruling).
+ * second tab or a different road to the page cannot change it. A game that starts carries its
+ * players in once (`gameToFollow`): a round's first game (the 2026-10-19 ruling) and every later one,
+ * which both players' Ready on the sideboard step agreed to (the operator, 2026-12-17: *"when i
+ * click ready, it should take me into the game immediately if my opponent is also ready"*). Enter
+ * game is the way in for a player the carry missed: one who was elsewhere as it started.
  */
 import type { RoomTable, TableGame } from '@hadoku/shared';
 
@@ -45,13 +47,11 @@ export function tableDoor(table: Pick<RoomTable, 'matchId' | 'series'>, game: Ta
 
 /**
  * The game a room carries `mySeat`'s player into, once (`followMatchOnce`; the operator, 2026-10-19:
- * *"the initial force into the game should only happen once when the game starts"*): their series'
- * FIRST game, while they have not been at it. Never a watcher's, never a later game's (that waits
- * on the player's own press), never one they left: those are its door's `watch`, a series with games
- * played, and `return`.
+ * *"the initial force into the game should only happen once when the game starts"*): the game up at
+ * their table, while they have not been at it. Never a watcher's, never one they left: those are
+ * its door's `watch` and `return`.
  */
-export function firstGameToFollow(table: Pick<RoomTable, 'matchId' | 'series'>, game: TableGame | undefined, mySeat: number | null): string | null {
-  if (table.series.games.length > 0) return null;
+export function gameToFollow(table: Pick<RoomTable, 'matchId' | 'series'>, game: TableGame | undefined, mySeat: number | null): string | null {
   const door = tableDoor(table, game, mySeat);
   return door?.kind === 'enter' ? door.matchId : null;
 }

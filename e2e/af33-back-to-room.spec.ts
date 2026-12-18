@@ -16,7 +16,7 @@ import { readFileSync } from 'node:fs';
 
 import { expect, test } from '@playwright/test';
 
-import { makeTitled, pressDoor, pressEnterGame, readyFromSideboard, matchIdOf } from './play/board.ts';
+import { makeTitled, pressDoor, readyFromSideboard, walkedIntoNextGame, matchIdOf } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { concede } from './play/concede.ts';
 import { enterMatch } from './play/enter.ts';
@@ -69,9 +69,9 @@ forgeTest(titled('the result screen has Rematch, Back to room and Main menu; Bac
   await pressDoor(alice.page, 'sideboard');
   await alice.page.waitForURL(/\/table\/[^/]+\/sideboard$/, { timeout: 30_000 });
   for (const f of [alice, bob]) await readyFromSideboard(f.page);
-  // The next game exists once both are ready, but neither screen opens it by itself —
-  // alice's from her table's sideboard screen, bob's from his own result screen.
-  for (const f of [alice, bob]) await pressEnterGame(f.page);
+  // Both ready: each is walked into the next game, alice from the room her Ready sent her back to,
+  // bob from his own result screen's step.
+  for (const f of [alice, bob]) await walkedIntoNextGame(f.page);
   for (const f of [alice, bob]) {
     await expect.poll(() => matchIdOf(f.page.url()), { message: `${f.name} reaches a new match`, timeout: 120_000 }).not.toBe(matchId);
     await expect(f.page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 60_000 });

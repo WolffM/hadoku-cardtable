@@ -22,7 +22,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { PREFIX } from './identities.ts';
-import { door, enterFromTablePage, litCard, makeTitled, pressIntoGame2, ROOM_PAGE, serverLog, toMyTable, roomIdFromAddress, MATCH_URL, matchIdOf } from './play/board.ts';
+import { door, enterFromTablePage, litCard, makeTitled, ROOM_PAGE, serverLog, toMyTable, roomIdFromAddress, walkedIntoNextGame, MATCH_URL, matchIdOf } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
@@ -168,11 +168,8 @@ forgeTest(
     await alice.page.getByTestId('game-result-next').click({ timeout: UI_TIMEOUT });
     await expect(alice.page.getByTestId('sideboard-step')).toBeVisible({ timeout: UI_TIMEOUT });
     for (const p of [alice, bob]) await p.page.getByTestId('sideboard-ready').click();
-    // The next game exists once both are ready, but neither screen opens it by itself —
-    // alice's own result screen, bob's sideboard screen: each draws Enter game.
-    await expect(alice.page.getByTestId('game-result-enter'), 'alice: Enter game is offered').toBeVisible({ timeout: UI_TIMEOUT });
-    await Promise.all([alice.page.getByTestId('game-result-enter').click(), pressIntoGame2(bob.page, MATCH_URL, UI_TIMEOUT)]);
-    await bob.page.waitForURL(MATCH_URL, { timeout: UI_TIMEOUT });
+    // Both ready: alice, who readied first, is carried in from the room; bob from his sideboard screen.
+    for (const p of [alice, bob]) await walkedIntoNextGame(p.page, UI_TIMEOUT);
     await expect(bob.page.locator('[aria-label="Game board"]'), 'game 2').toBeVisible({ timeout: UI_TIMEOUT });
 
     /* ── game 2 to Alice: the round settles; the hub's standings ── */

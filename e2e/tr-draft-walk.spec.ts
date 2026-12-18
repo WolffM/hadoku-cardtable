@@ -20,7 +20,7 @@ import type { PodView } from '../packages/shared/src/pod.ts';
 
 import { trimMainDeck } from './deckBuilder.ts';
 import { PREFIX } from './identities.ts';
-import { ROOM_PAGE, enterMyGame, litCard, makeTitled, pressIntoGame2, readyFromSideboard, resizeWindow, roomIdOfUrl, says, serverLog, MATCH_URL } from './play/board.ts';
+import { ROOM_PAGE, enterMyGame, litCard, makeTitled, readyFromSideboard, resizeWindow, roomIdOfUrl, says, serverLog, MATCH_URL } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { connectHands } from './play/hands.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
@@ -116,9 +116,8 @@ forgeTest(titled('the walk room: an admin makes the draft’s last pick, builds,
   expect(conceded(), 'the server ended it for the AI, once').toHaveLength(1);
   say(`game 1 won: ai-conceded ${JSON.stringify(conceded()[0])}`);
 
-  /* ── sideboard, then game 2 behind Enter game ────────────────────── */
+  /* ── sideboard, whose Ready walks me into game 2 ─────────────────── */
   await readyFromSideboard(page);
-  await pressIntoGame2(page, MATCH_URL, UI_TIMEOUT);
   await page.waitForURL((url) => MATCH_URL.test(url.toString()) && url.hash !== game1, { timeout: UI_TIMEOUT });
   await expect(page.locator('[aria-label="Game board"]'), 'game 2').toBeVisible({ timeout: UI_TIMEOUT });
   say(`entered ${new URL(page.url()).hash}`);

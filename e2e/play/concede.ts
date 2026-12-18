@@ -4,7 +4,7 @@
  */
 import { expect, type Page } from '@playwright/test';
 
-import { pressIntoGame2, sideboardFromTablePage } from './board.ts';
+import { sideboardFromTablePage, walkedIntoNextGame } from './board.ts';
 import type { Friend } from './browser.ts';
 import { pressInMenu } from './phone.ts';
 import { openMyTable } from './rooms.ts';
@@ -22,10 +22,9 @@ export async function concede(page: Page, { timeout, viaMenu = false }: { timeou
 }
 
 /**
- * `loser` concedes a pod table's Bo3 2–0, through the sideboard step between the games. `matchUrl` anchors
- * the match route (`pressIntoGame2`'s own rule).
+ * `loser` concedes a pod table's Bo3 2–0, through the sideboard step between the games.
  */
-export async function concedeBo3Match(winner: Friend, loser: Friend, roomUrl: string, matchUrl: RegExp): Promise<void> {
+export async function concedeBo3Match(winner: Friend, loser: Friend, roomUrl: string): Promise<void> {
   for (let game = 0; game < 2; game++) {
     await concede(loser.page, { timeout: UI_TIMEOUT });
     await expect(winner.page.getByTestId('game-result'), `${winner.name}: game ${game + 1} ends`).toBeVisible({ timeout: UI_TIMEOUT });
@@ -35,8 +34,8 @@ export async function concedeBo3Match(winner: Friend, loser: Friend, roomUrl: st
       await sideboardFromTablePage(p.page, UI_TIMEOUT);
       await p.page.getByTestId('sideboard-ready').click({ timeout: UI_TIMEOUT });
     }
-    // The next game exists once both are ready; each enters it by their own press.
-    for (const p of [winner, loser]) await pressIntoGame2(p.page, matchUrl, UI_TIMEOUT);
+    // Both ready: the winner, who readied first, is carried in from the room; the loser from their step.
+    for (const p of [winner, loser]) await walkedIntoNextGame(p.page, UI_TIMEOUT);
     for (const p of [winner, loser]) await expect(p.page.locator('[aria-label="Game board"]'), `${p.name}: on game 2`).toBeVisible({ timeout: UI_TIMEOUT });
     await loser.page.getByTestId('live-play-or-draw-play').click({ timeout: UI_TIMEOUT }).catch(() => undefined);
   }

@@ -25,7 +25,7 @@ import { expect, test } from '@playwright/test';
 import type { Tournament } from '../packages/shared/src/pod.ts';
 
 import { PREFIX } from './identities.ts';
-import { enterMyGames, litCard, makeTitled, matchIdOf, pressEnterGame, ROOM_PAGE, pressIntoGame2, roomIdFromAddress, serverLog, sideboardFromTablePage, MATCH_URL } from './play/board.ts';
+import { enterMyGames, litCard, makeTitled, matchIdOf, ROOM_PAGE, roomIdFromAddress, serverLog, sideboardFromTablePage, walkedIntoNextGame, MATCH_URL } from './play/board.ts';
 import { openFriend, type Friend as Player } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { myTableThisRound, openHub, openMyTable, submitCreateRoom } from './play/rooms.ts';
@@ -178,13 +178,12 @@ forgeTest(
         await sideboardFromTablePage(loser.page, UI_TIMEOUT);
         // Q's sideboard layout fix (`8fc0f75f`) put the Ready button back
         // in the viewport — a real click again, not `dispatchEvent`.
-        for (const p of seated) await p.page.getByTestId('sideboard-ready').click();
-        // Game 2 starts from the two Readys; each player enters it with a press (AF639), the winner
-        // from the finished game's own gate, the loser from their sideboard screen's.
         const game1Url = winner.page.url();
-        await pressEnterGame(winner.page);
-        await pressIntoGame2(loser.page, MATCH_URL, UI_TIMEOUT);
-        await winner.page.waitForURL((url) => MATCH_URL.test(url.toString()) && url.toString() !== game1Url, { timeout: UI_TIMEOUT });
+        for (const p of seated) await p.page.getByTestId('sideboard-ready').click();
+        // Game 2 starts from the two Readys, and each player is walked into it with no further press
+        // (the operator, 2026-12-17): whoever readied first from the room, the other from their step.
+        for (const p of seated) await walkedIntoNextGame(p.page, UI_TIMEOUT);
+        expect(winner.page.url(), 'game 2, not game 1 again').not.toBe(game1Url);
         await expect(loser.page.locator('[aria-label="Game board"]'), 'the loser is back at the table for game 2').toBeVisible({ timeout: UI_TIMEOUT });
         // Game 2: the loser of game 1 is asked play or draw — no coin (the operator, 2026-10-19: "please check").
         await expect(loser.page.getByTestId('live-play-or-draw-host'), 'game 1’s loser chooses play or draw').toBeVisible({ timeout: 30_000 });

@@ -168,7 +168,7 @@ async function podCell(browser: Browser, stack: PlayStack, names: string[], leav
     expect(matchIdOf(p.page.url()), `${p.name}: the same match`).toBe(matchOf.get(p));
   }
   console.log(`[pre-pod] ${names.length}: restart mid-round, ${seated.length} back on their matches`);
-  for (const [a, b] of tables) await concedeBo3Match(a, b, roomUrl, MATCH_URL);
+  for (const [a, b] of tables) await concedeBo3Match(a, b, roomUrl);
 
   /* ── round 2, and the leader DQs someone at a table before their game ── */
   await expect.poll(async () => (await roomOf(leader, origin, roomId)).game.pod.round, { timeout: UI_TIMEOUT, message: 'round 2 pairs' }).toBe(2);

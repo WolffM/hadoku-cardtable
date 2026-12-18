@@ -124,7 +124,7 @@ async function deckEditsCell(browser: Browser, stack: PlayStack, deckEdits: bool
   for (const p of players) await expect(board(p), `${p.name}: on round 1's board`).toBeVisible({ timeout: UI_TIMEOUT });
   const first = await mountainsInMatch(alice, origin);
   console.log(`[w128c] ${tag}: round 1 ${first.matchId} alice plays ${first.main} cards, ${first.mountains} Mountain`);
-  await concedeBo3Match(alice, bob, roomUrl, MATCH_URL);
+  await concedeBo3Match(alice, bob, roomUrl);
   await expect.poll(async () => (await podOf(alice, origin, roomId)).round, { timeout: UI_TIMEOUT, message: 'round 2 pairs' }).toBe(2);
   const r2 = await podOf(alice, origin, roomId);
   const hers = r2.pairings.find((x) => x.players.includes(idOf.get(alice)!));

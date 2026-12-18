@@ -23,7 +23,7 @@ import { expect, test, type Browser, type BrowserContext, type Page, type Reques
 
 import { EDGE_ORIGIN } from './identities.ts';
 import { keepPrefsLocal } from './prefsLocal.ts';
-import { enterMatch, makeTitled, pressEnterGame, readyFromSideboard, matchIdOf } from './play/board.ts';
+import { enterMatch, makeTitled, readyFromSideboard, walkedIntoNextGame, matchIdOf } from './play/board.ts';
 import { openFriend, type Friend, signIn } from './play/browser.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { submitCreateRoom } from './play/rooms.ts';
@@ -243,8 +243,8 @@ forgeTest(titled('two result screens left open read nothing; one reloaded still 
   console.log(`[aa-poll] alice (reloaded) pressed Rematch: bob's screen drew her check after ${Date.now() - t0}ms`);
   await bob.page.getByTestId('game-result-rematch').click();
   for (const f of [alice, bob]) await readyFromSideboard(f.page);
-  // The next game exists once both are ready, but neither screen opens it by itself.
-  for (const f of [alice, bob]) await pressEnterGame(f.page);
+  // Both ready: each is walked into the next game, bob from his step and alice from the room she waited in.
+  for (const f of [alice, bob]) await walkedIntoNextGame(f.page);
   for (const f of [alice, bob]) {
     await expect.poll(() => matchIdOf(f.page.url()), { message: `${f.name} reaches a new match`, timeout: 120_000 }).not.toBe(matchId);
   }

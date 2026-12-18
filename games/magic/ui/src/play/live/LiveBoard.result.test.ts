@@ -283,24 +283,18 @@ describe('R16 — the result screen, drawn over the board', () => {
     expect(rematch().getAttribute('aria-pressed')).toBe('false');
   });
 
-  it('the other player pressed first: their check, my button highlighted; my press starts the match once, and stays here until Enter game is pressed', async () => {
+  it('the other player pressed first: their check, my button highlighted; my press starts the match once and walks me into it', async () => {
     tableState.other.ready = true;
-    const { rematch, check, getByTestId } = await victoryInRoom();
+    const { rematch, check, queryByTestId } = await victoryInRoom();
     await waitFor(() => expect(check(false), 'their check').not.toBeNull());
     expect(rematch().getAttribute('data-highlight')).toBe('true');
 
     fireEvent.click(rematch());
     await waitFor(() => expect(tableState.startRoom).toHaveBeenCalledTimes(1));
     expect(tableState.startRoom).toHaveBeenCalledWith('r-1');
-    // The match exists, but this screen does not jump to it by itself.
-    const enter = await waitFor(() => getByTestId('game-result-enter'));
-    expect(globalThis.location.hash, 'no auto-navigate once the match exists').not.toBe('#/match/m-next00000000');
-    // The table's own Enter game, drawn as its page draws it.
-    expect(enter.className).toBe('lobby__go');
-    expect(enter.getAttribute('data-door')).toBe('enter');
-    expect(enter.textContent).toBe('Enter game');
-    fireEvent.click(enter);
+    // The start's own answer is the way in: no second press.
     await waitFor(() => expect(globalThis.location.hash).toBe('#/match/m-next00000000'));
+    expect(queryByTestId('game-result-enter'), 'no Enter game on the way').toBeNull();
   });
 
   it('a series a room change interrupted is not rematched: the table no longer lists this game', async () => {
@@ -374,17 +368,28 @@ describe('R16 — the result screen, drawn over the board', () => {
     });
   });
 
-  it("the other screen started the match: this one draws Enter game for the room's new match, and presses it", async () => {
-    const { rematch, check, getByTestId } = await victoryInRoom();
+  it("the other screen started the match: this one, up since before it, is walked into the room's new match", async () => {
+    const { rematch, check, queryByTestId } = await victoryInRoom();
     await waitFor(() => expect(rematch().disabled).toBe(false));
     fireEvent.click(rematch());
     await waitFor(() => expect(check(true)).not.toBeNull());
     tableState.matchId = 'm-theirs000000';
     roomPing();
-    const enter = await waitFor(() => getByTestId('game-result-enter'));
-    expect(globalThis.location.hash, 'no auto-navigate: the OTHER screen asked, this one still waits for a press').not.toBe('#/match/m-theirs000000');
-    fireEvent.click(enter);
     await waitFor(() => expect(globalThis.location.hash).toBe('#/match/m-theirs000000'));
+    expect(queryByTestId('game-result-enter'), 'no Enter game on the way').toBeNull();
+  });
+
+  it('a result screen opened on a game whose series already went on walks nobody: it draws the table’s own Enter game', async () => {
+    tableState.matchId = 'm-newer0000000';
+    const { getByTestId } = await victoryInRoom();
+    const enter = await waitFor(() => getByTestId('game-result-enter'));
+    expect(globalThis.location.hash, 'no walk: this screen never saw the game start').not.toBe('#/match/m-newer0000000');
+    // The table's own Enter game, drawn as its page draws it.
+    expect(enter.className).toBe('lobby__go');
+    expect(enter.getAttribute('data-door')).toBe('enter');
+    expect(enter.textContent).toBe('Enter game');
+    fireEvent.click(enter);
+    await waitFor(() => expect(globalThis.location.hash).toBe('#/match/m-newer0000000'));
   });
 
   it('the other player leaves: their check and my highlight go, and Rematch has nobody to agree with', async () => {
@@ -398,17 +403,14 @@ describe('R16 — the result screen, drawn over the board', () => {
     expect(rematch().disabled).toBe(true);
   });
 
-  it('a game played alone against the bot: Rematch readies the one seat, and a series that did not convert reaches the bot’s next game on a press', async () => {
+  it('a game played alone against the bot: Rematch readies the one seat, and a series that did not convert walks into the bot’s next game', async () => {
     tableState.other = { ready: false, present: false };
-    const { rematch, getByTestId } = await victoryInRoom();
+    const { rematch } = await victoryInRoom();
     await waitFor(() => expect(rematch().disabled).toBe(false));
     fireEvent.click(rematch());
     expect(tableState.ready, 'the press says it is a Rematch').toHaveBeenCalledWith('r-1', true, undefined, { rematch: true });
-    const enter = await waitFor(() => getByTestId('game-result-enter'));
-    expect(tableState.startVsBot, 'the start says it is a Rematch, so the bot keeps its deck').toHaveBeenCalledWith('r-1', undefined, { rematch: true });
-    expect(globalThis.location.hash, 'even alone, no auto-navigate').not.toBe('#/match/m-bot000000000');
-    fireEvent.click(enter);
     await waitFor(() => expect(globalThis.location.hash).toBe('#/match/m-bot000000000'));
+    expect(tableState.startVsBot, 'the start says it is a Rematch, so the bot keeps its deck').toHaveBeenCalledWith('r-1', undefined, { rematch: true });
   });
 
   it('Main menu leaves the room first, then goes to the lobby', async () => {
@@ -769,6 +771,25 @@ describe('R16 — the result screen, drawn over the board', () => {
       await waitFor(() => expect(tableState.ready).toHaveBeenCalledWith('r-1', true, 't-1'));
       roomPing(); // the server's push of my own write
       await waitFor(() => expect(tableState.startRoom).toHaveBeenCalledWith('r-1', 't-1'));
+      // The operator, 2026-12-17: "when i click ready, it should take me into the game immediately if my opponent is also ready".
+      await waitFor(() => expect(globalThis.location.hash).toBe('#/match/m-next00000000'));
+    });
+
+    it('my Ready on the sideboard step with the other seat still sideboarding takes me to the room, which carries me in', async () => {
+      roomsClientState.room = {
+        settings: { handSmoothing: true },
+        tables: [{ id: 't-1', players: [], matchId: null, series: { length: 1, wins: [0, 0], games: [], phase: 'sideboarding' } }],
+        pod: null,
+      };
+      tableState.phase = 'sideboarding';
+      tableState.me = { ready: false, present: true, choice: { deck: { dck: '[Main]\n60 Island\n[Sideboard]\n' }, rules: CONSTRUCTED_RULES } };
+      const { getByTestId } = await victoryInRoom();
+      await toSideboard(getByTestId);
+      await waitFor(() => expect(getByTestId('sideboard-step')).toBeTruthy());
+      fireEvent.click(getByTestId('sideboard-ready'));
+      await waitFor(() => expect(tableState.ready).toHaveBeenCalledWith('r-1', true, 't-1'));
+      await waitFor(() => expect(currentRoute()).toEqual({ kind: 'room', roomId: 'r-1' }));
+      expect(tableState.startRoom, 'nothing to start until the other seat is ready').not.toHaveBeenCalled();
     });
 
     /**

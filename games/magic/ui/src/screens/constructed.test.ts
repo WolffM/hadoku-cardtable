@@ -2427,6 +2427,34 @@ describe('the table’s pool', () => {
     expect(screen.queryByTestId('deck-mine')).toBeNull();
   });
 
+  // The operator, 2026-12-17: "when i click ready, it should take me into the game immediately if my
+  // opponent is also ready. otherwise it can take me back to the lobby until my opponent is ready."
+  describe('back in the room with my sideboard Ready pressed, waiting on the other player', () => {
+    const mine = { deck: { library: SECOND_DECK }, rules: { kind: 'standard', format: '2010-07-16' } } as SeatChoice;
+    const waiting = (): Table => ({
+      players: [opponent({ you: true, name: 'user-alice', seat: 0, ready: true, deck: { name: 'Jund (Emanuele Giusti)', rulesName: 'Standard (M11)', legal: true, issueCount: 0, choice: mine } }), opponent({ seat: 1, ready: false })],
+      matchId: null,
+      series: { length: 3, wins: [1, 0], games: [{ matchId: 'm-0', winner: 0 }], phase: 'sideboarding' },
+    });
+
+    it('their Ready starts game 2 from here, and I am in it without a press', async () => {
+      const server = await mountRoom(waiting());
+      await screen.findByTestId('room-table-link');
+      expect(lastCall(server.calls, '/play/matches'), 'nothing to start while they sideboard').toBeUndefined();
+      server.table.players[1]!.ready = true;
+      await waitFor(() => expect(currentRoute()).toEqual({ kind: 'match', matchId: MATCH }));
+      expect(lastCall(server.calls, '/play/matches')).toBeDefined();
+    });
+
+    it('game 2 their own screen started carries me in the same', async () => {
+      const server = await mountRoom(waiting());
+      await screen.findByTestId('room-table-link');
+      Object.assign(server.table, { matchId: MATCH, series: { ...server.table.series!, phase: 'playing' } });
+      await waitFor(() => expect(currentRoute()).toEqual({ kind: 'match', matchId: MATCH }));
+      expect(lastCall(server.calls, '/play/matches'), 'theirs asked; mine followed').toBeUndefined();
+    });
+  });
+
   // The sideboard step is its own full screen, at its own address: the operator, "sideboarding
   // entered from the room lobby is exactly the in-game sideboarding screen" — so the room's header,
   // its settings gear, the face-off and `TablePage`'s own "Lobby" back-link are all ABSENT. The
@@ -3050,10 +3078,11 @@ describe('tournament mode', () => {
   /*
    * The Major (2026-11-29): 12 rounds' first games opened while both their players stood on the table's
    * page, each waiting on their own Enter game, and the opponent sat on Play/Draw and Keep meanwhile (up
-   * to 4 minutes). A round's FIRST game carries its two players in, once, as a plain room's does (the
-   * operator, 2026-10-19); never a watcher, never game 2 or later, never a player who left it.
+   * to 4 minutes). A round's game carries its two players in, once, as a plain room's does (the
+   * operator, 2026-10-19), and so does each later game of its series, which both players' Ready on
+   * the sideboard step agreed to (the operator, 2026-12-17); never a watcher, never a player who left it.
    */
-  describe('a round’s first game carries its players in, once', () => {
+  describe('a round’s game carries its players in, once', () => {
     const ROUND_TABLE = 't-round1';
     const alice = { memberId: 'p-alice', name: 'user-alice' };
     const one = { memberId: 'p-1', name: 'user-1' };
@@ -3083,11 +3112,14 @@ describe('tournament mode', () => {
       expect(currentRoute()).toEqual({ kind: 'room', roomId: ROOM });
     });
 
-    it('never game 2 or later: that waits for my own press', async () => {
-      const series = { length: 3 as const, wins: [1, 0] as [number, number], games: [{ matchId: 'm-000000000001', winner: 0 as const }], phase: 'playing' as const };
-      const { stepped } = await mountRound({}, { id: ROUND_TABLE, players: [alice, one], matchId: MATCH, series });
+    it('game 2 too: I readied the sideboard step first and waited in the room, and its start carries me in', async () => {
+      const games = [{ matchId: 'm-000000000001', winner: 0 as const }];
+      const series = { length: 3 as const, wins: [1, 0] as [number, number], games, phase: 'sideboarding' as const };
+      const { server, stepped, at } = await mountRound({}, { id: ROUND_TABLE, players: [alice, one], matchId: null, series });
+      expect(at.kind, 'the other player is still sideboarding: I stay in the room').toBe('room');
+      Object.assign(server.table.extraTables![0]!, { matchId: MATCH, series: { ...series, phase: 'playing' as const } });
       await stepped.reread(2);
-      expect(currentRoute()).toEqual({ kind: 'room', roomId: ROOM });
+      expect(currentRoute()).toEqual({ kind: 'match', matchId: MATCH });
     });
 
     it('never back into a game I left: the room’s record says I have been at it', async () => {

@@ -7,22 +7,23 @@
  * ended" (`play.spec.ts`, `table-fit.spec.ts`, `w31.spec.ts`). How the game ended (`gameOutcome`,
  * `lostPlayers`) is this file's, and the live board reads it from here.
  *
- * ## The next game opens only on a press
+ * ## Ready is the way into the next game
  *
- * `GameResultScreen` never enters a newer game on its own: once the room's table names a newer
- * match (`next`), this screen stops showing the sideboard editor and shows {@link SeriesEnterNext}
- * instead — the same summary `TableCard` draws ("Return to game"), except it STAYS, with a press
- * ("Enter game"), and only that press (the table's door, `doorGo`) enters it. The room screen (`magic-room-ui.tsx`)
- * carries a player in by itself only to a series' first game, or a Gauntlet's next
- * (`followMatchOnce`, `firstGameToFollow`): every later game waits on a press, here or on the
- * table's door (`tableDoor.ts`).
+ * The operator, 2026-12-17: *"i shouldn't have to click 'enter game' after sideboarding in a bo3.
+ * when i click ready, it should take me into the game immediately if my opponent is also ready.
+ * otherwise it can take me back to the lobby until my opponent is ready."* So the press that
+ * completes the agreement (the sideboard step's Ready, a Rematch) walks its player into the game
+ * it starts, from this screen or the lobby's step, and a Ready the other player has yet to match
+ * goes to the room (`SideboardStep`), which carries its player in as the game starts
+ * (`useMatchFollow`, `gameToFollow`). {@link SeriesEnterNext} is left for the one screen nothing
+ * walked: a result screen opened on a game whose series had already gone on.
  *
  * ## The lobby's sideboard step is this same screen
  *
  * `screens/TableSideboard.tsx` (the room's own entry, reached via `TablePage`'s "Sideboard" link)
- * renders {@link SeriesSideboardPanel} / {@link SeriesEnterNext} directly — the SAME components
- * this file's own sideboard branch draws, factored out here so both callers share one markup
- * rather than each wrapping `SideboardStep` in their own.
+ * renders {@link SeriesSideboardPanel} directly — the SAME component this file's own sideboard
+ * branch draws, factored out here so both callers share one markup rather than each wrapping
+ * `SideboardStep` in their own.
  */
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -54,6 +55,7 @@ import { doorGo } from '../../../screens/tableDoor.ts';
 import { leavingDrops } from '../../../screens/pod/wire.ts';
 import { AnswerRow } from '../../prompts/PromptShell.tsx';
 import { playsSeat, type LiveMatch } from '../match.ts';
+import { enterMatch, followMatchOnce } from '../matchStart.ts';
 
 /* ── How the game ended ─────────────────────────────────────────────────
  *
@@ -342,7 +344,9 @@ export function useSideboardInputs(
  * **Ready is the editor's own way onward**, offered once the deck is at its
  * floor, and it submits the split the editor hands it: `PUT …/deck`, then
  * `ready(true)`. A refusal (the server's 75 check, or the start gate) shows
- * as its own sentence above the editor.
+ * as its own sentence above the editor. A Ready the other player has yet to match goes to the room,
+ * which carries me into the game once they have; one that completes the pair stays, and the screen
+ * that draws this step walks me in on the start's own answer.
  */
 export function SideboardStep({
   roomId,
@@ -394,8 +398,12 @@ export function SideboardStep({
         return;
       }
       (tableId === undefined ? tables.ready(roomId, true) : tables.ready(roomId, true, tableId)).then((answer) => {
-        if (answer.ok) setReadyState('ready');
-        else refuse(answer.error);
+        if (!answer.ok) {
+          refuse(answer.error);
+          return;
+        }
+        setReadyState('ready');
+        if (!answer.table.players.every((p) => p.ready)) navigate({ kind: 'room', roomId });
       }, onFailure);
     }, onFailure);
   };
@@ -477,18 +485,20 @@ export function SeriesSideboardPanel({
 }
 
 /**
- * The screen a next game stays on until it is pressed into: the table's own Enter game
- * (`tableDoor.ts`'s door, drawn as the table's page draws it), whose press is the only way into
- * the next game; nothing here, or in `GameResultScreen`/`TableSideboard`, enters it on its own.
+ * A result screen opened on a game whose series had already gone on to a newer one (an old tab, an
+ * old link): the table's own Enter game (`tableDoor.ts`'s door, drawn as the table's page draws
+ * it). A screen that was up as the newer game started never draws this: it is walked in.
  */
-export function SeriesEnterNext({
+function SeriesEnterNext({
   title,
+  dataResult,
   faces,
   matchId,
   exits,
   titleId,
 }: {
   title: string;
+  dataResult: GameOutcome;
   faces?: ReactNode;
   /** The game to enter. */
   matchId: string;
@@ -496,7 +506,7 @@ export function SeriesEnterNext({
   titleId: string;
 }) {
   return (
-    <section className="board__over" data-testid="game-result" role="dialog" aria-labelledby={titleId}>
+    <section className="board__over" data-testid="game-result" data-result={dataResult} role="dialog" aria-labelledby={titleId}>
       <div className="confirm live__result">
         <h2 className="confirm__title" id={titleId}>
           {title}
@@ -589,11 +599,10 @@ export function MatchEndedNotice({ ended, roomId }: { ended: { title: string; me
  * room changes (`@hadoku/game-ui/rooms/feed.ts`), draws a check over each face whose player is
  * ready, and highlights the button of the
  * player the other is waiting on. Once both are ready either screen asks for
- * the match (`startRoom`; the server answers one match to both). **Neither screen
- * jumps in on its own any more**: once the room's table names the new
- * match this screen draws {@link SeriesEnterNext} instead, and ONLY a press
- * there enters it. In a game played alone against the bot there is
- * nobody to wait for, so Rematch still reaches the SAME enter-to-play screen at once.
+ * the match (`startRoom`; the server answers one match to both), and each is
+ * walked into it: the asker on the start's own answer, the other as its table
+ * names the new match. In a game played alone against the bot there is
+ * nobody to wait for, so Rematch walks into the bot's next game at once.
  *
  * **Back to room** opens the room's own screen and changes nothing at its
  * table: you stay a member, seated with the deck you played and not ready, so
@@ -818,13 +827,18 @@ export function GameResultScreen({ match, roomId }: { match: LiveMatch; roomId: 
   if (settled || waitedOut) shownOnce.current = true;
 
   /**
-   * The next game's id, the instant it is known — from THIS screen's own ask ({@link started}, set
-   * synchronously off its answer, never waiting on a fresh room read), or from the room's next table
-   * read, for the screen that did NOT ask (`next`, same fact `table?.room.matchId` always was). Either
-   * way the screen does not act on it by itself: see {@link SeriesEnterNext} below.
+   * The newer game at this table, once its table names one. A screen that was up before it existed
+   * saw its own player agree to it (a Ready, a Rematch) and walks them in, as the room does
+   * (`followMatchOnce`); one that opened with it already there does not: see {@link SeriesEnterNext}.
    */
-  const [readyMatchId, setReadyMatchId] = useState<string | null>(null);
-  const next = readyMatchId ?? table?.room.matchId ?? null;
+  const tableMatch = table?.room.matchId ?? null;
+  const next = tableMatch !== null && tableMatch !== match.matchId ? tableMatch : null;
+  const sawNoNext = useRef(false);
+  if (table !== null && next === null) sawNoNext.current = true;
+  const walkIn = next !== null && sawNoNext.current;
+  useEffect(() => {
+    if (walkIn) followMatchOnce(next, true);
+  }, [walkIn, next]);
 
   const refused = (error: string): void => {
     asked.current = false;
@@ -832,10 +846,8 @@ export function GameResultScreen({ match, roomId }: { match: LiveMatch; roomId: 
     setRefusal(error);
   };
   const started = (answer: StartOutcome): void => {
-    // Nothing enters the next game here: only the player's own press on
-    // `SeriesEnterNext` does, once it has a next game id — this screen's own, right away, or the
-    // next table read's, for whichever screen did not ask.
-    if (answer.ok) setReadyMatchId(answer.matchId);
+    // This screen's own ask, answered: in at once, with no wait on the next table read.
+    if (answer.ok) enterMatch(answer.matchId, { sound: true, via: 'start' });
     else refused(answer.error);
   };
   const unreachable = (err: unknown): void => refused(messageOf(err));
@@ -890,16 +902,12 @@ export function GameResultScreen({ match, roomId }: { match: LiveMatch; roomId: 
 
   if (!shownOnce.current) return null;
 
-  /**
-   * The next game exists (the sideboard's Ready agreed, or a solo Rematch against the AI) —
-   * this screen stays here with the faces it already has and a single press onward, rather than
-   * jumping in by itself.
-   */
-  if (next !== null && next !== match.matchId) {
+  if (next !== null && !sawNoNext.current) {
     return (
       <SeriesEnterNext
         titleId={titleId}
         title={OUTCOME_TITLE[outcome]}
+        dataResult={outcome}
         faces={
           <>
             {viewer !== undefined && <ResultFace player={viewer} rematch />}

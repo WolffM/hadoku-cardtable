@@ -17,7 +17,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { apiCall } from './play/api.ts';
-import { door, intoReplacedGame, makeTitled, pressUntilCarried, MATCH_URL, matchIdOf } from './play/board.ts';
+import { door, intoReplacedGame, makeTitled, pressUntilCarried, walkedIntoNextGame, MATCH_URL, matchIdOf } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { concede } from './play/concede.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
@@ -78,15 +78,14 @@ async function intoGame(p: Friend, origin: string, roomId: string, tableId: stri
   const way = door(p.page);
   const arrived = (): boolean => MATCH_URL.test(p.page.url());
   await expect.poll(async () => arrived() || (await way.count()) === 1, { timeout: UI_TIMEOUT, message: `${p.name}: carried into the game, or the table page's one way on` }).toBe(true);
-  // Between games of the series, the sideboard step first, on its own screen (a later game: never carried in).
+  // Between games of the series, the sideboard step first, on its own screen.
   const sideboarding = !arrived() && (await door(p.page, 'sideboard').count()) === 1;
   if (sideboarding) await way.click();
   else await pressUntilCarried(p.page, way, MATCH_URL, UI_TIMEOUT, `${p.name}: into the game, carried or by its way on`);
   if (sideboarding) {
     await p.page.getByTestId('sideboard-ready').click({ timeout: UI_TIMEOUT });
-    // Even alone against the AI, the next game does not open by itself.
-    await p.page.getByTestId('game-result-enter').click({ timeout: UI_TIMEOUT });
-    await p.page.waitForURL(MATCH_URL, { timeout: UI_TIMEOUT });
+    // Alone against the AI the Ready is the whole agreement, and walks them in.
+    await walkedIntoNextGame(p.page, UI_TIMEOUT);
   }
   await expect(p.page.locator('[aria-label="Game board"]'), `${p.name}: in the game`).toBeVisible({ timeout: UI_TIMEOUT });
   return matchIdOf(p.page.url())!;

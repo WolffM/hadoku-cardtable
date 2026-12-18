@@ -553,7 +553,7 @@ export function RoomTableScreen({ roomId, tableId, step, initial }: { roomId: st
   /** Which list the grid is showing: the pool. A change of it is a switch, not a filter (`deckSwap.ts`). */
   const deckGrid = poolId;
 
-  useMatchFollow({ podRoom: draftRoom || tournament, myTournamentTable, view, tableRead: table !== null, matchId, myTable, mode });
+  useMatchFollow({ podRoom: draftRoom || tournament, myTournamentTable, view, tableRead: table !== null, matchId, myTable });
 
   const startVsBot = (): void => {
     setStartRefusal(null);
@@ -591,11 +591,10 @@ export function RoomTableScreen({ roomId, tableId, step, initial }: { roomId: st
     // `tables[0]`, which a tournament room never plays — its own start is its
     // table page's (`TablePage.tsx`'s `useTableStart`).
     //
-    // Never while `sideboarding`: `bothReady` is the same per-player `ready` flag the sideboard
-    // step's own Ready sets, so readying the sideboard would start the match here and walk both
-    // players in with no press. A Gauntlet's `between` phase still starts here: its next round is
-    // set up in the room.
-    if (tournament || draftRoom || startAs === null || matchId !== null || mine === null || asked.current || table?.room.phase === 'sideboarding') return;
+    // While `sideboarding` too: `bothReady` is the same per-player `ready` flag the sideboard step's
+    // own Ready sets, and whoever readied first waits here for the other, so this room asks with
+    // the step's own screen (the server joins the asks) and its player is walked in.
+    if (tournament || draftRoom || startAs === null || matchId !== null || mine === null || asked.current) return;
     asked.current = true;
     setStarting(true);
     startInto(startAs === 'ai' ? client.startVsBot(roomId) : client.startRoom(roomId), setStartRefusal, setStarting);

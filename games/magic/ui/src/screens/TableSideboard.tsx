@@ -13,15 +13,14 @@
  * Nothing is drawn until the table, the 75 and the drafted pool have all
  * answered: the step opens whole, never empty-then-filled.
  *
- * Once the next game exists, this draws `SeriesEnterNext` — the SAME press-to-enter gate
- * `GameResultScreen` draws — rather than `TablePage.tsx`'s own `TableCard` ("Return to game"),
- * even though that card is drawn one level up the instant ITS OWN (much slower) table read shows
- * `matchId`. This component learns `next` off its own `roomFeed().follow` subscription — the same
- * mechanism `GameResultScreen` uses — rather than `TablePage`'s outer read.
+ * A Ready the other player has yet to match goes back to the room (`SideboardStep`); the one that
+ * completes the pair stays here, and this screen walks its player into the game on its own ask's
+ * answer, the step still drawn until the board is (`enterMatch`). The room screen that holds this
+ * step carries in whoever the answer missed (`useMatchFollow`).
  *
- * This renders `SeriesSideboardPanel`/`SeriesEnterNext` — `play/live/series/GameResultScreen.tsx`'s
- * own components, the SAME ones the in-game result screen draws, not a lookalike — and holds the
- * chrome shell as `'match'` while either is drawn, so the lobby path sits in the game's own frame
+ * This renders `SeriesSideboardPanel` — `play/live/series/GameResultScreen.tsx`'s own component,
+ * the SAME one the in-game result screen draws, not a lookalike — and holds the
+ * chrome shell as `'match'` while it is drawn, so the lobby path sits in the game's own frame
  * (`chrome/shell.ts`'s `hold()` stacks holders per attribute, so this gives the frame back to the
  * room's own `'fit'` once the step is gone).
  */
@@ -30,7 +29,8 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 
 import { useChromeShell } from '@hadoku/ui-shell/chrome/shell';
 
-import { myChoice, rematchOf, SeriesEnterNext, SeriesSideboardPanel, startNextGame, useMatchExits, useSideboardInputs } from '../play/live/series/GameResultScreen.tsx';
+import { myChoice, rematchOf, SeriesSideboardPanel, startNextGame, useMatchExits, useSideboardInputs } from '../play/live/series/GameResultScreen.tsx';
+import { enterMatch } from '../play/live/matchStart.ts';
 import { roomFeed } from '@hadoku/game-ui/rooms/feed.ts';
 import { tablesClient, type RoomTable, type SeatChoice, type TablesClient } from './tables.ts';
 import './TableSideboard.css';
@@ -87,14 +87,13 @@ export function TableSideboard({ roomId, tableId, refresh, tables: given }: Tabl
   const rematch = rematchOf(table, solo);
   const go = rematch.agreed || (solo && rematch.mine);
   const asked = useRef(false);
-  /** This screen's OWN ask's answer, the instant it is known — see `GameResultScreen`'s own `readyMatchId`. */
-  const [readyMatchId, setReadyMatchId] = useState<string | null>(null);
   useEffect(() => {
     if (!go || asked.current) return;
     asked.current = true;
     startNextGame(tables, roomId, tableId, solo).then(
       (answer) => {
-        if (answer.ok) setReadyMatchId(answer.matchId);
+        // This screen's own ask, answered: in at once, with no wait on the room's next read.
+        if (answer.ok) enterMatch(answer.matchId, { sound: true, via: 'start' });
         else {
           asked.current = false;
           setRefusal(answer.error);
@@ -107,26 +106,10 @@ export function TableSideboard({ roomId, tableId, refresh, tables: given }: Tabl
     );
   }, [go, solo, tables, roomId, tableId]);
 
-  /**
-   * Once the next game exists (this screen's own ask, right away, or its own feed-triggered table
-   * read, once the OTHER screen's ask lands), this stays here — never the board — with one press
-   * onward. Only the player's own press on it enters the newer game, as on `GameResultScreen`.
-   */
-  const next = readyMatchId ?? table?.room.matchId ?? null;
-
-  // `data-testid="table-sideboard"` is kept on the OUTER wrapper, both branches, for every other
-  // lane/wave's existing e2e driver (and two unit tests) that finds the room's table-page step by
-  // it — `e2e/w72-pod.spec.ts` among them. `table-sideboard-frame` (`TableSideboard.css`) gives the
-  // panel inside (`.board__over`, `position: absolute; inset: 0`) a sized box to resolve against on
-  // this page, unlike the match's own `.live`.
-  if (next !== null) {
-    return (
-      <div className="table-sideboard-frame" data-testid="table-sideboard" ref={shellRef}>
-        <SeriesEnterNext titleId={titleId} title="Sideboard" matchId={next} exits={exits} />
-      </div>
-    );
-  }
-
+  // `data-testid="table-sideboard"` is on the wrapper for every e2e driver (and two unit tests) that
+  // finds the room's table-page step by it — `e2e/w72-pod.spec.ts` among them. `table-sideboard-frame`
+  // (`TableSideboard.css`) gives the panel inside (`.board__over`, `position: absolute; inset: 0`) a
+  // sized box to resolve against on this page, unlike the match's own `.live`.
   if (table === null || choice === null || inputs === undefined) return null;
   return (
     <div className="table-sideboard-frame" data-testid="table-sideboard" ref={shellRef}>

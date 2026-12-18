@@ -18,7 +18,7 @@ import { readFileSync } from 'node:fs';
 
 import { expect, test } from '@playwright/test';
 
-import { enterMatch, makeTitled, press, pressEnterGame, readyFromSideboard, serverLog, matchIdOf } from './play/board.ts';
+import { enterMatch, makeTitled, press, readyFromSideboard, walkedIntoNextGame, serverLog, matchIdOf } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { concede } from './play/concede.ts';
 import { twoLegalDecks } from './play/enter.ts';
@@ -104,8 +104,8 @@ async function aliceWaits(stack: PlayStack, alice: Friend, bob: Friend, matchId:
 async function bobAgrees(stack: PlayStack, alice: Friend, bob: Friend, matchId: string, started: number, errors: string[]): Promise<void> {
   await press(bob.page, 'game-result-rematch');
   for (const f of [alice, bob]) await readyFromSideboard(f.page);
-  // The next game exists once both are ready, but neither screen opens it by itself.
-  for (const f of [alice, bob]) await pressEnterGame(f.page);
+  // Both ready: each is walked into the next game with no further press.
+  for (const f of [alice, bob]) await walkedIntoNextGame(f.page);
   for (const f of [alice, bob]) {
     await expect.poll(() => matchIdOf(f.page.url()), { message: `${f.name} reaches a new match`, timeout: 120_000 }).not.toBe(matchId);
     await expect(f.page.locator('[aria-label="Game board"]')).toBeVisible({ timeout: 60_000 });
@@ -244,8 +244,8 @@ forgeTest(titled('against the AI in Classic: a Rematch keeps the bot’s deck, a
   await expect(rematch(alice)).toBeEnabled({ timeout: 15_000 });
   await press(alice.page, 'game-result-rematch');
   await readyFromSideboard(alice.page);
-  // Even alone against the AI, the next game does not open by itself.
-  await pressEnterGame(alice.page);
+  // Alone against the AI her Ready is the whole agreement, and walks her in.
+  await walkedIntoNextGame(alice.page);
   const game2 = await onNewBoard(game1);
   expect(botOf(game2), 'game 2 of the Bo3 the Rematch made plays the same bot deck').toEqual({ deck: first.deck, from: 'kept' });
   await aliceConcedes();
@@ -253,7 +253,7 @@ forgeTest(titled('against the AI in Classic: a Rematch keeps the bot’s deck, a
   // The AI took the Bo3 2-0. Rematch on its result screen: a new series, the same bot deck.
   await expect(rematch(alice)).toBeEnabled({ timeout: 15_000 });
   await press(alice.page, 'game-result-rematch');
-  await pressEnterGame(alice.page);
+  await walkedIntoNextGame(alice.page);
   const game3 = await onNewBoard(game2);
   expect(botOf(game3), 'a Rematch after a decided Bo3 plays the same bot deck').toEqual({ deck: first.deck, from: 'kept' });
   await aliceConcedes();

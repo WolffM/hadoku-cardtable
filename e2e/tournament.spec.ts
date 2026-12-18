@@ -41,7 +41,7 @@ import { type Friend as Player } from './play/browser.ts';
 import { concede } from './play/concede.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { openMyTable } from './play/rooms.ts';
-import { enterFromTablePage, enterMyGames, litCard, matchIdOf, ROOM_PAGE, serverLog, sideboardFromTablePage, toMyTable } from './play/board.ts';
+import { enterFromTablePage, enterMyGames, litCard, matchIdOf, ROOM_PAGE, serverLog, sideboardFromTablePage, toMyTable, walkedIntoNextGame } from './play/board.ts';
 import { concedeToResult, enableTournament, openRoomWithLeader, pickDeck, ready, sit, sitPickReady } from './play/tournament.ts';
 
 const forge = forgeAvailability();
@@ -97,13 +97,8 @@ forgeTest(
     await openMyTable(loser.page, roomUrl);
     await sideboardFromTablePage(loser.page, UI_TIMEOUT);
     for (const p of [winner, loser]) await p.page.getByTestId('sideboard-ready').click();
-    // The next game exists once both are ready, but neither screen opens it by itself.
-    for (const p of [winner, loser]) {
-      const enter = p.page.getByTestId('game-result-enter');
-      await expect(enter, `${p.name}: Enter game is offered`).toBeVisible({ timeout: UI_TIMEOUT });
-      await enter.click();
-    }
-    await loser.page.waitForURL(MATCH_URL, { timeout: UI_TIMEOUT });
+    // Both ready: the winner, who readied first, is carried in from the room; the loser from their step.
+    for (const p of [winner, loser]) await walkedIntoNextGame(p.page, UI_TIMEOUT);
     await expect(loser.page.locator('[aria-label="Game board"]'), 'game 2, back at the table').toBeVisible({ timeout: UI_TIMEOUT });
     games.push(matchIdOf(loser.page.url()));
     await concedeToResult(loser, winner);
@@ -281,11 +276,8 @@ forgeTest(
       await openMyTable(alice!.page, roomUrl);
       await sideboardFromTablePage(alice!.page, UI_TIMEOUT);
       await alice!.page.getByTestId('sideboard-ready').click();
-      // Even alone against the AI, the next game does not open by itself.
-      const enter = alice!.page.getByTestId('game-result-enter');
-      await expect(enter, `round ${round}: Enter game is offered`).toBeVisible({ timeout: UI_TIMEOUT });
-      await enter.click();
-      await alice!.page.waitForURL(MATCH_URL, { timeout: UI_TIMEOUT });
+      // Alone against the AI her Ready is the whole agreement, and walks her in.
+      await walkedIntoNextGame(alice!.page, UI_TIMEOUT);
       await expect(alice!.page.locator('[aria-label="Game board"]'), `round ${round}: game 2`).toBeVisible({ timeout: UI_TIMEOUT });
       await concede(alice!.page);
       await expect(alice!.page.getByTestId('game-result')).toBeVisible({ timeout: UI_TIMEOUT });

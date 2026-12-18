@@ -18,8 +18,8 @@
  *      the round's first game carries me onto its board, once, with no press of mine.
  *   3. Game 1 over: the result, whose one way on (Next) is the sideboard step, on the game's own
  *      page — no room page, no table page.
- *   4. Ready makes game 2, which waits behind exactly one Enter game, the same button, still on
- *      the game's own page; my press opens game 2.
+ *   4. Ready makes game 2 and walks me onto its board from the game's own page, with no further
+ *      press: no Enter game, no room page, no table page on the way.
  *   5. Once I have been at game 2, every way back from the room says Return to game, and the
  *      sideboard's address goes back to the table.
  *   6. The series over: the result stays until I press, its lit way on is Back to room, and that
@@ -83,7 +83,7 @@ async function expectLit(page: Page, kind: 'enter' | 'return' | 'sideboard' | nu
   else await expect(way, why).toHaveAttribute('data-door', kind, { timeout: UI_TIMEOUT });
 }
 
-forgeTest(titled('a drafted deck to a series’ end: Play lands on the room’s page with my table lit; the face-off, then game 1 carries me in; game 1 goes to its sideboard step and one Enter game into game 2 on the game’s own page; the series’ end goes back to the room'), async ({ browser, stack }) => {
+forgeTest(titled('a drafted deck to a series’ end: Play lands on the room’s page with my table lit; the face-off, then game 1 carries me in; game 1 goes to its sideboard step and Ready walks me into game 2 on the game’s own page; the series’ end goes back to the room'), async ({ browser, stack }) => {
   test.setTimeout(10 * 60_000);
 
   const origin = stack.origin;
@@ -168,25 +168,15 @@ forgeTest(titled('a drafted deck to a series’ end: Play lands on the room’s 
   expect(step!.height, 'the step has the whole height under the site’s bar, not a box in a column').toBeGreaterThan(viewport.height * 0.8);
   say(`3. game 1 conceded → result → Next → sideboard step ${Math.round(step!.width)}×${Math.round(step!.height)} of ${viewport.width}×${viewport.height}, still at ${new URL(game1).hash}; shift ${await shiftSince(page)}`);
 
-  /* ── 4. Ready makes game 2, which waits behind exactly one Enter game; my press opens it ── */
+  /* ── 4. Ready makes game 2 and walks me in: no Enter game, no other page on the way ── */
   await page.getByTestId('sideboard-ready').click();
-  const enter = page.getByTestId('game-result-enter');
-  await expect(enter, 'game 2 exists and waits behind Enter game').toBeVisible({ timeout: UI_TIMEOUT });
-  await expect(page.locator('[data-door]'), 'one way on, and it is Enter game').toHaveCount(1);
-  await expect(enter, 'the same plain button as on my table’s page').toHaveClass('lobby__go');
-  await expect(enter).toHaveAttribute('data-door', 'enter');
-  await page.waitForTimeout(1_500);
-  expect(page.url(), 'nothing walked me into game 2').toBe(game1);
-  await expect(page.getByTestId('table-page'), 'no table page').toHaveCount(0);
-  await expect(page.getByTestId('pod-tables'), 'no room page').toHaveCount(0);
-  say(`4. Ready → game 2 waits behind Enter game, on ${new URL(game1).hash}; shift ${await shiftSince(page)}`);
-  await enter.click();
   await page.waitForURL((url) => MATCH_URL.test(url.toString()) && url.toString() !== game1, { timeout: UI_TIMEOUT });
-  await expect(board, 'my one press opened game 2').toBeVisible({ timeout: UI_TIMEOUT });
+  await expect(board, 'my Ready opened game 2').toBeVisible({ timeout: UI_TIMEOUT });
+  await expect(page.getByTestId('game-result-enter'), 'no Enter game').toHaveCount(0);
   const game2 = new URL(page.url()).hash;
   expect(offRoad(), 'from game 1 to game 2 the page was only ever on a game’s address: no room page, no table page').toEqual([]);
   await expect(page.getByTestId('table-seats'), 'no face-off between games').toHaveCount(0);
-  say(`4. one press → entered ${game2}, road ${JSON.stringify(road)}; shift ${await shiftSince(page)}`);
+  say(`4. Ready → entered ${game2}, road ${JSON.stringify(road)}; shift ${await shiftSince(page)}`);
 
   /* ── 5. Been at game 2: every way back says Return to game ───────── */
   await page.evaluate((hash) => (window.location.hash = hash), tableHash);

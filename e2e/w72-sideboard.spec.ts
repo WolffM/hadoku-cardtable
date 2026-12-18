@@ -3,10 +3,10 @@
  *
  *   A 1v1 constructed room: every series starts as Bo1. Game 1 ends, and both
  *   players press Rematch, which makes the series Bo3. Each sees the sideboard
- *   step with their own 75, and one swaps a card. Game 2 exists once both are
- *   Ready, but neither screen opens it by itself: each
- *   presses "Enter game" on their own screen, and only then does game 2 start
- *   with the swapped deck, the loser of game 1 asked play-or-draw. Game 2
+ *   step with their own 75, and one swaps a card. Ready is the way into
+ *   game 2 (the operator, 2026-12-17): whoever readies first waits in the room,
+ *   the other's Ready starts it, and both are walked in with no Enter game press,
+ *   onto the swapped deck, the loser of game 1 asked play-or-draw. Game 2
  *   leaves the series 1-1, so the sideboard step opens with no Rematch press.
  *
  * `[w72-sideboard]` lines are the evidence: which screen pressed what, and
@@ -14,7 +14,7 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { enterMatch, makeTitled, press, serverLog, matchIdOf } from './play/board.ts';
+import { enterMatch, makeTitled, press, serverLog, waitsInRoom, walkedIntoNextGame, matchIdOf } from './play/board.ts';
 import { openFriend, type Friend } from './play/browser.ts';
 import { concede } from './play/concede.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
@@ -34,7 +34,7 @@ async function loserConcedes(alice: Friend, bob: Friend, loser: Friend): Promise
 
 forgeTest(
   titled(
-    'Bo1 → Rematch opens the sideboard step, a swap carries into game 2 once both press Enter game, the loser of game 1 is asked play-or-draw; at 1-1 it opens with no Rematch press',
+    'Bo1 → Rematch opens the sideboard step, a swap carries into game 2, which both Readys walk into with no Enter game press, the loser of game 1 is asked play-or-draw; at 1-1 it opens with no Rematch press',
   ),
   async ({ browser, stack }) => {
     test.setTimeout(8 * 60_000);
@@ -72,26 +72,22 @@ forgeTest(
     console.log(`[w72-sideboard] alice swapped a card into her main (${mainCountBefore} -> changed)`);
 
     /* ── both ready the sideboard step: Ready is reachable, no scroll ── */
-    for (const f of [alice, bob]) {
-      const readyButton = f.page.getByTestId('sideboard-ready');
-      await expect(readyButton, `${f.name}: Ready is still in the viewport`).toBeInViewport();
-      await readyButton.click();
-    }
-    for (const f of [alice, bob]) await expect(f.page.getByTestId('sideboard-ready')).toHaveAttribute('aria-pressed', 'true');
+    for (const f of [alice, bob]) await expect(f.page.getByTestId('sideboard-ready'), `${f.name}: Ready is still in the viewport`).toBeInViewport();
 
-    /* ── game 2 exists server-side, but neither screen jumps to it ── */
-    // by itself — each presses "Enter game" on its own screen (the operator,
-    // 2026-11-16: "the next game does not open by itself; players click to
-    // enter it").
+    /* ── Ready is the way into game 2 (the operator, 2026-12-17) ── */
+    // Alice's Ready, with bob still sideboarding, takes her back to the room; bob's completes the
+    // pair and walks him in from his step, and the room carries alice in. Nobody presses Enter game.
     const isNewMatch = (url: URL): boolean => ![undefined, match1].includes(matchIdOf(url.href));
-    for (const f of [alice, bob]) await expect(f.page.getByTestId('game-result-enter'), `${f.name}: Enter game is offered`).toBeVisible({ timeout: 30_000 });
-    for (const f of [alice, bob]) expect(isNewMatch(new URL(f.page.url())), `${f.name}: still on game 1's URL — no auto-navigate`).toBe(false);
-    console.log('[w72-sideboard] game 2 exists; neither screen has navigated — Enter game is offered on both');
+    await alice.page.getByTestId('sideboard-ready').click();
+    await waitsInRoom(alice.page);
+    expect(matchIdOf(bob.page.url()), 'bob is still on game 1’s address, sideboarding').toBe(match1);
+    console.log('[w72-sideboard] alice readied first: she waits in the room');
 
     /* ── game 2 starts; bob (game 1's loser) is asked play-or-draw ────── */
-    for (const f of [alice, bob]) await press(f.page, 'game-result-enter');
+    await bob.page.getByTestId('sideboard-ready').click();
     await alice.page.waitForURL(isNewMatch, { timeout: 120_000 });
     await bob.page.waitForURL(isNewMatch, { timeout: 120_000 });
+    for (const f of [alice, bob]) await walkedIntoNextGame(f.page);
     const match2 = matchIdOf(alice.page.url());
     expect(match2, 'a fresh Forge match, not game 1 again').not.toBe(match1);
     expect(matchIdOf(bob.page.url())).toBe(match2);

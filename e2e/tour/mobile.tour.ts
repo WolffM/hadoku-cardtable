@@ -786,8 +786,7 @@ test('tournament: lobby, face-off, hub and bracket, standings', async ({ browser
         await shot(alice.page, 'tourney2-sideboard', T('#/match/<id>', 'tournament Bo3: the sideboard step between games'), { full: true });
         const game1 = alice.page.url();
         for (const f of [alice, bob]) await tapOn(f.page.getByTestId('sideboard-ready'));
-        // The next game exists once both are ready, and neither screen opens it: each enters it with a press.
-        for (const f of [alice, bob]) await tapOn(f.page.getByTestId('game-result-enter'), { timeout: 60_000 });
+        // Both ready: each is walked into the next game, alice from the room she waited in.
         for (const f of [alice, bob]) {
           await f.page.waitForURL((address) => MATCH_URL.test(address.toString()) && address.toString() !== game1, { timeout: 60_000 });
           await f.page.locator('[aria-label="Game board"]').waitFor({ timeout: 60_000 });

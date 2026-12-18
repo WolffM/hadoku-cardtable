@@ -10,12 +10,11 @@
  * chrome shell as `'match'` (`chrome/shell.ts`'s `data-shell`), so a narrow portrait viewport hides
  * the site's top bar on bob's lobby path the same as it does on alice's in-game one.
  *
- * The operator, elsewhere: *"the next game does not open by itself; players click to enter it."*
- * Once both are Ready, game 2 exists server-side, but NEITHER screen jumps to it — alice's (the
- * match route) and bob's (the room route) each draw "Enter game" (`data-testid="game-result-enter"`,
- * `series/GameResultScreen.tsx`'s `SeriesEnterNext`) and stay until pressed. Both learn the next
- * game through the SAME `roomFeed().follow` subscription (`TableSideboard.tsx` now follows it
- * directly, same as `GameResultScreen`), not a fixed poll.
+ * The operator, 2026-12-17: *"when i click ready, it should take me into the game immediately if my
+ * opponent is also ready. otherwise it can take me back to the lobby until my opponent is ready."*
+ * Alice readies first, on the match screen, and is taken to the room; bob's Ready, on the lobby's
+ * step, completes the pair and walks him into game 2 from there, and the room carries alice in.
+ * Neither presses "Enter game".
  *
  * `[w122f-lobby]` lines are the evidence.
  */
@@ -23,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { enterMatch, makeTitled, press, pressIntoGame2, resizeWindow, roomIdOfUrl, serverLog, MATCH_URL, matchIdOf } from './play/board.ts';
+import { enterMatch, makeTitled, press, resizeWindow, roomIdOfUrl, serverLog, waitsInRoom, walkedIntoNextGame, matchIdOf } from './play/board.ts';
 import { openFriend } from './play/browser.ts';
 import { concede } from './play/concede.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
@@ -35,7 +34,7 @@ const say = (line: string): void => console.log(`[w122f-lobby] ${line}`);
 
 forgeTest(
   titled(
-    'sideboarding from the room lobby is the same panel as the in-game step, and neither screen opens game 2 by itself',
+    'sideboarding from the room lobby is the same panel as the in-game step, and Ready walks both into game 2 from either',
   ),
   async ({ browser, stack }) => {
     test.setTimeout(6 * 60_000);
@@ -108,35 +107,20 @@ forgeTest(
     if (aliceViewport !== null) await resizeWindow(alice.page, aliceViewport);
     if (bobViewport !== null) await resizeWindow(bob.page, bobViewport);
 
-    /* ── both ready: game 2 exists, but neither screen opens it by itself ── */
-    for (const f of [alice, bob]) await f.page.getByTestId('sideboard-step').getByTestId('sideboard-ready').click();
-    for (const f of [alice, bob]) {
-      await expect(f.page.getByTestId('sideboard-step').getByTestId('sideboard-ready'), `${f.name}: Ready took`).toHaveAttribute('aria-pressed', 'true', {
-        timeout: 15_000,
-      });
-    }
-    say('both readied the sideboard step');
-
-    // Alice draws `SeriesEnterNext` off the match screen's own table read.
-    const aliceEnter = alice.page.getByTestId('game-result-enter');
-    await expect(aliceEnter, 'alice: Enter game is offered').toBeVisible({ timeout: 90_000 });
-
-    // Bob's sideboard screen draws the same `SeriesEnterNext`, off its own feed-driven table read.
-    await expect(bob.page.getByTestId('game-result-enter'), 'bob: Enter game is offered').toBeVisible({ timeout: 90_000 });
-    // Alice is still on game 1's URL; bob is still on the room's.
-    expect(alice.page.url(), 'alice: no auto-navigate from the match screen').not.toMatch(/#\/match\/(?!m-[0-9a-f]{12}$)/);
-    expect(matchIdOf(alice.page.url()), 'alice: still game 1’s own URL').toBe(match1);
-    expect(bob.page.url(), 'bob: no auto-navigate from the sideboard screen').toMatch(new RegExp(`/room/${roomId}/table/[^/]+/sideboard$`));
-    say('game 2 exists; neither screen navigated — each offers its own way in');
-
-    await Promise.all([aliceEnter.click(), pressIntoGame2(bob.page, MATCH_URL, 60_000)]);
+    /* ── Ready is the way into game 2, from either path ── */
+    await alice.page.getByTestId('sideboard-step').getByTestId('sideboard-ready').click();
+    await waitsInRoom(alice.page);
+    expect(bob.page.url(), 'bob: still on his sideboard step').toMatch(new RegExp(`/room/${roomId}/table/[^/]+/sideboard$`));
+    say('alice readied first: she waits in the room');
+    await bob.page.getByTestId('sideboard-step').getByTestId('sideboard-ready').click();
+    for (const f of [alice, bob]) await walkedIntoNextGame(f.page);
     const isNewMatch = (url: string): boolean => ![undefined, match1].includes(matchIdOf(url));
     await alice.page.waitForURL((u) => isNewMatch(u.href), { timeout: 60_000 });
     await bob.page.waitForURL((u) => isNewMatch(u.href), { timeout: 60_000 });
     const match2 = matchIdOf(alice.page.url());
     expect(match2, 'a fresh match, not game 1 again').not.toBe(match1);
     expect(matchIdOf(bob.page.url())).toBe(match2);
-    say(`game 2 live: ${match2}, after both pressed their own way in`);
+    say(`game 2 live: ${match2}, both walked in by their Ready`);
     expect(serverLog(stack).find((r) => r.evt === 'room-match-started' && r.matchId === match2), 'the server actually started game 2').toBeTruthy();
   },
 );

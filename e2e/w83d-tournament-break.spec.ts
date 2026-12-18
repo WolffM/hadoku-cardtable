@@ -14,7 +14,7 @@
  */
 import { expect, test, type Browser } from '@playwright/test';
 
-import { enterFromTablePage, enterMyGames, litCard, makeTitled, pressDoor, ROOM_PAGE, roomIdOfUrl, sideboardFromTablePage, MATCH_URL, matchIdOf } from './play/board.ts';
+import { enterFromTablePage, enterMyGames, litCard, makeTitled, pressDoor, ROOM_PAGE, roomIdOfUrl, sideboardFromTablePage, walkedIntoNextGame, MATCH_URL, matchIdOf } from './play/board.ts';
 import { type Friend } from './play/browser.ts';
 import { forgeAvailability, forgeTest, matchPid, type PlayStack } from './play/harness.ts';
 import { openMyTable } from './play/rooms.ts';
@@ -71,8 +71,8 @@ async function finishRound(r: Round, loser: Friend, winner: Friend): Promise<voi
       await sideboardFromTablePage(p.page, UI_TIMEOUT);
       await p.page.getByTestId('sideboard-ready').click({ timeout: UI_TIMEOUT });
     }
-    // The next game exists once both are ready, but neither screen opens it by itself.
-    for (const p of [winner, loser]) await p.page.getByTestId('game-result-enter').click({ timeout: UI_TIMEOUT });
+    // Both ready: the winner, who readied first, is carried in from the room; the loser from their step.
+    for (const p of [winner, loser]) await walkedIntoNextGame(p.page, UI_TIMEOUT);
     for (const p of [winner, loser]) await expect(board(p), `${p.name}: game ${game + 2}`).toBeVisible({ timeout: UI_TIMEOUT });
   }
   for (const p of [winner, loser]) {

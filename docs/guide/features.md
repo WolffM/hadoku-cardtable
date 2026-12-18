@@ -174,7 +174,7 @@ Decks keep their own size and colours, and the game its own life (20 unless the
 rules say otherwise). It cannot be combined with a **Command zone** of the deck's
 own.
 
-**In a tournament.** A round's first game carries both its players onto the board when it starts, wherever they are in the room, once; a player who leaves it is never pulled back, and every later game waits for their own **Enter game**. A tournament room's bracket, standings and podium show what people played: a game between two bots, and a bot no person met, are not drawn, in any phase; the standings keep the server's places, and each bot's record counts all its games.
+**In a tournament.** Each game of a round carries both its players onto the board when it starts, wherever they are in the room, once; a player who leaves it is never pulled back, and has **Return to game** on their table. Between the games of a series, **Ready** on the sideboard step is the way into the next one: it opens at once for the player whose Ready completes the pair, and the one who readied first waits in the room and is carried in. A tournament room's bracket, standings and podium show what people played: a game between two bots, and a bot no person met, are not drawn, in any phase; the standings keep the server's places, and each bot's record counts all its games.
 
 **What it does not do.** No card image ever ships in this repo. A card's art
 is looked up live, from a CDN mirror or from Scryfall, never committed
