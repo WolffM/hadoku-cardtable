@@ -46,7 +46,7 @@ interface AbilityCost {
 	by: string[];
 }
 
-/** A `ManaCost.serialize`d cost as its parts read: `3 U`. */
+/** A `ManaCost.serialize`d cost as its parts read, the generic amount then each shard by Forge's name: `3 BLUE`. */
 const read = (serialized: string): string => serialized.split('\u0006').filter((p) => p !== '').join(' ');
 
 /** The latest `abilityCosts` snapshot `seat` was sent, by card id, or null when none has been. */
@@ -87,12 +87,12 @@ forgeDescribe('w187c ability-cost: the frame names what each permanent’s activ
 					expect(costs, `seat ${seat} was sent an abilityCosts snapshot`).not.toBeNull();
 					const told = (id: number) => (costs!.get(id) ?? []).map((c) => ({ cost: read(c.cost), printed: read(c.printed), by: c.by }));
 					expect(told(logbook.id), `seat ${seat}: Tamiyo's Logbook with two other artifacts costs {3}{U}, printed {5}{U}`).toEqual([
-						{ cost: '3 U', printed: '5 U', by: ["Tamiyo's Logbook"] },
+						{ cost: '3 BLUE', printed: '5 BLUE', by: ["Tamiyo's Logbook"] },
 					]);
-					expect(told(theirs.id), `seat ${seat}: seat 1's Logbook with one other artifact costs {4}{U}`).toEqual([{ cost: '4 U', printed: '5 U', by: ["Tamiyo's Logbook"] }]);
+					expect(told(theirs.id), `seat ${seat}: seat 1's Logbook with one other artifact costs {4}{U}`).toEqual([{ cost: '4 BLUE', printed: '5 BLUE', by: ["Tamiyo's Logbook"] }]);
 					expect(told(guildmage.id), `seat ${seat}: both of the Guildmage's abilities cost {1} less under Heartstone`).toEqual([
-						{ cost: '1 W', printed: '2 W', by: ['Heartstone'] },
-						{ cost: '1 U', printed: '2 U', by: ['Heartstone'] },
+						{ cost: '1 WHITE', printed: '2 WHITE', by: ['Heartstone'] },
+						{ cost: '1 BLUE', printed: '2 BLUE', by: ['Heartstone'] },
 					]);
 					expect(unchanged.filter((c) => costs!.has(c.id)).map((c) => c.name), `seat ${seat}: a permanent whose abilities cost what is printed is not named`).toEqual([]);
 				}
