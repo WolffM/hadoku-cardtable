@@ -23,6 +23,7 @@ import {
   ApplyDeltaSchema,
   CantBlockSchema,
   ConditionMetSchema,
+  AbilityCostsSchema,
   PrintedTypesSchema,
   LifePayingSchema,
   DamageSchema,
@@ -629,6 +630,31 @@ describe('Tier C — counteredStackItems (AE27)', () => {
       payload: { gameView: FULL_SYNC.packet.newObjects, sequenceNumber: FULL_SYNC.packet.seq, counteredStackItems: [101] },
     });
     expect(view.success && view.data.payload.counteredStackItems).toEqual([101]);
+  });
+});
+
+describe('Tier C — abilityCosts', () => {
+  const cost = { cost: '3\u0006BLUE', printed: '5\u0006BLUE', by: ["Tamiyo's Logbook"] };
+
+  it('accepts a row per permanent with at least one changed cost, and rejects anything else', () => {
+    expect(AbilityCostsSchema.safeParse([]).success).toBe(true);
+    expect(AbilityCostsSchema.safeParse([{ card: 101, costs: [cost, { ...cost, by: [] }] }]).success).toBe(true);
+    expect(AbilityCostsSchema.safeParse([{ card: 101, costs: [] }]).success).toBe(false);
+    expect(AbilityCostsSchema.safeParse([{ card: 101, costs: [{ cost: '3', printed: '5' }] }]).success).toBe(false);
+    expect(AbilityCostsSchema.safeParse([{ card: 101, costs: [cost], tip: 'x' }]).success).toBe(false);
+  });
+
+  it('is optional on setGameView and applyDelta, and carried when present', () => {
+    const abilityCosts = [{ card: 101, costs: [cost] }];
+    const view = SetGameViewSchema.safeParse({
+      kind: 'notify',
+      method: 'setGameView',
+      payload: { gameView: FULL_SYNC.packet.newObjects, sequenceNumber: FULL_SYNC.packet.seq, abilityCosts },
+    });
+    expect(view.success && view.data.payload.abilityCosts).toEqual(abilityCosts);
+    const delta = ApplyDeltaSchema.safeParse({ kind: 'notify', method: 'applyDelta', payload: { packet: DELTA.packet, abilityCosts } });
+    expect(delta.success && delta.data.payload.abilityCosts).toEqual(abilityCosts);
+    expect(SetGameViewSchema.safeParse({ kind: 'notify', method: 'setGameView', payload: { gameView: FULL_SYNC.packet.newObjects, sequenceNumber: FULL_SYNC.packet.seq } }).success).toBe(true);
   });
 });
 

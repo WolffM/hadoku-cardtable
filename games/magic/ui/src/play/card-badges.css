@@ -506,6 +506,14 @@
   border-color: var(--danger-ink);
 }
 
+/* A permanent's ability cost (`CostNow`'s `rail`) is a chip of the tag rail: in its row, as wide as its pips. */
+.board-card__tags > .board-card__cost {
+  position: static;
+  flex-shrink: 0;
+  min-width: 0;
+  max-width: 100%;
+}
+
 /* A picked card's check takes the same corner: it steps below the cost. */
 .board-card:has(> .board-card__cost) > .board-card__picked {
   top: calc(3.5% + 18px);

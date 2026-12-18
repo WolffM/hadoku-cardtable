@@ -472,6 +472,21 @@ describe('conditionMet', () => {
 	});
 });
 
+describe('abilityCosts', () => {
+	it('tells every seat what a permanent’s abilities cost now, and drops a card in the other seat’s hand, on both state frames', () => {
+		const { gameView, onField, inTheirHand } = fixture;
+		const costs = [{ cost: '3\u0006BLUE', printed: '5\u0006BLUE', by: ["Tamiyo's Logbook"] }];
+		const abilityCosts = [{ card: onField, costs }, { card: inTheirHand, costs }];
+		expect(project(0, 'setGameView', { gameView, sequenceNumber: 1, abilityCosts }).payload.abilityCosts).toEqual([{ card: onField, costs }]);
+		expect(project(0, 'applyDelta', { packet: EMPTY_PACKET, abilityCosts }).payload.abilityCosts).toEqual([{ card: onField, costs }]);
+		expect(project(1, 'applyDelta', { packet: EMPTY_PACKET, abilityCosts }).payload.abilityCosts).toEqual(abilityCosts);
+	});
+
+	it('leaves the field off a frame that carried none', () => {
+		expect('abilityCosts' in project(0, 'setGameView', { gameView: fixture.gameView, sequenceNumber: 1 }).payload).toBe(false);
+	});
+});
+
 describe('deaths', () => {
 	it('keeps the deaths of cards this seat is sent, and rides applyDelta', () => {
 		const { onField, inTheirHand } = fixture;
@@ -566,6 +581,7 @@ describe('the siblings beside both state frames', () => {
 				[1, 4],
 			],
 			conditionMet: [onField, faceDown, inTheirHand],
+			abilityCosts: [onField, faceDown, inTheirHand].map((card) => ({ card, costs: [{ cost: '1', printed: '2', by: ['whole'] }] })),
 			damage: [
 				[onField, inTheirHand, 3],
 				[inTheirHand, onField, 1],
@@ -619,6 +635,7 @@ describe('the siblings beside both state frames', () => {
 				[1, 4],
 			],
 			conditionMet: [onField],
+			abilityCosts: [{ card: onField, costs: [{ cost: '1', printed: '2', by: ['whole'] }] }],
 			damage: [[onField, -1, 3]],
 			deaths: [[onField, 'DESTROYED']],
 			faceDamage: [

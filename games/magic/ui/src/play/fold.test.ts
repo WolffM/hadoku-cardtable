@@ -218,6 +218,17 @@ describe('conditionMet', () => {
   });
 });
 
+describe('abilityCosts', () => {
+  it('is empty before any packet carries it, replaced by each that does, kept by one that does not', () => {
+    const cost = { cost: '3\u0006BLUE', printed: '5\u0006BLUE', by: ["Tamiyo's Logbook"] };
+    expect(foldPackets([opening!]).abilityCosts.size).toBe(0);
+    const first = { ...opening!, abilityCosts: [{ card: 87, costs: [cost] }] };
+    expect([...foldPackets([first, { ...delta!, abilityCosts: [{ card: 91, costs: [cost, cost] }] }]).abilityCosts]).toEqual([[91, [cost, cost]]]);
+    expect(foldPackets([first, delta!]).abilityCosts.get(87)).toEqual([cost]);
+    expect(foldPackets([first, { ...delta!, abilityCosts: [] }]).abilityCosts.size).toBe(0);
+  });
+});
+
 describe('the side tables', () => {
   const TABLES = [
     'stackTargetSpells',
@@ -233,16 +244,17 @@ describe('the side tables', () => {
     'printedPT',
     'lifePaying',
     'conditionMet',
+    'abilityCosts',
   ];
 
-  it('sideTables hands on all 13 tables a fold holds, each the same object, and nothing else', () => {
+  it('sideTables hands on all 14 tables a fold holds, each the same object, and nothing else', () => {
     const fold = foldPackets([{ ...opening!, conditionMet: [87], printedPT: [[87, 2, 2]] }]);
     const tables = sideTables(fold);
     expect(Object.keys(tables).sort()).toEqual([...TABLES].sort());
     for (const key of TABLES) expect(tables[key as keyof typeof tables], key).toBe(fold[key as keyof typeof fold]);
   });
 
-  it('an empty fold holds the same 13, each empty', () => {
+  it('an empty fold holds the same 14, each empty', () => {
     const { state, seq, skippedDeltas, ...tables } = emptyFold();
     expect([state.size, seq, skippedDeltas]).toEqual([0, 0, 0]);
     expect(Object.keys(tables).sort()).toEqual([...TABLES].sort());

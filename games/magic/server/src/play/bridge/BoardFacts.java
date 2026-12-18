@@ -402,6 +402,82 @@ final class BoardFacts {
         if (printedPT != null) { payload.add("printedPT", printedPT); }
         final JsonArray conditionMet = conditionMetJson(game);
         if (conditionMet != null) { payload.add("conditionMet", conditionMet); }
+        final JsonArray abilityCosts = orNull("abilityCosts", () -> abilityCostsJson(game));
+        if (abilityCosts != null) { payload.add("abilityCosts", abilityCosts); }
+    }
+
+    /**
+     * What each permanent's activated abilities cost now, where that is not what is printed: {@code
+     * {card, costs: [{cost, printed, by}]}}, one entry per changed ability in the card's own order,
+     * {@code cost} and {@code printed} as {@code ManaCost.serialize} writes a view's, {@code by} the
+     * cards that changed it — the permanent itself for its ability's own reduction (Tamiyo's Logbook,
+     * {1} less for each other artifact), a static's card for the rest (Heartstone, Suppression Field).
+     * Never on the view: Forge's {@code CardView} has a card's mana cost and no ability's. The
+     * arithmetic is {@link CostSteps}', as a held spell's is, for the permanent's controller; an
+     * ability activated from another zone (channel) is not the permanent's. Each ability is asked as
+     * a copy, so nothing the game thread reads is written here. A permanent nothing changes is not
+     * named, a face-down one never read. A full snapshot each time.
+     *
+     * <p>An ability whose cost Forge cannot work out outside its activation is left out and reported
+     * once by card; a move under the read fails the whole read, and the frame goes without the field.
+     */
+    static JsonArray abilityCostsJson(final Game game) {
+        final JsonArray out = new JsonArray();
+        if (game == null) { return out; }
+        final List<forge.game.card.Card> around = new ArrayList<>(game.getCardsIn(ZoneType.Battlefield));
+        around.addAll(game.getCardsIn(ZoneType.Stack));
+        around.addAll(game.getCardsIn(ZoneType.Command));
+        final List<forge.game.staticability.StaticAbility> statics = CostSteps.statics(around);
+        // A static for spells alone (Thalia, a Medallion: most of them) changes no ability, and no ability is copied to ask it.
+        statics.removeIf((st) -> "Spell".equals(st.getParam("Type")));
+        for (final forge.game.player.Player p : game.getPlayers()) {
+            for (final forge.game.card.Card c : p.getCardsIn(ZoneType.Battlefield)) {
+                if (c.isFaceDown()) { continue; }
+                final JsonArray costs = new JsonArray();
+                for (final SpellAbility sa : c.getSpellAbilities()) {
+                    if (!sa.isActivatedAbility() || sa.getPayCosts() == null || sa.getRestrictions().getZone() != ZoneType.Battlefield) { continue; }
+                    if (statics.isEmpty() && !CostSteps.changesItself(sa)) { continue; }
+                    final JsonObject changed = abilityCostChanged(sa, c, p, statics);
+                    if (changed != null) { costs.add(changed); }
+                }
+                if (costs.isEmpty()) { continue; }
+                final JsonObject row = new JsonObject();
+                row.addProperty("card", c.getId());
+                row.add("costs", costs);
+                out.add(row);
+            }
+        }
+        return out;
+    }
+
+    /** The card names with an ability whose cost Forge threw on, each reported once. */
+    private static final Set<String> UNASKABLE_COSTS = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** One ability's {@code {cost, printed, by}} for {@link #abilityCostsJson}, or null when it costs {@code p} what is printed or cannot be asked. */
+    private static JsonObject abilityCostChanged(final SpellAbility sa, final forge.game.card.Card c, final forge.game.player.Player p, final List<forge.game.staticability.StaticAbility> statics) {
+        try {
+            final SpellAbility asked = sa.copy(c, p, true);
+            if (asked == null) { return null; }
+            asked.setActivatingPlayer(p);
+            final java.util.LinkedHashSet<String> by = new java.util.LinkedHashSet<>();
+            final String printed = forge.card.mana.ManaCost.serialize(new forge.game.mana.ManaCostBeingPaid(asked.getPayCosts().getTotalMana()).toManaCost());
+            final String now = forge.card.mana.ManaCost.serialize(CostSteps.costUnder(asked, statics, by));
+            if (now.equals(printed)) { return null; }
+            final JsonObject o = new JsonObject();
+            o.addProperty("cost", now);
+            o.addProperty("printed", printed);
+            final JsonArray sources = new JsonArray();
+            by.forEach(sources::add);
+            o.add("by", sources);
+            return o;
+        } catch (final java.util.ConcurrentModificationException moved) {
+            throw moved;
+        } catch (final RuntimeException e) {
+            if (UNASKABLE_COSTS.add(c.getName())) {
+                System.err.println("[bridge] an ability cost of " + c.getName() + " cannot be asked outside its activation (" + e + ")");
+            }
+            return null;
+        }
     }
 
     /**

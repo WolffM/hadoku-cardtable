@@ -140,6 +140,13 @@ export interface BoardCard {
    */
   conditionMet?: true;
   /**
+   * The operator, 2026-12-17: *"for artifacts with conditional costs, it should show the updated cost on
+   * the card (similar to how updated mana costs are shown on cards in hand)"*. What this permanent's
+   * activated abilities cost now (`BoardFacts.java`'s `abilityCosts`), one per ability Forge would
+   * charge differently from what is printed, in the card's own order. Absent when none differs.
+   */
+  abilityCosts?: readonly { readonly tokens: readonly string[]; readonly change: 'less' | 'more' | 'same'; readonly tip: string }[];
+  /**
    * The operator: *"i played 'Cry of Contrition' which has haunt. i expect
    * to see the 'haunt' keyword on my creature … is there an easier way to
    * always get that effect name to popup rather than having to hardcode all

@@ -836,6 +836,22 @@ export const LifePayingSchema = z.array(z.tuple([JavaInt, JavaInt]));
 export type LifePaying = z.infer<typeof LifePayingSchema>;
 
 /**
+ * What each permanent's activated abilities cost now, where that is not what is printed
+ * (`BoardFacts.java`'s `abilityCostsJson`): one row per permanent, one entry per changed ability in
+ * the card's own order, `cost` and `printed` `ManaCost.serialize`'d like a view's `ManaCost`, `by`
+ * the cards that changed it (Tamiyo's Logbook for its own reduction, Heartstone for a static's). A
+ * permanent's cost is public: every seat is sent it. A full snapshot each time.
+ */
+export const AbilityCostsSchema = z.array(
+  z.strictObject({
+    card: JavaInt,
+    costs: z.array(z.strictObject({ cost: z.string(), printed: z.string(), by: z.array(z.string()) })).min(1),
+  }),
+);
+
+export type AbilityCosts = z.infer<typeof AbilityCostsSchema>;
+
+/**
  * The bridge's tenth addition beside the packet: the ids of the cards in a hand, on a battlefield, in a
  * graveyard or in exile whose own conditional ability works there and is on right now — metalcraft,
  * threshold, delirium, hellbent, "as long as you control …" (`BoardFacts.java`'s `conditionMetJson`,
@@ -926,6 +942,7 @@ export const StateSiblingsSchema = z.strictObject({
   printedPT: PrintedPTSchema.optional(),
   lifePaying: LifePayingSchema.optional(),
   conditionMet: ConditionMetSchema.optional(),
+  abilityCosts: AbilityCostsSchema.optional(),
 });
 
 export type StateSiblings = z.infer<typeof StateSiblingsSchema>;

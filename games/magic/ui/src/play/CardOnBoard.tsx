@@ -401,6 +401,7 @@ export const CardOnBoard = memo(function CardOnBoard({
           choices={onBattlefield ? (entry.choices ?? []) : []}
           states={onBattlefield ? (entry.states ?? []) : []}
           waiting={onBattlefield ? (entry.waiting ?? []) : []}
+          costs={onBattlefield ? entry.abilityCosts : undefined}
           grants={held?.grants}
           seen={(slot === 'hand' || libraryTop) && entry.seenByOpponent === true}
         />

@@ -1115,6 +1115,8 @@ export function createProjector(viewer: number | null | typeof EVERY_PLAYER = nu
 		lifePaying: (rows) => rows,
 		// Whether a card's condition is on would say what it is, so only for the faces this seat may read.
 		conditionMet: (ids) => ids.filter((id) => granted(id) === 'full'),
+		// What a permanent's abilities cost now is public, for the permanents this seat may read.
+		abilityCosts: (rows) => rows.filter((row) => granted(row.card) === 'full'),
 	};
 
 	function siblingsSeen(payload: StateSiblings): StateSiblings {

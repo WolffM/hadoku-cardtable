@@ -374,10 +374,13 @@ export function CardTags({
   choices,
   states,
   waiting,
+  costs = [],
   grants = [],
   seen = false,
 }: {
   entry: BoardCard;
+  /** What the permanent's activated abilities cost now (`BoardCard.abilityCosts`), each drawn by {@link CostNow}. */
+  costs?: NonNullable<BoardCard['abilityCosts']>;
   choices: readonly BoardCardChoice[];
   /** What Forge tracks the permanent is in (`BoardCard.states`). */
   states: readonly BoardCardState[];
@@ -391,6 +394,10 @@ export function CardTags({
   const waits = sameMarks(waiting, (w) => w.kind).map((group) => ({ kind: group[0]!.kind, count: group.length, tip: listed(group.map(waitingTip)) }));
   /** Each tag: its key, what the "+N" chip says for it, and its chip. */
   const tags: { key: string; said: string; chip: ReactNode }[] = [
+    ...costs.map((cost, i) => {
+      const key = `cost:${i}:${cost.tokens.join(' ')}`;
+      return { key, said: cost.tip, chip: <CostNow key={key} entry={entry} cost={cost} rail /> };
+    }),
     ...waits.map((w) => ({
       key: `effect:${w.kind}`,
       said: w.tip,
@@ -470,26 +477,29 @@ export function CardTags({
 }
 
 /**
- * What a held card costs NOW (`HeldTags.cost`), as pips over the cost printed at the top of the card,
- * where a cost is read. At least as
+ * What a cost is NOW, as pips. A held card's (`HeldTags.cost`) is drawn over the cost printed at the
+ * top of the card, where a cost is read, at least as
  * wide as the printed cost (`--printed-pips`, `card-badges.css`), so none of it shows beside the one that replaced it.
+ * A permanent's activated ability's (`BoardCard.abilityCosts`, `rail`) is a chip of the tag rail
+ * (`CardTags`): the card's own printed cost is not the ability's, so nothing is covered.
  */
-export function CostNow({ entry, cost }: { entry: BoardCard; cost: NonNullable<HeldTags['cost']> }) {
+export function CostNow({ entry, cost, rail = false }: { entry: BoardCard; cost: NonNullable<HeldTags['cost']>; rail?: boolean }) {
+  const Chip = rail ? 'li' : 'span';
   return (
-    <span
+    <Chip
       className="board-card__cost"
       data-cost={cost.tokens.join(' ')}
       data-cost-change={cost.change}
       data-tip={cost.tip}
-      aria-label={`${entry.card.name} costs ${cost.tokens.join(' ')}`}
-      style={{ '--printed-pips': entry.card.manaCost.length } as CSSProperties}
+      aria-label={`${entry.card.name}${rail ? ': an ability' : ''} costs ${cost.tokens.join(' ')}`}
+      style={rail ? undefined : ({ '--printed-pips': entry.card.manaCost.length } as CSSProperties)}
     >
       {/* The capsule already carries its own `data-tip` (why the cost changed);
           a native tooltip on one pip would only repeat the glyph it sits on. */}
       {cost.tokens.map((token, i) => (
         <ManaPip key={`${token}-${i}`} token={token} titled={false} />
       ))}
-    </span>
+    </Chip>
   );
 }
 

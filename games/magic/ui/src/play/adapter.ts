@@ -171,6 +171,7 @@ import type {
   ChoiceKind, CombatBand, DamageHit, DeathCause, FaceHit, PlayerClock, RelationKind, SeatRename, StackEntry, StateKind,
 } from './board-view.ts';
 import { hasKeyword, keywordName } from './card-words.ts';
+import { costTip } from './tip/words.ts';
 import { prop, readInt, type Tagged, type WireObject } from './wire.ts';
 
 /** Forge's `CardView.toString()`, `<name> (<id>)`: how `Cloner` names its card. */
@@ -380,6 +381,18 @@ export function manaCostTokens(serialized: string): { tokens: string[]; manaValu
   }
   if (generic === 0 && shards.length === 0) tokens.push('0');
   return { tokens, manaValue };
+}
+
+/**
+ * A cost Forge would charge differently from what is printed, as the board draws it (`CardBadges.tsx`'s
+ * `CostNow`): its tokens now, whether that is less or more mana than printed, and a tip naming both
+ * costs and the cards that changed it. Both costs are `ManaCost.serialize`'d.
+ */
+export function changedCost(cost: string, printed: string, by: readonly string[]): NonNullable<BoardCard['abilityCosts']>[number] {
+  const now = manaCostTokens(cost);
+  const was = manaCostTokens(printed);
+  const change = now.manaValue < was.manaValue ? 'less' : now.manaValue > was.manaValue ? 'more' : 'same';
+  return { tokens: now.tokens, change, tip: costTip({ now: now.tokens, printed: was.tokens, by }) };
 }
 
 const RARITY: Record<string, Rarity> = {
@@ -1156,6 +1169,7 @@ export function toBoardView(
     printedPT,
     lifePaying,
     conditionMet,
+    abilityCosts,
     hits,
     faceHits,
     deathCauses,
@@ -1194,8 +1208,9 @@ export function toBoardView(
       const blockless = onBattlefield && cantBlock?.has(id) === true;
       const met = conditionMet?.has(id) === true;
       const printed = onBattlefield ? printedPT?.get(id) : undefined;
+      const costs = onBattlefield ? abilityCosts?.get(id) : undefined;
       if (c === null) missing.push(id);
-      else if (waiting === undefined && createdBy === undefined && grantedBy === undefined && !blockless && !met && printed === undefined) out.push(c);
+      else if (waiting === undefined && createdBy === undefined && grantedBy === undefined && !blockless && !met && printed === undefined && costs === undefined) out.push(c);
       else
         out.push({
           ...c,
@@ -1205,6 +1220,7 @@ export function toBoardView(
           ...(blockless ? { cantBlock: true as const } : {}),
           ...(met ? { conditionMet: true as const } : {}),
           ...(printed === undefined ? {} : { printed }),
+          ...(costs === undefined ? {} : { abilityCosts: costs.map((c) => changedCost(c.cost, c.printed, c.by)) }),
         });
     }
     return out;

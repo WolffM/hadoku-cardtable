@@ -25,7 +25,7 @@
  * Nothing here knows what a battlefield is — that is `adapter.ts`.
  */
 
-import { applyPacket as applyWirePacket, type KeywordSources, type PendingTriggers, type PrintedTypes, type StateSiblings, type WaitingEffects } from '@hadoku/forge-wire';
+import { applyPacket as applyWirePacket, type AbilityCosts, type KeywordSources, type PendingTriggers, type PrintedTypes, type StateSiblings, type WaitingEffects } from '@hadoku/forge-wire';
 
 import { isAnnotationKey, type WireObject, type WirePacket } from './wire.ts';
 
@@ -84,6 +84,8 @@ export interface FoldResult {
   lifePaying: ReadonlyMap<number, number>;
   /** The latest `conditionMet` snapshot folded, as a set of card ids — replaced when present: in every zone the board draws, the cards whose condition works there. */
   conditionMet: ReadonlySet<number>;
+  /** The latest `abilityCosts` snapshot folded, as a `cardId → its changed ability costs` map — replaced when present. */
+  abilityCosts: ReadonlyMap<number, AbilityCosts[number]['costs']>;
 }
 
 /** A fold in progress: `FoldResult` with its state open to {@link applyPacket}. */
@@ -108,6 +110,7 @@ function emptySideTables(): SideTables {
     printedPT: new Map(),
     lifePaying: new Map(),
     conditionMet: new Set(),
+    abilityCosts: new Map(),
   };
 }
 
@@ -146,6 +149,7 @@ export function applyPacket(fold: Fold, packet: FoldablePacket): void {
   if (packet.printedPT !== undefined) fold.printedPT = new Map(packet.printedPT.map(([id, power, toughness]) => [id, { power, toughness }]));
   if (packet.lifePaying !== undefined) fold.lifePaying = new Map(packet.lifePaying);
   if (packet.conditionMet !== undefined) fold.conditionMet = new Set(packet.conditionMet);
+  if (packet.abilityCosts !== undefined) fold.abilityCosts = new Map(packet.abilityCosts.map((row) => [row.card, row.costs]));
   applyWirePacket(fold.state, packet, {
     skipKey: isAnnotationKey,
     onUnknownDelta: () => {
