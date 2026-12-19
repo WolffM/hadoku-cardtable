@@ -45,7 +45,15 @@ forgeDescribe('Blight Herder processes an Oblivion Ring’d card; the Ring then 
 
 			// 2. Blight Herder's cast trigger processes both: its "you may" says yes and its pick of Bob's exiled
 			// cards (an `order` ask, "Not chosen" / "To graveyard") takes both, as `answerAsks` answers plainly.
+			const ooze = s.card(0, 'Battlefield', 'Scavenging Ooze');
+			const logs = s.logs.length;
 			s.select(0, hand('Blight Herder').id);
+			// The trigger resolves above the Herder, and the creature card it put in Bob's graveyard is the Ooze's
+			// first target: Alice holds that window (`StopPolicy.holdForNewPlay`), and passes it.
+			const newPlay = () => s.logs.slice(logs).find((l) => l.evt === 'prompt-forwarded' && l.seat === 0 && l.rule === 'new-play');
+			await step('the window over Blight Herder, its trigger resolved', () => newPlay() !== undefined && /Stack: 1 to Resolve/.test(s.prompt(0)) && s.buttons(0)?.enable1 === true);
+			expect(newPlay()!.plays, 'held for the Ooze alone').toEqual([{ id: ooze.id, name: 'Scavenging Ooze' }]);
+			s.ok(0);
 			await step('Blight Herder resolves', () => s.zone(0, 'Battlefield').some((c) => c.name === 'Blight Herder') && settled(s));
 			expect(names(s, 'Graveyard', 1), 'both processed cards in Bob’s graveyard').toEqual(['Lightning Bolt', 'Serra Angel']);
 			expect(names(s, 'Exile', 1), 'Bob’s exile empty').toEqual([]);
@@ -53,7 +61,6 @@ forgeDescribe('Blight Herder processes an Oblivion Ring’d card; the Ring then 
 			expect(names(s, 'Battlefield', 0).includes('Oblivion Ring'), 'the Ring still on the battlefield').toBe(true);
 
 			// 3. Scavenging Ooze exiles the Angel from the graveyard again.
-			const ooze = s.card(0, 'Battlefield', 'Scavenging Ooze');
 			s.select(0, ooze.id);
 			const aimGy = () => {
 				if (!/target/i.test(s.prompt(0))) return;
