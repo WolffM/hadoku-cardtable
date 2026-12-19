@@ -99,9 +99,11 @@ function instrument(): void {
  *
  *  - `document:selectionchange` — react-dom, once per document it renders into;
  *  - `window:offline` — engine.io-client's module body (one forwarder for every socket);
- *  - `window:pagehide` — engine.io-client's XHR transport module body (aborts in-flight polls).
+ *  - `window:pagehide` — engine.io-client's XHR transport module body (aborts in-flight polls);
+ *  - `window:beforeunload` and a second `window:pagehide` — rooms-client's first `lazyComponent`
+ *    (notes the page leaving, so a chunk the navigation aborts does not reload it).
  */
-const ONCE_PER_PAGE = ['document:selectionchange', 'window:offline', 'window:pagehide'];
+const ONCE_PER_PAGE = ['document:selectionchange', 'window:beforeunload', 'window:offline', 'window:pagehide', 'window:pagehide'];
 
 /** `before` → `after`, as `target:type`, for the listeners `after` added. */
 function added(before: string[], after: string[]): string[] {
@@ -273,7 +275,7 @@ test('the embed binds one watchparty room to one table and leaves the host page 
     await a.waitForTimeout(2_000);
     const after = await leaks(a);
     console.log(`[embed] listeners before=${before.listeners.length} after=${after.listeners.length} sockets=${after.sockets} intervals=${before.intervals}->${after.intervals}`);
-    expect(added(before.listeners, after.listeners), 'nothing the mount added outlives it but the once-per-page three').toEqual(ONCE_PER_PAGE);
+    expect(added(before.listeners, after.listeners), 'nothing the mount added outlives it but the once-per-page listeners').toEqual(ONCE_PER_PAGE);
     expect(before.listeners.every((k) => after.listeners.includes(k)), 'and nothing of the host page was removed').toBe(true);
     expect(after.openSockets).toBe(0);
     expect(after.intervals).toBe(before.intervals);
