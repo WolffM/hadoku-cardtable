@@ -16,7 +16,7 @@ import json
 import math
 import os
 from pathlib import Path
-from xml.sax.saxutils import escape, quoteattr
+from xml.sax.saxutils import escape
 
 import cut
 import cut9

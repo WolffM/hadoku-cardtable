@@ -1,6 +1,6 @@
 """What a deck list is, from the cards in it: legal in an era or not, which colours it
 really plays (mana-cost pips, not the archetype's name), and which style it plays like."""
-import json, math, os, re
+import os, re
 from collections import Counter
 from cards import load, is_land, BASICS, lookup_in
 

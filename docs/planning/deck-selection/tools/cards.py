@@ -1,7 +1,7 @@
 """Card facts by name from the repo's own corpus ($CARDTABLE_SCRYFALL_DIR/cards.jsonl,
 gitignored, read from the main checkout). Indexed by full name AND by front face, since
 mtgtop8 lists a double-faced card by its front."""
-import json, os, pickle, re, unicodedata
+import json, os, pickle, unicodedata
 
 CORPUS = os.environ.get('CARDS_JSONL', os.path.expanduser('~/.local/share/cardtable/scryfall/cards.jsonl'))
 # On disk beside the crawl's caches: /tmp here is a tmpfs production shares.

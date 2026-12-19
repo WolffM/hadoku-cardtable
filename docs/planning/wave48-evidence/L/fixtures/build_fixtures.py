@@ -1,4 +1,4 @@
-import sys, os, json
+import sys, os
 sys.path.insert(0, os.path.dirname("/home/hadoku/repos/hadoku-cardtable/.claude/worktrees/w48-manager/docs/planning/deck-selection/tools/x"))
 sys.path.insert(0, "/home/hadoku/repos/hadoku-cardtable/.claude/worktrees/w48-manager/docs/planning/deck-selection/tools")
 import analyze
