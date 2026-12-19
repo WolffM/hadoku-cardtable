@@ -452,11 +452,22 @@ final class MatchContext {
         return hosted == null ? null : hosted.getGame();
     }
 
-    /** See {@link #gameOverEmitted}'s doc. Idempotent; safe to call from any seat's thread. */
-    void maybeEmitGameOverFirst() {
+    /**
+     * See {@link #gameOverEmitted}'s doc. Idempotent; safe to call from any seat's thread. One thread at a
+     * time, so a caller that finds the line claimed returns only once it is written: whatever it sends next,
+     * Forge's own {@code finishGame} above all, comes after it.
+     */
+    synchronized void maybeEmitGameOverFirst() {
         final Game game = liveGame();
         if (game == null || !game.isGameOver()) { return; }
         if (!gameOverEmitted.compareAndSet(false, true)) { return; }
+        if ("slow-gameover".equals(PlayBridge.FAULT)) {
+            try {
+                Thread.sleep(1_000);
+            } catch (final InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
         final JsonObject o = PlayBridge.line("gameover");
         final var outcome = game.getOutcome();
         o.addProperty("winner", outcome == null || outcome.getWinningLobbyPlayer() == null

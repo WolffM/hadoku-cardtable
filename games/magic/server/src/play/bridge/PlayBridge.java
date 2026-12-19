@@ -202,6 +202,8 @@ public final class PlayBridge {
      * {@code act-throw}: a seat's OK press throws as Forge's server runs it, as an engine bug in an act would.
      * {@code late-finish}: 1 s after a match says {@code stopped}, each of its seats is told {@code finishGame},
      * as Forge's client does when its game's end reaches the seat only after the bridge has let the match go.
+     * {@code slow-gameover}: the thread that says {@code gameover} first holds it 1 s before it is written, as a
+     * loaded host does, so every other thread that learns of the end meets a line claimed and not yet out.
      */
     static final String FAULT = System.getProperty("cardtable.fault", "");
 
