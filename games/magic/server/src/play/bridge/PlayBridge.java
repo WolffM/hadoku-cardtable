@@ -90,6 +90,7 @@ import java.util.List;
 import java.util.Map;
 import java.security.SecureRandom;
 import java.util.Random;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
@@ -411,7 +412,7 @@ public final class PlayBridge {
         final Map<String, List<String>> sections = FileSection.parseSections(lines);
         final CardDb cards = StaticData.instance().getCommonCards();
         // DeckSerializer.readDeckMetadata reads "metadata" by this exact name; every other section holds cards.
-        sections.replaceAll((name, body) -> "metadata".equals(name) ? body : forgeCardLines(body, n -> cards.getRules(n, false)));
+        sections.replaceAll((name, body) -> "metadata".equals(name) ? body : forgeCardLines(body, n -> cards.getRules(n, true)));
         final Deck deck = DeckSerializer.fromSections(sections);
         if (deck == null || deck.getMain() == null || deck.getMain().countAll() == 0) {
             throw new IllegalArgumentException("the .dck text has no main deck");
@@ -465,16 +466,37 @@ public final class PlayBridge {
      * card under that name and each face's own, never the joined pair, so a transform card named the
      * Scryfall way is no card at all and Forge removes it at the start of the match.
      *
-     * The front face's card is the card only when its other face is the back face named. A split
-     * card's halves are no card's primary name, so its joined name is kept as written; a pair that
-     * is not one card is left for Forge to refuse.
+     * The front face's card is the card only when its other face is the back face named; a pair
+     * that is not one card is left for Forge to refuse.
+     *
+     * Scryfall names a Universes Within card by its flavor names on both faces ({@code Havengul
+     * Laboratory // Havengul Mystery}), where Forge's card is {@code Hawkins National Laboratory}
+     * with those as one variant's names ({@code Variant:UniversesWithin:FlavorName:} under each
+     * face). Forge files that printing under the variant's own name
+     * ({@code CardRules.getDisplayNameForVariant}), which is the name returned, so the card keeps
+     * the names it was asked by.
+     *
+     * {@code rules} finds a card by any face's name or flavor name ({@code CardDb.getRules(n, true)}).
      */
     static String forgeCardName(final String name, final Function<String, CardRules> rules) {
         final int cut = name.indexOf(" // ");
         if (cut < 0) { return name; }
-        final CardRules card = rules.apply(name.substring(0, cut));
+        final String front = name.substring(0, cut);
+        final String backName = name.substring(cut + 4);
+        final CardRules card = rules.apply(front);
         final ICardFace back = card == null ? null : card.getOtherPart();
-        return back != null && back.getName().equals(name.substring(cut + 4)) ? card.getName() : name;
+        if (back == null) { return name; }
+        if (card.getMainPart().getName().equalsIgnoreCase(front) && back.getName().equals(backName)) { return card.getName(); }
+        final Set<String> variants = card.getSupportedFunctionalVariants();
+        if (variants == null) { return name; }
+        for (final String variant : variants) {
+            final ICardFace main = card.getMainPart().getFunctionalVariant(variant);
+            final ICardFace other = back.getFunctionalVariant(variant);
+            if (main != null && other != null && front.equalsIgnoreCase(main.getFlavorName()) && backName.equals(other.getFlavorName())) {
+                return card.getDisplayNameForVariant(variant);
+            }
+        }
+        return name;
     }
 
     /** The cards of {@code deck} Forge has no card for: what {@code Deck.getValid} removes when the match starts. */

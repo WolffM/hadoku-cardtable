@@ -182,6 +182,24 @@ forgeDescribe('the pool service answers check, sets, setCards and boosters', (co
 		expect(wrongBack).toEqual(["Jace, Vryn's Prodigy // Not His Back"]);
 	});
 
+	/**
+	 * Scryfall names a Universes Within card by its flavor names on both faces, where Forge's card
+	 * is the original (`Hawkins National Laboratory`, `Doric, Nature's Warden`) with those as a
+	 * variant's names. The two of them that are two-faced were refused: `check` looked the front
+	 * face up by a card's own name only.
+	 */
+	it("check plays a two-faced card named by its flavor names, and still refuses one face's flavor name beside the other's own", async () => {
+		const flavored = await service().check([
+			'Havengul Laboratory // Havengul Mystery',
+			'Casal, Lurkwood Pathfinder // Casal, Pathbreaker Owlbear',
+			'Havengul Laboratory',
+			'Hawkins National Laboratory // The Upside Down',
+		]);
+		expect(flavored).toEqual([]);
+		const mixed = await service().check(['Havengul Laboratory // The Upside Down', 'Hawkins National Laboratory // Havengul Mystery']);
+		expect(mixed).toEqual(['Havengul Laboratory // The Upside Down', 'Hawkins National Laboratory // Havengul Mystery']);
+	});
+
 	it('names each set by the code Scryfall prints it as too, on the set and on every booster card (Conflux: CFX, CON)', { timeout: 60_000 }, async () => {
 		expect((await service().sets()).find((s) => s.code === 'CFX')?.scryfallCode).toBe('CON');
 		const [pack] = await service().boosters('CFX', 1, 'scryfall-code');

@@ -256,7 +256,7 @@ public final class PoolService {
      * </ol>
      */
     private static boolean isPlayable(final String name, final CardDb cards) {
-        final String forgeName = PlayBridge.forgeCardName(name, n -> cards.getRules(n, false));
+        final String forgeName = PlayBridge.forgeCardName(name, n -> cards.getRules(n, true));
         final PaperCard card = cards.getCard(forgeName);
         if (card == null) { return false; }
         final CardRules rules = card.getRules();

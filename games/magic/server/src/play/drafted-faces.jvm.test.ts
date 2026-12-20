@@ -11,6 +11,10 @@
  * Alice plays a drafted deck of Fables and Mountains: Forge keeps every card, and
  * the Fable she draws is cast and resolves.
  *
+ * A Universes Within card is named by its flavor names on both faces, which Forge
+ * knows as a variant of another card: Alice's Laboratories stay in her deck and are
+ * played, front and back, under the names the deck asked for.
+ *
  *   CARDTABLE_FORGE_JAR=… CARDTABLE_FORGE_RES=… CARDTABLE_PLAY_WORK_DIR=$HOME/.cache/cardtable-play-work/drafted-faces \
  *   pnpm exec vitest run games/magic/server/src/play/drafted-faces.jvm.test.ts --pool=forks --poolOptions.forks.singleFork=true
  */
@@ -24,7 +28,7 @@ import { expect, it } from 'vitest';
 import { idsOf } from '@hadoku/forge-wire';
 
 import { loadPool } from '../room/pool.js';
-import { deck, finishMulligan, forgeDescribe, inOwnMain, landPayer, passUntil, stackEmpty, startScenario, waitUntil, type Scenario } from './scenario.js';
+import { deck, finishMulligan, forgeDescribe, inOwnMain, landPayer, passUntil, stackEmpty, startScenario, waitUntil, type Card, type Scenario } from './scenario.js';
 
 const cube = loadPool(resolve(dirname(fileURLToPath(import.meta.url)), '../../../../../games/magic/ui/src/draft/pool.json'));
 if (!cube.ok) throw new Error(`cube pool did not load: ${cube.detail}`);
@@ -53,6 +57,28 @@ function cardsHeld(s: Scenario): number {
 }
 
 const FABLE_NAME = 'Fable of the Mirror-Breaker';
+
+/** Scryfall's name for `Hawkins National Laboratory // The Upside Down`: its Universes Within flavor names, the only ones Scryfall has. */
+const LAB = 'Havengul Laboratory // Havengul Mystery';
+const LAB_FRONT = 'Havengul Laboratory';
+const LAB_BACK = 'Havengul Mystery';
+
+/** Alice's Laboratory is in play transformed, with the creature its back face returned. */
+const LAB_TRANSFORMED = [
+	'turn=1',
+	'activeplayer=human',
+	'activephase=MAIN1',
+	'humanlife=20',
+	'ailife=20',
+	'humanhand=',
+	`humanbattlefield=${LAB_FRONT}|Transformed;Swamp`,
+	'humanlibrary=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp',
+	'humangraveyard=',
+	'aihand=',
+	'aibattlefield=Island',
+	'ailibrary=Island;Island;Island;Island;Island;Island',
+	'aigraveyard=',
+].join('\n');
 
 forgeDescribe('a drafted two-faced card is in the deck Forge plays, and is cast, against real Forge', (config) => {
 	it(
@@ -103,5 +129,53 @@ forgeDescribe('a drafted two-faced card is in the deck Forge plays, and is cast,
 			}
 		},
 		420_000,
+	);
+
+	it(
+		'a two-faced card named by its flavor names stays in the deck, and is played under the name it was asked by',
+		async () => {
+			const s = await startScenario(config, { seed: 11, decks: [deck('Laboratories', [`20 ${LAB}`, '20 Swamp']), deck('Islands', ['40 Island'])] });
+			try {
+				await finishMulligan(s);
+				const removed = s.lines.filter((l) => l.t === 'frame' && /Removed/.test(String((l.frame as { message?: unknown }).message ?? '')));
+				expect(removed, 'Forge removed cards from the deck').toEqual([]);
+				await waitUntil(() => cardsHeld(s) === 40, 'alice’s library and hand to be the whole deck, 40 cards', 20_000, s);
+
+				let after = 0;
+				const inHand = (): Card | undefined => s.zone(0, 'Hand').find((c) => c.name === LAB_FRONT);
+				for (let turns = 0; turns < 8 && inHand() === undefined; turns++) {
+					await passUntil(s, () => { const t = s.turn(0); return t !== null && t.n > after && inOwnMain(s, 0, t.n); }, 'alice’s next main phase', 120_000);
+					after = s.turn(0)!.n;
+				}
+				console.log(`[drafted-faces.jvm] alice's hand: ${JSON.stringify(s.zone(0, 'Hand').map((c) => c.name))}`);
+				const lab = inHand();
+				expect(lab, `a ${LAB_FRONT} in hand under that name`).toBeDefined();
+				expect(lab!.land, 'and it is a land').toBe(true);
+				await passUntil(s, () => { const t = s.turn(0); return t !== null && inOwnMain(s, 0, t.n); }, 'a main phase of alice’s own', 120_000);
+				await waitUntil(() => { s.answerAsks(); return offered(s, 0).includes(lab!.id); }, 'Forge offers alice the Laboratory', 20_000, s);
+				s.select(0, lab!.id);
+				await waitUntil(() => { s.answerAsks(); return s.zone(0, 'Battlefield').some((c) => c.id === lab!.id); }, 'the Laboratory in play', 20_000, s);
+				expect(s.card(0, 'Battlefield', LAB_FRONT).id, 'in play under the name it was asked by').toBe(lab!.id);
+			} finally {
+				await s.stop();
+			}
+		},
+		420_000,
+	);
+
+	it(
+		'its back face is drawn under its flavor name too',
+		async () => {
+			const s = await startScenario(config, { seed: 11, decks: [deck('Swamps', ['40 Swamp']), deck('Islands', ['40 Island'])], scenario: LAB_TRANSFORMED });
+			try {
+				await finishMulligan(s);
+				await waitUntil(() => { s.answerAsks(); return s.zone(0, 'Battlefield').length === 2; }, 'the scenario’s battlefield', 30_000, s);
+				console.log(`[drafted-faces.jvm] battlefield: ${JSON.stringify(s.zone(0, 'Battlefield').map((c) => c.name))}`);
+				expect(s.zone(0, 'Battlefield').map((c) => c.name).sort()).toEqual([LAB_BACK, 'Swamp']);
+			} finally {
+				await s.stop();
+			}
+		},
+		150_000,
 	);
 });
