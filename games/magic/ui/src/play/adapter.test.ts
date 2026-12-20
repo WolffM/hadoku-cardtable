@@ -32,7 +32,7 @@ import { cardStateKey, DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
 import { FACE_REGIONS } from '../components/faceCrop.ts';
 import poolData from '../draft/pool.json';
 import { abilityTextOf, cardFaces, HIDDEN_CARD_NAME, keepUnchangedCards, toBoardView } from './adapter.ts';
-import { boardPT, drawsFaceUp, type BoardCard, type BoardView } from './board-view.ts';
+import { boardPT, drawnCardIds, drawsFaceUp, type BoardCard, type BoardView } from './board-view.ts';
 import { COUNTER_GLYPHS, counterGlyph, keywordTags } from './card-words.ts';
 import { serverArtId, withServerArt } from './art.testing.ts';
 import { loadPackets, PLAY_FIXTURES } from './fixtures.ts';
@@ -1168,6 +1168,14 @@ describe('hidden information is untouched by any of this', () => {
       redact(state, id);
       expect(drawsFaceUp(adapt(state), [id])).toBe(false);
       expect(drawsFaceUp(view, [])).toBe(false);
+    });
+
+    it('a card in a Command zone is one the screen draws, so a commander Forge offers there can be offered', () => {
+      const view = adapt(baseState());
+      const card = view.players.find((p) => p.isViewer)!.graveyard[0]!;
+      const moved: BoardView = { ...view, players: view.players.map((p) => (p.isViewer ? { ...p, graveyard: p.graveyard.slice(1), command: [card] } : p)) };
+      expect(drawnCardIds(moved).has(card.id)).toBe(true);
+      expect(drawsFaceUp(moved, [card.id])).toBe(true);
     });
   });
 

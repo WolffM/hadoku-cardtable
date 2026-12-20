@@ -677,7 +677,7 @@
 /*
  * The Command zone's button, drawn only while that zone holds a card: ringed while Forge offers one of
  * them. Four 33px buttons are wider than a 360px phone's chip, so while it is there the four share the
- * row, each as wide as the row allows and never wider than it is alone.
+ * row: each takes what its count needs and an equal part of the rest, never wider than it is alone.
  */
 :root[data-layout='portrait'] .seat-chip__zones:has([data-count='command']) {
   gap: 2px;
@@ -688,8 +688,8 @@
   justify-content: flex-end;
 }
 :root[data-layout='portrait'] .seat-chip__zones:has([data-count='command']) .seat-chip__zone {
-  flex: 1 1 0;
-  min-width: 0;
+  flex: 1 1 auto;
+  min-width: min-content;
   max-width: 33px;
   gap: 1px;
   padding: 0 1px;

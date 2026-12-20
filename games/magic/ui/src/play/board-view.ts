@@ -786,7 +786,8 @@ export function sameValue(a: unknown, b: unknown): boolean {
 
 /**
  * Every card this screen draws of `player`'s: its hand (the viewer's own, or the cards of another's it
- * was shown and still knows), the known run on top of its library, its battlefield and its piles.
+ * was shown and still knows), the known run on top of its library, its battlefield, its piles and its
+ * Command zone (a commander Forge offers to be cast is a card of that zone).
  */
 export function drawnCards(player: BoardPlayer): BoardCard[] {
   return [
@@ -796,6 +797,7 @@ export function drawnCards(player: BoardPlayer): BoardCard[] {
     ...player.graveyard,
     ...player.exile,
     ...(player.libraryTop ?? []),
+    ...(player.command ?? []),
   ];
 }
 
