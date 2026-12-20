@@ -165,7 +165,8 @@ export function PileView({
   }, [count, ownerSide, pileSelector]);
 
   // A press anywhere but the view — or the pile that opened it, whose own click toggles it — closes it.
-  useDismiss(onClose, useCallback((target: Node) => panel.current?.contains(target) === true || (target instanceof Element && target.closest(pileSelector) !== null), [pileSelector]));
+  // The card view (`inspect/`) reading one of its cards is part of it: its Cast is pressed with the pile still there.
+  useDismiss(onClose, useCallback((target: Node) => panel.current?.contains(target) === true || (target instanceof Element && target.closest(`${pileSelector}, .inspect`) !== null), [pileSelector]));
   useEffect(() => {
     closers.add(onClose);
     return () => {
