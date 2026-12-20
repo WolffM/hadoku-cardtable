@@ -76,12 +76,12 @@ describe('oracleId, Scryfall record to DraftCard', () => {
     expect(faces.map((f) => f['oracle_id'])).toEqual([JINNIE_ORACLE, JINNIE_ORACLE]);
   });
 
-  it('the catalog carries every card\'s oracle id: split and DFC from the top level, reversible from its first face', () => {
+  it('the catalog carries every card\'s oracle id: split and DFC from the top level, reversible from its first face, under the name of the card it prints', () => {
     const catalog = buildCatalog(buildCardIndex([FIRE_ICE, DELVER, JINNIE].map(projectCard)));
     const byName = new Map(Object.values(catalog.cards).map((c) => [(c as { name: string }).name, c as Record<string, unknown>]));
     expect(byName.get('Fire // Ice')?.oracleId).toBe(FIRE_ICE_ORACLE);
     expect(byName.get('Delver of Secrets // Insectile Aberration')?.oracleId).toBe(DELVER_ORACLE);
-    expect(byName.get("Jinnie Fay, Jetmir's Second // Jinnie Fay, Jetmir's Second")?.oracleId).toBe(JINNIE_ORACLE);
+    expect(byName.get("Jinnie Fay, Jetmir's Second")?.oracleId).toBe(JINNIE_ORACLE);
   });
 
   it('a card\'s other faces carry no oracle id of their own: it names the card, not a face', () => {

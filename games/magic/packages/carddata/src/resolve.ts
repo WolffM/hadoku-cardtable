@@ -40,6 +40,7 @@ import { withoutAlchemy } from './alchemy.ts';
 import { loadCorpusCards } from './corpus-dir.ts';
 import type { CardRequest } from './dck.ts';
 import { FORGE_FLAVOR_NAMES } from './flavor-names.generated.ts';
+import { printedCard } from './reversible.ts';
 import type { GameplayCard } from './scryfall/project.ts';
 import { toScryfallSetCode, isKnownForgeSetCode } from './set-codes.ts';
 
@@ -56,6 +57,8 @@ export type ResolutionTier = 'name+set+collector' | 'name+set' | 'name';
  *   `Delver of Secrets // Insectile Aberration`. This is the single biggest
  *   source of matches after exact names: 951 references across the corpus,
  *   spanning `transform`, `modal_dfc`, `adventure` and `flip` layouts.
+ *   Scryfall's doubled name for a reversible printing (`Sol Ring // Sol Ring`,
+ *   `reversible.ts`) ranks here too: another spelling of the card, not its name.
  * - `folded-name` / `folded-front-face` — the same two, after stripping
  *   diacritics. This exists because `Jim Davis's Cube.dck` writes
  *   `Lim-Dul's Vault` where the card is `Lim-Dûl's Vault`. The fold is safe
@@ -201,7 +204,7 @@ export function frontFaceName(card: GameplayCard): string | null {
  * it. Ranks match `NAME_VARIANTS`. Duplicates are dropped keeping the best
  * rank, so an unaccented single-faced card contributes exactly one key.
  */
-function nameKeysFor(card: GameplayCard, name: string): Map<string, number> {
+function nameKeysFor(card: GameplayCard, name: string, scryfallName: string | null): Map<string, number> {
   const keys = new Map<string, number>();
   const add = (key: string, rank: number): void => {
     const existing = keys.get(key);
@@ -215,6 +218,12 @@ function nameKeysFor(card: GameplayCard, name: string): Map<string, number> {
   if (front !== null) add(normaliseName(front), 1);
   add(foldName(name), 2);
   if (front !== null) add(foldName(front), 3);
+  // Scryfall's doubled name for a reversible printing (`Sol Ring // Sol Ring`) still finds the
+  // card, as a weaker spelling of it: a list exported from Scryfall writes it.
+  if (scryfallName !== null) {
+    add(normaliseName(scryfallName), 1);
+    add(foldName(scryfallName), 3);
+  }
   return keys;
 }
 
@@ -263,12 +272,14 @@ export function buildCardIndex(cards: Iterable<GameplayCard>): CardIndex {
   };
   let printings = 0;
 
-  for (const card of kept) {
-    const lang = str(card, 'lang');
+  for (const printing of kept) {
+    const lang = str(printing, 'lang');
     if (lang !== null && lang !== INDEX_LANG) {
       skipped['non-english']++;
       continue;
     }
+    // A reversible card is indexed as the card it prints (`reversible.ts`).
+    const card = printedCard(printing);
     const layout = str(card, 'layout');
     if (layout !== null && NON_GAMEPLAY_LAYOUTS.has(layout)) {
       skipped['non-gameplay-layout']++;
@@ -281,7 +292,7 @@ export function buildCardIndex(cards: Iterable<GameplayCard>): CardIndex {
     }
 
     printings++;
-    const keys = nameKeysFor(card, name);
+    const keys = nameKeysFor(card, name, card === printing ? null : str(printing, 'name'));
     const set = str(card, 'set');
     const SET = set === null ? null : set.toUpperCase();
     if (SET !== null) knownSets.add(SET);

@@ -67,6 +67,7 @@
 
 import type { GameplayCard } from '../scryfall/project.ts';
 import { normaliseName, foldName, str, INDEX_LANG, NON_GAMEPLAY_LAYOUTS } from '../resolve.ts';
+import { printedCard } from '../reversible.ts';
 import {
   formatAt,
   nameKeysFor,
@@ -219,12 +220,14 @@ export function buildPrintingIndex(
   };
   let printings = 0;
 
-  for (const card of cards) {
-    const lang = str(card, 'lang');
+  for (const printing of cards) {
+    const lang = str(printing, 'lang');
     if (lang !== null && lang !== INDEX_LANG) {
       skipped['non-english']++;
       continue;
     }
+    // A reversible card is the card it prints (`reversible.ts`), so a set's pool names it once.
+    const card = printedCard(printing);
     if (card['digital'] === true && options.includeDigital !== true) {
       skipped['digital']++;
       continue;
