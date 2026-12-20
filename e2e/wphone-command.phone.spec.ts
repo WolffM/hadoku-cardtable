@@ -13,7 +13,7 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { makeTitled, passOverStack, pressPaymentAuto, resizeWindow } from './play/board.ts';
+import { clickHandCard, makeTitled, passOverStack, pressPaymentAuto, resizeWindow } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { chipOverflow, noSideways, PHONE } from './play/phone.ts';
 import { startScenarioVsAi } from './play/scenario.ts';
@@ -60,10 +60,9 @@ forgeTest(titled('360×800: the Command zone is a button on each chip; yours ope
   const commander = pile.locator('[data-board-card]');
   await expect(commander).toHaveCount(1);
   await expect(commander.locator('.card__name')).toHaveText('Smokestack');
-  await commander.tap();
-  const act = page.getByTestId('card-view-action').first();
-  await expect(act, 'the card view offers the cast').toBeVisible({ timeout: 15_000 });
-  await act.tap();
+  const id = Number(await commander.getAttribute('data-board-card'));
+  expect(await clickHandCard(page, id), 'the card view offers the cast, and it is pressed').toBe(true);
+  await expect(pile, 'the opened zone gives way to the cast').toBeHidden();
   // Paid for, then let resolve: each poll presses whatever the cast is waiting on.
   const landed = page.locator('.seat[data-viewer] [data-zone="battlefield"] [data-board-card] .card__name', { hasText: 'Smokestack' });
   await expect

@@ -894,6 +894,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
    * every zone" exactly as a release past the hand's edge would. One primitive, not a second cast path.
    */
   function quickCast(id: number, zone: CastZone): void {
+    if (zone !== 'hand') closePileView();
     const box = cardBox(canvas, id);
     const point = box === null ? { x: 0, y: 0 } : centreOf(box);
     resolveLift({ source: id, press: point, from: point, at: point, target: null, moved: true, lifted: zone, held: false }, point, canvas);
@@ -1265,8 +1266,9 @@ export function installGestures(options: GestureOptions): GestureHandle {
         drawCastLift(canvas, under.id, at, 'lifted');
         updateDropCues(canvas, spell, castZone, overHome(eventTarget(event), castZone));
       }
-      // Picked up out of an opened pile: the card is in hand now, and the view gives way to it.
-      if (castZone !== null && castZone !== 'hand') closePileView();
+      // Picked up out of an opened pile: the card is in hand now, and the view gives way to it. A
+      // touch picks it up only once it moves (`onPointerMove`); until then its tap reads the card there.
+      if (castZone !== null && castZone !== 'hand' && event.pointerType !== 'touch') closePileView();
       paint();
       return;
     }
@@ -1337,6 +1339,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
         const li = cardBox(canvas, next.source)?.closest('li');
         if (li instanceof HTMLElement) holdLiftedSlot(li, next.source);
       }
+      if (event.pointerType === 'touch' && moved && !drag.moved && next.lifted !== null && next.lifted !== 'hand') closePileView();
       drag = next;
       if (next.lifted !== null && next.source !== null && (moved || event.pointerType !== 'touch')) {
         const overZone = overHome(liveTarget(event), next.lifted);

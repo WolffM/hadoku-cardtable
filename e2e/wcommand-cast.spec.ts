@@ -1,7 +1,7 @@
 /**
  * A commander is offered in its command zone and cast from it, on a wide table: the zone at the end
- * of the hand row wears the offer's ring while Forge offers the commander, and a click on the card
- * casts it. Scenario: `phone-command` (the phone's own check of the same zone is
+ * of the hand row wears the offer's ring while Forge offers the commander, and the card is lifted out
+ * of it and cast as a hand card is. Scenario: `phone-command` (the phone's own check of the same zone is
  * `wphone-command.phone.spec.ts`).
  *
  * Needs a Forge build (`CARDTABLE_FORGE_JAR` + `CARDTABLE_FORGE_RES`); without one the test SKIPS and
@@ -9,14 +9,14 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { makeTitled, passOverStack, pressPaymentAuto } from './play/board.ts';
+import { clickHandCard, makeTitled, passOverStack, pressPaymentAuto } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioVsAi } from './play/scenario.ts';
 
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
 
-forgeTest(titled('a commander in its command zone is offered there, and a click casts it'), async ({ browser, stack }) => {
+forgeTest(titled('a commander in its command zone is offered there, and is cast from it as a hand card is'), async ({ browser, stack }) => {
   test.setTimeout(5 * 60_000);
   const { alice } = await startScenarioVsAi(browser, stack, 'phone-command');
   const page = alice.page;
@@ -24,7 +24,8 @@ forgeTest(titled('a commander in its command zone is offered there, and a click 
   const commander = zone.locator('[data-board-card]');
   await expect(commander.locator('.card__name')).toHaveText('Smokestack');
   await expect(commander, 'Forge offers the commander').toHaveAttribute('data-can-act', 'true', { timeout: 30_000 });
-  await commander.click();
+  const id = Number(await commander.getAttribute('data-board-card'));
+  expect(await clickHandCard(page, id), 'lifted out of its zone and released over the battlefield').toBe(true);
   // Paid for, then let resolve: each poll presses whatever the cast is waiting on.
   const landed = page.locator('.seat[data-viewer] [data-zone="battlefield"] [data-board-card] .card__name', { hasText: 'Smokestack' });
   await expect
