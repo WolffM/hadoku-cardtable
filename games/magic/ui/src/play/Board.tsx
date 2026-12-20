@@ -523,8 +523,8 @@ function PlayerArea({
        * overlap past two cards' width, and a click opens them all as a pile, as a graveyard does (the
        * operator, 2026-10-22: "ideally it is expandable just liky gy/exile").
        *
-       * Out of this wave's scope in portrait (closing note): no lane has room for it, and the
-       * Settled list names none. Left out of the render entirely, same reasoning as the hand above.
+       * Portrait has no lane for it: the zone is a button on the seat's chip (`PortraitHud.tsx`), which
+       * opens the same pile. Left out of the render here entirely, same reasoning as the hand above.
        */}
       {!portrait && player.command !== undefined && player.command.length > 0 && (
         <Zone owner={player.name} ownerSide={side} zone="command" label={PILE_LABEL.command} cards={player.command} interaction={interaction} onOpen={() => onOpenPile('command')} />

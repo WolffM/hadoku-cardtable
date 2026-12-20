@@ -162,7 +162,9 @@ same game at 20, with its own banned list and its list of cards a deck may play
 but not lead. Oathbreaker deals an Oathbreaker and its signature spell, at 20.
 A commander is cast from its command zone as a card is from a hand, each cast
 costing {2} more than the last. A seat shows that tax beside its counters, and
-the commander damage it has taken from each commander: 21 from one loses.
+the commander damage it has taken from each commander: 21 from one loses. On a
+phone held upright the command zone is a button on each player's chip in the top
+band, after the library; it opens the zone, and a commander is cast from there.
 
 **A shared commander.** A cube's or a room's rules can name one card as the
 **Shared commander**: every seat starts with its own copy in its command zone,

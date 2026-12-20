@@ -5,15 +5,16 @@
 
 import type { ReactNode } from 'react';
 
-import type { BoardPlayer } from './board-view.ts';
+import type { BoardCard, BoardPlayer } from './board-view.ts';
 import { untucked } from './arrangement.ts';
 import type { BoardInteraction } from './interaction.ts';
 import { ExileArt, GraveyardArt, HandArt, InitiativeArt, MonarchArt } from './marks.tsx';
 import { compactCount } from './portrait.ts';
 import { CommanderMarks, LibraryCount, ManaPool, PlayerCounters, PlayerFace, PoisonMark, type SeatCounters } from './seat.tsx';
+import type { PileZone } from './zones.tsx';
 
 /** What a chip's pile buttons open: the board's pile viewer. */
-type OpenPile = (playerId: number, zone: 'graveyard' | 'exile') => void;
+type OpenPile = (playerId: number, zone: PileZone) => void;
 
 /** A chip's library count, drawn as one of its zone buttons. */
 const CHIP_LIBRARY = { open: 'seat-chip__zone', flat: 'seat-chip__zone seat-chip__zone--flat', art: 'seat-chip__zone-art' } as const;
@@ -21,13 +22,15 @@ const CHIP_LIBRARY = { open: 'seat-chip__zone', flat: 'seat-chip__zone seat-chip
 /**
  * Portrait's seat chip (test-id contract: `seat-chip-<me|opp>`), in the top band, as two lines beside a
  * 36px avatar (the operator, 2026-11-05: "A two lines looks best"): life and name, then the graveyard,
- * exile and library buttons in that order on both chips. The hand's count is a badge on the avatar.
+ * exile and library buttons in that order on both chips, and a Command zone button after them while
+ * that zone holds a card to show. The hand's count is a badge on the avatar.
  * Poison, the other player counters and the monarch or the initiative hang off the chip's bottom edge
  * in one pill, beside the floating mana. Reuses `PlayerFace` rather than drawing a second avatar/life
  * (Settled 9): `PlayerArea` leaves `.seat__side` out of the tree in portrait, so this is the only place
  * either face is rendered there, and its `.face` stays the tap/target surface Forge's targeting uses.
  *
- * Graveyard and exile open the board's pile viewer. The library opens your own deck list; the
+ * Graveyard, exile and the Command zone open the board's pile viewer, where a card Forge offers (a
+ * commander to cast) is played as it is from a graveyard. The library opens your own deck list; the
  * opponent's is a count and nothing more.
  */
 function SeatChip({
@@ -50,8 +53,17 @@ function SeatChip({
   const designations = designationsOf(player);
   const marks = poison > 0 || counted.others.length > 0 || designations.length > 0 || (player.commanderDamage ?? []).length > 0 || (player.commanderCasts ?? []).length > 0;
   const pool = (player.manaPool ?? []).length > 0;
-  const pile = (zone: 'graveyard' | 'exile', count: number, art: ReactNode) => (
-    <button type="button" className="seat-chip__zone" data-count={zone} data-owner={side === 'me' ? 'you' : 'them'} aria-label={`${zone} ${count}`} onClick={() => onOpenPile(player.id, zone)}>
+  const command = commandShown(player);
+  const pile = (zone: PileZone, count: number, art: ReactNode) => (
+    <button
+      type="button"
+      className="seat-chip__zone"
+      data-count={zone}
+      data-owner={side === 'me' ? 'you' : 'them'}
+      data-can-act={(zone === 'command' && command.some((c) => interaction?.actionable?.has(c.id) === true)) || undefined}
+      aria-label={`${zone} ${count}`}
+      onClick={() => onOpenPile(player.id, zone)}
+    >
       {art}
       <span aria-hidden="true">{compactCount(count)}</span>
     </button>
@@ -75,6 +87,7 @@ function SeatChip({
         {pile('graveyard', player.graveyard.length, <GraveyardArt className="seat-chip__zone-art" />)}
         {pile('exile', untucked(player.exile).length, <ExileArt className="seat-chip__zone-art" />)}
         <LibraryCount player={player} onOpenDeck={onOpenDeck} look={CHIP_LIBRARY} shown={compactCount(player.libraryCount)} data-count="library" />
+        {command.length > 0 && pile('command', command.length, <i className="ms ms-commander seat-chip__zone-glyph" aria-hidden="true" />)}
       </span>
       {(marks || pool) && (
         <span className="seat-chip__hang">
@@ -101,6 +114,11 @@ function SeatChip({
 type Designation = 'monarch' | 'initiative';
 const DESIGNATION_CARD: Readonly<Record<string, Designation>> = { 'The Monarch': 'monarch', 'The Initiative': 'initiative' };
 const DESIGNATION_WORD: Readonly<Record<Designation, string>> = { monarch: 'The monarch', initiative: 'The initiative' };
+
+/** The Command zone's cards a chip's button counts: every one the board draws there but the two a chip draws as a mark. */
+function commandShown(player: BoardPlayer): readonly BoardCard[] {
+  return (player.command ?? []).filter((c) => DESIGNATION_CARD[c.card.name] === undefined);
+}
 
 /** Which of the two this player holds, monarch first. */
 function designationsOf(player: BoardPlayer): Designation[] {

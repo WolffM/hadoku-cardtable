@@ -620,7 +620,8 @@
  * least 32px wide with spacing so a finger can hit one. A count past three digits is drawn compact
  * (`portrait.ts`'s `compactCount`, pinned in `portrait.test.ts`), so three of them always fit a
  * 360px phone's chip. The opponent's
- * library is a count and nothing more.
+ * library is a count and nothing more. A fourth, the Command zone's, joins them while that zone holds
+ * a card (below).
  */
 :root[data-layout='portrait'] .seat-chip__zones {
   grid-column: 2 / 4;
@@ -672,6 +673,42 @@
   margin-right: -1px;
   fill: currentColor;
   color: var(--ink-dim);
+}
+/*
+ * The Command zone's button, drawn only while that zone holds a card: ringed while Forge offers one of
+ * them. Four 33px buttons are wider than a 360px phone's chip, so while it is there the four share the
+ * row, each as wide as the row allows and never wider than it is alone.
+ */
+:root[data-layout='portrait'] .seat-chip__zones:has([data-count='command']) {
+  gap: 2px;
+  justify-self: stretch;
+}
+:root[data-layout='portrait'] .seat-chip[data-testid='seat-chip-me'] .seat-chip__zones:has([data-count='command']) {
+  justify-self: stretch;
+  justify-content: flex-end;
+}
+:root[data-layout='portrait'] .seat-chip__zones:has([data-count='command']) .seat-chip__zone {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 33px;
+  gap: 1px;
+  padding: 0 1px;
+}
+:root[data-layout='portrait'] .seat-chip__zones:has([data-count='command']) .seat-chip__zone-art {
+  width: 9px;
+  height: 9px;
+}
+:root[data-layout='portrait'] .seat-chip__zones:has([data-count='command']) .seat-chip__zone-glyph {
+  font-size: 9px;
+}
+:root[data-layout='portrait'] .seat-chip__zone-glyph {
+  flex: none;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--ink-dim);
+}
+:root[data-layout='portrait'] .seat-chip__zone[data-can-act] {
+  border-color: var(--accent);
 }
 
 /*

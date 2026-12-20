@@ -218,6 +218,21 @@ export async function noSideways(page: Page): Promise<void> {
   expect(scrollWidth, 'the page body does not scroll sideways').toBe(clientWidth);
 }
 
+/** Every chip's zone buttons, life and name against the chip's own box: what pokes out of it, by name. */
+export async function chipOverflow(page: Page): Promise<string[]> {
+  return page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('.seat-chip')].flatMap((chip) => {
+      const c = chip.getBoundingClientRect();
+      return [...chip.querySelectorAll<HTMLElement>('.seat-chip__zone, .face__life, .face__name, .seat-chip__hand')]
+        .filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.left < c.left - 0.5 || r.right > c.right + 0.5 || r.top < c.top - 0.5 || r.bottom > c.bottom + 4.5;
+        })
+        .map((el) => `${chip.dataset.testid} ${el.className} "${el.textContent}"`);
+    }),
+  );
+}
+
 /**
  * The screen sits between equal page edges: each box `selector` matches is as far from the window's
  * right edge as from its left, and neither is under `min` px. A phone screen whose one side meets the

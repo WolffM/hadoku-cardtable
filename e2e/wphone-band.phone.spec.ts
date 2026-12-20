@@ -19,7 +19,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { clickHandCard, handCardNamed, makeTitled, passOverStack, pressPaymentAuto, resizeWindow } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
-import { noSideways, PHONE, pinch, swipe } from './play/phone.ts';
+import { chipOverflow, noSideways, PHONE, pinch, swipe } from './play/phone.ts';
 import { startScenarioVsAi } from './play/scenario.ts';
 
 test.use(PHONE);
@@ -28,21 +28,6 @@ const forge = forgeAvailability();
 const titled = makeTitled(forge);
 
 const box = async (page: Page, selector: string) => (await page.locator(selector).first().boundingBox())!;
-
-/** Every chip's zone buttons, life and name against the chip's own box: what pokes out of it, by name. */
-async function chipOverflow(page: Page): Promise<string[]> {
-  return page.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>('.seat-chip')].flatMap((chip) => {
-      const c = chip.getBoundingClientRect();
-      return [...chip.querySelectorAll<HTMLElement>('.seat-chip__zone, .face__life, .face__name, .seat-chip__hand')]
-        .filter((el) => {
-          const r = el.getBoundingClientRect();
-          return r.left < c.left - 0.5 || r.right > c.right + 0.5 || r.top < c.top - 0.5 || r.bottom > c.bottom + 4.5;
-        })
-        .map((el) => `${chip.dataset.testid} ${el.className} "${el.textContent}"`);
-    }),
-  );
-}
 
 /** A zone's text, for a message: what each chip button says. */
 async function zoneLabels(page: Page): Promise<string[]> {

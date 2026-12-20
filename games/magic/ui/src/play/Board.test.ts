@@ -1188,6 +1188,33 @@ describe('the table as the operator blocked it (§A)', () => {
     expect(empty.container.querySelector('[data-testid="seat-chip-me"] [data-mana-pool]'), 'nothing floats, nothing drawn').toBeNull();
   });
 
+  it('in portrait, a seat’s Command zone is a button on its chip, after the library, that opens it as a pile', () => {
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    const base = withMana(fixture.viewerPlayerId, []);
+    const commanded = (names: (name: string) => string) => ({
+      ...base,
+      players: base.players.map((p) => (p.isViewer ? { ...p, command: p.graveyard.slice(0, 1).map((c) => ({ ...c, card: { ...c.card, name: names(c.card.name) } })) } : p)),
+    });
+    const { container, unmount } = renderBoard(commanded((name) => name), undefined, 'single');
+    const zones = [...container.querySelectorAll<HTMLElement>('[data-testid="seat-chip-me"] .seat-chip__zone')].map((el) => el.dataset.count);
+    expect(zones, 'graveyard, exile, library, then the Command zone').toEqual(['graveyard', 'exile', 'library', 'command']);
+    expect(container.querySelector('[data-testid="seat-chip-opp"] [data-count="command"]'), 'a seat with nothing there draws no button').toBeNull();
+    expect(container.querySelector('.seat > .zone--command'), 'and no seat draws the zone itself').toBeNull();
+    const button = container.querySelector<HTMLButtonElement>('[data-testid="seat-chip-me"] [data-count="command"]')!;
+    expect(button.getAttribute('aria-label')).toBe('command 1');
+    fireEvent.click(button);
+    const pile = container.querySelector<HTMLElement>('[data-testid="pile-view"]');
+    expect(pile?.dataset.zoneView, 'it opens the Command zone').toBe('command');
+    unmount();
+    // The monarch is a mark on the chip already: its card alone is no reason for a button.
+    const crowned = renderBoard(commanded(() => 'The Monarch'), undefined, 'single');
+    expect(crowned.container.querySelector('[data-testid="seat-chip-me"] [data-designation="monarch"]')).not.toBeNull();
+    expect(crowned.container.querySelector('[data-testid="seat-chip-me"] [data-count="command"]'), 'the monarch alone draws no button').toBeNull();
+  });
+
   it('draws the floating mana a wire state carries, beside that seat’s own portrait', () => {
     // Two red, one white and one colourless, in ManaAtom's bytes and out of order.
     const { seat } = renderBoard(withMana(0, [[8, 2], [32, 1], [1, 1], [2, 0]]));

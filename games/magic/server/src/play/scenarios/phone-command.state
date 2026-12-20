@@ -1,0 +1,19 @@
+# The phone's Command zone button. Each seat has Smokestack as its commander, in its command zone;
+# seat 0 (human) is in Main Phase 1 with the four lands that cast it, and the AI has too few.
+turn=3
+activeplayer=human
+activephase=MAIN1
+humanlife=20
+ailife=20
+humanhand=Plains
+humanbattlefield=Plains;Plains;Plains;Plains
+humancommand=Smokestack|IsCommander
+humanlibrary=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+humangraveyard=Shock;Brainstorm
+humanexile=Lightning Bolt
+aihand=Island
+aibattlefield=Island;Island
+aicommand=Smokestack|IsCommander
+ailibrary=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island
+aigraveyard=Counterspell
+aiexile=Thoughtseize
