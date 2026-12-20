@@ -35,11 +35,12 @@ import type { Point } from './types.ts';
  * The viewer's own zones a card is lifted out of to be cast. Forge offers a
  * card outside the hand from its `ZoneType.Flashback` scan — the graveyard,
  * exile, library and command zone (`Player.getCardsActivatableInExternalZones`,
- * read by `AvailableActions.collectActionable`) — and the board draws three of
- * them: the library only as its top card, while the viewer may look at it
- * (Courser of Kruphix's lands, Future Sight's spells).
+ * read by `AvailableActions.collectActionable`) — and the board draws all
+ * four: the library only as its top card, while the viewer may look at it
+ * (Courser of Kruphix's lands, Future Sight's spells), and the command zone
+ * for a commander.
  */
-export type CastZone = 'hand' | 'graveyard' | 'exile' | 'library';
+export type CastZone = 'hand' | 'graveyard' | 'exile' | 'library' | 'command';
 
 /** The viewer's own zone the card is in right now, when it is one a cast lifts it out of. */
 export function castZoneOf(match: LiveMatch, id: number): CastZone | null {
@@ -49,6 +50,7 @@ export function castZoneOf(match: LiveMatch, id: number): CastZone | null {
   if (mine.graveyard.some((c) => c.id === id)) return 'graveyard';
   if (mine.exile.some((c) => c.id === id)) return 'exile';
   if (mine.libraryTop?.[0]?.id === id) return 'library';
+  if (mine.command?.some((c) => c.id === id) === true) return 'command';
   return null;
 }
 
@@ -60,7 +62,7 @@ export function isHandCard(match: LiveMatch, id: number): boolean {
 /** The current type line of a card in one of the viewer's cast zones, or null — it may have left already. */
 export function castCardTypeLine(match: LiveMatch, id: number): string | null {
   const mine = viewerOf(match.view);
-  const card = [...(mine?.hand ?? []), ...(mine?.graveyard ?? []), ...(mine?.exile ?? []), ...(mine?.libraryTop ?? [])].find((c) => c.id === id);
+  const card = [...(mine?.hand ?? []), ...(mine?.graveyard ?? []), ...(mine?.exile ?? []), ...(mine?.libraryTop ?? []), ...(mine?.command ?? [])].find((c) => c.id === id);
   return card?.card.typeLine ?? null;
 }
 
