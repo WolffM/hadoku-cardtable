@@ -44,11 +44,12 @@ import { createInterface } from 'node:readline';
 import type { Request, Response, Router } from 'express';
 import { refuse } from '@hadoku/game-server/http/room-core';
 import { corpusDir } from '@hadoku/carddata/corpus-dir';
-import { BACK_FACE, cdnUrlFor, parseCardRef, resolveArtUrl, SCRYFALL_ID_PATTERN, type ArtImageSize } from '@hadoku/carddata/art';
+import { BACK_FACE, cdnUrlFor, ownTokenArt, parseCardRef, resolveArtUrl, SCRYFALL_ID_PATTERN, type ArtImageSize, type ArtManifestFile } from '@hadoku/carddata/art';
 
 import type { ArtKeys } from '../pools/art-keys.js';
 import type { CatalogLike } from '../pools/catalog.js';
 import type { ArtIds } from '../play/art-ids.js';
+import artManifest from '../play/art-manifest.json' with { type: 'json' };
 import { ruledPrinting } from '../play/art-pins.js';
 import type { ArtRules } from '../users/index.js';
 
@@ -119,9 +120,16 @@ async function liveArtist(id: string, corpus: string): Promise<string | undefine
 	return state.byId.get(id);
 }
 
-/** Where `/api/art/<id>` sends a browser: our copy of the image, else Scryfall's; null for an id that is no card's. */
-export function artLocation(scryfallId: string, size: ArtImageSize, keys: ArtKeys): string | null {
-	const key = size === 'normal' ? keys.keyFor(scryfallId) : undefined;
+/** The ids of our own token art (`art-manifest.json`'s `token` rows): Scryfall has no image of any size for them. */
+const OWN_TOKEN_IDS = new Set(ownTokenArt((artManifest as ArtManifestFile).entries).values());
+
+/**
+ * Where `/api/art/<id>` sends a browser: our copy of the image, else Scryfall's; null for an id that is
+ * no card's. The mirror copies the `normal` size only, so another size is Scryfall's, except for our own
+ * token art, which exists in one size and is that at every size asked.
+ */
+export function artLocation(scryfallId: string, size: ArtImageSize, keys: ArtKeys, ownIds: ReadonlySet<string> = OWN_TOKEN_IDS): string | null {
+	const key = size === 'normal' || ownIds.has(scryfallId) ? keys.keyFor(scryfallId) : undefined;
 	return key === undefined ? resolveArtUrl(scryfallId, {}, { size }) : cdnUrlFor(key);
 }
 

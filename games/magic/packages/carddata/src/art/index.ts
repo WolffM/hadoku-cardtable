@@ -82,10 +82,28 @@ export type ArtSource = 'cdn' | 'scryfall';
 export interface ArtEntry {
   readonly source: ArtSource;
   readonly key?: string;
+  /**
+   * A token nobody printed, by its key (`t:<script>`, `tokenKeyOf`): this row is that token's art,
+   * a picture of our own with an id minted for it, since Scryfall has none ({@link ownTokenArt}).
+   */
+  readonly token?: string;
 }
 
 /** scryfallId -> entry. Absent ids are not an error; they fall back. */
 export type ArtManifest = Readonly<Record<string, ArtEntry>>;
+
+/**
+ * `t:<script>` → the id of a manifest row drawing that token: art of our own for a token nobody
+ * printed (`cli/token-art.ts` makes the rows). Only a `cdn` row with a key counts, since such an id
+ * has no Scryfall image to fall back to. Committed JSON, so a row that is not that is skipped.
+ */
+export function ownTokenArt(manifest: ArtManifest): ReadonlyMap<string, string> {
+  const out = new Map<string, string>();
+  for (const [id, entry] of Object.entries(manifest)) {
+    if (typeof entry?.token === 'string' && /^t:[a-z0-9_]+$/.test(entry.token) && entry.source === 'cdn' && typeof entry.key === 'string') out.set(entry.token, id);
+  }
+  return out;
+}
 
 /**
  * The shape of the committed `art-manifest.json`.
@@ -293,7 +311,6 @@ export {
   scryfallIdFor,
   tokenArtId,
   tokenKeyOf,
-  tokenMakers,
   type ArtIdIndex,
   type ArtIdSource,
   type ArtIdTableFile,

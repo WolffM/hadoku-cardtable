@@ -451,46 +451,6 @@ function tokenScriptsNamedBy(cardScript: string): string[] {
   return [...out];
 }
 
-/** `t:<script>` → the cards that make that token: the table's `makers` (`ArtIdTableFile`). */
-export type TokenMakers = ReadonlyMap<string, readonly string[]>;
-
-/**
- * The cards that make each token nobody printed: for every tokenscript `ids` holds no `t:<script>`
- * row for (in any set), the cards whose own Forge script names it, each by the name of its front
- * face, sorted. The server draws such a token with its maker's art (`art-ids.ts`), so the names are
- * kept and never an id: the token then follows whichever printing of that card its match draws.
- * A tokenscript no card names (one a keyword's rule makes) has no entry.
- *
- * Null when `forgeResDir` has no `cardsfolder/` and `tokenscripts/` under it.
- */
-export function tokenMakersOf(forgeResDir: string, ids: ReadonlyMap<string, string>): Map<string, string[]> | null {
-  const cardsDir = join(forgeResDir, 'cardsfolder');
-  const tokenScriptsDir = join(forgeResDir, 'tokenscripts');
-  if (!existsSync(cardsDir) || !existsSync(tokenScriptsDir)) return null;
-  const drawn = new Set([...ids.keys()].filter((key) => key.startsWith('t:')).map((key) => key.split('|')[0]!));
-  const unprinted = new Set(
-    readdirSync(tokenScriptsDir)
-      .filter((f) => f.endsWith('.txt'))
-      .map((f) => `t:${f.slice(0, -'.txt'.length)}`)
-      .filter((key) => !drawn.has(key)),
-  );
-  const makers = new Map<string, Set<string>>();
-  for (const file of readdirSync(cardsDir, { recursive: true, encoding: 'utf8' })) {
-    if (!file.endsWith('.txt')) continue;
-    const script = readFileSync(join(cardsDir, file), 'utf8');
-    const name = /^Name:(.+)$/m.exec(script)?.[1]?.trim();
-    if (name === undefined || name === '') continue;
-    for (const id of tokenScriptsNamedBy(script)) {
-      const key = `t:${id}`;
-      if (!unprinted.has(key)) continue;
-      const cards = makers.get(key) ?? new Set<string>();
-      cards.add(name);
-      makers.set(key, cards);
-    }
-  }
-  return new Map([...makers].map(([key, cards]) => [key, [...cards].sort()]));
-}
-
 /**
  * How many of the library's own decks' cards make a token, how many distinct
  * tokens they name, and how many of THOSE now resolve to art — a real
@@ -670,17 +630,6 @@ function existingRows(outFile: string): ReadonlyMap<string, string> {
   }
 }
 
-/** The `makers` already committed at `outFile` (see {@link existingRows}): what a run with no Forge checkout to read keeps. */
-function existingMakers(outFile: string): Map<string, string[]> {
-  try {
-    const makers = (JSON.parse(readFileSync(outFile, 'utf8')) as { makers?: unknown }).makers;
-    if (typeof makers !== 'object' || makers === null) return new Map();
-    return new Map(Object.entries(makers as Record<string, unknown>).filter((entry): entry is [string, string[]] => Array.isArray(entry[1]) && entry[1].every((name) => typeof name === 'string')));
-  } catch {
-    return new Map();
-  }
-}
-
 /** The committed table's own description of itself. */
 export function tableNote(sourceUpdatedAt: string | null): string {
   return (
@@ -695,24 +644,18 @@ export function tableNote(sourceUpdatedAt: string | null): string {
     'ImageKey names — and ' +
     '(R14) every Scryfall token printing under "<name> Token" — the form Forge actually sends — keyed under every ' +
     'Forge edition whose own token set the printing belongs to, plus a bare "<name> Token" fallback row. ' +
-    '"makers": for a tokenscript with no "t:<script>" row, a token nobody printed, the cards whose Forge script makes it, by name — ' +
-    'it is drawn with its maker\'s art. ' +
     (sourceUpdatedAt === null ? '' : `Built from Scryfall default_cards updated ${sourceUpdatedAt}.`)
   );
 }
 
 /** The table as it is committed: sorted, one row a line, so the same inputs write the same bytes and a change diffs by row. */
-export function tableText(note: string, ids: ReadonlyMap<string, string>, makers: TokenMakers): string {
+export function tableText(note: string, ids: ReadonlyMap<string, string>): string {
   const rows = [...ids.keys()].sort().map((key) => `    ${JSON.stringify(key)}: ${JSON.stringify(ids.get(key))}`);
-  const made = [...makers.keys()].sort().map((key) => `    ${JSON.stringify(key)}: ${JSON.stringify(makers.get(key))}`);
   return `{
   "version": ${ART_ID_TABLE_VERSION},
   "note": ${JSON.stringify(note)},
   "ids": {
 ${rows.join(',\n')}
-  },
-  "makers": {
-${made.join(',\n')}
   }
 }
 `;
@@ -993,10 +936,7 @@ async function run(cacheDir: string, outFile: string, forgeResDir: string | null
     }
 
     // ── write ────────────────────────────────────────────────────────────────
-    // The cards that make each token no row above draws. Read off Forge's scripts when there is a
-    // checkout to read; otherwise what is committed stands (no token row is added without one either).
-    const makers = (forgeResDir === null ? null : tokenMakersOf(forgeResDir, ids)) ?? existingMakers(outFile);
-    const body = tableText(tableNote(sourceUpdatedAt), ids, makers);
+    const body = tableText(tableNote(sourceUpdatedAt), ids);
     writeFileSync(outFile, body, 'utf8');
 
     const bytes = Buffer.byteLength(body, 'utf8');
@@ -1004,8 +944,7 @@ async function run(cacheDir: string, outFile: string, forgeResDir: string | null
     console.log(
       `Wrote ${ids.size} rows (${bytes} bytes) to ${outFile}\n` +
         `  kept ${seeded.size} already-committed row(s) unchanged, added ${newRows} new\n` +
-        `  (of the new rows: basics ${counts.basics}, decks ${counts.decks}, cube aliases ${counts.cubeAliases}, bare names ${counts.bareNames}, other faces ${counts.faces}, token rows ${counts.tokens})\n` +
-        `  ${makers.size} token(s) nobody printed are drawn as the card that makes them`,
+        `  (of the new rows: basics ${counts.basics}, decks ${counts.decks}, cube aliases ${counts.cubeAliases}, bare names ${counts.bareNames}, other faces ${counts.faces}, token rows ${counts.tokens})\n`,
     );
     if (counts.unresolved.length > 0) {
       console.log(`  ${counts.unresolved.length} deck reference(s) did not resolve:`);

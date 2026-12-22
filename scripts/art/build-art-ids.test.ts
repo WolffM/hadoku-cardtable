@@ -10,13 +10,11 @@
  * this file importing cleanly, with no file-system side effect, is the proof.
  */
 
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 import { otherFaces } from '../../games/magic/packages/carddata/src/faces.ts';
-import { faceRows, mostUsedPrinting, scenarioNames, tableText, tokenMakersOf, tokenPrintingOrder, type PrintingVote } from './build-art-ids.ts';
+import { faceRows, mostUsedPrinting, scenarioNames, tableText, tokenPrintingOrder, type PrintingVote } from './build-art-ids.ts';
 
 describe('tokenPrintingOrder: a token falls back to a printing with its stats', () => {
   // The operator, 2026-10-27, of Acererak's Zombie: "it has no stats on it". The earliest Zombie
@@ -192,53 +190,10 @@ describe('faceRows: each face keyed the way its front is', () => {
   });
 });
 
-describe('tokenMakersOf: the cards that make each token nobody printed', () => {
-  /** A Forge `res/` with these card scripts and tokenscripts, removed when `use` returns. */
-  function withForgeRes<T>(cards: Record<string, string>, tokens: readonly string[], use: (dir: string) => T): T {
-    const dir = mkdtempSync(join(tmpdir(), 'token-makers-'));
-    try {
-      for (const [file, script] of Object.entries(cards)) {
-        mkdirSync(join(dir, 'cardsfolder', file.charAt(0)), { recursive: true });
-        writeFileSync(join(dir, 'cardsfolder', file.charAt(0), `${file}.txt`), script);
-      }
-      mkdirSync(join(dir, 'tokenscripts'), { recursive: true });
-      for (const token of tokens) writeFileSync(join(dir, 'tokenscripts', `${token}.txt`), `Name:${token} Token\n`);
-      return use(dir);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  }
-
-  const CARDS = {
-    summoning_station: 'Name:Summoning Station\nA:AB$ Token | Cost$ T | TokenScript$ c_2_2_pincher | TokenOwner$ You\n',
-    zombie_maker: 'Name:Zombie Maker\nA:AB$ Token | Cost$ T | TokenScript$ b_2_2_zombie\n',
-    two_tokens: 'Name:Two Tokens\nA:SP$ Token | TokenScript$ b_2_2_zombie,c_1_1_nobody | TokenAmount$ 1\n',
-    front_back: 'Name:Front Face\nT:Mode$ Phase | Execute$ TrigToken\nSVar:TrigToken:DB$ Token | TokenScript$ c_1_1_nobody\nALTERNATE\nName:Back Face\nA:AB$ Token | TokenScript$ c_2_2_pincher\n',
-    another_maker: 'Name:Another Maker\nA:AB$ Token | TokenScript$ c_1_1_nobody | TokenOwner$ You\nA:AB$ Token | TokenScript$ no_such_script\n',
-    no_tokens: 'Name:No Tokens\nA:AB$ Draw | Cost$ T\n',
-  };
-  const TOKENS = ['c_2_2_pincher', 'b_2_2_zombie', 'c_1_1_nobody', 'c_9_9_unmade'];
-
-  it('lists, for a tokenscript with no row in any set, every card whose script names it, by its front face, sorted', () => {
-    const ids = new Map([
-      ['t:b_2_2_zombie|M10', 'zombie-id'],
-      ['Summoning Station', 'station-id'],
-    ]);
-    const makers = withForgeRes(CARDS, TOKENS, (dir) => tokenMakersOf(dir, ids));
-    expect([...makers!].sort(([a], [b]) => (a < b ? -1 : 1))).toEqual([
-      ['t:c_1_1_nobody', ['Another Maker', 'Front Face', 'Two Tokens']],
-      ['t:c_2_2_pincher', ['Front Face', 'Summoning Station']],
-    ]);
-  });
-
-  it('is null where there is no Forge checkout to read', () => {
-    expect(tokenMakersOf(join(tmpdir(), 'no-such-forge-res'), new Map())).toBeNull();
-  });
-
-  it('is written beside the rows, sorted, and read back as it was given', () => {
-    const text = tableText('a note', new Map([['b', '2'], ['a', '1']]), new Map([['t:z', ['Z']], ['t:c', ['B', 'A']]]));
-    expect(JSON.parse(text)).toEqual({ version: 2, note: 'a note', ids: { a: '1', b: '2' }, makers: { 't:c': ['B', 'A'], 't:z': ['Z'] } });
+describe('tableText: the committed table', () => {
+  it('writes the rows sorted, one a line, and reads back as it was given', () => {
+    const text = tableText('a note', new Map([['b', '2'], ['a', '1']]));
+    expect(JSON.parse(text)).toEqual({ version: 2, note: 'a note', ids: { a: '1', b: '2' } });
     expect(text.indexOf('"a"')).toBeLessThan(text.indexOf('"b"'));
-    expect(text.indexOf('"t:c"')).toBeLessThan(text.indexOf('"t:z"'));
   });
 });

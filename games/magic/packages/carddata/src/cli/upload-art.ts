@@ -196,6 +196,22 @@ async function findCredential(): Promise<Credential | null> {
   return null;
 }
 
+export const NO_CREDENTIAL = `No credential: set ${CREDENTIAL_ENV.map((c) => `$${c.name}`).join(' or ')} (or put one in ${CREDENTIAL_FILE}). Nothing uploaded.`;
+
+/** A client that uploads to our CDN with the credential {@link findCredential} finds (`source` says where, never the value); null with none. */
+export async function cdnClient(uploadUrl: string = UPLOAD_URL): Promise<{ client: ReturnType<typeof createCdnClient>; source: string } | null> {
+  const credential = await findCredential();
+  if (credential === null) return null;
+  const authedFetch: typeof fetch = (input, init) => {
+    const headers = new Headers(init?.headers);
+    headers.set(credential.header, credential.value);
+    if (credential.header === 'X-User-Key') for (const [name, value] of Object.entries(installHeaders())) headers.set(name, value);
+    headers.set('User-Agent', 'Mozilla/5.0 hadoku-agent');
+    return fetch(input, { ...init, headers });
+  };
+  return { client: createCdnClient({ cdnBase: CDN_BASE, uploadPath: uploadUrl, fetch: authedFetch }), source: `${credential.source} -> ${credential.header}` };
+}
+
 /** Scryfall rate limited us: stop, the log resumes. Longhand fields: Node strips types, and a parameter property is not erasable. */
 class ScryfallRateLimited extends Error {
   constructor(retryAfter: string | null) {
@@ -236,21 +252,13 @@ async function main(): Promise<void> {
   console.log(`to copy:   ${todo.length} of ${all.length} images; ${options.delayMs} ms between fetches, ${options.uploads} uploads in flight`);
   if (options.dryRun || todo.length === 0) return;
 
-  const credential = await findCredential();
-  if (credential === null) {
-    console.error(`No credential: set ${CREDENTIAL_ENV.map((c) => `$${c.name}`).join(' or ')} (or put one in ${CREDENTIAL_FILE}). Nothing uploaded.`);
+  const cdn = await cdnClient(options.uploadUrl);
+  if (cdn === null) {
+    console.error(NO_CREDENTIAL);
     process.exit(1);
   }
-  console.log(`credential: ${credential.source} -> ${credential.header}`);
-
-  const authedFetch: typeof fetch = (input, init) => {
-    const headers = new Headers(init?.headers);
-    headers.set(credential.header, credential.value);
-    if (credential.header === 'X-User-Key') for (const [name, value] of Object.entries(installHeaders())) headers.set(name, value);
-    headers.set('User-Agent', 'Mozilla/5.0 hadoku-agent');
-    return fetch(input, { ...init, headers });
-  };
-  const client = createCdnClient({ cdnBase: CDN_BASE, uploadPath: options.uploadUrl, fetch: authedFetch });
+  console.log(`credential: ${cdn.source}`);
+  const { client } = cdn;
   await mkdir(dirname(options.logPath), { recursive: true });
 
   let stopping = false;

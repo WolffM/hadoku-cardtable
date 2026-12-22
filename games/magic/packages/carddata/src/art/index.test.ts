@@ -7,6 +7,7 @@ import {
   artTraits,
   cdnUrlFor,
   isCdnKey,
+  ownTokenArt,
   resolveArtUrl,
   type ArtManifest,
 } from './index.ts';
@@ -330,5 +331,24 @@ describe('artTraits', () => {
 
   it('a word, not a substring: "Creatures" in a type line is not a Creature', () => {
     expect(artTraits('rare', 'Kindred Instant — Creatures')).toBe('r');
+  });
+});
+
+describe('ownTokenArt: a picture of our own for a token nobody printed', () => {
+  it('maps each token key to the cdn row that names it', () => {
+    const manifest: ArtManifest = {
+      '0b1c2d3e-0000-4000-8000-000000000001': { source: 'cdn', key: KEY_A, token: 't:banana' },
+      '0b1c2d3e-0000-4000-8000-000000000002': { source: 'cdn', key: KEY_B },
+    };
+    expect([...ownTokenArt(manifest)]).toEqual([['t:banana', '0b1c2d3e-0000-4000-8000-000000000001']]);
+  });
+
+  it('skips a token row with no image of its own to draw: a scryfall row, a missing key, a malformed token key', () => {
+    const manifest = {
+      'a0000000-0000-4000-8000-000000000001': { source: 'scryfall', token: 't:banana' },
+      'a0000000-0000-4000-8000-000000000002': { source: 'cdn', token: 't:pizza' },
+      'a0000000-0000-4000-8000-000000000003': { source: 'cdn', key: KEY_C, token: 'Banana' },
+    } as unknown as ArtManifest;
+    expect(ownTokenArt(manifest).size).toBe(0);
   });
 });

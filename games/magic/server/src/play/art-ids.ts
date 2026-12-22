@@ -7,16 +7,15 @@
  * In order, for a face:
  *
  *   1. a token by the tokenscript its image key names (`t:c_3_3_a_phyrexian_wurm_deathtouch|2XM|…`):
- *      Wurmcoil Engine's two Wurms share one name and not one image;
+ *      Wurmcoil Engine's two Wurms share one name and not one image. A token nobody printed (Kibo's
+ *      Banana, Summoning Station's Pincher) is drawn by the `art-manifest.json` row naming it, a
+ *      picture of our own; with no row it has no art and the board draws its text tile, never another
+ *      card's picture (operator, 2026-12-21: a maker's art on its token "is confusing");
  *   2. a face that is not its card's front (a transformed card's back, an adventure, a split half):
  *      that face of the card its front names, so a back is its own front's printing;
  *   3. the card by its name and set ({@link ArtIds.card});
  *   4. the card a `c:` image key names: an effect ("Teferi's Effect") draws its source's art;
  *   5. an emblem draws the card that made it;
- *   6. a token none of the above finds, one nobody printed (Summoning Station's Pincher), draws the
- *      card that made it, as that card is drawn in this match. The table's `makers` names the cards
- *      whose Forge script makes each such token: the one this match's decks play, else the only one
- *      there is. A token several cards make, none of them in a deck, has no known maker and no art.
  *
  * And a card by its name and set. A card this match's decks name is drawn as the deck's own line
  * names it — its set, and a drafted line's collector number — whatever set Forge reports for it, so
@@ -46,7 +45,7 @@
  * the first face stamped seals them ({@link artPinsSealed}), so a pin that arrives later is never
  * half-applied to a board already drawn.
  */
-import { artIdIndex, artIdIndexFromTable, artIdKey, BACK_FACE, backFaceNames, mergeArtIdIndexes, tokenArtId, tokenKeyOf, tokenMakers, type ArtIdSource, type ArtIdTableFile } from '@hadoku/carddata/art';
+import { artIdIndex, artIdIndexFromTable, artIdKey, BACK_FACE, backFaceNames, mergeArtIdIndexes, ownTokenArt, tokenArtId, tokenKeyOf, type ArtIdSource, type ArtManifestFile, type ArtIdTableFile } from '@hadoku/carddata/art';
 import { toScryfallSetCode } from '@hadoku/carddata/set-codes';
 import { parseDck } from '@hadoku/carddata/dck';
 import type { DraftCard } from '@hadoku/shared';
@@ -54,6 +53,7 @@ import type { ArtPins } from './forge-spec.js';
 
 import pool from '../../../ui/src/draft/pool.json' with { type: 'json' };
 import table from './art-ids.json' with { type: 'json' };
+import manifest from './art-manifest.json' with { type: 'json' };
 
 /** What the resolver asks the card catalog (`../pools/catalog.ts`'s `CardCatalog`). */
 export interface ArtCatalog {
@@ -90,8 +90,8 @@ export interface ArtIds {
 
 /** The bundled cube's printings first (a cube card is the printing its cube was built from), then the committed table. */
 const TABLE = mergeArtIdIndexes(artIdIndex((pool as { cards: ArtIdSource[] }).cards), artIdIndexFromTable(table as ArtIdTableFile));
-/** The cards that make each token the table has no picture of, by `t:<script>`. */
-const MAKERS = tokenMakers(table as ArtIdTableFile);
+/** A token nobody printed → the manifest row drawing it, by `t:<script>`. */
+const OWN_TOKENS = ownTokenArt((manifest as ArtManifestFile).entries);
 
 const EMBLEM_NAME = /^Emblem\s*[—–-]\s*/;
 const CARD_KEY = /^c:([^|]+)\|([A-Za-z0-9]+)/;
@@ -155,7 +155,12 @@ export function artPinKey(catalog: Pick<ArtCatalog, 'byName'> | null, name: stri
  * The art resolver for a match whose seats play these `.dck` texts; `catalog` null answers from the
  * table alone. `seats` are the match's seat specs, read for their `artPins` (see the header).
  */
-export function createArtIds(catalog: ArtCatalog | null, decks: readonly (string | null)[] = [], seats: readonly { artPins?: ArtPins }[] = []): ArtIds {
+export function createArtIds(
+	catalog: ArtCatalog | null,
+	decks: readonly (string | null)[] = [],
+	seats: readonly { artPins?: ArtPins }[] = [],
+	ownTokens: ReadonlyMap<string, string> = OWN_TOKENS,
+): ArtIds {
 	const { names: played, printings } = deckLines(decks);
 	/** Each seat's pins as the first face drew them; null until then. */
 	let sealed: readonly (ArtPins | undefined)[] | null = null;
@@ -222,13 +227,6 @@ export function createArtIds(catalog: ArtCatalog | null, decks: readonly (string
 		return id === undefined ? undefined : back === true ? `${id}${BACK_FACE}` : id;
 	}
 
-	/** The card that made a token nobody printed, drawn as the token's owner draws that card. */
-	function makerId(tokenKey: string, seat: number | null | undefined): string | undefined {
-		const makers = MAKERS.get(tokenKey) ?? [];
-		const maker = makers.find((name) => played.has(name)) ?? (makers.length === 1 ? makers[0] : undefined);
-		return maker === undefined ? undefined : cardId(maker, null, seat);
-	}
-
 	const ids: ArtIds = {
 		card: (name, set, collector) => art(cardId(name, set, null, collector)),
 		face({ name, set, imageKey, front, seat }) {
@@ -237,7 +235,10 @@ export function createArtIds(catalog: ArtCatalog | null, decks: readonly (string
 				SEALED.add(seats);
 			}
 			const tokenKey = tokenKeyOf(imageKey);
-			const token = (tokenKey === undefined || seat == null ? undefined : pinsOf(seat)?.[tokenKey]) ?? tokenArtId(TABLE, imageKey);
+			const token =
+				(tokenKey === undefined || seat == null ? undefined : pinsOf(seat)?.[tokenKey]) ??
+				tokenArtId(TABLE, imageKey) ??
+				(tokenKey === undefined ? undefined : ownTokens.get(tokenKey));
 			if (token !== undefined) return art(token);
 			const other = front == null || front === name || front.trim() === '' ? undefined : otherFaceId(name, front, set, seat);
 			const keyed = CARD_KEY.exec(imageKey ?? '');
@@ -246,8 +247,7 @@ export function createArtIds(catalog: ArtCatalog | null, decks: readonly (string
 				other ??
 					cardId(name, set, seat) ??
 					(keyed === null ? undefined : cardId(keyed[1]!, keyed[2]!, seat)) ??
-					(emblem === undefined ? undefined : cardId(emblem, set, seat)) ??
-					(tokenKey === undefined ? undefined : makerId(tokenKey, seat)),
+					(emblem === undefined ? undefined : cardId(emblem, set, seat)),
 			);
 		},
 		images(name, set) {
