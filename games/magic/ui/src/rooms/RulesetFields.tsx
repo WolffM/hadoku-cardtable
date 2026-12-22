@@ -10,14 +10,24 @@
  * `casualRules`), over the deck part. A command zone format's preset sets the starting life too, its
  * own (Duel Commander's 20) or none, which Forge's Commander makes 40.
  *
+ * The preset the fields hold is drawn pressed, so a room shows which format it plays at a glance.
+ *
  * The shared commander (`game.sharedCommander`) is the table's one card for every seat's command zone, so it
- * is offered only while the deck has no command zone of its own: choosing one clears it.
+ * is offered only while the deck has no command zone of its own: choosing one clears it. It, and the cards
+ * the banned, restricted and banned-as-commander lists add, are named from the catalog's matches
+ * (`CardNamePicker.tsx`), never typed blind; a list's box still takes a pasted list as it is.
+ *
+ * A command zone is offered only where the decks are the players' own (`commandZone`): a draft's, Classic's,
+ * Free play's. A room that deals library decks has no deck to build one into, so neither the zone's tabs nor
+ * its presets are drawn there, unless the rules already set one, which can then be turned off.
  */
 
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import { CANADIAN_HIGHLANDER, COMMANDER, DUEL_COMMANDER, OATHBREAKER, type CasualFormat } from '@hadoku/carddata/casual-formats';
 import { FormatTabs } from '../screens/constructed-mode/FormatTabs.tsx';
 import { casualRules } from '../deck/build.ts';
+import { cardSearch, type CardSearch } from '../deck/builtDecks.ts';
+import { CardNamePicker } from './CardNamePicker.tsx';
 import { DEFAULT_RULESET, RulesetSchema, type CubePrimer, type DraftFormat, type DraftPack, type DraftStep, type Ruleset } from '@hadoku/shared';
 import { Icon } from '@wolffm/themes';
 
@@ -55,11 +65,12 @@ const NUMBERS: readonly { key: Exclude<TextKey, 'banned' | 'restricted' | 'point
   { key: 'maxPoints', label: 'Points cap' },
   { key: 'startingLife', label: 'Starting life' },
 ];
-const LISTS: readonly { key: 'banned' | 'restricted' | 'points' | 'bannedAsCommander'; label: string }[] = [
-  { key: 'banned', label: 'Banned' },
-  { key: 'restricted', label: 'Restricted' },
-  { key: 'points', label: 'Points' },
-  { key: 'bannedAsCommander', label: 'Banned as commander' },
+/** The lists, each one card a line; `picks`: a card found by name joins it (the points list's lines carry a number too). */
+const LISTS: readonly { key: 'banned' | 'restricted' | 'points' | 'bannedAsCommander'; label: string; picks: boolean }[] = [
+  { key: 'banned', label: 'Banned', picks: true },
+  { key: 'restricted', label: 'Restricted', picks: true },
+  { key: 'points', label: 'Points', picks: false },
+  { key: 'bannedAsCommander', label: 'Banned as commander', picks: true },
 ];
 
 const COMMAND_TABS: readonly { id: 'none' | 'commander' | 'oathbreaker'; label: string }[] = [
@@ -77,6 +88,23 @@ const PRESETS: readonly { id: string; format: CasualFormat }[] = [
 ];
 
 const numText = (n: number | null | undefined): string => (typeof n === 'number' ? String(n) : '');
+
+/** The fields a preset sets: the deck part's, and the life its game starts at. */
+const PRESET_KEYS: readonly TextKey[] = ['minMain', 'maxMain', 'maxSideboard', 'maxCopies', 'maxPoints', 'banned', 'restricted', 'points', 'command', 'bannedAsCommander'];
+
+/** `text` with `format`'s preset over it: its deck part, and for a command zone format its life too, which takes the table's commander away. */
+export function withPreset(text: RulesetText, format: CasualFormat): RulesetText {
+  const own = format.deck.command !== undefined;
+  const startingLife = own ? numText(format.startingLife) : text.startingLife;
+  return { ...text, ...rulesetText({ ...DEFAULT_RULESET, deck: casualRules(format) }), startingLife, sharedCommander: own ? '' : text.sharedCommander, choice: text.choice };
+}
+
+/** Whether `text` holds `format`'s preset as pressed: every field the preset sets, as it set them, its list lines in any order. */
+export function holdsPreset(text: RulesetText, format: CasualFormat): boolean {
+  const preset = withPreset(text, format);
+  const same = (key: TextKey): boolean => [...lines(text[key])].sort().join('\n') === [...lines(preset[key])].sort().join('\n');
+  return [...PRESET_KEYS, 'startingLife' as const].every(same);
+}
 
 export function rulesetText(ruleset: Ruleset | null): RulesetText {
   const deck = ruleset?.deck ?? {};
@@ -225,47 +253,67 @@ export function RulesetFields({
   onChange,
   formats,
   invalid,
+  search,
+  commandZone = true,
   disabled = false,
 }: {
   text: RulesetText;
   onChange: (next: RulesetText) => void;
   formats: readonly DraftFormat[];
   invalid: ReadonlySet<TextKey>;
+  /** The catalog the card pickers ask. */
+  search: CardSearch;
+  /** Whether the room's decks are the players' own, which a command zone can be built into. */
+  commandZone?: boolean;
   disabled?: boolean;
 }) {
   const set = (key: TextKey, value: string): void => onChange({ ...text, [key]: value });
   const group = useId();
-  // A preset replaces the deck part; a command zone format's sets the life it is played at too, and takes the table's commander away.
-  const preset = (format: CasualFormat): void => {
-    const own = format.deck.command !== undefined;
-    const startingLife = own ? numText(format.startingLife) : text.startingLife;
-    onChange({ ...text, ...rulesetText({ ...DEFAULT_RULESET, deck: casualRules(format) }), startingLife, sharedCommander: own ? '' : text.sharedCommander, choice: text.choice });
-  };
   const command = (id: 'none' | 'commander' | 'oathbreaker'): void => onChange(id === 'none' ? { ...text, command: '' } : { ...text, command: id, sharedCommander: '' });
+  /** A card found by name onto a list's end, unless the list has it already. */
+  const add = (key: TextKey, name: string): void => {
+    if (lines(text[key]).includes(name)) return;
+    set(key, [...lines(text[key]), name].join('\n'));
+  };
+  const zone = commandZone || text.command !== '';
   return (
     <div className="ruleset" data-testid="ruleset-fields">
       <div className="ruleset__presets">
-        {PRESETS.map(({ id, format }) => (
-          <button key={id} type="button" className="button" data-testid={`ruleset-preset-${id}`} disabled={disabled} onClick={() => preset(format)}>
+        {PRESETS.filter(({ format }) => zone || format.deck.command === undefined).map(({ id, format }) => (
+          <button
+            key={id}
+            type="button"
+            className="button ct-toggle"
+            data-testid={`ruleset-preset-${id}`}
+            aria-pressed={holdsPreset(text, format)}
+            disabled={disabled}
+            onClick={() => onChange(withPreset(text, format))}
+          >
             {format.name}
           </button>
         ))}
       </div>
-      <div className="ruleset__field" data-testid="ruleset-command">
-        <span>Command zone</span>
-        <FormatTabs tabs={COMMAND_TABS} value={text.command === '' ? 'none' : text.command} disabled={disabled} testId="ruleset-command" onChoose={command} />
-      </div>
-      <label className="ruleset__field">
-        <span>Shared commander</span>
-        <input
-          type="text"
-          data-testid="ruleset-sharedCommander"
-          aria-invalid={invalid.has('sharedCommander') || undefined}
-          value={text.sharedCommander}
-          disabled={disabled || text.command !== ''}
-          onChange={(e) => set('sharedCommander', e.target.value)}
-        />
-      </label>
+      {zone && (
+        <div className="ruleset__field" data-testid="ruleset-command">
+          <span>Command zone</span>
+          <FormatTabs tabs={COMMAND_TABS} value={text.command === '' ? 'none' : text.command} disabled={disabled} testId="ruleset-command" onChoose={command} />
+        </div>
+      )}
+      {text.command === '' && (
+        <label className="ruleset__field">
+          <span>Shared commander</span>
+          <CardNamePicker
+            search={search}
+            value={text.sharedCommander}
+            keep
+            testId="ruleset-sharedCommander"
+            label="Shared commander"
+            invalid={invalid.has('sharedCommander')}
+            disabled={disabled}
+            onPick={(name) => set('sharedCommander', name)}
+          />
+        </label>
+      )}
       <div className="ruleset__numbers">
         {NUMBERS.map(({ key, label }) => (
           <label key={key} className="ruleset__field">
@@ -282,14 +330,15 @@ export function RulesetFields({
           </label>
         ))}
       </div>
-      {LISTS.map(({ key, label }) => (
-        <label key={key} className="ruleset__field ruleset__field--list">
+      {LISTS.filter(({ key }) => key !== 'bannedAsCommander' || text.command !== '').map(({ key, label, picks }) => (
+        <div key={key} className="ruleset__field ruleset__field--list">
           <span>
             {label}
             {lines(text[key]).length > 0 && <span className="ruleset__count">{lines(text[key]).length}</span>}
           </span>
-          <textarea rows={3} data-testid={`ruleset-${key}`} aria-invalid={invalid.has(key) || undefined} value={text[key]} disabled={disabled} onChange={(e) => set(key, e.target.value)} />
-        </label>
+          {picks && <CardNamePicker search={search} value="" testId={`ruleset-${key}-add`} label={label} disabled={disabled} onPick={(name) => add(key, name)} />}
+          <textarea rows={3} aria-label={label} data-testid={`ruleset-${key}`} aria-invalid={invalid.has(key) || undefined} value={text[key]} disabled={disabled} onChange={(e) => set(key, e.target.value)} />
+        </div>
       ))}
       {formats.length > 0 && (
         <div className="ruleset__formats" role="radiogroup" aria-label="Draft format" data-testid="ruleset-formats">
@@ -316,6 +365,8 @@ export function RulesetDialog({
   testId,
   initial,
   primer,
+  commandZone = true,
+  search,
   disabled = false,
   busy = false,
   error = null,
@@ -326,6 +377,10 @@ export function RulesetDialog({
   testId: string;
   initial: Ruleset | null;
   primer?: string | null;
+  /** `RulesetFields`' own: whether the room's decks can hold a command zone. */
+  commandZone?: boolean;
+  /** The catalog the card pickers ask: the server's own unless a test hands one in. */
+  search?: CardSearch;
   disabled?: boolean;
   busy?: boolean;
   error?: string | null;
@@ -334,6 +389,7 @@ export function RulesetDialog({
 }) {
   const [text, setText] = useState(() => rulesetText(initial));
   const result = useMemo(() => rulesetOf(text, initial), [text, initial]);
+  const [catalog] = useState(() => search ?? cardSearch());
   return (
     <Modal
       title={title}
@@ -358,7 +414,7 @@ export function RulesetDialog({
           {error}
         </p>
       )}
-      <RulesetFields text={text} onChange={setText} formats={initial?.draft.formats ?? []} invalid={result.ok ? new Set() : result.invalid} disabled={disabled || busy} />
+      <RulesetFields text={text} onChange={setText} formats={initial?.draft.formats ?? []} invalid={result.ok ? new Set() : result.invalid} search={catalog} commandZone={commandZone} disabled={disabled || busy} />
       {primer !== null && primer !== undefined && (
         <details className="ruleset__primer" data-testid={`${testId}-primer`}>
           <summary>Primer</summary>

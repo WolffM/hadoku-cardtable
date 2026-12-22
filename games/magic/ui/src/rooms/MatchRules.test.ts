@@ -94,9 +94,11 @@ describe('MatchRules', () => {
 
     it('the leader edits them in the ruleset editor, and Save is the caller’s to apply', () => {
       const onChange = vi.fn();
-      render(createElement(MatchRules, props({ ruleset: { value: rules, locked: false, onChange } })));
+      render(createElement(MatchRules, props({ ruleset: { value: rules, locked: false, commandZone: true, onChange } })));
       open();
       fireEvent.click(screen.getByTestId('room-ruleset'));
+      // The popover closes as the dialog opens, so nothing of it is drawn over the rules (rhomancer, 2026-12-22).
+      expect(screen.queryByTestId('match-rules-popover')).toBeNull();
       fireEvent.change(screen.getByTestId('ruleset-startingLife'), { target: { value: '25' } });
       fireEvent.click(screen.getByTestId('room-rules-save'));
       expect(onChange).toHaveBeenCalledWith({ ...rules, game: { startingLife: 25 } });
@@ -104,7 +106,7 @@ describe('MatchRules', () => {
     });
 
     it('once the event starts the row is locked: everybody reads the rules, nobody saves them', () => {
-      render(createElement(MatchRules, props({ ruleset: { value: rules, locked: true, onChange: vi.fn() } })));
+      render(createElement(MatchRules, props({ ruleset: { value: rules, locked: true, commandZone: true, onChange: vi.fn() } })));
       open();
       expect(screen.getByText('Rules').getAttribute('data-locked')).toBe('true');
       fireEvent.click(screen.getByTestId('room-ruleset'));

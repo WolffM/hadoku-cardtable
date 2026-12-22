@@ -750,6 +750,19 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		return deck === undefined ? {} : { deck };
 	}
 
+	/**
+	 * What a seat's deck at one of the room's tables is checked by: the pool's own rules with the room
+	 * ruleset's deck part over them. A command zone format brings its own card pool, any card under its
+	 * rules (Forge's Commander is every card but its banned list), so in a constructed room it is checked
+	 * on Free pick's arm and the room's era does not narrow it: no era's library deck has a commander, and
+	 * a deck built for one is built from every card. A drafted pool is still the pool.
+	 */
+	function seatRulesOf(room: MagicRoomView, pool: string): DeckRules {
+		const deck = rulesetDeckOf(room.settings.ruleset);
+		const own = deck.deck?.command !== undefined && draftIdOfPool(pool) === null;
+		return { ...(own ? { kind: 'free' as const } : rulesOf(pool)), ...deck };
+	}
+
 	/** The life Forge starts a Constructed game at (`RegisteredPlayer`'s own), which its Commander adds 20 to. */
 	const DEFAULT_STARTING_LIFE = 20;
 
@@ -1042,7 +1055,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		// entrant's: the room's table seats nobody for it, so it is never full for a third entrant.
 		const fieldOpen = rooms.tournamentFieldOpen(room.id);
 		const players = playersOf(rooms, room, table.id);
-		const seat: SeatRequest = { deck: parsed.deck, rules: { ...rulesOf(tablePoolOf(room, players)), ...rulesetDeckOf(room.settings.ruleset) } };
+		const seat: SeatRequest = { deck: parsed.deck, rules: seatRulesOf(room, tablePoolOf(room, players)) };
 		const mine = players.find((p) => p.member.id === me);
 		const takesSeat = mine === undefined && !fieldOpen;
 		if (takesSeat && players.length >= TABLE_SEATS) return refuse(res, 409, 'this table already has two players');
@@ -1233,7 +1246,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 
 	const ctx: TablesContext = {
 		deps, rooms, library, log, random, gauntlets, contextFor, context, tableFor, resolveTable, wrongGameType, unknownPool, liveMatchId, tablePoolOf, randomPoolOf, dealsDecks, dealRandom, seatOnBoard,
-		rulesOf, draftRulesOf, rulesetDeckOf, gameRulesOf, clockOf, poolName, tableDeckOfLibrary, pickLibraryBotDeckId, pickLibraryBotDeckText, draftedBotDeck, draftedDeckOf,
+		rulesOf, draftRulesOf, seatRulesOf, gameRulesOf, clockOf, poolName, tableDeckOfLibrary, pickLibraryBotDeckId, pickLibraryBotDeckText, draftedBotDeck, draftedDeckOf,
 	};
 	rooms.useGameHooks(tableHooks(ctx));
 	deps.draftRooms?.setPodLookup((podId) => rooms.podDraft(podId));

@@ -1,0 +1,55 @@
+/* `CardNamePicker.tsx`: a card named from the catalog's matches. Theme tokens only. */
+.card-picker {
+  position: relative;
+}
+
+.card-picker__list {
+  position: absolute;
+  z-index: 1;
+  inset: calc(100% + 2px) 0 auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--hdk-radius);
+  box-shadow: 0 6px 18px var(--color-bg-overlay);
+}
+
+.card-picker__option {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px;
+  border-radius: var(--hdk-radius-sm);
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.card-picker__option[data-active] {
+  background: var(--color-bg-hover);
+}
+
+.card-picker__art {
+  width: 28px;
+  height: 39px;
+  object-fit: cover;
+  border-radius: 2px;
+  background: var(--color-bg-alt);
+}
+
+.card-picker__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-picker__type {
+  overflow: hidden;
+  max-width: 22ch;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}

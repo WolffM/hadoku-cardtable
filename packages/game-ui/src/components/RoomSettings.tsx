@@ -32,7 +32,11 @@ import { RadioCards } from './RadioCards.tsx';
 import './Button.css';
 import './RoomSettings.css';
 
-/** The Room settings button and its popover, holding `children` as its rows. */
+/**
+ * The Room settings button and its popover, holding `children` as its rows. A row that opens a dialog of
+ * its own takes `children` as a function of the popover's close, so the popover is gone before the
+ * dialog is drawn, never left over it.
+ */
 export function RoomSettingsPopover({
   testId = 'room-settings',
   title = 'Room settings',
@@ -44,7 +48,7 @@ export function RoomSettingsPopover({
   title?: string;
   /** The button's look, for a game whose bar draws its buttons its own way. */
   triggerClassName?: string;
-  children: ReactNode;
+  children: ReactNode | ((close: () => void) => ReactNode);
 }) {
   const { trigger, toggle, close } = usePopover();
   return (
@@ -55,7 +59,7 @@ export function RoomSettingsPopover({
       </button>
       {trigger !== null && (
         <Popover trigger={trigger} onClose={close} title={title} testId={`${testId}-popover`} wide>
-          <div className="room-settings__list">{children}</div>
+          <div className="room-settings__list">{typeof children === 'function' ? children(close) : children}</div>
         </Popover>
       )}
     </>

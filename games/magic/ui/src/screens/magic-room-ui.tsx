@@ -532,6 +532,8 @@ export function RoomTableScreen({ roomId, tableId, step, initial }: { roomId: st
    */
   const inRoom = view !== null && view.members.some((m) => m.id === view.you.id);
   const pending = !streamed && !settled && (!resolved || (draftRoom ? !inRoom : table === null));
+  /** The room's rules set a command zone: its decks are the players' own command decks, whatever its pool (`useRoomDeckOptions`). */
+  const commandZone = !draftRoom && view?.settings.ruleset?.deck.command !== undefined;
   /** Whether the deck card is on the screen at all: nothing below asks for it otherwise. */
   const picking =
     !streamed && !draftRoom && picksOwnDeck(mode) && resolved && locked === null && table !== null && !spectating && loaded !== null;
@@ -541,6 +543,7 @@ export function RoomTableScreen({ roomId, tableId, step, initial }: { roomId: st
     warmSweep: warm?.sweep,
     picking,
     freePlay,
+    commandZone,
     loaded,
     poolId,
     readDeckRecords,
@@ -827,8 +830,8 @@ export function RoomTableScreen({ roomId, tableId, step, initial }: { roomId: st
   const matchDoor = matchId === null ? null : doorGo(myDoor?.kind === 'enter' || myDoor?.kind === 'return' ? myDoor : { kind: 'watch', matchId }, roomId, myTable?.id ?? '', 'room-match-link');
   /** One way in: where my table's card is drawn (`myDoorCard`), the card is it, and this is not drawn too. */
   const matchLink = matchDoor !== null && !myDoorCard && <GoLink go={matchDoor} className="lobby__go" />;
-  /** Classic's pool: the leader's tabs and year, or the pool as text for everybody else. */
-  const classicOptions = shownMode === 'classic' && loaded !== null && (
+  /** Classic's pool: the leader's tabs and year, or the pool as text for everybody else. Not under a command zone, whose decks no era narrows. */
+  const classicOptions = shownMode === 'classic' && !commandZone && loaded !== null && (
     <ClassicOptions formats={loaded.formats} poolId={poolId} leader={iAmLeader} disabled={formatLocked} onPool={choosePool} />
   );
   /**
@@ -989,7 +992,7 @@ export function RoomTableScreen({ roomId, tableId, step, initial }: { roomId: st
               ) : picksOwnDeck(mode) && loaded !== null && (
                 <DeckChooser
                   options={seatDeck === undefined ? (visibleOptions ?? []) : (shownOptions ?? []).filter((o) => o.value === seatDeck)}
-                  empty={shownOptions !== null && shownOptions.length > 0 ? 'No decks' : undefined}
+                  empty={shownOptions !== null && (commandZone || shownOptions.length > 0) ? 'No decks' : undefined}
                   value={seatDeck ?? deckId}
                   disabled={deckOptions === null || underway || seatDeck !== undefined || seatsShutUntil !== null}
                   pending={shownOptions === null}
@@ -1018,7 +1021,7 @@ export function RoomTableScreen({ roomId, tableId, step, initial }: { roomId: st
                 ) : tDeckPicking && loaded !== null && (
                   <DeckChooser
                     options={visibleOptions ?? []}
-                    empty={shownOptions !== null && shownOptions.length > 0 ? 'No decks' : undefined}
+                    empty={shownOptions !== null && (commandZone || shownOptions.length > 0) ? 'No decks' : undefined}
                     value={tDeckId}
                     disabled={deckOptions === null}
                     pending={shownOptions === null}
@@ -1195,7 +1198,7 @@ export function RoomTableScreen({ roomId, tableId, step, initial }: { roomId: st
                 </span>
                 <DeckChooser
                   options={visibleOptions ?? []}
-                  empty={shownOptions !== null && shownOptions.length > 0 ? 'No decks' : undefined}
+                  empty={shownOptions !== null && (commandZone || shownOptions.length > 0) ? 'No decks' : undefined}
                   value={deckId}
                   disabled={deckOptions === null || underway || seatsShutUntil !== null}
                   pending={shownOptions === null}
@@ -1263,7 +1266,7 @@ export function RoomTableScreen({ roomId, tableId, step, initial }: { roomId: st
               draftBots={{ value: view?.settings.draftBots ?? DEFAULT_ROOM_SETTINGS.draftBots, onChange: (draftBots) => writeRoom(() => rooms.setSettings(roomId, { draftBots })) }}
               botsPlay={severalPods ? undefined : { on: botsPlay, locked: eventLocked, onToggle: () => writeRoom(() => rooms.setSettings(roomId, { botsPlay: !botsPlay })) }}
               deckEdits={{ on: deckEdits, locked: eventLocked, onToggle: () => writeRoom(() => rooms.setSettings(roomId, { deckEdits: !deckEdits })) }}
-              ruleset={{ value: view?.settings.ruleset ?? null, locked: eventLocked, onChange: (ruleset) => writeRoom(() => rooms.setSettings(roomId, { ruleset })) }}
+              ruleset={{ value: view?.settings.ruleset ?? null, locked: eventLocked, commandZone: true, onChange: (ruleset) => writeRoom(() => rooms.setSettings(roomId, { ruleset })) }}
             />
           )}
           {!streamed && resolved && !draftRoom && table !== null && mode !== null && (
@@ -1276,7 +1279,7 @@ export function RoomTableScreen({ roomId, tableId, step, initial }: { roomId: st
               tournamentDecks={tournament && mode !== 'gauntlet' ? { value: tournamentDecks, locked: eventLocked, onChange: chooseTournamentDecks } : undefined}
               clock={{ on: clock, onToggle: toggleClock }}
               clockStart={clockStart}
-              ruleset={{ value: view?.settings.ruleset ?? null, locked: eventLocked, onChange: (ruleset) => writeRoom(() => rooms.setSettings(roomId, { ruleset })) }}
+              ruleset={{ value: view?.settings.ruleset ?? null, locked: eventLocked, commandZone: picksOwnDeck(mode), onChange: (ruleset) => writeRoom(() => rooms.setSettings(roomId, { ruleset })) }}
             />
           )}
           {tournamentRounds && view?.you.id !== undefined && pod.drafters.includes(view.you.id) && <RoomDeck roomId={roomId} />}

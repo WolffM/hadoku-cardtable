@@ -19,7 +19,7 @@ import { gameOf, loadedOf, playersOf, TABLE_SEATS, tableAi, type LoadedPlayer, t
 export const MAX_MATCHES_PER_PERSON = 5;
 
 export function attachTableStart(api: Router, ctx: TablesContext): void {
-	const { deps, rooms, log, gauntlets, contextFor, context, tableFor, resolveTable, wrongGameType, liveMatchId, unknownPool, tablePoolOf, dealsDecks, dealRandom, seatOnBoard, rulesOf, rulesetDeckOf, gameRulesOf, clockOf, poolName, pickLibraryBotDeckText, draftedBotDeck, draftedDeckOf } = ctx;
+	const { deps, rooms, log, gauntlets, contextFor, context, tableFor, resolveTable, wrongGameType, liveMatchId, unknownPool, tablePoolOf, dealsDecks, dealRandom, seatOnBoard, seatRulesOf, gameRulesOf, clockOf, poolName, pickLibraryBotDeckText, draftedBotDeck, draftedDeckOf } = ctx;
 
 	const gate = express.Router();
 	gate.use(express.json({ limit: '256kb' }));
@@ -162,7 +162,7 @@ export function attachTableStart(api: Router, ctx: TablesContext): void {
 		const pool = tablePoolOf(room, players);
 		for (const player of loaded) {
 			const verdict = checkSeat(
-				{ deck: { dck: player.deck.text }, rules: { ...rulesOf(pool), ...rulesetDeckOf(room.settings.ruleset) } },
+				{ deck: { dck: player.deck.text }, rules: seatRulesOf(room, pool) },
 				contextFor(player.member.id),
 			);
 			if ('error' in verdict) return refuse(res, 409, `this room's table cannot be checked: ${verdict.error}`);

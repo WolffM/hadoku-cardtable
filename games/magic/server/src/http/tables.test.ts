@@ -1348,6 +1348,32 @@ describe('a room table', () => {
 		expect(lifted.specs[0]).toMatchObject({ command: 'commander', sharedCommander: 'Smokestack', startingLife: 7 });
 	});
 
+	/** A Commander deck of Ezuri and 99 Forests, and the catalog's facts for both. */
+	const EZURI_DCK = '[metadata]\nName=Ezuri Elves\n[Commander]\n1 Ezuri, Renegade Leader\n[Main]\n99 Forest\n';
+	const ezuriFacts = (name: string): DraftCard | null =>
+		name === 'Ezuri, Renegade Leader'
+			? ({ name, typeLine: 'Legendary Creature — Elf Warrior', colors: ['G'], manaCost: ['1', 'G', 'G'], oracleText: '' } as unknown as DraftCard)
+			: name === 'Forest'
+				? ({ name, typeLine: 'Basic Land — Forest', colors: [], manaCost: [], oracleText: '' } as unknown as DraftCard)
+				: null;
+
+	it("checks a command zone deck against every card under the room's rules, not the room's era (rhomancer, 2026-12-22)", async () => {
+		const h = await boot({ cards: ezuriFacts });
+		const room = openRoom(h);
+		// No era's library deck has a commander: under the era alone, Ezuri (Scars of Mirrodin, 2010) is refused.
+		const era = await putDeck(h, 'alice', { deck: { dck: EZURI_DCK } });
+		expect(myDeck(era.body)).toMatchObject({ name: 'Ezuri Elves', legal: false });
+
+		room.settings.ruleset = ruleset({ deck: { command: 'commander', minMain: 100, maxMain: 100, maxCopies: 1 } });
+		const own = await putDeck(h, 'alice', { deck: { dck: EZURI_DCK } });
+		expect(own.status).toBe(200);
+		expect(myDeck(own.body)).toMatchObject({ name: 'Ezuri Elves', legal: true });
+
+		// The command zone's own rules still hold: a library deck has no commander.
+		const library60 = await putDeck(h, 'alice', deckBody(UG_POLYMORPH));
+		expect(myDeck(library60.body)).toMatchObject({ legal: false });
+	});
+
 	it("refuses to start a table whose commander is no card, before a match is made", async () => {
 		const h = await boot({ cards: smokestackOnly });
 		const room = openRoom(h);

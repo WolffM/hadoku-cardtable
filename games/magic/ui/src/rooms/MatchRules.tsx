@@ -87,8 +87,12 @@ export function MatchRules({
   botsPlay?: RuleSwitch;
   /** A draft room's: whether a drafter may edit and resubmit their deck before each of their matches (`settings.deckEdits`). */
   deckEdits?: RuleSwitch;
-  /** The room's own rules (`settings.ruleset`); `locked` once the event has started. */
-  ruleset?: RuleChoice<Ruleset | null> & { locked: boolean };
+  /**
+   * The room's own rules (`settings.ruleset`); `locked` once the event has started. `commandZone`: whether
+   * the room's decks are the players' own (a draft's, Classic's, Free play's), the only decks a command
+   * zone can be built into; a room that deals library decks (All Random, a Gauntlet) offers none.
+   */
+  ruleset?: RuleChoice<Ruleset | null> & { locked: boolean; commandZone: boolean };
 }) {
   const [editing, setEditing] = useState(false);
   const off = !leader || disabled;
@@ -96,117 +100,133 @@ export function MatchRules({
   const speed = pickTimer === undefined ? null : (SPEED_CARDS.find((s) => Number(s.value) === pickTimer.value.speed)?.value ?? null);
   const { fields } = ROOM_SETTINGS;
   return (
-    <RoomSettingsPopover testId="match-rules" triggerClassName="room-close ct-action">
-      {handSmoothing !== undefined && (
-        // The opening hand nearer the deck's land ratio, each mulligan weighted toward it.
-        <SettingRow label={fields.handSmoothing.label}>
-          <SettingControl
-            field={fields.handSmoothing}
-            name="handSmoothing"
-            value={handSmoothing.on}
-            disabled={off || handSmoothing.locked === true}
-            onChange={handSmoothing.onToggle}
-            testId="hand-smoothing"
-            toggleClassName="ct-toggle"
-          />
-        </SettingRow>
-      )}
-      {lockDecks !== undefined && (
-        <SettingRow label="Lock decks">
-          <SettingToggle on={lockDecks.on} onPress={lockDecks.onToggle} disabled={off || lockDecks.locked === true} testId="random-lock" className="ct-toggle" actions={{ on: 'random-lock', off: 'random-unlock' }} />
-        </SettingRow>
-      )}
-      {clock !== undefined && (
-        <SettingRow label={fields.clock.label}>
-          <SettingToggle on={clock.on} onPress={clock.onToggle} disabled={off || clock.locked === true} testId="chess-clock" className="ct-toggle" actions={{ on: 'clock-on', off: 'clock-off' }} />
-        </SettingRow>
-      )}
-      {clock?.on === true && clockStart !== undefined && (
-        <SettingRow label={fields.clockStart.label}>
-          <SettingControl field={fields.clockStart} name="clock-start" value={clockStart.value} disabled={off || clock.locked === true} onChange={(v) => clockStart.onChange(v as ClockStart)} testId="clock-start" />
-        </SettingRow>
-      )}
-      {pickTimer !== undefined && (
-        <SettingRow label={fields.pickTimer.label}>
-          <div className="room-settings__switch room-settings__pair">
-            <SettingToggle on={pickTimer.value.on} onPress={() => pickTimer.onChange({ ...pickTimer.value, on: !pickTimer.value.on })} disabled={off} testId="pick-timer" className="ct-toggle" />
-            {pickTimer.value.on && (
-              <RadioCards
-                name="pick-timer-speed"
-                label="Pick timer speed"
-                options={SPEED_CARDS}
-                value={speed}
-                disabled={off}
-                onChange={(value) => pickTimer.onChange({ ...pickTimer.value, speed: Number(value) })}
-                testId="pick-timer-speed"
-              />
+    <>
+      <RoomSettingsPopover testId="match-rules" triggerClassName="room-close ct-action">
+        {(close) => (
+          <>
+            {handSmoothing !== undefined && (
+              // The opening hand nearer the deck's land ratio, each mulligan weighted toward it.
+              <SettingRow label={fields.handSmoothing.label}>
+                <SettingControl
+                  field={fields.handSmoothing}
+                  name="handSmoothing"
+                  value={handSmoothing.on}
+                  disabled={off || handSmoothing.locked === true}
+                  onChange={handSmoothing.onToggle}
+                  testId="hand-smoothing"
+                  toggleClassName="ct-toggle"
+                />
+              </SettingRow>
             )}
-          </div>
-        </SettingRow>
+            {lockDecks !== undefined && (
+              <SettingRow label="Lock decks">
+                <SettingToggle on={lockDecks.on} onPress={lockDecks.onToggle} disabled={off || lockDecks.locked === true} testId="random-lock" className="ct-toggle" actions={{ on: 'random-lock', off: 'random-unlock' }} />
+              </SettingRow>
+            )}
+            {clock !== undefined && (
+              <SettingRow label={fields.clock.label}>
+                <SettingToggle on={clock.on} onPress={clock.onToggle} disabled={off || clock.locked === true} testId="chess-clock" className="ct-toggle" actions={{ on: 'clock-on', off: 'clock-off' }} />
+              </SettingRow>
+            )}
+            {clock?.on === true && clockStart !== undefined && (
+              <SettingRow label={fields.clockStart.label}>
+                <SettingControl field={fields.clockStart} name="clock-start" value={clockStart.value} disabled={off || clock.locked === true} onChange={(v) => clockStart.onChange(v as ClockStart)} testId="clock-start" />
+              </SettingRow>
+            )}
+            {pickTimer !== undefined && (
+              <SettingRow label={fields.pickTimer.label}>
+                <div className="room-settings__switch room-settings__pair">
+                  <SettingToggle on={pickTimer.value.on} onPress={() => pickTimer.onChange({ ...pickTimer.value, on: !pickTimer.value.on })} disabled={off} testId="pick-timer" className="ct-toggle" />
+                  {pickTimer.value.on && (
+                    <RadioCards
+                      name="pick-timer-speed"
+                      label="Pick timer speed"
+                      options={SPEED_CARDS}
+                      value={speed}
+                      disabled={off}
+                      onChange={(value) => pickTimer.onChange({ ...pickTimer.value, speed: Number(value) })}
+                      testId="pick-timer-speed"
+                    />
+                  )}
+                </div>
+              </SettingRow>
+            )}
+            {draftBots !== undefined && (
+              <SettingRow label={fields.draftBots.label}>
+                <SettingControl field={fields.draftBots} name="draft-bots" value={draftBots.value} disabled={off} onChange={(v) => draftBots.onChange(v as DraftBots)} testId="draft-bots" />
+              </SettingRow>
+            )}
+            {botsPlay !== undefined && (
+              <SettingRow label={fields.botsPlay.label}>
+                <SettingControl
+                  field={fields.botsPlay}
+                  name="bots-play"
+                  value={botsPlay.on}
+                  disabled={off || botsPlay.locked === true}
+                  onChange={botsPlay.onToggle}
+                  testId="bots-play"
+                  toggleClassName="ct-toggle"
+                />
+              </SettingRow>
+            )}
+            {deckEdits !== undefined && (
+              <SettingRow label={fields.deckEdits.label}>
+                <SettingControl
+                  field={fields.deckEdits}
+                  name="deck-edits"
+                  value={deckEdits.on}
+                  disabled={off || deckEdits.locked === true}
+                  onChange={deckEdits.onToggle}
+                  testId="deck-edits"
+                  toggleClassName="ct-toggle"
+                />
+              </SettingRow>
+            )}
+            {ruleset !== undefined && (
+              <SettingRow label={fields.ruleset.label} locked={ruleset.locked}>
+                <button
+                  type="button"
+                  className="room-settings__switch ct-action"
+                  data-testid="room-ruleset"
+                  onClick={() => {
+                    close();
+                    setEditing(true);
+                  }}
+                >
+                  <span className="ct-action__label">{off || ruleset.locked ? 'View' : 'Edit'}</span>
+                </button>
+              </SettingRow>
+            )}
+            {tournamentDecks !== undefined && (
+              <SettingRow label={fields.tournamentDecks.label}>
+                <SettingControl
+                  field={fields.tournamentDecks}
+                  name="tournament-decks"
+                  value={tournamentDecks.value}
+                  disabled={off || tournamentDecks.locked}
+                  onChange={(v) => tournamentDecks.onChange(v as TournamentDecks)}
+                  testId="tournament-decks"
+                />
+              </SettingRow>
+            )}
+          </>
+        )}
+      </RoomSettingsPopover>
+      {ruleset !== undefined && editing && (
+        // Outside the popover, which the Edit press has closed: the dialog is the only thing over the room.
+        <RulesetDialog
+          title={fields.ruleset.label}
+          testId="room-rules"
+          initial={ruleset.value}
+          commandZone={ruleset.commandZone}
+          disabled={off || ruleset.locked}
+          onSave={(next) => {
+            ruleset.onChange(next);
+            setEditing(false);
+          }}
+          onClose={() => setEditing(false)}
+        />
       )}
-      {draftBots !== undefined && (
-        <SettingRow label={fields.draftBots.label}>
-          <SettingControl field={fields.draftBots} name="draft-bots" value={draftBots.value} disabled={off} onChange={(v) => draftBots.onChange(v as DraftBots)} testId="draft-bots" />
-        </SettingRow>
-      )}
-      {botsPlay !== undefined && (
-        <SettingRow label={fields.botsPlay.label}>
-          <SettingControl
-            field={fields.botsPlay}
-            name="bots-play"
-            value={botsPlay.on}
-            disabled={off || botsPlay.locked === true}
-            onChange={botsPlay.onToggle}
-            testId="bots-play"
-            toggleClassName="ct-toggle"
-          />
-        </SettingRow>
-      )}
-      {deckEdits !== undefined && (
-        <SettingRow label={fields.deckEdits.label}>
-          <SettingControl
-            field={fields.deckEdits}
-            name="deck-edits"
-            value={deckEdits.on}
-            disabled={off || deckEdits.locked === true}
-            onChange={deckEdits.onToggle}
-            testId="deck-edits"
-            toggleClassName="ct-toggle"
-          />
-        </SettingRow>
-      )}
-      {ruleset !== undefined && (
-        <SettingRow label={fields.ruleset.label} locked={ruleset.locked}>
-          <button type="button" className="room-settings__switch ct-action" data-testid="room-ruleset" onClick={() => setEditing(true)}>
-            <span className="ct-action__label">{off || ruleset.locked ? 'View' : 'Edit'}</span>
-          </button>
-          {editing && (
-            <RulesetDialog
-              title={fields.ruleset.label}
-              testId="room-rules"
-              initial={ruleset.value}
-              disabled={off || ruleset.locked}
-              onSave={(next) => {
-                ruleset.onChange(next);
-                setEditing(false);
-              }}
-              onClose={() => setEditing(false)}
-            />
-          )}
-        </SettingRow>
-      )}
-      {tournamentDecks !== undefined && (
-        <SettingRow label={fields.tournamentDecks.label}>
-          <SettingControl
-            field={fields.tournamentDecks}
-            name="tournament-decks"
-            value={tournamentDecks.value}
-            disabled={off || tournamentDecks.locked}
-            onChange={(v) => tournamentDecks.onChange(v as TournamentDecks)}
-            testId="tournament-decks"
-          />
-        </SettingRow>
-      )}
-    </RoomSettingsPopover>
+    </>
   );
 }

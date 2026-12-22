@@ -166,6 +166,15 @@ the commander damage it has taken from each commander: 21 from one loses. On a
 phone held upright the command zone is a button on each player's chip in the top
 band, after the library; it opens the zone, and a commander is cast from there.
 
+**Playing Commander in a room.** Build the deck first, on the **Decks** page
+under a command zone format, with the commander dragged into its command zone.
+A Classic or Free play room whose rules set a **Command zone** then offers each
+player their own decks that have one, under **My decks**, and no era: such a
+deck may play any card the format allows. The preset the rules hold is drawn
+pressed, and a card for the **Shared commander** or a banned list is found by
+typing part of its name and picking it. A room that deals its decks (All
+Random, a Gauntlet) has no command zone to offer.
+
 **A shared commander.** A cube's or a room's rules can name one card as the
 **Shared commander**: every seat starts with its own copy in its command zone,
 beside the deck it built and whatever the card is (an artifact, say). It follows

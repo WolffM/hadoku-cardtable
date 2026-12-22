@@ -8,6 +8,7 @@ import { createElement } from 'react';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 import type { Ruleset } from '@hadoku/shared';
+import { draftCard } from '@hadoku/shared/draft-card.testing';
 
 import { RulesetDialog, rulesetOf, rulesetText } from './RulesetFields.tsx';
 
@@ -41,10 +42,23 @@ const BOLT: Ruleset = {
   },
 };
 
-function dialog(initial: Ruleset | null, over: { disabled?: boolean } = {}) {
+/** The catalog as far as these tests ask it: every card whose name contains the text. */
+const CATALOG = ['Smokestack', 'Atraxa, Grand Unifier', 'Atraxa, Praetors\' Voice', 'Black Lotus'];
+const search = vi.fn(async (q: string) =>
+  CATALOG.filter((name) => name.toLowerCase().includes(q.toLowerCase())).map((name, i) => draftCard({ cardId: `c${i}`, name, typeLine: 'Legendary Creature' })),
+);
+
+function dialog(initial: Ruleset | null, over: { disabled?: boolean; commandZone?: boolean } = {}) {
   const onSave = vi.fn();
-  render(createElement(RulesetDialog, { title: 'Rules', testId: 'rules', initial, onSave, onClose: vi.fn(), ...over }));
+  render(createElement(RulesetDialog, { title: 'Rules', testId: 'rules', initial, onSave, onClose: vi.fn(), search, ...over }));
   return { onSave };
+}
+
+/** Types into a picker and takes the match named `name` from its list. */
+async function pickCard(testId: string, typed: string, name: string): Promise<void> {
+  fireEvent.change(screen.getByTestId(testId), { target: { value: typed } });
+  const option = await screen.findByText(name, { selector: `[data-testid="${testId}-option"] *` });
+  fireEvent.mouseDown(option.closest('[role="option"]')!);
 }
 
 const radio = (testId: string): HTMLInputElement => screen.getByTestId(testId) as HTMLInputElement;
@@ -153,10 +167,11 @@ describe('the command zone and its presets', () => {
     expect(rulesetOf(rulesetText(ruleset), ruleset)).toEqual({ ok: true, ruleset });
   });
 
-  it("names the table's commander, keeps it through the round trip and a preset with no command zone, and gives it up for a deck's own", () => {
+  it("names the table's commander from the catalog, keeps it through the round trip and a preset with no command zone, and gives it up for a deck's own", async () => {
     const { onSave } = dialog(BOLT);
-    const field = (): HTMLInputElement => screen.getByTestId('ruleset-sharedCommander') as HTMLInputElement;
-    fireEvent.change(field(), { target: { value: ' Smokestack ' } });
+    const field = (): HTMLInputElement | null => screen.queryByTestId('ruleset-sharedCommander') as HTMLInputElement | null;
+    await pickCard('ruleset-sharedCommander', 'smoke', 'Smokestack');
+    expect(field()!.value).toBe('Smokestack');
     const shared = saved(onSave);
     expect(shared.game).toEqual({ startingLife: 3, sharedCommander: 'Smokestack' });
     expect(rulesetOf(rulesetText(shared), shared)).toEqual({ ok: true, ruleset: shared });
@@ -165,11 +180,44 @@ describe('the command zone and its presets', () => {
     expect(saved(onSave).game).toEqual({ startingLife: 3, sharedCommander: 'Smokestack' });
 
     fireEvent.click(screen.getByTestId('ruleset-command-tab-commander'));
-    expect(field().value).toBe('');
-    expect(field().disabled).toBe(true);
+    expect(field(), 'a deck with its own command zone has no table commander to name').toBeNull();
     expect(saved(onSave)).toMatchObject({ deck: { command: 'commander' }, game: { startingLife: 3 } });
 
     fireEvent.click(screen.getByTestId('ruleset-command-tab-none'));
-    expect(field().disabled).toBe(false);
+    expect(field()!.value).toBe('');
+  });
+
+  it('takes the table commander away when its box is emptied', () => {
+    const { onSave } = dialog({ ...BOLT, game: { sharedCommander: 'Smokestack' } });
+    fireEvent.change(screen.getByTestId('ruleset-sharedCommander'), { target: { value: '' } });
+    expect(saved(onSave).game).toEqual({});
+  });
+
+  it('adds a card found by name to a list, once', async () => {
+    const { onSave } = dialog(BOLT);
+    await pickCard('ruleset-banned-add', 'lotus', 'Black Lotus');
+    await pickCard('ruleset-banned-add', 'lotus', 'Black Lotus');
+    expect((screen.getByTestId('ruleset-banned') as HTMLTextAreaElement).value).toBe('Black Lotus');
+    expect(saved(onSave).deck.banned).toEqual(['Black Lotus']);
+  });
+
+  it('draws the preset the fields hold pressed, and none once a field moves off it', () => {
+    dialog(BOLT);
+    const pressed = (): string[] => screen.getAllByTestId(/^ruleset-preset-/).filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.getAttribute('data-testid')!);
+    expect(pressed()).toEqual([]);
+    fireEvent.click(screen.getByTestId('ruleset-preset-duel-commander'));
+    expect(pressed()).toEqual(['ruleset-preset-duel-commander']);
+    fireEvent.change(screen.getByTestId('ruleset-startingLife'), { target: { value: '25' } });
+    expect(pressed()).toEqual([]);
+  });
+
+  it('offers no command zone where the decks are dealt from the library, unless the rules already set one', () => {
+    dialog(BOLT, { commandZone: false });
+    expect(screen.queryByTestId('ruleset-command')).toBeNull();
+    expect(screen.getAllByTestId(/^ruleset-preset-/).map((b) => b.getAttribute('data-testid'))).toEqual(['ruleset-preset-chl']);
+
+    cleanup();
+    dialog({ ...BOLT, deck: { command: 'commander' } }, { commandZone: false });
+    expect(screen.getByTestId('ruleset-command-tab-commander').getAttribute('aria-selected')).toBe('true');
   });
 });

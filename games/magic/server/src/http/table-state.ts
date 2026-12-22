@@ -1,6 +1,6 @@
 /** What a table holds for each player and the helpers that read it, and `TablesContext`: the table router's state, built in `attachTables`. */
 import type { Request, Response } from 'express';
-import type { ClockStart, RandomPool, RoomTable, Ruleset, RulesetDeck, SeatDeckRow } from '@hadoku/shared';
+import type { ClockStart, RandomPool, RoomTable, SeatDeckRow } from '@hadoku/shared';
 import { notesForParticipant, viewForParticipant, type DraftRooms } from '../room/draftRooms.js';
 import type { MagicRoomView } from '../room/lobby.js';
 import { magicView, type MagicViewGame } from '../room/magic-view.js';
@@ -305,7 +305,8 @@ export interface TablesContext {
 	seatOnBoard(room: MagicRoomView, tableId: string, me: string): string | null;
 	rulesOf(pool: string): DeckRules;
 	draftRulesOf(draftId: string): DeckRules;
-	rulesetDeckOf(ruleset: Ruleset | null | undefined): { deck?: RulesetDeck };
+	/** A seat's deck rules at one of the room's tables: the pool's, the room ruleset's deck part over them (`routes.ts`). */
+	seatRulesOf(room: MagicRoomView, pool: string): DeckRules;
 	gameRulesOf(room: MagicRoomView): GameRules | { error: string };
 	clockOf(room: MagicRoomView): { clockMs?: [number, number]; clockStart?: ClockStart };
 	poolName(pool: string): string;
