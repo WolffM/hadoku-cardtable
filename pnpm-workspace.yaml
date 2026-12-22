@@ -35,12 +35,10 @@ minimumReleaseAgeExclude:
 #   body-parser  GHSA-27r3-jxmh-p828, via express
 #   qs           GHSA-6pq8-jhm2-2vcw, via express and body-parser
 #   engine.io    GHSA-v775-f652-7rv6, via socket.io (ours and rooms-server's)
-#   ws           GHSA-37g9-w4hg-h9qr, via engine.io and socket.io-adapter
 #   source-map-js GHSA-68fv-2mgg-jv7q, via jsdom's css-tree (tests only)
 overrides:
   'zod@<4.6.6': '4.6.7'
   'body-parser@>=2.0.0 <2.4.0': '2.4.0'
   'qs@>=6.7.0 <6.16.1': '6.16.2'
   'engine.io@<6.6.12': '6.6.13'
-  'ws@>=8.0.0 <8.23.0': '8.23.0'
   'source-map-js@>=1.0.0 <1.2.2': '1.2.4'
