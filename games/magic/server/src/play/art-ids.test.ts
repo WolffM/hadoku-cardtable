@@ -83,8 +83,10 @@ describe('which Scryfall id a card is', () => {
 	it('a token nobody printed is drawn by our own art for it, and with none has no art at all, never its maker\'s', () => {
 		const pincher = { name: 'Pincher Token', set: '', imageKey: 't:c_2_2_pincher', seat: 0 };
 		const station = '[main]\n1 Summoning Station\n';
-		expect(createArtIds(CATALOG, [station]).face(pincher), 'the deck plays the card that makes it').toBeUndefined();
-		expect(createArtIds(null).face({ name: 'Banana Token', set: '', imageKey: 't:banana' })).toBeUndefined();
+		const none = new Map<string, string>();
+		expect(createArtIds(CATALOG, [station], [], none).face(pincher), 'the deck plays the card that makes it').toBeUndefined();
+		expect(createArtIds(null, [], [], none).face({ name: 'Banana Token', set: '', imageKey: 't:banana' })).toBeUndefined();
+		expect(createArtIds(CATALOG, [station]).face(pincher), 'the shipped manifest draws it').toEqual({ scryfallId: ownTokenArt((MANIFEST as ArtManifestFile).entries).get('t:c_2_2_pincher') });
 
 		const OWN = 'bbbbbbbb-0000-4000-8000-000000000001';
 		const own = new Map([['t:c_2_2_pincher', OWN]]);

@@ -1,5 +1,731 @@
 {
   "version": 1,
   "note": "Per-card art assignments, scryfallId to {source, key}. Hand-curated and kept OUT of pool.json on purpose: build-pool regenerates the pool wholesale and never writes this file, so repointing a card survives the next regeneration. Resolved by games/magic/packages/carddata/src/art/index.ts; an id with no row here falls back to Scryfall, which is why shipping it empty is exactly today's behaviour. Empty until the upload CLI has run.",
-  "entries": {}
+  "entries": {
+    "00b46de1-e420-44d6-ab1e-9b993b3b914a": {
+      "source": "cdn",
+      "key": "3dcf44d18ffee7fb25b522e2ab984cb9b70ff1f3dd5fd73db0e5f7e229a9d341.jpg",
+      "token": "t:c_1_1_spirit_lifelink_haste"
+    },
+    "0220dc9c-1d6e-452c-a643-82f39c89020e": {
+      "source": "cdn",
+      "key": "b41a592e2ef61ef28aa4e0cf719412ad06b4848858004d7150249b55a7945507.jpg",
+      "token": "t:all_1_1_a_stained_glass"
+    },
+    "0533d5a2-8eeb-47de-b402-bb7345e475e9": {
+      "source": "cdn",
+      "key": "3580ea7440a1661adf61c5594718fce5697845eb34916f7e45dffd1a2900c636.jpg",
+      "token": "t:cadet"
+    },
+    "06751d51-a585-4ff8-86b0-0832b7a9017e": {
+      "source": "cdn",
+      "key": "71ee086df0556433d6f23e9f96927658041b4279fca7d705a5eabf2f074b1915.jpg",
+      "token": "t:w_1_1_cleric_lifelink"
+    },
+    "07136737-edf0-4b60-8c6c-93de5a2fa899": {
+      "source": "cdn",
+      "key": "fe909ff21f6e9d499a080ad05b6b596f0fe090a36791e5c959ebcb0695f6e6a2.jpg",
+      "token": "t:w_x_x_avatar"
+    },
+    "073aba73-717f-4335-b805-610c6f665581": {
+      "source": "cdn",
+      "key": "b7334172ea85dff9ecac0125e4874fe1b41ba4d8edc2ffa6f57e41140a8fc938.jpg",
+      "token": "t:yellow_hat"
+    },
+    "0a89686d-0af0-4c1e-af9f-4dec16d6e155": {
+      "source": "cdn",
+      "key": "1796316f3b91b2ae2a7af1fd000f627f0fc6b1627a74d5908db0fe2982be0166.jpg",
+      "token": "t:murf"
+    },
+    "0c9c9be2-ebc2-42b9-a100-23c92b748afe": {
+      "source": "cdn",
+      "key": "15533dcd9a7d521e19201b48c55eac38dd1416e91cd3fd70cc76521cccc50972.jpg",
+      "token": "t:g_3_2_cat_shroud"
+    },
+    "0f07ac77-5d85-4736-b569-76a511c697ab": {
+      "source": "cdn",
+      "key": "337acf97d5959f4521674296d5e67f69e4cf74da47a28cab2b59ae91ea2f5b2b.jpg",
+      "token": "t:w_2_2_performer"
+    },
+    "134d0034-b4e8-4761-9b03-0d19dd298cc6": {
+      "source": "cdn",
+      "key": "ac6a5ea5f75d8e14c2e79479cd8cc7b5d183dcd337dc091e6917eced000b39f9.jpg",
+      "token": "t:r_4_4_bird_flying"
+    },
+    "174adf02-a39a-4339-945c-4d4053f835c9": {
+      "source": "cdn",
+      "key": "7b06197682d9ec8f3b49189fce8c40ae22dc64959e25169a12a7343918f264d7.jpg",
+      "token": "t:all_1_1_attendee"
+    },
+    "17bc05a1-504d-4e55-8c03-d6335d872e8e": {
+      "source": "cdn",
+      "key": "5c6bb702a81040bfe2c711c01b52b38e2a547e4ef71d4713dbbf527c2fdc624e.jpg",
+      "token": "t:g_x_x_elephant_resurgence"
+    },
+    "181009a3-daf6-45c7-b703-4be301a64e47": {
+      "source": "cdn",
+      "key": "c09d4d0d154a413bbb634e173114abf011c5b7be9f5379fee0007300ad109e71.jpg",
+      "token": "t:r_2_2_warrior_haste_coward"
+    },
+    "19635ccf-c541-4598-a7cc-ca4731f8c6e8": {
+      "source": "cdn",
+      "key": "9a1bceed0548d166fdf5a4c617c49d7fd0b1690e6b725a1f85034f7f92fc37d0.jpg",
+      "token": "t:r_1_1_performer_flying"
+    },
+    "1cb9159c-2079-4373-ae1d-63884b84e5f3": {
+      "source": "cdn",
+      "key": "ae0f5e5e5a6c141e761616a1396014b1b4ab8185fcfc7f9b1a4a9ceb7cd6793d.jpg",
+      "token": "t:w_1_1_knight_banding"
+    },
+    "1d8fdf9d-f158-439c-9312-b9c676266694": {
+      "source": "cdn",
+      "key": "8e08a5ed4bc0f63ad5126b178571b5fc06d25d5b4c0f5bafc5e4252537c8745f.jpg",
+      "token": "t:c_1_1_a_borg"
+    },
+    "1d9d99e7-0b97-4359-bded-d2c76cd6060b": {
+      "source": "cdn",
+      "key": "7b71fe64673fbdb7be436010ebe4ed047ca255430bc1803dc938c3ed7e37d2d4.jpg",
+      "token": "t:b_3_3_kavu"
+    },
+    "1da628e2-abc0-4aa7-9e97-31946ec2a6b7": {
+      "source": "cdn",
+      "key": "72cf4b7a125a1089ac5e755b43bc9a99aa66546ec1152abbae5010c7abcffba0.jpg",
+      "token": "t:u_1_1_jellyfish_flying"
+    },
+    "1e15e826-1c54-4dac-b5c0-f47a361039e3": {
+      "source": "cdn",
+      "key": "96c662edb47bbfb6e233295247883b72baae6c7e850a049e20cf45e9e923f6a1.jpg",
+      "token": "t:c_0_1_a_prism"
+    },
+    "2425de5d-2fcd-41d9-bc61-68ff4c4fbe6f": {
+      "source": "cdn",
+      "key": "669c2aa6f9759f0733bf2888039a8447a2ec7297bf3888aed5f1a49f5ec7bf55.jpg",
+      "token": "t:c_0_2_a_wall_defender"
+    },
+    "27382a1b-7b29-4a2c-86ce-4d6ac54d6925": {
+      "source": "cdn",
+      "key": "1593e260d0baafbfd11d6ba9ef1587df49dc8cbd8ebcce02b7dfefb7446decef.jpg",
+      "token": "t:mowu"
+    },
+    "27b58053-8cce-477d-8b2e-fdc6ff2e6a67": {
+      "source": "cdn",
+      "key": "13b13c9dc91371c090d6af17d9898b7e5165b3aaf23dbba92f5412d2f3823522.jpg",
+      "token": "t:c_1_1_a_tetravite_flying_noenchant"
+    },
+    "27e665da-77f2-4ca4-9230-9f8a040d916a": {
+      "source": "cdn",
+      "key": "cab4174bc8387eb41b16a784b639341c63a0b42c42a39943f8c767c67e606807.jpg",
+      "token": "t:kaldra"
+    },
+    "27f11135-66cc-4f6c-a463-d078c4f2f81c": {
+      "source": "cdn",
+      "key": "08d46e71b4380eeb82f62fbbd2ec0c498e6afcb7e96200c92c1f13183094fe70.jpg",
+      "token": "t:rabid_sheep"
+    },
+    "2a265357-5f7e-43ea-84bd-7eaad85debf8": {
+      "source": "cdn",
+      "key": "867e899a21b28efad91cc4bdda8bcf88ba911da7c1858b29ac4a1f2fef9399ca.jpg",
+      "token": "t:g_2_3_antelope_forestwalk"
+    },
+    "2a46f8e6-ddca-4df8-b070-347f844614bf": {
+      "source": "cdn",
+      "key": "b7266dece100d5567387a95153f0eb33839b628166437bac01605b49c7b8c169.jpg",
+      "token": "t:zeppelin"
+    },
+    "2ba4fa26-2eb1-423c-aad6-3db4a272c281": {
+      "source": "cdn",
+      "key": "00da5595ccbbcde541d1053819023e8da5f298c3597aa37b97bc159ae81a2e67.jpg",
+      "token": "t:w_2_2_e_nymph"
+    },
+    "2fc00e75-c643-486c-a35a-eeab15ad96da": {
+      "source": "cdn",
+      "key": "4e1be22c1949ed8db29cec06e0f187dba9a94cc7038f631bef6cafa916d641b4.jpg",
+      "token": "t:c_1_1_a_sculpture_treasure"
+    },
+    "31c6ecf4-efc7-41dd-98fb-cd63580cfadc": {
+      "source": "cdn",
+      "key": "5834adc9f641b1437375f5951e9fda23622e61367dc2e8c976dc33bd6a675431.jpg",
+      "token": "t:r_2_1_human_wizard"
+    },
+    "32771a46-e56a-4809-b642-9cf11b872187": {
+      "source": "cdn",
+      "key": "116ca32659d0721d1c994b1a205c8bb6a591dd4be449569eaddb336241825a2c.jpg",
+      "token": "t:g_2_2_sheep"
+    },
+    "32b51c22-4202-4e4b-b956-6a68c11d5a52": {
+      "source": "cdn",
+      "key": "91c16e711232daf2a79f5ddc1bad9a18e1261631fb3705eb7eb2e470b91637ac.jpg",
+      "token": "t:banana"
+    },
+    "3305ed78-6aee-4561-bfc0-eca55d311c7e": {
+      "source": "cdn",
+      "key": "57fef1b01b3ff84303f144f4081ea1e571901aeb2e531cbe9a8ca4b6a1eaf37a.jpg",
+      "token": "t:shell"
+    },
+    "35c7d7a5-8364-438f-b3a5-4be0e087a1c0": {
+      "source": "cdn",
+      "key": "3bf50b153282d15c8734503771b848f01214bd4748f6fe8e06a471bed1091633.jpg",
+      "token": "t:c_e_omenpath_sac_planeswalk"
+    },
+    "35f1b25c-70bd-440b-9ae6-2fd0c2dd876f": {
+      "source": "cdn",
+      "key": "6b0c980d9e712d35d6f1f8418ad419608aedd78abbf73ed3c4f47e0a1c9f29d9.jpg",
+      "token": "t:syr_acha"
+    },
+    "36debb25-7dea-445c-a81d-274ce3af7f92": {
+      "source": "cdn",
+      "key": "99c86d90f27a7ea55de70c27bced06ac5147601ef03b0d77cf9a2ebda8d5d1d1.jpg",
+      "token": "t:u_0_1_starfish"
+    },
+    "3a96fef4-95ba-4c3d-83ac-6b681d5ca39e": {
+      "source": "cdn",
+      "key": "91316a8fea018c9606ea82613c9f672660b80a890afbc1529f3e9844ead47fb0.jpg",
+      "token": "t:u_empower"
+    },
+    "3bb53a8d-b3b9-405d-bc0b-9673ce52689f": {
+      "source": "cdn",
+      "key": "a0201acc1cbd5244a8d6abf27e920de35c7f3545a8e6905ce86c7190960686ab.jpg",
+      "token": "t:g_2_2_gorilla"
+    },
+    "3c20be8e-0819-43d5-a399-74f327351013": {
+      "source": "cdn",
+      "key": "a370e3fae8a61056a9bc669ba76845f127b7a30160a0ce83dd551d476487fcf0.jpg",
+      "token": "t:new_planet"
+    },
+    "3cbb810b-e649-41df-9dd7-d59bcdb0809f": {
+      "source": "cdn",
+      "key": "8c3938844cca77dc2f1ebfb6c96c9d9900da804507a24176c16ce34eebf10205.jpg",
+      "token": "t:c_1_1_a_snake_poison"
+    },
+    "3cc05f4d-af12-4282-9a15-d8ff9679246f": {
+      "source": "cdn",
+      "key": "35accc930803ffca41307182b449aaf92431ff168977d1a3d369e04a1e6ea771.jpg",
+      "token": "t:c_3_3_a_illusion"
+    },
+    "3ccaaddf-5d5d-48ca-b3b4-b1889cc8489f": {
+      "source": "cdn",
+      "key": "392e7478596ae1df581d117cc123d732412dcc9c39d2b3ce023a1d7e0e1bb234.jpg",
+      "token": "t:jumblebones"
+    },
+    "3d53b09a-cd92-49d7-ada8-abd8e98503bf": {
+      "source": "cdn",
+      "key": "cf7dba2d8654d3a0abc30d4e2a35d08b62466ff953cc21d159c12f92b974984b.jpg",
+      "token": "t:g_3_3_elemental"
+    },
+    "3e05ea80-59df-4100-984a-c5075ed97709": {
+      "source": "cdn",
+      "key": "b4d7d2a8c0afa8286617524f0a19c164c25e812d8a96e51302e86d0090a09259.jpg",
+      "token": "t:c_a_hat_sac"
+    },
+    "3e7870e4-9140-41d1-8c48-cd8da97c9785": {
+      "source": "cdn",
+      "key": "0c5fd7324f6a6cda1c8ba2ed8f866ff931eb809dde021ebccfb4cc4594358078.jpg",
+      "token": "t:best_shell"
+    },
+    "45828237-2758-413c-b59b-2c32addba711": {
+      "source": "cdn",
+      "key": "988ccc06968dbc3a52d6a581ece05f8c798264e6a2565b5723586c8b65440115.jpg",
+      "token": "t:g_2_2_monkey"
+    },
+    "481cf643-972e-4706-a2a7-8afe955f58c8": {
+      "source": "cdn",
+      "key": "e20d3c4864197a45f24def50dc2e9e83bcd7c5b2960d3d595354e4612a733ec9.jpg",
+      "token": "t:g_1_1_hippo"
+    },
+    "48fb8270-e9ec-43b8-b620-d7caf318663c": {
+      "source": "cdn",
+      "key": "b45c064cb81db75b6fbbfd258d3545ed1a84a56d33649f1012d05f72a4c379a3.jpg",
+      "token": "t:w_1_1_cat_loyalty"
+    },
+    "4a54f7a1-c5e6-4085-b314-6f9590c73974": {
+      "source": "cdn",
+      "key": "a887838ba199ea5ab13404082b29397c81327fde127e62bc3816f3198b532631.jpg",
+      "token": "t:u_1_1_camarid"
+    },
+    "4b35cb13-3121-453e-9baa-451c1c4ca545": {
+      "source": "cdn",
+      "key": "e73c29bc0b9d181be3246fd9d9cb8e2f00b94c2ae4272f431aa3d7def095cb89.jpg",
+      "token": "t:g_1_1_wolf_sound_the_call"
+    },
+    "4bbb699b-d78e-4b18-8c5a-2b6d5e32604a": {
+      "source": "cdn",
+      "key": "4b322eab1f1c4f20f46e2080c5498fe6faa9ce96fae456fd515a97d917021219.jpg",
+      "token": "t:g_4_4_beast_trample"
+    },
+    "4d5b9135-92ca-4faf-adec-28694be7285c": {
+      "source": "cdn",
+      "key": "0b9b765880ec21f84851badaf9ac2153e21f945687377ddb2a057c049df3b380.jpg",
+      "token": "t:c_0_1_a_egg"
+    },
+    "4eeaf704-e3a3-4f3a-8a5d-e0d800493380": {
+      "source": "cdn",
+      "key": "d3494fa6099c781dfcfe256a65397e7d956ad62736fe420af994cce677e1a353.jpg",
+      "token": "t:neuroflux_heirloom"
+    },
+    "4fd57246-73b1-449d-bb72-6ced7523ef7b": {
+      "source": "cdn",
+      "key": "9f4bfe3cda7efd1249fc314b36e7df5c37d0bff66ed18cc9e5dcfba9bc1a8b85.jpg",
+      "token": "t:c_1_1_a_robot_hero_flying"
+    },
+    "511f92a8-73ea-446e-a0f3-437d4321e344": {
+      "source": "cdn",
+      "key": "a3be67a7d69246235355010f4998d2c241486d62b37f9f7d8575c7fea954f072.jpg",
+      "token": "t:g_1_1_elf_g"
+    },
+    "560af66d-ece9-4600-9530-7d2d41a1dc3f": {
+      "source": "cdn",
+      "key": "c304b316cf809cdd1782775510f2ad7bd03374df3760c48ea91ff8785db44871.jpg",
+      "token": "t:b_3_3_angel_flying"
+    },
+    "5a094266-a5c0-4c3c-be84-5359cef91f76": {
+      "source": "cdn",
+      "key": "540e6d3de794ff2c179c5b22e2cc09c0d75a98766fa34357871578eac94d224c.jpg",
+      "token": "t:u_empower_jace"
+    },
+    "5b79f34c-2c5e-4f89-99fd-ec784ed87693": {
+      "source": "cdn",
+      "key": "ffd1b40b219f024cb8122a3fd2f8fdd6d9ff4282c7c324dd3c75572a3519e89b.jpg",
+      "token": "t:covert_sunglasses"
+    },
+    "5cf3a953-9ae9-4bee-8778-1c1a19912756": {
+      "source": "cdn",
+      "key": "73228bc2cda371ab52739954b9b80a5eb3a70613b00014bdb6d3b21268ee6f96.jpg",
+      "token": "t:r_1_1_elemental_cat_haste"
+    },
+    "5e9b94de-3a69-475c-b022-4096f96d374f": {
+      "source": "cdn",
+      "key": "7a27e7dfaf1c1f0754da55b7e6f36cac1a928fb8ead7533dffb5ff0fb7986b2b.jpg",
+      "token": "t:spawn_of_azar"
+    },
+    "5f21732d-c561-4d07-b17c-0a837e6a897c": {
+      "source": "cdn",
+      "key": "4af331ff9f61c2574cb80e2bec2906a7bb576fbdb03eeeb09b9432fac722f0ed.jpg",
+      "token": "t:incubator_dark_confidant"
+    },
+    "60b3438c-6290-41eb-9604-e5c650b0749f": {
+      "source": "cdn",
+      "key": "03f93f4e413a32b8d01f73e23143c71c3366a18205c09d68035e450f0ea06b4a.jpg",
+      "token": "t:r_4_4_devil_haste_treasure"
+    },
+    "640b9433-b5ce-4daa-852b-0adf774882bd": {
+      "source": "cdn",
+      "key": "8ed07d75761965f613791fdd863b696843583516798642facbb4eae7540f457e.jpg",
+      "token": "t:g_1_1_ape"
+    },
+    "648f9722-26fe-46d3-b7a7-1616442a950d": {
+      "source": "cdn",
+      "key": "c926dc15b92caadbb40c9c165fd3c1c8fd3531dad1dbd589e53d5078db382161.jpg",
+      "token": "t:selenias_curse"
+    },
+    "650b9251-3215-44fb-ad6c-bfd66bf65ed7": {
+      "source": "cdn",
+      "key": "69401d121fffb432d8777ef2d1a0c04e1cee7e95c72c7dae5528d0886465db09.jpg",
+      "token": "t:r_2_3_minotaur"
+    },
+    "65345119-890e-4a85-a89d-ebc3058511ca": {
+      "source": "cdn",
+      "key": "492e39c7d0ac62aa9939159ce3cc36cce3dca77da8161f08d85629338b2e56e8.jpg",
+      "token": "t:b_x_x_spirit"
+    },
+    "6980785e-811c-4483-a4aa-030f180213cf": {
+      "source": "cdn",
+      "key": "1ed06e59e0a3a78ec85836c71da320bc5e067000b653cf0d23a01d272e4a8f22.jpg",
+      "token": "t:c_2_2_a_spawn"
+    },
+    "698ea4b1-8627-40b4-b4e7-0a805319cee1": {
+      "source": "cdn",
+      "key": "5f72fc273dd3ca2f2288cbf79993d27a827902102738715b7877eb1d758d0843.jpg",
+      "token": "t:star"
+    },
+    "6d741042-0fbc-4d19-8a12-1d8e3fe72cef": {
+      "source": "cdn",
+      "key": "044a1e997fb5a3d9b50f92929520cbf197871771bf60cc8247d66790c7cadda6.jpg",
+      "token": "t:b_3_1_mindless_one"
+    },
+    "6e9c6a1a-6837-47b4-b5a6-014982f6baac": {
+      "source": "cdn",
+      "key": "f867f47bca1ecec163e499b1335bef148c25d3a75e9b01affd3e95c8b7ac9ec9.jpg",
+      "token": "t:r_4_4_giant_bird"
+    },
+    "70ea4df0-0835-4f9e-8080-ad5c9d52e5f5": {
+      "source": "cdn",
+      "key": "6544ee00b492723fb96af266da4f5c71d3f3871c1f3deb8b4536a5444095401b.jpg",
+      "token": "t:role_questing"
+    },
+    "7114731c-091d-4637-88e1-a78e818c6972": {
+      "source": "cdn",
+      "key": "f043dda3ef3041294856f9ab2c1f258c4f50b603dbf0d29dcd8fe2794ce7d805.jpg",
+      "token": "t:role_huntsman"
+    },
+    "771110d8-3c6e-4a91-8abd-61cb9f47adbd": {
+      "source": "cdn",
+      "key": "6cbfab58153e921f8a2965f84d345016d0f9ed6a9257d1047d98db1ee18b779b.jpg",
+      "token": "t:tombspawn"
+    },
+    "7857472b-51ab-4db8-be63-9b3ade019833": {
+      "source": "cdn",
+      "key": "1ae647def941144e844d948c0e4a6c9d640eed29da6896046ad0f2327654baae.jpg",
+      "token": "t:c_4_3_a_spacecraft_illusion_flying"
+    },
+    "79b82da4-cfd6-4dd0-b153-9d8391c5b25b": {
+      "source": "cdn",
+      "key": "d1a1135116c3a648820615ce15636d60f150b697b1f72cbdffb465f83713789b.jpg",
+      "token": "t:w_1_1_tribble_noblock"
+    },
+    "7fa4310b-4758-4362-ba1a-0e349d218c6c": {
+      "source": "cdn",
+      "key": "03eb81159014231ee5c7a9db69c0d455e363eb956813512c312b659166b75a4b.jpg",
+      "token": "t:w_x_x_reflection"
+    },
+    "8054a78b-1780-444d-9d40-8836235d2935": {
+      "source": "cdn",
+      "key": "757ca7cf66e50f6e821493a4ba797ec32e2f01f40ef800123e9bacfc86ab18cb.jpg",
+      "token": "t:walker"
+    },
+    "80ed5542-b41c-49c4-aba8-0d8d9e42fde9": {
+      "source": "cdn",
+      "key": "469e46802962da3f064c59e193b2f3233ffdf140138ebcdde1d4a586414924ab.jpg",
+      "token": "t:r_1_1_employee"
+    },
+    "81122d3d-97ff-4a91-a84c-77998d0e296a": {
+      "source": "cdn",
+      "key": "51dc295608b2d59ecc583e57329c31f4513ba7cd4c50768f8b1f51e9a7b0fbe2.jpg",
+      "token": "t:c_2_2_homunculus"
+    },
+    "83a81e1f-5150-41e9-8cf5-bc62be7b356d": {
+      "source": "cdn",
+      "key": "985124935c7449cbaf518771318d02c6603eb031981a3ba2c44d485eafbf730e.jpg",
+      "token": "t:b_0_0_army"
+    },
+    "867f1540-e20e-4702-a0f3-f04e958daf71": {
+      "source": "cdn",
+      "key": "6dafdc3953f277518d7a04ae023fa9b380a5e50a221899c929436a1c26e831f7.jpg",
+      "token": "t:g_2_2_beast"
+    },
+    "8909dc9e-7f39-49c4-9ee9-c972c1c68a50": {
+      "source": "cdn",
+      "key": "08c43882a954e40fe30b80f0c8ee72ed63a5e368b833e00bbc1bd78e1ac92fd6.jpg",
+      "token": "t:c_2_2_pincher"
+    },
+    "8bbe202a-21ef-4769-8491-d93603cfee14": {
+      "source": "cdn",
+      "key": "20c2e670350524ed0f26d2b70a2b52c1539408bfcd7125435e2066095e888eea.jpg",
+      "token": "t:u_1_1_wizard_flying"
+    },
+    "8c613db1-c1b3-4e62-bc03-966a24decb76": {
+      "source": "cdn",
+      "key": "a44614cef0fe8a1e5d145c62f152a8dbcd6a32695e7dd4e4f1fafdfa1460dde6.jpg",
+      "token": "t:all_1_1_human_wizard"
+    },
+    "8fa22195-6a2a-4bfb-a6a1-f6020348190c": {
+      "source": "cdn",
+      "key": "92e8ef980e471cdd78ea5ffb8ab66ee605923df146ff1f7ff90b4913b28cf4ff.jpg",
+      "token": "t:b_1_1_minion"
+    },
+    "8ffa0ce1-f393-4ca6-8aa4-2b6cbc838a87": {
+      "source": "cdn",
+      "key": "74fccebcf221316ff33215dd567b02c945ac95abd4187ed5891bd644b77ff3da.jpg",
+      "token": "t:riptide_replicator"
+    },
+    "918864ee-543e-4b30-aaf1-6ccfc7cfa764": {
+      "source": "cdn",
+      "key": "872b87cd59cbc33c4eea78f0dad591b4c8ab87386676ffe60efae15e86a5c390.jpg",
+      "token": "t:lotus"
+    },
+    "9268c728-fd16-4a02-bacc-78b97de41554": {
+      "source": "cdn",
+      "key": "91b421c5e13ecf90b82fea4434637b90ca1f600ae1ba5879694c4c2b79bc4d88.jpg",
+      "token": "t:g_1_1_splinter_flying_cum"
+    },
+    "94ca8180-7f1d-46c6-9dfb-c13298a17fc7": {
+      "source": "cdn",
+      "key": "a87b21e9ca87db72408f16da242a19d4dc14cdb10624a3d38026f0350be770a5.jpg",
+      "token": "t:wirefly"
+    },
+    "98e9919e-f9f5-4050-a958-e112bdf68222": {
+      "source": "cdn",
+      "key": "2363c212c7e1ce37acc42751985b0f4d84eef0ab80dc748b874aa1537471bec2.jpg",
+      "token": "t:sanctum"
+    },
+    "9a022b1d-668c-4c77-a776-3f813f79a07c": {
+      "source": "cdn",
+      "key": "e2a7f0ec846464d100cfd411da7c2cde2d24ee9986a91d1311c38468c64e6325.jpg",
+      "token": "t:wolves_of_the_hunt"
+    },
+    "9a5fc9c7-371d-43c7-a5cb-e90f0aff2b41": {
+      "source": "cdn",
+      "key": "b008fea99bbfa53466bcee9c1ae0ba001ec44481656bb065ca1275cdaab5dfca.jpg",
+      "token": "t:c_a_pizza_sac"
+    },
+    "9ad22200-3760-412f-9501-197c8055979f": {
+      "source": "cdn",
+      "key": "f2be486e64c978fe4eceab82ba0ce5ea310d8f80929e71d6caf24bc785c5322c.jpg",
+      "token": "t:r_1_1_goblin_scout_mountainwalk"
+    },
+    "9ca7c823-baaa-4495-8d43-4ec112596fdc": {
+      "source": "cdn",
+      "key": "4ecc75dd69267a181459d3ef7d08d12afb6531cdb59becbacd2c66e5c2ce89ed.jpg",
+      "token": "t:r_1_1_officer"
+    },
+    "9f8f2b81-ee9f-44fb-8165-e1c8da81e8b0": {
+      "source": "cdn",
+      "key": "55e62004d44ed703a438a839394d5804cfe296797b481f89674d338c16abb0e8.jpg",
+      "token": "t:c_5_5_a_djinn_flying"
+    },
+    "a16c7784-1c7b-40ba-9394-edd79a1e5974": {
+      "source": "cdn",
+      "key": "6ff5fa71a0bc7bff63e6feb78bdd5549fa46d8503e4a5cf013c2e88fad274396.jpg",
+      "token": "t:g_x_x_wurm"
+    },
+    "a3b09d0a-0bc3-48f7-bbe2-d055d1243d70": {
+      "source": "cdn",
+      "key": "08e5210eff350c3ae77dd5bc867ca3ed7b25e7ec8061811d6dd6699ecfe87f01.jpg",
+      "token": "t:r_3_1_knight"
+    },
+    "a4a4c4ab-da26-4b01-b213-f5ee3605a852": {
+      "source": "cdn",
+      "key": "5f7e273475fbac3d331edd59bd91a649ddaf7fbcab125b7a2cd9aed7cb041340.jpg",
+      "token": "t:g_1_1_spike"
+    },
+    "a4df6c4b-f929-4194-873a-46a14e13bed1": {
+      "source": "cdn",
+      "key": "9e5198f6beee1995f0ab32075fb149ecb3190afe499a27d5c73aca8640bbeb02.jpg",
+      "token": "t:c_1_1_sand"
+    },
+    "a9692adc-7631-4a8a-b37b-161307fe018d": {
+      "source": "cdn",
+      "key": "1f890915993b61d14f15a90ac3402d128c50ff5d8523e6609cd0c08f5134e37e.jpg",
+      "token": "t:g_x_x_saproling_burst"
+    },
+    "aab79be1-a5f6-4453-8534-aa5247e54a0f": {
+      "source": "cdn",
+      "key": "770c10548d07b6e856f948a976bf91d783545a3dbf477fd19a85620837d2508b.jpg",
+      "token": "t:u_8_8_leviathan_hexproof"
+    },
+    "ab878712-b457-4d9d-9566-709e74f20034": {
+      "source": "cdn",
+      "key": "a290d34011bf63663b3f00949370ee7de38a1309a63f1f610b6c1faad5ee52cb.jpg",
+      "token": "t:w_2_2_unicorn"
+    },
+    "aba0a4bc-91e2-4fdb-ae45-251c66f81b36": {
+      "source": "cdn",
+      "key": "5e0cde6ff57a6e0e8e886a9fbb22fb510f7844f3dd2e0fb03acf172fb2cbc302.jpg",
+      "token": "t:r_2_1_klingon_warrior_haste"
+    },
+    "b83d1c7a-7ef4-4768-9155-d2da14039ee0": {
+      "source": "cdn",
+      "key": "bb9c7693547087f5c5a3120ff8c77d4e9607eb07fd3202956e30fadcf42d8836.jpg",
+      "token": "t:c_1_1_gamer"
+    },
+    "b84ff8e9-26d5-4353-bafe-cda82d43b3ef": {
+      "source": "cdn",
+      "key": "f1d61a9de084c03dbfc99f86d019eae2a12a672a9f8621dcc9dc6eb7d0248696.jpg",
+      "token": "t:c_4_6_a_golem"
+    },
+    "b8d499cc-4130-4ed2-8fec-f22cadb08f17": {
+      "source": "cdn",
+      "key": "84a685669f4b853b3002634a81b624b627ba69b825b34945d1d7bbdc858abdb4.jpg",
+      "token": "t:w_2_2_reflection"
+    },
+    "baabfbc4-16d8-4ee0-9748-4f8eccc9ef61": {
+      "source": "cdn",
+      "key": "5e2d9a81c5776bc83a95bc9e4a62c3e8580c4440e361bd2bf8ce5b33c65bea65.jpg",
+      "token": "t:minor_demon"
+    },
+    "bb155612-74d3-456c-90cc-b4ad60b1074e": {
+      "source": "cdn",
+      "key": "8b70004992a6ddd817c86e54b10afe9cd4cbfbd03947c8e2b710294237038dcd.jpg",
+      "token": "t:g_1_1_dog"
+    },
+    "bf2daf5a-f8d5-419b-bfe1-4cb9a574d5a7": {
+      "source": "cdn",
+      "key": "02b8aa8256583c6d1f70e11cb747ffb8ec39386fe943895d2d65106d54718b2c.jpg",
+      "token": "t:u_m1_m1_squid"
+    },
+    "c4f96ec2-a910-4c49-a6e4-a69ed8a8097b": {
+      "source": "cdn",
+      "key": "0dc65f0761476ef45edc05d1f0b129e6ef470fcca59ed8677e42d2eba0541739.jpg",
+      "token": "t:volraths_laboratory"
+    },
+    "c51b25b3-252e-419f-b8c6-ded8b2cfb9f2": {
+      "source": "cdn",
+      "key": "4b6fae1989a73c3690567e9c897d4ec0fc36347e0419ee9f50123ba4e14d4f1f.jpg",
+      "token": "t:bear_force_one"
+    },
+    "c6847718-14e9-4754-b1b6-7b48e29d8cbc": {
+      "source": "cdn",
+      "key": "d8b71426a51a03ec39f7b587c2cf169d31a38fdc20a7a7ee377d7a0f709a02a8.jpg",
+      "token": "t:u_x_x_orb_flying"
+    },
+    "cace211c-e5e2-4782-8839-cf9083b83005": {
+      "source": "cdn",
+      "key": "24c345076cd6b4316525f9d648742a6a65ad3fff9f3608e54f0cace6d9383448.jpg",
+      "token": "t:c_1_1_eldrazi_sliver_sac"
+    },
+    "cba8b958-7635-472f-8bf1-93a4fa76cf7b": {
+      "source": "cdn",
+      "key": "8792003bfb79de89ecf709df1407df568edd41f904a82e9b742bcea69ce75a4a.jpg",
+      "token": "t:u_2_2_elemental_flying"
+    },
+    "cd4f7b41-0efb-4f5d-bed6-d21f875a14ce": {
+      "source": "cdn",
+      "key": "937c2b9f9903b33512e1b6d781bfd8b793be44f38c487a77479ca1b940635a7c.jpg",
+      "token": "t:br_7_7_demon"
+    },
+    "d1ba901f-da7c-417d-9d6e-48f707b57c20": {
+      "source": "cdn",
+      "key": "670f874c914a345b2373d4650527ab0d72d0a7bc3fa2d0c7df33457638a6fd42.jpg",
+      "token": "t:b_aura_curse_life"
+    },
+    "d2f06253-7b75-4836-b7c6-9f03bfdf1697": {
+      "source": "cdn",
+      "key": "feee0ae94bad05161d2be3cab5b619198015fe9edbbbc753a0bfba4ba6c15d57.jpg",
+      "token": "t:kelp"
+    },
+    "d6110527-8a8d-45bb-9548-4774e9c52f09": {
+      "source": "cdn",
+      "key": "60ee5a92a9ee249822428d17a1ab08498bbda2eeca560ba4ca0879b5849f7068.jpg",
+      "token": "t:rg_a_heartwood"
+    },
+    "d83846ac-0325-47ab-83da-3e018ffe2a00": {
+      "source": "cdn",
+      "key": "83b8319166e5bcbf3ff6269d67b30577859bb309845cd087d8bd46792ff69e62.jpg",
+      "token": "t:bling"
+    },
+    "d91af711-0e5a-417e-a692-bc1b3fd54f45": {
+      "source": "cdn",
+      "key": "52945fe4cfe414f7a6df405eee779ad7e97aba636dea8b6f2d2f88c15815e31f.jpg",
+      "token": "t:wood"
+    },
+    "da38cfdf-8d18-43d9-911e-983b20ad74aa": {
+      "source": "cdn",
+      "key": "c751d40188a94a209e35ab44e6642e2d2bbcaae59e593ed0c041c6bde6654090.jpg",
+      "token": "t:porthos"
+    },
+    "db5aa82e-03b6-4672-a3a7-a7bbd69cbeac": {
+      "source": "cdn",
+      "key": "50cdcc25bfe484911cb65d8b709bf68080d2d2fe4812dd0d94133438cdf6b9bc.jpg",
+      "token": "t:rg_2_2_worm_noblock"
+    },
+    "de768061-bd25-485a-9f6e-301bf86a3c3a": {
+      "source": "cdn",
+      "key": "57b2b537c310db0b70fb486298aadf974a82f1821e9bc28db59a955f63be1d9b.jpg",
+      "token": "t:toskis_coil"
+    },
+    "dfbc3d1f-9d7a-4f0c-a124-8d521fa29a39": {
+      "source": "cdn",
+      "key": "f0ee58b748252a7900cf2163517a9cb0bf02a4448f1f4ebfe9739d99bfe5a686.jpg",
+      "token": "t:w_0_1_caribou"
+    },
+    "e6ef3d57-bdf2-4523-8809-ae98befdb1cf": {
+      "source": "cdn",
+      "key": "171f25135e5bec8fd64832a008f5ea07b5424d6eb5e727f1281dc5837daf2e2b.jpg",
+      "token": "t:b_1_1_skeleton_opp_life"
+    },
+    "e7839d05-ad00-4764-ad68-1f5f761159af": {
+      "source": "cdn",
+      "key": "3145188e097eb42db5e2194bddf4ba36408c2bff14effbf76ea72e66e60353bb.jpg",
+      "token": "t:urami"
+    },
+    "e7effe0e-3546-4afb-a28d-101a1cf7b278": {
+      "source": "cdn",
+      "key": "6cabbad246aff40476bad82e0694d9a6ed824274cfef57d320fe6105a9cfe232.jpg",
+      "token": "t:b_2_2_rogue_hexproof"
+    },
+    "ea2c6c68-d391-4b97-a708-3b4685c02127": {
+      "source": "cdn",
+      "key": "ee548509023f95fa5331d49fd3991562db9db7a04d943f1f6a658bc800f3b336.jpg",
+      "token": "t:c_0_1_a_pest"
+    },
+    "ea5bf887-b14e-4cda-b8b4-f103070a53d2": {
+      "source": "cdn",
+      "key": "b91b2b41459fbdcfe040808b32c2f34e6409bb161fbb735aa9a6ebb909d25512.jpg",
+      "token": "t:g_1_1_forest_dryad_squirrel"
+    },
+    "eb89a305-e0d7-4ce0-a252-13db914e18cb": {
+      "source": "cdn",
+      "key": "bc2987ef8c4a3153b4d0148e2cdc6211f6f6f68b23db5e153a958aab4e5098bc.jpg",
+      "token": "t:c_e_entropy_sac_chaos"
+    },
+    "ec48de58-9420-49ea-b077-ead90fb9d698": {
+      "source": "cdn",
+      "key": "68bf003dcac1850bb16117be344dcbfba2bed9cc742b4d8722f10778bb4cd69b.jpg",
+      "token": "t:r_1_1_pirate_menace_haste"
+    },
+    "f2fad3be-923f-4609-93c5-24a39b78e1ed": {
+      "source": "cdn",
+      "key": "d32005922278fd84fb5bb7ac4ec7748372187b640f9a821ce150d57e29ef4254.jpg",
+      "token": "t:b_2_2_romulan"
+    },
+    "f3866ad7-33bf-4d8c-afd7-23ebeb6e6a9f": {
+      "source": "cdn",
+      "key": "3be78d68cd0b44b44a0d3a7c61cefaffa71ad4eb34892f3debace05402ade282.jpg",
+      "token": "t:w_0_1_deserter"
+    },
+    "f6314830-0290-4097-9b0b-7bbd5bd02675": {
+      "source": "cdn",
+      "key": "d450187be83c80e0888c10762cb201ec72f4fc1c7b23868ef8250d63a64b46ee.jpg",
+      "token": "t:u_5_5_dragon_spirit_flying"
+    },
+    "f6a3da58-017b-4a12-8f26-be15e1693c6d": {
+      "source": "cdn",
+      "key": "a046c352353d4c8ae5603bad1964a0431dff537ad381257470c0da23de560375.jpg",
+      "token": "t:g_5_5_beast"
+    },
+    "f6d9d562-2ed0-472e-b0b4-4273ba7e1aba": {
+      "source": "cdn",
+      "key": "96d3264d9ff2d6ae81a3bf0f42a6a84ccdbfde4f4ce8a4dcfba94081ec551711.jpg",
+      "token": "t:u_0_0_elemental"
+    },
+    "f7ed5311-b155-4f38-839f-f13806b80e61": {
+      "source": "cdn",
+      "key": "e41088eeac1ce1b099f8b8b89cf1648d50306a9561e0e027b132c3cb312929dc.jpg",
+      "token": "t:r_3_3_fighter_first_strike"
+    },
+    "f8e1e678-0453-41c3-888b-f369266d8992": {
+      "source": "cdn",
+      "key": "32a5639af37bc1c4cf05b32f6a6736ea5b041ac28ceb1d80779c45381c51fdcd.jpg",
+      "token": "t:r_3_3_elemental"
+    },
+    "f8f7f354-03fc-4b0d-a5f3-4c791b2f5fe0": {
+      "source": "cdn",
+      "key": "c8dfc4935988866b891db59b46743ef339bae4cedc8877732593b445d9e5f4a8.jpg",
+      "token": "t:b_0_1_insect"
+    },
+    "f92281bd-a1a9-4abb-9cd7-7643e8180ce7": {
+      "source": "cdn",
+      "key": "0efe081559dc0805fe3cdaf69b5d522b22dff4dd3357959def8fc7574fbcd8fb.jpg",
+      "token": "t:g_3_3_forest_tentacle"
+    },
+    "f94f9ab0-eca5-4109-b798-bcf845e6238f": {
+      "source": "cdn",
+      "key": "12a9111ca8f4f13b7397b008b1a413fe6ae6cd076b21131675a1f1cdab280983.jpg",
+      "token": "t:twin"
+    },
+    "fb4e67a2-e0d0-4e9a-9c1f-533065ced9c8": {
+      "source": "cdn",
+      "key": "da935507e711890aac2976ac05eb41f561fa338dab7de1018bee2d838fa30bac.jpg",
+      "token": "t:u_3_3_angel_flying"
+    },
+    "fc0d320f-5271-46a3-845f-0dca0389c526": {
+      "source": "cdn",
+      "key": "ceb8c4db7c42c7b7e3dc851b1171fbdf08965b402221a67298a173232882b1fb.jpg",
+      "token": "t:cordyceps_infected"
+    },
+    "fd663c9d-e87e-4d7f-ad16-2622305c36b0": {
+      "source": "cdn",
+      "key": "b31d3ef46b9a1d68f9ab20dd1447b3bbea30699ca2a3abd9dc5fe014654369f0.jpg",
+      "token": "t:b_1_1_cat"
+    },
+    "fe344e6e-b601-485a-9909-c6050be0c794": {
+      "source": "cdn",
+      "key": "9b006929072cc641964c2e33922e504229a5b7c9c15b7b6e614b12b0365f13d3.jpg",
+      "token": "t:w_0_0_spirit_flying"
+    },
+    "fec7866b-a57a-457b-86fe-ab08fdbf39c9": {
+      "source": "cdn",
+      "key": "fb84b84cf12809de6c8df6d6ae925d5f7cdae81db1710f066dc08cd530b42eaf.jpg",
+      "token": "t:r_1_1_performer_flying_haste"
+    }
+  }
 }
