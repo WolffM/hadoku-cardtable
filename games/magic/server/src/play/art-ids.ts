@@ -102,19 +102,13 @@ interface DeckPrinting {
 	collector: string | null;
 }
 
-/**
- * What these `.dck` texts say of their cards: every card name they play (a two-faced card by its
- * front's too, as Forge's scripts name it), and each name they pin a set for → the printings their
- * lines name, in file order.
- */
-function deckLines(decks: readonly (string | null)[]): { names: Set<string>; printings: Map<string, DeckPrinting[]> } {
-	const names = new Set<string>();
+/** What these `.dck` texts say of their cards: each name they pin a set for → the printings their lines name, in file order. */
+function deckLines(decks: readonly (string | null)[]): Map<string, DeckPrinting[]> {
 	const printings = new Map<string, DeckPrinting[]>();
 	for (const deck of decks) {
 		if (deck === null) continue;
 		for (const entries of parseDck(deck).sections.values()) {
 			for (const { card } of entries) {
-				names.add(card.name).add(card.name.split(' // ')[0]!);
 				if (card.set === null) continue;
 				const lines = printings.get(card.name) ?? [];
 				if (!lines.some((l) => sameSet(l.set, card.set!) && l.collector === card.collectorNumber)) lines.push({ set: card.set, collector: card.collectorNumber });
@@ -122,7 +116,7 @@ function deckLines(decks: readonly (string | null)[]): { names: Set<string>; pri
 			}
 		}
 	}
-	return { names, printings };
+	return printings;
 }
 
 /** One edition, whichever vocabulary names it: a drafted line writes Scryfall's code, Forge's wire its own. */
@@ -161,7 +155,7 @@ export function createArtIds(
 	seats: readonly { artPins?: ArtPins }[] = [],
 	ownTokens: ReadonlyMap<string, string> = OWN_TOKENS,
 ): ArtIds {
-	const { names: played, printings } = deckLines(decks);
+	const printings = deckLines(decks);
 	/** Each seat's pins as the first face drew them; null until then. */
 	let sealed: readonly (ArtPins | undefined)[] | null = null;
 	const pinsOf = (seat: number): ArtPins | undefined => (sealed ?? seats.map((s) => s.artPins))[seat];
