@@ -247,6 +247,14 @@ describe('name variants', () => {
     expect(result.card).toBe(LIMDUL);
   });
 
+  it("folds Scryfall's punctuation into Forge's, so the name Forge reports finds the card", () => {
+    const raton = buildCardIndex([card({ name: 'Ratonhnhaké\uA789ton', set: 'acr', collector_number: '62', released_at: '2024-07-05' })]);
+    const got = resolveCard(parseCardRequest('Ratonhnhaké:ton'), raton);
+    expect(got).toMatchObject({ ok: true, matchedBy: 'folded-name' });
+    expect(foldName('Ratonhnhaké\uA789ton')).toBe(foldName('Ratonhnhaké:ton'));
+    expect(foldName('Human\u2014Time Lord Meta-Crisis')).toBe(foldName('Human-Time Lord Meta-Crisis'));
+  });
+
   it('reports an exact accented match as exact, not folded', () => {
     const result = ask("Lim-Dûl's Vault|ALL");
     expect(result.ok).toBe(true);

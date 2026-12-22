@@ -174,9 +174,32 @@ export function normaliseName(name: string): string {
   return name.trim().toLowerCase();
 }
 
-/** Lowercase with diacritics stripped — `Lim-Dûl's` and `Lim-Dul's` agree. */
+/**
+ * Punctuation Scryfall prints where Forge's scripts write the ASCII character, as `[Scryfall's,
+ * Forge's]`. Read from the catalog and Forge's `cardsfolder` (2026-12-21), these are every
+ * character outside letters, digits and ASCII in a card's name: `Ratonhnhaké꞉ton` (U+A789, which
+ * the fold would otherwise drop as a diacritic) is Forge's `Ratonhnhaké:ton`, and `Human—Time Lord
+ * Meta-Crisis` its `Human-Time Lord Meta-Crisis`. (`®` is in one Scryfall name, and Forge has no
+ * such card.) `PlayBridge.java`'s `FORGE_PUNCTUATION` is the same table, for the names sent to Forge.
+ */
+const FORGE_PUNCTUATION: readonly (readonly [string, string])[] = [
+  ['\uA789', ':'],
+  ['\u2014', '-'],
+];
+
+/** `name` written in Forge's punctuation (`FORGE_PUNCTUATION`). */
+function forgePunctuation(name: string): string {
+  let out = name;
+  for (const [scryfall, forge] of FORGE_PUNCTUATION) out = out.replaceAll(scryfall, forge);
+  return out;
+}
+
+/**
+ * Lowercase with diacritics stripped — `Lim-Dûl's` and `Lim-Dul's` agree — and in Forge's
+ * punctuation, so the name a match's Forge reports finds the card Scryfall spells otherwise.
+ */
 export function foldName(name: string): string {
-  return name
+  return forgePunctuation(name)
     .trim()
     .normalize('NFD')
     .replace(/\p{Diacritic}/gu, '')

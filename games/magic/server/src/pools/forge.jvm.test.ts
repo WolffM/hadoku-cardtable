@@ -200,6 +200,10 @@ forgeDescribe('the pool service answers check, sets, setCards and boosters', (co
 		expect(mixed).toEqual(['Havengul Laboratory // The Upside Down', 'Hawkins National Laboratory // Havengul Mystery']);
 	});
 
+	it('check plays a card Scryfall spells with punctuation Forge writes in ASCII (Ratonhnhaké꞉ton, U+A789)', async () => {
+		expect(await service().check(['Ratonhnhaké\uA789ton', 'Ratonhnhaké:ton'])).toEqual([]);
+	});
+
 	it('names each set by the code Scryfall prints it as too, on the set and on every booster card (Conflux: CFX, CON)', { timeout: 60_000 }, async () => {
 		expect((await service().sets()).find((s) => s.code === 'CFX')?.scryfallCode).toBe('CON');
 		const [pack] = await service().boosters('CFX', 1, 'scryfall-code');

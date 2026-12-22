@@ -476,9 +476,16 @@ public final class PlayBridge {
      * ({@code CardRules.getDisplayNameForVariant}), which is the name returned, so the card keeps
      * the names it was asked by.
      *
+     * A name Forge has no card under is tried once more in Forge's punctuation
+     * ({@link #forgePunctuation}).
+     *
      * {@code rules} finds a card by any face's name or flavor name ({@code CardDb.getRules(n, true)}).
      */
     static String forgeCardName(final String name, final Function<String, CardRules> rules) {
+        if (rules.apply(name) == null) {
+            final String forge = forgePunctuation(name);
+            if (!forge.equals(name)) { return forgeCardName(forge, rules); }
+        }
         final int cut = name.indexOf(" // ");
         if (cut < 0) { return name; }
         final String front = name.substring(0, cut);
@@ -497,6 +504,20 @@ public final class PlayBridge {
             }
         }
         return name;
+    }
+
+    /**
+     * Punctuation Scryfall prints where Forge's card scripts write the ASCII character, Scryfall's
+     * then Forge's: {@code Ratonhnhaké꞉ton} (U+A789) is Forge's {@code Ratonhnhaké:ton}. The same
+     * table as carddata's {@code FORGE_PUNCTUATION} ({@code resolve.ts}), which says where it was read.
+     */
+    private static final String[][] FORGE_PUNCTUATION = { { "\uA789", ":" }, { "\u2014", "-" } };
+
+    /** {@code name} in Forge's punctuation ({@link #FORGE_PUNCTUATION}). */
+    static String forgePunctuation(final String name) {
+        String out = name;
+        for (final String[] pair : FORGE_PUNCTUATION) { out = out.replace(pair[0], pair[1]); }
+        return out;
     }
 
     /** The cards of {@code deck} Forge has no card for: what {@code Deck.getValid} removes when the match starts. */
