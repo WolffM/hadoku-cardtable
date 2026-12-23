@@ -12,6 +12,10 @@
  * `GameAction.stateBasedAction_Commander`, which reads the graveyard and exile alike), and it costs {2}
  * more for each time it was cast from there.
  *
+ * And the cards that ask whether you control a commander (Fierce Guardianship, Deflecting Swat: Forge's
+ * `IsPresent$ Card.IsCommander+YouCtrl`) count the table's commander once it is on the battlefield: a
+ * cube that names Smokestack plays them free while its Smokestack is out (operator, 2026-12-22).
+ *
  * SKIPS without a Forge build, like every `*.jvm.test.ts`. A skip is not a pass. To run it:
  *
  *   CARDTABLE_FORGE_JAR=… CARDTABLE_FORGE_RES=… CARDTABLE_PLAY_WORK_DIR=… \
@@ -31,6 +35,9 @@ const available = jvmHostConfig(BRIDGE_SOURCE);
 const SMOKESTACK = 'Smokestack';
 /** What a room with the rule sends beside its decks, which have no command zone of their own. */
 const SHARED = { command: 'commander', sharedCommander: SMOKESTACK } as const;
+
+/** The cube's two cards that are free while their caster controls a commander. */
+const FREE = ['Fierce Guardianship', 'Deflecting Swat'];
 
 const lands = (s: Scenario): { tapped: boolean }[] => s.zone(0, 'Battlefield').filter((c) => c.land);
 
@@ -120,6 +127,88 @@ forgeDescribe("the table's commander, against real Forge", (config) => {
 			await castFromCommand(s, n);
 			expect(lands(s).filter((c) => c.tapped)).toHaveLength(6);
 			expect(intMapOf(s.player(0), 'CommanderCast').get(smokestack)).toBe(2);
+		} finally {
+			await s.stop();
+		}
+	}, 420_000);
+
+	it("with Smokestack out, Fierce Guardianship and Deflecting Swat are cast free: it is a commander its controller controls", async () => {
+		// The offer each free card opened, as Forge made it.
+		const offers: { card: string; abilities: { label?: string; cost?: string }[] }[] = [];
+		// The free card just selected: the offer it opens is answered with the ability that costs nothing.
+		let casting: string | undefined;
+		const s = await startScenario(config, {
+			seed: 20261222,
+			decks: [deck('Free', ['22 Plains', '6 Disenchant', '6 Fierce Guardianship', '6 Deflecting Swat']), deck('Other', ['40 Plains'])],
+			...SHARED,
+			reply: (f) => {
+				// The spell a free card targets: Forge asks it as a choice it may cancel, which the plain answer would.
+				if (f.method === 'getChoices' && casting !== undefined) {
+					const first = (f.choices as { key: string }[])[0];
+					return first === undefined ? [] : [first.key];
+				}
+				if (f.method !== 'getAbilityToPlay') return undefined;
+				const abilities = f.abilities as { label?: string; cost?: string }[];
+				if (casting === undefined) return undefined;
+				offers.push({ card: casting, abilities });
+				return abilities.find((a) => a.cost === '{0}') ?? null;
+			},
+		});
+		try {
+			await finishMulligan(s);
+			// Six Plains: {4} for Smokestack and {1}{W} for the Disenchant; no Island, so neither blue card is payable but free.
+			let n = 0;
+			do n = await nextLand(s, n);
+			while (lands(s).length < 6 || !['Disenchant', ...FREE].every((name) => s.zone(0, 'Hand').some((c) => c.name === name)));
+
+			await castFromCommand(s, n);
+			expect(s.match.session.setFullControl(0, true)).toEqual({ ok: true });
+
+			// Disenchant at the Smokestack, held on the stack with seat 0's priority.
+			s.select(0, s.card(0, 'Hand', 'Disenchant').id);
+			const smokestack = s.card(0, 'Battlefield', SMOKESTACK).id;
+			const pay = landPayer(s, 0);
+			let targeted = false;
+			await waitUntil(() => {
+				s.answerAsks();
+				if (!targeted && /target/i.test(s.prompt(0))) {
+					targeted = true;
+					s.select(0, smokestack);
+				}
+				pay();
+				return /Stack: 1 to Resolve/.test(s.prompt(0)) && s.buttons(0)?.enable1 === true;
+			}, 'Disenchant on the stack with seat 0 holding priority', 30_000, s);
+			expect(lands(s).filter((c) => c.tapped)).toHaveLength(6);
+
+			// Each free spell at the spell below it; neither taps a land.
+			for (const [i, name] of FREE.entries()) {
+				casting = name;
+				s.select(0, s.card(0, 'Hand', name).id);
+				await waitUntil(() => {
+					s.answerAsks();
+					return new RegExp(`Stack: ${i + 2} to Resolve`).test(s.prompt(0)) && s.buttons(0)?.enable1 === true;
+				}, `${name} on the stack (${i + 2} to resolve)`, 30_000, s);
+			}
+			console.log(`[shared-commander.jvm] offers: ${JSON.stringify(offers)}`);
+			expect(offers.map((o) => o.card)).toEqual(FREE);
+			// Forge offers only the ability it can pay for: the free one, there being no blue mana.
+			expect(offers.map((o) => o.abilities.map((a) => a.cost))).toEqual([['{0}'], ['{0}']]);
+			expect(lands(s).filter((c) => c.tapped)).toHaveLength(6);
+
+			// Pass until the stack is empty, keeping the Guardianship's target when the Swat asks (No):
+			// Guardianship counters the Disenchant, and the Smokestack stays.
+			let kept = false;
+			await waitUntil(() => {
+				s.answerAsks();
+				if (!kept && /change targets/.test(s.prompt(0)) && s.buttons(0)?.label2 === 'No' && s.buttons(0)?.enable2 === true) {
+					kept = true;
+					s.cancel(0);
+				} else if (/to Resolve/.test(s.prompt(0)) && s.buttons(0)?.enable1 === true) s.ok(0);
+				return s.zone(0, 'Graveyard').length === 3;
+			}, 'all three spells in the graveyard', 60_000, () => `prompt ${JSON.stringify(s.prompt(0))}, buttons ${JSON.stringify(s.buttons(0))}, graveyard ${JSON.stringify(s.zone(0, 'Graveyard').map((c) => c.name))}, hand ${JSON.stringify(s.zone(0, 'Hand').map((c) => c.name))}, battlefield ${JSON.stringify(s.zone(0, 'Battlefield').filter((c) => !c.land).map((c) => c.name))}, asks ${JSON.stringify(s.asks.slice(-4)).slice(0, 1500)}`);
+			expect(s.zone(0, 'Graveyard').map((c) => c.name).sort()).toEqual(['Deflecting Swat', 'Disenchant', 'Fierce Guardianship']);
+			expect(kept).toBe(true);
+			expect(s.zone(0, 'Battlefield').some((c) => c.name === SMOKESTACK)).toBe(true);
 		} finally {
 			await s.stop();
 		}
