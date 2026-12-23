@@ -9,7 +9,7 @@
  * its year or its artist. It hides printings and never changes which one is picked.
  */
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Icon } from '@wolffm/themes';
 import { uiLength } from '@hadoku/ui-shell/settings';
 
@@ -63,8 +63,11 @@ export function PrintingStrip({
   /** Names its parts: `<testId>` each printing, `<testId>s-filter` and `<testId>-search` its filter. */
   testId: string;
 }) {
-  const [text, setText] = useState('');
-  useEffect(() => setText(''), [of]);
+  // The filter belongs to the strip it was typed over; another strip's reads empty. Not reset by an
+  // effect: a mount effect that ran after the first keystroke would wipe what was typed.
+  const [filter, setFilter] = useState({ of, text: '' });
+  const text = filter.of === of ? filter.text : '';
+  const setText = (next: string): void => setFilter({ of, text: next });
   return (
     <>
       {strip.length > 1 && (
