@@ -17,8 +17,8 @@
     "@hadoku/magic-ui": "workspace:*",
     "@hadoku/shared": "workspace:*",
     "@hadoku/ui-shell": "workspace:*",
-    "@wolffm/game-stats-ui": "npm:@hadoku/game-stats-ui@0.1.24",
-    "@wolffm/prefs-client": "npm:@hadoku/prefs-client@1.2.7",
+    "@wolffm/game-stats-ui": "npm:@hadoku/game-stats-ui@0.1.25",
+    "@wolffm/prefs-client": "npm:@hadoku/prefs-client@1.2.8",
     "@wolffm/rooms-protocol": "npm:@hadoku/rooms-protocol@0.45.177",
     "@wolffm/task-ui-components": "npm:@hadoku/task-ui-components@4.23.59",
     "@wolffm/themes": "npm:@hadoku/themes@5.14.28",
@@ -32,7 +32,7 @@
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.5",
     "@vitejs/plugin-react": "6.1.1",
-    "@wolffm/catalogue": "npm:@hadoku/catalogue@^1.0.18",
+    "@wolffm/catalogue": "npm:@hadoku/catalogue@^1.0.19",
     "@wolffm/shared-vendor": "npm:@hadoku/shared-vendor@0.1.7",
     "vite": "8.2.6"
   }

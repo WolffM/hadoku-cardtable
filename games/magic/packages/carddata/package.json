@@ -28,6 +28,6 @@
     "token-art": "node src/cli/token-art.ts"
   },
   "dependencies": {
-    "@wolffm/cdn-client": "npm:@hadoku/cdn-client@2.1.3"
+    "@wolffm/cdn-client": "npm:@hadoku/cdn-client@2.1.4"
   }
 }
