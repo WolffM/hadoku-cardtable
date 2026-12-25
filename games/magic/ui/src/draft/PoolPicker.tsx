@@ -80,6 +80,8 @@ import { FormatTabs, type FormatTab } from '../screens/constructed-mode/FormatTa
 import { Modal } from '@hadoku/game-ui/components/Modal.tsx';
 import { Popover, usePopover } from '@hadoku/game-ui/components/Popover.tsx';
 import { RadioCards, type RadioCard } from '@hadoku/game-ui/components/RadioCards.tsx';
+import { Icon } from '@wolffm/themes';
+import { uiLength } from '@hadoku/ui-shell/settings';
 import { CubeArt } from './CubeArt.tsx';
 import { rulesetLines } from '../rooms/rulesetLines.ts';
 import type { CubeImport } from '../rooms/api.ts';
@@ -125,7 +127,7 @@ export interface PoolPickerProps {
   /** Only the leader may switch tabs; a non-leader's is driven entirely by the room's own plan. */
   onTabChange: (tab: PoolTab) => void;
 
-  cubes: readonly CubeSummary[];
+  cubes: readonly PickerCube[];
   /** Could not load the cube list at all — a reachability problem, not a cube's own refusal. */
   cubesError: string | null;
   sets: readonly SetSummary[];
@@ -161,6 +163,8 @@ export interface PoolPickerProps {
   seats: number;
 
   onPickCube: (cubeId: string) => void;
+  /** Open a cube's rules for editing, on the cubes this viewer may edit; absent, no card offers it. */
+  onEditCube?: (cube: PickerCube) => void;
   onPickSet: (code: string, style: SourceStyle) => void;
   onPickCustomRound: (round: 0 | 1 | 2, source: PoolSource) => void;
   onImport: (source: ImportCubeBody) => Promise<CubeImport>;
@@ -210,6 +214,7 @@ function CubeRow({
   verdictState,
   repeats,
   stars,
+  onEdit,
 }: {
   cube: CubeSummary;
   input: ReactNode;
@@ -217,6 +222,7 @@ function CubeRow({
   verdictState: VerdictState | undefined;
   repeats: number;
   stars: PoolFavourites;
+  onEdit?: () => void;
 }) {
   const key = cubePoolKey(cube.id);
   const rules = rulesetLines(cube.ruleset);
@@ -230,6 +236,20 @@ function CubeRow({
           {cardsCount(cube.size)}
           {repeats > 0 && <RepeatNote size={cube.size} repeats={repeats} />}
           {rules.length > 0 && <RulesNote lines={rules} />}
+          {onEdit !== undefined && (
+            <button
+              type="button"
+              className="pool-picker__edit ct-action"
+              aria-label="Edit cube"
+              data-testid="pool-picker-edit"
+              onClick={(event) => {
+                event.preventDefault();
+                onEdit();
+              }}
+            >
+              <Icon name="edit" size={uiLength('0.8rem')} />
+            </button>
+          )}
         </span>
       </span>
       <PoolStar name={cube.name} on={stars.favourites.has(key)} onToggle={() => stars.toggle(key)} />
@@ -297,6 +317,9 @@ function RulesNote({ lines }: { lines: readonly string[] }) {
   );
 }
 
+/** A cube as the list holds it: `canEdit` when this viewer may change its rules (its importer, or an admin). */
+export type PickerCube = CubeSummary & { canEdit?: boolean };
+
 /** The bar's own state: the query and the sort, each gallery its own. */
 function usePoolSort(): { query: string; setQuery: (q: string) => void; sort: PoolSort; setSort: (s: PoolSort) => void } {
   const [query, setQuery] = useState('');
@@ -318,11 +341,12 @@ function CubeList({
   verdictState,
   seats,
   after,
+  onEdit,
   onChange,
 }: {
   name: string;
   testId: string;
-  cubes: readonly CubeSummary[];
+  cubes: readonly PickerCube[];
   stars: PoolFavourites;
   value: string | null;
   disabled: boolean;
@@ -332,6 +356,8 @@ function CubeList({
   seats?: number;
   /** An extra, non-radio tile at the gallery's end (the Cube tab's import card). */
   after?: ReactNode;
+  /** The Cube tab's edit, on each card the viewer may edit. */
+  onEdit?: (cube: PickerCube) => void;
   onChange: (cubeId: string) => void;
 }) {
   const { query, setQuery, sort, setSort } = usePoolSort();
@@ -361,6 +387,7 @@ function CubeList({
                 verdictState={verdictState}
                 repeats={seats === undefined ? 0 : cubeRepeats(cube.size, seats)}
                 stars={stars}
+                onEdit={onEdit !== undefined && cube.canEdit === true ? () => onEdit(cube) : undefined}
               />
             );
           }}
@@ -588,6 +615,7 @@ export function PoolPicker({
   myId,
   seats,
   onPickCube,
+  onEditCube,
   onPickSet,
   onPickCustomRound,
   onImport,
@@ -660,6 +688,7 @@ export function PoolPicker({
             disabled={disabled}
             verdictState={verdictState}
             seats={seats}
+            onEdit={onEditCube}
             after={leader ? <ImportCube busy={busy} onImport={onImport} onSaveRules={onSaveRules} /> : undefined}
             onChange={onPickCube}
           />

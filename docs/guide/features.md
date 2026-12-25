@@ -127,6 +127,9 @@ primer's starting life and minimum deck size are filled in for its importer to
 confirm or change before saving; the room takes them as saved, or as imported
 when that step is closed. A cube with rules of its own wears an (i) on its card
 in the Cube tab, which lists them: its life, deck size, commander and drafts.
+A cube you imported has an edit button on its card there too, which opens its
+rules over the room, as the Library does; saving updates the cube, and a room
+drafting it takes the new rules at once.
 Picking a cube copies its rules into the room,
 where the leader can change them under **Room settings** until the draft starts;
 then they are locked. A draft deals the first format whose seat range holds the

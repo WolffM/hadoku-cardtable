@@ -350,6 +350,12 @@
   vertical-align: middle;
 }
 
+.pool-picker__edit {
+  margin-left: 6px;
+  padding: 2px;
+  vertical-align: middle;
+}
+
 .pool-picker__info-text {
   margin: 0;
   max-inline-size: 28ch;

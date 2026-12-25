@@ -11,7 +11,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { CubeListing, DraftPlan, DraftPreset, PoolSource, PoolVerdict, SetSummary } from '@hadoku/shared';
 
 const { aiPod, sitPod, standPod } = vi.hoisted(() => ({
@@ -836,6 +836,48 @@ describe('the plan’s rules', () => {
     expect(saved).toMatchObject({ deck: { minMain: 25 }, game: { startingLife: 3 } });
     await waitFor(() => expect(rooms.setSettings).toHaveBeenCalledWith('r-cube', { ruleset: saved }));
     expect(rooms.setSettings).toHaveBeenCalledTimes(1);
+  });
+
+  /** Alice imported the ruled cube, so the room offers her its rules dialog from the cube's card. */
+  const mine = { ...ruled, mine: true, canEdit: true };
+  const editAndSave = async (): Promise<Parameters<PoolsClient['setCubeRuleset']>[1]> => {
+    vi.mocked(pools.setCubeRuleset).mockImplementation(async (_id, ruleset) => ({ ok: true, cube: { ...mine, ruleset } }));
+    const card = (await screen.findByTestId(`pool-picker-cubes-${mine.id}`)).closest('label')!;
+    fireEvent.click(card.querySelector('[data-testid="pool-picker-edit"]')!);
+    const life = within(await screen.findByTestId('cube-rules')).getByTestId('ruleset-startingLife');
+    expect((life as HTMLInputElement).value, 'the dialog opens on the cube’s own rules').toBe('7');
+    fireEvent.change(life, { target: { value: '3' } });
+    fireEvent.click(screen.getByTestId('cube-rules-save'));
+    await waitFor(() => expect(screen.queryByTestId('cube-rules')).toBeNull());
+    return vi.mocked(pools.setCubeRuleset).mock.calls[0]![1];
+  };
+
+  it('a cube of yours is edited from the room: the save reloads the cubes and copies the new rules into the room drafting it', async () => {
+    vi.mocked(pools.listCubes).mockResolvedValue([plain, mine]);
+    render(createElement(DraftLobby, { ...baseProps, pod: plannedPod(cubePlan(mine.id), mine.name, { ok: true, cards: 540 }), members: [alice, bob] }));
+    const loads = async (): Promise<number> => vi.mocked(pools.listCubes).mock.calls.length;
+    await waitFor(async () => expect(await loads()).toBeGreaterThan(0));
+    const before = await loads();
+    const saved = await editAndSave();
+    expect(vi.mocked(pools.setCubeRuleset).mock.calls[0]![0]).toBe(mine.id);
+    expect(saved).toMatchObject({ deck: { minMain: 30 }, game: { startingLife: 3 } });
+    await waitFor(async () => expect(await loads()).toBeGreaterThan(before));
+    await waitFor(() => expect(rooms.setSettings).toHaveBeenCalledWith('r-cube', { ruleset: saved }));
+    expect(rooms.setPlan, 'the pick stands; only its rules are copied').not.toHaveBeenCalled();
+  });
+
+  it('a cube of yours the room is not drafting is saved, and the room keeps its rules', async () => {
+    vi.mocked(pools.listCubes).mockResolvedValue([plain, mine]);
+    render(createElement(DraftLobby, { ...baseProps, pod: plannedPod(cubePlan(plain.id), plain.name, { ok: true, cards: 540 }), members: [alice, bob] }));
+    await editAndSave();
+    expect(rooms.setSettings).not.toHaveBeenCalled();
+  });
+
+  it('offers no edit on a cube you may not edit', async () => {
+    vi.mocked(pools.listCubes).mockResolvedValue([plain, ruled]);
+    render(createElement(DraftLobby, { ...baseProps, pod: plannedPod(cubePlan(ruled.id), ruled.name, { ok: true, cards: 540 }), members: [alice, bob] }));
+    await screen.findByTestId(`pool-picker-cubes-${ruled.id}`);
+    expect(screen.queryByTestId('pool-picker-edit')).toBeNull();
   });
 
   it('an import whose rules step is closed copies the rules it was imported with, once', async () => {

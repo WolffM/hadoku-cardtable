@@ -89,11 +89,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 
-import { sameSource, type CubeSummary, type DraftPlan, type DraftPreset, type ImportCubeBody, type PoolSource, type Ruleset, type SetSummary } from '@hadoku/shared';
+import { sameSource, type CubeListing, type CubeSummary, type DraftPlan, type DraftPreset, type ImportCubeBody, type PoolSource, type Ruleset, type SetSummary } from '@hadoku/shared';
 
 import { poolsClient, roomsClient, type PoolsClient, type RoomsClient, type RoomMember } from '../rooms/api.ts';
 import { latestReads } from '@hadoku/game-ui/rooms/latest.ts';
 import { confirmsRules, type SaveCubeRules } from '../draft/ImportCube.tsx';
+import { RulesetDialog } from '../rooms/RulesetFields.tsx';
 import { PoolPicker, refusalOf, type PoolTab, type Refusal, type SourceStyle } from '../draft/PoolPicker.tsx';
 import { preloadCubeArt } from '../play/live/art-preload.ts';
 import { PodLobby } from './pod/PodLobby.tsx';
@@ -198,7 +199,7 @@ export function DraftLobby({
     };
   }, [planCubeIdsKey]);
 
-  const [cubes, setCubes] = useState<CubeSummary[]>([]);
+  const [cubes, setCubes] = useState<CubeListing[]>([]);
   const [cubesError, setCubesError] = useState<string | null>(null);
   const [rulesError, setRulesError] = useState<string | null>(null);
   /** The cube and preset lists' reads, latest-wins (`latestReads`): every write is followed by a fresh read, so a read is kept or dropped. */
@@ -304,6 +305,25 @@ export function DraftLobby({
   const copyRules = (plan: DraftPlan, fresh?: CubeSummary): void => {
     const id = planCube(plan);
     copyRuleset(id === null ? null : ([fresh, ...cubes].find((c) => c?.id === id)?.ruleset ?? null));
+  };
+  /**
+   * A cube of yours being edited from the room (the operator, 2026-12-25): the Library's own rules dialog,
+   * over the room. A save reloads the cube list and, when the room drafts that cube, copies its new rules
+   * into the room, as picking it again would.
+   */
+  const [editingCube, setEditingCube] = useState<CubeListing | null>(null);
+  const [editBusy, setEditBusy] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const saveEditedCube = (cube: CubeListing, ruleset: Ruleset): void => {
+    setEditBusy(true);
+    void pools.setCubeRuleset(cube.id, ruleset).then((r) => {
+      setEditBusy(false);
+      if (!r.ok) return setEditError(r.message);
+      setEditingCube(null);
+      loadCubes();
+      const plan = pod?.plan;
+      if (amLeader && plan !== undefined && plan !== null && planCube(plan) === cube.id) copyRuleset(r.cube.ruleset ?? null);
+    });
   };
   /**
    * The import whose rules step is open: its cube, its plan's write, and the rules it came with. Its copy
@@ -538,6 +558,10 @@ export function DraftLobby({
             myId={myMemberId ?? ''}
             seats={pod.seats.length}
             onPickCube={pickCube}
+            onEditCube={(cube) => {
+              setEditError(null);
+              setEditingCube(cubes.find((c) => c.id === cube.id) ?? null);
+            }}
             onPickSet={pickSet}
             onPickCustomRound={pickCustomRound}
             onImport={importCube}
@@ -550,6 +574,17 @@ export function DraftLobby({
             <p className="lobby__error" role="alert" data-testid="lobby-rules-error">
               {rulesError}
             </p>
+          )}
+          {editingCube !== null && (
+            <RulesetDialog
+              title={editingCube.name}
+              testId="cube-rules"
+              initial={editingCube.ruleset ?? null}
+              busy={editBusy}
+              error={editError}
+              onSave={(ruleset) => saveEditedCube(editingCube, ruleset)}
+              onClose={() => setEditingCube(null)}
+            />
           )}
         </>
       )}
