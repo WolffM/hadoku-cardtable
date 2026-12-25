@@ -81,6 +81,7 @@ import { Modal } from '@hadoku/game-ui/components/Modal.tsx';
 import { Popover, usePopover } from '@hadoku/game-ui/components/Popover.tsx';
 import { RadioCards, type RadioCard } from '@hadoku/game-ui/components/RadioCards.tsx';
 import { CubeArt } from './CubeArt.tsx';
+import { rulesetLines } from '../rooms/rulesetLines.ts';
 import type { CubeImport } from '../rooms/api.ts';
 import { ImportCube, type SaveCubeRules } from './ImportCube.tsx';
 import { usePoolFavourites, type PoolFavourites } from './poolFavourites.ts';
@@ -218,6 +219,7 @@ function CubeRow({
   stars: PoolFavourites;
 }) {
   const key = cubePoolKey(cube.id);
+  const rules = rulesetLines(cube.ruleset);
   return (
     <label key={cube.id} className="radio-cards__card pool-picker__card poolsort__card" data-verdict={checked ? verdictState : undefined}>
       <CubeArt artId={cube.artId} name={cube.name} />
@@ -227,6 +229,7 @@ function CubeRow({
         <span className="pool-picker__size">
           {cardsCount(cube.size)}
           {repeats > 0 && <RepeatNote size={cube.size} repeats={repeats} />}
+          {rules.length > 0 && <RulesNote lines={rules} />}
         </span>
       </span>
       <PoolStar name={cube.name} on={stars.favourites.has(key)} onToggle={() => stars.toggle(key)} />
@@ -242,17 +245,17 @@ export function cubeRepeats(size: number, seats: number): number {
 const CUBE_PACKS = 3;
 const CUBE_PACK_SIZE = 15;
 
-/** The (i) on a cube too small for the pod: the operator asked for it (2026-11-21), after a repeat read as a bug. */
-function RepeatNote({ size, repeats }: { size: number; repeats: number }) {
+/** An (i) beside a cube's size, opening `title` as a popover: the cube card's one way to say more about it. */
+function InfoNote({ title, testId, children }: { title: string; testId: string; children: ReactNode }) {
   const { trigger, toggle, close } = usePopover();
   return (
     <>
       <button
         type="button"
-        className="pool-picker__repeats"
-        aria-label="Repeated cards"
+        className="pool-picker__info"
+        aria-label={title}
         aria-expanded={trigger !== null}
-        data-testid="pool-picker-repeats"
+        data-testid={testId}
         onClick={(event) => {
           event.preventDefault();
           toggle(event.currentTarget);
@@ -261,14 +264,36 @@ function RepeatNote({ size, repeats }: { size: number; repeats: number }) {
         i
       </button>
       {trigger !== null && (
-        <Popover trigger={trigger} onClose={close} title="Repeated cards" testId="pool-picker-repeats-popover">
-          <p className="pool-picker__repeats-text">
-            Each player opens {CUBE_PACKS} packs of {CUBE_PACK_SIZE}, so this table drafts {cardsCount(size + repeats)} from a cube of {size}.{' '}
-            {countOf(repeats, 'card')} will appear twice, in different packs.
-          </p>
+        <Popover trigger={trigger} onClose={close} title={title} testId={`${testId}-popover`}>
+          {children}
         </Popover>
       )}
     </>
+  );
+}
+
+/** The (i) on a cube too small for the pod: the operator asked for it (2026-11-21), after a repeat read as a bug. */
+function RepeatNote({ size, repeats }: { size: number; repeats: number }) {
+  return (
+    <InfoNote title="Repeated cards" testId="pool-picker-repeats">
+      <p className="pool-picker__info-text">
+        Each player opens {CUBE_PACKS} packs of {CUBE_PACK_SIZE}, so this table drafts {cardsCount(size + repeats)} from a cube of {size}.{' '}
+        {countOf(repeats, 'card')} will appear twice, in different packs.
+      </p>
+    </InfoNote>
+  );
+}
+
+/** The (i) on a cube whose rules are its own (the operator, 2026-12-25): what it changes, one rule a line. */
+function RulesNote({ lines }: { lines: readonly string[] }) {
+  return (
+    <InfoNote title="Cube rules" testId="pool-picker-rules">
+      <ul className="pool-picker__info-text pool-picker__rules" data-testid="pool-picker-rules-lines">
+        {lines.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+    </InfoNote>
   );
 }
 

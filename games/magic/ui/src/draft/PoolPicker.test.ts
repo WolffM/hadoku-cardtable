@@ -279,3 +279,20 @@ describe('a cube too small for the pod', () => {
     expect(screen.queryByTestId('pool-picker-repeats')).toBeNull();
   });
 });
+
+describe('a cube with rules of its own', () => {
+  it('shows an (i) listing them, and none on a cube whose rules change nothing', () => {
+    const bolt = cube({ id: 'bolt', name: 'Bolt Cube', ruleset: { deck: { minMain: 25 }, game: { startingLife: 3 }, draft: { formats: [], choice: null } } });
+    const plain = cube({ id: 'plain', name: 'Plain', ruleset: { deck: {}, game: {}, draft: { formats: [], choice: null } } });
+    const none = cube({ id: 'none', name: 'None', ruleset: null });
+    render(createElement(PoolPicker, { ...baseProps, cubes: [bolt, plain, none] }));
+
+    const notes = screen.getAllByTestId('pool-picker-rules');
+    expect(notes).toHaveLength(1);
+    expect(screen.getByTestId('pool-picker-cubes-bolt').closest('label')?.contains(notes[0]!)).toBe(true);
+
+    fireEvent.click(notes[0]!);
+    expect([...screen.getByTestId('pool-picker-rules-lines').querySelectorAll('li')].map((li) => li.textContent)).toEqual(['Starting life 3', 'Decks of at least 25 cards']);
+    expect((screen.getByTestId('pool-picker-cubes-bolt') as HTMLInputElement).checked, 'the (i) does not pick the cube').toBe(false);
+  });
+});

@@ -336,7 +336,7 @@
   }
 }
 
-.pool-picker__repeats {
+.pool-picker__info {
   margin-left: 6px;
   inline-size: 1.25em;
   block-size: 1.25em;
@@ -350,7 +350,12 @@
   vertical-align: middle;
 }
 
-.pool-picker__repeats-text {
+.pool-picker__info-text {
   margin: 0;
   max-inline-size: 28ch;
+}
+
+.pool-picker__rules {
+  padding-inline-start: 1.1em;
+  max-inline-size: 36ch;
 }
