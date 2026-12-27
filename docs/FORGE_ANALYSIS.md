@@ -1612,6 +1612,32 @@ it, then clicked Incinerate ({1}{R}), lit, and Forge refused the click. All fact
   `AvailableActions.affordable`) all run under `withAiController` → `pricingForAPlayer`, so all three take the fix. Not
   covered: `SeatGui.affordableX`, still outside `pricingForAPlayer` (the open item above, unchanged).
 
+## A Genju's own land left out of a player's price: lit after an undo, the click refused — 2026-12-26
+
+#91 recurred (forge-monkey run 51747943940, m-2d6f3684d37e, pin `b2638260`) on a board with no filter land: seat 0
+tapped Mountain 35 for {R}, clicked it again to undo the tap, clicked Mountain 33 and declined it, then clicked Genju of
+the Spires (enchanting Mountain 35, "{2}: Enchanted Mountain becomes a 6/1"), lit, and Forge refused the click. Facts at
+pin `b2638260` unless named.
+
+- **VERIFIED (run 52075862222, `undo-then-cast.jvm.test.ts`)** — with Genju on one of two untapped Mountains and no
+  other source (or a Chrome Mox with nothing imprinted), Genju is dark on the fresh board, lit with the {R} floating,
+  still lit after the undo, its click refused, and then activated from both Mountains tapped by hand. With a Chrome
+  Mox that makes red, nothing is refused.
+- **VERIFIED (read, `forge-ai/.../ComputerUtilMana.java` `chooseManaAbility`)** — the cause: the payer skips the land a
+  Genju enchants for the Genju's own Animate, an AI play preference ("not activating the aura ability by tapping the
+  enchanted card for mana") that also applied under `pricingForAPlayer`. A player may tap that land in the payment
+  input. Four more skips of the same kind sat in that loop: a manland already animated this turn, the creature a pump
+  spell targets, a creature equipped before its attack, `AvoidPayingWithAttachTarget` (`ai.isAI()` is true there, since
+  `withAiController` swaps the AI controller in).
+- **VERIFIED (read, `forge-gui/.../player/PlayerControllerHuman.java` `afterUndo`)** — why it is lit after the undo:
+  the undo keeps the priority-time cache (the scan with the {R} floating, where {R} and the other Mountain pay {2}) and
+  adds the untapped land; it does not rescan off the game thread (`walksHere`). The click prices the board afresh. So a
+  player's price that is wrong after the undo shows as lit-then-refused, the shape of every #91 sighting.
+- **Fixed by fork `6c83cd12ca8`** (branch `cardtable/genju-player-price`; test `87789b26dfc`): the five skips are
+  `aiWouldNotTapFor`, which a player's price never asks. The AI's own payments are unchanged.
+- **Kept on purpose:** `ma.getHostCard() == saHost` (a card's own mana never pays its own ability, as Forge's Auto pays;
+  `AvailableActions.couldFight` relies on it) and Basalt Monolith's `AIManaPref$ NotSameCard`.
+
 ## A yield's Cancel taken, and the wait still says "Yielding" — 2026-12-13
 
 #355 (forge-monkey run 49082416191, m-4bf452e03c8e, pin `0ec281ba7`): seat 0 pressed End Turn, then Cancel on the
