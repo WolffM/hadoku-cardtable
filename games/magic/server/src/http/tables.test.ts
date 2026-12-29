@@ -1423,6 +1423,19 @@ describe('a room table', () => {
 		expect(h.specs).toEqual([]);
 	});
 
+	it("in a command zone's room that also seats decks without one, the AI falls back to a library deck when the owner has no Commander deck", async () => {
+		const h = await boot({ cards: ezuriFacts, builtDecks: async () => [] });
+		const room = openRoom(h);
+		room.settings.ruleset = ruleset({ deck: { command: 'commander', plainDecks: true, minMain: 100, maxMain: 100, maxCopies: 1 } });
+		expect((await putDeck(h, 'alice', { deck: { dck: EZURI_DCK } })).status).toBe(200);
+		expect((await startSolo(h)).status).toBe(201);
+		// The AI's seat: a library deck, by the pool's rules — never a 409, and never the owner's Ezuri.
+		const [mine, ais] = h.specs[0]?.seats.map((s) => s.deck) ?? [];
+		expect(mine).toBe(EZURI_DCK);
+		expect(ais).toMatch(/\[Sideboard\]/);
+		expect(ais).not.toBe(EZURI_DCK);
+	});
+
 	it("refuses to start a table whose commander is no card, before a match is made", async () => {
 		const h = await boot({ cards: smokestackOnly });
 		const room = openRoom(h);
