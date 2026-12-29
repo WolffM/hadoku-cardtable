@@ -19,7 +19,7 @@ import { gameOf, loadedOf, playersOf, TABLE_SEATS, tableAi, type LoadedPlayer, t
 export const MAX_MATCHES_PER_PERSON = 5;
 
 export function attachTableStart(api: Router, ctx: TablesContext): void {
-	const { deps, rooms, log, gauntlets, contextFor, context, tableFor, resolveTable, wrongGameType, liveMatchId, unknownPool, tablePoolOf, dealsDecks, dealRandom, seatOnBoard, seatRulesOf, gameRulesOf, clockOf, poolName, pickLibraryBotDeckText, draftedBotDeck, draftedDeckOf } = ctx;
+	const { deps, rooms, log, gauntlets, contextFor, context, tableFor, resolveTable, wrongGameType, liveMatchId, unknownPool, tablePoolOf, dealsDecks, dealRandom, seatOnBoard, seatRulesOf, gameRulesOf, clockOf, poolName, pickBotDeckText, draftedBotDeck, draftedDeckOf } = ctx;
 
 	const gate = express.Router();
 	gate.use(express.json({ limit: '256kb' }));
@@ -58,7 +58,7 @@ export function attachTableStart(api: Router, ctx: TablesContext): void {
 	}
 
 	/** `{ room }`: the product's start. Both players' own decks, assembled here. */
-	function startFromRoom(req: Request, res: Response, next: NextFunction, body: Record<string, unknown>): void {
+	async function startFromRoom(req: Request, res: Response, next: NextFunction, body: Record<string, unknown>): Promise<void> {
 		for (const key of Object.keys(body)) {
 			if (key !== 'room' && key !== 'bot' && key !== 'table' && key !== 'rematch') return refuse(res, 400, `body: unknown field ${key}`);
 		}
@@ -181,10 +181,12 @@ export function attachTableStart(api: Router, ctx: TablesContext): void {
 		// The bot's deck (`aiDeck`): the one its series already plays, the one a
 		// Rematch plays again, or the one a dealt table dealt it. Any other start
 		// of a new series — after Back to room, say — draws a random one of the
-		// decks the room's pool offers a player (`legalLibraryDecks` — the era's
-		// own, or the whole library on Free pick), checked by the same gate as the
-		// player's. A drafted pool offers no library deck, so there the bot plays
-		// what a bot at that draft took (`botDeck.ts`).
+		// decks the room's pool offers a player (`pickBotDeckText`: the era's own
+		// library, or the whole library on Free pick; in a command zone's room the
+		// owner's own command decks, since no library deck has a commander),
+		// checked by the same gate as the player's. A drafted pool offers no
+		// library deck, so there the bot plays what a bot at that draft took
+		// (`botDeck.ts`).
 		let botDeck: string | null = null;
 		const held = players[0]!.state.aiDeck;
 		// A Classic tournament pairing holds the deck its lock dealt that AI entrant
@@ -205,8 +207,21 @@ export function attachTableStart(api: Router, ctx: TablesContext): void {
 				botDeck = paired !== undefined && isAiEntrant(paired) ? draftedBotDeck(draftId, aiEntrantSeat(paired)) : across === null ? null : draftedBotDeck(draftId, across);
 				if (botDeck === null) return refuse(res, 409, 'no bot drafted in this pod, so the AI has nothing to play');
 			} else {
-				const picked = pickLibraryBotDeckText(pool, owner);
-				if (picked === null) return refuse(res, 409, `no deck in the library is legal in ${poolName(pool)}, so the bot has nothing to play`);
+				// The store is keyed by the edge's user id, not the room member's: `usersOf` is the one place the two meet.
+					const userId = rooms.usersOf(room.id).find((u) => u.memberId === owner)?.userId ?? null;
+					const picked = await pickBotDeckText(room, pool, owner, userId, loaded[0]!.deck.text);
+				// The draw can read the owner's own decks from the store, and a second ask may
+				// arrive while it waits: it joins the first, exactly as it would have above.
+				const joined = starting.get(startKey);
+				if (joined !== undefined) {
+					joined.push((status, payload) => res.status(status).json(payload));
+					return;
+				}
+				if (picked === null) {
+					return refuse(res, 409, seatRulesOf(room, pool).deck?.command === undefined
+						? `no deck in the library is legal in ${poolName(pool)}, so the bot has nothing to play`
+						: `no Commander deck of yours is legal in ${poolName(pool)}, so the AI has nothing to play`);
+				}
 				botDeck = picked;
 			}
 		}
@@ -337,7 +352,7 @@ export function attachTableStart(api: Router, ctx: TablesContext): void {
 		const body = (req.body ?? {}) as Record<string, unknown>;
 
 		if (typeof body === 'object' && body !== null && !Array.isArray(body) && 'room' in body) {
-			startFromRoom(req, res, next, body);
+			void startFromRoom(req, res, next, body).catch(next);
 			return;
 		}
 

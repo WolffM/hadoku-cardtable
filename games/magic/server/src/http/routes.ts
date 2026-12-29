@@ -261,6 +261,13 @@ export interface TablesDeps {
 	deckCosts?: () => DeckCosts | undefined;
 	/** A card's text by name (the card catalog), for the gate's command zone rules. Absent, every commander is refused. */
 	cards?: (name: string) => DraftCard | null;
+	/**
+	 * A member's own built decks (the Decks page's), as the `.dck` text of each; null for a person the
+	 * store does not know. Read when a table starts against the AI in a command zone's room, whose
+	 * pool offers a player their own command decks and no library one. Absent, the AI draws a library
+	 * deck there, as it does anywhere else.
+	 */
+	builtDecks?: (memberId: string) => Promise<readonly { dck: string }[] | null>;
 }
 
 /** What `matchStart` reads off a match: all of it in `jvm.json`, so a restart keeps it. */
@@ -921,10 +928,29 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		return offered.length === 0 ? null : offered[Math.floor(Math.random() * offered.length)]!;
 	}
 
-	/** `pickLibraryBotDeckId`'s text, for `startFromRoom`'s vs-bot fallback, which never needs the TableDeck wrapper. */
-	function pickLibraryBotDeckText(pool: string, owner: string): string | null {
-		const id = pickLibraryBotDeckId(pool, owner);
-		return id === null ? null : library.deck(id)!.text;
+	/**
+	 * `startFromRoom`'s vs-bot draw for a new series (no drafted or kept deck): what the room's pool
+	 * offers a player. In a command zone's room that is `owner`'s own legal command decks — the Decks
+	 * page's, under the same gate as the seat they play — with `playing` left out when another is
+	 * legal, so the AI is not their mirror; anywhere else, a random library deck legal in the pool
+	 * (`pickLibraryBotDeckId`). Null when there is nothing to play.
+	 */
+	async function pickBotDeckText(room: MagicRoomView, pool: string, owner: string, userId: string | null, playing: string): Promise<string | null> {
+		const rules = seatRulesOf(room, pool);
+		// A caller the room has no user id for has no decks to read: the library's draw, as anywhere else.
+		if (rules.deck?.command === undefined || deps.builtDecks === undefined || userId === null) {
+			const id = pickLibraryBotDeckId(pool, owner);
+			return id === null ? null : library.deck(id)!.text;
+		}
+		const legal = ((await deps.builtDecks(userId)) ?? [])
+			.map((b) => b.dck)
+			.filter((dck) => {
+				const verdict = checkSeat({ deck: { dck }, rules }, contextFor(owner));
+				return !('error' in verdict) && verdict.legal;
+			});
+		const others = legal.filter((dck) => dck !== playing);
+		const offered = others.length > 0 ? others : legal;
+		return offered.length === 0 ? null : offered[Math.floor(Math.random() * offered.length)]!;
 	}
 
 	/** Seat `me` at a board-state room's empty table with the deck they hold, or a legal library one. The reason it could not, or null. */
@@ -1251,7 +1277,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 
 	const ctx: TablesContext = {
 		deps, rooms, library, log, random, gauntlets, contextFor, context, tableFor, resolveTable, wrongGameType, unknownPool, liveMatchId, tablePoolOf, randomPoolOf, dealsDecks, dealRandom, seatOnBoard,
-		rulesOf, draftRulesOf, seatRulesOf, gameRulesOf, clockOf, poolName, tableDeckOfLibrary, pickLibraryBotDeckId, pickLibraryBotDeckText, draftedBotDeck, draftedDeckOf,
+		rulesOf, draftRulesOf, seatRulesOf, gameRulesOf, clockOf, poolName, tableDeckOfLibrary, pickLibraryBotDeckId, pickBotDeckText, draftedBotDeck, draftedDeckOf,
 	};
 	rooms.useGameHooks(tableHooks(ctx));
 	deps.draftRooms?.setPodLookup((podId) => rooms.podDraft(podId));

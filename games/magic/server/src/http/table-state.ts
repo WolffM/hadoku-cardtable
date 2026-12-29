@@ -312,7 +312,13 @@ export interface TablesContext {
 	poolName(pool: string): string;
 	tableDeckOfLibrary(deckId: string, rules: DeckRules, owner: string): TableDeck | null;
 	pickLibraryBotDeckId(pool: string, owner: string): string | null;
-	pickLibraryBotDeckText(pool: string, owner: string): string | null;
+	/**
+	 * The AI's deck for a new series, drawn from what the room's pool offers a player: in a command
+	 * zone's room one of `owner`'s own legal command decks (`playing`, the one they are playing, left
+	 * out when another is legal — no library deck has a commander), anywhere else a random library deck
+	 * legal in the pool. Null when there is nothing to play; `startFromRoom` names the pool.
+	 */
+	pickBotDeckText(room: MagicRoomView, pool: string, owner: string, userId: string | null, playing: string): Promise<string | null>;
 	draftedBotDeck(draftId: string, seat: number): string | null;
 	draftedDeckOf(pool: string, owner: string, text: string | null): string | undefined;
 }
