@@ -1,7 +1,7 @@
 /** The gate on play's start route, `POST /api/play/matches` (`routes.ts`'s header has its bodies), mounted ahead of play's own handler. */
 import { createHash } from 'node:crypto';
 import express, { type NextFunction, type Request, type Response, type Router } from 'express';
-import { WAITING_ON_SEAT } from '@hadoku/shared';
+import { seatedDecks, WAITING_ON_SEAT } from '@hadoku/shared';
 import { refuse } from '@hadoku/game-server/http/room-core';
 import { botSeatAcrossFrom } from '../room/draftRooms.js';
 import { draftIdOfPool } from '../room/format-id.js';
@@ -218,9 +218,10 @@ export function attachTableStart(api: Router, ctx: TablesContext): void {
 					return;
 				}
 				if (picked === null) {
-					return refuse(res, 409, seatRulesOf(room, pool).deck?.command === undefined
-						? `no deck in the library is legal in ${poolName(pool)}, so the bot has nothing to play`
-						: `no Commander deck of yours is legal in ${poolName(pool)}, so the AI has nothing to play`);
+					const seats = seatedDecks(room.settings.ruleset);
+					return refuse(res, 409, seats.command && !seats.plain
+						? `no Commander deck of yours is legal in ${poolName(pool)}, so the AI has nothing to play`
+						: `no deck in the library is legal in ${poolName(pool)}, so the bot has nothing to play`);
 				}
 				botDeck = picked;
 			}

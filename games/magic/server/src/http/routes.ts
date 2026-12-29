@@ -168,7 +168,7 @@ import express, { type NextFunction, type Request, type Response, type Router } 
 import { deckFromDeckFile, isBasicLand, poolOf, withDraftNotes } from '@hadoku/deck';
 import { LIBRARY_CARD_COSTS } from '@hadoku/deck/library';
 import { parseDck, type DeckEntry } from '@hadoku/carddata/dck';
-import { clockOn, CONSTRUCTED_GAME_TYPE, DECK_EDITS_OFF, DEFAULT_ROOM_SETTINGS, draftedDeckId, FREE_PICK, GAME_CLOCK_MS, MATCH_FORMAT, RandomOptionsSchema, seatDeckRule, secureRandom, type ClockStart, type DeckRef, type DraftCard, type RandomPool, type RoomTable, type Look, type Ruleset, type RulesetDeck, type SeatDeckRow, type TableViewRow } from '@hadoku/shared';
+import { clockOn, CONSTRUCTED_GAME_TYPE, DECK_EDITS_OFF, DEFAULT_ROOM_SETTINGS, draftedDeckId, FREE_PICK, GAME_CLOCK_MS, MATCH_FORMAT, RandomOptionsSchema, seatDeckRule, seatedDecks, secureRandom, type ClockStart, type DeckRef, type DraftCard, type RandomPool, type RoomTable, type Look, type Ruleset, type RulesetDeck, type SeatDeckRow, type TableViewRow } from '@hadoku/shared';
 
 import { botPoolAt, notesAt, type DraftRooms } from '../room/draftRooms.js';
 import { botDeckText } from '../room/botDeck.js';
@@ -936,21 +936,26 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 * (`pickLibraryBotDeckId`). Null when there is nothing to play.
 	 */
 	async function pickBotDeckText(room: MagicRoomView, pool: string, owner: string, userId: string | null, playing: string): Promise<string | null> {
-		const rules = seatRulesOf(room, pool);
-		// A caller the room has no user id for has no decks to read: the library's draw, as anywhere else.
-		if (rules.deck?.command === undefined || deps.builtDecks === undefined || userId === null) {
+		const libraryDraw = (): string | null => {
 			const id = pickLibraryBotDeckId(pool, owner);
 			return id === null ? null : library.deck(id)!.text;
-		}
+		};
+		// Only a room that seats decks with a command zone offers the owner's own; a caller the room has no user id for has no decks to read.
+		if (!seatedDecks(room.settings.ruleset).command || deps.builtDecks === undefined || userId === null) return libraryDraw();
 		const legal = ((await deps.builtDecks(userId)) ?? [])
-			.map((b) => b.dck)
-			.filter((dck) => {
-				const verdict = checkSeat({ deck: { dck }, rules }, contextFor(owner));
+			.map((b) => ({ dck: b.dck }))
+			// Each deck by the rule `seatRulesOf` gives it: one without a command zone is not what a command zone's room offers the AI.
+			.filter(({ dck }) => bringsCommandZone({ dck }, library))
+			.filter(({ dck }) => {
+				const verdict = checkSeat({ deck: { dck }, rules: seatRulesOf(room, pool, { dck }) }, contextFor(owner));
 				return !('error' in verdict) && verdict.legal;
-			});
+			})
+			.map(({ dck }) => dck);
 		const others = legal.filter((dck) => dck !== playing);
 		const offered = others.length > 0 ? others : legal;
-		return offered.length === 0 ? null : offered[Math.floor(Math.random() * offered.length)]!;
+		if (offered.length > 0) return offered[Math.floor(Math.random() * offered.length)]!;
+		// No Commander deck of the owner's: a room that also seats decks without one offers the library's, as anywhere else.
+		return seatedDecks(room.settings.ruleset).plain ? libraryDraw() : null;
 	}
 
 	/** Seat `me` at a board-state room's empty table with the deck they hold, or a legal library one. The reason it could not, or null. */
