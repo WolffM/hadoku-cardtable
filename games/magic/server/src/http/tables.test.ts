@@ -383,7 +383,7 @@ function fakeLobby(): FakeLobby {
 		nextDeck: () => null,
 		deckEditsClosed: () => false,
 		tournamentFieldOpen: () => false,
-		usersOf: () => [],
+		usersOf: () => [{ memberId: ALICE, userId: 'alice' }, { memberId: BOB, userId: 'bob' }],
 		onAvatarChange: () => () => undefined,
 		podDraft: () => null,
 		tournamentPairingOf: () => null,
@@ -517,7 +517,7 @@ afterEach(async () => {
  * rooms), and `host` stands in for the JVM pool — a restart's re-attaches
  * through its `orphans`/`attach`.
  */
-async function boot(opts: { lobby?: FakeLobby; host?: MatchHostFactory<BridgeLine, BridgeCommand>; cards?: (name: string) => DraftCard | null } = {}): Promise<Harness> {
+async function boot(opts: { lobby?: FakeLobby; host?: MatchHostFactory<BridgeLine, BridgeCommand>; cards?: (name: string) => DraftCard | null; builtDecks?: (memberId: string) => Promise<readonly { dck: string }[] | null> } = {}): Promise<Harness> {
 	const cube = loadPool(CUBE_FILE);
 	if (!cube.ok) throw new Error(`cube pool did not load: ${cube.detail}`);
 	const rooms = createDraftRooms({ presence: testPresence, ...singlePoolResolver(cube.pool), now: () => 1_700_000_000_000 });
@@ -553,6 +553,7 @@ async function boot(opts: { lobby?: FakeLobby; host?: MatchHostFactory<BridgeLin
 		rooms: lobby as unknown as TablesRooms,
 		matches: () => attached?.matches ?? null,
 		...(opts.cards === undefined ? {} : { cards: opts.cards }),
+		...(opts.builtDecks === undefined ? {} : { builtDecks: opts.builtDecks }),
 	});
 	const playBodies: Record<string, unknown>[] = [];
 	api.use('/play/matches', (req, _res, next) => {
@@ -1386,6 +1387,40 @@ describe('a room table', () => {
 		await setReady(h, 'bob');
 		expect((await startRoom(h, 'alice')).status).toBe(201);
 		expect(h.playBodies[0]).toMatchObject({ command: 'commander', decks: [EZURI_DCK, library.deck(SECOND_DECK)?.text] });
+	});
+
+	/** A second Commander deck of Alice's: the same Ezuri over 99 Forests, under another name. */
+	const EZURI_TWO_DCK = '[metadata]\nName=Ezuri Elves Two\n[Commander]\n1 Ezuri, Renegade Leader\n[Main]\n99 Forest\n';
+	/** A Classic room set to Commander, with Alice seated and her Ezuri deck loaded. */
+	async function commanderTable(h: Harness): Promise<void> {
+		const room = openRoom(h);
+		room.settings.ruleset = ruleset({ deck: { command: 'commander', minMain: 100, maxMain: 100, maxCopies: 1 } });
+		expect((await putDeck(h, 'alice', { deck: { dck: EZURI_DCK } })).status).toBe(200);
+	}
+	const startSolo = (h: Harness) => start(h, { room: ROOM, bot: true }, '/api/play/matches', 'application/json', edgeHeaders('alice'));
+
+	it("in a command zone's room the AI plays one of the owner's own legal Commander decks, and not the one they play (rhomancer, 2026-12-29: no way to set the AI's deck to a Commander deck)", async () => {
+		const h = await boot({ cards: ezuriFacts, builtDecks: async (who) => (who === 'alice' ? [{ dck: EZURI_TWO_DCK }, { dck: EZURI_DCK }] : null) });
+		await commanderTable(h);
+		expect((await startSolo(h)).status).toBe(201);
+		// Seat 1 is the AI's: Ezuri Elves Two, the other legal command deck — never a 60-card library deck.
+		expect(h.specs[0]?.seats.map((s) => s.deck)).toEqual([EZURI_DCK, EZURI_TWO_DCK]);
+	});
+
+	it("in a command zone's room with no other legal Commander deck of the owner's, the AI plays the one they play", async () => {
+		const h = await boot({ cards: ezuriFacts, builtDecks: async () => [{ dck: EZURI_DCK }] });
+		await commanderTable(h);
+		expect((await startSolo(h)).status).toBe(201);
+		expect(h.specs[0]?.seats.map((s) => s.deck)).toEqual([EZURI_DCK, EZURI_DCK]);
+	});
+
+	it("refuses to start against the AI in a command zone's room with no legal Commander deck of the owner's, naming the pool and launching nothing", async () => {
+		const h = await boot({ cards: ezuriFacts, builtDecks: async () => [{ dck: '[metadata]\nName=Ezuri Elves\n[Commander]\n1 Smokestack\n[Main]\n99 Forest\n' }] });
+		await commanderTable(h);
+		const res = await startSolo(h);
+		expect(res.status).toBe(409);
+		expect(res.body.error).toMatch(/^no Commander deck of yours is legal in .+, so the AI has nothing to play$/);
+		expect(h.specs).toEqual([]);
 	});
 
 	it("refuses to start a table whose commander is no card, before a match is made", async () => {
