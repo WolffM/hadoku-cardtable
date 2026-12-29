@@ -1374,6 +1374,20 @@ describe('a room table', () => {
 		expect(myDeck(library60.body)).toMatchObject({ legal: false });
 	});
 
+	it('seats a Commander deck against a deck with no commander where the room says so, each checked by its own rules, as one Commander game', async () => {
+		const h = await boot({ cards: ezuriFacts });
+		const room = openRoom(h);
+		room.settings.ruleset = ruleset({ deck: { command: 'commander', plainDecks: true, minMain: 100, maxMain: 100, maxCopies: 1 } });
+		expect(myDeck((await putDeck(h, 'alice', { deck: { dck: EZURI_DCK } })).body)).toMatchObject({ name: 'Ezuri Elves', legal: true });
+		// The era's 60 with its four-ofs: the pool's rules, not Commander's 100 singleton.
+		expect(library.deck(SECOND_DECK)?.text).toMatch(/^[2-4] /m);
+		expect(myDeck((await putDeck(h, 'bob', deckBody(SECOND_DECK))).body)).toMatchObject({ legal: true });
+		await setReady(h, 'alice');
+		await setReady(h, 'bob');
+		expect((await startRoom(h, 'alice')).status).toBe(201);
+		expect(h.playBodies[0]).toMatchObject({ command: 'commander', decks: [EZURI_DCK, library.deck(SECOND_DECK)?.text] });
+	});
+
 	it("refuses to start a table whose commander is no card, before a match is made", async () => {
 		const h = await boot({ cards: smokestackOnly });
 		const room = openRoom(h);

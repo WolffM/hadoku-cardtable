@@ -162,7 +162,7 @@ export function attachTableStart(api: Router, ctx: TablesContext): void {
 		const pool = tablePoolOf(room, players);
 		for (const player of loaded) {
 			const verdict = checkSeat(
-				{ deck: { dck: player.deck.text }, rules: seatRulesOf(room, pool) },
+				{ deck: { dck: player.deck.text }, rules: seatRulesOf(room, pool, { dck: player.deck.text }) },
 				contextFor(player.member.id),
 			);
 			if ('error' in verdict) return refuse(res, 409, `this room's table cannot be checked: ${verdict.error}`);

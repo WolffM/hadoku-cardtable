@@ -8,13 +8,16 @@
  * into the deck reference the table write sends (`chosenRef`): `Random` resolves to one of the decks
  * on offer, a "My decks" value to its `.dck` text, anything else to a library id.
  *
- * A room whose rules set a command zone (`commandZone`) offers only the player's own decks that have one:
- * no library deck has a commander, and the server checks such a deck against every card under the room's
- * rules rather than the era's (`routes.ts`'s `seatRulesOf`), so the pool does not narrow them.
+ * Which decks a room seats is `seatedDecks` (`@hadoku/shared`), the answer the server's gate reads too
+ * (`routes.ts`'s `seatRulesOf`). Decks with a command zone are the player's own: no library deck has a
+ * commander, and the server checks one against every card under the room's rules rather than the era's,
+ * so the pool does not narrow them. Decks without one are the pool's answer, and in Free play the
+ * player's own as well. A Commander room that seats plain decks too (`plainDecks`) offers both.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { CONSTRUCTED_LIMITS, LIMITED_MIN_MAIN_DECK_SIZE, mainDeckSize, type Deck } from '@hadoku/deck';
+import { commandSize, CONSTRUCTED_LIMITS, LIMITED_MIN_MAIN_DECK_SIZE, mainDeckSize, type Deck } from '@hadoku/deck';
+import type { SeatedDecks } from '@hadoku/shared';
 import { messageOf, useLoad } from '@hadoku/game-ui/load.ts';
 
 import type { MyDeck, MyDecksClient } from '../../deck/myDecks.ts';
@@ -42,8 +45,8 @@ export interface RoomDeckOptionsInput {
   /** Whether the deck card is on the screen at all: nothing here asks for anything otherwise. */
   picking: boolean;
   freePlay: boolean;
-  /** The room's rules set a command zone (and its decks are not a draft's): only the player's own command decks are offered. */
-  commandZone: boolean;
+  /** Which decks the room's tables seat (`seatedDecks`): with a command zone, and without one. */
+  seats: SeatedDecks;
   loaded: Loaded | null;
   poolId: string;
   readDeckRecords: () => Promise<DeckRecords>;
@@ -60,7 +63,7 @@ export function useRoomDeckOptions({
   warmSweep,
   picking,
   freePlay,
-  commandZone,
+  seats,
   loaded,
   poolId,
   readDeckRecords,
@@ -143,13 +146,13 @@ export function useRoomDeckOptions({
   /**
    * "My decks": every draft you finished whose build is a deck, and every deck you built from nothing
    * that reaches the constructed floor (`deck/builtDecks.ts`). Asked for when the room plays Free play,
-   * or its rules set a command zone, and the deck card is drawn; null until both answer. Under a command
-   * zone only the decks that hold one, at whatever size (the room's rules judge it, an Oathbreaker's 58
-   * included). A built deck is drawn by its card names alone (no pool to take faces from), and sent as
+   * or it seats command zone decks, and the deck card is drawn; null until both answer. A deck that holds
+   * a command zone where the room seats one, at whatever size (the room's rules judge it, an Oathbreaker's
+   * 58 included); one without, in Free play where the room seats those, at its floor. A built deck is drawn by its card names alone (no pool to take faces from), and sent as
    * its `.dck` like a drafted one.
    */
   const [myDecks, setMyDecks] = useState<{ drafted: MyDeck[]; built: BuiltDeck[] } | null>(null);
-  const ownDecks = freePlay || commandZone;
+  const ownDecks = freePlay || seats.command;
   useEffect(() => {
     if (!picking || !ownDecks) return;
     let live = true;
@@ -176,8 +179,8 @@ export function useRoomDeckOptions({
   const namedArt = useNamedArt();
   const myDeckOptions = useMemo(() => {
     if (myDecks === null) return null;
-    /** Whether a deck is offered: under a command zone, one that holds one; otherwise one at its floor. */
-    const offers = (deck: Deck, floor: number): boolean => (commandZone ? (deck.command?.length ?? 0) > 0 : mainDeckSize(deck) >= floor);
+    /** Whether a deck is offered: one with a command zone where the room seats those, one without in Free play where it seats those, at its floor. */
+    const offers = (deck: Deck, floor: number): boolean => (commandSize(deck) > 0 ? seats.command : seats.plain && freePlay && mainDeckSize(deck) >= floor);
     return [
       ...myDecks.drafted.flatMap((d) => {
         if (d.deck === null) return [];
@@ -189,7 +192,7 @@ export function useRoomDeckOptions({
         return deck !== null && offers(deck, CONSTRUCTED_LIMITS.minMainDeckSize) ? [{ option: draftedDeckOption(`${MY_DECK}${b.id}`, b.name, deck, [], undefined, true), dck: b.dck }] : [];
       }),
     ];
-  }, [myDecks, namedArt, commandZone]);
+  }, [myDecks, namedArt, seats.command, seats.plain, freePlay]);
 
   /**
    * What the deck dropdown offers, or null while an answer is in flight: an era's legal library
@@ -197,14 +200,13 @@ export function useRoomDeckOptions({
    * chooser disabled, so it never offers a deck the pool does not have.
    */
   const deckOptions = useMemo<DeckOption[] | null>(() => {
-    // A command zone's decks are the player's own alone, whatever the pool's answer.
-    if (commandZone) return myDeckOptions === null ? null : myDeckOptions.map((m) => m.option);
-    if (offered === null) return null;
-    // Free play's own decks join once they have answered: never a list that then grows under the search.
-    if (freePlay && myDeckOptions === null) return null;
-    const mine = freePlay ? (myDeckOptions ?? []).map((m) => m.option) : [];
-    return [...libraryOptions(offered, deckRecords), ...mine];
-  }, [offered, deckRecords, freePlay, commandZone, myDeckOptions, namedArt]);
+    // The pool answers for decks without a command zone; a room that seats none of those does not wait on it.
+    if (seats.plain && offered === null) return null;
+    // The player's own decks join once they have answered: never a list that then grows under the search.
+    if (ownDecks && myDeckOptions === null) return null;
+    const mine = ownDecks ? (myDeckOptions ?? []).map((m) => m.option) : [];
+    return [...(seats.plain && offered !== null ? libraryOptions(offered, deckRecords) : []), ...mine];
+  }, [offered, deckRecords, ownDecks, seats.plain, myDeckOptions, namedArt]);
 
   /** A library deck's era, by the era id the server gives each deck: Free play's search reads its family and year. */
   const eraOfDeck = useMemo(() => {

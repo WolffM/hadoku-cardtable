@@ -167,6 +167,24 @@ describe('the command zone and its presets', () => {
     expect(rulesetOf(rulesetText(ruleset), ruleset)).toEqual({ ok: true, ruleset });
   });
 
+  it('seats decks with no commander beside a command zone, kept through a command preset and the round trip, gone with the zone', () => {
+    const { onSave } = dialog(BOLT);
+    expect(screen.queryByTestId('ruleset-plainDecks'), 'no command zone, nothing to sit beside').toBeNull();
+    fireEvent.click(screen.getByTestId('ruleset-command-tab-commander'));
+    fireEvent.click(screen.getByTestId('ruleset-plainDecks'));
+    expect(screen.getByTestId('ruleset-plainDecks').getAttribute('aria-pressed')).toBe('true');
+    const mixed = saved(onSave);
+    expect(mixed.deck).toMatchObject({ command: 'commander', plainDecks: true });
+    expect(rulesetOf(rulesetText(mixed), mixed)).toEqual({ ok: true, ruleset: mixed });
+
+    fireEvent.click(screen.getByTestId('ruleset-preset-duel-commander'));
+    expect(saved(onSave).deck).toMatchObject({ command: 'commander', plainDecks: true });
+
+    fireEvent.click(screen.getByTestId('ruleset-command-tab-none'));
+    expect(screen.queryByTestId('ruleset-plainDecks')).toBeNull();
+    expect(saved(onSave).deck.plainDecks).toBeUndefined();
+  });
+
   it("names the table's commander from the catalog, keeps it through the round trip and a preset with no command zone, and gives it up for a deck's own", async () => {
     const { onSave } = dialog(BOLT);
     const field = (): HTMLInputElement | null => screen.queryByTestId('ruleset-sharedCommander') as HTMLInputElement | null;

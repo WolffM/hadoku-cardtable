@@ -50,6 +50,7 @@ export function rulesetLines(ruleset: Ruleset | null | undefined): string[] {
   if (game.sharedCommander !== undefined) lines.push(`Everyone's commander: ${game.sharedCommander}`);
   if (deck.command === 'commander') lines.push('Commander decks');
   if (deck.command === 'oathbreaker') lines.push('Oathbreaker decks');
+  if (deck.plainDecks === true) lines.push(deck.command === 'oathbreaker' ? 'Decks with no oathbreaker too' : 'Decks with no commander too');
   const min = deck.minMain;
   const max = deck.maxMain;
   if (min !== undefined && max !== undefined && max !== null && min === max) lines.push(`Decks of exactly ${min} cards`);

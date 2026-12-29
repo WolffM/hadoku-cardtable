@@ -76,7 +76,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
  * `RoomTable` (a seat's whole state at one table), and the two would clash by
  * name if both were imported bare into this file.
  */
-import { AI_SEAT, CONSTRUCTED_GAME_TYPE, DEFAULT_ROOM_SETTINGS, magicGame, OPEN_ROOM_LOCKS, POD_SEATS, roomAiOf } from '@hadoku/shared';
+import { AI_SEAT, CONSTRUCTED_GAME_TYPE, DEFAULT_ROOM_SETTINGS, magicGame, OPEN_ROOM_LOCKS, POD_SEATS, roomAiOf, seatedDecks } from '@hadoku/shared';
 import { clockOn, picksOwnDeck, roomLiveFeedKey, type ClockStart, type ConstructedMode, type GauntletView, type PodView, type RoomMode, type RoomTable as SharedRoomTable, type TournamentDecks } from '@hadoku/shared';
 
 import { navigate } from '@hadoku/game-ui/screens/route.ts';
@@ -532,8 +532,8 @@ export function RoomTableScreen({ roomId, tableId, step, initial }: { roomId: st
    */
   const inRoom = view !== null && view.members.some((m) => m.id === view.you.id);
   const pending = !streamed && !settled && (!resolved || (draftRoom ? !inRoom : table === null));
-  /** The room's rules set a command zone: its decks are the players' own command decks, whatever its pool (`useRoomDeckOptions`). */
-  const commandZone = !draftRoom && view?.settings.ruleset?.deck.command !== undefined;
+  /** Which decks the room's tables seat (`seatedDecks`): a command zone's are the players' own, whatever the pool (`useRoomDeckOptions`). A draft's are its pool's. */
+  const seats = seatedDecks(draftRoom ? null : view?.settings.ruleset);
   /** Whether the deck card is on the screen at all: nothing below asks for it otherwise. */
   const picking =
     !streamed && !draftRoom && picksOwnDeck(mode) && resolved && locked === null && table !== null && !spectating && loaded !== null;
@@ -543,7 +543,7 @@ export function RoomTableScreen({ roomId, tableId, step, initial }: { roomId: st
     warmSweep: warm?.sweep,
     picking,
     freePlay,
-    commandZone,
+    seats,
     loaded,
     poolId,
     readDeckRecords,
@@ -830,8 +830,8 @@ export function RoomTableScreen({ roomId, tableId, step, initial }: { roomId: st
   const matchDoor = matchId === null ? null : doorGo(myDoor?.kind === 'enter' || myDoor?.kind === 'return' ? myDoor : { kind: 'watch', matchId }, roomId, myTable?.id ?? '', 'room-match-link');
   /** One way in: where my table's card is drawn (`myDoorCard`), the card is it, and this is not drawn too. */
   const matchLink = matchDoor !== null && !myDoorCard && <GoLink go={matchDoor} className="lobby__go" />;
-  /** Classic's pool: the leader's tabs and year, or the pool as text for everybody else. Not under a command zone, whose decks no era narrows. */
-  const classicOptions = shownMode === 'classic' && !commandZone && loaded !== null && (
+  /** Classic's pool: the leader's tabs and year, or the pool as text for everybody else. Only where the room seats decks without a command zone: no era narrows a command zone's. */
+  const classicOptions = shownMode === 'classic' && seats.plain && loaded !== null && (
     <ClassicOptions formats={loaded.formats} poolId={poolId} leader={iAmLeader} disabled={formatLocked} onPool={choosePool} />
   );
   /**
@@ -992,7 +992,7 @@ export function RoomTableScreen({ roomId, tableId, step, initial }: { roomId: st
               ) : picksOwnDeck(mode) && loaded !== null && (
                 <DeckChooser
                   options={seatDeck === undefined ? (visibleOptions ?? []) : (shownOptions ?? []).filter((o) => o.value === seatDeck)}
-                  empty={shownOptions !== null && (commandZone || shownOptions.length > 0) ? 'No decks' : undefined}
+                  empty={shownOptions !== null && (!seats.plain || shownOptions.length > 0) ? 'No decks' : undefined}
                   value={seatDeck ?? deckId}
                   disabled={deckOptions === null || underway || seatDeck !== undefined || seatsShutUntil !== null}
                   pending={shownOptions === null}
@@ -1021,7 +1021,7 @@ export function RoomTableScreen({ roomId, tableId, step, initial }: { roomId: st
                 ) : tDeckPicking && loaded !== null && (
                   <DeckChooser
                     options={visibleOptions ?? []}
-                    empty={shownOptions !== null && (commandZone || shownOptions.length > 0) ? 'No decks' : undefined}
+                    empty={shownOptions !== null && (!seats.plain || shownOptions.length > 0) ? 'No decks' : undefined}
                     value={tDeckId}
                     disabled={deckOptions === null}
                     pending={shownOptions === null}
@@ -1198,7 +1198,7 @@ export function RoomTableScreen({ roomId, tableId, step, initial }: { roomId: st
                 </span>
                 <DeckChooser
                   options={visibleOptions ?? []}
-                  empty={shownOptions !== null && (commandZone || shownOptions.length > 0) ? 'No decks' : undefined}
+                  empty={shownOptions !== null && (!seats.plain || shownOptions.length > 0) ? 'No decks' : undefined}
                   value={deckId}
                   disabled={deckOptions === null || underway || seatsShutUntil !== null}
                   pending={shownOptions === null}

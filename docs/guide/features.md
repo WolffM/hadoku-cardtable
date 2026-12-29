@@ -180,6 +180,14 @@ pressed, and a card for the **Shared commander** or a banned list is found by
 typing part of its name and picking it. A room that deals its decks (All
 Random, a Gauntlet) has no command zone to offer.
 
+**A Commander deck against any deck.** Under a command zone, **Decks with no
+commander too** lets a deck without one sit as well: the room's library decks
+(and in Free play your own) are offered beside the Commander decks, and such a
+deck is checked by the room's era or Free play, not by the command zone format.
+The game is one Commander game whoever brings what: the Commander deck's
+commander starts in its command zone, the other deck's zone stays empty, and
+both start at the room's life (Commander's 40 unless the rules say otherwise).
+
 **A shared commander.** A cube's or a room's rules can name one card as the
 **Shared commander**: every seat starts with its own copy in its command zone,
 beside the deck it built and whatever the card is (an artifact, say). It follows

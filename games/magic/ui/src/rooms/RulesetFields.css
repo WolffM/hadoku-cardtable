@@ -25,6 +25,10 @@
   font-weight: 600;
 }
 
+.ruleset__plain {
+  align-self: flex-start;
+}
+
 .ruleset__field :is(input, textarea) {
   box-sizing: border-box;
   width: 100%;

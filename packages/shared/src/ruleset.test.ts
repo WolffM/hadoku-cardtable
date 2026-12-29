@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_RULESET, mapCubeCobraFormats, RulesetSchema, type Ruleset } from './ruleset.ts';
+import { DEFAULT_RULESET, mapCubeCobraFormats, RulesetSchema, seatDeckRule, seatedDecks, type Ruleset } from './ruleset.ts';
 
 const slots = (n: number, filter = ''): { filter: string }[] => Array.from({ length: n }, () => ({ filter }));
 
@@ -31,6 +31,7 @@ describe('RulesetSchema', () => {
     ['a missing part', { deck: {}, game: {} }],
     ["a table's commander over two lines", { ...DEFAULT_RULESET, game: { sharedCommander: 'Smokestack\n[Main]' } }],
     ["a table's commander beside the deck's own command zone", { ...DEFAULT_RULESET, deck: { command: 'commander' }, game: { sharedCommander: 'Smokestack' } }],
+    ['decks with no command zone beside no command zone format', { ...DEFAULT_RULESET, deck: { plainDecks: true } }],
   ])('refuses %s', (_, ruleset) => {
     expect(RulesetSchema.safeParse(ruleset).success).toBe(false);
   });
@@ -40,6 +41,11 @@ describe('RulesetSchema', () => {
     expect(RulesetSchema.parse(shared)).toEqual(shared);
     const clash = RulesetSchema.safeParse({ ...shared, deck: { command: 'oathbreaker' } });
     expect(clash.success ? [] : clash.error.issues.map((i) => i.path)).toEqual([['game', 'sharedCommander']]);
+  });
+
+  it('seats decks with no command zone beside a command zone format', () => {
+    const mixed = { ...DEFAULT_RULESET, deck: { command: 'commander', plainDecks: true } };
+    expect(RulesetSchema.parse(mixed)).toEqual(mixed);
   });
 
   it('refuses a points table of more than 2000 cards', () => {
@@ -99,5 +105,28 @@ describe('mapCubeCobraFormats', () => {
   it('reads no formats from a cube that has none', () => {
     expect(mapCubeCobraFormats(undefined)).toEqual({ formats: [], skipped: [] });
     expect(mapCubeCobraFormats([])).toEqual({ formats: [], skipped: [] });
+  });
+});
+
+describe('seatDeckRule', () => {
+  const commander: Ruleset = { ...DEFAULT_RULESET, deck: { command: 'commander', maxCopies: 1 } };
+  const mixed: Ruleset = { ...DEFAULT_RULESET, deck: { command: 'commander', plainDecks: true } };
+
+  it.each([
+    ['no ruleset, a plain deck', null, false, 'ruleset'],
+    ['no ruleset, a command zone deck', null, true, null],
+    ['a singleton room, a command zone deck', { ...DEFAULT_RULESET, deck: { maxCopies: 1 } }, true, null],
+    ['Commander, its own deck', commander, true, 'ruleset'],
+    ['Commander, a plain deck', commander, false, null],
+    ['Commander with plain decks, its own deck', mixed, true, 'ruleset'],
+    ['Commander with plain decks, a plain deck: the pool checks it', mixed, false, 'pool'],
+  ] as const)('%s', (_, ruleset, commanded, rule) => {
+    expect(seatDeckRule(ruleset, commanded)).toBe(rule);
+  });
+
+  it('says which decks a room seats', () => {
+    expect(seatedDecks(null)).toEqual({ command: false, plain: true });
+    expect(seatedDecks(commander)).toEqual({ command: true, plain: false });
+    expect(seatedDecks(mixed)).toEqual({ command: true, plain: true });
   });
 });

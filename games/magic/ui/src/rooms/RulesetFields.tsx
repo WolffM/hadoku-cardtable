@@ -49,6 +49,8 @@ export interface RulesetText {
   points: string;
   /** The deck's command zone: blank for none. */
   command: '' | 'commander' | 'oathbreaker';
+  /** `'yes'`: decks without a command zone sit too (`deck.plainDecks`); blank, only the zone's. */
+  plainDecks: '' | 'yes';
   bannedAsCommander: string;
   /** The one card every seat's command zone starts with (`game.sharedCommander`): blank for none. */
   sharedCommander: string;
@@ -57,7 +59,7 @@ export interface RulesetText {
 }
 type TextKey = keyof RulesetText;
 
-const NUMBERS: readonly { key: Exclude<TextKey, 'banned' | 'restricted' | 'points' | 'choice' | 'command' | 'bannedAsCommander' | 'sharedCommander'>; label: string }[] = [
+const NUMBERS: readonly { key: Exclude<TextKey, 'banned' | 'restricted' | 'points' | 'choice' | 'command' | 'plainDecks' | 'bannedAsCommander' | 'sharedCommander'>; label: string }[] = [
   { key: 'minMain', label: 'Minimum deck' },
   { key: 'maxMain', label: 'Maximum deck' },
   { key: 'maxSideboard', label: 'Sideboard' },
@@ -96,7 +98,7 @@ const PRESET_KEYS: readonly TextKey[] = ['minMain', 'maxMain', 'maxSideboard', '
 export function withPreset(text: RulesetText, format: CasualFormat): RulesetText {
   const own = format.deck.command !== undefined;
   const startingLife = own ? numText(format.startingLife) : text.startingLife;
-  return { ...text, ...rulesetText({ ...DEFAULT_RULESET, deck: casualRules(format) }), startingLife, sharedCommander: own ? '' : text.sharedCommander, choice: text.choice };
+  return { ...text, ...rulesetText({ ...DEFAULT_RULESET, deck: casualRules(format) }), startingLife, plainDecks: own ? text.plainDecks : '', sharedCommander: own ? '' : text.sharedCommander, choice: text.choice };
 }
 
 /** Whether `text` holds `format`'s preset as pressed: every field the preset sets, as it set them, its list lines in any order. */
@@ -121,6 +123,7 @@ export function rulesetText(ruleset: Ruleset | null): RulesetText {
       .map(([name, n]) => `${name} = ${n}`)
       .join('\n'),
     command: deck.command ?? '',
+    plainDecks: deck.plainDecks === true ? 'yes' : '',
     bannedAsCommander: (deck.bannedAsCommander ?? []).join('\n'),
     sharedCommander: ruleset?.game.sharedCommander ?? '',
     choice: numText(ruleset?.draft.choice),
@@ -165,6 +168,7 @@ export function rulesetOf(text: RulesetText, base: Ruleset | null): { ok: true; 
       restricted: lines(text.restricted).length > 0 ? lines(text.restricted) : undefined,
       points: Object.keys(points).length > 0 ? points : undefined,
       command: text.command === '' ? undefined : text.command,
+      plainDecks: text.plainDecks === 'yes' ? true : undefined,
       bannedAsCommander: lines(text.bannedAsCommander).length > 0 ? lines(text.bannedAsCommander) : undefined,
     }).filter(([, v]) => v !== undefined),
   );
@@ -269,7 +273,7 @@ export function RulesetFields({
 }) {
   const set = (key: TextKey, value: string): void => onChange({ ...text, [key]: value });
   const group = useId();
-  const command = (id: 'none' | 'commander' | 'oathbreaker'): void => onChange(id === 'none' ? { ...text, command: '' } : { ...text, command: id, sharedCommander: '' });
+  const command = (id: 'none' | 'commander' | 'oathbreaker'): void => onChange(id === 'none' ? { ...text, command: '', plainDecks: '' } : { ...text, command: id, sharedCommander: '' });
   /** A card found by name onto a list's end, unless the list has it already. */
   const add = (key: TextKey, name: string): void => {
     if (lines(text[key]).includes(name)) return;
@@ -297,6 +301,18 @@ export function RulesetFields({
         <div className="ruleset__field" data-testid="ruleset-command">
           <span>Command zone</span>
           <FormatTabs tabs={COMMAND_TABS} value={text.command === '' ? 'none' : text.command} disabled={disabled} testId="ruleset-command" onChoose={command} />
+          {text.command !== '' && (
+            <button
+              type="button"
+              className="button ct-toggle ruleset__plain"
+              data-testid="ruleset-plainDecks"
+              aria-pressed={text.plainDecks === 'yes'}
+              disabled={disabled}
+              onClick={() => set('plainDecks', text.plainDecks === 'yes' ? '' : 'yes')}
+            >
+              {text.command === 'oathbreaker' ? 'Decks with no oathbreaker too' : 'Decks with no commander too'}
+            </button>
+          )}
         </div>
       )}
       {text.command === '' && (

@@ -52,7 +52,7 @@
  * `routes.ts` is the thin part.
  */
 
-import { parseDck } from '@hadoku/carddata/dck';
+import { countCards, parseDck } from '@hadoku/carddata/dck';
 import {
 	FREE_FORMAT,
 	LIMITED_FORMAT,
@@ -96,6 +96,16 @@ export type ShapeIssueKind = 'no-metadata' | 'unchecked-section' | 'ambiguous-ch
 
 /** The verdict, and the `.dck` text that goes to Forge, which is never sent back to the browser. */
 export type SeatVerdict = VerdictRow & { text: string };
+
+/**
+ * Whether a seat's deck brings a command zone (a `[Commander]` section holding a card), which decides
+ * the rules a room checks it by (`@hadoku/shared`'s `seatDeckRule`). A library deck by its own text; an
+ * unknown one has none, and the gate refuses it by its id.
+ */
+export function bringsCommandZone(ref: DeckRef, library: Pick<TablesLibrary, 'deck'>): boolean {
+	const text = 'library' in ref ? library.deck(ref.library)?.text : ref.dck;
+	return text !== undefined && countCards(parseDck(text), 'commander') > 0;
+}
 
 /** A seat that could not be checked at all — an unknown id, not a bad deck. */
 export interface SeatUnresolved {

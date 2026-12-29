@@ -41,6 +41,12 @@ export const RulesetDeckSchema = z.strictObject({
    * `oathbreaker` an Oathbreaker and its signature spell. Absent: no command zone.
    */
   command: z.enum(['commander', 'oathbreaker']).optional(),
+  /**
+   * With a {@link command} zone: a deck without one sits too, checked by the room's own pool as in a
+   * room with no command zone, and plays the match with its command zone empty. Absent: every deck
+   * brings a command zone. {@link seatDeckRule} is where it is read.
+   */
+  plainDecks: z.literal(true).optional(),
   /** Cards the deck may play but not lead (Duel Commander's "banned as commander"). */
   bannedAsCommander: z.array(cardName).max(RULESET_NAMES_MAX).optional(),
 });
@@ -102,8 +108,36 @@ export const RulesetSchema = z
   .refine((ruleset) => ruleset.deck.command === undefined || ruleset.game.sharedCommander === undefined, {
     path: ['game', 'sharedCommander'],
     error: 'a deck with a command zone of its own cannot be given the table\'s commander too',
+  })
+  .refine((ruleset) => ruleset.deck.plainDecks === undefined || ruleset.deck.command !== undefined, {
+    path: ['deck', 'plainDecks'],
+    error: 'decks without a command zone are only seated beside a command zone format',
   });
 export type Ruleset = z.infer<typeof RulesetSchema>;
+
+/**
+ * What checks one deck at a room's table, by whether it brings a command zone: the ruleset's deck part
+ * (`'ruleset'`), the room's pool alone (`'pool'`), or nothing, because the room seats no such deck
+ * (`null`). A command zone format checks the decks that have one, and seats a deck without one only
+ * with `plainDecks`, by the pool's rules; any other room checks every deck by its deck part, and seats
+ * none with a command zone. The one answer the server's gate and the room's deck list both read.
+ */
+export function seatDeckRule(ruleset: Ruleset | null | undefined, commanded: boolean): 'ruleset' | 'pool' | null {
+  const command = ruleset?.deck.command !== undefined;
+  if (commanded) return command ? 'ruleset' : null;
+  if (!command) return 'ruleset';
+  return ruleset?.deck.plainDecks === true ? 'pool' : null;
+}
+
+/** Which decks a room's tables seat (`seatDeckRule`): those with a command zone, and those without. */
+export interface SeatedDecks {
+  readonly command: boolean;
+  readonly plain: boolean;
+}
+
+export function seatedDecks(ruleset: Ruleset | null | undefined): SeatedDecks {
+  return { command: seatDeckRule(ruleset, true) !== null, plain: seatDeckRule(ruleset, false) !== null };
+}
 
 /** No custom rule anywhere: every part is the format's own. */
 export const DEFAULT_RULESET: Readonly<Ruleset> = Object.freeze({ deck: {}, game: {}, draft: { formats: [], choice: null } });

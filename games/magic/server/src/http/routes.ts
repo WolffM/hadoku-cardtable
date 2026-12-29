@@ -168,7 +168,7 @@ import express, { type NextFunction, type Request, type Response, type Router } 
 import { deckFromDeckFile, isBasicLand, poolOf, withDraftNotes } from '@hadoku/deck';
 import { LIBRARY_CARD_COSTS } from '@hadoku/deck/library';
 import { parseDck, type DeckEntry } from '@hadoku/carddata/dck';
-import { clockOn, CONSTRUCTED_GAME_TYPE, DECK_EDITS_OFF, DEFAULT_ROOM_SETTINGS, draftedDeckId, FREE_PICK, GAME_CLOCK_MS, MATCH_FORMAT, RandomOptionsSchema, secureRandom, type ClockStart, type DraftCard, type RandomPool, type RoomTable, type Look, type Ruleset, type RulesetDeck, type SeatDeckRow, type TableViewRow } from '@hadoku/shared';
+import { clockOn, CONSTRUCTED_GAME_TYPE, DECK_EDITS_OFF, DEFAULT_ROOM_SETTINGS, draftedDeckId, FREE_PICK, GAME_CLOCK_MS, MATCH_FORMAT, RandomOptionsSchema, seatDeckRule, secureRandom, type ClockStart, type DeckRef, type DraftCard, type RandomPool, type RoomTable, type Look, type Ruleset, type RulesetDeck, type SeatDeckRow, type TableViewRow } from '@hadoku/shared';
 
 import { botPoolAt, notesAt, type DraftRooms } from '../room/draftRooms.js';
 import { botDeckText } from '../room/botDeck.js';
@@ -189,7 +189,7 @@ import type { GameOutcome } from '../play/match.js';
 import { AI_SEAT_OWNER } from '../play/match/forge-frames.js';
 import type { ForgeSession } from '../play/match/forge-session.js';
 import { statsPoolOf, summarizeDeck, type MatchStartInput } from '../stats/index.js';
-import { checkSeat, legalLibraryDecks, publicVerdict, refusalLine, type DeckRules, type GateContext, type SeatRequest } from './gate.js';
+import { bringsCommandZone, checkSeat, legalLibraryDecks, publicVerdict, refusalLine, type DeckRules, type GateContext, type SeatRequest } from './gate.js';
 import { attachGauntlet, type GauntletHandle } from './gauntlet.js';
 import type { TablesLibrary } from './library.js';
 import { poolLabel } from '../pools/pool-label.js';
@@ -751,14 +751,19 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	}
 
 	/**
-	 * What a seat's deck at one of the room's tables is checked by: the pool's own rules with the room
-	 * ruleset's deck part over them. A command zone format brings its own card pool, any card under its
-	 * rules (Forge's Commander is every card but its banned list), so in a constructed room it is checked
-	 * on Free pick's arm and the room's era does not narrow it: no era's library deck has a commander, and
-	 * a deck built for one is built from every card. A drafted pool is still the pool.
+	 * What a seat's deck at one of the room's tables is checked by, as `seatDeckRule` answers for it: the
+	 * pool's own rules with the room ruleset's deck part over them, or the pool's alone for a deck without
+	 * a command zone that a command zone format seats beside its own (`plainDecks`). A deck the room seats
+	 * not at all is checked by the deck part too, which refuses it (no commander, or a command zone the
+	 * room has none of). A command zone format brings its own card pool, any card under its rules
+	 * (Forge's Commander is every card but its banned list), so in a constructed room it is checked on
+	 * Free pick's arm and the room's era does not narrow it: no era's library deck has a commander, and a
+	 * deck built for one is built from every card. A drafted pool is still the pool.
 	 */
-	function seatRulesOf(room: MagicRoomView, pool: string): DeckRules {
-		const deck = rulesetDeckOf(room.settings.ruleset);
+	function seatRulesOf(room: MagicRoomView, pool: string, seat: DeckRef): DeckRules {
+		const ruleset = room.settings.ruleset;
+		if (seatDeckRule(ruleset, bringsCommandZone(seat, library)) === 'pool') return rulesOf(pool);
+		const deck = rulesetDeckOf(ruleset);
 		const own = deck.deck?.command !== undefined && draftIdOfPool(pool) === null;
 		return { ...(own ? { kind: 'free' as const } : rulesOf(pool)), ...deck };
 	}
@@ -1055,7 +1060,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		// entrant's: the room's table seats nobody for it, so it is never full for a third entrant.
 		const fieldOpen = rooms.tournamentFieldOpen(room.id);
 		const players = playersOf(rooms, room, table.id);
-		const seat: SeatRequest = { deck: parsed.deck, rules: seatRulesOf(room, tablePoolOf(room, players)) };
+		const seat: SeatRequest = { deck: parsed.deck, rules: seatRulesOf(room, tablePoolOf(room, players), parsed.deck) };
 		const mine = players.find((p) => p.member.id === me);
 		const takesSeat = mine === undefined && !fieldOpen;
 		if (takesSeat && players.length >= TABLE_SEATS) return refuse(res, 409, 'this table already has two players');

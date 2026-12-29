@@ -306,7 +306,7 @@ export interface TablesContext {
 	rulesOf(pool: string): DeckRules;
 	draftRulesOf(draftId: string): DeckRules;
 	/** A seat's deck rules at one of the room's tables: the pool's, the room ruleset's deck part over them (`routes.ts`). */
-	seatRulesOf(room: MagicRoomView, pool: string): DeckRules;
+	seatRulesOf(room: MagicRoomView, pool: string, seat: DeckRef): DeckRules;
 	gameRulesOf(room: MagicRoomView): GameRules | { error: string };
 	clockOf(room: MagicRoomView): { clockMs?: [number, number]; clockStart?: ClockStart };
 	poolName(pool: string): string;
