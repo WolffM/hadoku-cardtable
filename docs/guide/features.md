@@ -178,7 +178,9 @@ player their own decks that have one, under **My decks**, and no era: such a
 deck may play any card the format allows. The preset the rules hold is drawn
 pressed, and a card for the **Shared commander** or a banned list is found by
 typing part of its name and picking it. A room that deals its decks (All
-Random, a Gauntlet) has no command zone to offer.
+Random, a Gauntlet) has no command zone to offer. Against the AI, the AI draws
+one of your own Commander decks that is legal under the room's rules — never
+the one you are playing, when you have another — and with none the start says so.
 
 **A Commander deck against any deck.** Under a command zone, **Decks with no
 commander too** lets a deck without one sit as well: the room's library decks

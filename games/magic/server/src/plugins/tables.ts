@@ -10,6 +10,7 @@ import { CONFIG } from '@hadoku/game-server/config';
 import { MAGIC_CONFIG } from '../config.js';
 import { earlierEpochs } from '@hadoku/game-server/play/recording/writer';
 import { attachDecks } from '../http/decks.js';
+import { builtDecksOf } from '../http/me.js';
 import { magicUserStore } from '../users/index.js';
 import { attachDrafts } from '../http/drafts.js';
 import { attachTables } from '../http/index.js';
@@ -56,7 +57,18 @@ export const tablesPlugin: CardtablePlugin = {
 		// Formats, the deck library, and the deck gate on POST /api/play/matches. MUST come before play:
 		// the gate is a handler on play's own path and runs only if it is registered first
 		// (src/http/README.md). `matches` is read when asked, since play is attached later.
-		state.tables = attachTables(api, { library: state.library, draftRooms, rooms: lobby, matches: () => state.play?.matches ?? null, deckCosts: () => state.deckCosts, cards: (name) => state.catalog.byName(name) });
+		state.tables = attachTables(api, {
+			library: state.library,
+			draftRooms,
+			rooms: lobby,
+			matches: () => state.play?.matches ?? null,
+			deckCosts: () => state.deckCosts,
+			cards: (name) => state.catalog.byName(name),
+			// The AI's command decks in a command zone's room are the owner's own (the Decks page's), read when a table starts.
+			builtDecks: async (memberId) => {
+				return builtDecksOf(await magicUserStore().get(memberId)).map((b) => ({ dck: b.dck }));
+			},
+		});
 		// A drafter's own pool and the build saved against it.
 		attachDrafts(api, { draftRooms });
 		// Every finished draft as the drafter's deck, and each pod's decks by their drafters for the stats rows.
