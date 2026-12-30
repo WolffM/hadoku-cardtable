@@ -72,10 +72,18 @@ export function draftBuild(draftId: string, pool: readonly DraftCard[], saved: D
       have.n -= count;
       return [{ count, card: entry.card }];
     });
+  // The command zone first: a drafted commander is the pool's like any card, and keeps its place.
+  const command = take(saved?.command ?? []);
   const sideboard = take(saved?.sideboard ?? []);
   const main = take(saved?.main ?? []);
   for (const { card, n } of left.values()) if (n > 0) main.push({ count: n, card });
-  return { name: saved?.name ?? defaultDeckName(draftId), main: mergeEntries(main), sideboard: mergeEntries(sideboard), basics: saved?.basics ?? [] };
+  return {
+    name: saved?.name ?? defaultDeckName(draftId),
+    main: mergeEntries(main),
+    sideboard: mergeEntries(sideboard),
+    basics: saved?.basics ?? [],
+    ...(command.length === 0 ? {} : { command: mergeEntries(command) }),
+  };
 }
 
 /** The picks as the build splits them, in pick order: of N copies with S sideboarded, the first S picked are the sideboard's. */

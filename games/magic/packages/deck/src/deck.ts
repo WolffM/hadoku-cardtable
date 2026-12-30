@@ -170,12 +170,13 @@ export function newDeck(name: string, pool: readonly DeckEntry[]): Deck {
 }
 
 /**
- * The drafted pool a deck was built from: maindeck plus sideboard, basics
- * excluded. Invariant under every move, which is what makes "you may only play
- * what you drafted" hold without a validator.
+ * The drafted pool a deck was built from: maindeck, sideboard and command zone,
+ * basics excluded. Invariant under every move, which is what makes "you may only
+ * play what you drafted" hold without a validator; a commander is a drafted card
+ * like any other.
  */
 export function poolOf(deck: Deck): DeckEntry[] {
-  return mergeEntries([...deck.main, ...deck.sideboard]);
+  return mergeEntries([...deck.main, ...deck.sideboard, ...(deck.command ?? [])]);
 }
 
 /** Read one section of a parsed `.dck` as a draft pool. */

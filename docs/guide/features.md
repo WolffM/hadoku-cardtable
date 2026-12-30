@@ -187,6 +187,12 @@ your Commander decks on the AI's seat; Random is the default. A pick stays on
 the seat by its name, even once the deck is deleted or the room's rules drop
 the command zone, so it can always be set back to Random.
 
+**A Commander draft.** A draft room whose rules set a **Command zone** builds
+its decks with one too: in the builder a drafted card dragged onto the command
+zone leads the deck, and pressed there it goes back to the pool. A commander is
+a drafted card like any other, so only one you drafted can lead, and the deck is
+held to its colours. The build keeps its commander when it opens again.
+
 **A Commander deck against any deck.** Under a command zone, **Decks with no
 commander too** lets a deck without one sit as well: the room's library decks
 (and in Free play your own) are offered beside the Commander decks, and such a

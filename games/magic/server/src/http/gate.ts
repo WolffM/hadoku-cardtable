@@ -378,9 +378,8 @@ export function checkSeat(seat: SeatRequest, ctx: GateContext): SeatVerdict | Se
 		text = seat.deck.dck;
 	}
 	const file = parseDck(text);
-	// The table's commander (`deck.commander`): a drafted deck is held to its colours too, as any other is.
 	const given = givenCommander(seat.rules.deck);
-	const ruleset = seat.rules.kind === 'draft' && given === undefined ? undefined : seat.rules.deck;
+	const ruleset = seat.rules.deck;
 	const shape = dckShapeIssues(text, file, ruleset?.command !== undefined);
 	const own = deckFromDeckFile(file);
 	// The deck as it plays: with the table's commander as its whole command zone, as the bridge deals it.
@@ -421,10 +420,11 @@ export function checkSeat(seat: SeatRequest, ctx: GateContext): SeatVerdict | Se
 	const drafted = splitBasicLands(deck);
 	const entries = poolEntries(pool.pool);
 	const deckRules = seat.rules.deck;
+	// Every card the deck brings is checked against the pool, its command zone's too; the table's commander is nobody's pick.
 	const found =
 		deckRules === undefined
 			? deckIssues(drafted, entries)
-			: [...formatIssues(drafted, rulesetPool(LIMITED_FORMAT, deckRules)), ...poolIssues(drafted, entries)];
+			: [...formatIssues(drafted, rulesetPool(LIMITED_FORMAT, deckRules)), ...poolIssues(splitBasicLands(own), entries)];
 	const issues = [...shape, ...found.map(wireIssue), ...command];
 	return {
 		deckName,

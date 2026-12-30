@@ -484,7 +484,8 @@ export function DeckEditor({
     setDeck((d) => toCommand(d, tile.request));
   };
   const outOfCommand = (tile: Tile, toMain = false): void => {
-    if (given === undefined) setDeck((d) => fromCommand(d, tile.request, toMain, ruleOf(tile.face.name).copies));
+    // A built deck's commander leaves it; a drafted one goes back to the pool.
+    if (given === undefined) setDeck((d) => fromCommand(d, tile.request, toMain ? 'main' : build ? 'out' : 'sideboard', ruleOf(tile.face.name).copies));
   };
   const dropOnto = (to: Area, key: string, from: Area): void => {
     const tile = (from === 'pool' ? sideTiles : from === 'deck' ? mainTiles : commandTiles).find((t) => t.key === key);

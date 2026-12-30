@@ -189,6 +189,27 @@ describe('the verdict the browser is sent', () => {
 	});
 });
 
+describe("a drafted deck's command zone", () => {
+	const commanderRoom = (dck: string) => ({ deck: { dck }, rules: { kind: 'draft' as const, draftId: DRAFT, deck: { command: 'commander' as const } } });
+	/** The fixture deck with `line` as its command zone. */
+	const led = (line: string): string => draftedDeckText().replace(/^\[main\]$/im, `[Commander]\n${line}\n[Main]`);
+
+	it('is drafted cards too: a commander nobody drafted is refused by name', () => {
+		const v = checkSeat(commanderRoom(led('1 Black Lotus|LEA')), ctx) as SeatVerdict;
+		expect(v.issues.map((i) => [i.kind, i.cardName])).toContainEqual(['more-copies-than-drafted', 'Black Lotus']);
+	});
+
+	it('counts a drafted card once wherever it is: moved to the command zone it is one, in both places it is two', () => {
+		const text = draftedDeckText();
+		const line = text.split('\n').find((l) => /^1 /.test(l) && !isBasicLand(parseDck(`[Main]\n${l}`).sections.get('main')![0]!.card))!;
+		const name = parseDck(`[Main]\n${line}`).sections.get('main')![0]!.card.name;
+		const moved = led(line).split('\n').filter((l, i, all) => l !== line || all.indexOf(l) === i).join('\n');
+		expect((checkSeat(commanderRoom(moved), ctx) as SeatVerdict).issues.filter((i) => i.kind === 'more-copies-than-drafted')).toEqual([]);
+		const twice = checkSeat(commanderRoom(led(line)), ctx) as SeatVerdict;
+		expect(twice.issues.map((i) => [i.kind, i.cardName])).toContainEqual(['more-copies-than-drafted', name]);
+	});
+});
+
 describe("a commander the table gives every deck (`deck.commander`)", () => {
 	/** A legendary creature of the colours given, which no pool holds. */
 	const leader = (name: string, colors: string[]) => ({ name, typeLine: 'Legendary Creature — Human', colors, manaCost: colors, oracleText: '' });

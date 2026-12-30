@@ -209,16 +209,22 @@ export function addCopy(deck: Deck, card: CardRequest, limit: number = CONSTRUCT
 }
 
 /**
- * A built deck with `card` in its command zone: a copy its main deck plays (any printing) moves there,
- * any other card is added. One copy, once: a card already there stays where it is. How many the zone
- * may hold is the rules' to say (`commandIssues`), not this move's.
+ * A deck with `card` in its command zone: a copy its main deck or its sideboard holds (any printing)
+ * moves there, so a drafted pool keeps its count; any other card (a built deck's search) is added. One
+ * copy, once: a card already there stays where it is. How many the zone may hold is the rules' to say
+ * (`commandIssues`), not this move's.
  */
 export function toCommand(deck: Deck, card: CardRequest): Deck {
   const command = deck.command ?? [];
   if (command.some((e) => e.card.name === card.name)) return deck;
-  const held = deck.main.find((e) => e.card.name === card.name)?.card;
-  const rest = held === undefined ? deck : removeCopy(deck, held);
-  return { ...rest, command: [...command, { count: 1, card: held ?? card }] };
+  const inMain = deck.main.find((e) => e.card.name === card.name)?.card;
+  if (inMain !== undefined) return { ...removeCopy(deck, inMain), command: [...command, { count: 1, card: inMain }] };
+  const inSide = deck.sideboard.find((e) => e.card.name === card.name);
+  if (inSide !== undefined) {
+    const sideboard = deck.sideboard.flatMap((e) => (e !== inSide ? [e] : e.count > 1 ? [{ count: e.count - 1, card: e.card }] : []));
+    return { ...deck, sideboard, command: [...command, { count: 1, card: inSide.card }] };
+  }
+  return { ...deck, command: [...command, { count: 1, card }] };
 }
 
 /**
@@ -230,11 +236,16 @@ export function withCommander(deck: Deck, name: string): Deck {
   return { ...deck, command: [{ count: 1, card: { name, set: null, artIndex: DEFAULT_ART_INDEX, collectorNumber: null, foil: false, backFace: false, flags: null } }] };
 }
 
-/** A built deck with `card` out of its command zone: into the main deck (up to `limit` copies) when `toMain`, else out of the deck. */
-export function fromCommand(deck: Deck, card: CardRequest, toMain: boolean, limit?: number): Deck {
+/**
+ * A deck with `card` out of its command zone: into the main deck (up to `limit` copies), into the
+ * sideboard (a drafted pool's card goes back to it), or out of the deck (a built deck's).
+ */
+export function fromCommand(deck: Deck, card: CardRequest, to: 'main' | 'sideboard' | 'out', limit?: number): Deck {
   const key = cardKey(card);
-  const rest: Deck = { ...deck, command: (deck.command ?? []).filter((e) => cardKey(e.card) !== key) };
-  return toMain ? addCopy(rest, card, limit) : rest;
+  const held = (deck.command ?? []).find((e) => cardKey(e.card) === key);
+  const rest: Deck = { ...deck, command: (deck.command ?? []).filter((e) => e !== held) };
+  if (held === undefined || to === 'out') return rest;
+  return to === 'main' ? addCopy(rest, held.card, limit) : { ...rest, sideboard: mergeEntries([...rest.sideboard, held]) };
 }
 
 /** One fewer copy of `card` in a built deck; the last copy leaves it. */
