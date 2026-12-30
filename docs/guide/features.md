@@ -369,6 +369,20 @@ else's profile shows only rated matches.
 **How to use it.** Press the trophy; **Your profile** is your own page, and a
 player's name anywhere in the stats opens theirs.
 
+## Cube statistics
+
+**What it does.** The stats' **Cubes** tab lists every cube people have drafted.
+Each one opens its cards' statistics: how often each card was drafted and how
+early (its average pick in the pack), and how many of the decks that had it
+played it in the main deck, in which colours. Beside them are its win rate in
+the main deck and in the games it was actually played (cast, or put onto the
+battlefield), and the win rate of every colour combination the cube's decks
+played. Picks are only ever people's; games against Forge's AI count unless
+**Without bots** is on, which leaves out every game a bot sat in.
+
+**How to use it.** Press the trophy, then **Cubes**; or press **Stats** on a
+drafted cube in the Library. Sort by any column, or find a card by name.
+
 ## Match music
 
 **What it does.** Each game mode has its own music. Any friend can rate the

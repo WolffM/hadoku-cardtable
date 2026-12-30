@@ -81,6 +81,8 @@ export interface SourceCount {
 
 export interface DraftRecordStore {
 	append(r: DraftRecord): Promise<void>;
+	/** Every record on disk, in file order. */
+	readonly records: readonly DraftRecord[];
 	/** `cube:<id>` | `set:<code>` → drafts COMPLETED from it (a round counts its source once per draft). */
 	countBySource(): ReadonlyMap<string, SourceCount>;
 	/** Every seat naming one of `userIds` loses it, and its name becomes the room's word for an unnamed member. Answers the seats changed. */
@@ -265,6 +267,9 @@ export function createDraftRecordStore(dir: string, log: Log): DraftRecordStore 
 			const key = dealKey(r.draftId, r.startedAt);
 			pending.add(key);
 			return file.append(r).finally(() => pending.delete(key));
+		},
+		get records() {
+			return file.records;
 		},
 		countBySource() {
 			counts ??= tally();

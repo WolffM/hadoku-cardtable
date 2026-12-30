@@ -37,6 +37,8 @@
  *   `#/profile`          the stats page's Your profile: your rating, unfinished games, matches, decks, colours
  *   `#/stats/<name>`     another player's profile, by registry name
  *   `#/tournaments`      the stats page's Tournaments tab: every past pod's standings
+ *   `#/cubes`            the stats page's Cubes tab: every cube people have drafted
+ *   `#/cubes/<id>`       one cube's card statistics: drafts, decks and games, card by card
  *   `#/library`          the Library's Decks tab: every deck you built or drafted (wave 125)
  *   `#/library/cube/<name>`  the Decks tab, narrowed to the decks drafted from that cube
  *   `#/library/cubes`    the Cubes tab: every cube, and the imported ones refreshed, deleted, imported (AF305 §B)
@@ -108,8 +110,10 @@ export type Route =
   | { kind: 'sounds-music' }
   | { kind: 'ui' }
   /** The stats page (`stats/StatsPage.tsx`): no `tab` is its Leaderboard; `player`, a registry name, is that player's profile. */
-  | { kind: 'stats'; tab?: 'profile' | 'tournaments'; player?: never }
-  | { kind: 'stats'; player: string; tab?: never }
+  | { kind: 'stats'; tab?: 'profile' | 'tournaments'; player?: never; cube?: never }
+  | { kind: 'stats'; player: string; tab?: never; cube?: never }
+  /** The stats page's Cubes tab: every drafted cube, or with `cube` (a cube id) that cube's card statistics. */
+  | { kind: 'stats'; tab: 'cubes'; cube?: string; player?: never }
   /** `draftId` opens that deck in the editor; absent is LEGACY, the Library's Decks tab. */
   | { kind: 'decks'; draftId?: string }
   /** LEGACY: the Library's Cubes tab. */
@@ -139,6 +143,7 @@ export function parseRoute(hash: string): Route {
   if (path === 'stats') return { kind: 'stats' };
   if (path === 'profile') return { kind: 'stats', tab: 'profile' };
   if (path === 'tournaments') return { kind: 'stats', tab: 'tournaments' };
+  if (path === 'cubes') return { kind: 'stats', tab: 'cubes' };
   if (path === 'decks') return { kind: 'decks' };
   if (path === 'inventory') return { kind: 'inventory' };
   if (path === 'library') return { kind: 'library' };
@@ -178,6 +183,8 @@ export function parseRoute(hash: string): Route {
       return { kind: 'room', roomId: id };
     case 'stats':
       return { kind: 'stats', player: id };
+    case 'cubes':
+      return { kind: 'stats', tab: 'cubes', cube: id };
     case 'decks':
       return { kind: 'decks', draftId: id };
     default:
@@ -225,6 +232,7 @@ export function routeHash(route: Route): string {
       return `#/room/${encodeURIComponent(route.roomId)}${route.tableId === undefined ? '' : `/table/${encodeURIComponent(route.tableId)}${route.step === undefined ? '' : `/${route.step}`}`}`;
     case 'stats':
       if (route.player !== undefined) return `#/stats/${encodeURIComponent(route.player)}`;
+      if (route.tab === 'cubes' && route.cube !== undefined) return `#/cubes/${encodeURIComponent(route.cube)}`;
       return route.tab === undefined ? '#/stats' : `#/${route.tab}`;
     case 'decks':
       return route.draftId === undefined ? '#/decks' : `#/decks/${encodeURIComponent(route.draftId)}`;

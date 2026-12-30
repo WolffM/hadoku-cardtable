@@ -23,7 +23,8 @@ import { attachPresetRoutes, createPresetStore } from '../pools/presets.js';
 import { createCatalogRefresh } from '../pools/refresh.js';
 import { attachSetRoutes } from '../pools/sets.js';
 import { createPoolUsage } from '../pools/usage.js';
-import { draftRecordStore } from '../history/index.js';
+import { draftRecordStore, matchCardStore } from '../history/index.js';
+import { attachCubeStats } from '../http/cube-stats.js';
 import { checkCards } from '../room/plan.js';
 import type { CardtablePlugin } from './state.js';
 
@@ -91,6 +92,8 @@ export const tablesPlugin: CardtablePlugin = {
 			check: (cards) => checkCards(cards, state.forgePools, { uncheckedWithoutJar: MAGIC_CONFIG.testUncheckedPools }),
 			...(CONFIG.testNoRateLimits ? { importRateLimit: null } : {}),
 		});
+		// Each drafted cube's card statistics, from the draft and match card records (the stats page's Cubes tab).
+		attachCubeStats(api, { drafts: draftRecordStore(), matches: matchCardStore(), cubes: state.cubeStore });
 		// Every set Forge can draft, newest first, each with its set-cube size and a cache-only verdict.
 		attachSetRoutes(api, { store: state.setsStore, usage });
 		// Named custom plans, shared with the group, in `data/presets.json`.

@@ -121,7 +121,7 @@ function RouteScreen({ transport }: ScreenProps) {
     case 'lobby':
       return <LobbyScreen />;
     case 'stats':
-      return <StatsPage tab={route.tab} player={route.player} />;
+      return <StatsPage tab={route.tab} player={route.player} cube={route.cube} />;
     case 'decks':
       return route.draftId === undefined ? <LibraryRedirect to={DECKS_TAB} /> : <DeckScreen key={route.draftId} draftId={route.draftId} standalone />;
     case 'inventory':

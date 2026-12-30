@@ -88,13 +88,16 @@ const clip = (s: string): string => s.slice(0, STAT_LIMITS.stringLength);
  */
 const TEST_ACCOUNT = /^(Bella$|wp-)/;
 
+/** A test identity by its name (see {@link TEST_ACCOUNT}): kept in every record, counted by no board or statistic. */
+export const isTestAccount = (name: string): boolean => TEST_ACCOUNT.test(name);
+
 /**
  * A match ranks with two or more signed-in people in it and no test account; Forge's AI and a
  * guest neither count nor block (the platform's `ratedSeats`). The operator, 2026-12-04: *"if
  * bomberman plays 6 player game with 3 real people and 3 bots, that should still get counted"*.
  * An unrated match is still kept in every history; it moves no rating or board.
  */
-const ranked = (seats: readonly MatchSeatReport[]): boolean => ratedSeats(seats, (name) => TEST_ACCOUNT.test(name));
+const ranked = (seats: readonly MatchSeatReport[]): boolean => ratedSeats(seats, isTestAccount);
 
 function seatAttrs(start: SeatStart | undefined, facts: SeatFacts): StatAttrs {
 	const attrs: StatAttrs = {};

@@ -1,7 +1,7 @@
 /*
- * The stats page: a page of its own the lobby's trophy opens (`./StatsButton.tsx`), on three tabs —
- * the Leaderboard (`#/stats`), Your profile (`#/profile`, and any player's at `#/stats/<name>`)
- * and Tournaments (`#/tournaments`). It replaced the popout over the lobby (the operator approved
+ * The stats page: a page of its own the lobby's trophy opens (`./StatsButton.tsx`), on four tabs —
+ * the Leaderboard (`#/stats`), Your profile (`#/profile`, and any player's at `#/stats/<name>`),
+ * Tournaments (`#/tournaments`) and Cubes (`#/cubes`, and a cube's card statistics at `#/cubes/<id>`). It replaced the popout over the lobby (the operator approved
  * the redesign, 2026-11-02), and like every page the lobby opens it heads itself with the way home.
  *
  * The page is a chunk of its own (`../lazy.ts`); the trophy warms it and every read its Leaderboard
@@ -30,20 +30,26 @@ import { prefetchLeaderboard, prefetchProfile, rankedNames, sharedSource, type S
 import { statsLookups, StatsLookupsContext, type DraftsLoader, type StoredLoader } from './lookups.ts';
 import { DeckPeekHost, deckLookup, type DeckLookup } from './StatsDecks.tsx';
 import { Tournaments } from './Tournaments.tsx';
+import { CubesTab, type CubeStatsLoaders } from './CubeStats.tsx';
 import type { ParkedGame } from './UnfinishedGames.tsx';
 import './stats.css';
 
-type Tab = 'leaderboard' | 'profile' | 'tournaments';
+type Tab = 'leaderboard' | 'profile' | 'tournaments' | 'cubes';
 
 const TABS: readonly { tab: Tab; label: string; route: Route; warm?: (source: StatsSource) => void }[] = [
   { tab: 'leaderboard', label: 'Leaderboard', route: { kind: 'stats' }, warm: prefetchLeaderboard },
   { tab: 'profile', label: 'Your profile', route: { kind: 'stats', tab: 'profile' }, warm: prefetchProfile },
   { tab: 'tournaments', label: 'Tournaments', route: { kind: 'stats', tab: 'tournaments' } },
+  { tab: 'cubes', label: 'Cubes', route: { kind: 'stats', tab: 'cubes' } },
 ];
 
 export interface StatsPageProps {
   /** The route's tab; absent, the Leaderboard. */
-  tab?: 'profile' | 'tournaments' | undefined;
+  tab?: 'profile' | 'tournaments' | 'cubes' | undefined;
+  /** On the Cubes tab, the cube whose card statistics are shown; absent, every cube. */
+  cube?: string | undefined;
+  /** Where the Cubes tab reads from. Tests pass stubs; production the API's. */
+  cubeStats?: CubeStatsLoaders;
   /** A registry name: that player's profile. */
   player?: string | undefined;
   /** Tests pass a client over a stub fetch, and its cache. Production passes nothing. */
@@ -60,11 +66,11 @@ export interface StatsPageProps {
 
 let sharedLookup: DeckLookup | undefined;
 
-export function StatsPage({ tab, player, source = sharedSource(), decks, drafts, stored, parked }: StatsPageProps) {
+export function StatsPage({ tab, player, cube, cubeStats, source = sharedSource(), decks, drafts, stored, parked }: StatsPageProps) {
   const shellRef = useChromeShell('fit');
   const lookup = useMemo(() => decks ?? (sharedLookup ??= deckLookup()), [decks]);
   const lookups = useMemo(() => statsLookups(drafts, stored), [drafts, stored]);
-  /** The tab drawn; another player's profile is none of the three. */
+  /** The tab drawn; another player's profile is none of the four. */
   const current: Tab | null = player !== undefined ? null : (tab ?? 'leaderboard');
   return (
     <div ref={shellRef} className="shell shell--fit ct-stats" data-testid="stats">
@@ -85,7 +91,9 @@ export function StatsPage({ tab, player, source = sharedSource(), decks, drafts,
         </nav>
       </HomeHead>
       <main className="ct-stats__body">
-        {current === 'tournaments' ? (
+        {current === 'cubes' ? (
+          <CubesTab cube={cube} cache={source.cache} {...(cubeStats === undefined ? {} : { loaders: cubeStats })} />
+        ) : current === 'tournaments' ? (
           <section className="gs-card ct-stats__tournaments" aria-label="Tournaments">
             {/* TODO: the tournament bracket view. The operator, 2026-11-02: "i'd prefer a nice bracket view … there is
                 another session working on rebuilding that so hold off on the tournament view for now". Until that

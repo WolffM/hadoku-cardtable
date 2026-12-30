@@ -35,6 +35,8 @@ describe('parseRoute', () => {
     expect(parseRoute('#/stats/Bella')).toEqual({ kind: 'stats', player: 'Bella' });
     expect(parseRoute('#/profile')).toEqual({ kind: 'stats', tab: 'profile' });
     expect(parseRoute('#/tournaments')).toEqual({ kind: 'stats', tab: 'tournaments' });
+    expect(parseRoute('#/cubes')).toEqual({ kind: 'stats', tab: 'cubes' });
+    expect(parseRoute('#/cubes/cc-thyeggman')).toEqual({ kind: 'stats', tab: 'cubes', cube: 'cc-thyeggman' });
     expect(parseRoute('#/room/r-1a2b3c4d5e6f')).toEqual({ kind: 'room', roomId: 'r-1a2b3c4d5e6f' });
     expect(parseRoute('#/deck/friday-cube')).toEqual({ kind: 'deck', draftId: 'friday-cube' });
     expect(parseRoute('#/decks')).toEqual({ kind: 'decks' });
@@ -103,6 +105,8 @@ describe('parseRoute', () => {
       { kind: 'stats', player: 'Bella Two' },
       { kind: 'stats', tab: 'profile' },
       { kind: 'stats', tab: 'tournaments' },
+      { kind: 'stats', tab: 'cubes' },
+      { kind: 'stats', tab: 'cubes', cube: 'cc-4ca267f1-5b1a' },
       { kind: 'decks' },
       { kind: 'decks', draftId: 'r-friday' },
       { kind: 'inventory' },

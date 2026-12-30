@@ -122,6 +122,15 @@ describe('the Library’s Cubes tab', () => {
     expect(screen.queryByTestId(`library-cube-decks-${mine.id}`)).toBeNull();
   });
 
+  it("links a drafted cube to its card statistics, and a cube nobody drafted to nothing", async () => {
+    const drafted = cube({ id: 'cc-drafted', usage: { drafts: 3 } });
+    const fresh = cube({ id: 'cc-fresh', usage: { drafts: 0 } });
+    render(cubesTab(stubPools({ listCubes: vi.fn().mockResolvedValue([drafted, fresh]) })));
+    await waitFor(() => expect(screen.getByTestId('library-cube-stats-cc-drafted')).not.toBeNull());
+    expect(screen.getByTestId('library-cube-stats-cc-drafted').getAttribute('href')).toBe('#/cubes/cc-drafted');
+    expect(screen.queryByTestId('library-cube-stats-cc-fresh')).toBeNull();
+  });
+
   it('refresh is open to any friend; delete only shows for the importer', async () => {
     const mine = cube({ id: 'cc-mine', importedBy: 'fk:alice', importerName: 'Alice', mine: true });
     const theirs = cube({ id: 'cc-theirs', importedBy: 'fk:bob', importerName: 'Bob', mine: false });
