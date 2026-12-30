@@ -28,8 +28,9 @@ export interface DamageChange {
  * `'graveyard'`/`'exile'` for a permanent rising or blinking back in, `'token'` for one Forge made
  * (`entries.ts`'s `entryMotionFor`'s `release` — it materialises over its own slot rather than
  * travelling from its maker), `'hand'` for a card something put there out of a hand (Show and
- * Tell), `'stack'` for a permanent spell resolving (cascade's, the AI's), `'other'` for a card out
- * of a library, which still travels from its maker as before. A card a seat PLAYED is drawn by
+ * Tell), `'stack'` for a permanent spell resolving (cascade's, the AI's), `'library'` for a card out
+ * of a library (Solemn Simulacrum's land), which travels from that library's pile, and `'other'` for
+ * a card from nowhere visible that Forge names a maker for, which travels from its maker. A card a seat PLAYED is drawn by
  * `gestures/cast.ts`'s `landCastGhost` instead, on either screen, so the board skips it here
  * (`NumbersHost.landingDrawn`, the AC8 reservation): never drawn twice.
  */
@@ -37,8 +38,8 @@ export interface Arrival {
   readonly cardId: number;
   /** The card that made it (`BoardCard.createdBy`), when Forge keeps one. */
   readonly source: number | null;
-  readonly origin: 'graveyard' | 'exile' | 'token' | 'hand' | 'stack' | 'other';
-  /** Whose graveyard, exile or hand it left, when `origin` names one — where it travels from. */
+  readonly origin: 'graveyard' | 'exile' | 'token' | 'hand' | 'stack' | 'library' | 'other';
+  /** Whose graveyard, exile, hand or library it left, when `origin` names one — where it travels from. */
   readonly fromPlayerId?: number;
   /** The stack item it resolved from, for `'stack'`: where the stack drew it is where it travels from. */
   readonly stackItemId?: number;
@@ -220,6 +221,12 @@ export function diffViews(prev: BoardView | null, next: BoardView): ViewDiff {
     const now = next.players.find((p) => p.id === id);
     return before !== undefined && now !== undefined && before.hand == null && now.handCount < before.handCount;
   };
+  // A library that shrank this view: where a card from nowhere visible most likely came out of (Bribery's is the other seat's).
+  const libraryShrank = (id: number): boolean => {
+    const before = prev.players.find((p) => p.id === id);
+    const now = next.players.find((p) => p.id === id);
+    return before !== undefined && now !== undefined && now.libraryCount < before.libraryCount;
+  };
   const arrivals: Arrival[] = [];
   // Every permanent that reaches a battlefield arrives, however it got there: anything that hits the
   // board gets the whole effect, every time.
@@ -230,8 +237,7 @@ export function diffViews(prev: BoardView | null, next: BoardView): ViewDiff {
   // A card someone played (a drag, the other seat's echo) is an arrival here too; the board drops
   // the ones that play draws itself (`installNumbers`'s `host.landingDrawn`, AC8: never twice).
   for (const player of next.players) {
-    const before = prev.players.find((p) => p.id === player.id);
-    const fromLibrary = before !== undefined && player.libraryCount < before.libraryCount;
+    const library = [player.id, ...next.players.map((p) => p.id)].find(libraryShrank);
     for (const card of player.battlefield) {
       const heft = entryHeft(card.card);
       const source = card.createdBy ?? null;
@@ -245,12 +251,13 @@ export function diffViews(prev: BoardView | null, next: BoardView): ViewDiff {
         // Put there out of a hand by something resolving (a land played from one resolves nothing).
         else if (hand !== undefined && resolved.length > 0) arrivals.push({ cardId: card.id, source, origin: 'hand', fromPlayerId: hand, heft });
         // Off a library's revealed top, by something resolving (Oath of Druids under Courser of Kruphix).
-        else if (libraryTopOf.has(card.id) && resolved.length > 0) arrivals.push({ cardId: card.id, source, origin: 'other', heft });
+        else if (libraryTopOf.has(card.id) && resolved.length > 0) arrivals.push({ cardId: card.id, source, origin: 'library', fromPlayerId: libraryTopOf.get(card.id)!, heft });
         continue;
       }
       if (card.createdBy === undefined && resolved.length === 0) continue;
       if (card.token) arrivals.push({ cardId: card.id, source, origin: 'token', heft });
-      else if (fromLibrary || card.createdBy !== undefined) arrivals.push({ cardId: card.id, source, origin: 'other', heft });
+      else if (library !== undefined) arrivals.push({ cardId: card.id, source, origin: 'library', fromPlayerId: library, heft });
+      else if (card.createdBy !== undefined) arrivals.push({ cardId: card.id, source, origin: 'other', heft });
       else {
         const hand = [player.id, ...next.players.map((p) => p.id)].find(hiddenHandShrank);
         if (hand !== undefined) arrivals.push({ cardId: card.id, source, origin: 'hand', fromPlayerId: hand, heft });

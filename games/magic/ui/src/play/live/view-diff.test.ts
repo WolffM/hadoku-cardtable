@@ -117,13 +117,25 @@ describe('diffViews: what a resolution did', () => {
     const top = card(9, 0);
     const before = withStack(view([{ ...player(0, 20), libraryTop: [top], libraryCount: 30 }, player(1, 20)]), [item(41, null)]);
     const after = view([{ ...player(0, 20, { battlefield: [top] }), libraryCount: 29 }, player(1, 20)]);
-    expect(diffViews(before, after).arrivals).toEqual([{ cardId: 9, source: null, origin: 'other', heft: 0 }]);
+    expect(diffViews(before, after).arrivals).toEqual([{ cardId: 9, source: null, origin: 'library', fromPlayerId: 0, heft: 0 }]);
   });
 
-  it('a card a resolution put onto a battlefield out of a library is an arrival, maker unknown', () => {
-    const before = withStack(view([{ ...player(0, 20), libraryCount: 30 }, player(1, 20)]), [item(41, null)]);
+  it('a card a resolution put onto a battlefield out of a library arrives from that library (Solemn Simulacrum’s land)', () => {
+    const before = withStack(view([{ ...player(0, 20), libraryCount: 30 }, player(1, 20)]), [item(41, 7)]);
     const after = view([{ ...player(0, 20, { battlefield: [card(9, 0)] }), libraryCount: 29 }, player(1, 20)]);
-    expect(diffViews(before, after).arrivals).toEqual([{ cardId: 9, source: null, origin: 'other', heft: 0 }]);
+    expect(diffViews(before, after).arrivals).toEqual([{ cardId: 9, source: null, origin: 'library', fromPlayerId: 0, heft: 0 }]);
+  });
+
+  it('a card put onto one battlefield out of the other seat’s library arrives from that library (Bribery)', () => {
+    const before = withStack(view([player(0, 20), { ...player(1, 20), libraryCount: 30 }]), [item(41, null)]);
+    const after = view([player(0, 20, { battlefield: [card(9, 0)] }), { ...player(1, 20), libraryCount: 29 }]);
+    expect(diffViews(before, after).arrivals).toEqual([{ cardId: 9, source: null, origin: 'library', fromPlayerId: 1, heft: 0 }]);
+  });
+
+  it('a card from nowhere visible with a maker and no library shrinking still travels from its maker', () => {
+    const before = withStack(view([player(0, 20), player(1, 20)]), [item(41, null)]);
+    const after = view([player(0, 20, { battlefield: [{ ...card(9, 0), createdBy: 7 }] }), player(1, 20)]);
+    expect(diffViews(before, after).arrivals).toEqual([{ cardId: 9, source: 7, origin: 'other', heft: 0 }]);
   });
 
   it('a board being set up is not an arrival: permanents and tokens no resolution and no maker explain', () => {

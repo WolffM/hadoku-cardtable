@@ -139,7 +139,7 @@ import {
   type BoardSound,
 } from '../motion.ts';
 import { at, centre, hold, markTempo, moment, particleShare, prefersReducedMotion, restartMark, Stage, timerSet, together, writeDurations, type MotionContext, type Running, type Timed } from '@hadoku/ui-shell/motion';
-import { battlefieldCard, faceBox, overlayOf, zoneOf } from './board-dom.ts';
+import { battlefieldCard, faceBox, libraryOf, overlayOf, zoneOf } from './board-dom.ts';
 import { DEPARTURE_ATTR, departureCause, exitMotionFor, exitMs, LEAVING_GAP_ATTR, type Departure } from './departures.ts';
 import { ALIGN_MS, bendOf, BLAST_MS, blast, boxIn, contactMs, fanOf, ram, RAM_STAGGER_MS, ramMs, strikeOffset, windUpOf, type Point } from './ram.ts';
 import { crash, crashParticles, fly, impact, motionContext, shake } from '@hadoku/ui-shell/effects';
@@ -694,16 +694,17 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
 
   /**
    * Where an entry's stand-in starts: the graveyard pile it left; a card's size at the middle of the hand
-   * it left (the hand is a whole row of cards, and the stand-in starts the size of what it starts from);
-   * where the stack drew it. Null for exile and tokens, which appear over their slot.
+   * or library mark it left (`from`: the hand is a whole row of cards and the library a count, and the
+   * stand-in starts the size of what it starts from); where the stack drew it. Null for exile and
+   * tokens, which appear over their slot.
    */
   function entryFrom(origin: Arrival['origin'], from: Boxed | null, pileOwner: 'you' | 'them' | null, card: Element): Pick<Element, 'getBoundingClientRect'> | null {
     if (origin === 'graveyard') return pileOwner === null ? null : zoneOf(canvas, pileOwner, origin);
     let box: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'> | null = null;
     if (origin === 'stack' && from !== null) box = boxOf(from);
-    const hand = origin === 'hand' && pileOwner !== null ? zoneOf(canvas, pileOwner, 'hand') : null;
-    if (hand !== null) {
-      const mid = centre(hand.getBoundingClientRect());
+    const zone = origin === 'hand' && pileOwner !== null ? zoneOf(canvas, pileOwner, 'hand') : origin === 'library' ? from : null;
+    if (zone !== null) {
+      const mid = centre(boxOf(zone));
       const c = card.getBoundingClientRect();
       box = { left: mid.x - c.width / 2, top: mid.y - c.height / 2, width: c.width, height: c.height };
     }
@@ -1129,7 +1130,13 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
       const pileOwner: 'you' | 'them' | null =
         arrival.fromPlayerId === undefined ? null : before?.players.find((p) => p.id === arrival.fromPlayerId)?.isViewer === true ? 'you' : 'them';
       // Off the stack: from where the stack drew its spell, read now — `placed.ts` takes that card away in this same commit.
-      const from = arrival.stackItemId !== undefined ? stackBox(arrival.stackItemId) : (maker ?? sourceOf(item));
+      // Out of a library: from that library's pile, never its maker (Solemn Simulacrum's land comes out of the deck).
+      const from =
+        arrival.stackItemId !== undefined
+          ? stackBox(arrival.stackItemId)
+          : arrival.origin === 'library' && arrival.fromPlayerId !== undefined
+            ? libraryOf(canvas, arrival.fromPlayerId)
+            : (maker ?? sourceOf(item));
       play(arrive(arrival.cardId, arrival.source, from, delay, arrival.origin, arrival.heft, pileOwner, ctx));
     }
   }

@@ -53,7 +53,7 @@
 import { drawnCardIds, type BoardView } from '../board-view.ts';
 import { artReady, cardImageUrl } from '../../draft/cardImage.ts';
 import { markTempo, prefersReducedMotion, timerSet } from '@hadoku/ui-shell/motion';
-import { faceBox, overlayOf } from './board-dom.ts';
+import { libraryOf, overlayOf, seatOf } from './board-dom.ts';
 import { copyOfCard, LANDING_ATTR, placeOver } from './departures.ts';
 import './mill.css';
 
@@ -170,18 +170,9 @@ export interface MillHandle {
   dispose(): void;
 }
 
-function seatOf(canvas: HTMLElement, playerId: number): ParentNode {
-  return faceBox(canvas, playerId)?.closest('.seat') ?? canvas;
-}
-
 function pileCard(canvas: HTMLElement, mill: Mill): HTMLElement | null {
   const sel = `[data-zone="graveyard"] [data-board-card="${mill.cardId}"]`;
   return seatOf(canvas, mill.toPlayerId).querySelector<HTMLElement>(sel) ?? canvas.querySelector<HTMLElement>(sel);
-}
-
-/** Where a library's cards leave from: its count mark under the owner's avatar, else the owner's face. */
-function libraryOf(canvas: HTMLElement, playerId: number): HTMLElement | null {
-  return seatOf(canvas, playerId).querySelector<HTMLElement>('[data-testid="library-count"]') ?? faceBox(canvas, playerId);
 }
 
 export function installMill(

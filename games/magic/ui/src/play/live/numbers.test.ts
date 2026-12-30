@@ -725,6 +725,29 @@ describe('installNumbers: a resolution’s hits', () => {
     handle.dispose();
   });
 
+  it('a land a resolution put onto a battlefield out of a library flies from that library, not from its maker (Solemn Simulacrum)', async () => {
+    vi.useFakeTimers();
+    const { canvas, overlay } = sorinBoard();
+    stubBox(overlay, { left: 0, top: 0, width: 1200, height: 800 });
+    canvas.querySelector('[data-player-face][data-player-id="0"]')!.insertAdjacentHTML('afterend', '<span data-testid="library-count">30</span>');
+    const library = canvas.querySelector<HTMLElement>('[data-testid="library-count"]')!;
+    const libraryBox = vi.spyOn(library, 'getBoundingClientRect').mockReturnValue(fakeRect({ left: 20, top: 600, width: 40, height: 40 }));
+    const handle = installNumbers(canvas, { fastMode: () => false });
+    handle.notify(withStack(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0)], libraryCount: 30 }), player(1, 20)]), [item(41, 8)]));
+    canvas.querySelector('[data-zone="battlefield"][data-owner="you"]')!.insertAdjacentHTML('beforeend', '<li class="board-card" data-board-card="60" data-card-id="60"></li>');
+    const swamp = canvas.querySelector<HTMLElement>('[data-board-card="60"]')!;
+    stubBox(swamp, { left: 700, top: 500, width: 60, height: 84 });
+    handle.notify(view([player(0, 20, { isViewer: true, battlefield: [card(8, 0), card(60, 0)], libraryCount: 29 }), player(1, 20)]));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(overlay.querySelector('.board-entry[data-entry="cast"]'), 'a cast stand-in').not.toBeNull();
+    expect(document.querySelector('[data-cast-ghost]'), 'no glide from Solemn').toBeNull();
+    expect(libraryBox, 'its start read from the library mark').toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(swamp.style.visibility, 'shown once it has landed').toBe('');
+    handle.dispose();
+  });
+
   /** A creature spell (stack id 41, card 9) on the stack, drawn there by `placed.ts`, resolving onto the viewer's battlefield. */
   function resolveBears(landingDrawn?: (cardId: number) => boolean): { overlay: HTMLElement; bears: HTMLElement; handle: ReturnType<typeof installNumbers> } {
     const { canvas, overlay } = sorinBoard();

@@ -38,7 +38,7 @@ import { anchorOf, quake, shadow, standIn } from './quake.ts';
 import './entries.css';
 
 /** Where a permanent came from, picking its entry motion. */
-export type EntryOrigin = 'stack' | 'hand' | 'graveyard' | 'exile' | 'token';
+export type EntryOrigin = 'stack' | 'hand' | 'library' | 'graveyard' | 'exile' | 'token';
 
 /** How the table cracks under a landing, continuous with power — see {@link entryWeight}. */
 export interface CrackLook {
@@ -137,7 +137,7 @@ export function landingWeight(heft: number): EntryWeight | null {
 }
 
 export const ENTRY_MOTIONS = {
-  /** Off the stack, out of a hand, or from its maker: from where it is drawn when it starts, up over its slot, then it drops. */
+  /** Off the stack, out of a hand or a library, or from its maker: from where it is drawn when it starts, up over its slot, then it drops. */
   cast: { ms: 420 },
   /** Out of a graveyard: drained of colour, it flies up from the pile in a pall of shadow, then takes its colour back. */
   rise: { ms: 640 },
