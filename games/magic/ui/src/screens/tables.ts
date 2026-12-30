@@ -145,6 +145,12 @@ export interface TablesClient {
    * body carrying `rules` is refused with 400.
    */
   loadDeck(roomId: string, deck: DeckRef, tableId?: string): Promise<TableOutcome>;
+  /**
+   * Pick the AI's deck for this table (`PUT …/ai-deck`): the deck Play the AI then plays, every
+   * series. `null` is Random again. The table's one seated player's call; the server refuses a
+   * deck that is not legal by name.
+   */
+  pickAiDeck(roomId: string, deck: DeckRef | null, tableId?: string): Promise<TableOutcome>;
   /** `rematch`: readied by a finished game's Rematch, not the room's Ready — an All Random table keeps its decks. */
   ready(roomId: string, ready: boolean, tableId?: string, opts?: { rematch?: boolean }): Promise<TableOutcome>;
   /** `POST …/sit`: take `seat` (the first free one when absent), or move to it. 409 when it is taken or the table is locked. */
@@ -264,6 +270,8 @@ export function tablesClient(fetchImpl: Fetch = pageFetch, base = apiBase()): Ta
     },
     loadDeck: async (roomId, deck, tableId) =>
       table(await send('PUT', `tables/rooms/${encodeURIComponent(roomId)}/deck`, withTable({ deck }, tableId))),
+    pickAiDeck: async (roomId, deck, tableId) =>
+      table(await send('PUT', `tables/rooms/${encodeURIComponent(roomId)}/ai-deck`, withTable({ deck }, tableId))),
     ready: async (roomId, ready, tableId, opts) =>
       table(await post(`tables/rooms/${encodeURIComponent(roomId)}/ready`, withTable({ ready, ...(opts?.rematch === true ? { rematch: true } : {}) }, tableId))),
     sit: async (roomId, tableId, seat) => table(await post(`tables/rooms/${encodeURIComponent(roomId)}/sit`, withTable(seat === undefined ? {} : { seat }, tableId))),

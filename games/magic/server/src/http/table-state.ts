@@ -118,6 +118,13 @@ export interface TablePlayerState {
 	 * plays it: a Rematch keeps the bot's deck, and Back to room draws a new one.
 	 */
 	aiDeck?: string;
+	/**
+	 * The AI's deck as its one human PICKED it (`PUT …/ai-deck`), beside the `aiDeck` it is: the
+	 * deck's name for the table to show, and the mark that makes every series play it — a drawn
+	 * `aiDeck` is drawn again by a new series. `{ deck: null }` clears it, and so does a deal,
+	 * which deals the AI's deck itself.
+	 */
+	aiDeckPicked?: { name: string };
 }
 
 /**
@@ -216,10 +223,11 @@ export function readPlayerState(raw: unknown): TablePlayerState | null {
 	if (s.v !== 1) return null;
 	const seriesDeck = typeof s.seriesDeck === 'string' ? s.seriesDeck : readDeck(s.seriesDeck);
 	const ai = typeof s.aiDeck === 'string' ? { aiDeck: s.aiDeck } : {};
+	const picked = typeof s.aiDeckPicked === 'object' && s.aiDeckPicked !== null && typeof s.aiDeckPicked.name === 'string' ? { aiDeckPicked: s.aiDeckPicked } : {};
 	// A row written before seats were their own act: the deck's fields sit flat
 	// at the top. It still reads as a seat that holds that deck.
 	const deck = 'deck' in s ? (s.deck === null ? null : readDeck(s.deck)) : readDeck(s);
-	return { v: 1, deck, seriesDeck, ...ai };
+	return { v: 1, deck, seriesDeck, ...ai, ...picked };
 }
 
 /** The players whose seats hold a deck, in seat order; a seat without one is left out. */

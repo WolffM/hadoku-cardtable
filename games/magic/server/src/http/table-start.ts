@@ -193,7 +193,9 @@ export function attachTableStart(api: Router, ctx: TablesContext): void {
 		// (`seatTournamentDeck`); its first game is a new series and still plays it.
 		// A drafted pool's pairing deals its bot below, from that bot's own picks.
 		const lockedForPairing = draftIdOfPool(pool) === null && rooms.tournamentPairingOf(room.id, table.id) != null;
-		const botKept = vsBot && held !== undefined && (dealsDecks(room) || lockedForPairing || !newSeries || rematch);
+		// A picked deck (`PUT …/ai-deck`) is kept by every series: it is the player's choice, not a draw.
+		const pick = players[0]!.state.aiDeckPicked;
+		const botKept = vsBot && held !== undefined && (dealsDecks(room) || lockedForPairing || pick !== undefined || !newSeries || rematch);
 		if (vsBot) {
 			const owner = loaded[0]!.member.id;
 			const draftId = draftIdOfPool(pool);
@@ -224,6 +226,13 @@ export function attachTableStart(api: Router, ctx: TablesContext): void {
 				}
 				botDeck = picked;
 			}
+		}
+		// A picked AI deck is checked again as the start plays it: the room's rules can have moved
+		// since it was picked, by the rule the seat's own deck is checked by.
+		if (vsBot && pick !== undefined && botDeck !== null) {
+			const verdict = checkSeat({ deck: { dck: botDeck }, rules: seatRulesOf(room, pool, { dck: botDeck }) }, contextFor(loaded[0]!.member.id));
+			if ('error' in verdict) return refuse(res, 409, `this room's table cannot be checked: ${verdict.error}`);
+			if (!verdict.legal) return refuse(res, 422, `the AI's deck "${pick.name}" is not legal in ${poolName(pool)}`);
 		}
 		const game = gameRulesOf(room);
 		if ('error' in game) return refuse(res, 409, game.error);
