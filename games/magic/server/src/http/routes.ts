@@ -168,13 +168,14 @@ import express, { type NextFunction, type Request, type Response, type Router } 
 import { deckFromDeckFile, isBasicLand, poolOf, withDraftNotes } from '@hadoku/deck';
 import { LIBRARY_CARD_COSTS } from '@hadoku/deck/library';
 import { parseDck, type DeckEntry } from '@hadoku/carddata/dck';
-import { clockOn, CONSTRUCTED_GAME_TYPE, DECK_EDITS_OFF, DEFAULT_ROOM_SETTINGS, draftedDeckId, FREE_PICK, GAME_CLOCK_MS, MATCH_FORMAT, RandomOptionsSchema, seatDeckRule, secureRandom, type ClockStart, type DeckRef, type DraftCard, type RandomPool, type RoomTable, type Look, type Ruleset, type RulesetDeck, type SeatDeckRow, type TableViewRow } from '@hadoku/shared';
+import { clockOn, CONSTRUCTED_GAME_TYPE, DECK_EDITS_OFF, DEFAULT_ROOM_SETTINGS, draftedDeckId, FREE_PICK, GAME_CLOCK_MS, MATCH_FORMAT, RandomOptionsSchema, seatDeckRule, seatedDecks, secureRandom, type ClockStart, type DeckRef, type DraftCard, type RandomPool, type RoomTable, type Look, type Ruleset, type RulesetDeck, type SeatDeckRow, type TableViewRow } from '@hadoku/shared';
 
 import { botPoolAt, notesAt, type DraftRooms } from '../room/draftRooms.js';
 import { botDeckText } from '../room/botDeck.js';
 import { httpCaller } from '@hadoku/game-server/http/request';
 import { noMatch, refuse } from '@hadoku/game-server/http/room-core';
 import { isAdmin } from '@hadoku/game-server/edge-auth';
+import { isStorableUserId } from '@hadoku/game-server/users/store';
 import { draftIdOfPool, draftPoolId } from '../room/format-id.js';
 import type { Lobby, MagicRoomView } from '../room/lobby.js';
 import { magicView } from '../room/magic-view.js';
@@ -267,7 +268,7 @@ export interface TablesDeps {
 	 * pool offers a player their own command decks and no library one. Absent, the AI draws a library
 	 * deck there, as it does anywhere else.
 	 */
-	builtDecks?: (memberId: string) => Promise<readonly { dck: string }[] | null>;
+	builtDecks?: (userId: string) => Promise<readonly { dck: string }[] | null>;
 }
 
 /** What `matchStart` reads off a match: all of it in `jvm.json`, so a restart keeps it. */
@@ -932,25 +933,37 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 * `startFromRoom`'s vs-bot draw for a new series (no drafted or kept deck): what the room's pool
 	 * offers a player. In a command zone's room that is `owner`'s own legal command decks — the Decks
 	 * page's, under the same gate as the seat they play — with `playing` left out when another is
-	 * legal, so the AI is not their mirror; anywhere else, a random library deck legal in the pool
-	 * (`pickLibraryBotDeckId`). Null when there is nothing to play.
+	 * legal, so the AI is not their mirror; with none, and anywhere a deck without a command zone sits
+	 * (`seatedDecks`), a random library deck legal in the pool (`pickLibraryBotDeckId`). Null when
+	 * there is nothing to play.
 	 */
 	async function pickBotDeckText(room: MagicRoomView, pool: string, owner: string, userId: string | null, playing: string): Promise<string | null> {
-		const rules = seatRulesOf(room, pool);
-		// A caller the room has no user id for has no decks to read: the library's draw, as anywhere else.
-		if (rules.deck?.command === undefined || deps.builtDecks === undefined || userId === null) {
+		const seated = seatedDecks(room.settings.ruleset);
+		const fromLibrary = (): string | null => {
+			if (!seated.plain) return null;
 			const id = pickLibraryBotDeckId(pool, owner);
 			return id === null ? null : library.deck(id)!.text;
-		}
+		};
+		// A caller with no storable user id has no decks to read.
+		if (!seated.command || deps.builtDecks === undefined || userId === null || !isStorableUserId(userId)) return fromLibrary();
 		const legal = ((await deps.builtDecks(userId)) ?? [])
 			.map((b) => b.dck)
 			.filter((dck) => {
-				const verdict = checkSeat({ deck: { dck }, rules }, contextFor(owner));
+				if (!bringsCommandZone({ dck }, library)) return false;
+				const verdict = checkSeat({ deck: { dck }, rules: seatRulesOf(room, pool, { dck }) }, contextFor(owner));
 				return !('error' in verdict) && verdict.legal;
 			});
-		const others = legal.filter((dck) => dck !== playing);
+		// The same deck by its cards, not its text: a seat's deck and the saved one it came from can be spelled differently.
+		const others = legal.filter((dck) => !sameCards(dck, playing));
 		const offered = others.length > 0 ? others : legal;
-		return offered.length === 0 ? null : offered[Math.floor(Math.random() * offered.length)]!;
+		return offered.length === 0 ? fromLibrary() : offered[Math.floor(Math.random() * offered.length)]!;
+	}
+
+	/** Whether two `.dck` texts hold the same commander, main deck and sideboard, by card name and count. */
+	function sameCards(a: string, b: string): boolean {
+		const da = deckFromDeckFile(parseDck(a));
+		const db = deckFromDeckFile(parseDck(b));
+		return (['command', 'main', 'sideboard'] as const).every((part) => sameMultiset(multisetOf(da[part] ?? [], false), multisetOf(db[part] ?? [], false)));
 	}
 
 	/** Seat `me` at a board-state room's empty table with the deck they hold, or a legal library one. The reason it could not, or null. */

@@ -517,7 +517,7 @@ afterEach(async () => {
  * rooms), and `host` stands in for the JVM pool — a restart's re-attaches
  * through its `orphans`/`attach`.
  */
-async function boot(opts: { lobby?: FakeLobby; host?: MatchHostFactory<BridgeLine, BridgeCommand>; cards?: (name: string) => DraftCard | null; builtDecks?: (memberId: string) => Promise<readonly { dck: string }[] | null> } = {}): Promise<Harness> {
+async function boot(opts: { lobby?: FakeLobby; host?: MatchHostFactory<BridgeLine, BridgeCommand>; cards?: (name: string) => DraftCard | null; builtDecks?: (userId: string) => Promise<readonly { dck: string }[] | null> } = {}): Promise<Harness> {
 	const cube = loadPool(CUBE_FILE);
 	if (!cube.ok) throw new Error(`cube pool did not load: ${cube.detail}`);
 	const rooms = createDraftRooms({ presence: testPresence, ...singlePoolResolver(cube.pool), now: () => 1_700_000_000_000 });
@@ -1354,6 +1354,8 @@ describe('a room table', () => {
 	const ezuriFacts = (name: string): DraftCard | null =>
 		name === 'Ezuri, Renegade Leader'
 			? ({ name, typeLine: 'Legendary Creature — Elf Warrior', colors: ['G'], manaCost: ['1', 'G', 'G'], oracleText: '' } as unknown as DraftCard)
+			: name === 'Llanowar Elves'
+				? ({ name, typeLine: 'Creature — Elf Druid', colors: ['G'], manaCost: ['G'], oracleText: '' } as unknown as DraftCard)
 			: name === 'Forest'
 				? ({ name, typeLine: 'Basic Land — Forest', colors: [], manaCost: [], oracleText: '' } as unknown as DraftCard)
 				: null;
@@ -1389,8 +1391,8 @@ describe('a room table', () => {
 		expect(h.playBodies[0]).toMatchObject({ command: 'commander', decks: [EZURI_DCK, library.deck(SECOND_DECK)?.text] });
 	});
 
-	/** A second Commander deck of Alice's: the same Ezuri over 99 Forests, under another name. */
-	const EZURI_TWO_DCK = '[metadata]\nName=Ezuri Elves Two\n[Commander]\n1 Ezuri, Renegade Leader\n[Main]\n99 Forest\n';
+	/** A second Commander deck of Alice's: the same Ezuri, with an elf among the Forests. */
+	const EZURI_TWO_DCK = '[metadata]\nName=Ezuri Elves Two\n[Commander]\n1 Ezuri, Renegade Leader\n[Main]\n1 Llanowar Elves\n98 Forest\n';
 	/** A Classic room set to Commander, with Alice seated and her Ezuri deck loaded. */
 	async function commanderTable(h: Harness): Promise<void> {
 		const room = openRoom(h);
@@ -1407,11 +1409,45 @@ describe('a room table', () => {
 		expect(h.specs[0]?.seats.map((s) => s.deck)).toEqual([EZURI_DCK, EZURI_TWO_DCK]);
 	});
 
+	it("in a command zone's room the AI never plays the owner's own deck saved under another spelling, when another is legal", async () => {
+		// The saved copy of the deck Alice plays: the same cards, another name, its main deck split across two lines.
+		const respelled = '[metadata]\nName=Ezuri Elves (saved)\n[Commander]\n1 Ezuri, Renegade Leader\n[Main]\n40 Forest\n59 Forest\n';
+		const draw = vi.spyOn(Math, 'random').mockReturnValue(0);
+		try {
+			const h = await boot({ cards: ezuriFacts, builtDecks: async () => [{ dck: respelled }, { dck: EZURI_TWO_DCK }] });
+			await commanderTable(h);
+			expect((await startSolo(h)).status).toBe(201);
+			expect(h.specs[0]?.seats.map((s) => s.deck)).toEqual([EZURI_DCK, EZURI_TWO_DCK]);
+		} finally {
+			draw.mockRestore();
+		}
+	});
+
 	it("in a command zone's room with no other legal Commander deck of the owner's, the AI plays the one they play", async () => {
 		const h = await boot({ cards: ezuriFacts, builtDecks: async () => [{ dck: EZURI_DCK }] });
 		await commanderTable(h);
 		expect((await startSolo(h)).status).toBe(201);
 		expect(h.specs[0]?.seats.map((s) => s.deck)).toEqual([EZURI_DCK, EZURI_DCK]);
+	});
+
+	it("in a command zone's room a caller with no storable user id never reaches the deck store, and is refused rather than a 500", async () => {
+		const lobby = fakeLobby();
+		lobby.usersOf = () => [{ memberId: ALICE, userId: 'fk:alice' }];
+		const h = await boot({ lobby, cards: ezuriFacts, builtDecks: async () => { throw new Error('the store was read'); } });
+		await commanderTable(h);
+		const res = await startSolo(h);
+		expect(res.status).toBe(409);
+		expect(res.body.error).toMatch(/^no Commander deck of yours is legal in /);
+	});
+
+	it("in a command zone's room that seats decks with no commander too, the AI with no Commander deck of the owner's plays a library deck", async () => {
+		const h = await boot({ cards: ezuriFacts, builtDecks: async () => [] });
+		const room = openRoom(h);
+		room.settings.ruleset = ruleset({ deck: { command: 'commander', plainDecks: true, minMain: 100, maxMain: 100, maxCopies: 1 } });
+		expect((await putDeck(h, 'alice', { deck: { dck: EZURI_DCK } })).status).toBe(200);
+		expect((await startSolo(h)).status).toBe(201);
+		const aiDeck = h.specs[0]?.seats[1]?.deck;
+		expect(library.decks.map((d) => d.text)).toContain(aiDeck);
 	});
 
 	it("refuses to start against the AI in a command zone's room with no legal Commander deck of the owner's, naming the pool and launching nothing", async () => {

@@ -1,7 +1,7 @@
 /** The gate on play's start route, `POST /api/play/matches` (`routes.ts`'s header has its bodies), mounted ahead of play's own handler. */
 import { createHash } from 'node:crypto';
 import express, { type NextFunction, type Request, type Response, type Router } from 'express';
-import { WAITING_ON_SEAT } from '@hadoku/shared';
+import { seatedDecks, WAITING_ON_SEAT } from '@hadoku/shared';
 import { refuse } from '@hadoku/game-server/http/room-core';
 import { botSeatAcrossFrom } from '../room/draftRooms.js';
 import { draftIdOfPool } from '../room/format-id.js';
@@ -208,8 +208,8 @@ export function attachTableStart(api: Router, ctx: TablesContext): void {
 				if (botDeck === null) return refuse(res, 409, 'no bot drafted in this pod, so the AI has nothing to play');
 			} else {
 				// The store is keyed by the edge's user id, not the room member's: `usersOf` is the one place the two meet.
-					const userId = rooms.usersOf(room.id).find((u) => u.memberId === owner)?.userId ?? null;
-					const picked = await pickBotDeckText(room, pool, owner, userId, loaded[0]!.deck.text);
+				const userId = rooms.usersOf(room.id).find((u) => u.memberId === owner)?.userId ?? null;
+				const picked = await pickBotDeckText(room, pool, owner, userId, loaded[0]!.deck.text);
 				// The draw can read the owner's own decks from the store, and a second ask may
 				// arrive while it waits: it joins the first, exactly as it would have above.
 				const joined = starting.get(startKey);
@@ -218,7 +218,7 @@ export function attachTableStart(api: Router, ctx: TablesContext): void {
 					return;
 				}
 				if (picked === null) {
-					return refuse(res, 409, seatRulesOf(room, pool).deck?.command === undefined
+					return refuse(res, 409, !seatedDecks(room.settings.ruleset).command
 						? `no deck in the library is legal in ${poolName(pool)}, so the bot has nothing to play`
 						: `no Commander deck of yours is legal in ${poolName(pool)}, so the AI has nothing to play`);
 				}

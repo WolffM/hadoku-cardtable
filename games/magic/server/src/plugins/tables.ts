@@ -65,9 +65,7 @@ export const tablesPlugin: CardtablePlugin = {
 			deckCosts: () => state.deckCosts,
 			cards: (name) => state.catalog.byName(name),
 			// The AI's command decks in a command zone's room are the owner's own (the Decks page's), read when a table starts.
-			builtDecks: async (memberId) => {
-				return builtDecksOf(await magicUserStore().get(memberId)).map((b) => ({ dck: b.dck }));
-			},
+			builtDecks: async (userId) => builtDecksOf(await magicUserStore().get(userId)).map((b) => ({ dck: b.dck })),
 		});
 		// A drafter's own pool and the build saved against it.
 		attachDrafts(api, { draftRooms });
