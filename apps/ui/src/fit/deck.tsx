@@ -5,7 +5,8 @@
  *
  * `?curve=` the main deck's non-land count at each mana value from 0 (`0,2,6,4,1`), the rest of the
  * pool sideboarded; `?podMs=` how long the pod's first read takes (never, when absent);
- * `?drafters=` how many humans draft the pod (4 when absent); `?scale=` the UI scale.
+ * `?drafters=` how many humans draft the pod (4 when absent); `?scale=` the UI scale; `?rules` a
+ * Commander room's ruleset, so the pool's top right lists its rules (none when absent).
  */
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -15,7 +16,7 @@ import '@wolffm/themes/icons.css';
 import '@hadoku/magic-ui/styles.css';
 // The router's sheet (`screens/Screen.tsx`), where `.shell` is the column the editor fills: without it the editor drew at its content's height.
 import '@hadoku/magic-ui/screens/screens.css';
-import type { DraftCard } from '@hadoku/shared';
+import { DEFAULT_RULESET, deckAndGameLines, type DraftCard, type Ruleset } from '@hadoku/shared';
 import { DeckScreen } from '@hadoku/magic-ui/screens/DeckScreen.tsx';
 import poolData from '@hadoku/magic-ui/draft/pool.json';
 import { deckFromPool, dckTextOf } from '@hadoku/magic-ui/draft/deckFromPool.ts';
@@ -56,6 +57,9 @@ const pod = {
   drafters,
   built: drafters.slice(1, 2),
 } as unknown as PodView;
+const ruleset: Ruleset | null = params.has('rules')
+  ? { ...DEFAULT_RULESET, deck: { command: 'commander', maxCopies: 1, banned: ['Sol Ring', 'Mana Crypt'] }, game: { startingLife: 30 } }
+  : null;
 const ctx = {
   pod,
   tables: [],
@@ -69,6 +73,7 @@ const ctx = {
   name: 'Fit pod',
   leader: true,
   gone: false,
+  ...(ruleset === null ? {} : { rules: ruleset.deck, ruleLines: deckAndGameLines(ruleset) }),
 } as PodContext;
 const podMs = params.get('podMs');
 const podSource: PodSource = {

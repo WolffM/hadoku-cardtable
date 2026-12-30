@@ -16,7 +16,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { magicGame, WAITING_ON_SEAT, type Look, type RoomTable, type RulesetDeck, type SeriesPhase, type TableGame } from '@hadoku/shared';
+import { deckAndGameLines, magicGame, WAITING_ON_SEAT, type Look, type RoomTable, type RulesetDeck, type SeriesPhase, type TableGame } from '@hadoku/shared';
 
 import { roomFeed } from '@hadoku/game-ui/rooms/feed.ts';
 import { latestReads } from '@hadoku/game-ui/rooms/latest.ts';
@@ -82,6 +82,8 @@ export interface PodContext {
   deckEdits?: boolean;
   /** The room ruleset's deck part, what the deck builder holds a drafted deck to. Absent: Limited's own rules. */
   rules?: RulesetDeck;
+  /** The room ruleset's deck and game rules as a player reads them (`deckAndGameLines`), what the deck builder lists beside the pool. */
+  ruleLines?: readonly string[];
 }
 
 /**
@@ -108,6 +110,7 @@ export function podContextOf(room: RoomView): PodContext {
     gone: false,
     deckEdits: room.settings.deckEdits,
     ...(room.settings.ruleset?.deck === undefined ? {} : { rules: room.settings.ruleset.deck }),
+    ruleLines: deckAndGameLines(room.settings.ruleset),
   };
 }
 

@@ -41,7 +41,10 @@
  * copies, too many points) shows on one `deck-rules` line, as the room's gate
  * words it (`DeckFacts.tsx`'s `deckRuleIssues`); a points list adds the deck's
  * total against its cap. Play still waits on the server's verdict, which
- * applies the same rules.
+ * applies the same rules. What the room changes from the format (a commander,
+ * a banned list, singleton: `deckAndGameLines`) is listed in the pool's top
+ * right (`ruleLines`, from `#/deck/<podId>`), so a drafter builds knowing it;
+ * with nothing changed, nothing is drawn and the pool keeps the width.
  *
  * ## Basics
  *
@@ -180,6 +183,8 @@ export interface DeckEditorProps {
   minMain?: number;
   /** The room's own deck rules (its ruleset's deck part), or a built deck's format's. Absent: the mode's own. */
   rules?: RulesetDeck | undefined;
+  /** The room's rules as a player reads them (`deckAndGameLines`), shown beside the pool. Empty or absent: none shown. */
+  ruleLines?: readonly string[];
   /**
    * The seat the server's check is asked about. Defaults to the drafted seat (`draftedSeat`); `build` passes its format's,
    * null for none to ask about. With none asked, a deck with `rules` is judged by them here once it is at its floor.
@@ -223,6 +228,7 @@ export const POOL_SHARE_KEY = 'cardtable.deck.pool-share';
 const BASIC_NAMES = new Set(BASIC_LAND_NAMES);
 
 const NO_FACES: readonly DraftCard[] = [];
+const NO_LINES: readonly string[] = [];
 
 /**
  * A card with no copy of its name in `pool` — a basic, or a stale save — drawn by its name, as a
@@ -317,6 +323,7 @@ export function DeckEditor({
   allowBasics = mode !== 'sideboard',
   minMain: modeMin = LIMITED_MIN_MAIN_DECK_SIZE,
   rules,
+  ruleLines = NO_LINES,
   seatOf,
   poolHead,
   searching = true,
@@ -779,94 +786,106 @@ export function DeckEditor({
       {...split.handlers}
     >
       <DropArea area="pool" over={split.over} className="deck-editor__pool ct-panel" testid="pool-area">
-        <div className="deck-editor__bar">
-          {build ? (
-            <>
-              {poolHead}
-              {!results && deck.sideboard.length > 0 && (
-                <span className="deck-editor__n" data-testid="side-count">
+        <div className="deck-editor__pool-main">
+          <div className="deck-editor__bar">
+            {build ? (
+              <>
+                {poolHead}
+                {!results && deck.sideboard.length > 0 && (
+                  <span className="deck-editor__n" data-testid="side-count">
+                    {sideboardSize(deck)}
+                  </span>
+                )}
+              </>
+            ) : (
+              <>
+                <h2 className="deck-editor__title">Your pool</h2>
+                <span className="deck-editor__n" data-testid="side-count" title="pool">
                   {sideboardSize(deck)}
                 </span>
-              )}
-            </>
-          ) : (
-            <>
-              <h2 className="deck-editor__title">Your pool</h2>
-              <span className="deck-editor__n" data-testid="side-count" title="pool">
-                {sideboardSize(deck)}
-              </span>
-            </>
-          )}
-          <div className="deck-editor__chips" role="group" aria-label="type">
-            {(
-              [
-                ['creature', 'ms-creature', 'creatures'],
-                ['spell', 'ms-instant', 'other spells'],
-                ['land', 'ms-land', 'lands'],
-              ] as const
-            ).map(([t, icon, label]) => (
+              </>
+            )}
+            <div className="deck-editor__chips" role="group" aria-label="type">
+              {(
+                [
+                  ['creature', 'ms-creature', 'creatures'],
+                  ['spell', 'ms-instant', 'other spells'],
+                  ['land', 'ms-land', 'lands'],
+                ] as const
+              ).map(([t, icon, label]) => (
+                <button
+                  key={t}
+                  type="button"
+                  className="deck-editor__chip"
+                  data-testid={`type-${t}`}
+                  aria-pressed={filter.type === t}
+                  title={label}
+                  aria-label={label}
+                  onClick={() => setFilter((f) => ({ ...f, type: f.type === t ? null : t }))}
+                >
+                  <i className={`ms ${icon}`} aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+            <div className="deck-editor__chips" role="group" aria-label="mana value">
+              {curve.map((_, mv) => (
+                <button
+                  key={mv}
+                  type="button"
+                  className="deck-editor__chip deck-editor__chip--num"
+                  data-testid={`mv-${mv}`}
+                  aria-pressed={filter.mv === mv}
+                  onClick={() => setFilter((f) => ({ ...f, mv: f.mv === mv ? null : mv }))}
+                >
+                  {mvLabel(mv)}
+                </button>
+              ))}
+            </div>
+            {rules?.points !== undefined && (
               <button
-                key={t}
                 type="button"
                 className="deck-editor__chip"
-                data-testid={`type-${t}`}
-                aria-pressed={filter.type === t}
-                title={label}
-                aria-label={label}
-                onClick={() => setFilter((f) => ({ ...f, type: f.type === t ? null : t }))}
+                data-testid="pointed-only"
+                aria-pressed={filter.pointed}
+                title="pointed cards"
+                aria-label="pointed cards"
+                onClick={() => setFilter((f) => ({ ...f, pointed: !f.pointed }))}
               >
-                <i className={`ms ${icon}`} aria-hidden="true" />
+                <span className="deck-editor__coin">P</span>
               </button>
-            ))}
+            )}
+            <span className="deck-editor__spacer" />
+            <CardSortBar sort={sort} onSort={setSort} colors={filter.colors} onColors={(colors) => setFilter((f) => ({ ...f, colors }))} counted={played} />
           </div>
-          <div className="deck-editor__chips" role="group" aria-label="mana value">
-            {curve.map((_, mv) => (
-              <button
-                key={mv}
-                type="button"
-                className="deck-editor__chip deck-editor__chip--num"
-                data-testid={`mv-${mv}`}
-                aria-pressed={filter.mv === mv}
-                onClick={() => setFilter((f) => ({ ...f, mv: f.mv === mv ? null : mv }))}
-              >
-                {mvLabel(mv)}
-              </button>
-            ))}
-          </div>
-          {rules?.points !== undefined && (
-            <button
-              type="button"
-              className="deck-editor__chip"
-              data-testid="pointed-only"
-              aria-pressed={filter.pointed}
-              title="pointed cards"
-              aria-label="pointed cards"
-              onClick={() => setFilter((f) => ({ ...f, pointed: !f.pointed }))}
-            >
-              <span className="deck-editor__coin">P</span>
-            </button>
-          )}
-          <span className="deck-editor__spacer" />
-          <CardSortBar sort={sort} onSort={setSort} colors={filter.colors} onColors={(colors) => setFilter((f) => ({ ...f, colors }))} counted={played} />
-        </div>
-        <div className="deck-editor__grid" data-testid="side-grid" ref={setPoolViewport} style={fit === null ? undefined : { flexBasis: `${fit.gridH}px` }}>
-          <div className="deck-editor__surface" style={{ transform: transformOf(panZoom.view.zoom, panZoom.view.pool) }}>
-            {shownPool.map((t) => {
-              if (!results) return <EditorCard key={`${t.key}#${t.copy}`} tile={t} from="pool" onMove={toMain} flash={flash(t, 'pool') ? landed!.n : 0} coin={coinOf(t, 'pool')} />;
-              const played = copies.get(t.face.name) ?? 0;
-              return (
-                <div key={t.key} className="deck-editor__result" data-testid="search-result" data-name={t.face.name} data-banned={ruleOf(t.face.name).copies === 0 ? '' : undefined}>
-                  <EditorCard tile={t} from="pool" onMove={toMain} flash={0} coin={coinOf(t, 'pool')} />
-                  {played > 0 && (
-                    <span className="deck-editor__badge" data-testid="result-count">
-                      ×{played}
-                    </span>
-                  )}
-                </div>
-              );
-            })}
+          <div className="deck-editor__grid" data-testid="side-grid" ref={setPoolViewport} style={fit === null ? undefined : { flexBasis: `${fit.gridH}px` }}>
+            <div className="deck-editor__surface" style={{ transform: transformOf(panZoom.view.zoom, panZoom.view.pool) }}>
+              {shownPool.map((t) => {
+                if (!results) return <EditorCard key={`${t.key}#${t.copy}`} tile={t} from="pool" onMove={toMain} flash={flash(t, 'pool') ? landed!.n : 0} coin={coinOf(t, 'pool')} />;
+                const played = copies.get(t.face.name) ?? 0;
+                return (
+                  <div key={t.key} className="deck-editor__result" data-testid="search-result" data-name={t.face.name} data-banned={ruleOf(t.face.name).copies === 0 ? '' : undefined}>
+                    <EditorCard tile={t} from="pool" onMove={toMain} flash={0} coin={coinOf(t, 'pool')} />
+                    {played > 0 && (
+                      <span className="deck-editor__badge" data-testid="result-count">
+                        ×{played}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
+        {ruleLines.length > 0 && (
+          <aside className="deck-editor__rules" data-testid="deck-rule-lines" aria-label="Rules">
+            <h2 className="deck-editor__title">Rules</h2>
+            <ul className="deck-editor__rule-list">
+              {ruleLines.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </aside>
+        )}
       </DropArea>
 
       <SplitDivider storageKey={POOL_SHARE_KEY} testid="pool-divider" label="Cards and deck" className="deck-editor__divider" measure={measurePool} place={placePool} value={layout === null || fit === null ? null : fit.gridH / layout.total} />
