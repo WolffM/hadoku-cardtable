@@ -15,7 +15,7 @@ import type { BoardCard, BoardPlayer, BoardView, StackEntry } from '../board-vie
 import { boardCard, boardPlayer, boardView } from '../board-view.testing.ts';
 import { ATTACK_BEAT_MS, boardStage, BOLT_STAGGER_MS, CUE, HIT_MS, damagePower, GLIDE_MS, REVEAL_BEAT_MS, type BoardSound } from '../motion.ts';
 import { damageSize, motionContext } from '@hadoku/ui-shell/effects';
-import { setMotionChoices } from '@hadoku/ui-shell/motion';
+import { setMotionChoices, putMarksBack } from '@hadoku/ui-shell/motion';
 
 const boardSoundsAt = (seq: number): readonly BoardSound[] => stage.cueAt<readonly BoardSound[]>(CUE.sounds, seq) ?? [];
 const lifeImpactAt = (seq: number): number | null => stage.cueAt(CUE.life, seq);
@@ -250,6 +250,7 @@ describe('installNumbers: life', () => {
     expect(lifeSpan.textContent, 'landed whole').toBe('17');
     expect(face1.textContent, 'no old value beside the counter').toBe(lifeSpan.textContent);
     expect(lifeSpan.dataset.numberLifeColour).toBe('danger');
+    putMarksBack();
     expect(lifeSpan.dataset.lifeLanded, 'it punches').toBe('punch');
     expect(canvas.style.getPropertyValue('--life-punch-ms')).toBe(`${LIFE_PUNCH_MS}ms`);
 
@@ -273,6 +274,7 @@ describe('installNumbers: life', () => {
     handle.notify(view([player(0, 20, { isViewer: true }), player(1, 20)]));
     handle.notify(view([player(0, 20, { isViewer: true }), player(1, 23)]));
     expect(lifeSpan.textContent).toBe('23');
+    putMarksBack();
     expect(lifeSpan.dataset.lifeLanded).toBe('fade');
     expect(lifeSpan.dataset.numberLifeColour).toBe('success');
     handle.dispose();
@@ -881,6 +883,7 @@ describe('installNumbers: a sweeper (the operator’s Slagstorm, 2026-10-15)', (
     expect(stage.cueAt(CUE.effects, 40), 'the spell fades once the last creature is gone').toBe(at + BOLT_STAGGER_MS + HIT_MS + EXIT_MOTIONS.shatter.ms);
 
     vi.advanceTimersByTime(HIT_MS);
+    putMarksBack();
     expect(canvas.querySelector(`[${LEAVING_GAP_ATTR}="7"]`)!.hasAttribute('data-hit-flash'), 'no copy drawn in this test: its place flashes').toBe(true);
     expect([...overlay.querySelectorAll<HTMLElement>('.effect-impact')].map((n) => [n.dataset.impact, n.dataset.colour]), 'it slams in').toEqual([['card:7:1', 'R']]);
     vi.advanceTimersByTime(BOLT_STAGGER_MS);
@@ -953,6 +956,7 @@ describe('installNumbers: a sweeper (the operator’s Slagstorm, 2026-10-15)', (
     expect(overlay.querySelector<HTMLElement>('.effect-hit[data-hit="card:9:2"]'), 'its fireball flies, at its kept place').not.toBeNull();
     expect(struck, 'nothing has landed yet').toEqual([]);
     vi.advanceTimersByTime(HIT_MS);
+    putMarksBack();
     expect(canvas.querySelector(`[${LEAVING_GAP_ATTR}="9"]`)!.hasAttribute('data-hit-flash'), 'and lands there').toBe(true);
     expect(struck, 'each death starts on its own impact').toEqual([7, 9]);
     handle.dispose();
@@ -1291,6 +1295,7 @@ describe('installNumbers: a ram', () => {
     expect(numbers(), 'the same number, not a second one').toEqual([first]);
     // The strongest last: the 2 before the 4.
     expect(first.textContent).toBe('-3');
+    putMarksBack();
     expect(first.dataset.numberBump, 'the change bumps').toBeDefined();
     expect(life.textContent, 'the counter lands the second blow whole: 19 less 2, never a point at a time').toBe('17');
 

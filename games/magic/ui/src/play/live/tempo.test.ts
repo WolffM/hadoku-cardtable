@@ -7,6 +7,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { stubBox } from '@hadoku/game-ui/fake-layout.testing.ts';
 import { readSheet, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
+import { putMarksBack } from '@hadoku/ui-shell/motion';
 
 import type { BoardCard, BoardPlayer, BoardView, StackEntry } from '../board-view.ts';
 import { boardCard, boardPlayer, boardView } from '../board-view.testing.ts';
@@ -258,6 +259,7 @@ describe('installNumbers: the same resolution again plays faster', () => {
       loop(handle, 100 + n, 20 + n);
       vi.advanceTimersByTime(HIT_MS / tempoOf(n));
       const life = canvas.querySelector<HTMLElement>('[data-player-id="0"] [data-testid="life"]')!;
+      putMarksBack();
       expect(life.dataset.lifeLanded, `loop ${n}`).toBe('punch');
       expect(life.style.getPropertyValue('--tempo')).toBe(String(tempoOf(n)));
       expect(overlay.querySelector<HTMLElement>('.board-number')?.style.getPropertyValue('--tempo')).toBe(String(tempoOf(n)));

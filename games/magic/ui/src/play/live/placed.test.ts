@@ -9,7 +9,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeRect, stubBox, stubLayout, type Box } from '@hadoku/game-ui/fake-layout.testing.ts';
 import { readSheet, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
-import { resetFrames, setMotionChoices, type Rect } from '@hadoku/ui-shell/motion';
+import { resetFrames, setMotionChoices, type Rect, putMarksBack } from '@hadoku/ui-shell/motion';
 
 // The artist table is a lazy chunk a chip's credit waits for (`draft/artists.ts`). Loaded here, with the
 // file, so the credit's own import is answered from the module cache: fetched inside a test, the half
@@ -1548,6 +1548,7 @@ describe('installPlaced: resolution (item 4, decision c)', () => {
     handle.notify(view([stackItem(9, { sourceCardId: 201 })]));
     const permanent = canvas.querySelector('[data-card-id="201"]')!;
     handle.notify(view([], [{ id: 201 }]));
+    putMarksBack();
     expect(permanent.hasAttribute(STACK_SETTLE_ATTR)).toBe(true);
     permanent.dispatchEvent(Object.assign(new Event('animationend'), { animationName: 'stack-settle' }));
     expect(permanent.hasAttribute(STACK_SETTLE_ATTR), 'once').toBe(false);
@@ -1630,6 +1631,7 @@ describe('installPlaced: an ability is drawn only when the chain halts over it',
     const source = canvas.querySelector('[data-card-id="201"]')!;
     expect(source.hasAttribute('data-shimmer'), 'no shimmer before it resolves').toBe(false);
     handle.notify(view([], [{ id: 201 }]));
+    putMarksBack();
     expect(source.hasAttribute('data-shimmer'), 'the source shimmers as it resolves').toBe(true);
     expect(canvas.querySelector('[data-placed-spell]'), 'still never drawn').toBeNull();
     vi.advanceTimersByTime(SHIMMER_MS);
@@ -1648,6 +1650,7 @@ describe('installPlaced: an ability is drawn only when the chain halts over it',
     const trigger = stackItem(9, { isAbility: true, sourceCardId: 201 });
     handle.notify(view([trigger], [{ id: 201 }]));
     handle.notify(view([], [{ id: 201 }]));
+    putMarksBack();
     expect(source.hasAttribute('data-shimmer'), 'the source shimmers as it resolves').toBe(true);
     // The sheen is the face's `::after`, so its end arrives from the face.
     const ended = (animationName: string): boolean => face.dispatchEvent(Object.assign(new Event('animationend', { bubbles: true }), { animationName }));
@@ -1660,6 +1663,7 @@ describe('installPlaced: an ability is drawn only when the chain halts over it',
     const again = stackItem(10, { isAbility: true, sourceCardId: 201 });
     handle.notify(view([again], [{ id: 201 }]));
     handle.notify(view([], [{ id: 201 }]));
+    putMarksBack();
     expect(source.hasAttribute('data-shimmer'), 'a second ability shimmers again').toBe(true);
     ended('card-shimmer');
     expect(source.hasAttribute('data-shimmer'), 'the sweep it does not run ends nothing').toBe(true);

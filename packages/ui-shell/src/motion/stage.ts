@@ -10,6 +10,7 @@
  */
 
 import { animationsOf, type Running } from './animate.ts';
+import { everyFrame } from './frame.ts';
 
 /** `unlockAt`: how far through its drawings the stage unlocks (1: once over). */
 export interface StageOptions {
@@ -198,18 +199,21 @@ export class Stage {
     });
   }
 
-  /** A look in the next frame, before it is drawn (its style pass is then done once), unless one is coming. */
+  /**
+   * A look in the next frame, among every loop's reads (`./frame.ts`): it only reads, so it shares the frame's one
+   * style pass with them rather than running in a frame callback of its own after their writes. Unless one is coming.
+   */
   private lookSoon(root: Element, beats: RootBeats): void {
     if (beats.queued) return;
     beats.queued = true;
-    let frame: number | null = null;
+    let stop: (() => void) | null = null;
     const run = (): void => {
       clearTimeout(fallback);
-      if (frame !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame);
+      stop?.();
       if (beats.queued) this.look(root, beats);
     };
     const fallback = setTimeout(run, FRAME_FALLBACK_MS);
-    if (typeof requestAnimationFrame === 'function') frame = requestAnimationFrame(run);
+    if (typeof requestAnimationFrame === 'function') stop = everyFrame(() => (run(), null));
   }
 
   private look(root: Element, beats: RootBeats): void {

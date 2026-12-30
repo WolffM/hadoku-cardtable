@@ -37,6 +37,7 @@ import { tablesClient, type Verdict } from '../screens/tables.ts';
 import { draftedSeat, cardIndex, mainSummary, libraryDeckPool, libraryDeckText, suggestBasics } from './build.ts';
 import { splitBasics } from '../draft/deckFromPool.ts';
 import { dataTransfer, dragCard } from './dragMove.testing.ts';
+import { putMarksBack } from '@hadoku/ui-shell/motion';
 
 // A card known by its name is answered as the server answers it (`GET /api/cards/art`).
 beforeEach(serveNamedArt);
@@ -361,6 +362,7 @@ describe('DeckEditor — limited', () => {
     const inDeck = within(screen.getByTestId('main-grid')).getAllByTestId('card');
     expect(inDeck.map((c) => c.querySelector('.card__name')!.textContent)).toEqual([name]);
     // The card that landed flashes there.
+    putMarksBack();
     expect(inDeck[0]!.closest('[data-flash]')).not.toBeNull();
 
     fireEvent.click(inDeck[0]!);

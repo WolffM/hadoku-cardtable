@@ -28,6 +28,7 @@ import { boardFromFixture, loadPackets } from './fixtures.ts';
 import { foldPackets } from './fold.ts';
 import { expectWirePackets, isAnnotationKey, type WireObject } from './wire.ts';
 import { BOARD_CSS, CANVAS_CSS, CARD_CSS, FLIGHT_CSS, TEST_ART, TEST_IDS, dragCard, fixture, renderBoard, spyInteraction, turnOf, useBoardTest, viewWithArt } from './board.testing.ts';
+import { putMarksBack } from '@hadoku/ui-shell/motion';
 
 /**
  * The inspector is lane D's and is NOT stubbed — the real module mounts and the
@@ -879,6 +880,7 @@ describe('BoardInteraction', () => {
     const refusal = (seq: number) => createElement(Board, { view, interaction: { ...interaction, refused: { card: id, seq } }, boardLayout: 'type-separated' });
     const { container, rerender } = render(refusal(1));
     const card = container.querySelector<HTMLElement>(`[data-board-card="${id}"]`)!;
+    putMarksBack();
     expect(card.hasAttribute('data-refused'), 'the refused card is marked').toBe(true);
     const seen = new MutationObserver(() => undefined);
     seen.observe(card, { attributeFilter: ['data-refused'] });
@@ -886,6 +888,7 @@ describe('BoardInteraction', () => {
       rerender(refusal(seq));
       expect(seen.takeRecords().length, `refusal ${seq} writes the mark again`).toBeGreaterThan(0);
       expect(container.querySelector(`[data-board-card="${id}"]`), 'on the same card').toBe(card);
+      putMarksBack();
       expect(card.hasAttribute('data-refused'), 'and the card stays marked').toBe(true);
     }
     seen.disconnect();

@@ -5,7 +5,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { stubLayout } from '@hadoku/game-ui/fake-layout.testing.ts';
-import { setMotionChoices } from '@hadoku/ui-shell/motion';
+import { setMotionChoices, putMarksBack } from '@hadoku/ui-shell/motion';
 import { motionContext } from '@hadoku/ui-shell/effects';
 
 import type { BoardCard, BoardPlayer, BoardView, StackEntry } from '../board-view.ts';
@@ -115,10 +115,13 @@ describe('impactBadge', () => {
     const el = badge(7);
     const after = (fn: () => void, ms: number): void => void setTimeout(fn, ms);
     impactBadge(el, { cardId: 7, from: { power: 2, toughness: 2 }, to: { power: 4, toughness: 2 } }, after, motionContext(el, { reduced: false }));
+    putMarksBack();
     expect(el.dataset.ptImpact).toBe('up');
     expect(el.dataset.ptMoved, 'the badge names what moved: power, not toughness').toBe('power');
     vi.advanceTimersByTime(PT_IMPACT_MS / 2);
     impactBadge(el, { cardId: 7, from: { power: 4, toughness: 2 }, to: { power: 2, toughness: 0 } }, after, motionContext(el, { reduced: true }));
+    // The end of the impact's task puts its mark back, before any timer can run.
+    putMarksBack();
     vi.advanceTimersByTime(PT_IMPACT_MS / 2);
     expect(el.dataset.ptImpact, 'the first impact’s clear does not end the second').toBe('down');
     expect(el.dataset.ptMoved).toBe('power toughness');
@@ -149,12 +152,14 @@ describe('installNumbers: power and toughness', () => {
     expect(overlay.querySelector('.effect-hit'), 'no fireball').toBeNull();
     expect(glints(overlay), 'the first glints at once, over its own face').toEqual(['up 290px,330px 60pxx84px']);
     expect(held, 'the first lands at once, the second is held for its beat').toEqual(['hold 7 2/2', 'release 7', 'hold 9 1/1']);
+    putMarksBack();
     expect(badge(7).dataset.ptImpact).toBe('up');
     expect(badge(9).hasAttribute('data-pt-impact'), 'the next waits its beat').toBe(false);
 
     vi.advanceTimersByTime(BEAT_STAGGER_MS);
     expect(glints(overlay)).toEqual(['up 290px,330px 60pxx84px', 'up 390px,330px 60pxx84px']);
     expect(held).toContain('release 9');
+    putMarksBack();
     expect(badge(9).dataset.ptImpact).toBe('up');
 
     vi.advanceTimersByTime(PT_IMPACT_MS);
@@ -171,6 +176,7 @@ describe('installNumbers: power and toughness', () => {
     handle.notify(view([player(0, [gatekeeper], true), player(1, [creature(7, 3, 3)])], [item(41, 8)]));
     handle.notify(view([player(0, [gatekeeper], true), player(1, [creature(7, 1, 1)])]));
     expect(glints(overlay)).toEqual(['down 290px,330px 60pxx84px']);
+    putMarksBack();
     expect(badge(7).dataset.ptImpact).toBe('down');
     handle.dispose();
     expect(glints(overlay), 'a board taken down leaves no glint').toEqual([]);
@@ -233,6 +239,7 @@ describe('a P/T change with Card motion off', () => {
     const change: PTChange = { cardId: 7, from: { power: 2, toughness: 2 }, to: { power: 3, toughness: 3 } };
     badgeImpact(overlay, badge(7), change, after);
     glint(overlay, canvas.querySelector('[data-board-card="7"] > .board-card__face')!, change, after);
+    putMarksBack();
     expect(badge(7).dataset.ptImpact).toBe('up');
     expect(badge(7).hasAttribute('data-pt-impact-reduced'), 'the badge’s reduced impact').toBe(true);
     const drawn = overlay.querySelector<HTMLElement>('.pt-glint');

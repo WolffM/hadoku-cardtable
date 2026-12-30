@@ -561,35 +561,60 @@ describe('restartMark', () => {
   };
   const end = (el: Element, animationName: string) => el.dispatchEvent(Object.assign(new Event('animationend'), { animationName }));
 
-  it('takes the mark off, flushes style once, and puts it back with its value', () => {
+  it('takes the mark off now and puts it back with its value at the end of the task, after a style pass and no box read', async () => {
     const el = document.createElement('div');
     el.setAttribute('data-bump', 'old');
     const log: string[] = [];
-    Object.defineProperty(el, 'offsetWidth', { get: () => (log.push(`flush, mark ${String(el.getAttribute('data-bump'))}`), 0) });
+    Object.defineProperty(el, 'offsetWidth', { get: () => (log.push('box read'), 0) });
+    const styled = vi.spyOn(window, 'getComputedStyle').mockImplementation((target) => (log.push(`style pass, mark ${String((target as Element).getAttribute('data-bump'))}`), {} as CSSStyleDeclaration));
     const t = timer();
     restartMark(el, 'data-bump', { value: 'loss', ms: 300, after: t.after });
-    expect(log).toEqual(['flush, mark null']);
+    expect(el.hasAttribute('data-bump'), 'off at once').toBe(false);
+    await Promise.resolve();
+    expect(log).toEqual(['style pass, mark null']);
     expect(el.getAttribute('data-bump')).toBe('loss');
     expect(t.lengths).toEqual([300]);
     t.due[0]!();
     expect(el.hasAttribute('data-bump')).toBe(false);
+    styled.mockRestore();
   });
 
-  it('an older restart’s end never takes off a newer one’s mark', () => {
+  it("a burst of restarts in one task shares its style pass: every mark is off before any comes back", async () => {
+    const els = [0, 1, 2].map(() => document.createElement('div'));
+    const log: string[] = [];
+    const styled = vi.spyOn(window, 'getComputedStyle').mockImplementation(() => (log.push(`pass, ${els.filter((e) => e.hasAttribute('data-hit')).length} on`), {} as CSSStyleDeclaration));
+    for (const el of els) restartMark(el, 'data-hit', { ms: 300, after: () => undefined });
+    await Promise.resolve();
+    expect(log.every((l) => l === 'pass, 0 on'), 'no mark back on before the passes are done').toBe(true);
+    expect(els.every((el) => el.hasAttribute('data-hit'))).toBe(true);
+    styled.mockRestore();
+  });
+
+  it('a mark ended before the task is over stays off', async () => {
+    const el = document.createElement('div');
+    const stop = restartMark(el, 'data-bump', { ms: 300, after: () => undefined });
+    stop();
+    await Promise.resolve();
+    expect(el.hasAttribute('data-bump')).toBe(false);
+  });
+
+  it('an older restart’s end never takes off a newer one’s mark', async () => {
     const el = document.createElement('div');
     const t = timer();
     restartMark(el, 'data-bump', { ms: 300, after: t.after });
     restartMark(el, 'data-bump', { ms: 300, after: t.after });
+    await Promise.resolve();
     t.due[0]!();
     expect(el.getAttribute('data-bump'), 'the newer one is still on').toBe('');
     t.due[1]!();
     expect(el.hasAttribute('data-bump')).toBe(false);
   });
 
-  it('with onEnd, the named animation’s end takes it off, another’s does not, and the clock is the backstop', () => {
+  it('with onEnd, the named animation’s end takes it off, another’s does not, and the clock is the backstop', async () => {
     const el = document.createElement('div');
     const t = timer();
     restartMark(el, 'data-settle', { ms: 900, after: t.after, onEnd: 'settle' });
+    await Promise.resolve();
     end(el, 'other');
     expect(el.hasAttribute('data-settle')).toBe(true);
     end(el, 'settle');
@@ -599,7 +624,7 @@ describe('restartMark', () => {
     expect(el.hasAttribute('data-settle'), 'never shown: the backstop ends it').toBe(false);
   });
 
-  it('a restart a newer one superseded lets go of its animationend listener once its end reaches it', () => {
+  it('a restart a newer one superseded lets go of its animationend listener once its end reaches it', async () => {
     const el = document.createElement('div');
     const added = vi.spyOn(el, 'addEventListener');
     const removed = vi.spyOn(el, 'removeEventListener');
@@ -620,12 +645,13 @@ describe('restartMark', () => {
     expect(el.hasAttribute('data-settle')).toBe(false);
     restartMark(el, 'data-settle', { ms: 900, after: t.after, onEnd: 'settle' });
     restartMark(el, 'data-settle', { ms: 900, after: t.after, onEnd: 'settle' });
+    await Promise.resolve();
     t.due[2]!();
     expect(listening.size, 'the superseded one’s backstop drops its own listener').toBe(1);
     expect(el.getAttribute('data-settle'), 'and leaves the newer mark on').toBe('');
   });
 
-  it('cancel takes the mark off at once, unless a newer restart has it', () => {
+  it('cancel takes the mark off at once, unless a newer restart has it', async () => {
     const el = document.createElement('div');
     const t = timer();
     const cancel = restartMark(el, 'data-bump', { ms: 300, after: t.after });
@@ -634,14 +660,16 @@ describe('restartMark', () => {
     const older = restartMark(el, 'data-bump', { ms: 300, after: t.after });
     restartMark(el, 'data-bump', { ms: 300, after: t.after });
     older();
+    await Promise.resolve();
     expect(el.hasAttribute('data-bump')).toBe(true);
   });
 
-  it('marks of different attributes on one element are their own', () => {
+  it('marks of different attributes on one element are their own', async () => {
     const el = document.createElement('div');
     const t = timer();
     restartMark(el, 'data-a', { ms: 300, after: t.after });
     restartMark(el, 'data-b', { ms: 300, after: t.after });
+    await Promise.resolve();
     t.due[0]!();
     expect([el.hasAttribute('data-a'), el.hasAttribute('data-b')]).toEqual([false, true]);
   });
