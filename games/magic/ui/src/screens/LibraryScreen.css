@@ -108,6 +108,21 @@
   overflow-wrap: anywhere;
 }
 
+/* A cube's name and art open its page (its list, and a Cube Cobra cube's analysis). */
+.inventory__name,
+.inventory__name:visited {
+  color: inherit;
+  text-decoration: none;
+}
+
+a.inventory__name:hover {
+  text-decoration: underline;
+}
+
+.inventory__open {
+  display: contents;
+}
+
 .inventory__meta {
   color: var(--color-text-secondary);
   font-size: 0.82em;

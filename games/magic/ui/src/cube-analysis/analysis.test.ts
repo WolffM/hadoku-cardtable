@@ -2,10 +2,10 @@
  * The analysis page's arithmetic: the keep score, the trim plan, asfans, tallies and the link parse.
  */
 import { describe, expect, it } from 'vitest';
-import type { AnalysisCard, CubeDraftRecord } from '@hadoku/shared';
+import type { AnalysisCard, CubeDraftRecord, DraftCard } from '@hadoku/shared';
 
 import { asfan, byKeep, mainboardRate, matrix, mean, percentiles, pickRate, scoreCards, tally, trimPlan, MIN_DRAFTED, MIN_SEEN } from './analysis.ts';
-import { cubeCobraIdOf } from './CubeAnalysisScreen.tsx';
+import { cubeCobraIdOf, listCardsOf, listColumns } from './CubeAnalysisScreen.tsx';
 
 let n = 0;
 function card(name: string, over: Partial<AnalysisCard> = {}): AnalysisCard {
@@ -135,5 +135,26 @@ describe('cubeCobraIdOf', () => {
     expect(cubeCobraIdOf('  thyeggman ')).toBe('thyeggman');
     expect(cubeCobraIdOf('not a cube')).toBeNull();
     expect(cubeCobraIdOf('')).toBeNull();
+  });
+});
+
+describe('the list', () => {
+  it("files a stored cube's cards by the rules a Cube Cobra cube's are filed by", () => {
+    const stored = (name: string, colors: DraftCard['colors'], typeLine: string, manaValue: number): DraftCard => ({ cardId: name, name, colors, typeLine, manaValue, manaCost: [], oracleText: '', setCode: 'x', collectorNumber: '1', rarity: 'common' });
+    const listed = listCardsOf([stored('Bolt', ['R'], 'Instant', 1), stored('Lotus', [], 'Artifact', 0), stored('Tundra', [], 'Land — Plains Island', 0), stored('Kolaghan', ['B', 'R'], 'Legendary Creature — Dragon', 6)]);
+    expect(listed.map((c) => [c.name, c.bucket, c.type])).toEqual([
+      ['Bolt', 'R', 'Instant'],
+      ['Lotus', 'C', 'Artifact'],
+      ['Tundra', 'L', 'Land'],
+      ['Kolaghan', 'M', 'Creature'],
+    ]);
+  });
+
+  it('draws a column per colour present, each by type, then mana value, then name', () => {
+    const columns = listColumns([card('Shock', { type: 'Instant', cmc: 1 }), card('Goblin', { cmc: 1 }), card('Ogre', { cmc: 3 }), card('Bear', { cmc: 1 }), card('Ponder', { bucket: 'U', type: 'Sorcery' })]);
+    expect(columns.map(([b, of]) => [b, of.map((c) => c.name)])).toEqual([
+      ['U', ['Ponder']],
+      ['R', ['Bear', 'Goblin', 'Ogre', 'Shock']],
+    ]);
   });
 });

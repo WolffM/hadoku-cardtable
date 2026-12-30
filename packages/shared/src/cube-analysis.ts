@@ -17,6 +17,22 @@ export type AnalysisBucket = (typeof ANALYSIS_BUCKETS)[number];
 export const ANALYSIS_TYPES = ['Land', 'Creature', 'Planeswalker', 'Battle', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Other'] as const;
 export type AnalysisType = (typeof ANALYSIS_TYPES)[number];
 
+/** The first of {@link ANALYSIS_TYPES} the front face's type line holds: an Artifact Creature is a Creature, an Artifact Land a Land. */
+export function analysisType(typeLine: string): AnalysisType {
+  const front = typeLine.split('//')[0] ?? '';
+  return ANALYSIS_TYPES.find((t) => t !== 'Other' && new RegExp(`\\b${t}\\b`).test(front)) ?? 'Other';
+}
+
+/** Where a card files: where its cube's owner filed it when they did, else a land, colourless, gold or its one colour. */
+export function analysisBucket(colors: readonly string[], typeLine: string, filed: AnalysisBucket | null = null): AnalysisBucket {
+  if (filed !== null) return filed;
+  if (/\bLand\b/.test(typeLine)) return 'L';
+  const own = ANALYSIS_BUCKETS.slice(0, 5).filter((c) => colors.includes(c));
+  if (own.length === 0) return 'C';
+  if (own.length > 1) return 'M';
+  return own[0]!;
+}
+
 /** How this cube's own drafts on Cube Cobra treated a card. */
 export const CubeDraftRecordSchema = z.strictObject({
   picks: z.number().int().nonnegative(),

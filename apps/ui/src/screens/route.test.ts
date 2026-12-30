@@ -60,6 +60,16 @@ describe('parseRoute', () => {
     }
   });
 
+  it("reads one cube's page from the Cubes tab, and its view", () => {
+    expect(parseRoute('#/library/cubes/cc-LSVCube')).toEqual({ kind: 'library', tab: 'cubes', cubeId: 'cc-LSVCube' });
+    expect(parseRoute('#/library/cubes/cc-LSVCube/table')).toEqual({ kind: 'library', tab: 'cubes', cubeId: 'cc-LSVCube', view: 'table' });
+    expect(parseRoute('#/library/cubes/vintage/BAD%20VIEW')).toEqual({ kind: 'library', tab: 'cubes', cubeId: 'vintage' });
+    expect(parseRoute('#/library/cubes/%20')).toEqual({ kind: 'library', tab: 'cubes' });
+    for (const route of [{ kind: 'library', tab: 'cubes', cubeId: 'cc-Small Magic' }, { kind: 'library', tab: 'cubes', cubeId: 'cc-LSVCube', view: 'cuts' }] as const) {
+      expect(parseRoute(routeHash(route)), JSON.stringify(route)).toEqual(route);
+    }
+  });
+
   it("is the Library's Decks tab for a tab or a cube it does not know", () => {
     for (const hash of ['#/library/nonsense', '#/library/cube', '#/library/cube/', '#/library/cube/a/b', '#/library/decks']) {
       expect(parseRoute(hash), hash).toEqual({ kind: 'library' });

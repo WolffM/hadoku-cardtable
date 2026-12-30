@@ -1,5 +1,12 @@
 /*
- * `#/analysis/<id>[/<tab>]`: a Cube Cobra cube's analysis, for trimming it. Edits stay on Cube Cobra;
+ * A cube's page: its card list and, for a Cube Cobra cube, its analysis for trimming it.
+ *
+ * `#/library/cubes/<id>[/<view>]` (`CubePage`) is the page a Cubes tab tile opens, for any cube by
+ * its own id. A Cube Cobra cube's is the analysis below, its list read from Cube Cobra like the rest;
+ * any other cube (a pasted list, the shortlist) has only its list, as the server holds it. Nothing
+ * here edits a cube: a Cube Cobra cube's edits are made on Cube Cobra.
+ *
+ * `#/analysis/<id>[/<tab>]`: a Cube Cobra cube's analysis, for any cube on Cube Cobra. Edits stay on Cube Cobra;
  * this page reads what Cube Cobra knows (`GET /api/cubecobra/analysis/:id`) and lays it out to
  * choose cuts by: Cube Cobra's own analysis tabs, and a Cuts tab that ranks every card by the keep
  * score (`analysis.ts`) and plans the cuts down to a target size, colour by colour.
@@ -8,13 +15,14 @@
  * The cards a person marks to cut are kept in this browser, per cube.
  */
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { ANALYSIS_BUCKETS, ANALYSIS_TYPES, CubeAnalysisSchema, type AnalysisBucket, type AnalysisCard, type CubeAnalysis } from '@hadoku/shared';
+import { analysisBucket, analysisType, ANALYSIS_BUCKETS, ANALYSIS_TYPES, CubeAnalysisSchema, type AnalysisBucket, type AnalysisCard, type CubeAnalysis, type CubeListing, type DraftCard } from '@hadoku/shared';
 import { useChromeShell } from '@hadoku/ui-shell/chrome/shell';
 import { apiUrl, bodyOf, getJson, serverMessage } from '@hadoku/game-ui/http.ts';
 import { useLoad } from '@hadoku/game-ui/load.ts';
-import { navigate, routeHash } from '@hadoku/game-ui/screens/route.ts';
+import { navigate, routeHash, type Route } from '@hadoku/game-ui/screens/route.ts';
 
 import { ColorSymbol } from '../components/ColorSymbol.tsx';
+import { cardImageUrl } from '../draft/cardImage.ts';
 import { poolsClient } from '../rooms/api.ts';
 import { HomeHead } from '../screens/HomeHead.tsx';
 import {
@@ -41,6 +49,7 @@ import './CubeAnalysis.css';
 const CUBE_COBRA = 'https://cubecobra.com';
 
 export const ANALYSIS_TABS = [
+  { tab: 'list', label: 'List' },
   { tab: 'glance', label: 'At a glance' },
   { tab: 'cuts', label: 'Cuts' },
   { tab: 'averages', label: 'Averages' },
@@ -62,17 +71,24 @@ export async function fetchAnalysis(cube: string, fresh: boolean): Promise<CubeA
   return CubeAnalysisSchema.parse(body);
 }
 
-export function CubeAnalysisScreen({ cube, tab }: { cube?: string; tab?: string }) {
+/** Where each tab of the page is: `#/analysis/<id>/<tab>` unless the page is a Library cube's. */
+type TabAddress = (tab: AnalysisTab | undefined) => Route;
+const LIBRARY_CUBES: Route = { kind: 'library', tab: 'cubes' };
+const BACK_TO_CUBES = { to: LIBRARY_CUBES, label: 'Cubes' };
+
+export function CubeAnalysisScreen({ cube, tab, at, imported }: { cube?: string; tab?: string; at?: TabAddress; imported?: CubeListing }) {
   const shellRef = useChromeShell('fit');
   const [fresh, setFresh] = useState(0);
   const loaded = useLoad(cube === undefined ? null : () => fetchAnalysis(cube, fresh > 0), [cube, fresh]);
-  const current: AnalysisTab = ANALYSIS_TABS.find((t) => t.tab === tab)?.tab ?? 'glance';
+  const current: AnalysisTab = ANALYSIS_TABS.find((t) => t.tab === tab)?.tab ?? 'list';
   const analysis = loaded.value;
-  const stats = useImportedCube(cube);
+  const stats = useImportedCube(cube, imported);
+  const address: TabAddress = at ?? ((t) => (cube === undefined ? { kind: 'cube-analysis' } : { kind: 'cube-analysis', cube, ...(t === undefined ? {} : { tab: t }) }));
   return (
     <div ref={shellRef} className="shell shell--fit cube-analysis" data-testid="cube-analysis">
       <HomeHead
-        title={analysis?.name ?? 'Cube analysis'}
+        title={analysis?.name ?? imported?.name ?? 'Cube analysis'}
+        {...(imported === undefined ? {} : { back: BACK_TO_CUBES })}
         tools={
           cube !== undefined && (
             <>
@@ -97,7 +113,7 @@ export function CubeAnalysisScreen({ cube, tab }: { cube?: string; tab?: string 
               <a
                 key={t.tab}
                 className="cube-analysis__tab"
-                href={routeHash({ kind: 'cube-analysis', cube, ...(t.tab === 'glance' ? {} : { tab: t.tab }) })}
+                href={routeHash(address(t.tab === 'list' ? undefined : t.tab))}
                 aria-current={t.tab === current ? 'page' : undefined}
                 data-testid={`cube-analysis-tab-${t.tab}`}
               >
@@ -122,9 +138,9 @@ export function CubeAnalysisScreen({ cube, tab }: { cube?: string; tab?: string 
 }
 
 /** Our id for the Cube Cobra cube `cube` when it is imported here and drafted, so its card statistics exist; else null. */
-function useImportedCube(cube: string | undefined): string | null {
+function useImportedCube(cube: string | undefined, known: CubeListing | undefined): string | null {
   const cubes = useLoad(
-    cube === undefined
+    cube === undefined || known !== undefined
       ? null
       : () =>
           poolsClient()
@@ -137,7 +153,59 @@ function useImportedCube(cube: string | undefined): string | null {
     [cube],
   );
   const wanted = cube?.toLowerCase();
+  if (known !== undefined) return (known.usage?.drafts ?? 0) > 0 ? known.id : null;
   return cubes.value?.find((c) => c.cubeCobraId?.toLowerCase() === wanted && (c.usage?.drafts ?? 0) > 0)?.id ?? null;
+}
+
+/**
+ * A Cubes tab tile's page: a Cube Cobra cube's analysis, list first, or any other cube's list.
+ * `view` is the analysis tab; a cube with only its list has no other.
+ */
+export function CubePage({ cubeId, view }: { cubeId: string; view?: string }) {
+  const cubes = useLoad(() => poolsClient().listCubes(), []);
+  const listing = cubes.value?.find((c) => c.id === cubeId);
+  if (listing?.cubeCobraId != null) {
+    const ccId = listing.cubeCobraId;
+    return <CubeAnalysisScreen cube={ccId} tab={view} imported={listing} at={(t) => ({ kind: 'library', tab: 'cubes', cubeId, ...(t === undefined ? {} : { view: t }) })} />;
+  }
+  return <StoredCubeScreen cubeId={cubeId} listing={listing ?? null} error={cubes.error ?? (cubes.value !== null && listing === undefined ? 'There is no such cube.' : null)} />;
+}
+
+/** The stored cards as the list draws them, filed by the same rules a Cube Cobra cube's are. */
+export function listCardsOf(cards: readonly DraftCard[]): ListCard[] {
+  return cards.map((c) => ({ name: c.name, scryfallId: c.scryfallId ?? null, cmc: c.manaValue, typeLine: c.typeLine, bucket: analysisBucket(c.colors, c.typeLine), type: analysisType(c.typeLine) }));
+}
+
+/** A cube that is not Cube Cobra's: its list as the server holds it, and nothing to analyse. */
+function StoredCubeScreen({ cubeId, listing, error }: { cubeId: string; listing: CubeListing | null; error: string | null }) {
+  const shellRef = useChromeShell('fit');
+  const cards = useLoad(
+    listing === null
+      ? null
+      : () =>
+          poolsClient()
+            .cubeCards(cubeId)
+            .then((held) => {
+              if (held === null) throw new Error("Could not load the cube's cards");
+              return held;
+            }),
+    [cubeId, listing === null],
+  );
+  const failed = error ?? cards.error;
+  return (
+    <div ref={shellRef} className="shell shell--fit cube-analysis" data-testid="cube-page">
+      <HomeHead title={listing?.name ?? 'Cube'} back={BACK_TO_CUBES} />
+      <main className="cube-analysis__body">
+        {failed !== null && (
+          <p className="ct-error" role="alert" data-testid="cube-page-error">
+            {failed}
+          </p>
+        )}
+        {failed === null && cards.value === null && <p className="cube-analysis__loading" data-testid="cube-page-loading" aria-busy="true" />}
+        {cards.value !== null && <CubeList cards={listCardsOf(cards.value)} />}
+      </main>
+    </div>
+  );
 }
 
 /** The box that asks which cube, and the Cube Cobra cubes imported here. */
@@ -201,6 +269,7 @@ function Analysis({ analysis, tab }: { analysis: CubeAnalysis; tab: AnalysisTab 
           Cube Cobra did not answer: {analysis.missing.map((p) => PART_NAME[p]).join(', ')}
         </p>
       )}
+      {tab === 'list' && <CubeList cards={analysis.cards} />}
       {tab === 'glance' && <Glance analysis={analysis} onPick={pick} />}
       {tab === 'cuts' && <Cuts analysis={analysis} scored={scored} />}
       {tab === 'averages' && <Averages cards={analysis.cards} />}
@@ -801,4 +870,94 @@ function Archetypes({ analysis }: { analysis: CubeAnalysis }) {
       </ul>
     </Card>
   );
+}
+
+// ── List ──────────────────────────────────────────────────────────────
+
+/** What the list draws of a card: a Cube Cobra cube's analysis card, or a stored cube's card filed the same way. */
+export type ListCard = Pick<AnalysisCard, 'name' | 'scryfallId' | 'cmc' | 'typeLine' | 'bucket' | 'type'>;
+
+/** Each column's cards in the order the list draws them: by type, then mana value, then name. */
+export function listColumns(cards: readonly ListCard[]): [AnalysisBucket, ListCard[]][] {
+  const typeOrder = (c: ListCard) => ANALYSIS_TYPES.indexOf(c.type);
+  return ANALYSIS_BUCKETS.flatMap((b): [AnalysisBucket, ListCard[]][] => {
+    const of = cards.filter((c) => c.bucket === b).sort((x, y) => typeOrder(x) - typeOrder(y) || x.cmc - y.cmc || x.name.localeCompare(y.name));
+    return of.length === 0 ? [] : [[b, of]];
+  });
+}
+
+/**
+ * The whole list, read only: a column per colour as Cube Cobra lays a list out, or every card's
+ * picture. A name pointed at shows its card.
+ */
+function CubeList({ cards }: { cards: readonly ListCard[] }) {
+  const [view, setView] = useState<'table' | 'images'>('table');
+  const [query, setQuery] = useState('');
+  const [shown, setShown] = useState<{ card: ListCard; x: number; y: number } | null>(null);
+  const q = query.trim().toLowerCase();
+  const columns = listColumns(q === '' ? cards : cards.filter((c) => c.name.toLowerCase().includes(q) || c.typeLine.toLowerCase().includes(q)));
+  const shownUrl = shown === null ? null : cardImageUrl(shown.card.scryfallId ?? undefined);
+  return (
+    <Card title={`List · ${cards.length}`} wide testId="cube-list">
+      <div className="cube-analysis__controls">
+        <span className="cube-analysis__chips" role="group" aria-label="View">
+          {(['table', 'images'] as const).map((v) => (
+            <button key={v} type="button" className="cube-analysis__chip" aria-pressed={view === v} onClick={() => setView(v)} data-testid={`cube-list-view-${v}`}>
+              {v === 'table' ? 'Table' : 'Images'}
+            </button>
+          ))}
+        </span>
+        <input type="search" placeholder="Card or type" aria-label="Card or type" value={query} onChange={(e) => setQuery(e.target.value)} data-testid="cube-list-search" />
+      </div>
+      {view === 'table' ? (
+        <div className="cube-analysis__scroll">
+          <div className="cube-analysis__columns" onPointerLeave={() => setShown(null)}>
+            {columns.map(([bucket, of]) => (
+              <section key={bucket} className="cube-analysis__column" aria-label={BUCKET_NAME[bucket]} data-testid={`cube-list-column-${bucket}`}>
+                <h3 className="cube-analysis__colhead">
+                  <BucketMark bucket={bucket} /> {BUCKET_NAME[bucket]} <span className="cube-analysis__dim">{of.length}</span>
+                </h3>
+                <ul className="cube-analysis__entries">
+                  {of.map((c, i) => (
+                    <li
+                      key={`${c.name}-${i}`}
+                      className="cube-analysis__entry"
+                      onPointerEnter={(e) => setShown({ card: c, x: e.clientX, y: e.clientY })}
+                      onPointerLeave={() => setShown(null)}
+                    >
+                      {c.name}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+        </div>
+      ) : (
+        columns.map(([bucket, of]) => (
+          <section key={bucket} className="cube-analysis__spoiler" aria-label={BUCKET_NAME[bucket]}>
+            <h3 className="cube-analysis__colhead">
+              <BucketMark bucket={bucket} /> {BUCKET_NAME[bucket]} <span className="cube-analysis__dim">{of.length}</span>
+            </h3>
+            <div className="cube-analysis__images">
+              {of.map((c, i) => (
+                <SpoilerImage key={`${c.name}-${i}`} card={c} />
+              ))}
+            </div>
+          </section>
+        ))
+      )}
+      {view === 'table' && shown !== null && shownUrl !== null && (
+        <img className="cube-analysis__peek" src={shownUrl} alt={shown.card.name} onError={() => setShown(null)} style={{ left: shown.x + 24, top: Math.max(8, Math.min(shown.y - 120, window.innerHeight - 360)) }} />
+      )}
+    </Card>
+  );
+}
+
+/** A card's picture, or its name where it has none or the picture fails. */
+function SpoilerImage({ card }: { card: ListCard }) {
+  const [failed, setFailed] = useState(false);
+  const url = cardImageUrl(card.scryfallId ?? undefined);
+  if (url === null || failed) return <span className="cube-analysis__noimage">{card.name}</span>;
+  return <img className="cube-analysis__image" src={url} alt={card.name} loading="lazy" decoding="async" onError={() => setFailed(true)} />;
 }

@@ -42,6 +42,7 @@
  *   `#/library`          the Library's Decks tab: every deck you built or drafted (wave 125)
  *   `#/library/cube/<name>`  the Decks tab, narrowed to the decks drafted from that cube
  *   `#/library/cubes`    the Cubes tab: every cube, and the imported ones refreshed, deleted, imported (AF305 §B)
+ *   `#/library/cubes/<id>[/<view>]`  one cube's page, by its id: its card list, and a Cube Cobra cube's analysis
  *   `#/library/cards`    the Cards tab
  *   `#/analysis`         a Cube Cobra cube's analysis, for trimming it: the box that asks which cube
  *   `#/analysis/<id>[/<tab>]`  that cube's analysis (a Cube Cobra short id or id), on one of its tabs
@@ -121,8 +122,10 @@ export type Route =
   /** LEGACY: the Library's Cubes tab. */
   | { kind: 'inventory' }
   /** The Library: no `tab` is its Decks tab, `cube` narrows that tab to the decks drafted from the cube of that name. */
-  | { kind: 'library'; tab?: LibraryTab; cube?: never }
-  | { kind: 'library'; cube: string; tab?: never }
+  | { kind: 'library'; tab?: LibraryTab; cube?: never; cubeId?: never; view?: never }
+  | { kind: 'library'; cube: string; tab?: never; cubeId?: never; view?: never }
+  /** One cube's page from the Cubes tab: `cubeId` is the cube's own id, `view` one of the page's tabs, absent its first. */
+  | { kind: 'library'; tab: 'cubes'; cubeId: string; view?: string; cube?: never }
   /** A Rally pick option's page in Rally's frame: no header, no room (cardtable#24). */
   | { kind: 'rally-embed'; catalogue: string; id: string; view: string }
   /** A Cube Cobra cube's analysis: `cube` is its Cube Cobra id, absent the box that asks for one; `tab` one of the page's tabs, absent its first. */
@@ -156,6 +159,12 @@ export function parseRoute(hash: string): Route {
   const parts = path.split('/');
   if (parts[0] === 'library') {
     if (parts.length === 2 && LIBRARY_TABS.includes(parts[1]!)) return { kind: 'library', tab: parts[1] as LibraryTab };
+    if ((parts.length === 3 || parts.length === 4) && parts[1] === 'cubes') {
+      const cubeId = decodeSegment(parts[2]!);
+      if (cubeId === '') return { kind: 'library', tab: 'cubes' };
+      const view = parts[3];
+      return view !== undefined && TABLE_STEP.test(view) ? { kind: 'library', tab: 'cubes', cubeId, view } : { kind: 'library', tab: 'cubes', cubeId };
+    }
     const cube = parts.length === 3 && parts[1] === 'cube' ? decodeSegment(parts[2]!) : '';
     return cube === '' ? { kind: 'library' } : { kind: 'library', cube };
   }
@@ -251,6 +260,7 @@ export function routeHash(route: Route): string {
       return '#/inventory';
     case 'library':
       if (route.cube !== undefined) return `#/library/cube/${encodeURIComponent(route.cube)}`;
+      if (route.cubeId !== undefined) return `#/library/cubes/${encodeURIComponent(route.cubeId)}${route.view === undefined ? '' : `/${route.view}`}`;
       return route.tab === undefined ? '#/library' : `#/library/${route.tab}`;
     case 'cube-analysis':
       if (route.cube === undefined) return '#/analysis';

@@ -26,6 +26,7 @@ import { ConstructedScreen, RoomRoute } from './RoomRoute.tsx';
 const DeckScreen = lazyComponent(() => import('@hadoku/magic-ui/screens/DeckScreen.tsx').then((m) => m.DeckScreen));
 const LibraryScreen = lazyComponent(() => import('@hadoku/magic-ui/screens/LibraryScreen.tsx').then((m) => m.LibraryScreen));
 const CubeAnalysisScreen = lazyComponent(() => import('@hadoku/magic-ui/cube-analysis/CubeAnalysisScreen.tsx').then((m) => m.CubeAnalysisScreen));
+const CubePage = lazyComponent(() => import('@hadoku/magic-ui/cube-analysis/CubeAnalysisScreen.tsx').then((m) => m.CubePage));
 import { LobbyScreen } from './LobbyScreen.tsx';
 // The trophy beside the lobby's gear warms the stats page's chunk, so the page drawn here is the trophy's own.
 import { StatsPage } from '@hadoku/magic-ui/stats/StatsButton.tsx';
@@ -128,6 +129,7 @@ function RouteScreen({ transport }: ScreenProps) {
     case 'inventory':
       return <LibraryRedirect to={CUBES_TAB} />;
     case 'library':
+      if (route.cubeId !== undefined) return <CubePage key={route.cubeId} cubeId={route.cubeId} view={route.view} />;
       return <LibraryScreen tab={route.tab} cube={route.cube} />;
     case 'cube-analysis':
       return <CubeAnalysisScreen key={route.cube ?? ''} cube={route.cube} tab={route.tab} />;

@@ -8,11 +8,11 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import express from 'express';
 import { afterEach, describe, expect, it } from 'vitest';
-import { CubeAnalysisSchema } from '@hadoku/shared';
+import { analysisType, CubeAnalysisSchema } from '@hadoku/shared';
 import { closeListened, listenApp } from '@hadoku/game-server/listen.testing';
 
 import { attachCubeAnalysis } from '../http/cube-analysis.ts';
-import { ANALYSIS_TTL_MS, createAnalysisCache, fetchCubeAnalysis, readDraftRecords, typeOf, type CubeCobraHttp } from './cubecobra-analysis.ts';
+import { ANALYSIS_TTL_MS, createAnalysisCache, fetchCubeAnalysis, readDraftRecords, type CubeCobraHttp } from './cubecobra-analysis.ts';
 
 const FIXTURES = join(import.meta.dirname, 'fixtures');
 const fixture = (name: string): Promise<string> => readFile(join(FIXTURES, `cubecobra-analysis-${name}`), 'utf8');
@@ -117,14 +117,14 @@ describe('readDraftRecords', () => {
 	});
 });
 
-describe('typeOf', () => {
+describe('analysisType', () => {
 	it('takes the front face, a land and a creature over the other types', () => {
-		expect(typeOf('Artifact Creature — Golem')).toBe('Creature');
-		expect(typeOf('Artifact Land')).toBe('Land');
-		expect(typeOf('Legendary Enchantment Creature — God')).toBe('Creature');
-		expect(typeOf('Instant // Sorcery')).toBe('Instant');
-		expect(typeOf('Kindred Instant — Elf')).toBe('Instant');
-		expect(typeOf('Conspiracy')).toBe('Other');
+		expect(analysisType('Artifact Creature — Golem')).toBe('Creature');
+		expect(analysisType('Artifact Land')).toBe('Land');
+		expect(analysisType('Legendary Enchantment Creature — God')).toBe('Creature');
+		expect(analysisType('Instant // Sorcery')).toBe('Instant');
+		expect(analysisType('Kindred Instant — Elf')).toBe('Instant');
+		expect(analysisType('Conspiracy')).toBe('Other');
 	});
 });
 

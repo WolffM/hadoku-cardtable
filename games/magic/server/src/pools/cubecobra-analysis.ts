@@ -19,7 +19,7 @@
  * header has why): Cube Cobra's answers carry image URLs on every card and every combo piece, and
  * none of them reaches a payload. A card's art is its `scryfallId`.
  */
-import { ANALYSIS_TYPES, CubeAnalysisSchema, type AnalysisArchetype, type AnalysisBucket, type AnalysisCard, type AnalysisCombo, type AnalysisPart, type AnalysisType, type CubeAnalysis, type CubeDraftRecord } from '@hadoku/shared';
+import { analysisBucket, analysisType, CubeAnalysisSchema, type AnalysisArchetype, type AnalysisBucket, type AnalysisCard, type AnalysisCombo, type AnalysisPart, type CubeAnalysis, type CubeDraftRecord } from '@hadoku/shared';
 
 import { CUBE_COBRA_ORIGIN } from './cubecobra.ts';
 
@@ -46,7 +46,6 @@ const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((s): s is
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v) : 0);
 
 const COLOURS = ['W', 'U', 'B', 'R', 'G'] as const;
-type Colour = (typeof COLOURS)[number];
 
 /** Cube Cobra's colour categories, the owner's override first. */
 const CATEGORY: Record<string, AnalysisBucket> = {
@@ -60,21 +59,6 @@ const CATEGORY: Record<string, AnalysisBucket> = {
 	Colorless: 'C',
 	Lands: 'L',
 };
-
-function bucketOf(category: string | null, colors: readonly Colour[], typeLine: string): AnalysisBucket {
-	const named = category === null ? undefined : CATEGORY[category];
-	if (named !== undefined) return named;
-	if (/\bLand\b/.test(typeLine)) return 'L';
-	if (colors.length === 0) return 'C';
-	if (colors.length > 1) return 'M';
-	return colors[0]!;
-}
-
-/** The first of {@link ANALYSIS_TYPES} the front face's type line holds: an Artifact Creature is a Creature, an Artifact Land a Land. */
-export function typeOf(typeLine: string): AnalysisType {
-	const front = typeLine.split('//')[0] ?? '';
-	return ANALYSIS_TYPES.find((t) => t !== 'Other' && new RegExp(`\\b${t}\\b`).test(front)) ?? 'Other';
-}
 
 /** One mainboard entry, or null for one with no card behind it. `drafts` and `cuts` are keyed by oracle id. */
 function projectCard(entry: unknown, drafts: ReadonlyMap<string, CubeDraftRecord>, cuts: ReadonlyMap<string, number>): AnalysisCard | null {
@@ -94,8 +78,8 @@ function projectCard(entry: unknown, drafts: ReadonlyMap<string, CubeDraftRecord
 		scryfallId: str(d.scryfall_id),
 		cmc: num(entry.cmc) ?? num(d.cmc) ?? 0,
 		colors,
-		bucket: bucketOf(str(entry.colorCategory) ?? str(d.colorcategory), colors, typeLine),
-		type: typeOf(typeLine),
+		bucket: analysisBucket(colors, typeLine, CATEGORY[str(entry.colorCategory) ?? str(d.colorcategory) ?? ''] ?? null),
+		type: analysisType(typeLine),
 		typeLine,
 		rarity: str(entry.rarity) ?? str(d.rarity) ?? '',
 		keywords: strings(d.keywords),

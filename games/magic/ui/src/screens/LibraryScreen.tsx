@@ -39,7 +39,7 @@ import { choosesPrintings, parseDck } from '@hadoku/carddata/dck';
 import { deckColorsByName } from '@hadoku/deck';
 import { LIBRARY_CARD_COSTS } from '@hadoku/deck/library';
 import { cubePoolKey, type CubeListing, type ImportCubeBody, type Ruleset } from '@hadoku/shared';
-import { navigate, routeHash, type LibraryTab } from '@hadoku/game-ui/screens/route.ts';
+import { navigate, routeHash, type LibraryTab, type Route } from '@hadoku/game-ui/screens/route.ts';
 import { useChromeShell } from '@hadoku/ui-shell/chrome/shell';
 import { messageOf, useLoad } from '@hadoku/game-ui/load.ts';
 import { uiLength } from '@hadoku/ui-shell/settings';
@@ -437,11 +437,16 @@ function CubeCard({
   onRules: (cube: CubeListing) => void;
 }) {
   const key = cubePoolKey(cube.id);
+  const cubePage: Route = { kind: 'library', tab: 'cubes', cubeId: cube.id };
   return (
     <div className="inventory__card poolsort__card" data-testid={`inventory-cube-${cube.id}`}>
-      <CubeArt artId={cube.artId} name={cube.name} />
+      <a className="inventory__open" href={routeHash(cubePage)} tabIndex={-1} aria-hidden="true">
+        <CubeArt artId={cube.artId} name={cube.name} />
+      </a>
       <div className="inventory__body">
-        <span className="inventory__name">{cube.name}</span>
+        <a className="inventory__name" href={routeHash(cubePage)} data-testid={`library-cube-open-${cube.id}`}>
+          {cube.name}
+        </a>
         <span className="inventory__meta" data-testid={`inventory-meta-${cube.id}`}>
           {cardsCount(cube.size)}
           {cube.importerName !== null ? ` · ${cube.importerName}` : ''}
@@ -456,11 +461,6 @@ function CubeCard({
           {(cube.usage?.drafts ?? 0) > 0 && (
             <a className="inventory__action ct-action" href={routeHash({ kind: 'stats', tab: 'cubes', cube: cube.id })} data-testid={`library-cube-stats-${cube.id}`}>
               <span className="ct-action__label">Stats</span>
-            </a>
-          )}
-          {cube.cubeCobraId !== null && (
-            <a className="inventory__action ct-action" href={routeHash({ kind: 'cube-analysis', cube: cube.cubeCobraId })} data-testid={`library-cube-analysis-${cube.id}`}>
-              <span className="ct-action__label">Analysis</span>
             </a>
           )}
           {cube.origin === 'cubecobra' && (
