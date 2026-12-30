@@ -109,17 +109,6 @@ describe('the Library’s Cubes tab', () => {
     expect(screen.queryByTestId('inventory-cube-pauper'), 'a shortlist cube nobody drafted from is not listed').toBeNull();
     expect(screen.queryByTestId('inventory-refresh-vintage')).toBeNull();
     expect(screen.queryByTestId('inventory-delete-vintage')).toBeNull();
-    const decks = screen.getByTestId('library-cube-decks-vintage');
-    expect(decks.textContent).toBe('2 decks');
-    expect(decks.getAttribute('href')).toBe('#/library/cube/A%20shortlist%20cube');
-    expect(screen.getByTestId(`library-cube-decks-${mine.id}`).textContent).toBe('1 deck');
-  });
-
-  it('offers no deck count on a cube nobody drafted from', async () => {
-    const mine = cube();
-    render(cubesTab(stubPools({ listCubes: vi.fn().mockResolvedValue([mine]) })));
-    await waitFor(() => expect(screen.getByTestId(`inventory-cube-${mine.id}`)).not.toBeNull());
-    expect(screen.queryByTestId(`library-cube-decks-${mine.id}`)).toBeNull();
   });
 
   it("links a drafted cube to its card statistics, and a cube nobody drafted to nothing", async () => {

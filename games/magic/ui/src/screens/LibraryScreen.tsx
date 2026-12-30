@@ -421,7 +421,6 @@ function relativeTime(iso: string | null, now: number = Date.now()): string {
 
 function CubeCard({
   cube,
-  decks,
   busy,
   stars,
   onRefresh,
@@ -429,7 +428,6 @@ function CubeCard({
   onRules,
 }: {
   cube: CubeListing;
-  decks: number | undefined;
   busy: boolean;
   stars: PoolFavourites;
   onRefresh: (id: string) => void;
@@ -453,11 +451,6 @@ function CubeCard({
           {cube.refreshedAt !== null ? ` · refreshed ${relativeTime(cube.refreshedAt)}` : ''}
         </span>
         <span className="inventory__actions">
-          {decks !== undefined && decks > 0 && (
-            <a className="inventory__action ct-action" href={routeHash({ kind: 'library', cube: cube.name })} data-testid={`library-cube-decks-${cube.id}`}>
-              <span className="ct-action__label">{decks === 1 ? '1 deck' : `${decks} decks`}</span>
-            </a>
-          )}
           {(cube.usage?.drafts ?? 0) > 0 && (
             <a className="inventory__action ct-action" href={routeHash({ kind: 'stats', tab: 'cubes', cube: cube.id })} data-testid={`library-cube-stats-${cube.id}`}>
               <span className="ct-action__label">Stats</span>
@@ -546,7 +539,6 @@ function CubesTab({ pools, decks, stars: starred }: { pools: PoolsClient; decks:
           <CubeCard
             key={cube.id}
             cube={cube}
-            decks={deckCount(cube.name)}
             busy={busy}
             stars={stars}
             onRefresh={(id) => void withWrite(() => pools.refreshCube(id))}
