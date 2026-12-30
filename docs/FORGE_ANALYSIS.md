@@ -1612,6 +1612,35 @@ it, then clicked Incinerate ({1}{R}), lit, and Forge refused the click. All fact
   `AvailableActions.affordable`) all run under `withAiController` → `pricingForAPlayer`, so all three take the fix. Not
   covered: `SeatGui.affordableX`, still outside `pricingForAPlayer` (the open item above, unchanged).
 
+## A player's convoke priced as the AI would convoke: Chord of Calling lit and refused — 2026-12-29
+
+#91 recurred on release v0.97.0 (forge-monkey run 52590166386, seed 3274029028, m-73f4c6d7c1e6, pin `6c83cd12`) with
+no undo and no Genju: after combat, with {G} floating from Wall of Roots, Chord of Calling ({X}{G}{G}{G}, convoke) was
+lit and four clicks on it refused (`flashIncorrectAction`). Facts at pin `6c83cd12` unless named.
+
+- **VERIFIED (fork `AvailableActionsHumanPriceTest`, red run WolffM/forge 52659321107)** — a player's price for Chord
+  is unaffordable with {G} floating beside an untapped Wall of Roots and Strangleroot Geist, and with three untapped
+  Grizzly Bears after combat, though a player convokes either in the payment input.
+- **VERIFIED (real Forge, `convoke-cast.jvm.test.ts`, run 52660626699)** — three Grizzly Bears before combat, and the
+  same after combat beside an opponent's creature: Chord dark and its click refused.
+- **VERIFIED (read, `forge-ai/.../PlayerControllerAi.java` `chooseCardsForConvokeOrImprovise`)** — the cause: a player's
+  price (`ComputerUtilMana.calculateManaCost` → `CostAdjustment.adjust`, test mode, under `withAiController`) asks the
+  AI which creatures to convoke with, and the AI leaves out every creature with a mana ability ("mana sources that will
+  interfere with payManaCost()"), before its attack every creature unless mana cannot pay (and an X spell then gets
+  none), and in its own turn after combat every likely blocker (`ComputerUtilCard.getLikelyBlockers`).
+- **VERIFIED (read, `AiBlockController.wouldLikeToRandomlyTrade`)** — why it was lit, then refused: the likely-blocker
+  set reads `MyRandom.percentTrue` trade rolls, so the highlight's scan and the click's `offered` priced the same
+  board on different rolls. The monkey's first refusal (18:53:56.211Z, `next-act` for Chord, `refused` logged against
+  Wall of Roots clicked 61 ms later) is the same bug: Forge refused Chord, the first act, then answered the Wall click
+  with its cast. The `click` record named the refusal after the newer click, a client race in the record only.
+- **Fixed by fork `d232c0c2709`** (branch `cardtable/ct91-convoke-price`; test `03b6e88bdba`): under
+  `pricingForAPlayer` the convoke takes every untapped creature, then gives the ones with a mana ability back to the
+  mana payment one at a time while the rest is unpayable. The payer leaves a convoked creature's {T} mana out of a
+  player's price, so nothing counts twice (Birds of Paradise and a Forest stay two mana). Improvise and waterbend keep
+  their own choice minus the combat preferences. `AvailableActions.canAfford` restores the spell's convoke record after
+  pricing, because a rolled-back cast untaps every creature recorded there (`GameActionUtil`). The AI's own convoke is
+  unchanged.
+
 ## A Genju's own land left out of a player's price: lit after an undo, the click refused — 2026-12-26
 
 #91 recurred (forge-monkey run 51747943940, m-2d6f3684d37e, pin `b2638260`) on a board with no filter land: seat 0
