@@ -197,7 +197,18 @@ function StoredCubeScreen({ cubeId, listing, error }: { cubeId: string; listing:
   const failed = error ?? cards.error;
   return (
     <div ref={shellRef} className="shell shell--fit cube-analysis" data-testid="cube-page">
-      <HomeHead title={listing?.name ?? 'Cube'} back={BACK_TO_CUBES} />
+      <HomeHead
+        title={listing?.name ?? 'Cube'}
+        back={BACK_TO_CUBES}
+        tools={
+          listing !== null &&
+          (listing.usage?.drafts ?? 0) > 0 && (
+            <a className="cube-analysis__action ct-action" href={routeHash({ kind: 'stats', tab: 'cubes', cube: listing.id })} data-testid="cube-page-stats">
+              <span className="ct-action__label">Stats</span>
+            </a>
+          )
+        }
+      />
       <main className="cube-analysis__body">
         {failed !== null && (
           <p className="ct-error" role="alert" data-testid="cube-page-error">

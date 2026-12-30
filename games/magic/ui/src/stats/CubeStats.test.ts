@@ -67,6 +67,7 @@ describe('the Cubes tab', () => {
     render(createElement(CubesTab, { cube: 'cc-test', cache: createStatsCache(), loaders: loaders() }));
     await waitFor(() => expect(screen.getAllByTestId('cube-stats-card')).toHaveLength(3));
     expect(screen.getByTestId('cube-stats-name').textContent).toBe('Test Cube');
+    expect(screen.getByTestId('cube-stats-name').getAttribute('href'), 'the name opens the cube’s own page').toBe('#/library/cubes/cc-test');
     expect(names()).toEqual(['Lightning Bolt', 'Ancestral Recall', 'Grizzly Bears']);
     const bolt = screen.getAllByTestId('cube-stats-card')[0]!;
     expect([...bolt.querySelectorAll('td')].map((td) => td.textContent)).toEqual(['Lightning Bolt', '4', '2.5', '3/4', '2', '75%8', '100%4']);

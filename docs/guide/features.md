@@ -398,8 +398,9 @@ battlefield), and the win rate of every colour combination the cube's decks
 played. Picks are only ever people's; games against Forge's AI count unless
 **Without bots** is on, which leaves out every game a bot sat in.
 
-**How to use it.** Press the trophy, then **Cubes**; or press **Stats** on a
-drafted cube in the Library. Sort by any column, or find a card by name.
+**How to use it.** Press the trophy, then **Cubes**; or open a drafted cube's
+page from the Library and press **Stats**. A cube's name on its statistics
+opens its page. Sort by any column, or find a card by name.
 
 ## Match music
 

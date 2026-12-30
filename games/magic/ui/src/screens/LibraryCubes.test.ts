@@ -3,9 +3,8 @@
  * The Library's Cubes tab (`#/library/cubes`, `#/inventory` before wave 125): the imported cubes,
  * managed — refresh (any friend), delete (the importer only), import — off the room's own picker
  * per the operator (AF305 §B): "when i'm in a room i wouldn't want to mess with the refresh state
- * of the cube… i would prefer if there was an 'inventory' button". Each cube says how many of your
- * decks were drafted from it, which opens the Decks tab narrowed to them; a shortlist cube is
- * listed only for that.
+ * of the cube… i would prefer if there was an 'inventory' button". A shortlist cube is listed only
+ * once one of your decks was drafted from it.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
@@ -109,15 +108,6 @@ describe('the Library’s Cubes tab', () => {
     expect(screen.queryByTestId('inventory-cube-pauper'), 'a shortlist cube nobody drafted from is not listed').toBeNull();
     expect(screen.queryByTestId('inventory-refresh-vintage')).toBeNull();
     expect(screen.queryByTestId('inventory-delete-vintage')).toBeNull();
-  });
-
-  it("links a drafted cube to its card statistics, and a cube nobody drafted to nothing", async () => {
-    const drafted = cube({ id: 'cc-drafted', usage: { drafts: 3 } });
-    const fresh = cube({ id: 'cc-fresh', usage: { drafts: 0 } });
-    render(cubesTab(stubPools({ listCubes: vi.fn().mockResolvedValue([drafted, fresh]) })));
-    await waitFor(() => expect(screen.getByTestId('library-cube-stats-cc-drafted')).not.toBeNull());
-    expect(screen.getByTestId('library-cube-stats-cc-drafted').getAttribute('href')).toBe('#/cubes/cc-drafted');
-    expect(screen.queryByTestId('library-cube-stats-cc-fresh')).toBeNull();
   });
 
   it('refresh is open to any friend; delete only shows for the importer', async () => {

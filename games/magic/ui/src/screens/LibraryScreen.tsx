@@ -451,11 +451,6 @@ function CubeCard({
           {cube.refreshedAt !== null ? ` · refreshed ${relativeTime(cube.refreshedAt)}` : ''}
         </span>
         <span className="inventory__actions">
-          {(cube.usage?.drafts ?? 0) > 0 && (
-            <a className="inventory__action ct-action" href={routeHash({ kind: 'stats', tab: 'cubes', cube: cube.id })} data-testid={`library-cube-stats-${cube.id}`}>
-              <span className="ct-action__label">Stats</span>
-            </a>
-          )}
           {cube.origin === 'cubecobra' && (
             <button type="button" className="inventory__action ct-action" data-testid={`inventory-refresh-${cube.id}`} disabled={busy} onClick={() => onRefresh(cube.id)}>
               <span className="ct-action__label">Refresh</span>

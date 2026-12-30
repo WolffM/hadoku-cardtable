@@ -94,7 +94,9 @@ function CubeDetail({ cubeId, cache, loaders }: { cubeId: string; cache: StatsCa
     <>
       <h2 className="ct-cubestats__head">
         <BackLink to={{ kind: 'stats', tab: 'cubes' }} label="Cubes" testId="cube-stats-back" />
-        <span data-testid="cube-stats-name">{read.state === 'ok' ? read.value.name : ''}</span>
+        <a className="ct-cubestats__page" href={routeHash({ kind: 'library', tab: 'cubes', cubeId })} data-testid="cube-stats-name">
+          {read.state === 'ok' ? read.value.name : ''}
+        </a>
         <span className="ct-cubestats__bots">
           <Chips label="Bots" options={BOTS} value={bots} onChange={setBots} testId="cube-stats-bots" />
         </span>
