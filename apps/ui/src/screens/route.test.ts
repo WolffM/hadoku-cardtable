@@ -139,6 +139,7 @@ describe('parseRoute', () => {
       { kind: 'rally-embed', catalogue: 'cube', id: 'the-pauper-cube-2026-02', view: 'pack' },
       { kind: 'rally-embed', catalogue: 'draft-preset', id: '0b6c2d5e-6f1a-4c8e-9d3b-2a7e5f4c1b9a', view: 'cards' },
       { kind: 'rally-embed', catalogue: 'set', id: 'ALA', view: 'cards' },
+      { kind: 'rally-embed', catalogue: 'draft', id: 'cube:the-pauper-cube-2026-02', view: 'pack' },
     ];
     for (const route of routes) {
       expect(parseRoute(routeHash(route)), routeHash(route)).toEqual(route);

@@ -17,8 +17,13 @@ import { z } from 'zod';
 
 import { DraftCardSchema } from './draft.ts';
 
-/** The three catalogues Cardtable offers (the operator, 2026-11-01: "any of these"). */
-export const RALLY_CATALOGUES = ['draft-preset', 'set', 'cube'] as const;
+/**
+ * Cardtable's catalogues. `draft` is the one `/sources` lists: presets, cubes and sets searched
+ * together, its option ids prefixed by kind (`cube:<id>`, `set:<code>`, `preset:<id>`) — the
+ * operator, 2026-12-30: three entries in Rally's "Options from" read as one thing three times.
+ * The other three are what forms made before then store, and keep answering for them.
+ */
+export const RALLY_CATALOGUES = ['draft', 'draft-preset', 'set', 'cube'] as const;
 export const RallyCatalogueSchema = z.enum(RALLY_CATALOGUES);
 export type RallyCatalogue = z.infer<typeof RallyCatalogueSchema>;
 

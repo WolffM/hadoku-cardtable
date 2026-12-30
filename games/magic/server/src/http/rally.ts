@@ -2,7 +2,7 @@
  * `/api/rally` — Cardtable's drafts as a Rally pick catalogue (cardtable#24; the brief is
  * hadoku-rally `docs/requests/CARDTABLE_PICK_CATALOGUES.md`).
  *
- *   GET /api/rally/sources                    → the three catalogues, each listing its Pack view, and the symbols stylesheet
+ *   GET /api/rally/sources                    → the one Drafts catalogue, listing its Pack view, and the symbols stylesheet
  *   GET /api/rally/symbols.css, keyrune.woff2 → set symbols for Rally's option rows (`rally-symbols.ts`)
  *   GET /api/rally/options/:kind?q=           → up to 8 matches, best first, each with its kind and a line per source
  *   GET /api/rally/views/:kind/:id/cards      → every card a source drafts from (what an option's line opens)
@@ -28,6 +28,13 @@
  * view id carries its style when it is not realistic, `set/BLB:set-cube/cards` — realistic stays
  * the bare `set/BLB/cards`, so every line already in a stored Rally snapshot still means realistic.
  *
+ * ## One catalogue
+ *
+ * `/sources` lists `draft` alone: presets, cubes and sets searched together, an option's id naming
+ * its kind (`cube:<id>`, `set:<code>`, `preset:<id>`, `draftId`). `draft-preset`, `set` and `cube`
+ * were listed apart until 2026-12-30 and still answer `/options` and `/views`, for the forms that
+ * store them.
+ *
  * ## Options are snapshots
  *
  * Rally keeps `{id, label, detail, image, lines}` in the form. An option deleted since (an imported cube,
@@ -52,6 +59,7 @@ import {
 	type DraftFormat,
 	type DraftPlan,
 	type PoolSource,
+	type PoolVerdict,
 	type RallyCardGroup,
 	type RallyCardsView,
 	type RallyCatalogue,
@@ -105,11 +113,7 @@ const VIEWS: RallySource['views'] = [{ id: 'pack', label: 'Pack' }];
 /** Rally's cap on a line's text. */
 const LINE_MAX = 80;
 
-const SOURCES: readonly RallySource[] = [
-	{ kind: 'draft-preset', label: 'Draft presets', views: VIEWS },
-	{ kind: 'set', label: 'Sets', views: VIEWS },
-	{ kind: 'cube', label: 'Cubes', views: VIEWS },
-];
+const SOURCES: readonly RallySource[] = [{ kind: 'draft', label: 'Drafts', views: VIEWS }];
 
 const RARITY_ORDER: Record<DraftCard['rarity'], number> = { mythic: 0, rare: 1, special: 2, uncommon: 3, common: 4 };
 
@@ -142,14 +146,33 @@ function matchRank(q: string, ...texts: readonly string[]): number | null {
 	return best;
 }
 
-/** The best `MAX_SUGGESTIONS`, stable within a rank so the catalogue's own order (newest first) breaks ties. */
-function best<T>(items: readonly T[], rank: (item: T) => number | null): T[] {
+/** One search hit: how well it matched (`matchRank`), and the suggestion it becomes once it makes the cut. */
+interface Hit {
+	r: number;
+	build: () => Promise<RallySuggestion>;
+}
+
+/** Every match, best first, stable within a rank so the catalogue's own order (newest first) breaks ties. */
+function ranked<T>(items: readonly T[], rank: (item: T) => number | null, build: (item: T) => Promise<RallySuggestion> | RallySuggestion): Hit[] {
 	return items
 		.map((item, i) => ({ item, i, r: rank(item) }))
 		.filter((x): x is { item: T; i: number; r: number } => x.r !== null)
 		.sort((a, b) => a.r - b.r || a.i - b.i)
-		.slice(0, MAX_SUGGESTIONS)
-		.map((x) => x.item);
+		.map(({ item, r }) => ({ r, build: async () => build(item) }));
+}
+
+/** The kinds `draft` searches, in the order a tie between them falls. */
+const DRAFT_KINDS = [
+	['draft-preset', 'preset'],
+	['cube', 'cube'],
+	['set', 'set'],
+] as const satisfies readonly (readonly [Exclude<RallyCatalogue, 'draft'>, string])[];
+
+/** A `draft` option id's kind and the id within it: `cube:vintage` is the cube `vintage`. */
+function splitDraftId(id: string): { kind: Exclude<RallyCatalogue, 'draft'>; id: string } | null {
+	const at = id.indexOf(':');
+	const entry = DRAFT_KINDS.find(([, prefix]) => prefix === id.slice(0, at));
+	return at < 0 || entry === undefined ? null : { kind: entry[0], id: id.slice(at + 1) };
 }
 
 /** A cube or a set drafted all three rounds: what a room drafting it runs. */
@@ -198,7 +221,11 @@ const formatText = (format: DraftFormat): string => (format.packs.every((p) => p
 function notesOf(plan: DraftPlan, ruleset: Ruleset | null): string[] {
 	const format = ruleset === null ? null : formatFor(ruleset.draft, DEFAULT_PARAMS.seatCount);
 	const realistic = plan.rounds.some((src) => src.kind === 'set' && src.style === 'realistic');
-	const lines = [...(format === null || realistic ? [] : [formatText(format)]), ...deckAndGameLines(ruleset)];
+	const lines = [
+		...(format === null || realistic ? [] : [formatText(format)]),
+		...deckAndGameLines(ruleset),
+		...(plan.without !== undefined && plan.without.length > 0 ? [`Without ${plan.without.join(', ')}`] : []),
+	];
 	return lines.slice(0, NOTES_MAX).map((line) => clip(line, NOTE_MAX));
 }
 
@@ -248,6 +275,21 @@ export function attachRally(api: Router, deps: RallyDeps): void {
 		return deps.cubes.list().find((c) => c.id === first.cubeId)?.ruleset ?? null;
 	}
 
+	/**
+	 * What a room drafting the cube runs: three rounds of it, less the cards Forge cannot play — the
+	 * leader's "Draft without them" (`room/plan.ts`'s `checkPlan`) — or null when that leaves nothing
+	 * to draft, or the refusal is not about named cards.
+	 */
+	function cubePlan(cube: { id: string; verdict: PoolVerdict | null }): DraftPlan | null {
+		const plan = thrice({ kind: 'cube', cubeId: cube.id });
+		const v = cube.verdict;
+		if (v === null || v.ok) return plan;
+		if (v.message !== undefined) return null;
+		const without = [...new Set([...v.unplayable, ...v.missingText])];
+		const left = (deps.cubes.cards(cube.id) ?? []).filter((card) => !without.includes(card.name)).length;
+		return without.length > 0 && left > 0 ? { ...plan, without } : null;
+	}
+
 	/** A plan as one search result: its kind, a line per source opening that source's cards, and its rules as notes. */
 	function optionOf(id: string, label: string, plan: DraftPlan, image: string | null): RallySuggestion {
 		const notes = notesOf(plan, rulesetOf(plan));
@@ -269,32 +311,54 @@ export function attachRally(api: Router, deps: RallyDeps): void {
 	/** Every source in the plan has an id Rally can carry in a line's view. */
 	const linkable = (plan: DraftPlan): boolean => plan.rounds.every((src) => RALLY_OPTION_ID.test(src.kind === 'cube' ? src.cubeId : src.code));
 
-	async function suggest(kind: RallyCatalogue, q: string): Promise<RallySuggestion[]> {
+	/** One kind's matches for `q`, best first. */
+	async function hits(kind: Exclude<RallyCatalogue, 'draft'>, q: string): Promise<Hit[]> {
 		switch (kind) {
 			case 'cube':
-				return best(
-					deps.cubes.list().filter((c) => isPlayable(c.verdict) && RALLY_OPTION_ID.test(c.id)),
+				return ranked(
+					deps.cubes.list().filter((c) => cubePlan(c) !== null && RALLY_OPTION_ID.test(c.id)),
 					(c) => matchRank(q, c.name),
-				).map((c) => optionOf(c.id, c.name, thrice({ kind: 'cube', cubeId: c.id }), coverUrl(c.artId, deps.art)));
-			case 'set': {
-				const sets = (await deps.sets.list()).filter((s) => isPlayable(s.verdict) && RALLY_OPTION_ID.test(s.code));
-				return Promise.all(
-					best(sets, (s) => matchRank(q, s.name, s.code)).map(async (s) =>
-						optionOf(s.code, s.name, thrice({ kind: 'set', code: s.code, style: 'realistic' }), setCover(await deps.sets.cardsFor(s.code), deps.art)),
-					),
+					(c) => optionOf(c.id, c.name, cubePlan(c)!, coverUrl(c.artId, deps.art)),
 				);
-			}
+			case 'set':
+				return ranked(
+					(await deps.sets.list()).filter((s) => isPlayable(s.verdict) && RALLY_OPTION_ID.test(s.code)),
+					(s) => matchRank(q, s.name, s.code),
+					async (s) => optionOf(s.code, s.name, thrice({ kind: 'set', code: s.code, style: 'realistic' }), setCover(await deps.sets.cardsFor(s.code), deps.art)),
+				);
 			case 'draft-preset': {
 				await named();
 				const presets = deps.presets.list().filter((p) => RALLY_OPTION_ID.test(p.id) && linkable(p.plan));
 				const described = presets.map((p) => ({ preset: p, plan: planDisplayName(p.plan, roundNames(p.plan)) }));
-				return Promise.all(
-					best(described, (d) => matchRank(q, d.preset.name, d.plan)).map(async ({ preset }) =>
-						optionOf(preset.id, preset.name, preset.plan, await sourceCover(preset.plan.rounds[0])),
-					),
+				return ranked(
+					described,
+					(d) => matchRank(q, d.preset.name, d.plan),
+					async ({ preset }) => optionOf(preset.id, preset.name, preset.plan, await sourceCover(preset.plan.rounds[0])),
 				);
 			}
 		}
+	}
+
+	/**
+	 * The best `MAX_SUGGESTIONS` for `q`. `draft` merges every kind's by rank, a tie going to presets,
+	 * then cubes, then sets, each id prefixed by its kind; an id the prefix pushes past Rally's cap is left out.
+	 */
+	async function suggest(kind: RallyCatalogue, q: string): Promise<RallySuggestion[]> {
+		if (kind !== 'draft') return Promise.all((await hits(kind, q)).slice(0, MAX_SUGGESTIONS).map((h) => h.build()));
+		const all = await Promise.all(
+			DRAFT_KINDS.map(async ([of, prefix]) =>
+				(await hits(of, q)).map((h, i) => ({ ...h, i, k: DRAFT_KINDS.findIndex(([k]) => k === of), prefix })),
+			),
+		);
+		const merged = all.flat().sort((a, b) => a.r - b.r || a.k - b.k || a.i - b.i);
+		const out: RallySuggestion[] = [];
+		for (const hit of merged) {
+			if (out.length === MAX_SUGGESTIONS) break;
+			const option = await hit.build();
+			const id = `${hit.prefix}:${option.id}`;
+			if (RALLY_OPTION_ID.test(id)) out.push({ ...option, id });
+		}
+		return out;
 	}
 
 	const roundNames = (plan: DraftPlan): [string, string, string] => [nameOf(plan.rounds[0]), nameOf(plan.rounds[1]), nameOf(plan.rounds[2])];
@@ -302,10 +366,15 @@ export function attachRally(api: Router, deps: RallyDeps): void {
 	/** The plan a room drafting this option would run, and its display name — or a refusal saying the option is gone. */
 	async function planOf(kind: RallyCatalogue, id: string): Promise<{ plan: DraftPlan; name: string }> {
 		switch (kind) {
+			case 'draft': {
+				const parsed = splitDraftId(id);
+				if (parsed === null) throw new HttpRefusal(404, 'Cardtable has no such draft.');
+				return planOf(parsed.kind, parsed.id);
+			}
 			case 'cube': {
 				const cube = deps.cubes.list().find((c) => c.id === id);
 				if (cube === undefined) throw new HttpRefusal(404, 'This cube is no longer on Cardtable.');
-				return { plan: thrice({ kind: 'cube', cubeId: id }), name: cube.name };
+				return { plan: cubePlan(cube) ?? thrice({ kind: 'cube', cubeId: id }), name: cube.name };
 			}
 			case 'set': {
 				const parsed = parseSetId(id);
