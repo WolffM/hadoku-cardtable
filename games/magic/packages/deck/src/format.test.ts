@@ -217,30 +217,28 @@ describe('it says WHICH card and WHY, not just no', () => {
   });
 });
 
-describe('the exemptions Forge has, spelled out as data', () => {
+describe("a card's own copy number, from Forge's scripts (`deck-rules.generated.ts`)", () => {
   it('lets basic lands past the copy limit', () => {
     // 36 Islands is nine times the limit and is not an issue.
     expect(formatIssues(legalDeck(), STANDARD_ISD)).toEqual([]);
   });
 
-  it('lets a Relentless Rats card past it too, when the pool says so', () => {
-    const format: FormatPool = {
-      name: 'Standard (ISD)',
-      legal: new Set([...STANDARD_ISD.legal, 'Relentless Rats']),
-      anyNumberOf: new Set(['Relentless Rats']),
-    };
-    const deck = legalDeck({ main: [entry(24, 'Relentless Rats')] });
+  it('lets "any number of cards named" past it, and every basic land by type: snow basics and Wastes too', () => {
+    const format: FormatPool = { name: 'Standard (ISD)', legal: new Set([...STANDARD_ISD.legal, 'Relentless Rats', 'Wastes', 'Snow-Covered Island']) };
+    const deck = legalDeck({ main: [entry(24, 'Relentless Rats'), entry(10, 'Wastes'), entry(10, 'Snow-Covered Island')] });
     expect(formatIssues(deck, format)).toEqual([]);
+  });
+
+  it('lets them past a singleton format, which caps every other card at 1', () => {
+    const singleton: FormatPool = { name: 'Singleton', legal: new Set(['Relentless Rats', 'Shadowborn Apostle', 'Lightning Bolt']), minMainDeckSize: 0, maxCopies: 1 };
+    const deck = legalDeck({ main: [entry(30, 'Relentless Rats'), entry(20, 'Shadowborn Apostle'), entry(2, 'Lightning Bolt')], basics: [] });
+    expect(formatIssues(deck, singleton).map((i) => i.message)).toEqual(['plays 2x Lightning Bolt, but Singleton allows 1']);
   });
 
   it('honours a per-card limit against the MAINDECK only, as Forge does', () => {
     // DeckFormat.java:464-467 checks `deck.getMain().countByName` for a
     // DeckLimit card, so 7 main + 4 side is legal where 8 main is not.
-    const format: FormatPool = {
-      name: 'Standard (ISD)',
-      legal: new Set([...STANDARD_ISD.legal, 'Seven Dwarves']),
-      copyLimits: new Map([['Seven Dwarves', 7]]),
-    };
+    const format: FormatPool = { name: 'Standard (ISD)', legal: new Set([...STANDARD_ISD.legal, 'Seven Dwarves']) };
     const spread = legalDeck({
       main: [entry(7, 'Seven Dwarves'), entry(4, 'Mana Leak'), entry(4, 'Ponder')],
       sideboard: [entry(4, 'Seven Dwarves')],

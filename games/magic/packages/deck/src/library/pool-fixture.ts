@@ -50,7 +50,8 @@
  */
 
 import { DECK_COLORS } from '../colors.ts';
-import { poolNameKeys, type FormatPool } from '../format.ts';
+import { poolNameKeys } from '../deck.ts';
+import type { FormatPool } from '../format.ts';
 
 /** A `standardPoolAt` result, reduced to what a legality check needs. */
 export interface PoolFixture {
@@ -371,33 +372,8 @@ export function parsePoolFixture(json: unknown): PoolFixture {
  * where the era had that rule — see {@link PoolFixture.restricted}); empty for
  * every era from 1997 on. Everything else is left at `format.ts`'s defaults,
  * which are Forge's `Constructed` row: 60 minimum, 15 sideboard, 4 copies.
+ * A card's own copy number (a snow basic, Relentless Rats) is `deck-rules.ts`'s.
  */
-/**
- * Snow-covered basics, under the same ordinary names `isBasicLand` already
- * exempts from the copy limit (`deck.ts`'s five, Wastes deliberately excluded).
- *
- * Forge's own `canHaveAnyNumberOf` tests `isBasicLand()`, which is TYPE-based
- * (`CardType.isBasicLand`, forge-core `CardType.java:520`) — a snow basic's
- * type line is `Basic Snow Land — Mountain`, so Forge exempts it exactly as it
- * does `Mountain`. `@hadoku/deck`'s own `isBasicLand` is name-based and
- * deliberately narrow (five names, "and notably not Wastes"), so it does not
- * know these five exist. Rather than widen that general rule for one era's
- * decks, the pool builder — which already supplies `anyNumberOf` for
- * format-specific exemptions like Relentless Rats — supplies these too. Found
- * transcribing the 2008 power-summer era (wave 34 lane D): Coldsnap was legal
- * there and five of its twelve decks play more than four of one snow basic
- * (Michael Jacob's Red Deck Wins plays 22 Snow-Covered Mountain, load-bearing
- * for Skred). Harmless for every other era, none of which has Coldsnap in its
- * legal sets.
- */
-const SNOW_BASIC_LAND_NAMES: readonly string[] = [
-  'Snow-Covered Plains',
-  'Snow-Covered Island',
-  'Snow-Covered Swamp',
-  'Snow-Covered Mountain',
-  'Snow-Covered Forest',
-];
-
 export function poolFromFixture(fixture: PoolFixture): FormatPool {
   return {
     name: fixture.name,
@@ -407,6 +383,5 @@ export function poolFromFixture(fixture: PoolFixture): FormatPool {
     legal: new Set(fixture.cards.flatMap(poolNameKeys)),
     banned: new Set(fixture.banned),
     restricted: new Set((fixture.restricted ?? []).flatMap(poolNameKeys)),
-    anyNumberOf: new Set(SNOW_BASIC_LAND_NAMES),
   };
 }

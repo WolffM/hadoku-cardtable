@@ -31,7 +31,7 @@ import { describe, expect, it } from 'vitest';
 
 import { formatAtFamily } from '@hadoku/carddata/formats';
 
-import { poolNameKeys } from '../format.ts';
+import { poolNameKeys } from '../deck.ts';
 import { writePrebuiltDeck } from '../prebuilt.ts';
 import {
   LIBRARY,

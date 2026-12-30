@@ -10,15 +10,13 @@
  * parsed abilities, this reads its type line and rules text, which the browser has too, so the deck
  * builder and the room's gate give one answer.
  *
- * Not ported, with the cards they cover: a commander whose rules let the deck play off its identity
- * (`DeckRuleColorIdentity`, a handful of Un-cards and Alchemy designs) and a Background that adds a
- * colour of the player's choice (`getAddsWildCardColor`, Faceless One). Such a deck is refused here
- * when Forge would take it.
+ * A commander that lets its deck play cards outside its colours (Arvad of the Weatherlight, Tolabow,
+ * Faceless One) is `deck-rules.ts`'s `identityAllowance`, the same one the deck builder's search asks.
  */
 
 import { DECK_COLORS, type DeckColor } from './colors.ts';
-import { isBasicLand, type Deck, type DeckIssue } from './deck.ts';
-import { poolNameKeys } from './format.ts';
+import { isBasicLand, poolNameKeys, type Deck, type DeckIssue } from './deck.ts';
+import { identityAllowance, typeWords, type IdentityAllowance } from './deck-rules.ts';
 
 /** What a deck's command zone holds: a commander (or a legal pair), or an Oathbreaker and its signature spell. */
 export type CommandKind = 'commander' | 'oathbreaker';
@@ -34,6 +32,9 @@ export interface CommandCardFace {
 export interface CommandCard extends CommandCardFace {
   readonly name: string;
   readonly power?: string | undefined;
+  /** Read by a commander's card filters alone (`deck-rules.ts`: Hadran's `Creature.powerGE4`, Maular's `cmcGE7`). */
+  readonly toughness?: string | undefined;
+  readonly manaValue?: number | undefined;
   /** Its other faces (a transformed back, a modal back, a split half), each counted in its identity. */
   readonly faces?: readonly CommandCardFace[] | undefined;
 }
@@ -74,13 +75,6 @@ export function colorIdentity(card: CommandCard): Set<DeckColor> {
   return out;
 }
 
-/** The card's front face's types: `Legendary Creature — Elf` is `['Legendary', 'Creature']` and `['Elf']`. */
-function typesOf(card: CommandCard): { types: string[]; subtypes: string[] } {
-  const front = card.typeLine.split('//')[0]!;
-  const [types = '', subtypes = ''] = front.split('—');
-  return { types: types.trim().split(/\s+/), subtypes: subtypes.trim().split(/\s+/).filter((w) => w !== '') };
-}
-
 /** The keyword lines of a card's rules text, each keyword on its own: `Flying, partner` is two. */
 function keywords(card: CommandCard): string[] {
   return rulesText(card.oracleText ?? '')
@@ -115,12 +109,12 @@ function partnerType(card: CommandCard): string | null {
 
 /** `CardRules.canBeBackground` (CardRules.java:385). */
 function isBackground(card: CommandCard): boolean {
-  return typesOf(card).subtypes.includes('Background');
+  return typeWords(card.typeLine).subtypes.includes('Background');
 }
 
 /** `CardRules.isDoctor`: exactly the two subtypes Time Lord and Doctor ("Time Lord" is one subtype of two words). */
 function isDoctor(card: CommandCard): boolean {
-  return typesOf(card).subtypes.join(' ') === 'Time Lord Doctor';
+  return typeWords(card.typeLine).subtypes.join(' ') === 'Time Lord Doctor';
 }
 
 function saysCommander(card: CommandCard): boolean {
@@ -130,7 +124,7 @@ function saysCommander(card: CommandCard): boolean {
 /** `CardRules.canBeCommander` (CardRules.java:323): a legendary creature or vehicle, a Spacecraft with power, a Background, or a card that says so. */
 export function canBeCommander(card: CommandCard): boolean {
   if (saysCommander(card) || isBackground(card)) return true;
-  const { types, subtypes } = typesOf(card);
+  const { types, subtypes } = typeWords(card.typeLine);
   if (!types.includes('Legendary')) return false;
   return canBeCreature(card) || subtypes.includes('Vehicle') || (subtypes.includes('Spacecraft') && card.power !== undefined);
 }
@@ -140,17 +134,17 @@ export function canBeCommander(card: CommandCard): boolean {
  * (Grist, the Hunger Tide: "As long as Grist isn't on the battlefield, it's a 1/1 Insect creature").
  */
 function canBeCreature(card: CommandCard): boolean {
-  return typesOf(card).types.includes('Creature') || /isn't on the battlefield, it's an? [^.]*\bcreature\b/.test(card.oracleText ?? '');
+  return typeWords(card.typeLine).types.includes('Creature') || /isn't on the battlefield, it's an? [^.]*\bcreature\b/.test(card.oracleText ?? '');
 }
 
 /** `CardRules.canBeOathbreaker` (CardRules.java:398): a planeswalker, or a card that says it can be your commander. */
 export function canBeOathbreaker(card: CommandCard): boolean {
-  return saysCommander(card) || typesOf(card).types.includes('Planeswalker');
+  return saysCommander(card) || typeWords(card.typeLine).types.includes('Planeswalker');
 }
 
 /** `CardRules.canBeSignatureSpell`: an instant or a sorcery. */
 function canBeSignatureSpell(card: CommandCard): boolean {
-  const { types } = typesOf(card);
+  const { types } = typeWords(card.typeLine);
   return types.includes('Instant') || types.includes('Sorcery');
 }
 
@@ -234,8 +228,9 @@ export function commandIssues(deck: Deck, kind: CommandKind, facts: CardFacts, b
     if (out.length > 0) return out;
   }
 
-  // DeckFormat.java:487-526: the maindeck and the sideboard within the identity; a colourless
-  // commander's deck may play one kind of basic land.
+  // DeckFormat.java:487-526: the maindeck and the sideboard within the identity, or let out of it by
+  // the command zone's own rules; a colourless commander's deck may play one kind of basic land.
+  const allowance = identityAllowance(named, identity);
   const basics = new Set<string>();
   for (const entry of [...deck.main, ...deck.basics, ...deck.sideboard]) {
     const name = entry.card.name;
@@ -245,8 +240,16 @@ export function commandIssues(deck: Deck, kind: CommandKind, facts: CardFacts, b
     }
     const card = facts(name);
     if (card === undefined) continue;
-    const off = [...colorIdentity(card)].filter((c) => !identity.has(c));
-    if (off.length > 0 && !out.some((i) => i.cardName === name)) out.push(issue('outside-identity', `${name} is outside the commander's colours`, name));
+    if (!allowance.admits(card, colorIdentity(card)) && !out.some((i) => i.cardName === name)) out.push(issue('outside-identity', `${name} is outside the commander's colours`, name));
   }
   return out;
+}
+
+/**
+ * What a command zone holding `cards` lets a deck add, card by card: within their colours, or let out
+ * of them by their own rules. The deck builder's search narrows by it, in the browser and on the server.
+ */
+export function commandZoneAllowance(cards: readonly CommandCard[]): IdentityAllowance {
+  const identity = new Set(cards.flatMap((c) => [...colorIdentity(c)]));
+  return identityAllowance(cards.map((c) => c.name), identity);
 }

@@ -42,7 +42,7 @@ import { refuse } from '@hadoku/game-server/http/room-core';
 import { jsonLogger } from '@hadoku/service-kernel/log';
 import { z } from 'zod';
 
-import { COLOR_FILTERS, DECK_COLORS, MV_CAP, SORT_KEYS, TYPE_FILTERS, type CardFilter, type ColorChip, type DeckColor, type SortKey, type TypeFilter } from '@hadoku/deck';
+import { COLOR_FILTERS, commandZoneFilter, MV_CAP, SORT_KEYS, TYPE_FILTERS, ZONE_SEPARATOR, type CardFilter, type ColorChip, type SortKey, type TypeFilter } from '@hadoku/deck';
 import { browseCatalog, cardsNamed, printingsOf, searchCatalog, SEARCH_DEFAULT, SEARCH_MAX, type CardCatalog } from '../pools/catalog.js';
 import { datedTokenPrintings, searchTokens, setDayOf, TOKEN_ART_KEY, tokenName } from '../play/token-art.js';
 
@@ -79,8 +79,11 @@ function one(value: unknown): string | null {
 /** The furthest a browse pages in: more cards than the catalog holds. */
 const OFFSET_MAX = 100_000;
 
+/** The most cards a command zone holds: a commander and its partner, or an Oathbreaker and its signature spell. */
+const ZONE_MAX = 2;
+
 /** A browse's chips and offset from the query string, or what is wrong with them. */
-function browseOf(query: Request['query']): { filter: CardFilter; offset: number } | string {
+function browseOf(query: Request['query'], catalog: CardCatalog): { filter: CardFilter; offset: number } | string {
 	const offsetText = query.offset === undefined ? '0' : one(query.offset);
 	if (offsetText === null || !/^\d+$/.test(offsetText) || Number(offsetText) > OFFSET_MAX) return `offset is a whole number from 0 to ${OFFSET_MAX}`;
 	const type = query.type === undefined ? null : one(query.type);
@@ -91,15 +94,19 @@ function browseOf(query: Request['query']): { filter: CardFilter; offset: number
 	const colorsText = query.colors === undefined ? '' : one(query.colors);
 	const colors = [...(colorsText ?? '')];
 	if (colorsText === null || colors.some((c) => !COLOR_FILTERS.includes(c as ColorChip))) return `colors is some of ${COLOR_FILTERS.join('')}, or absent`;
-	const identityText = query.identity === undefined ? undefined : one(query.identity);
-	const identity = identityText === undefined ? undefined : [...(identityText ?? '')];
-	if (identityText === null || identity?.some((c) => !(DECK_COLORS as readonly string[]).includes(c)) === true) return `identity is some of ${DECK_COLORS.join('')}, or absent`;
+	const zoneText = query.zone === undefined ? undefined : one(query.zone);
+	const zoneNames = zoneText === undefined || zoneText === null ? [] : zoneText.split(ZONE_SEPARATOR);
+	const zoneUsage = `zone is the command zone's 1 to ${ZONE_MAX} card names, each 1 to ${TEXT_MAX} characters, joined by ${ZONE_SEPARATOR}, or absent`;
+	if (zoneText === null || zoneNames.length > ZONE_MAX || zoneNames.some((n) => n.trim() === '' || n.length > TEXT_MAX)) return zoneUsage;
+	const zoneCards = cardsNamed(catalog, zoneNames, { sets: [] });
+	const unknown = zoneNames.filter((_, i) => zoneCards[i] === null);
+	if (unknown.length > 0) return `zone names a card this table does not know: ${unknown.join(', ')}`;
 	return {
 		filter: {
 			colors: new Set(colors as ColorChip[]),
 			type: type as TypeFilter | null,
 			mv: mvText === null ? null : Number(mvText),
-			...(identity === undefined ? {} : { identity: new Set(identity as DeckColor[]) }),
+			...(zoneText === undefined ? {} : { commandZone: commandZoneFilter(zoneCards.flatMap((c) => (c === null ? [] : [c]))) }),
 		},
 		offset: Number(offsetText),
 	};
@@ -146,7 +153,7 @@ export function attachCards(api: Router, deps: CardsDeps): void {
 		if (req.query.tokens !== undefined && tokens !== '1') return refuse(res, 400, 'tokens is 1, or absent');
 		if (sort !== undefined) {
 			if (req.query.tokens !== undefined) return refuse(res, 400, 'tokens is not with a sort');
-			const browse = browseOf(req.query);
+			const browse = browseOf(req.query, deps.catalog);
 			if (typeof browse === 'string') return refuse(res, 400, browse);
 			if (!searchLimit(req, res)) return;
 			res.json({ cards: browseCatalog(deps.catalog, q, { ...(sets === undefined ? {} : { sets }), ...(limit === undefined ? {} : { limit }), sort, ...browse }) });

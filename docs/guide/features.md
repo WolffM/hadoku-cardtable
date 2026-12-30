@@ -276,11 +276,16 @@ Canadian Highlander, Commander, Duel Commander, Oathbreaker or Free play. For th
 slider a room uses; the deck count says how many cards it needs, and its cards are listed at once, more of them as you scroll (from
 between the cards: over a card the wheel turns its faces). The
 type, mana value and colour chips and the search box narrow the whole format,
-not just what is shown. Press cards in, up to four of each, with basics from
+not just what is shown. Press cards in, up to four of each (or as many as the
+card itself allows: Relentless Rats any number, Seven Dwarves seven), with basics from
 the land counters. Under Commander, Duel Commander and Oathbreaker the deck's
 first pile is its command zone. Drag a card onto it to lead the deck (two
 partners lead together, an Oathbreaker beside its signature spell); once
-nothing more can join it, the list keeps to its colours. Press a card there to
+nothing more can join it, the list keeps to its colours and to what its own rules
+let in. Arvad of the Weatherlight lets in legends of any colour and Tolabow one more
+colour of instants and sorceries; Whtz, the Bibliophile's deck has no maximum
+size. Every card that bends a deck rule is read from Forge's own card
+scripts, so none is a special case. Press a card there to
 take it out, or drag it into the deck. The deck is judged as it is built: a
 card outside the commander's colours, a commander that cannot lead or one
 Duel Commander bans from leading is named above the deck.

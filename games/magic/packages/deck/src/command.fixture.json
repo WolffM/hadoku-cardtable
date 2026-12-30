@@ -268,5 +268,302 @@
   "colors": [],
   "typeLine": "Artifact",
   "oracleText": "{T}: Add {G}."
+ },
+ "whtz, the bibliophile": {
+  "name": "Whtz, the Bibliophile",
+  "manaCost": [
+   "1",
+   "W",
+   "U"
+  ],
+  "colors": [
+   "U",
+   "W"
+  ],
+  "typeLine": "Legendary Creature \u2014 Homunculus",
+  "oracleText": "Rulebreaker \u2014 A deck with this commander has no maximum deck size.\n{3}, {T}: You draw a card and gain 1 life. This ability costs {3} less to activate if you had 200 or more cards in your starting deck.",
+  "power": "1",
+  "toughness": "3",
+  "manaValue": 3
+ },
+ "arvad of the weatherlight": {
+  "name": "Arvad of the Weatherlight",
+  "manaCost": [
+   "2",
+   "W",
+   "B"
+  ],
+  "colors": [
+   "B",
+   "W"
+  ],
+  "typeLine": "Legendary Creature \u2014 Human Knight",
+  "oracleText": "Rulebreaker \u2014 If Arvad of the Weatherlight is your Commander, you may include legendary permanents of any color in your deck regardless of color identity.\nWhenever Arvad deals combat damage to an opponent, you may put a legendary permanent card from your hand onto the battlefield.",
+  "power": "3",
+  "toughness": "4",
+  "manaValue": 4
+ },
+ "hadran, naya sunseeder": {
+  "name": "Hadran, Naya Sunseeder",
+  "manaCost": [
+   "1",
+   "R",
+   "G"
+  ],
+  "colors": [
+   "G",
+   "R"
+  ],
+  "typeLine": "Legendary Creature \u2014 Cat Warrior",
+  "oracleText": "Rulebreaker \u2014 If Hadran, Naya Sunseeder is your Commander, you may include creature cards of power 4 or greater of any color in your deck regardless of color identity.\n{T}: Add one mana of any color.\nWhenever a creature with power 4 or greater enters the battlefield under your control, draw a card.",
+  "power": "2",
+  "toughness": "2",
+  "manaValue": 3
+ },
+ "maular, the next evolution": {
+  "name": "Maular, the Next Evolution",
+  "manaCost": [
+   "5",
+   "G",
+   "G"
+  ],
+  "colors": [
+   "G"
+  ],
+  "typeLine": "Legendary Creature \u2014 Dinosaur Mutant",
+  "oracleText": "Rulebreaker \u2014 A deck with this commander can have creature cards with mana value 7 or greater of any color identity and any basic land cards.\nWhenever a creature you control with mana value 7 or greater attacks, double its power and toughness until end of turn.",
+  "power": "10",
+  "toughness": "10",
+  "manaValue": 7
+ },
+ "seluma, light of aysen": {
+  "name": "Seluma, Light of Aysen",
+  "manaCost": [
+   "4",
+   "W"
+  ],
+  "colors": [
+   "W"
+  ],
+  "typeLine": "Legendary Creature \u2014 Angel Warrior",
+  "oracleText": "Rulebreaker \u2014 A deck with this commander can have Angel cards of any color identity and any basic land cards.\nFlying\nWhenever Seluma deals combat damage to a player, return target Angel creature card from your graveyard to the battlefield.",
+  "power": "4",
+  "toughness": "4",
+  "manaValue": 5
+ },
+ "tolabow, loch rascal": {
+  "name": "Tolabow, Loch Rascal",
+  "manaCost": [
+   "2",
+   "U",
+   "U"
+  ],
+  "colors": [
+   "U"
+  ],
+  "typeLine": "Legendary Creature \u2014 Otter",
+  "oracleText": "Rulebreaker \u2014 If Tolabow, Loch Rascal is your commander, the color identity of instant and sorcery cards in your deck can include one color of your choice not in your commander's color identity, and your deck can have any basic land cards.\nWhenever you cast an instant or sorcery spell, create a 1/1 blue and red Otter creature token with prowess. (Whenever you cast a noncreature spell, it gets +1/+1 until end of turn.)",
+  "power": "3",
+  "toughness": "2",
+  "manaValue": 4
+ },
+ "faceless one": {
+  "name": "Faceless One",
+  "manaCost": [
+   "5"
+  ],
+  "colors": [],
+  "typeLine": "Legendary Enchantment Creature \u2014 Background",
+  "oracleText": "If Faceless One is your commander, choose a color before the game begins. Faceless One is the chosen color.\nChoose a Background (You can have a Background as a second commander.)",
+  "power": "3",
+  "toughness": "3",
+  "manaValue": 5
+ },
+ "the everforger": {
+  "name": "The Everforger",
+  "manaCost": [
+   "6"
+  ],
+  "colors": [],
+  "typeLine": "Legendary Artifact Creature \u2014 Construct",
+  "oracleText": "Rulebreaker \u2014 A deck with this commander can have artifact creature and Equipment cards of any color identity and any basic land cards.\nWhenever you cast an artifact creature or Equipment spell, you may copy that spell. Do this only once each turn. (The copy becomes a token.)",
+  "power": "4",
+  "toughness": "5",
+  "manaValue": 6
+ },
+ "daxiver, izzet electromancer": {
+  "name": "Daxiver, Izzet Electromancer",
+  "manaCost": [
+   "1",
+   "U",
+   "R"
+  ],
+  "colors": [
+   "R",
+   "U"
+  ],
+  "typeLine": "Legendary Creature \u2014 Goblin Wizard",
+  "oracleText": "Rulebreaker \u2014 If Daxiver, Izzet Electromancer is your Commander, you may include instant and sorcery cards of any color in your deck regardless of color identity.\n{T}: Add one mana of any color. Spend this mana only to cast instant and sorcery spells.",
+  "power": "2",
+  "toughness": "4",
+  "manaValue": 3
+ },
+ "ragavan, nimble pilferer": {
+  "name": "Ragavan, Nimble Pilferer",
+  "manaCost": [
+   "R"
+  ],
+  "colors": [
+   "R"
+  ],
+  "typeLine": "Legendary Creature \u2014 Monkey Pirate",
+  "oracleText": "Whenever Ragavan deals combat damage to a player, create a Treasure token and exile the top card of that player's library. Until end of turn, you may cast that card.\nDash {1}{R} (You may cast this spell for its dash cost. If you do, it gains haste, and it's returned from the battlefield to its owner's hand at the beginning of the next end step.)",
+  "power": "2",
+  "toughness": "1",
+  "manaValue": 1
+ },
+ "isamaru, hound of konda": {
+  "name": "Isamaru, Hound of Konda",
+  "manaCost": [
+   "W"
+  ],
+  "colors": [
+   "W"
+  ],
+  "typeLine": "Legendary Creature \u2014 Dog",
+  "oracleText": "",
+  "power": "2",
+  "toughness": "2",
+  "manaValue": 1
+ },
+ "serra angel": {
+  "name": "Serra Angel",
+  "manaCost": [
+   "3",
+   "W",
+   "W"
+  ],
+  "colors": [
+   "W"
+  ],
+  "typeLine": "Creature \u2014 Angel",
+  "oracleText": "Flying\nVigilance (Attacking doesn't cause this creature to tap.)",
+  "power": "4",
+  "toughness": "4",
+  "manaValue": 5
+ },
+ "archon of cruelty": {
+  "name": "Archon of Cruelty",
+  "manaCost": [
+   "6",
+   "B",
+   "B"
+  ],
+  "colors": [
+   "B"
+  ],
+  "typeLine": "Creature \u2014 Archon",
+  "oracleText": "Flying\nWhenever this creature enters or attacks, target opponent sacrifices a creature or planeswalker of their choice, discards a card, and loses 3 life. You draw a card and gain 3 life.",
+  "power": "6",
+  "toughness": "6",
+  "manaValue": 8
+ },
+ "changeling outcast": {
+  "name": "Changeling Outcast",
+  "manaCost": [
+   "B"
+  ],
+  "colors": [
+   "B"
+  ],
+  "typeLine": "Creature \u2014 Shapeshifter",
+  "oracleText": "Changeling (This card is every creature type.)\nThis creature can't block and can't be blocked.",
+  "power": "1",
+  "toughness": "1",
+  "manaValue": 1
+ },
+ "embercleave": {
+  "name": "Embercleave",
+  "manaCost": [
+   "4",
+   "R",
+   "R"
+  ],
+  "colors": [
+   "R"
+  ],
+  "typeLine": "Legendary Artifact \u2014 Equipment",
+  "oracleText": "Flash\nThis spell costs {1} less to cast for each attacking creature you control.\nWhen Embercleave enters, attach it to target creature you control.\nEquipped creature gets +1/+1 and has double strike and trample.\nEquip {3}",
+  "manaValue": 6
+ },
+ "chain lightning": {
+  "name": "Chain Lightning",
+  "manaCost": [
+   "R"
+  ],
+  "colors": [
+   "R"
+  ],
+  "typeLine": "Sorcery",
+  "oracleText": "Chain Lightning deals 3 damage to any target. Then that player or that permanent's controller may pay {R}{R}. If the player does, they may copy this spell and may choose a new target for that copy.",
+  "manaValue": 1
+ },
+ "swords to plowshares": {
+  "name": "Swords to Plowshares",
+  "manaCost": [
+   "W"
+  ],
+  "colors": [
+   "W"
+  ],
+  "typeLine": "Instant",
+  "oracleText": "Exile target creature. Its controller gains life equal to its power.",
+  "manaValue": 1
+ },
+ "relentless rats": {
+  "name": "Relentless Rats",
+  "manaCost": [
+   "1",
+   "B",
+   "B"
+  ],
+  "colors": [
+   "B"
+  ],
+  "typeLine": "Creature \u2014 Rat",
+  "oracleText": "This creature gets +1/+1 for each other creature on the battlefield named Relentless Rats.\nA deck can have any number of cards named Relentless Rats.",
+  "power": "2",
+  "toughness": "2",
+  "manaValue": 3
+ },
+ "seven dwarves": {
+  "name": "Seven Dwarves",
+  "manaCost": [
+   "1",
+   "R"
+  ],
+  "colors": [
+   "R"
+  ],
+  "typeLine": "Creature \u2014 Dwarf",
+  "oracleText": "This creature gets +1/+1 for each other creature named Seven Dwarves you control.\nA deck can have up to seven cards named Seven Dwarves.",
+  "power": "2",
+  "toughness": "2",
+  "manaValue": 2
+ },
+ "grizzly bears": {
+  "name": "Grizzly Bears",
+  "manaCost": [
+   "1",
+   "G"
+  ],
+  "colors": [
+   "G"
+  ],
+  "typeLine": "Creature \u2014 Bear",
+  "oracleText": "",
+  "power": "2",
+  "toughness": "2",
+  "manaValue": 2
  }
 }

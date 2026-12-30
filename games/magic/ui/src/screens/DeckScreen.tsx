@@ -410,7 +410,7 @@ function BuiltDeckScreen({ draftId, client: givenClient, built: givenBuilt, brow
     [format, setsOf, rules, lookup, browse],
   );
   const keyOf = (q: string, at: { filter: PoolFilter; sort: SortKey }): string =>
-    JSON.stringify([q, format, at.sort, at.filter.type, at.filter.mv, [...at.filter.colors].sort(), at.filter.pointed, at.filter.identity === undefined ? null : [...at.filter.identity].sort()]);
+    JSON.stringify([q, format, at.sort, at.filter.type, at.filter.mv, [...at.filter.colors].sort(), at.filter.pointed, at.filter.commandZone?.names ?? null]);
   useEffect(() => {
     if (ask === null || formats === null) return;
     const q = query.trim();

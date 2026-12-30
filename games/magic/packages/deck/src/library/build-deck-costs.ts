@@ -44,7 +44,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { poolNameKeys } from '../format.ts';
+import { poolNameKeys } from '../deck.ts';
 import { LIBRARY, POOL_FIXTURE_KEYS, deckPath, poolFixturePath } from './catalog.ts';
 import { loadLibraryDeck } from './library.ts';
 import { parsePoolFixture } from './pool-fixture.ts';

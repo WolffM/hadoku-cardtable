@@ -25,6 +25,7 @@ import {
   cardPoints,
   cardRequestOf,
   CONSTRUCTED_LIMITS,
+  copyLimit,
   DECK_COLORS,
   isBasicLand,
   mergeEntries,
@@ -109,7 +110,8 @@ export interface CardRule {
 
 /**
  * Each card's rule under `rules` (none: the constructed copy limit and no points). A banned card
- * may play no copy and a restricted one one; otherwise the rules' copy limit (`null`: any number).
+ * may play no copy and a restricted one one; otherwise the card's own number (`@hadoku/deck`'s
+ * `copyLimit`: Relentless Rats, Seven Dwarves) or the rules' copy limit (`null`: any number).
  */
 export function cardRuleOf(rules: RulesetDeck | undefined): (name: string) => CardRule {
   const banned = new Set(rules?.banned);
@@ -117,7 +119,7 @@ export function cardRuleOf(rules: RulesetDeck | undefined): (name: string) => Ca
   const points = new Map(Object.entries(rules?.points ?? {}));
   const limit = rules?.maxCopies === undefined ? CONSTRUCTED_LIMITS.maxCopies : (rules.maxCopies ?? Number.POSITIVE_INFINITY);
   return (name) => ({
-    copies: banned.has(name) ? 0 : restricted.has(name) ? 1 : limit,
+    copies: banned.has(name) ? 0 : restricted.has(name) ? 1 : copyLimit(name, limit).limit,
     points: cardPoints(name, points),
   });
 }

@@ -240,12 +240,26 @@ describe('GET /api/cards/search with a sort: the builder\'s list, a page at a ti
 		expect(await names(get, 'sort=mv&colors=CG')).toEqual(['Wasteland', 'Grizzly Bears']);
 	});
 
-	it("narrows by a commander's colours: every card whose identity is within them, an empty one colourless cards alone", async () => {
-		const get = await serve({ catalog: await catalogOf(BROWSE), rateLimit: null });
-		expect(await names(get, 'sort=mv&identity=G')).toEqual(['Wasteland', 'Grizzly Bears']);
-		expect(await names(get, 'sort=mv&identity=RW')).toEqual(['Wasteland', 'Chain Lightning', 'Lightning Bolt', 'Lightning Helix', 'Shock', 'Boros Charm']);
-		expect(await names(get, 'sort=mv&identity=')).toEqual(['Wasteland']);
-		expect((await get('/api/cards/search?sort=mv&identity=M')).status).toBe(400);
+	it("narrows to what a command zone's deck may play: its colours, and what its own rules let in", async () => {
+		const DAXIVER = card('Daxiver, Izzet Electromancer', 'eoc', '1', '2025-08-01', {
+			type_line: 'Legendary Creature — Goblin Wizard',
+			mana_cost: '{1}{U}{R}',
+			cmc: 3,
+			colors: ['U', 'R'],
+			power: '2',
+			toughness: '4',
+			oracle_text: 'Rulebreaker — If Daxiver, Izzet Electromancer is your commander, you may include instant and sorcery cards of any color in your deck regardless of color identity.',
+		});
+		const HADRAN = card('Hadran, Naya Sunseeder', 'eoc', '2', '2025-08-01', { type_line: 'Legendary Creature — Cat Warrior', mana_cost: '{1}{R}{G}', cmc: 3, colors: ['R', 'G'], power: '2', toughness: '2' });
+		const get = await serve({ catalog: await catalogOf([...BROWSE, DAXIVER, HADRAN]), rateLimit: null });
+		// Within Hadran's colours, red and green (this fixture's Lightning Helix is mono-red); its own rule
+		// (power 4 or greater) lets none of the others in.
+		expect(await names(get, `sort=mv&zone=${encodeURIComponent('Hadran, Naya Sunseeder')}`)).toEqual(['Wasteland', 'Chain Lightning', 'Lightning Bolt', 'Lightning Helix', 'Shock', 'Grizzly Bears', 'Hadran, Naya Sunseeder']);
+		// Daxiver is blue and red, and lets in every instant and sorcery: white Boros Charm too, not green Grizzly Bears.
+		expect(await names(get, `sort=mv&zone=${encodeURIComponent('Daxiver, Izzet Electromancer')}`)).toEqual(['Wasteland', 'Chain Lightning', 'Lightning Bolt', 'Lightning Helix', 'Shock', 'Boros Charm', 'Daxiver, Izzet Electromancer']);
+		for (const zone of ['No Such Card', 'Shock|Shock|Shock', '', 'Shock|']) {
+			expect((await get(`/api/cards/search?sort=mv&zone=${encodeURIComponent(zone)}`)).status, zone).toBe(400);
+		}
 	});
 
 	it('pages continue one another, and q keeps every card containing it, in the same order', async () => {

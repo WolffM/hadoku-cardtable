@@ -21,7 +21,7 @@
 
 import { z } from 'zod';
 import { DraftCardSchema, type DraftCard } from '@hadoku/shared';
-import type { CardFilter, SortKey } from '@hadoku/deck';
+import { ZONE_SEPARATOR, type CardFilter, type SortKey } from '@hadoku/deck';
 
 import { apiBase, pageFetch, readJson, replyAs, writeJson, type Fetch } from '@hadoku/game-ui/http.ts';
 
@@ -155,7 +155,7 @@ export function cardBrowse(fetchImpl: Fetch = pageFetch, base: string = apiBase(
     if (filter.type !== null) params.set('type', filter.type);
     if (filter.mv !== null) params.set('mv', String(filter.mv));
     if (filter.colors.size > 0) params.set('colors', [...filter.colors].join(''));
-    if (filter.identity !== undefined) params.set('identity', [...filter.identity].join(''));
+    if (filter.commandZone !== undefined) params.set('zone', filter.commandZone.names.join(ZONE_SEPARATOR));
     return searchCards(params, sets, fetchImpl, base);
   };
 }

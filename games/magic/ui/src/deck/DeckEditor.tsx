@@ -105,7 +105,7 @@ import {
   cardKey,
   DECK_COLORS,
   isBasicLand,
-  colorIdentity,
+  commandZoneFilter,
   commandIssues,
   commandZoneSettled,
   deckSize,
@@ -117,7 +117,6 @@ import {
   passesFilter,
   type CardFilter,
   type Deck,
-  type DeckColor,
   cardRequestOf,
 } from '@hadoku/deck';
 
@@ -482,16 +481,17 @@ export function DeckEditor({
   const [sort, setSort] = useState<SortKey>('mv');
   /**
    * Under a format with a command zone, once it can take no more (`commandZoneSettled`: a commander
-   * waits for its partner) the list holds only cards within its colours (the commander's identity,
-   * CR 903.4; `@hadoku/deck`'s `colorIdentity`). Keyed by its letters, so a move that leaves the
-   * colours as they were asks nothing again.
+   * waits for its partner) the list holds only the cards its deck may play: within its colours
+   * (CR 903.4), or let out of them by its own rules (`@hadoku/deck`'s `commandZoneFilter`). Keyed by
+   * its cards' names, so a move that leaves the zone as it was asks nothing again.
    */
   const zone = rules?.command;
   /** The zone's pile: under a format with one, and under any other while the deck holds command cards, so they can be moved out. */
   const drawsZone = zone !== undefined || commandTiles.length > 0;
   const commanders = commandTiles.map(faceOf);
-  const identityKey = zone === undefined || !commandZoneSettled(zone, commanders) ? null : [...new Set(commanders.flatMap((c) => [...colorIdentity(c)]))].sort().join('');
-  const asked = useMemo<PoolFilter>(() => (identityKey === null ? filter : { ...filter, identity: new Set([...identityKey] as DeckColor[]) }), [filter, identityKey]);
+  const zoneKey = zone === undefined || !commandZoneSettled(zone, commanders) ? null : JSON.stringify(commanders.map((c) => c.name));
+  // `commanders` is read under `zoneKey`, its names: the same names are the same cards.
+  const asked = useMemo<PoolFilter>(() => (zoneKey === null ? filter : { ...filter, commandZone: commandZoneFilter(commanders) }), [filter, zoneKey]);
   const onPoolAskRef = useRef(onPoolAsk);
   onPoolAskRef.current = onPoolAsk;
   useEffect(() => {

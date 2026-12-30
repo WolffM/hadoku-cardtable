@@ -503,14 +503,14 @@ describe('#/decks/new', () => {
     expect(screen.queryByTestId('deck-rules')).toBeNull();
 
     // A partner leads alone, so the list waits for a second before it keeps to their colours.
-    expect(search.asked.at(-1)!.page.filter.identity).toBeUndefined();
+    expect(search.asked.at(-1)!.page.filter.commandZone).toBeUndefined();
     dragCard(await find('Tymna the Weaver'), zone());
     expect(inZone()).toEqual(["Kraum, Ludevic's Opus", 'Tymna the Weaver']);
     expect(count()).toBe(2);
     expect(screen.queryByTestId('deck-rules')).toBeNull();
     fireEvent.change(screen.getByTestId('card-search'), { target: { value: '' } });
     await waitFor(() => expect(listed()).toContain('Lightning Bolt'));
-    expect([...search.asked.at(-1)!.page.filter.identity!].sort()).toEqual(['B', 'R', 'U', 'W']);
+    expect(search.asked.at(-1)!.page.filter.commandZone!.names).toEqual(["Kraum, Ludevic's Opus", 'Tymna the Weaver']);
     expect(listed()).not.toContain('Llanowar Elves');
 
     // Pressed, a commander leaves the deck; dragged onto the deck, it is one of its 99.

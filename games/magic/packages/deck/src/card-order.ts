@@ -7,8 +7,8 @@
  * screen would put it in, and the next page continues it.
  */
 
-import type { DeckColor } from './colors.ts';
-import { colorIdentity } from './command.ts';
+import { colorIdentity, commandZoneAllowance, type CommandCard } from './command.ts';
+import type { IdentityAllowance } from './deck-rules.ts';
 
 /** The fields of a card these rules read; `@hadoku/shared`'s `DraftCard` has them all. */
 export interface OrderedCard {
@@ -16,7 +16,9 @@ export interface OrderedCard {
   readonly typeLine: string;
   readonly colors: readonly string[];
   readonly manaValue: number;
-  /** Read by the identity filter alone (`colorIdentity`), with its other faces. */
+  /** Read by the command-zone filter alone (`colorIdentity`, a commander's card filters), with its other faces. */
+  readonly power?: string | undefined;
+  readonly toughness?: string | undefined;
   readonly manaCost?: readonly string[] | undefined;
   readonly oracleText?: string | undefined;
   readonly faces?: readonly { readonly manaCost?: readonly string[] | undefined; readonly colors: readonly string[]; readonly typeLine: string; readonly oracleText?: string | undefined }[] | undefined;
@@ -63,11 +65,22 @@ export interface CardFilter {
   readonly type: TypeFilter | null;
   /** A mana value; `MV_CAP` holds every higher one. */
   readonly mv: number | null;
-  /**
-   * A commander's colours: only cards whose colour identity is within them (`command.ts`'s
-   * `colorIdentity`); empty, a colourless commander's, only colourless cards. Absent: any card.
-   */
-  readonly identity?: ReadonlySet<DeckColor> | undefined;
+  /** A command zone: only the cards its deck may play (`commandZoneFilter`). Absent: any card. */
+  readonly commandZone?: CommandZoneFilter | undefined;
+}
+
+/** A command zone as a filter: its cards' names, which is what a search sends, and what they admit. */
+export interface CommandZoneFilter {
+  readonly names: readonly string[];
+  readonly allowance: IdentityAllowance;
+}
+
+/** Between a command zone's names on the wire (`zone=` on a card search): no card's name holds one. */
+export const ZONE_SEPARATOR = '|';
+
+/** The filter of a command zone holding `cards`: within their colours, or let out of them by their own rules (`command.ts`). */
+export function commandZoneFilter(cards: readonly CommandCard[]): CommandZoneFilter {
+  return { names: cards.map((c) => c.name), allowance: commandZoneAllowance(cards) };
 }
 
 /** Whether `card` passes every chip of `f`. */
@@ -77,7 +90,7 @@ export function passesFilter(card: OrderedCard, f: CardFilter): boolean {
   if (f.type === 'spell' && (isCreatureFace(card) || isLandFace(card))) return false;
   if (f.type === 'land' && !isLandFace(card)) return false;
   if (f.mv !== null && Math.min(MV_CAP, card.manaValue) !== f.mv) return false;
-  if (f.identity !== undefined) for (const c of colorIdentity(card)) if (!f.identity.has(c)) return false;
+  if (f.commandZone !== undefined && !f.commandZone.allowance.couldAdmit(card, colorIdentity(card))) return false;
   return true;
 }
 

@@ -18,6 +18,11 @@
  *   5. `card-order.ts` — what a card list's filter chips and sorts mean, so the
  *      deck builder and the server's card search narrow and order alike.
  *
+ * Beside them, `deck-rules.ts` is every way a card bends those rules (its own
+ * copy number, a commander's deck size or colours), read from Forge's scripts
+ * into `deck-rules.generated.ts`; the size, copy and identity checks and the
+ * search all ask it, and none of them names a card.
+ *
  * The package is pure string and set work. It has no filesystem access and no
  * node builtins, because it is bundled into the browser: anything that needs a
  * file takes the file's text as an argument instead.
@@ -78,8 +83,8 @@ export {
   type WriteDckOptions,
 } from './dck-write.ts';
 export { serializeDraftNotes, withDraftNotes } from './draft-notes.ts';
+export { copyLimit } from './deck-rules.ts';
 export {
-  colorIdentity,
   commandIssues,
   commandZoneSettled,
   type CardFacts,
@@ -130,6 +135,7 @@ export {
   cardTypeOf,
   colorGroupOf,
   COLOR_FILTERS,
+  commandZoneFilter,
   COLOR_GROUPS,
   compareCards,
   isCreatureFace,
@@ -140,6 +146,7 @@ export {
   sortCards,
   SORT_KEYS,
   TYPE_FILTERS,
+  ZONE_SEPARATOR,
   type CardFilter,
   type CardType,
   type ColorChip,

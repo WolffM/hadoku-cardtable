@@ -42,17 +42,19 @@ import type { CardRequest, DeckEntry } from '@hadoku/carddata/dck';
 import {
   LIMITED_MIN_MAIN_DECK_SIZE,
   isBasicLand,
+  poolNameKeys,
   deckSize,
   sideboardSize,
   type Deck,
   type DeckIssue,
 } from './deck.ts';
+import { copyLimit, maxDeckSize } from './deck-rules.ts';
 
 /**
  * A format, reduced to what legality actually needs: which cards you may play
  * and how many of each.
  *
- * `legal`, `banned`, `restricted` and `anyNumberOf` are keyed by **card name**,
+ * `legal`, `banned` and `restricted` are keyed by **card name**,
  * not by printing. That is Forge's own granularity — the copy limit groups the
  * pool by normalised name so "different editions of same card are really
  * counted as the same card" (DeckFormat.java:446-447) — and it is what a
@@ -78,28 +80,16 @@ export interface FormatPool {
   readonly banned?: ReadonlySet<string>;
   /** Names limited to a single copy. Forge: the `Restricted:` line. */
   readonly restricted?: ReadonlySet<string>;
-  /**
-   * Names exempt from the copy limit besides basic lands — Relentless Rats,
-   * Shadowborn Apostle, Rat Colony and friends. Forge reads this off the card's
-   * own rules text (`canHaveAnyNumberOf`, DeckFormat.java:529, which tests
-   * `isBasicLand()` or the keyword *"A deck can have any number of cards named
-   * CARDNAME."*); we have no rules text here, so the pool builder supplies the
-   * list.
-   */
-  readonly anyNumberOf?: ReadonlySet<string>;
-  /**
-   * Per-card copy limits that are neither 4 nor unlimited — Seven Dwarves at 7.
-   * Forge reads the `DeckLimit` keyword (`canHaveSpecificNumberInDeck`,
-   * DeckFormat.java:535).
-   */
-  readonly copyLimits?: ReadonlyMap<string, number>;
   /** Maindeck floor. Default {@link CONSTRUCTED_LIMITS}.minMainDeckSize. */
   readonly minMainDeckSize?: number;
-  /** Maindeck ceiling, or `null` for none. Default none. */
+  /** Maindeck ceiling, or `null` for none. Default none. A commander may move it (`deck-rules.ts`'s `maxDeckSize`). */
   readonly maxMainDeckSize?: number | null;
   /** Sideboard ceiling, or `null` for no limit. Default 15. */
   readonly maxSideboardSize?: number | null;
-  /** Copies of one card across maindeck and sideboard. Default 4; `null` is no limit. */
+  /**
+   * Copies of one card across maindeck and sideboard. Default 4; `null` is no limit. A card that
+   * sets its own number (a basic land, Relentless Rats, Seven Dwarves) is `deck-rules.ts`'s.
+   */
   readonly maxCopies?: number | null;
   /**
    * Every card is legal and `legal` is not read: a drafted deck (its pool is
@@ -156,7 +146,7 @@ export const CONSTRUCTED_LIMITS = {
  */
 export function formatIssues(deck: Deck, format: FormatPool): DeckIssue[] {
   const minMain = format.minMainDeckSize ?? CONSTRUCTED_LIMITS.minMainDeckSize;
-  const maxMain = format.maxMainDeckSize ?? null;
+  const maxMain = maxDeckSize((deck.command ?? []).map((e) => e.card.name), format.maxMainDeckSize ?? null);
   const maxSide =
     format.maxSideboardSize === undefined
       ? CONSTRUCTED_LIMITS.maxSideboardSize
@@ -251,38 +241,17 @@ export function formatIssues(deck: Deck, format: FormatPool): DeckIssue[] {
       continue;
     }
 
-    if (basic || format.anyNumberOf?.has(name) === true) continue;
-
-    const specific = format.copyLimits?.get(name);
-    if (specific !== undefined) {
-      // DeckFormat.java:464-467. Note the asymmetry, which is Forge's and not a
-      // transcription slip: a `DeckLimit` card is checked against
-      // `deck.getMain().countByName` — the **maindeck alone** — while the
-      // generic limit two lines down uses the combined pool. Forge's own
-      // comment at :442 spells out the consequence: *"Seven Dwarves can have 7
-      // in the deck. More than 7 in deck + sb is ok in Limited"*.
-      if (card.main > specific) {
-        issues.push({
-          kind: 'over-the-copy-limit',
-          message: `maindeck plays ${card.main}x ${name}, but ${format.name} allows ${specific}`,
-          card: card.card,
-          cardName: name,
-          count: card.main,
-          limit: specific,
-        });
-      }
-      continue;
-    }
-
-    if (card.total > maxCopies) {
-      // DeckFormat.java:468-469.
+    // DeckFormat.java:386-397, the card's own number or the format's (`deck-rules.ts`).
+    const { limit, counts } = copyLimit(name, maxCopies);
+    const count = counts === 'main' ? card.main : card.total;
+    if (count > limit) {
       issues.push({
         kind: 'over-the-copy-limit',
-        message: `plays ${card.total}x ${name}, but ${format.name} allows ${maxCopies}`,
+        message: `${counts === 'main' ? 'maindeck plays' : 'plays'} ${count}x ${name}, but ${format.name} allows ${limit}`,
         card: card.card,
         cardName: name,
-        count: card.total,
-        limit: maxCopies,
+        count,
+        limit,
       });
     }
   }
@@ -414,31 +383,6 @@ export function isLegalIn(deck: Deck, format: FormatPool): boolean {
  * reads as one pool. Counts are ignored: a pool says which cards exist, not how
  * many.
  */
-/**
- * Every name a pool entry answers to — the full name, and the front face.
- *
- * Scryfall names a double-faced card `Front // Back`. **Forge's `.dck` format,
- * and every decklist a human ever wrote, names the front face alone.** So a
- * pool frozen from Scryfall holds `Huntmaster of the Fells // Ravager of the
- * Fells` while the deck that plays it says `Huntmaster of the Fells`, and a
- * set-membership test on the full name alone calls it `not-in-pool`.
- *
- * That is not a hypothetical: it made **every** Innistrad-era deck illegal —
- * Delver of Secrets, Huntmaster, Garruk Relentless — and was found when the
- * first real Standard decks for that block were added (2026-09-18, PT Dark
- * Ascension). `games/magic/packages/carddata`'s resolver has handled front faces since
- * Wave 2 (`nameKeysFor`, "951 references across the corpus"); the loss happens
- * when a pool is FROZEN into a fixture, which keeps `card.name` and nothing
- * else.
- *
- * Fixed here rather than in the fixture so the pool file stays a plain list of
- * canonical names and the card count keeps meaning what it says.
- */
-export function poolNameKeys(name: string): string[] {
-  const cut = name.indexOf(' // ');
-  return cut === -1 ? [name] : [name, name.slice(0, cut)];
-}
-
 export function formatPoolFromEntries(
   name: string,
   entries: readonly DeckEntry[],
