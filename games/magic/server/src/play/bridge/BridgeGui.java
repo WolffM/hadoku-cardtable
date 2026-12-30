@@ -204,6 +204,13 @@ final class BridgeGui extends GuiDesktop {
                         rp.setPlayer(new PlayBridge.SeatPlayer(stock, m, i));
                     }
                     if (m.startingLife != null && !m.restore) { rp.setStartingLife(m.startingLife); }
+                    // A drafted conspiracy starts in the command zone: Forge deals a player's
+                    // conspiracies only once its limited match has assigned them from the deck's
+                    // Conspiracy section (`LimitedMatch.java:168`, `Player.java:3165`). A restored
+                    // game takes its command zone from the snapshot, which keeps a hidden agenda face
+                    // down with its name (`GameState`'s `|FaceDown`, `|NamedCard`), so it is not dealt
+                    // and named a second time.
+                    if (!m.restore) { rp.assignConspiracies(); }
                 }
                 super.startMatch(played, variants, players, guis, playlist);
             }

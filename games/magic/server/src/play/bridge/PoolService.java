@@ -30,6 +30,7 @@ import forge.card.CardEdition;
 import forge.card.CardRarity;
 import forge.card.CardRules;
 import forge.card.CardSplitType;
+import forge.deck.DeckSection;
 import forge.gui.GuiBase;
 import forge.item.PaperCard;
 import forge.item.SealedTemplate;
@@ -253,14 +254,27 @@ public final class PoolService {
      *   CardRules.isUnsupported()} is what {@code Deck.getValid} drops at match
      *   start ({@code unsupportedIn}), so a known-but-unsupported card is
      *   unplayable too.</li>
+     *   <li>A conspiracy (Unexpected Potential) is no card of the common database but of the
+     *   variant one, and a drafted deck plays it: Forge's deck reader moves a conspiracy out of
+     *   {@code Main} or {@code Sideboard} into {@code Conspiracy} ({@code Deck.normalizeDeferredSections},
+     *   {@code DeckSection.matchingSection}), whose cards start the game in the command zone
+     *   ({@code RegisteredPlayer.java:131}, {@code Player.java:3165}). Any other variant card (a
+     *   plane, a scheme) has no game a drafted deck starts, so it stays unplayable.</li>
      * </ol>
      */
     private static boolean isPlayable(final String name, final CardDb cards) {
         final String forgeName = PlayBridge.forgeCardName(name, n -> cards.getRules(n, true));
-        final PaperCard card = cards.getCard(forgeName);
+        final PaperCard common = cards.getCard(forgeName);
+        final PaperCard card = common != null ? common : conspiracy(forgeName);
         if (card == null) { return false; }
         final CardRules rules = card.getRules();
         return rules == null || !rules.isUnsupported();
+    }
+
+    /** The conspiracy called {@code name} in Forge's variant card database, or null. */
+    private static PaperCard conspiracy(final String name) {
+        final PaperCard card = StaticData.instance().getVariantCards().getCard(name);
+        return card != null && DeckSection.Conspiracy.validate(card) ? card : null;
     }
 
     /** Every set the jar can make a draft booster for (ruling 8: searchable, newest first is the caller's job). */

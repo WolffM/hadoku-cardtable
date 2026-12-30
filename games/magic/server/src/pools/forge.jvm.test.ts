@@ -200,6 +200,15 @@ forgeDescribe('the pool service answers check, sets, setCards and boosters', (co
 		expect(mixed).toEqual(['Havengul Laboratory // The Upside Down', 'Hawkins National Laboratory // Havengul Mystery']);
 	});
 
+	/**
+	 * A cube with Unexpected Potential was refused (2026-12-30): a conspiracy is a card of Forge's
+	 * variant database, not the common one `check` read. A drafted deck plays one (Forge deals the
+	 * deck's conspiracies into the command zone, `conspiracy.jvm.test.ts`); a plane it never would.
+	 */
+	it('check plays a conspiracy, and still refuses a plane', async () => {
+		expect(await service().check(['Unexpected Potential', 'Academy at Tolaria West'])).toEqual(['Academy at Tolaria West']);
+	});
+
 	it('check plays a card Scryfall spells with punctuation Forge writes in ASCII (Ratonhnhaké꞉ton, U+A789)', async () => {
 		expect(await service().check(['Ratonhnhaké\uA789ton', 'Ratonhnhaké:ton'])).toEqual([]);
 	});
