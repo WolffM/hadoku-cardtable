@@ -275,9 +275,10 @@ function CardBody({ card, liveText, conditionMet = false }: { card: TileFace; li
     () => shownText.split('\n').filter((l) => l !== ''),
     [shownText],
   );
+  const counted = card.loyalty !== undefined ? 'loyalty' : card.defense !== undefined ? 'defense' : null;
   const stat =
-    card.loyalty !== undefined
-      ? card.loyalty
+    counted !== null
+      ? (card.loyalty ?? card.defense ?? null)
       : card.power !== undefined && card.toughness !== undefined
         ? `${card.power}/${card.toughness}`
         : null;
@@ -334,7 +335,7 @@ function CardBody({ card, liveText, conditionMet = false }: { card: TileFace; li
           </span>
         </span>
         {stat !== null && (
-          <span className="card__stat" aria-label={`${card.loyalty !== undefined ? 'loyalty' : 'power / toughness'} ${stat}`}>
+          <span className="card__stat" aria-label={`${counted ?? 'power / toughness'} ${stat}`}>
             {stat}
           </span>
         )}

@@ -795,6 +795,7 @@ function faceCard(id: number, face: WireObject | undefined, name: string, hidden
     card.toughness = String(readInt(face, 'Toughness'));
   }
   if (core.includes('Planeswalker')) card.loyalty = strOf(face, 'Loyalty') ?? '0';
+  if (core.includes('Battle')) card.defense = strOf(face, 'Defense') ?? '0';
   return card;
 }
 
@@ -969,6 +970,8 @@ function buildBoardCard(
   const loyaltyCounter = counters.find((c) => c.name === 'Loyalty');
   const card: TileCard = faceCard(id, face, name, hidden);
   if (core.includes('Planeswalker') && loyaltyCounter !== undefined) card.loyalty = String(loyaltyCounter.count);
+  const defenseCounter = counters.find((c) => c.name === 'Defense');
+  if (core.includes('Battle') && defenseCounter !== undefined) card.defense = String(defenseCounter.count);
   const faces = hidden ? [] : withDoors(otherFaces(state, id, view, card), doors);
   if (faces.length > 0) card.faces = faces;
 
@@ -999,7 +1002,7 @@ function buildBoardCard(
     attachedCardIds: idsOf(view, 'AttachedCards'),
     attachedToId: entityOf(view, 'EntityAttachedTo'),
     printed: null,
-    counters: counters.filter((c) => c.name !== 'Loyalty' || !core.includes('Planeswalker')),
+    counters: counters.filter((c) => (c.name !== 'Loyalty' || !core.includes('Planeswalker')) && (c.name !== 'Defense' || !core.includes('Battle'))),
     attacking: boolOf(view, 'Attacking'),
     blocking: boolOf(view, 'Blocking'),
     token,

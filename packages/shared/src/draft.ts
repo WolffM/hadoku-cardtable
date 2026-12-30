@@ -95,6 +95,8 @@ const CardFaceFields = {
   power: z.string().optional(),
   toughness: z.string().optional(),
   loyalty: z.string().optional(),
+  /** A battle's printed defense: its starting defense counters. */
+  defense: z.string().optional(),
   setCode: z.string(),
   collectorNumber: z.string(),
   rarity: RaritySchema,

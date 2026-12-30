@@ -355,6 +355,35 @@ describe('a planeswalker’s loyalty on the board (W15)', () => {
   });
 });
 
+describe('a battle’s defense on the board', () => {
+  /** The fixture's Fire Urchin (21), reshaped into a battle at the given defense. */
+  function battle(defense: number): BoardView {
+    const base = boardFromFixture(fixture);
+    return {
+      ...base,
+      players: base.players.map((p) =>
+        !p.isViewer
+          ? p
+          : {
+              ...p,
+              battlefield: p.battlefield.map((c) =>
+                c.id !== 21 ? c : { ...c, card: { ...c.card, power: undefined, toughness: undefined, defense: String(defense), typeLine: 'Battle — Siege' } },
+              ),
+            },
+      ),
+    } as BoardView;
+  }
+
+  it('shows the current defense in the same badge a planeswalker’s loyalty draws in', () => {
+    const { container } = renderBoard(battle(4));
+    const badges = container.querySelectorAll('[data-card-id="21"] > .board-card__pt');
+    expect(badges).toHaveLength(1);
+    expect(badges[0]!.textContent).toBe('4');
+    expect(badges[0]!.getAttribute('aria-label')).toBe('defense 4');
+    expect(badges[0]!.querySelector<HTMLElement>('.board-card__pt-n')!.dataset.ptOf).toBe('defense');
+  });
+});
+
 describe('a planeswalker that is a creature too (Gideon on his own turn)', () => {
   /** The fixture's Fire Urchin (21) as a planeswalker creature: a 4/4 at loyalty 4. */
   function gideon(): BoardView {

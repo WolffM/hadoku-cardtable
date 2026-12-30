@@ -2255,3 +2255,33 @@ describe("a Commander game's counts: the commander damage a player has taken and
     expect(seat(1).commanderCasts).toBeUndefined();
   });
 });
+
+/*
+ * A battle is drawn the way a planeswalker is: its defense is one number, the printed value before
+ * the battlefield counts it, Forge's `Defense` counter after, and never a second badge for the counter.
+ */
+describe('a battle’s defense', () => {
+  function battle(counters: [string, number][] | null): BoardCard {
+    const state = baseState();
+    renameCard(state, 21, 'Invasion of Tarkir', 'MOM');
+    const key = cardStateKey(21, 0);
+    state.set(key, {
+      ...state.get(key)!,
+      Type: { t: 'cardtype', sup: [], core: ['Battle'], sub: ['Siege'], all: false, exc: [] },
+      Defense: { t: 'str', v: '5' },
+    } as WireObject);
+    if (counters !== null) setCard(state, 21, 'Counters', { t: 'multiset', v: counters });
+    return cardsById(adapt(state)).get(21)!;
+  }
+
+  it('reads the printed defense before any counter is on it', () => {
+    expect(battle(null).card.defense).toBe('5');
+  });
+
+  it('reads the current defense off Forge’s Defense counter, and does not draw that counter again', () => {
+    const card = battle([['Defense', 3], ['Stun', 1]]);
+    expect(card.card.defense).toBe('3');
+    expect(card.counters).toEqual([{ name: 'Stun', count: 1 }]);
+    expect(card.card.loyalty).toBeUndefined();
+  });
+});

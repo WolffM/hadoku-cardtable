@@ -176,4 +176,14 @@ describe('a cube’s printings', () => {
 		const summary = await store.importLink('rules-fixture', 'fk:alice');
 		expect(store.cards(summary.id)?.[0]).toMatchObject({ name: 'Counterspell', setCode: 'LEA', collectorNumber: '54' });
 	});
+
+	it('deals a card Cube Cobra names by its printed name as the printing’s own card', async () => {
+		const raw = await fixture();
+		const mainboard = (raw.cards as { mainboard: { details: Record<string, string> }[] }).mainboard;
+		// FCA's Fatal Push is printed "Battle at the Big Bridge"; the catalog knows the card only as Fatal Push.
+		mainboard[0]!.details = { ...mainboard[0]!.details, name: 'Battle at the Big Bridge' };
+		const { store } = await storeOf(() => raw);
+		const summary = await store.importLink('rules-fixture', 'fk:alice');
+		expect(store.cards(summary.id)?.[0]).toMatchObject({ name: 'Counterspell', setCode: 'FDC', collectorNumber: '61', typeLine: 'Instant' });
+	});
 });

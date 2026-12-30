@@ -118,6 +118,7 @@ export function toDraftCard(card: GameplayCard, cardId: string): Record<string, 
   if (typeof raw.power === 'string') out.power = raw.power;
   if (typeof raw.toughness === 'string') out.toughness = raw.toughness;
   if (typeof raw.loyalty === 'string') out.loyalty = raw.loyalty;
+  if (typeof raw.defense === 'string') out.defense = raw.defense;
   const others = faceCards(card, out);
   if (others.length > 0) out.faces = others;
   return out;
@@ -152,6 +153,7 @@ function faceCards(card: GameplayCard, front: Record<string, unknown>): Array<Re
     if (typeof face.power === 'string') out.power = face.power;
     if (typeof face.toughness === 'string') out.toughness = face.toughness;
     if (typeof face.loyalty === 'string') out.loyalty = face.loyalty;
+    if (typeof face.defense === 'string') out.defense = face.defense;
     return [out];
   });
 }

@@ -245,8 +245,11 @@ function deriveImportedCards(id: string, raw: readonly CubeCobraCard[], catalog:
 		const printed =
 			(card.set !== undefined && card.collectorNumber !== undefined ? catalog.byPrinting(card.set, card.collectorNumber) : null) ??
 			(scryfallId !== null ? printingById(catalog, scryfallId) : null);
-		// A printing the catalog files under another card (a stale id) is not this card's.
-		const resolved = printed !== null && printed.name === catalog.byName(card.name)?.name ? printed : catalog.byName(card.name);
+		// A printing the catalog files under another card (a stale id) is not this card's. A name the
+		// catalog does not know at all is the printing's own printed name (FCA's "Battle at the Big
+		// Bridge" is Fatal Push, SLD's "Ya viene el coco" is Tibalt's Trickery), so the printing wins.
+		const named = catalog.byName(card.name);
+		const resolved = printed !== null && (named === null || printed.name === named.name) ? printed : named;
 		if (resolved !== null) return [{ ...resolved, cardId }];
 		return [missingTextCard(card.name, scryfallId, cardId)];
 	});

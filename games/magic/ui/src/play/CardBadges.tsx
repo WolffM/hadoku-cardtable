@@ -30,26 +30,26 @@ import { useRailFit } from './tag-rail.ts';
 import { choiceTip, keywordTip, MARK_TIP, SEEN_TIP, stateTip, waitingTip } from './tip/words.ts';
 
 /**
- * A planeswalker's loyalty, drawn the way a creature's power and toughness
+ * A planeswalker's loyalty or a battle's defense, drawn the way a creature's power and toughness
  * are: the same badge `PowerToughness` draws below, reusing its classes
  * wholesale (`.board-card__pt`, `.board-card__pt-n`) rather than a new one.
  *
- * `adapter.ts`'s `toBoardCard` already keeps `card.loyalty` CURRENT — a
- * loyalty counter when the battlefield has one, the printed value before it
+ * `adapter.ts`'s `toBoardCard` already keeps `card.loyalty` and `card.defense` CURRENT — the
+ * counter when the battlefield has one, the printed value before it
  * ever does — so there is nothing to compute here. One number, not two, and
- * no `data-pt-state` (plain): a planeswalker comes with no printed base for
- * its loyalty (only `card.power`/`toughness` get a `printed` baseline), so
- * there is nothing to compare the current number against — unlike a creature's buffed/hurt
- * ink, "changing" here means only that the number on the board updates when
+ * no `data-pt-state` (plain): neither comes with a printed base to compare the
+ * current number against (only `card.power`/`toughness` get a `printed` baseline), so
+ * "changing" here means only that the number on the board updates when
  * Forge's own counter does, not that it is coloured by how.
  */
-function Loyalty({ entry }: { entry: BoardCard }) {
-  const loyalty = Number(entry.card.loyalty);
-  if (!Number.isFinite(loyalty)) return null;
+function Counted({ kind, value }: { kind: 'loyalty' | 'defense'; value: string }) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return null;
+  const label = kind === 'loyalty' ? 'Loyalty' : 'Defense';
   return (
-    <span className="board-card__pt" data-pt="loyalty" aria-label={`loyalty ${loyalty}`} data-tip={`Loyalty ${loyalty}`}>
-      <span className="board-card__pt-n" data-pt-of="loyalty">
-        {loyalty}
+    <span className="board-card__pt" data-pt={kind} aria-label={`${kind} ${n}`} data-tip={`${label} ${n}`}>
+      <span className="board-card__pt-n" data-pt-of={kind}>
+        {n}
       </span>
     </span>
   );
@@ -69,15 +69,17 @@ function Loyalty({ entry }: { entry: BoardCard }) {
  * A card with no printed base draws PLAIN — no ink, no marker — and never
  * claims a buff it cannot know about.
  *
- * A planeswalker draws its {@link Loyalty} instead — and both, when it is a
+ * A planeswalker or a battle draws its {@link Counted} number instead — and both, when it is a
  * creature too (Gideon on his own turn): `adapter.ts` sets `card.power` off
  * Forge's current type line, so the badges follow the effect that made it one.
  */
 export function PowerToughness({ entry }: { entry: BoardCard }) {
-  if (entry.card.loyalty === undefined) return <CreaturePT entry={entry} />;
+  const { loyalty, defense } = entry.card;
+  if (loyalty === undefined && defense === undefined) return <CreaturePT entry={entry} />;
   return (
     <>
-      <Loyalty entry={entry} />
+      {loyalty !== undefined && <Counted kind="loyalty" value={loyalty} />}
+      {defense !== undefined && <Counted kind="defense" value={defense} />}
       {entry.card.power !== undefined && <CreaturePT entry={entry} />}
     </>
   );
