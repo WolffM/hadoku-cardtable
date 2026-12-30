@@ -1102,7 +1102,7 @@ export function RoomTableScreen({ roomId, tableId, step, initial }: { roomId: st
                           disabled={!canReady || underway}
                           onPress={mode === 'gauntlet' ? () => gauntletMove(() => client.gauntletReady(roomId, true, true)) : startVsBot}
                         >
-                          AI
+                          <span className="ct-action__label">AI</span>
                         </ActionButton>
                         {/* A held pick stays shown where the room no longer seats command decks, so it can go back to Random. */}
                         {(seats.command || (table?.you.aiDeck ?? null) !== null) && mode !== 'gauntlet' && (
