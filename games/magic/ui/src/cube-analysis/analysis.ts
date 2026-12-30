@@ -180,8 +180,6 @@ export interface ScoredCard {
   signals: Record<Signal, number | null>;
   /** What stands out, the strongest first. */
   reasons: Reason[];
-  /** How many other cards share its slot. */
-  peers: number;
   /** How many of the cube's combos use it. */
   combos: number;
 }
@@ -234,11 +232,12 @@ export function slotOf(c: AnalysisCard): string {
 /** A slot's shape with its colours left out: what the cube's curve says about it. */
 const shapeOf = (c: AnalysisCard): string => slotOf(c).slice(slotOf(c).indexOf('|') + 1);
 
+/** A slot in a few words, for a reason that has to fit one line of the table: `red 2-drops`, `Boros 3-mana spells`. */
 function slotWords(c: AnalysisCard): string {
   if (c.type === 'Land') return 'lands';
-  const mv = Math.min(Math.floor(c.cmc), 6);
+  const mv = `${Math.min(Math.floor(c.cmc), 6)}${c.cmc >= 6 ? '+' : ''}`;
   const colour = c.bucket === 'M' ? colourOf(c) : BUCKET_WORD[c.bucket];
-  return `${colour} ${mv}${mv === 6 ? '+' : ''}-drop ${c.type === 'Creature' ? 'creatures' : 'spells'}`;
+  return c.type === 'Creature' ? `${colour} ${mv}-drops` : `${colour} ${mv}-mana spells`;
 }
 
 /** A name as two lists can share it: its front face, in lower case (Spellbook names both faces of a card Cube Cobra names by one). */
@@ -307,10 +306,10 @@ export function scoreCards(cards: readonly AnalysisCard[], combos: readonly Anal
     const reasons: Reason[] = [];
     const add = (key: ReasonKey, label: string) => reasons.push({ key, label, weight: REASON_WEIGHT[key] });
     const pz = passedZ[index]!;
-    if (pz !== null && pz <= -OUTLIER_Z) add('passed', 'Passed here');
-    if (pz !== null && pz >= OUTLIER_Z) add('gem', 'Taken over its Elo');
+    if (pz !== null && pz <= -OUTLIER_Z) add('passed', 'Passed');
+    if (pz !== null && pz >= OUTLIER_Z) add('gem', 'Overpicked');
     const mz = playedZ[index]!;
-    if (mz !== null && mz <= -OUTLIER_Z) add('unplayed', 'Drafted, not played');
+    if (mz !== null && mz <= -OUTLIER_Z) add('unplayed', 'Benched');
 
     const slot = slots.get(slotOf(card))!;
     const mine = strength[index]!;
@@ -320,23 +319,23 @@ export function scoreCards(cards: readonly AnalysisCard[], combos: readonly Anal
       const expected = (colourCount.get(colourOf(card))! * shapeCount.get(shapeOf(card))!) / cards.length;
       // The weakest of a slot says it already; crowded is for the rest of a full slot's weaker half.
       if (below === 0) add('weakest', `Weakest of ${slot.length} ${slotWords(card)}`);
-      else if (slot.length >= expected * 1.5 && below < ranked / 2) add('crowded', `Crowded: ${slot.length} ${slotWords(card)}`);
+      else if (slot.length >= expected * 1.5 && below < ranked / 2) add('crowded', `Crowded, ${slot.length} ${slotWords(card)}`);
     }
     if (card.type !== 'Land' && slot.length === 1) add('only', `Only ${slotWords(card).replace(/s$/, '')}`);
 
     const ic = inColour[index]!;
     const cw = cubeWide[index]!;
     if (ic !== null && cw !== null && ic <= 0.1 && cw > 0.1) add('weakColour', `Weak for ${BUCKET_WORD[card.bucket]}`);
-    if (cubesTenth !== null && card.cubeCount !== null && card.cubeCount <= cubesTenth && card.elo !== null && card.elo < eloMid) add('fringe', 'Few cubes play it');
-    if (recommendedBelow !== null && card.cutRank !== null && card.cutRank < recommendedBelow) add('recommended', `Cube Cobra cut #${card.cutRank + 1}`);
+    if (cubesTenth !== null && card.cubeCount !== null && card.cubeCount <= cubesTenth && card.elo !== null && card.elo < eloMid) add('fringe', 'Fringe');
+    if (recommendedBelow !== null && card.cutRank !== null && card.cutRank < recommendedBelow) add('recommended', `Cobra cut #${card.cutRank + 1}`);
 
     const inCombos = comboCount.get(faceKey(card.name)) ?? 0;
-    if (inCombos > 0) add('combo', inCombos === 1 ? 'In a combo' : `In ${inCombos} combos`);
+    if (inCombos > 0) add('combo', inCombos === 1 ? 'Combo' : `${inCombos} combos`);
     if (isFixer(card)) add('fixer', 'Fixer');
 
     reasons.sort((a, b) => Math.abs(b.weight) - Math.abs(a.weight));
     const signals = Object.fromEntries(SIGNALS.map((s) => [s, placed[s][index]!])) as Record<Signal, number | null>;
-    return { index, card, strength: mine, signals, reasons, peers: slot.length - 1, combos: inCombos };
+    return { index, card, strength: mine, signals, reasons, combos: inCombos };
   });
   const adjusted = percentiles(scored.map((s) => (s.strength === null ? null : s.strength + s.reasons.reduce((n, r) => n + r.weight, 0))));
   return scored.map((s, i) => ({ ...s, keep: adjusted[i]! }));

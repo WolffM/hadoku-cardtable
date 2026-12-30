@@ -69,12 +69,11 @@ describe('scoreCards', () => {
     expect(scored[2]!.signals).toMatchObject({ cubeElo: null, picked: null, played: null });
   });
 
-  it('counts the peers sharing a colour, type and mana value, and the combos a card is in', () => {
+  it('counts the combos a card is in', () => {
     const a = card('A');
     const b = card('B');
     const c = card('C', { cmc: 3 });
     const scored = scoreCards([a, b, c], [{ id: '1', cards: ['A', 'C'], results: [], description: '' }, { id: '2', cards: ['A', 'A'], results: [], description: '' }]);
-    expect(scored.map((s) => s.peers)).toEqual([1, 1, 0]);
     expect(scored.map((s) => s.combos)).toEqual([2, 0, 1]);
   });
 });
@@ -129,7 +128,7 @@ describe('the outliers', () => {
     const signet = card('Signet', { bucket: 'C', colors: [], type: 'Artifact', cmc: 2, elo: 1200, produces: ['B', 'R'] });
     const scored = scoreCards([...twos, lone, signet], [{ id: '1', cards: ['Bear', 'Signet'], results: [], description: '' }]);
     expect(keys(scored[0]!)).toEqual(expect.arrayContaining(['weakest', 'combo']));
-    expect(scored[0]!.reasons.find((r) => r.key === 'weakest')!.label).toBe('Weakest of 3 red 2-drop creatures');
+    expect(scored[0]!.reasons.find((r) => r.key === 'weakest')!.label).toBe('Weakest of 3 red 2-drops');
     expect(keys(scored[1]!)).not.toContain('weakest');
     expect(keys(scored[3]!)).toContain('only');
     expect(keys(scored[4]!)).toEqual(expect.arrayContaining(['fixer', 'combo']));
@@ -147,7 +146,7 @@ describe('the outliers', () => {
   it("flags the first tenth of Cube Cobra's cuts and the cards few cubes play", () => {
     const scored = scoreCards(field({ 3: { cutRank: 0, cubeCount: 5 } }).map((c, i) => (i === 3 ? c : { ...c, cutRank: i + 1 })), []);
     expect(keys(scored[3]!)).toEqual(expect.arrayContaining(['recommended', 'fringe']));
-    expect(scored[3]!.reasons.find((r) => r.key === 'recommended')!.label).toBe('Cube Cobra cut #1');
+    expect(scored[3]!.reasons.find((r) => r.key === 'recommended')!.label).toBe('Cobra cut #1');
   });
 });
 

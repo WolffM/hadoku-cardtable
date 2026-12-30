@@ -14,7 +14,7 @@
  * `#/analysis` with no cube is the box that asks for one, and the imported Cube Cobra cubes.
  * The cards a person marks to cut are kept in this browser, per cube.
  */
-import { createContext, useContext, useEffect, useMemo, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { analysisBucket, analysisType, ANALYSIS_BUCKETS, ANALYSIS_TYPES, CubeAnalysisSchema, type AnalysisBucket, type AnalysisCard, type CubeAnalysis, type CubeListing, type DraftCard } from '@hadoku/shared';
 import { useChromeShell } from '@hadoku/ui-shell/chrome/shell';
@@ -90,6 +90,7 @@ export function CubeAnalysisScreen({ cube, tab, at, imported }: { cube?: string;
   const current: AnalysisTab = ANALYSIS_TABS.find((t) => t.tab === tab)?.tab ?? 'list';
   const analysis = loaded.value;
   const stats = useImportedCube(cube, imported);
+  const [tabsRef, stacked] = useStackedTabs();
   const address: TabAddress = at ?? ((t) => (cube === undefined ? { kind: 'cube-analysis' } : { kind: 'cube-analysis', cube, ...(t === undefined ? {} : { tab: t }) }));
   return (
     <div ref={shellRef} className="shell shell--fit cube-analysis" data-testid="cube-analysis">
@@ -115,7 +116,7 @@ export function CubeAnalysisScreen({ cube, tab, at, imported }: { cube?: string;
         }
       >
         {cube !== undefined && (
-          <nav className="cube-analysis__tabs" aria-label="Analysis sections">
+          <nav ref={tabsRef} className="cube-analysis__tabs" data-stacked={stacked ? '' : undefined} aria-label="Analysis sections">
             {ANALYSIS_TABS.map((t) => (
               <a
                 key={t.tab}
@@ -306,6 +307,32 @@ function Analysis({ analysis, tab }: { analysis: CubeAnalysis; tab: AnalysisTab 
   );
 }
 
+/**
+ * Whether the head's title, tabs and buttons no longer fit one row, so the tabs take a row of their
+ * own. Measured, not a breakpoint: a cube's name can be any length. The tabs' own width is their
+ * scroll width, the same in either layout, so stacking never undoes itself.
+ */
+function useStackedTabs(): [RefObject<HTMLElement | null>, boolean] {
+  const ref = useRef<HTMLElement | null>(null);
+  const [stacked, setStacked] = useState(false);
+  useLayoutEffect(() => {
+    const tabs = ref.current;
+    const head = tabs?.parentElement;
+    if (tabs == null || head == null) return;
+    const measure = () => {
+      const gap = parseFloat(getComputedStyle(head).columnGap) || 0;
+      const others = [...head.children].filter((c) => c !== tabs).reduce((n, c) => n + c.getBoundingClientRect().width + gap, 0);
+      setStacked(others + tabs.scrollWidth > head.clientWidth);
+    };
+    measure();
+    const seen = new ResizeObserver(measure);
+    seen.observe(head);
+    for (const c of head.children) seen.observe(c);
+    return () => seen.disconnect();
+  }, []);
+  return [ref, stacked];
+}
+
 // ── shared pieces ─────────────────────────────────────────────────────
 
 function Card({ title, children, wide, testId }: { title: string; children: ReactNode; wide?: boolean; testId?: string }) {
@@ -453,7 +480,7 @@ function BarRows({ rows, onPick }: { rows: { key: string; label: ReactNode; titl
 
 // ── Cuts ──────────────────────────────────────────────────────────────
 
-type SortKey = 'keep' | 'name' | 'cmc' | 'cut' | 'elo' | 'cubeElo' | 'picked' | 'played' | 'cubes' | 'peers' | 'combos';
+type SortKey = 'keep' | 'name' | 'cmc' | 'cut' | 'elo' | 'cubeElo' | 'picked' | 'played' | 'cubes';
 const COLUMNS: { key: SortKey; label: string; value: (s: ScoredCard) => number | string | null; show: (s: ScoredCard) => string }[] = [
   { key: 'keep', label: 'Keep', value: (s) => s.keep, show: (s) => pct(s.keep) },
   { key: 'cut', label: 'Cut #', value: (s) => s.card.cutRank, show: (s) => (s.card.cutRank === null ? '–' : String(s.card.cutRank + 1)) },
@@ -462,8 +489,6 @@ const COLUMNS: { key: SortKey; label: string; value: (s: ScoredCard) => number |
   { key: 'picked', label: 'Picked', value: (s) => pickRate(s.card.draft), show: (s) => pct(pickRate(s.card.draft)) },
   { key: 'played', label: 'Played', value: (s) => mainboardRate(s.card.draft), show: (s) => pct(mainboardRate(s.card.draft)) },
   { key: 'cubes', label: 'Cubes', value: (s) => s.card.cubeCount, show: (s) => (s.card.cubeCount === null ? '–' : s.card.cubeCount.toLocaleString()) },
-  { key: 'peers', label: 'Peers', value: (s) => s.peers, show: (s) => String(s.peers) },
-  { key: 'combos', label: 'Combos', value: (s) => s.combos, show: (s) => (s.combos === 0 ? '' : String(s.combos)) },
 ];
 
 function compareBy(key: SortKey): (a: ScoredCard, b: ScoredCard) => number {
