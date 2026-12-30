@@ -4,7 +4,8 @@
  * this file does not duplicate):
  *
  *   - Create room offers exactly the hosted games the server lists for this caller, and only with
- *     Experimental features on; a friends-only one has no friends-only switch to choose;
+ *     Experimental features on; a friends-only one has no friends-only switch to choose, and no game
+ *     offers the switch until a friend turns it on in Display;
  *   - the room list's own scroll telemetry (game-ui's `perf/scroll-watch.ts`) is still wired onto the list's
  *     real `<section>` — moved out of this file's own `useEffect` into `onSectionRef`
  *     (`@hadoku/game-ui/front/RoomFront.tsx`'s own escape hatch) during wave 120 §F, and a red
@@ -104,8 +105,17 @@ describe('the external games on Create room, with Experimental features on', () 
     expect(screen.getByTestId('room-create-type-challenge')).toBeTruthy();
   });
 
-  it('offers no friends-only switch for a game every room of which is friends-only already', async () => {
+  it('offers a friend no friends-only switch until they turn Friends only rooms on in Display', async () => {
     prefsStub.set({ experimental: true });
+    mount();
+    await screen.findByTestId('rooms-empty');
+    fireEvent.click(screen.getByTestId('room-create-open'));
+    await screen.findByTestId('room-create-type-constructed-1v1');
+    expect(screen.queryByTestId('room-create-friends-only')).toBeNull();
+  });
+
+  it('offers no friends-only switch for a game every room of which is friends-only already', async () => {
+    prefsStub.set({ experimental: true, friendsOnlyRooms: true });
     externalGames = { status: 200, body: { games: [{ id: 'friends-game', label: 'Friends Game', embedSrc: '/games/friends-game/embed.js', relay: true, friendsOnly: true }] } };
     mount();
     await screen.findByTestId('rooms-empty');

@@ -15,7 +15,8 @@ vi.mock('../play/live/prefs.ts', async (importOriginal) => ({
   getPlayPrefsClient: () => ({}),
 }));
 
-import { SettingsGear, useMotion } from '@hadoku/game-ui/settings/Settings.tsx';
+import { friendsOnlyOffered, SettingsGear, useMotion } from '@hadoku/game-ui/settings/Settings.tsx';
+import { WhoProvider, type Who } from '@hadoku/game-ui/room/whoami.ts';
 import { UI_SCALE } from '@hadoku/ui-shell/settings';
 import { prefsStub } from '@hadoku/game-ui/settings/prefs-stub.testing.ts';
 
@@ -42,12 +43,12 @@ describe('the gear outside a match', () => {
   it('lists the board’s keys at their defaults, and a key pressed on a row is saved as that action’s', () => {
     render(createElement(SettingsGear));
     fireEvent.click(screen.getByTestId('settings-gear'));
-    const rows = ['confirm', 'ok', 'cancel', 'undo', 'yield'];
-    expect(rows.map((id) => screen.getByTestId(`settings-key-${id}`).textContent)).toEqual(['Space · Enter', '—', '—', 'Ctrl+Z', 'Ctrl+E']);
+    const rows = ['confirm', 'ok', 'cancel', 'undo', 'yield', 'autoYield'];
+    expect(rows.map((id) => screen.getByTestId(`settings-key-${id}`).textContent)).toEqual(['Space · Enter', '—', '—', 'Backspace', 'Ctrl+E', 'F9']);
     const confirm = screen.getByTestId('settings-key-confirm');
     fireEvent.click(confirm);
     fireEvent.keyDown(confirm, { key: 'k' });
-    expect(prefsStub.saved).toEqual([{ keys: { confirm: ['K'], ok: [], cancel: [], undo: ['Ctrl+Z'], yield: ['Ctrl+E'] } }]);
+    expect(prefsStub.saved).toEqual([{ keys: { confirm: ['K'], ok: [], cancel: [], undo: ['Backspace'], yield: ['Ctrl+E'], autoYield: ['F9'] } }]);
   });
 
   it('saves each choice, for the next match to apply on join', () => {
@@ -93,6 +94,25 @@ describe('the gear outside a match', () => {
     // Let go is the input's own `change`.
     fireEvent(slider, new Event('change', { bubbles: true }));
     expect(prefsStub.saved).toEqual([{ uiScale: 1.2 }]);
+  });
+
+  it('shows Friends only rooms in Display to a friend alone, off until they turn it on, and only then offers Create room’s switch', () => {
+    const viewer = (edgeTier: Who['edgeTier']): Who => ({ userId: 'u', tier: edgeTier, edgeTier, name: null });
+    for (const tier of ['guest', 'member'] as const) {
+      const { unmount } = render(createElement(WhoProvider, { who: viewer(tier), children: createElement(SettingsGear) }));
+      fireEvent.click(screen.getByTestId('settings-gear'));
+      expect(screen.queryByTestId('settings-friends-only-rooms'), `a ${tier} is shown no such setting`).toBeNull();
+      unmount();
+    }
+    render(createElement(WhoProvider, { who: viewer('friend'), children: createElement(SettingsGear) }));
+    fireEvent.click(screen.getByTestId('settings-gear'));
+    const offer = screen.getByTestId('settings-friends-only-rooms') as HTMLInputElement;
+    expect(offer.checked, 'off by default').toBe(false);
+    fireEvent.click(offer);
+    expect(prefsStub.saved).toEqual([{ friendsOnlyRooms: true }]);
+    expect(friendsOnlyOffered(null, true), 'a friend who never chose is offered nothing').toBe(false);
+    expect(friendsOnlyOffered({ friendsOnlyRooms: true }, true)).toBe(true);
+    expect(friendsOnlyOffered({ friendsOnlyRooms: true }, false), 'nor anyone below friend, whatever is saved').toBe(false);
   });
 });
 

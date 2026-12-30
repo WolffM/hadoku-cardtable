@@ -22,7 +22,7 @@
  * service and applies it. Only "This match" is not a preference: the board publishes it
  * (`./liveMatch.ts`). The Gameplay tab's sections are the game's own, handed in by its composition root, and
  * a game with none has no Gameplay tab; the Sound tab's is `./SoundSettings.tsx` unless the game hands in its own.
- * Display (the UI scale and the motion switches) is drawn here, for every game, and so are the keys of a game
+ * Display (the UI scale, the friends-only offer and the motion switches) is drawn here, for every game, and so are the keys of a game
  * that hands in a key map (`./keybinds.ts`), under its Gameplay.
  */
 
@@ -37,6 +37,7 @@ import { appId } from '@hadoku/ui-shell/app-id';
 import { applyMotion, clearMotion, motionState, rememberedMotion, rememberMotion, setMotionChoices, systemReducesMotion, type MotionChoices } from '@hadoku/ui-shell/motion';
 
 import { Popover, usePopover } from '../components/Popover.tsx';
+import { atLeastFriend, useWhoami } from '../room/whoami.ts';
 import { registered } from '../registered.ts';
 import { chordOf, keyMapOf, rebind, type KeyAction } from './keybinds.ts';
 import { SoundSettings } from './SoundSettings.tsx';
@@ -52,6 +53,8 @@ export interface DisplayPrefs extends MotionChoices {
   [key: string]: unknown;
   uiScale?: number;
   frontMatch?: boolean;
+  /** Whether Create room offers its Friends only switch (`friendsOnlyOffered`): a friend's choice, off until made. */
+  friendsOnlyRooms?: boolean;
   /** The keys the player chose, by action (`./keybinds.ts`); an action not in it answers to its defaults. */
   keys?: Record<string, readonly string[]>;
 }
@@ -189,7 +192,34 @@ function DisplaySettings() {
           }}
         />
       </label>
+      <FriendsOnlySetting />
     </fieldset>
+  );
+}
+
+/**
+ * Whether Create room offers a friend its Friends only switch. Off until they turn it on, and drawn only
+ * for a friend or above (the raw edge tier, as the server's floor reads it): nobody else can make such a
+ * room, so nobody else is shown the choice (operator, 2026-12-30).
+ */
+export function friendsOnlyOffered(prefs: DisplayPrefs | null, friend: boolean): boolean {
+  return friend && prefs?.friendsOnlyRooms === true;
+}
+
+function FriendsOnlySetting() {
+  const { prefs: client } = parts.get();
+  const { prefs, save } = usePrefs(client());
+  if (!atLeastFriend(useWhoami())) return null;
+  return (
+    <label className="ct-settings__option">
+      <input
+        type="checkbox"
+        data-testid="settings-friends-only-rooms"
+        checked={prefs?.friendsOnlyRooms === true}
+        onChange={(event) => void save({ friendsOnlyRooms: event.currentTarget.checked })}
+      />
+      Friends only rooms
+    </label>
   );
 }
 

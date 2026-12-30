@@ -10,11 +10,13 @@
  *     every decision on the screen (`ANSWERS`: a box's answer row, the phone's action bar): a second
  *     live answer (Keep and Mulligan, a Cancel beside an OK, a payment's buttons) means a choice, and a
  *     choice is never made by that key.
- *   - **OK**, **Cancel**, **Undo** and **End Turn** each press their own button (`PRESSES`): Forge's OK or
- *     Cancel on the open decision or payment (a pick's Cancel too), the control box's Undo, and its End Turn
- *     slot, which is Auto Yield on the other seat's turn. Only when exactly one such button is on screen and
- *     enabled. OK and Cancel have no key until the player gives them one: Space and Enter are Confirm's,
- *     and Escape already puts things away on the board. Undo and End Turn have Forge's own (`Ctrl+Z`, `Ctrl+E`).
+ *   - **OK**, **Cancel**, **Undo**, **End Turn** and **Toggle Auto-yield** each press their own button
+ *     (`PRESSES`): Forge's OK or Cancel on the open decision or payment (a pick's Cancel too), the control
+ *     box's Undo, and its End Turn slot, which reads End Turn on the seat's own turn and Auto Yield / Cancel
+ *     Yield on the other's (`data-yield`): End Turn presses the one, Toggle Auto-yield the other. Only when
+ *     exactly one such button is on screen and enabled. OK and Cancel have no key until the player gives them
+ *     one: Space and Enter are Confirm's, and Escape already puts things away on the board. Undo is Backspace,
+ *     End Turn Forge's own `Ctrl+E`, Toggle Auto-yield F9 (operator, 2026-12-30).
  *
  * Never while the key belongs to something else: typing (chat, a name search, a number) owns every key, a
  * focused button or link the keys the browser presses it with; nor a held key's repeats, a handler that
@@ -33,15 +35,16 @@ import { actionOf, chordOf, defaultKeys, keyMapOf, type KeyAction, type KeyMap }
 import { getPlayPrefsClient } from './prefs.ts';
 
 /** What a key can do on the board. */
-export type BoardKey = 'confirm' | 'ok' | 'cancel' | 'undo' | 'yield';
+export type BoardKey = 'confirm' | 'ok' | 'cancel' | 'undo' | 'yield' | 'autoYield';
 
 /** The board's key map, in the settings' order, with each action's keys until the player chooses. */
 export const BOARD_KEYS: readonly KeyAction<BoardKey>[] = [
   { id: 'confirm', label: 'Confirm', keys: ['Space', 'Enter'] },
   { id: 'ok', label: 'OK', keys: [] },
   { id: 'cancel', label: 'Cancel', keys: [] },
-  { id: 'undo', label: 'Undo', keys: ['Ctrl+Z'] },
+  { id: 'undo', label: 'Undo', keys: ['Backspace'] },
   { id: 'yield', label: 'End Turn', keys: ['Ctrl+E'] },
+  { id: 'autoYield', label: 'Toggle Auto-yield', keys: ['F9'] },
 ];
 
 /** The buttons each action but Confirm presses: their testids, the board's own names for them. */
@@ -49,7 +52,8 @@ const PRESSES: Readonly<Record<Exclude<BoardKey, 'confirm'>, string>> = {
   ok: '[data-testid="live-decision-ok"], [data-testid="live-payment-ok"]',
   cancel: '[data-testid="live-decision-cancel"], [data-testid="live-payment-cancel"], [data-testid="selection-cancel"], [data-testid="prompt-cancel"]',
   undo: '[data-testid="live-undo"]',
-  yield: '[data-testid="live-button-end-turn"]',
+  yield: '[data-testid="live-button-end-turn"]:not([data-yield])',
+  autoYield: '[data-testid="live-button-end-turn"][data-yield]',
 };
 
 /** Every decision's answers: a box's answer row, and on a phone the action bar's (`LiveSheets.tsx`'s `BarAnswer`). */

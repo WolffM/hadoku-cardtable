@@ -433,8 +433,9 @@ verified member is not a friend here, though Card Table lets a member do
 everything else a friend does. A game can also be friends-only as a whole,
 in which case every room of it is.
 
-**How to use it.** On **Create room**, set **Friends only** to On. Only a
-friend or above is offered the switch.
+**How to use it.** Turn on **Friends only rooms** in the settings' Display
+tab, then set **Friends only** to On on **Create room**. Only a friend or
+above is shown the setting, and the switch stays hidden until it is on.
 
 **What it does not do.** An event's room is never friends-only: events are
 public on the calendar and in Discord. _Tier: friend._

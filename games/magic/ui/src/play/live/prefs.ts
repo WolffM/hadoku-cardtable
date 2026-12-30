@@ -99,6 +99,8 @@ export const PlayPrefsSchema = borrowed.emptyObject
     screenShake: borrowed.boolean.optional(),
     ambientMotion: borrowed.boolean.optional(),
     frontMatch: borrowed.boolean.optional(),
+    /** Whether Create room offers a friend its Friends only switch (`@hadoku/game-ui/settings/Settings.tsx`'s `friendsOnlyOffered`). */
+    friendsOnlyRooms: borrowed.boolean.optional(),
     /** The UI scale (`../../settings/ui-scale.ts`), the whole app's, not only a match's. */
     uiScale: borrowed.number.refine((v) => v >= UI_SCALE.min && v <= UI_SCALE.max, { message: 'outside the UI scale range' }).optional(),
     /** A draft pack drawn fanned or as a grid (the operator, 2026-10-23: "remember whether a player has set the drafting mode to fan or grid"). */
@@ -122,6 +124,7 @@ export interface PlayPrefs {
   screenShake?: boolean;
   ambientMotion?: boolean;
   frontMatch?: boolean;
+  friendsOnlyRooms?: boolean;
   uiScale?: number;
   packLayout?: PackLayout;
   experimental?: boolean;

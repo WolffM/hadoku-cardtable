@@ -28,6 +28,7 @@ import { CONSTRUCTED_GAME_TYPE, magicGame, PAGE_EVENT_PATH, type ChallengeEvent 
 
 import { apiUrl, sendJson } from '@hadoku/game-ui/http.ts';
 import { atLeastFriend, useWhoami } from '@hadoku/game-ui/room/whoami.ts';
+import { friendsOnlyOffered } from '@hadoku/game-ui/settings/Settings.tsx';
 import { hostedGame } from '@hadoku/game-ui/rooms/hosted-games.ts';
 import { everyFrame } from '@hadoku/ui-shell/motion';
 import { usePageFrames } from '@hadoku/game-ui/perf/page-frames.ts';
@@ -181,8 +182,10 @@ export function RoomList({ client: given, feed, onFeatured }: RoomListProps) {
     [client],
   );
 
-  const experimental = usePrefs(getPlayPrefsClient()).prefs?.experimental ?? PLAY_PREFS_DEFAULTS.experimental;
-  const friend = atLeastFriend(useWhoami());
+  const playPrefs = usePrefs(getPlayPrefsClient()).prefs;
+  const experimental = playPrefs?.experimental ?? PLAY_PREFS_DEFAULTS.experimental;
+  // A friend who turned it on in Display; nobody else is offered the switch, nor shown the setting.
+  const friendsOnly = friendsOnlyOffered(playPrefs, atLeastFriend(useWhoami()));
   const gameTypes: readonly RoomFrontGameType[] = experimental ? [...MAGIC_GAME_TYPES, CHALLENGE_TYPE] : MAGIC_GAME_TYPES;
 
   /* ── Create room's own fields, and Challenge's wholly different creation ───────────────────── */
@@ -221,14 +224,14 @@ export function RoomList({ client: given, feed, onFeatured }: RoomListProps) {
         };
       }
       // Every room of a friends-only game is friends-only already, so the switch has nothing to choose.
-      const offerFriendsOnly = friend && hostedGame(kind)?.friendsOnly !== true;
+      const offerFriendsOnly = friendsOnly && hostedGame(kind)?.friendsOnly !== true;
       const value: RoomFieldValues = { ...fields, gameType: kind, friendsOnly: offerFriendsOnly && fields.friendsOnly };
       return {
         node: <RoomFields idPrefix="room-create" value={value} onChange={setFields} showType={false} offerFriendsOnly={offerFriendsOnly} />,
         body: roomRequest(value),
       };
     },
-    [events, choice, fields, client, friend],
+    [events, choice, fields, client, friendsOnly],
   );
 
   /* ── the row's own icons and chips ──────────────────────────────────────────────────────────── */

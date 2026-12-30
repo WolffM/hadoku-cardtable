@@ -150,19 +150,31 @@ function boardButtons(testIds: readonly string[], disabled: readonly string[] = 
 }
 
 describe('the board’s key map', () => {
-  it('Undo and End Turn answer to Forge’s own keys (Ctrl+Z, Ctrl+E); OK and Cancel to none until chosen', () => {
+  it('Undo answers to Backspace and End Turn to Ctrl+E; OK and Cancel to none until chosen', () => {
     render(createElement(ConfirmPrompt, { testId: 'p', message: 'Proceed?', button1: button('OK'), button2: button('Cancel') }));
     const pressed = boardButtons(['live-undo', 'live-button-end-turn', 'live-decision-ok', 'live-decision-cancel']);
-    press('z', { ctrlKey: true });
+    press('Backspace');
     expect(pressed['live-undo']).toHaveBeenCalledTimes(1);
     press('e', { ctrlKey: true });
     expect(pressed['live-button-end-turn']).toHaveBeenCalledTimes(1);
+    press('F9');
+    expect(pressed['live-button-end-turn'], 'F9 is Auto-yield’s, and this slot reads End Turn').toHaveBeenCalledTimes(1);
     press('Escape');
-    press('z');
+    press('z', { ctrlKey: true });
     press(' ');
     expect(pressed['live-decision-ok']).not.toHaveBeenCalled();
     expect(pressed['live-decision-cancel']).not.toHaveBeenCalled();
     expect(pressed['live-undo']).toHaveBeenCalledTimes(1);
+  });
+
+  it('on the other seat’s turn the slot is Auto Yield: F9 toggles it, and End Turn’s key leaves it alone', () => {
+    render(createElement(ConfirmPrompt, { testId: 'p', message: 'Proceed?', button1: button('OK'), button2: button('Cancel') }));
+    const pressed = boardButtons(['live-button-end-turn']);
+    document.querySelector('[data-testid="live-button-end-turn"]')!.setAttribute('data-yield', 'off');
+    press('e', { ctrlKey: true });
+    expect(pressed['live-button-end-turn']).not.toHaveBeenCalled();
+    press('F9');
+    expect(pressed['live-button-end-turn']).toHaveBeenCalledTimes(1);
   });
 
   it('the player’s own keys: OK and Cancel take theirs, and a key taken from Confirm is no longer Confirm’s', () => {
@@ -177,7 +189,7 @@ describe('the board’s key map', () => {
     expect(next.onClick).toHaveBeenCalledTimes(1);
     press('Escape');
     expect(pressed['live-payment-cancel']).toHaveBeenCalledTimes(1);
-    press('z', { ctrlKey: true });
+    press('Backspace');
     expect(pressed['live-undo'], 'Undo cleared: no key').not.toHaveBeenCalled();
   });
 
@@ -204,9 +216,9 @@ describe('the board’s key map', () => {
       ]),
     );
     const pressed = boardButtons(['live-undo']);
-    press('z', { ctrlKey: true }, document.querySelector('[data-testid="chat"]')!);
+    press('Backspace', {}, document.querySelector('[data-testid="chat"]')!);
     expect(pressed['live-undo'], 'typing in chat').not.toHaveBeenCalled();
-    press('z', { ctrlKey: true }, document.querySelector('[data-testid="menu"]')!);
+    press('Backspace', {}, document.querySelector('[data-testid="menu"]')!);
     expect(pressed['live-undo'], 'a focused button keeps Space and Enter only').toHaveBeenCalledTimes(1);
   });
 
