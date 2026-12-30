@@ -28,8 +28,8 @@ importers:
         specifier: ^8.74.0
         version: 8.74.0(eslint@10.16.0)(typescript@5.9.3)
       '@wolffm/shared-vendor':
-        specifier: npm:@hadoku/shared-vendor@0.1.8
-        version: '@hadoku/shared-vendor@0.1.8'
+        specifier: npm:@hadoku/shared-vendor@0.1.9
+        version: '@hadoku/shared-vendor@0.1.9'
       eslint:
         specifier: ^10.16.0
         version: 10.16.0
@@ -165,8 +165,8 @@ importers:
         specifier: npm:@hadoku/catalogue@^1.0.19
         version: '@hadoku/catalogue@1.0.19'
       '@wolffm/shared-vendor':
-        specifier: npm:@hadoku/shared-vendor@0.1.8
-        version: '@hadoku/shared-vendor@0.1.8'
+        specifier: npm:@hadoku/shared-vendor@0.1.9
+        version: '@hadoku/shared-vendor@0.1.9'
       vite:
         specifier: 8.2.6
         version: 8.2.6(@types/node@24.13.3)(esbuild@0.28.2)(tsx@4.23.13)
@@ -813,8 +813,8 @@ packages:
     peerDependencies:
       socket.io: ^4.8.3
 
-  '@hadoku/shared-vendor@0.1.8':
-    resolution: {integrity: sha512-6qD40RsXtbaL5r/oXjUcquCgIgnWhCW4W4QIajj/wCv+7bHUNC/WMCDOs7W5ZBBMGToKKVzxlKHRG2CdNf8f3w==}
+  '@hadoku/shared-vendor@0.1.9':
+    resolution: {integrity: sha512-4G3dBz6JP4WWnPLhRoPBNwCLOxqnE4uj8yM+gVJwrZAGWRX1PuOu3Rf2wtPkoBBvRsGgCJ+BseuqQYFnJ7B+cg==}
     engines: {node: '>=20'}
 
   '@hadoku/task-ui-components@4.23.59':
@@ -2497,7 +2497,7 @@ snapshots:
       '@wolffm/rooms-protocol': '@hadoku/rooms-protocol@0.45.180'
       socket.io: 4.8.4
 
-  '@hadoku/shared-vendor@0.1.8':
+  '@hadoku/shared-vendor@0.1.9':
     dependencies:
       esbuild: 0.28.2
 
