@@ -40,6 +40,7 @@ import { HostDrawsSettingsProvider } from '@hadoku/game-ui/settings/Settings.tsx
 import { prefsStub } from '@hadoku/game-ui/settings/prefs-stub.testing.ts';
 import { confirmAsk, connectReplay, startReplayServer, untilMatch, type ReplayServer } from './replay-server.ts';
 import { PHASE_SETTLE_MS } from './phase-sound.ts';
+import { workSpent } from './work-meter.ts';
 
 useLiveBoardTest();
 
@@ -1860,6 +1861,17 @@ describe('a stop on the phase rail', () => {
     const whose = container.querySelector('[data-testid="live-phases"]')!.getAttribute('data-whose');
     const marked = [...container.querySelectorAll('[data-testid="live-phases"] li[data-stop]')].map((li) => li.getAttribute('data-phase'));
     expect(marked).toEqual([whose === 'yours' ? 'COMBAT_BEGIN' : 'COMBAT_DECLARE_ATTACKERS']);
+  });
+
+  it('a message that changes nothing on the board does not draw it again: the room redraws, the board stays as it was', async () => {
+    // A bar, a prompt line, a stop: most of a match's messages. Each drew the board again, and every layout
+    // effect it runs measured the page (`Board`'s `memo`): one inline prop here would undo it.
+    const { s, container } = await liveBoard();
+    const drawn = workSpent().get('board') ?? 0;
+    expect(drawn, 'the board was drawn, and its work counted').toBeGreaterThan(0);
+    s.sendPhaseStop('MAIN2');
+    await waitFor(() => expect(rowOf(container, 'MAIN2').hasAttribute('data-stop')).toBe(true));
+    expect(workSpent().get('board') ?? 0, 'the rail redrew; the board did not').toBe(drawn);
   });
 
   it('the server’s word is the stop: its echo after a reload marks the row, and a spent stop clears it', async () => {
