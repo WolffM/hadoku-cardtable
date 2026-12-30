@@ -9,7 +9,7 @@ import { fakeRect, stubBox } from '@hadoku/game-ui/fake-layout.testing.ts';
 
 import type { BoardCard, BoardPlayer, BoardView } from '../board-view.ts';
 import { boardView } from '../board-view.testing.ts';
-import { claimParticles, PARTICLE_BUDGET } from '@hadoku/ui-shell/motion';
+import { claimParticles, PARTICLE_BUDGET, resetFrames } from '@hadoku/ui-shell/motion';
 import { closeUp, departureCause, placeOver, departuresOf, DISSOLVE_SWEEP, dissolveSweep, withLeaving, EXIT_MOTIONS, shards, exitMotionFor, installDepartures, LANDING_ATTR, LEAVING_GAP_ATTR, specks, type Departure, type DepartureCause } from './departures.ts';
 
 function departure(to: Departure['to'], cause?: DepartureCause): Departure {
@@ -37,6 +37,8 @@ function keepPlace(canvas: HTMLElement): void {
 
 afterEach(() => {
   document.body.innerHTML = '';
+  // A departure's report owes a frame (`snapshot`): one owed under fake timers is never drawn under real ones.
+  resetFrames();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -294,6 +296,8 @@ describe('installDepartures', () => {
     keepPlace(canvas); // the gap stands at (300, 400): 20 px lower than the card was, and the stand-in is drawn where the card was
     handle.leave([{ departure: departure('graveyard'), delayMs: 0 }]);
     handle.snapshot();
+    // Its first look is with the next frame's reads, its second 250 ms after.
+    vi.advanceTimersToNextFrame();
     vi.advanceTimersByTime(250);
     expect(report).toHaveBeenCalledWith(expect.objectContaining({ what: 'departure-layout', departures: 1, copyDx: 0, copyDy: 0 }));
     handle.dispose();
@@ -425,6 +429,8 @@ describe('installDepartures', () => {
     const standIn = canvas.querySelector<HTMLElement>('.board-departure')!;
     expect([standIn.style.left, standIn.style.top], 'on the card, where it was drawn').toEqual(['300px', '442px']);
     handle.snapshot();
+    // Its first look is with the next frame's reads, its second 250 ms after.
+    vi.advanceTimersToNextFrame();
     vi.advanceTimersByTime(250);
     expect(report).toHaveBeenCalledWith(expect.objectContaining({ what: 'departure-layout', copyDx: 0, copyDy: 0 }));
     handle.dispose();

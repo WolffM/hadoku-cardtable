@@ -52,7 +52,7 @@ import type { BoardCard, BoardView, DeathCause } from '../board-view.ts';
 import { seedOf } from '@hadoku/ui-shell/effects';
 import './bolt-colours.css';
 import './departures.css';
-import { centre, claimParticles, markTempo, particleShare, prefersReducedMotion, shared, Stage, timerSet } from '@hadoku/ui-shell/motion';
+import { centre, claimParticles, everyFrame, markTempo, particleShare, prefersReducedMotion, shared, Stage, timerSet } from '@hadoku/ui-shell/motion';
 import { overlayOf, zoneBoxOf } from './board-dom.ts';
 import { cardPlaces, type CardPlace } from './card-zones.ts';
 
@@ -634,20 +634,25 @@ export function installDepartures(canvas: HTMLElement, host: DeparturesHost): De
         }
         return { most: Math.round(most), card };
       };
-      const atOnce = shift();
-      schedule(() => {
-        const later = shift();
-        host.report?.({
-          what: 'departure-layout',
-          departures: batch.count,
-          copyDx: Math.round(batch.copyDx),
-          copyDy: Math.round(batch.copyDy),
-          rowShift: atOnce.most,
-          rowShiftCard: atOnce.card,
-          rowShiftLater: later.most,
-          rowShiftLaterCard: later.card,
-        });
-      }, 250);
+      // Read with the next frame's other reads, before it is painted: right after the commit it would lay the
+      // page out again, after every write the board's own effects made since the departure's.
+      everyFrame(() => {
+        const atOnce = shift();
+        schedule(() => {
+          const later = shift();
+          host.report?.({
+            what: 'departure-layout',
+            departures: batch.count,
+            copyDx: Math.round(batch.copyDx),
+            copyDy: Math.round(batch.copyDy),
+            rowShift: atOnce.most,
+            rowShiftCard: atOnce.card,
+            rowShiftLater: later.most,
+            rowShiftLaterCard: later.card,
+          });
+        }, 250);
+        return null;
+      });
     },
     capture() {
       boxes = new Map();
