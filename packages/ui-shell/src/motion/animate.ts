@@ -71,18 +71,21 @@ export function timerSet(): { after: (fn: () => void, ms: number) => void; clear
 /** Each element's newest restart of each mark: an older one's end never clears a newer one. */
 const marks = new WeakMap<Element, Map<string, object>>();
 
-/** Marks taken off this task, put back together at its end (`putBack`). */
+/** Marks restarted this task, off and on again together at its end (`putBack`). */
 let off: { el: Element; attr: string; value: string; own: Map<string, object>; mine: object }[] = [];
 
 /**
- * Every mark taken off this task back on, after one style pass that saw them all off: a pass, not a layout (a
- * computed style read, never a box), and one for the lot. Before, each restart flushed by itself with a box read,
- * after whatever the board had just written: a wipe's hit flashes and a trigger cascade's shimmers laid the board
- * out once per card. A mark a newer restart or its own end has taken over since stays as that one left it.
+ * Every mark restarted this task off and back on, one style pass between that saw them all off: a pass, not a
+ * layout (a computed style read, never a box), and one for the lot. Before, each restart flushed by itself with a
+ * box read, after whatever the board had just written: a wipe's hit flashes and a trigger cascade's shimmers laid
+ * the board out once per card. Taken off here too, not in `restartMark`: a mark taken off mid-commit leaves the
+ * style dirty for the next card's own measuring (its tag rail), which then paid a style pass per card instead. A
+ * mark a newer restart or its own end has taken over since stays as that one left it.
  */
 function putBack(): void {
   const batch = off.filter((m) => m.own.get(m.attr) === m.mine);
   off = [];
+  for (const m of batch) m.el.removeAttribute(m.attr);
   for (const m of batch) void getComputedStyle(m.el).animationName;
   for (const m of batch) m.el.setAttribute(m.attr, m.value);
 }
@@ -93,8 +96,8 @@ export function putMarksBack(): void {
 }
 
 /**
- * `attr` (= `value`, else empty) on `el` again, its animation replayed from the start: off now, on again at the end
- * of this task with every other mark taken off in it, one style pass between (`putBack`) — the same frame. It
+ * `attr` (= `value`, else empty) on `el` again, its animation replayed from the start: off and on again at the end
+ * of this task with every other mark restarted in it, one style pass between (`putBack`) — the same frame. It
  * comes off after `ms` on `after` (the layer's timer, so teardown clears it), or at the end of the animation named
  * `onEnd`, `ms` then the backstop. Returns the cancel: off now, unless a newer restart has it.
  */
@@ -102,7 +105,6 @@ export function restartMark(el: Element, attr: string, o: { value?: string; ms: 
   const mine = {};
   const own = marks.get(el) ?? new Map<string, object>();
   marks.set(el, own.set(attr, mine));
-  el.removeAttribute(attr);
   if (off.length === 0) queueMicrotask(putBack);
   off.push({ el, attr, value: o.value ?? '', own, mine });
   const ended = (e: Event): void => void ((e as AnimationEvent).animationName === o.onEnd && end());

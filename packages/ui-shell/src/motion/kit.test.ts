@@ -561,7 +561,7 @@ describe('restartMark', () => {
   };
   const end = (el: Element, animationName: string) => el.dispatchEvent(Object.assign(new Event('animationend'), { animationName }));
 
-  it('takes the mark off now and puts it back with its value at the end of the task, after a style pass and no box read', async () => {
+  it('takes the mark off and puts it back with its value at the end of the task, a style pass between and no box read', async () => {
     const el = document.createElement('div');
     el.setAttribute('data-bump', 'old');
     const log: string[] = [];
@@ -569,7 +569,7 @@ describe('restartMark', () => {
     const styled = vi.spyOn(window, 'getComputedStyle').mockImplementation((target) => (log.push(`style pass, mark ${String((target as Element).getAttribute('data-bump'))}`), {} as CSSStyleDeclaration));
     const t = timer();
     restartMark(el, 'data-bump', { value: 'loss', ms: 300, after: t.after });
-    expect(el.hasAttribute('data-bump'), 'off at once').toBe(false);
+    expect(el.getAttribute('data-bump'), 'untouched in the task, so nothing it measures is dirtied').toBe('old');
     await Promise.resolve();
     expect(log).toEqual(['style pass, mark null']);
     expect(el.getAttribute('data-bump')).toBe('loss');

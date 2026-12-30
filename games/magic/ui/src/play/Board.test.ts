@@ -886,9 +886,9 @@ describe('BoardInteraction', () => {
     seen.observe(card, { attributeFilter: ['data-refused'] });
     for (const seq of [2, 3]) {
       rerender(refusal(seq));
+      putMarksBack();
       expect(seen.takeRecords().length, `refusal ${seq} writes the mark again`).toBeGreaterThan(0);
       expect(container.querySelector(`[data-board-card="${id}"]`), 'on the same card').toBe(card);
-      putMarksBack();
       expect(card.hasAttribute('data-refused'), 'and the card stays marked').toBe(true);
     }
     seen.disconnect();
