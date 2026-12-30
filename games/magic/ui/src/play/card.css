@@ -256,6 +256,21 @@
   font-size: var(--copies-font);
 }
 
+/*
+ * A pile that wears a type pill (every land under an Urborg, say): the pill lies on the type bar, just
+ * below the face's middle, so the count stands on top of it rather than under it. Turned, the count's
+ * own rule below takes it to the face's left corner as before.
+ */
+.board-card[data-pile-size]:has(> .board-card__type-pill) > .board-card__copies {
+  /* The pill's 10px line and its rule (`card-badges.css`'s `.board-card__type-pill`). */
+  --type-pill-h: calc(10px * 1.5 + 2px);
+
+  top: max(
+    calc(var(--copies-h) / 2 + 1px),
+    calc((100% - var(--pile-fan)) * 0.585 - var(--type-pill-h) / 2 - 2px - var(--copies-h) / 2)
+  );
+}
+
 .board-card[data-pile-size]:is([data-tapped]:not([data-untapped-pending]), [data-tapped-pending], [data-attacking]:not([data-vigilant])) > .board-card__copies {
   top: auto;
   bottom: calc(max(1px, var(--credit-strip) - 3px) + var(--pile-fan));

@@ -728,11 +728,16 @@
 /*
  * A pill over the printed type bar: a BAND, not a corner — the four corners
  * (marks top-left, counters bottom-left, the P/T badge bottom-right with the
- * tag rail above it) keep their own, and this sits under the marks, roughly where
- * `CardTile`'s own `.card__type` sits under the name row (that text is
- * covered by art at board scale — see `CardTile.css`'s `.card__art`'s own
- * `z-index: 1` — so this is a deliberate proportion of the card's own box,
- * not a live measurement of an element nobody can see).
+ * tag rail above it) keep their own, and this one lies ON the art's own type
+ * bar, as the P/T badge lies on its printed box. The board draws the whole
+ * card scan, 488×680, so the bar is a fixed proportion of the FACE: on a
+ * modern frame it spans about 56.5–60.5% of the face's height (measured on
+ * the mirror's own images), so the pill is centred at 58.5%. The face is the
+ * `<li>`'s box less a pile's fan, which hangs below it, so the share is of
+ * `100% - --pile-fan`, the P/T badge's own rule. A full-art token's bar sits
+ * lower; the common frame wins. A turned card's bar runs down the card, so
+ * no band can lie on it: there the pill rides high, at 35%, where the P/T
+ * badge and a pile's count (the face's lower left, turned) leave it room.
  *
  * `--accent-ink` is an informational mark's own ink, never the gestures'
  * raw `--accent` (an offer) or `--warn` (a danger), so it cannot be misread
@@ -747,7 +752,9 @@
 .board-card__type-pill {
   position: absolute;
   z-index: var(--z-card-badge, 1);
-  top: 22%;
+  /* 58.5% upright, 35% turned (clear of the P/T badge and a pile's count), eased by the turn itself. */
+  top: calc((100% - var(--pile-fan)) * (0.585 - 0.235 * sin(var(--card-turn))));
+  translate: 0 -50%;
   left: 4px;
   right: calc(4px + var(--pile-fan));
   padding: 0 4px;
@@ -773,7 +780,7 @@
  *
  * The four corners are already claimed (marks top-left, counters
  * bottom-left, the P/T badge bottom-right with the tag rail above it — this file's
- * own map, above) and the type-pill band sits at `top: 22%`, so this one
+ * own map, above) and the type pill lies across the type bar, so this one
  * centres along the BOTTOM edge instead, between the two bottom corners — a
  * relation is rare (most cards carry none, ever) and a card wearing one
  * rarely also wears a full counters row AND the P/T badge's longest form at

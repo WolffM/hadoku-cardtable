@@ -564,8 +564,8 @@ function ChoiceWord({ word }: { word: string }) {
  * hovering it (its `data-tip`, the board's one tooltip, `tip/index.ts`) says
  * what it was PRINTED as.
  *
- * Positioned over the type bar — roughly where `CardTile`'s own `.card__type`
- * sits, just under the name row — rather than in a free corner: the marks
+ * Positioned on the art's own type bar (`card-badges.css` has the measured share of the face) rather
+ * than in a free corner: the marks
  * (top-left), the counters (bottom-left) and the P/T badge (bottom-right)
  * with the tag rail above it all stay exactly where they were.
  */
