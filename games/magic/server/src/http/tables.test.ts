@@ -1523,6 +1523,19 @@ describe('a room table', () => {
 		expect(h.specs).toEqual([]);
 	});
 
+	it("a pick left over from a Commander room is cleared by Random once the room seats no command zone, and Play the AI starts again", async () => {
+		const h = await boot({ cards: ezuriFacts });
+		await commanderTable(h);
+		expect((await pickAiDeck(h, 'alice', { dck: EZURI_DCK })).status).toBe(200);
+		h.lobby.room(ROOM)!.settings.ruleset = null;
+		expect((await putDeck(h, 'alice', deckBody(SECOND_DECK))).status).toBe(200);
+		expect((await startSolo(h)).status).toBe(422);
+		const cleared = await pickAiDeck(h, 'alice', null);
+		expect(cleared.status).toBe(200);
+		expect(myAiDeck(cleared.body)).toBeNull();
+		expect((await startSolo(h)).status).toBe(201);
+	});
+
 	it("a picked AI deck stays through a series and the next one, where a drawn one would be drawn again", async () => {
 		const h = await boot({ cards: ezuriFacts, builtDecks: async (who) => (who === 'alice' ? [{ dck: EZURI_TWO_DCK }, { dck: EZURI_DCK }] : null) });
 		await commanderTable(h);

@@ -1104,9 +1104,11 @@ export function RoomTableScreen({ roomId, tableId, step, initial }: { roomId: st
                         >
                           AI
                         </ActionButton>
-                        {seats.command && mode !== 'gauntlet' && (
+                        {/* A held pick stays shown where the room no longer seats command decks, so it can go back to Random. */}
+                        {(seats.command || (table?.you.aiDeck ?? null) !== null) && mode !== 'gauntlet' && (
                           <AiDeckPicker
                             current={table?.you.aiDeck ?? null}
+                            offer={seats.command}
                             disabled={tableLocked || underway}
                             onPick={(dck) => tableWrite(() => client.pickAiDeck(roomId, dck === null ? null : { dck }))}
                           />

@@ -15,7 +15,7 @@ afterEach(cleanup);
 describe('AiDeckPicker', () => {
   it("offers Random and the saved decks that bring a command zone, never a 60-card one, with the table's pick selected", async () => {
     const list = async () => [deck('a', 'Ezuri Elves', EZURI), deck('b', 'Jund', SIXTY), deck('c', 'Tivit', TIVIT)];
-    render(createElement(AiDeckPicker, { current: 'Tivit', disabled: false, onPick: () => undefined, list }));
+    render(createElement(AiDeckPicker, { current: 'Tivit', offer: true, disabled: false, onPick: () => undefined, list }));
     const select = (await screen.findByTestId('ai-deck')) as HTMLSelectElement;
     expect([...select.options].map((o) => o.textContent)).toEqual(['Random', 'Ezuri Elves', 'Tivit']);
     expect(select.value).toBe(TIVIT);
@@ -23,7 +23,7 @@ describe('AiDeckPicker', () => {
 
   it("picks the deck's .dck, and Random as null", async () => {
     const onPick = vi.fn();
-    render(createElement(AiDeckPicker, { current: null, disabled: false, onPick, list: async () => [deck('a', 'Ezuri Elves', EZURI)] }));
+    render(createElement(AiDeckPicker, { current: null, offer: true, disabled: false, onPick, list: async () => [deck('a', 'Ezuri Elves', EZURI)] }));
     const select = (await screen.findByTestId('ai-deck')) as HTMLSelectElement;
     expect(select.value).toBe('');
     fireEvent.change(select, { target: { value: EZURI } });
@@ -38,9 +38,37 @@ describe('AiDeckPicker', () => {
       read = true;
       return [deck('b', 'Jund', SIXTY)];
     };
-    const { container } = render(createElement(AiDeckPicker, { current: null, disabled: false, onPick: () => undefined, list }));
+    const { container } = render(createElement(AiDeckPicker, { current: null, offer: true, disabled: false, onPick: () => undefined, list }));
     expect(container.querySelector('[data-testid="ai-deck"]')).toBeNull();
     await vi.waitFor(() => expect(read).toBe(true));
+    expect(container.querySelector('[data-testid="ai-deck"]')).toBeNull();
+  });
+
+  it('shows a held pick no saved deck carries by its own name, never as Random, and Random still clears it', async () => {
+    const onPick = vi.fn();
+    render(createElement(AiDeckPicker, { current: 'Old Krenko', offer: true, disabled: false, onPick, list: async () => [deck('a', 'Ezuri Elves', EZURI)] }));
+    const select = (await screen.findByTestId('ai-deck')) as HTMLSelectElement;
+    expect([...select.options].map((o) => o.textContent)).toEqual(['Random', 'Old Krenko', 'Ezuri Elves']);
+    expect(select.selectedOptions[0]!.textContent).toBe('Old Krenko');
+    fireEvent.change(select, { target: { value: '' } });
+    expect(onPick).toHaveBeenLastCalledWith(null);
+  });
+
+  it('shows a held pick when no saved deck brings a command zone at all', async () => {
+    render(createElement(AiDeckPicker, { current: 'Ezuri Elves', offer: true, disabled: false, onPick: () => undefined, list: async () => [] }));
+    const select = (await screen.findByTestId('ai-deck')) as HTMLSelectElement;
+    expect([...select.options].map((o) => o.textContent)).toEqual(['Random', 'Ezuri Elves']);
+  });
+
+  it('where the room seats no command decks, offers only Random beside the held pick, and nothing once it is Random', async () => {
+    const onPick = vi.fn();
+    const list = async () => [deck('a', 'Ezuri Elves', EZURI), deck('c', 'Tivit', TIVIT)];
+    const { container, rerender } = render(createElement(AiDeckPicker, { current: 'Ezuri Elves', offer: false, disabled: false, onPick, list }));
+    const select = (await screen.findByTestId('ai-deck')) as HTMLSelectElement;
+    expect([...select.options].map((o) => o.textContent)).toEqual(['Random', 'Ezuri Elves']);
+    fireEvent.change(select, { target: { value: '' } });
+    expect(onPick).toHaveBeenLastCalledWith(null);
+    rerender(createElement(AiDeckPicker, { current: null, offer: false, disabled: false, onPick, list }));
     expect(container.querySelector('[data-testid="ai-deck"]')).toBeNull();
   });
 

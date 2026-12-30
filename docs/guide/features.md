@@ -183,7 +183,9 @@ one of your own Commander decks that is legal under the room's rules — never
 the one you are playing, when you have another. With none, it plays a library
 deck where the room lets in **Decks with no commander too**, and elsewhere the
 start says so. To choose its deck instead, pick one of
-your Commander decks on the AI's seat; Random is the default.
+your Commander decks on the AI's seat; Random is the default. A pick stays on
+the seat by its name, even once the deck is deleted or the room's rules drop
+the command zone, so it can always be set back to Random.
 
 **A Commander deck against any deck.** Under a command zone, **Decks with no
 commander too** lets a deck without one sit as well: the room's library decks
