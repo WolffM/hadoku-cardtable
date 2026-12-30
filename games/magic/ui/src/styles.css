@@ -205,6 +205,9 @@
   --c-red: #d4715f;
   --c-green: #6da879;
   --c-generic: #565d68;
+  /* A gold card and a land, for a cube list's columns as Cube Cobra colours them: mixed from the pie, not new hues. */
+  --c-gold: color-mix(in srgb, var(--c-white) 55%, var(--c-red));
+  --c-land: color-mix(in srgb, var(--c-red) 40%, var(--c-generic));
   /* game-ui's connection banner, once a dropped connection is back: our green, not the theme's success. */
   --conn-recovered-edge: var(--c-green);
 

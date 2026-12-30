@@ -78,6 +78,7 @@ function projectCard(entry: unknown, drafts: ReadonlyMap<string, CubeDraftRecord
 		scryfallId: str(d.scryfall_id),
 		cmc: num(entry.cmc) ?? num(d.cmc) ?? 0,
 		colors,
+		identity: COLOURS.filter((c) => Array.isArray(d.color_identity) && d.color_identity.includes(c)),
 		bucket: analysisBucket(colors, typeLine, CATEGORY[str(entry.colorCategory) ?? str(d.colorcategory) ?? ''] ?? null),
 		type: analysisType(typeLine),
 		typeLine,

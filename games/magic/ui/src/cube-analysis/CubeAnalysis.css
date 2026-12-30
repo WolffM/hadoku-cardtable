@@ -413,15 +413,6 @@
   background: color-mix(in srgb, var(--danger) 12%, transparent);
 }
 
-.cube-analysis__tags {
-  max-width: 260px;
-  overflow: hidden;
-  color: var(--ink-dim);
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .cube-analysis__table--cross td:first-child {
   white-space: nowrap;
 }
@@ -444,11 +435,35 @@
 
 .cube-analysis__combo {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
-  align-items: baseline;
-  gap: 12px;
-  padding-top: 10px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 16px;
+  padding-top: 12px;
   border-top: 1px solid var(--color-border-light);
+}
+
+.cube-analysis__pieces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cube-analysis__piece {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 132px;
+  font-size: 12px;
+}
+
+.cube-analysis__results {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
 }
 
 .cube-analysis__archetype {
@@ -460,13 +475,36 @@
 @media (max-width: 640px) {
   .cube-analysis__combo {
     grid-template-columns: 1fr;
-    gap: 2px;
+    gap: 8px;
+  }
+
+  .cube-analysis__piece {
+    width: 96px;
   }
 
   .cube-analysis__copy {
     margin-left: 0;
   }
 }
+
+/* What stands out about a card: toward a cut in the theme's danger, toward a keep in its success. */
+.cube-analysis__reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.cube-analysis__reason {
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, var(--way) 50%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--way) 14%, transparent);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.cube-analysis__reason[data-way='cut'] { --way: var(--danger); }
+.cube-analysis__reason[data-way='keep'] { --way: var(--success); }
 
 /* ── the list ─────────────────────────────────────────────────────── */
 
@@ -478,12 +516,56 @@
   align-items: start;
 }
 
+/* Each column in its colour, as Cube Cobra's list draws one: a header in the colour, each row tinted by it. */
+.cube-analysis__column {
+  --hue: var(--c-generic);
+
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cube-analysis__column[data-bucket='W'] { --hue: var(--c-white); }
+.cube-analysis__column[data-bucket='U'] { --hue: var(--c-blue); }
+.cube-analysis__column[data-bucket='B'] { --hue: var(--c-black); }
+.cube-analysis__column[data-bucket='R'] { --hue: var(--c-red); }
+.cube-analysis__column[data-bucket='G'] { --hue: var(--c-green); }
+.cube-analysis__column[data-bucket='M'] { --hue: var(--c-gold); }
+.cube-analysis__column[data-bucket='L'] { --hue: var(--c-land); }
+
 .cube-analysis__colhead {
   display: flex;
   align-items: center;
   gap: 6px;
   margin: 0 0 6px;
   font-size: 13px;
+  font-weight: 600;
+}
+
+.cube-analysis__column > .cube-analysis__colhead {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: var(--hdk-radius-sm);
+  background: color-mix(in srgb, var(--hue) 55%, var(--color-bg-card));
+  color: var(--color-text);
+}
+
+.cube-analysis__colcount {
+  color: var(--color-text-secondary);
+  font-weight: 400;
+}
+
+.cube-analysis__group {
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--hue) 45%, var(--color-border-light));
+  border-radius: var(--hdk-radius-sm);
+}
+
+.cube-analysis__grouphead {
+  margin: 0;
+  padding: 3px 6px;
+  background: color-mix(in srgb, var(--hue) 32%, var(--color-bg-card));
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -495,15 +577,17 @@
 
 .cube-analysis__entry {
   overflow: hidden;
-  padding: 2px 4px;
-  border-radius: var(--hdk-radius-sm);
+  padding: 2px 6px;
+  border-top: 1px solid color-mix(in srgb, var(--hue) 25%, var(--color-bg-card));
+  background: color-mix(in srgb, var(--hue) 14%, var(--color-bg-card));
   font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
+  cursor: default;
 }
 
 .cube-analysis__entry:hover {
-  background: var(--color-bg-alt);
+  background: color-mix(in srgb, var(--hue) 34%, var(--color-bg-card));
 }
 
 .cube-analysis__peek {

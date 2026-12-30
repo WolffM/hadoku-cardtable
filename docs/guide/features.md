@@ -123,18 +123,26 @@ draft, under its importer's name, where a Cube Cobra cube can be refreshed and
 the importer can delete theirs.
 
 **A cube's page.** A cube's name or art in the Library's **Cubes** tab opens its
-page, and its **List** shows every card: a column per colour, or every card's
-picture, pointing at a name showing its card. A Cube Cobra cube's list is read
+page, and its **List** shows every card as Cube Cobra lays a list out: a column
+per colour in that colour, each split by type and gold split by colour pair
+(Azorius, Dimir, …), or every card's picture. Pointing at any card's name, on
+the list or anywhere in the analysis, shows its card. A Cube Cobra cube's list is read
 from Cube Cobra, which stays where its edits are made.
 
 **Trimming a cube.** A Cube Cobra cube's page is also its analysis, and
 `#/analysis/<id>` opens one for any cube on Cube Cobra. It lays out what Cube
 Cobra knows to choose cuts by: averages, a colour by type and a colour by mana
 value table, asfans, keywords and tags, combos and archetypes, every count
-opening its cards. Its **Cuts** tab ranks every card
-by a keep score, the mean of where it stands in the cube on Cube Cobra's
-recommended cuts, its Elo, its Elo and pick and play rates in this cube's own
-drafts and how many cubes hold it. A target size marks the cuts that reach it
+opening its cards, and every combo drawn as its cards' pictures. Its **Cuts**
+tab ranks every card by a keep score: where it stands in the cube on Cube
+Cobra's recommended cuts, its Elo, its Elo and pick and play rates in this
+cube's own drafts and how many cubes hold it, moved by what stands out about it.
+A card is marked down when this cube's drafters pass it for its Elo, take it and
+leave it in the sideboard, or it is the weakest of a slot (its colours, creature
+or not, mana value) or behind in an overfull one, its colour's weak link, a card
+few cubes play, or among Cube Cobra's first cuts; it is marked up for being
+taken over its Elo, a combo piece, the only card in its slot, or fixing. Each
+row shows its reasons. A target size marks the cuts that reach it
 with every colour keeping its share. Cards can be marked, and the plan or the
 marks copied as a list; the edits themselves are made on Cube Cobra.
 

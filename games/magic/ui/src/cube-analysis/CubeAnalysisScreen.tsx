@@ -14,7 +14,8 @@
  * `#/analysis` with no cube is the box that asks for one, and the imported Cube Cobra cubes.
  * The cards a person marks to cut are kept in this browser, per cube.
  */
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { analysisBucket, analysisType, ANALYSIS_BUCKETS, ANALYSIS_TYPES, CubeAnalysisSchema, type AnalysisBucket, type AnalysisCard, type CubeAnalysis, type CubeListing, type DraftCard } from '@hadoku/shared';
 import { useChromeShell } from '@hadoku/ui-shell/chrome/shell';
 import { apiUrl, bodyOf, getJson, serverMessage, type Fetch } from '@hadoku/game-ui/http.ts';
@@ -38,6 +39,9 @@ import {
   matrix,
   mean,
   pickRate,
+  cardNamed,
+  goldGroup,
+  GOLD_GROUPS,
   scoreCards,
   tally,
   trimPlan,
@@ -176,7 +180,7 @@ export function CubePage({ cubeId, view }: { cubeId: string; view?: string }) {
 
 /** The stored cards as the list draws them, filed by the same rules a Cube Cobra cube's are. */
 export function listCardsOf(cards: readonly DraftCard[]): ListCard[] {
-  return cards.map((c) => ({ name: c.name, scryfallId: c.scryfallId ?? null, cmc: c.manaValue, typeLine: c.typeLine, bucket: analysisBucket(c.colors, c.typeLine), type: analysisType(c.typeLine) }));
+  return cards.map((c) => ({ name: c.name, scryfallId: c.scryfallId ?? null, cmc: c.manaValue, typeLine: c.typeLine, colors: c.colors, identity: c.colors, bucket: analysisBucket(c.colors, c.typeLine), type: analysisType(c.typeLine) }));
 }
 
 /** A cube that is not Cube Cobra's: its list as the server holds it, and nothing to analyse. */
@@ -216,7 +220,11 @@ function StoredCubeScreen({ cubeId, listing, error }: { cubeId: string; listing:
           </p>
         )}
         {failed === null && cards.value === null && <p className="cube-analysis__loading" data-testid="cube-page-loading" aria-busy="true" />}
-        {cards.value !== null && <CubeList cards={listCardsOf(cards.value)} />}
+        {cards.value !== null && (
+          <PeekHost>
+            <CubeList cards={listCardsOf(cards.value)} />
+          </PeekHost>
+        )}
       </main>
     </div>
   );
@@ -277,7 +285,8 @@ function Analysis({ analysis, tab }: { analysis: CubeAnalysis; tab: AnalysisTab 
   const keepOf = useMemo(() => new Map(scored.map((s) => [s.card, s.keep])), [scored]);
   const pick = (title: string, cards: readonly AnalysisCard[]) => setPicked({ title, cards });
   return (
-    <>
+    // Keyed by the tab: the card under the pointer goes with the tab it was on, and never says so.
+    <PeekHost key={tab}>
       {analysis.missing.length > 0 && (
         <p className="ct-error" role="status" data-testid="cube-analysis-missing">
           Cube Cobra did not answer: {analysis.missing.map((p) => PART_NAME[p]).join(', ')}
@@ -293,7 +302,7 @@ function Analysis({ analysis, tab }: { analysis: CubeAnalysis; tab: AnalysisTab 
       {tab === 'combos' && <Combos analysis={analysis} />}
       {tab === 'archetypes' && <Archetypes analysis={analysis} />}
       {picked !== null && <PickedCards picked={picked} keepOf={keepOf} onClose={() => setPicked(null)} />}
-    </>
+    </PeekHost>
   );
 }
 
@@ -310,10 +319,11 @@ function Card({ title, children, wide, testId }: { title: string; children: Reac
 
 /** A card's name, linking to its page on Cube Cobra. */
 function CardName({ card }: { card: AnalysisCard }) {
+  const peek = usePeek(card);
   return card.scryfallId === null ? (
     <span>{card.name}</span>
   ) : (
-    <a className="cube-analysis__name" href={`${CUBE_COBRA}/tool/card/${card.scryfallId}`} target="_blank" rel="noreferrer">
+    <a className="cube-analysis__name" href={`${CUBE_COBRA}/tool/card/${card.scryfallId}`} target="_blank" rel="noreferrer" {...peek}>
       {card.name}
     </a>
   );
@@ -575,7 +585,7 @@ function Cuts({ analysis, scored }: { analysis: CubeAnalysis; scored: readonly S
               {head('name', 'Card', false)}
               {head('cmc', 'MV')}
               {COLUMNS.map((c) => head(c.key, c.label))}
-              <th>Tags</th>
+              <th>Why</th>
             </tr>
           </thead>
           <tbody>
@@ -596,7 +606,15 @@ function Cuts({ analysis, scored }: { analysis: CubeAnalysis; scored: readonly S
                     {c.show(s)}
                   </td>
                 ))}
-                <td className="cube-analysis__tags">{s.card.tags.join(', ')}</td>
+                <td>
+                  <span className="cube-analysis__reasons">
+                    {s.reasons.map((r) => (
+                      <span key={r.key} className="cube-analysis__reason" data-way={r.weight < 0 ? 'cut' : 'keep'} data-testid={`cube-analysis-reason-${r.key}`}>
+                        {r.label}
+                      </span>
+                    ))}
+                  </span>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -773,7 +791,7 @@ function Asfans({ cards, onPick }: { cards: readonly AnalysisCard[]; onPick: (ti
       {rows('Colours', byBucket(cards).map(([b, of]) => [<><BucketMark bucket={b} /> {BUCKET_NAME[b]}</>, BUCKET_NAME[b], of]))}
       {rows('Types', byType(cards).map(([t, of]) => [t, t, of]))}
       {rows('Roles', tally(cards, (c) => c.oracleTags).slice(0, 20).map(([t, of]) => [t, t, of]))}
-      {rows('Your tags', tally(cards, (c) => c.tags).slice(0, 20).map(([t, of]) => [t, t, of]))}
+      {cards.some((c) => c.tags.length > 0) && rows('Your tags', tally(cards, (c) => c.tags).slice(0, 20).map(([t, of]) => [t, t, of]))}
     </div>
   );
 }
@@ -809,7 +827,7 @@ function Keywords({ cards, onPick }: { cards: readonly AnalysisCard[]; onPick: (
       </div>
       {list('Keywords', (c) => c.keywords)}
       {list('Roles', (c) => c.oracleTags)}
-      {list('Your tags', (c) => c.tags)}
+      {cards.some((c) => c.tags.length > 0) && list('Your tags', (c) => c.tags)}
     </div>
   );
 }
@@ -819,7 +837,7 @@ function Keywords({ cards, onPick }: { cards: readonly AnalysisCard[]; onPick: (
 function Combos({ analysis }: { analysis: CubeAnalysis }) {
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
-  const byName = new Map(analysis.cards.map((c) => [c.name, c]));
+  const named = cardNamed(analysis.cards);
   const combos = analysis.combos
     .filter((c) => q === '' || c.cards.some((n) => n.toLowerCase().includes(q)) || c.results.some((r) => r.toLowerCase().includes(q)))
     .sort((a, b) => a.cards.length - b.cards.length || a.cards.join().localeCompare(b.cards.join()));
@@ -830,19 +848,17 @@ function Combos({ analysis }: { analysis: CubeAnalysis }) {
       </div>
       <ul className="cube-analysis__combos">
         {combos.map((combo) => (
-          <li key={combo.id} className="cube-analysis__combo">
+          <li key={combo.id} className="cube-analysis__combo" data-testid={`cube-analysis-combo-${combo.id}`}>
             <span className="cube-analysis__pieces">
-              {combo.cards.map((name, i) => {
-                const card = byName.get(name);
-                return (
-                  <span key={`${name}-${i}`}>
-                    {i > 0 && ' + '}
-                    {card === undefined ? name : <CardName card={card} />}
-                  </span>
-                );
-              })}
+              {combo.cards.map((name, i) => (
+                <ComboPiece key={`${name}-${i}`} name={name} card={named(name)} />
+              ))}
             </span>
-            <span className="cube-analysis__dim">{combo.results.join(' · ')}</span>
+            <ul className="cube-analysis__results">
+              {combo.results.map((r) => (
+                <li key={r}>{r}</li>
+              ))}
+            </ul>
             <a className="cube-analysis__dim" href={`https://commanderspellbook.com/combo/${encodeURIComponent(combo.id)}`} target="_blank" rel="noreferrer">
               Spellbook
             </a>
@@ -853,10 +869,22 @@ function Combos({ analysis }: { analysis: CubeAnalysis }) {
   );
 }
 
+/** One piece of a combo: its picture over its name, or its name alone where it has no picture. */
+function ComboPiece({ name, card }: { name: string; card: AnalysisCard | undefined }) {
+  const [failed, setFailed] = useState(false);
+  const url = cardImageUrl(card?.scryfallId ?? undefined);
+  return (
+    <span className="cube-analysis__piece">
+      {url !== null && !failed ? <img className="cube-analysis__image" src={url} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} /> : <span className="cube-analysis__noimage" aria-hidden="true" />}
+      {card === undefined ? <span>{name}</span> : <CardName card={card} />}
+    </span>
+  );
+}
+
 // ── Archetypes ────────────────────────────────────────────────────────
 
 function Archetypes({ analysis }: { analysis: CubeAnalysis }) {
-  const byName = new Map(analysis.cards.map((c) => [c.name, c]));
+  const named = cardNamed(analysis.cards);
   const max = analysis.archetypes[0]?.share ?? 0;
   return (
     <Card title="Archetypes" wide testId="cube-analysis-archetypes">
@@ -870,7 +898,7 @@ function Archetypes({ analysis }: { analysis: CubeAnalysis }) {
             </span>
             <span className="cube-analysis__dim">
               {a.cards.map((name, i) => {
-                const card = byName.get(name);
+                const card = named(name);
                 return (
                   <span key={name}>
                     {i > 0 && ', '}
@@ -886,31 +914,94 @@ function Archetypes({ analysis }: { analysis: CubeAnalysis }) {
   );
 }
 
+// ── the card under the pointer ─────────────────────────────────────
+
+/** The preview's size, a card at 244 px wide, and its distance from the pointer. */
+const PEEK_WIDTH = 244;
+const PEEK_HEIGHT = 340;
+const PEEK_GAP = 20;
+const EDGE = 8;
+
+/** Where the preview sits for a pointer at `x, y`: right of it, or left where the right has no room, and always inside the window. */
+export function peekPlace(x: number, y: number, width: number, height: number): { left: number; top: number } {
+  const right = x + PEEK_GAP;
+  const left = right + PEEK_WIDTH <= width - EDGE ? right : x - PEEK_GAP - PEEK_WIDTH;
+  return { left: Math.max(EDGE, left), top: Math.max(EDGE, Math.min(y - PEEK_HEIGHT / 2, height - PEEK_HEIGHT - EDGE)) };
+}
+
+type Peekable = Pick<AnalysisCard, 'name' | 'scryfallId'>;
+interface Peek {
+  show: (card: Peekable, x: number, y: number) => void;
+  hide: () => void;
+}
+const PeekContext = createContext<Peek | null>(null);
+
+/**
+ * Draws the card a name under the pointer names. In the document's body, not the page: the shell is
+ * a containing block, so a fixed box inside it sat as far right of the pointer as the shell is from
+ * the window's edge.
+ */
+function PeekHost({ children }: { children: ReactNode }) {
+  const [shown, setShown] = useState<{ card: Peekable; x: number; y: number } | null>(null);
+  const peek = useMemo<Peek>(() => ({ show: (card, x, y) => setShown({ card, x, y }), hide: () => setShown(null) }), []);
+  const url = shown === null ? null : cardImageUrl(shown.card.scryfallId ?? undefined);
+  return (
+    <PeekContext.Provider value={peek}>
+      {children}
+      {shown !== null &&
+        url !== null &&
+        createPortal(<img className="cube-analysis__peek" src={url} alt={shown.card.name} onError={peek.hide} style={peekPlace(shown.x, shown.y, window.innerWidth, window.innerHeight)} data-testid="cube-analysis-peek" />, document.body)}
+    </PeekContext.Provider>
+  );
+}
+
+/** The pointer handlers that show `card` while the pointer is over the element; none outside a {@link PeekHost}. */
+function usePeek(card: Peekable) {
+  const peek = useContext(PeekContext);
+  if (peek === null) return {};
+  return {
+    onPointerEnter: (e: PointerEvent) => peek.show(card, e.clientX, e.clientY),
+    onPointerMove: (e: PointerEvent) => peek.show(card, e.clientX, e.clientY),
+    onPointerLeave: () => peek.hide(),
+  };
+}
+
 // ── List ──────────────────────────────────────────────────────────────
 
 /** What the list draws of a card: a Cube Cobra cube's analysis card, or a stored cube's card filed the same way. */
-export type ListCard = Pick<AnalysisCard, 'name' | 'scryfallId' | 'cmc' | 'typeLine' | 'bucket' | 'type'>;
+export type ListCard = Pick<AnalysisCard, 'name' | 'scryfallId' | 'cmc' | 'typeLine' | 'bucket' | 'type' | 'colors' | 'identity'>;
 
-/** Each column's cards in the order the list draws them: by type, then mana value, then name. */
-export function listColumns(cards: readonly ListCard[]): [AnalysisBucket, ListCard[]][] {
-  const typeOrder = (c: ListCard) => ANALYSIS_TYPES.indexOf(c.type);
-  return ANALYSIS_BUCKETS.flatMap((b): [AnalysisBucket, ListCard[]][] => {
-    const of = cards.filter((c) => c.bucket === b).sort((x, y) => typeOrder(x) - typeOrder(y) || x.cmc - y.cmc || x.name.localeCompare(y.name));
-    return of.length === 0 ? [] : [[b, of]];
+/** One column: its colour, and its cards in groups as Cube Cobra's list draws them, each group by mana value, then name. */
+export interface ListColumn {
+  bucket: AnalysisBucket;
+  count: number;
+  groups: [string, ListCard[]][];
+}
+
+/** A column per colour present; a colour's grouped by type, gold by its colours' names. */
+export function listColumns(cards: readonly ListCard[]): ListColumn[] {
+  const byMv = (x: ListCard, y: ListCard) => x.cmc - y.cmc || x.name.localeCompare(y.name);
+  return ANALYSIS_BUCKETS.flatMap((bucket): ListColumn[] => {
+    const of = cards.filter((c) => c.bucket === bucket);
+    if (of.length === 0) return [];
+    const [order, groupOf] = bucket === 'M' ? [GOLD_GROUPS, goldGroup] : [ANALYSIS_TYPES as readonly string[], (c: ListCard) => c.type];
+    const groups = order.flatMap((label): [string, ListCard[]][] => {
+      const held = of.filter((c) => groupOf(c) === label).sort(byMv);
+      return held.length === 0 ? [] : [[label, held]];
+    });
+    return [{ bucket, count: of.length, groups }];
   });
 }
 
 /**
- * The whole list, read only: a column per colour as Cube Cobra lays a list out, or every card's
- * picture. A name pointed at shows its card.
+ * The whole list, read only: a column per colour as Cube Cobra lays a list out, each in its colour
+ * and in groups, or every card's picture. A name pointed at shows its card.
  */
 function CubeList({ cards }: { cards: readonly ListCard[] }) {
   const [view, setView] = useState<'table' | 'images'>('table');
   const [query, setQuery] = useState('');
-  const [shown, setShown] = useState<{ card: ListCard; x: number; y: number } | null>(null);
   const q = query.trim().toLowerCase();
   const columns = listColumns(q === '' ? cards : cards.filter((c) => c.name.toLowerCase().includes(q) || c.typeLine.toLowerCase().includes(q)));
-  const shownUrl = shown === null ? null : cardImageUrl(shown.card.scryfallId ?? undefined);
   return (
     <Card title={`List · ${cards.length}`} wide testId="cube-list">
       <div className="cube-analysis__controls">
@@ -925,46 +1016,49 @@ function CubeList({ cards }: { cards: readonly ListCard[] }) {
       </div>
       {view === 'table' ? (
         <div className="cube-analysis__scroll">
-          <div className="cube-analysis__columns" onPointerLeave={() => setShown(null)}>
-            {columns.map(([bucket, of]) => (
-              <section key={bucket} className="cube-analysis__column" aria-label={BUCKET_NAME[bucket]} data-testid={`cube-list-column-${bucket}`}>
+          <div className="cube-analysis__columns">
+            {columns.map((column) => (
+              <section key={column.bucket} className="cube-analysis__column" data-bucket={column.bucket} aria-label={BUCKET_NAME[column.bucket]} data-testid={`cube-list-column-${column.bucket}`}>
                 <h3 className="cube-analysis__colhead">
-                  <BucketMark bucket={bucket} /> {BUCKET_NAME[bucket]} <span className="cube-analysis__dim">{of.length}</span>
+                  <BucketMark bucket={column.bucket} /> {BUCKET_NAME[column.bucket]} <span className="cube-analysis__colcount">({column.count})</span>
                 </h3>
-                <ul className="cube-analysis__entries">
-                  {of.map((c, i) => (
-                    <li
-                      key={`${c.name}-${i}`}
-                      className="cube-analysis__entry"
-                      onPointerEnter={(e) => setShown({ card: c, x: e.clientX, y: e.clientY })}
-                      onPointerLeave={() => setShown(null)}
-                    >
-                      {c.name}
-                    </li>
-                  ))}
-                </ul>
+                {column.groups.map(([label, of]) => (
+                  <div key={label} className="cube-analysis__group">
+                    <h4 className="cube-analysis__grouphead">
+                      {label} <span className="cube-analysis__colcount">({of.length})</span>
+                    </h4>
+                    <ul className="cube-analysis__entries">
+                      {of.map((c, i) => (
+                        <ListEntry key={`${c.name}-${i}`} card={c} />
+                      ))}
+                    </ul>
+                  </div>
+                ))}
               </section>
             ))}
           </div>
         </div>
       ) : (
-        columns.map(([bucket, of]) => (
-          <section key={bucket} className="cube-analysis__spoiler" aria-label={BUCKET_NAME[bucket]}>
+        columns.map((column) => (
+          <section key={column.bucket} className="cube-analysis__spoiler" aria-label={BUCKET_NAME[column.bucket]}>
             <h3 className="cube-analysis__colhead">
-              <BucketMark bucket={bucket} /> {BUCKET_NAME[bucket]} <span className="cube-analysis__dim">{of.length}</span>
+              <BucketMark bucket={column.bucket} /> {BUCKET_NAME[column.bucket]} <span className="cube-analysis__dim">{column.count}</span>
             </h3>
             <div className="cube-analysis__images">
-              {of.map((c, i) => (
-                <SpoilerImage key={`${c.name}-${i}`} card={c} />
-              ))}
+              {column.groups.flatMap(([label, of]) => of.map((c, i) => <SpoilerImage key={`${label}-${c.name}-${i}`} card={c} />))}
             </div>
           </section>
         ))
       )}
-      {view === 'table' && shown !== null && shownUrl !== null && (
-        <img className="cube-analysis__peek" src={shownUrl} alt={shown.card.name} onError={() => setShown(null)} style={{ left: shown.x + 24, top: Math.max(8, Math.min(shown.y - 120, window.innerHeight - 360)) }} />
-      )}
     </Card>
+  );
+}
+
+function ListEntry({ card }: { card: ListCard }) {
+  return (
+    <li className="cube-analysis__entry" {...usePeek(card)}>
+      {card.name}
+    </li>
   );
 }
 

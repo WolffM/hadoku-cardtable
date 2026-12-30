@@ -50,6 +50,8 @@ export const AnalysisCardSchema = z.strictObject({
   scryfallId: z.string().nullable(),
   cmc: z.number().nonnegative(),
   colors: z.array(z.enum(['W', 'U', 'B', 'R', 'G'])),
+  /** Its colour identity: the colours in its cost and its text, which is how Cube Cobra files a card that makes another colour's mana as gold. */
+  identity: z.array(z.enum(['W', 'U', 'B', 'R', 'G'])),
   bucket: z.enum(ANALYSIS_BUCKETS),
   type: z.enum(ANALYSIS_TYPES),
   typeLine: z.string(),
