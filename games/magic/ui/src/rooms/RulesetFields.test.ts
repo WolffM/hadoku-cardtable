@@ -229,10 +229,31 @@ describe('the command zone and its presets', () => {
     expect(pressed()).toEqual([]);
   });
 
+  it('lists Default first, and pressing it after a preset takes the format back off, keeping the table commander and the draft choice', () => {
+    const { onSave } = dialog({ ...BOLT, game: { startingLife: 3, sharedCommander: 'Smokestack' }, draft: { ...BOLT.draft, choice: 1 } });
+    const presets = screen.getAllByTestId(/^ruleset-preset-/).map((b) => b.getAttribute('data-testid'));
+    expect(presets[0]).toBe('ruleset-preset-default');
+    expect(screen.getByTestId('ruleset-preset-default').getAttribute('aria-pressed'), 'a minimum deck and a life are set').toBe('false');
+
+    fireEvent.click(screen.getByTestId('ruleset-preset-chl'));
+    fireEvent.click(screen.getByTestId('ruleset-preset-default'));
+    expect(screen.getByTestId('ruleset-preset-default').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('ruleset-preset-chl').getAttribute('aria-pressed')).toBe('false');
+    expect(saved(onSave)).toEqual({ deck: {}, game: { sharedCommander: 'Smokestack' }, draft: { ...BOLT.draft, choice: 1 } });
+
+    fireEvent.click(screen.getByTestId('ruleset-preset-oathbreaker'));
+    fireEvent.click(screen.getByTestId('ruleset-command-tab-commander'));
+    fireEvent.click(screen.getByTestId('ruleset-plainDecks'));
+    fireEvent.click(screen.getByTestId('ruleset-preset-default'));
+    expect(screen.getByTestId('ruleset-command-tab-none').getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByTestId('ruleset-sharedCommander'), 'with no command zone the table commander can be named again').toBeTruthy();
+    expect(saved(onSave)).toEqual({ deck: {}, game: {}, draft: { ...BOLT.draft, choice: 1 } });
+  });
+
   it('offers no command zone where the decks are dealt from the library, unless the rules already set one', () => {
     dialog(BOLT, { commandZone: false });
     expect(screen.queryByTestId('ruleset-command')).toBeNull();
-    expect(screen.getAllByTestId(/^ruleset-preset-/).map((b) => b.getAttribute('data-testid'))).toEqual(['ruleset-preset-chl']);
+    expect(screen.getAllByTestId(/^ruleset-preset-/).map((b) => b.getAttribute('data-testid'))).toEqual(['ruleset-preset-default', 'ruleset-preset-chl']);
 
     cleanup();
     dialog({ ...BOLT, deck: { command: 'commander' } }, { commandZone: false });

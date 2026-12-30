@@ -8,7 +8,8 @@
  * field holds something the schema refuses; that field is marked. Canadian Highlander, Commander,
  * Duel Commander and Oathbreaker are presets: their deck rules (`@hadoku/carddata/casual-formats`, through
  * `casualRules`), over the deck part. A command zone format's preset sets the starting life too, its
- * own (Duel Commander's 20) or none, which Forge's Commander makes 40.
+ * own (Duel Commander's 20) or none, which Forge's Commander makes 40. Default, the first, is no
+ * format: it blanks every field a preset sets and the starting life, so the room's own format rules.
  *
  * The preset the fields hold is drawn pressed, so a room shows which format it plays at a glance.
  *
@@ -81,7 +82,7 @@ const COMMAND_TABS: readonly { id: 'none' | 'commander' | 'oathbreaker'; label: 
   { id: 'oathbreaker', label: 'Oathbreaker' },
 ];
 
-/** The presets, in order: the casual formats a room's deck rules can be set to at one press. */
+/** The presets after Default, in order: the casual formats a room's deck rules can be set to at one press. */
 const PRESETS: readonly { id: string; format: CasualFormat }[] = [
   { id: 'chl', format: CANADIAN_HIGHLANDER },
   { id: 'commander', format: COMMANDER },
@@ -99,6 +100,17 @@ export function withPreset(text: RulesetText, format: CasualFormat): RulesetText
   const own = format.deck.command !== undefined;
   const startingLife = own ? numText(format.startingLife) : text.startingLife;
   return { ...text, ...rulesetText({ ...DEFAULT_RULESET, deck: casualRules(format) }), startingLife, plainDecks: own ? text.plainDecks : '', sharedCommander: own ? '' : text.sharedCommander, choice: text.choice };
+}
+
+/** `text` with Default over it: every field a preset sets blank, and the starting life; the table's commander and the draft choice kept. */
+export function withDefault(text: RulesetText): RulesetText {
+  return { ...rulesetText(null), sharedCommander: text.sharedCommander, choice: text.choice };
+}
+
+/** Whether `text` holds Default as pressed: every field it blanks, blank. */
+export function holdsDefault(text: RulesetText): boolean {
+  const blank = withDefault(text);
+  return (Object.keys(blank) as TextKey[]).every((key) => text[key].trim() === blank[key]);
 }
 
 /** Whether `text` holds `format`'s preset as pressed: every field the preset sets, as it set them, its list lines in any order. */
@@ -283,6 +295,9 @@ export function RulesetFields({
   return (
     <div className="ruleset" data-testid="ruleset-fields">
       <div className="ruleset__presets">
+        <button type="button" className="button ct-toggle" data-testid="ruleset-preset-default" aria-pressed={holdsDefault(text)} disabled={disabled} onClick={() => onChange(withDefault(text))}>
+          Default
+        </button>
         {PRESETS.filter(({ format }) => zone || format.deck.command === undefined).map(({ id, format }) => (
           <button
             key={id}
