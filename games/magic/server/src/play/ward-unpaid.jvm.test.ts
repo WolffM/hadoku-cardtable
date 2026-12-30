@@ -69,6 +69,12 @@ forgeDescribe('a ward the caster cannot pay, against real Forge', (config) => {
 			expect(told(s, 0, from)).toContain(line);
 			expect(told(s, 1, from), 'the other seat reads the same line: a ward is public').toContain(line);
 			expect(told(s, 0, from).filter((m) => m === line)).toHaveLength(1);
+			// Said where it reads as the cause: after the ward's trigger, before the countered spell goes to the graveyard.
+			const lines = told(s, 0, from);
+			const at = (re: RegExp) => lines.findIndex((m) => re.test(m));
+			expect(at(/triggered Aboleth Spawn/), lines.join('\n')).toBeGreaterThanOrEqual(0);
+			expect(at(/triggered Aboleth Spawn/), lines.join('\n')).toBeLessThan(lines.indexOf(line));
+			expect(lines.indexOf(line), lines.join('\n')).toBeLessThan(at(/countered spell/));
 			expect(refusals(s, 0, from), 'she tried nothing, so nothing of hers was turned away').toBe(0);
 			expect(s.sent.slice(from).filter((x) => x.seat === 0 && x.envelope.frame.kind === 'notify' && x.envelope.frame.method === 'showPromptMessage' && /Pay Mana Cost: \{2\}/.test((x.envelope.frame as { message: string }).message)), 'the question she could not answer never reached her').toEqual([]);
 		} finally {
