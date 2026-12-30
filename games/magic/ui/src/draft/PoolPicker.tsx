@@ -73,7 +73,7 @@
  */
 import { useEffect, useState, type ReactNode } from 'react';
 
-import { cubePoolKey, setPoolKey, type CubeSummary, type DraftPreset, type ImportCubeBody, type PoolSource, type PoolVerdict, type SetSummary } from '@hadoku/shared';
+import { cubePoolKey, rulesetLines, setPoolKey, type CubeSummary, type DraftPreset, type ImportCubeBody, type PoolSource, type PoolVerdict, type SetSummary } from '@hadoku/shared';
 
 import { SetSymbol } from '../components/ManaPip.tsx';
 import { FormatTabs, type FormatTab } from '../screens/constructed-mode/FormatTabs.tsx';
@@ -83,7 +83,6 @@ import { RadioCards, type RadioCard } from '@hadoku/game-ui/components/RadioCard
 import { Icon } from '@wolffm/themes';
 import { uiLength } from '@hadoku/ui-shell/settings';
 import { CubeArt } from './CubeArt.tsx';
-import { rulesetLines } from '../rooms/rulesetLines.ts';
 import type { CubeImport } from '../rooms/api.ts';
 import { ImportCube, type SaveCubeRules } from './ImportCube.tsx';
 import { usePoolFavourites, type PoolFavourites } from './poolFavourites.ts';

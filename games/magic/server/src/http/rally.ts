@@ -43,9 +43,13 @@ import {
 	RALLY_OPTION_ID,
 	RallyCatalogueSchema,
 	RallyViewSchema,
+	deckAndGameLines,
+	packSizesLine,
+	packsLine,
 	planDisplayName,
 	sourceLabel,
 	type DraftCard,
+	type DraftFormat,
 	type DraftPlan,
 	type PoolSource,
 	type RallyCardGroup,
@@ -55,8 +59,9 @@ import {
 	type RallyPackView,
 	type RallySource,
 	type RallySuggestion,
+	type Ruleset,
 } from '@hadoku/shared';
-import { deal, planPool } from '@hadoku/draft';
+import { deal, formatFor, formatRoundsOf, planPool, type FormatRound } from '@hadoku/draft';
 
 import type { ArtKeys } from '../pools/art-keys.js';
 import type { CubeStore } from '../pools/cubes.js';
@@ -178,6 +183,33 @@ const KIND_LABEL = (src: PoolSource): string => (src.kind === 'cube' ? 'Cube' : 
 /** The plan's draft kinds in first-round order: `Cube`, `Realistic`, or `Realistic + Set cube`. */
 const kindOf = (plan: DraftPlan): string => [...new Set(plan.rounds.map(KIND_LABEL))].join(' + ');
 
+/** Rally's cap on an option's detail. */
+const DETAIL_MAX = 200;
+
+/** `3 packs of 11`, or with its steps when a pack goes round other than pick 1, pass. */
+const formatText = (format: DraftFormat): string => (format.packs.every((p) => p.steps === null) ? packSizesLine(format) : packsLine(format));
+
+/**
+ * What an option's column says under its art: the draft kind, then the rules its room plays by, one
+ * rule each, `Cube · 3 packs of 11 · Decks of at least 25 cards`. The format is the one a pod of the
+ * server's default seat count deals, as a tournament pod would.
+ */
+function detailOf(plan: DraftPlan, ruleset: Ruleset | null): string {
+	const format = ruleset === null ? null : formatFor(ruleset.draft, DEFAULT_PARAMS.seatCount);
+	const realistic = plan.rounds.some((src) => src.kind === 'set' && src.style === 'realistic');
+	const parts = [kindOf(plan), ...(format === null || realistic ? [] : [formatText(format)]), ...deckAndGameLines(ruleset)];
+	return clip(parts.join(' · '), DETAIL_MAX);
+}
+
+/** The first round of `key`'s pool with the most cards a pack. */
+function fullest(rounds: readonly FormatRound[], key: string): number {
+	let best = -1;
+	rounds.forEach((round, i) => {
+		if (lineKey(round.source) === key && (best < 0 || round.size > rounds[best]!.size)) best = i;
+	});
+	return best;
+}
+
 const clip = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, max - 1)}…`);
 
 const isPlayable = (verdict: { ok: boolean } | null): boolean => verdict === null || verdict.ok;
@@ -205,9 +237,19 @@ export function attachRally(api: Router, deps: RallyDeps): void {
 		return setCover(await deps.sets.cardsFor(src.code), deps.art);
 	}
 
-	/** A plan as one search result: its kind, and a line per source opening that source's cards. */
+	/**
+	 * The rules a room drafting `plan` copies (`DraftLobby.tsx`'s `copyRuleset`): its cube's, when all
+	 * three rounds are that one cube, and none for any other plan.
+	 */
+	function rulesetOf(plan: DraftPlan): Ruleset | null {
+		const [first] = plan.rounds;
+		if (first.kind !== 'cube' || !plan.rounds.every((src) => src.kind === 'cube' && src.cubeId === first.cubeId)) return null;
+		return deps.cubes.list().find((c) => c.id === first.cubeId)?.ruleset ?? null;
+	}
+
+	/** A plan as one search result: its kind and rules, and a line per source opening that source's cards. */
 	function optionOf(id: string, label: string, plan: DraftPlan, image: string | null): RallySuggestion {
-		return { id, label, detail: kindOf(plan), image, lines: linesOf(plan) };
+		return { id, label, detail: detailOf(plan, rulesetOf(plan)), image, lines: linesOf(plan) };
 	}
 
 	/** `3x Bloomburrow packs`, or `1x Final Fantasy`, linked to that source's own cards page. A set's two
@@ -346,13 +388,16 @@ export function attachRally(api: Router, deps: RallyDeps): void {
 			} else pools.set(lineKey(src), await sourceCards(src));
 		}
 
-		const dealt = deal(plan, (src) => pools.get(lineKey(src)) ?? [], seed, 1, DEFAULT_PARAMS.packSize, (r) => realistic.get(r));
+		// The rounds a pod of the default seat count deals: its cube's format (Bolt Cube's packs of 11), or the plan's own rounds of 15.
+		const rounds = formatRoundsOf(plan, formatFor(rulesetOf(plan)?.draft, DEFAULT_PARAMS.seatCount), DEFAULT_PARAMS.packSize);
+		const dealt = deal(plan, (src) => pools.get(lineKey(src)) ?? [], seed, 1, rounds, (r) => realistic.get(r));
 		return {
 			name,
-			packs: groups.map(({ src, rounds }) => ({
-				label: groupLabel(rounds, groups.length === 1, sourceLabel(src, nameOf(src))),
-				// Round 1's pack of a pool the plan drafts more than once: one pack per pool, opened fresh.
-				cards: dealt[rounds[0]!]![0]!,
+			packs: groups.map(({ src, rounds: planRounds }) => ({
+				label: groupLabel(planRounds, groups.length === 1, sourceLabel(src, nameOf(src))),
+				// One pack per pool the plan drafts, opened fresh: its fullest round's, so a format whose
+				// first pack is short (Bolt Cube's 10, beside a seeded card) still shows a whole pack.
+				cards: dealt[fullest(rounds, lineKey(src))]![0]!,
 			})),
 		};
 	}

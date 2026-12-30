@@ -2,7 +2,7 @@
  * A ruleset as the lines a player reads: what a cube changes from the format's own rules, one rule a
  * line. Empty when it changes nothing, which is how a cube card knows not to draw its rules (i).
  */
-import type { DraftFormat, DraftPack, DraftStep, Ruleset } from '@hadoku/shared';
+import type { DraftFormat, DraftPack, DraftStep, Ruleset } from './ruleset.ts';
 
 /** A list of card names this long or shorter is named in full; a longer one is counted. */
 const NAMED_MAX = 8;
@@ -31,20 +31,31 @@ function stepsText(steps: DraftPack['steps']): string {
   return steps === null ? 'pick 1 and pass' : steps.map(stepText).join(', ');
 }
 
+/** A format's packs alone, `3 packs of 11` or `3 packs of 10, 11, 11`. */
+export function packSizesLine(format: DraftFormat): string {
+  const sizes = format.packs.map((p) => p.size);
+  return sizes.every((s) => s === sizes[0]) ? `${plural(sizes.length, 'pack')} of ${sizes[0]}` : `${plural(sizes.length, 'pack')} of ${sizes.join(', ')}`;
+}
+
+/** A format's packs and how each goes round, `3 packs of 10, 11, 11; pick 1 and pass`, without its title or seats. */
+export function packsLine(format: DraftFormat): string {
+  const packs = packSizesLine(format);
+  const steps = format.packs.map((p) => stepsText(p.steps));
+  const how = steps.every((s) => s === steps[0]) ? steps[0]! : steps.map((s, i) => `pack ${i + 1}: ${s}`).join('; ');
+  return `${packs}; ${how}`;
+}
+
 /** `Bolt Cube: 2-Player Draft, 2 players: 8 packs of 8; pick 1, burn 1, pass, …`. */
 export function formatLine(format: DraftFormat): string {
   const [min, max] = format.seats;
   const seats = min === max ? plural(min, 'player') : `${min}–${max} players`;
-  const sizes = format.packs.map((p) => p.size);
-  const packs = sizes.every((s) => s === sizes[0]) ? `${plural(sizes.length, 'pack')} of ${sizes[0]}` : `${plural(sizes.length, 'pack')} of ${sizes.join(', ')}`;
-  const steps = format.packs.map((p) => stepsText(p.steps));
-  const how = steps.every((s) => s === steps[0]) ? steps[0]! : steps.map((s, i) => `pack ${i + 1}: ${s}`).join('; ');
-  return `${format.title}, ${seats}: ${packs}; ${how}`;
+  return `${format.title}, ${seats}: ${packsLine(format)}`;
 }
 
-export function rulesetLines(ruleset: Ruleset | null | undefined): string[] {
+/** Every line of {@link rulesetLines} but the draft's: the deck and game rules alone. */
+export function deckAndGameLines(ruleset: Ruleset | null | undefined): string[] {
   if (ruleset === null || ruleset === undefined) return [];
-  const { deck, game, draft } = ruleset;
+  const { deck, game } = ruleset;
   const lines: string[] = [];
   if (game.startingLife !== undefined) lines.push(`Starting life ${game.startingLife}`);
   if (game.sharedCommander !== undefined) lines.push(`Everyone's commander: ${game.sharedCommander}`);
@@ -71,6 +82,13 @@ export function rulesetLines(ruleset: Ruleset | null | undefined): string[] {
   if (pointed > 0 || (deck.maxPoints !== undefined && deck.maxPoints !== null)) {
     lines.push(`Points: ${plural(pointed, 'card')}${deck.maxPoints === undefined || deck.maxPoints === null ? '' : `, at most ${deck.maxPoints} a deck`}`);
   }
+  return lines;
+}
+
+export function rulesetLines(ruleset: Ruleset | null | undefined): string[] {
+  if (ruleset === null || ruleset === undefined) return [];
+  const { draft } = ruleset;
+  const lines = deckAndGameLines(ruleset);
   if (draft.choice !== null) {
     const chosen = draft.formats[draft.choice];
     if (chosen !== undefined) lines.push(`Always drafts ${formatLine(chosen)}`);

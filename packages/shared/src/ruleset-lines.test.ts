@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_RULESET, type DraftFormat, type Ruleset } from '@hadoku/shared';
+import { DEFAULT_RULESET, type DraftFormat, type Ruleset } from './ruleset.ts';
 
-import { rulesetLines } from './rulesetLines.ts';
+import { rulesetLines } from './ruleset-lines.ts';
 
 const BURN = [
   { kind: 'pick', n: 1 },

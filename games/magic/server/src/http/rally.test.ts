@@ -20,6 +20,7 @@ import {
 	RallySuggestionSchema,
 	rallyEnvelope,
 	type DraftPlan,
+	type Ruleset,
 } from '@hadoku/shared';
 import { z } from 'zod';
 
@@ -59,7 +60,7 @@ afterEach(async () => {
 	for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true });
 });
 
-async function setup(opts: { jar?: boolean; packRateLimit?: RallyDeps['packRateLimit']; symbolsDir?: string; art?: ArtKeys } = {}) {
+async function setup(opts: { jar?: boolean; packRateLimit?: RallyDeps['packRateLimit']; symbolsDir?: string; art?: ArtKeys; rulesets?: Record<string, Ruleset> } = {}) {
 	const dir = await mkdtemp(join(tmpdir(), 'rally-test-'));
 	dirs.push(dir);
 	const boosters = vi.fn(async (code: string, count: number, seed: string) => Array.from({ length: count }, () => booster(code, seed)));
@@ -68,7 +69,12 @@ async function setup(opts: { jar?: boolean; packRateLimit?: RallyDeps['packRateL
 		setCards: async (code: string) => names(code, 249),
 		boosters,
 	};
-	const cubes = createCubeStore({ shortlistDir: SHORTLIST_DIR, importDir: join(dir, 'imports'), catalog: EMPTY_CATALOG });
+	const store = createCubeStore({ shortlistDir: SHORTLIST_DIR, importDir: join(dir, 'imports'), catalog: EMPTY_CATALOG });
+	// A shortlist cube's rules cannot be edited, so a test's ruleset is laid over the listing, as an import's would read.
+	const cubes: RallyDeps['cubes'] = {
+		list: () => store.list().map((c) => (opts.rulesets?.[c.id] === undefined ? c : { ...c, ruleset: opts.rulesets[c.id]! })),
+		cards: (id) => store.cards(id),
+	};
 	const sets = createSetsStore({ forge, catalog: EMPTY_CATALOG, sampleBoosters: 1, log: () => undefined });
 	const presets = createPresetStore({ path: join(dir, 'presets.json') });
 
@@ -109,6 +115,25 @@ function data<T>(schema: z.ZodType<{ success: true; data: T } | { success: false
 	if (!body.success) throw new Error(`expected success, got ${body.error}`);
 	return body.data;
 }
+
+/** Bolt Cube (DanChan edition) as its Cube Cobra import maps: packs of 10, 11, 11 for 4–8, eight burning packs of 8 for two. */
+const BOLT: Ruleset = {
+	deck: { minMain: 25 },
+	game: {},
+	draft: {
+		formats: [
+			{ title: 'Bolt Cube: 4-8 Player Draft', seats: [4, 8], packs: [10, 11, 11].map((size) => ({ size, steps: null })) },
+			{
+				title: 'Bolt Cube: 2-Player Draft',
+				seats: [2, 2],
+				packs: Array.from({ length: 8 }, () => ({ size: 8, steps: [{ kind: 'pick' as const, n: 1 }, { kind: 'burn' as const, n: 1 }, { kind: 'pass' as const }] })),
+			},
+		],
+		choice: null,
+	},
+};
+
+const SMOKESTACK: Ruleset = { deck: {}, game: { sharedCommander: 'Smokestack' }, draft: { formats: [], choice: null } };
 
 const MIXED: DraftPlan = {
 	rounds: [
@@ -196,6 +221,23 @@ describe('GET /api/rally/options/:kind', () => {
 		expect(pauper).toMatchObject({ id: PAUPER, label: expect.stringMatching(/Pauper/), detail: 'Cube' });
 		expect(pauper.lines).toEqual([{ text: `3x ${pauper.label} packs`, view: `cube/${PAUPER}/cards` }]);
 		expect(pauper.image).toMatch(/^https:\/\/cards\.scryfall\.io\//);
+	});
+
+	it("writes the cube's rules under its name: the packs a pod of eight drafts, then its deck and game rules", async () => {
+		const { get, presets } = await setup({ rulesets: { [VINTAGE]: BOLT, [PAUPER]: SMOKESTACK } });
+		const cubes = data(OptionsBody, (await get('/api/rally/options/cube?q=')).json).suggestions;
+		expect(cubes.find((c) => c.id === VINTAGE)!.detail).toBe('Cube · 3 packs of 10, 11, 11 · Decks of at least 25 cards');
+		expect(cubes.find((c) => c.id === PAUPER)!.detail).toBe("Cube · Everyone's commander: Smokestack");
+		const cube = { kind: 'cube' as const, cubeId: PAUPER };
+		await presets.create('Smokestack', { rounds: [cube, cube, cube] }, 'fk:alice');
+		const [preset] = data(OptionsBody, (await get('/api/rally/options/draft-preset?q=smoke')).json).suggestions;
+		expect(preset!.detail).toBe("Cube · Everyone's commander: Smokestack");
+	});
+
+	it("a format's steps are written out when its packs go round other than pick 1, pass", async () => {
+		const { get } = await setup({ rulesets: { [VINTAGE]: { ...BOLT, deck: {}, draft: { formats: [BOLT.draft.formats[1]!], choice: 0 } } } });
+		const cubes = data(OptionsBody, (await get('/api/rally/options/cube?q=')).json).suggestions;
+		expect(cubes.find((c) => c.id === VINTAGE)!.detail).toBe('Cube · 8 packs of 8; pick 1, burn 1, pass');
 	});
 
 	it('a cover the art mirror holds is our own copy', async () => {
@@ -338,6 +380,29 @@ describe('GET /api/rally/views/:kind/:id/pack', () => {
 		const pool = new Set(data(CardsBody, (await get(`/api/rally/views/cube/${VINTAGE}/cards`)).json).groups[0]!.cards.map((c) => c.name));
 		for (const card of a.packs[0]!.cards) expect(pool.has(card.name)).toBe(true);
 		expect(a.packs[0]!.cards.map((c) => c.name)).not.toEqual(b.packs[0]!.cards.map((c) => c.name));
+	});
+
+	it("deals the cube's own format for a pod of eight: Bolt Cube's whole pack of 11, not the short first one", async () => {
+		const { get } = await setup({ rulesets: { [VINTAGE]: BOLT } });
+		for (let i = 0; i < 5; i++) {
+			const view = data(PackBody, (await get(`/api/rally/views/cube/${VINTAGE}/pack`)).json);
+			expect(view.packs).toHaveLength(1);
+			expect(view.packs[0]!.cards).toHaveLength(11);
+		}
+	});
+
+	it("a preset of the cube three times deals the cube's format too, as its room would", async () => {
+		const { get, presets } = await setup({ rulesets: { [VINTAGE]: BOLT } });
+		const cube = { kind: 'cube' as const, cubeId: VINTAGE };
+		const saved = await presets.create('Bolt', { rounds: [cube, cube, cube] }, 'fk:alice');
+		const view = data(PackBody, (await get(`/api/rally/views/draft-preset/${saved.id}/pack`)).json);
+		expect(view.packs[0]!.cards).toHaveLength(11);
+	});
+
+	it("a cube's format no pod of eight fits deals the ordinary fifteen", async () => {
+		const { get } = await setup({ rulesets: { [VINTAGE]: { ...BOLT, draft: { formats: [BOLT.draft.formats[1]!], choice: null } } } });
+		const view = data(PackBody, (await get(`/api/rally/views/cube/${VINTAGE}/pack`)).json);
+		expect(view.packs[0]!.cards).toHaveLength(15);
 	});
 
 	it("opens a set's pack with Forge's own booster, foil and all", async () => {
