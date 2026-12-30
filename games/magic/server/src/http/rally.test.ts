@@ -223,21 +223,24 @@ describe('GET /api/rally/options/:kind', () => {
 		expect(pauper.image).toMatch(/^https:\/\/cards\.scryfall\.io\//);
 	});
 
-	it("writes the cube's rules under its name: the packs a pod of eight drafts, then its deck and game rules", async () => {
+	it("gives a cube's rules as its notes: the packs a pod of eight drafts, then its deck and game rules; its detail stays its kind", async () => {
 		const { get, presets } = await setup({ rulesets: { [VINTAGE]: BOLT, [PAUPER]: SMOKESTACK } });
 		const cubes = data(OptionsBody, (await get('/api/rally/options/cube?q=')).json).suggestions;
-		expect(cubes.find((c) => c.id === VINTAGE)!.detail).toBe('Cube · 3 packs of 10, 11, 11 · Decks of at least 25 cards');
-		expect(cubes.find((c) => c.id === PAUPER)!.detail).toBe("Cube · Everyone's commander: Smokestack");
+		const bolt = cubes.find((c) => c.id === VINTAGE)!;
+		expect(bolt.detail).toBe('Cube');
+		expect(bolt.notes).toEqual(['3 packs of 10, 11, 11', 'Decks of at least 25 cards']);
+		expect(cubes.find((c) => c.id === PAUPER)!.notes).toEqual(["Everyone's commander: Smokestack"]);
+		expect(cubes.find((c) => c.id !== VINTAGE && c.id !== PAUPER)?.notes, 'a cube with no rules of its own has no notes').toBeUndefined();
 		const cube = { kind: 'cube' as const, cubeId: PAUPER };
 		await presets.create('Smokestack', { rounds: [cube, cube, cube] }, 'fk:alice');
 		const [preset] = data(OptionsBody, (await get('/api/rally/options/draft-preset?q=smoke')).json).suggestions;
-		expect(preset!.detail).toBe("Cube · Everyone's commander: Smokestack");
+		expect(preset!.notes).toEqual(["Everyone's commander: Smokestack"]);
 	});
 
 	it("a format's steps are written out when its packs go round other than pick 1, pass", async () => {
 		const { get } = await setup({ rulesets: { [VINTAGE]: { ...BOLT, deck: {}, draft: { formats: [BOLT.draft.formats[1]!], choice: 0 } } } });
 		const cubes = data(OptionsBody, (await get('/api/rally/options/cube?q=')).json).suggestions;
-		expect(cubes.find((c) => c.id === VINTAGE)!.detail).toBe('Cube · 8 packs of 8; pick 1, burn 1, pass');
+		expect(cubes.find((c) => c.id === VINTAGE)!.notes).toEqual(['8 packs of 8; pick 1, burn 1, pass']);
 	});
 
 	it('a cover the art mirror holds is our own copy', async () => {

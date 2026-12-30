@@ -63,6 +63,8 @@ export const RallySuggestionSchema = z.strictObject({
   detail: z.string().max(200).nullable(),
   /** What it drafts from, a line per source in first-round order. */
   lines: z.array(RallyLineSchema).min(1).max(4),
+  /** The rules its room plays by, a line each (`3 packs of 11`), which Rally shows behind the option's (i). Absent: none of its own. */
+  notes: z.array(z.string().min(1).max(200)).min(1).max(8).optional(),
   image: z
     .string()
     .refine((url) => RALLY_IMAGE_HOSTS.some((host) => url.startsWith(host)), 'an image Rally can draw')

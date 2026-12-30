@@ -183,22 +183,23 @@ const KIND_LABEL = (src: PoolSource): string => (src.kind === 'cube' ? 'Cube' : 
 /** The plan's draft kinds in first-round order: `Cube`, `Realistic`, or `Realistic + Set cube`. */
 const kindOf = (plan: DraftPlan): string => [...new Set(plan.rounds.map(KIND_LABEL))].join(' + ');
 
-/** Rally's cap on an option's detail. */
-const DETAIL_MAX = 200;
+/** Rally's caps on an option's notes: how many, and each one's length. */
+const NOTES_MAX = 8;
+const NOTE_MAX = 200;
 
 /** `3 packs of 11`, or with its steps when a pack goes round other than pick 1, pass. */
 const formatText = (format: DraftFormat): string => (format.packs.every((p) => p.steps === null) ? packSizesLine(format) : packsLine(format));
 
 /**
- * What an option's column says under its art: the draft kind, then the rules its room plays by, one
- * rule each, `Cube · 3 packs of 11 · Decks of at least 25 cards`. The format is the one a pod of the
- * server's default seat count deals, as a tournament pod would.
+ * The rules a room drafting the plan plays by, a line each, which Rally keeps behind the option's (i):
+ * `3 packs of 11`, `Starting life 3`, `Decks of at least 25 cards`. The format is the one a pod of the
+ * server's default seat count deals, as a tournament pod would. Empty for a plan with no rules of its own.
  */
-function detailOf(plan: DraftPlan, ruleset: Ruleset | null): string {
+function notesOf(plan: DraftPlan, ruleset: Ruleset | null): string[] {
 	const format = ruleset === null ? null : formatFor(ruleset.draft, DEFAULT_PARAMS.seatCount);
 	const realistic = plan.rounds.some((src) => src.kind === 'set' && src.style === 'realistic');
-	const parts = [kindOf(plan), ...(format === null || realistic ? [] : [formatText(format)]), ...deckAndGameLines(ruleset)];
-	return clip(parts.join(' · '), DETAIL_MAX);
+	const lines = [...(format === null || realistic ? [] : [formatText(format)]), ...deckAndGameLines(ruleset)];
+	return lines.slice(0, NOTES_MAX).map((line) => clip(line, NOTE_MAX));
 }
 
 /** The first round of `key`'s pool with the most cards a pack. */
@@ -247,9 +248,10 @@ export function attachRally(api: Router, deps: RallyDeps): void {
 		return deps.cubes.list().find((c) => c.id === first.cubeId)?.ruleset ?? null;
 	}
 
-	/** A plan as one search result: its kind and rules, and a line per source opening that source's cards. */
+	/** A plan as one search result: its kind, a line per source opening that source's cards, and its rules as notes. */
 	function optionOf(id: string, label: string, plan: DraftPlan, image: string | null): RallySuggestion {
-		return { id, label, detail: detailOf(plan, rulesetOf(plan)), image, lines: linesOf(plan) };
+		const notes = notesOf(plan, rulesetOf(plan));
+		return { id, label, detail: kindOf(plan), image, lines: linesOf(plan), ...(notes.length > 0 ? { notes } : {}) };
 	}
 
 	/** `3x Bloomburrow packs`, or `1x Final Fantasy`, linked to that source's own cards page. A set's two
