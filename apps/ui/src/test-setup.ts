@@ -49,6 +49,15 @@ beforeAll(async () => {
   }
 });
 
+// Every UI test starts with no card's art known, asked of a server that knows none: a card asked
+// for by its name (`GET cards/art`, `screens/libraryPeek.ts`) is otherwise asked of jsdom's own
+// `fetch`, which cannot read a relative URL, and the cache is module-wide, so one test's answers
+// would be the next one's. A test about art answers it with `resetNamedArtForTests` itself.
+beforeEach(async () => {
+  if (!UI_TEST.test(expect.getState().testPath ?? '')) return;
+  (await import('@hadoku/magic-ui/screens/libraryPeek.ts')).resetNamedArtForTests(async () => new Response(JSON.stringify({ art: {}, mine: {} })));
+});
+
 // testing-library's `waitFor` default of 1 s is a hang detector locally and a
 // load detector there — the same frame-timing case that reddened the deploy gate
 // twice on d460e2d (2026-10-08) was green in 421 ms locally. Under CI the wait is

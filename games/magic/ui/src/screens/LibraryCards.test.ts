@@ -4,7 +4,7 @@
  * default and the pick each marked; a pick drawn at once and written; a refused write drawn back.
  * The "Always use oldest art" toggle (`GameSettings.tsx`) rolls back the same way.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { DraftCard } from '@hadoku/shared';
@@ -14,6 +14,7 @@ import { oldestOf, type ArtClient, type ArtRules, type CardPrinting } from '../d
 import { OldestArtToggle } from '../settings/GameSettings.tsx';
 import { filterStrip, printingStrip, type StripPrinting } from '../components/PrintingStrip.tsx';
 import { drawnPrinting, LibraryCards } from './LibraryCards.tsx';
+import { resetNamedArtForTests } from './libraryPeek.ts';
 
 afterEach(() => {
   cleanup();
@@ -21,11 +22,9 @@ afterEach(() => {
 });
 
 // The page's own lookups: Lightning Bolt's default art (`GET /api/cards/art`) is M10, and every art's artist is known.
-vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
-  const url = String(input);
-  const body = url.includes('/cards/art?') ? { art: { 'Lightning Bolt': { scryfallId: 'm10' } } } : { artist: 'Someone' };
-  return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
-});
+const json = (body: unknown): Response => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
+beforeEach(() => resetNamedArtForTests(async () => json({ art: { 'Lightning Bolt': { scryfallId: 'm10' } } })));
+vi.stubGlobal('fetch', async () => json({ artist: 'Someone' }));
 
 /** The names the server sends; SLD's is unknown to it, as a set an older catalog file does not name. */
 const SET_NAMES: Record<string, string> = { LEA: 'Limited Edition Alpha', M10: 'Magic 2010', A25: 'Masters 25' };
