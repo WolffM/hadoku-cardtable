@@ -6,8 +6,12 @@
  * - a match card record (`history/matches.jsonl`) for every recorded game (`recordings/`) that has
  *   none, appended, each marked `backfilled`.
  *
- *   npx tsx games/magic/server/src/cli/card-stats-backfill.ts --site prod|ppe [--write]
- *   npx tsx games/magic/server/src/cli/card-stats-backfill.ts --dir <state dir> [--write]
+ *   npx tsx games/magic/server/src/cli/card-stats-backfill.ts --site prod|ppe [--only drafts|matches] [--write]
+ *   npx tsx games/magic/server/src/cli/card-stats-backfill.ts --dir <state dir> [--only drafts|matches] [--write]
+ *
+ * `--only` backfills one record. A server older than the draft record's `taken` reads a rewritten
+ * line as unreadable (kept, counted by nothing), so a site still on that build takes `--only matches`:
+ * no build before the match card record reads `matches.jsonl` at all.
  *
  * Without `--write` it prints what it would do and writes nothing. With it, the draft record is
  * copied beside itself (`drafts.jsonl.bak-<ms>`) and rewritten whole, refused if the file changed
@@ -35,7 +39,10 @@ function fail(message: string): never {
 	process.exit(1);
 }
 
-const { values } = parseArgs({ options: { site: { type: 'string' }, dir: { type: 'string' }, write: { type: 'boolean', default: false } } });
+const { values } = parseArgs({ options: { site: { type: 'string' }, dir: { type: 'string' }, only: { type: 'string' }, write: { type: 'boolean', default: false } } });
+if (values.only !== undefined && values.only !== 'drafts' && values.only !== 'matches') fail(`--only is drafts or matches, not ${values.only}`);
+const doDrafts = values.only !== 'matches';
+const doMatches = values.only !== 'drafts';
 const dir = values.dir ?? (values.site === undefined ? fail('say which: --site prod|ppe or --dir <state dir>') : join(process.env.CARDTABLE_STATE_ROOT ?? join(homedir(), 'srv-data'), SITES[values.site as keyof typeof SITES] ?? fail(`--site is prod or ppe, not ${values.site}`)));
 if (!existsSync(dir)) fail(`no state dir at ${dir}`);
 const write = values.write === true;
@@ -65,9 +72,9 @@ for (const name of existsSync(snapshotsDir) ? await readdir(snapshotsDir) : []) 
 	if (snap.app?.state !== undefined) snapshots.push(snap);
 }
 const drafts = withBackfilledPicks(records, snapshots);
-console.log(`drafts: ${records.length} records (${lines.length - records.length} unreadable, kept), ${drafts.filled} given picks, ${drafts.missing} with no saved draft to read them from`);
+if (doDrafts) console.log(`drafts: ${records.length} records (${lines.length - records.length} unreadable, kept), ${drafts.filled} given picks, ${drafts.missing} with no saved draft to read them from`);
 
-if (write && drafts.filled > 0) {
+if (doDrafts && write && drafts.filled > 0) {
 	let next = 0;
 	const out = parsed.map((p) => (typeof p === 'string' ? p : JSON.stringify(drafts.records[next++])));
 	const backup = `${draftsFile}.bak-${Date.now()}`;
@@ -92,7 +99,7 @@ const recordingsDir = join(dir, 'recordings');
 const skipped = new Map<string, number>();
 const kept: MatchCardRecord[] = [];
 let already = 0;
-for (const name of existsSync(recordingsDir) ? (await readdir(recordingsDir)).sort() : []) {
+for (const name of doMatches && existsSync(recordingsDir) ? (await readdir(recordingsDir)).sort() : []) {
 	if (!name.endsWith('.actions.jsonl.gz')) continue;
 	const id = name.slice(0, -'.actions.jsonl.gz'.length);
 	if (store.has(id)) {
@@ -110,13 +117,14 @@ for (const name of existsSync(recordingsDir) ? (await readdir(recordingsDir)).so
 	if ('skipped' in result) skipped.set(result.skipped, (skipped.get(result.skipped) ?? 0) + 1);
 	else kept.push(result.record);
 }
-const why = [...skipped].map(([reason, n]) => `${n} ${reason}`).join(', ');
-console.log(`matches: ${kept.length} to keep, ${already} kept already, skipped: ${why === '' ? 'none' : why}`);
-const byPool = new Map<string, number>();
-for (const r of kept) byPool.set(`${r.pool}/${r.cube ?? r.set ?? r.source ?? '?'}`, (byPool.get(`${r.pool}/${r.cube ?? r.set ?? r.source ?? '?'}`) ?? 0) + 1);
-for (const [pool, n] of [...byPool].sort((a, b) => b[1] - a[1])) console.log(`  ${n}\t${pool}`);
-
-if (write) {
+if (doMatches) {
+	const why = [...skipped].map(([reason, n]) => `${n} ${reason}`).join(', ');
+	console.log(`matches: ${kept.length} to keep, ${already} kept already, skipped: ${why === '' ? 'none' : why}`);
+	const byPool = new Map<string, number>();
+	for (const r of kept) byPool.set(`${r.pool}/${r.cube ?? r.set ?? r.source ?? '?'}`, (byPool.get(`${r.pool}/${r.cube ?? r.set ?? r.source ?? '?'}`) ?? 0) + 1);
+	for (const [pool, n] of [...byPool].sort((a, b) => b[1] - a[1])) console.log(`  ${n}\t${pool}`);
+}
+if (doMatches && write) {
 	for (const r of kept.sort((a, b) => a.endedAt - b.endedAt)) await store.append(r);
 	console.log(`matches: ${kept.length} appended to ${join(historyDir, 'matches.jsonl')}`);
 }
