@@ -55,6 +55,8 @@
     "GET /api/sounds/marks",
     "GET /api/sounds/music-review/mine",
     "GET /api/sounds/pack",
+    "GET /api/stats/cubes",
+    "GET /api/stats/cubes/:id",
     "GET /api/tables/decks",
     "GET /api/tables/formats",
     "GET /api/tables/gauntlet/eras",
