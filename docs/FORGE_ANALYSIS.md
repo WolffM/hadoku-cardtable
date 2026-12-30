@@ -1842,3 +1842,14 @@ No new method has a caller inside Forge.
 pin, not checked by D):** `PlayerControllerHuman.macros` and `.cachedActionableCards` (`BridgeGui`),
 `AvailableActions.canAfford` (`SeatController`), and `PlayerControllerHuman.spellViewCache` (`SeatGui.offerCache`),
 the eight lines `bridge-source.test.ts`'s `REFLECTION_KEPT` lists.
+
+## A card made to be chosen is in no zone, and no state walk reaches it — 2026-12-30 (Key to the Archive)
+
+- **VERIFIED (pin 65211af2438)** — `DraftEffect.resolve` (`forge-game/.../ability/effects/DraftEffect.java:58-62`)
+  makes each spellbook option with `Card.fromPaperCard` and asks `chooseSingleCardForZoneChange` with
+  them while they sit in no zone. `DeltaSyncManager.collectDeltas` reaches cards only by walking the
+  `GameView`'s zones (`walkAndCollect(gameView, …)`, `:130`), so no state packet ever carries them, and
+  the ask's ids drew as "card #121" in `key-to-the-archive.spec.ts` (claw run 52853171565).
+  `SeatGuiFrames.showOffZoneCards` sends an offered card with no zone, and its faces, in a state-only
+  packet before the ask. Booster Tutor (`MakeCardEffect`, `Booster$ True`) asks `chooseCardName`
+  instead: names, not cards.

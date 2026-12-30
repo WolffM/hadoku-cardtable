@@ -4,7 +4,9 @@
  *
  * When it enters, Forge's `DraftEffect` makes three cards from its spellbook that sit in no zone and asks
  * `chooseSingleCardForZoneChange` for one (Booster Tutor's `MakeCard` asks for a name instead). The
- * drafted card goes to hand, then a card is discarded.
+ * drafted card goes to hand, then a card is discarded. No state walk reaches a card in no zone, so the
+ * bridge sends the offered ones before the ask (`SeatGuiFrames.showOffZoneCards`); without that they drew
+ * as "card #121".
  *
  * Scenario `key-to-the-archive`: alice casts it from a hand of it and an Island. Her decision window
  * draws three named spellbook cards; she takes one, then discards the Island; the drafted card is her

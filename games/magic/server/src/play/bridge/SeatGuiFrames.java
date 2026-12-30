@@ -21,7 +21,10 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import forge.game.Game;
+import forge.game.GameEntityView;
 import forge.game.GameView;
+import forge.game.card.CardView;
+import forge.game.card.CardView.CardStateView;
 import forge.game.player.PlayerView;
 import forge.game.spellability.SpellAbility;
 import forge.game.spellability.SpellAbilityStackInstance;
@@ -31,7 +34,11 @@ import forge.gamemodes.net.NetworkGuiGame;
 import forge.gamemodes.net.server.DeltaSyncManager;
 import forge.player.PlayerControllerHuman;
 import forge.trackable.TrackableCollection;
+import forge.trackable.TrackableObject;
 import forge.trackable.TrackableProperty;
+import forge.trackable.TrackableTypes;
+import forge.trackable.TrackableTypes.TrackableType;
+import forge.trackable.Tracker;
 
 import java.util.HashMap;
 import java.util.List;
@@ -419,6 +426,70 @@ abstract class SeatGuiFrames extends NetworkGuiGame {
             final String k = refKey(o);
             if (k != null) { ask.byKey.put(k, o); }
         }
+        BoardFacts.guarded("offZoneCards", () -> showOffZoneCards(items));
+    }
+
+    /**
+     * Send this seat the offered cards that sit in no zone, before the ask that names them.
+     *
+     * <p>An ask carries only ids ({@link BridgeJson#refs}) and the browser reads every card's face off
+     * the state stream, which {@code DeltaSyncManager} fills by walking the game's zones. A card Forge
+     * made to be chosen and put in no zone is never walked: Key to the Archive's spellbook
+     * ({@code DraftEffect}: three {@code Card.fromPaperCard}, then
+     * {@code chooseSingleCardForZoneChange}) drew as "card #121" with no name. So each such card and
+     * its faces go out in one state-only packet (sequence -1, as {@link #tellLifePaying}'s), encoded as
+     * the stream encodes a new object ({@link #wireProps}), so they fold like any other card and the server's
+     * projection gives them art. A card in no zone is visible to every seat (Forge's rule, and
+     * {@code visibility.ts}'s).
+     */
+    private void showOffZoneCards(final Iterable<?> items) {
+        final Map<Integer, Map<TrackableProperty, Object>> objects = new java.util.LinkedHashMap<>();
+        for (final Object o : items) {
+            if (!(o instanceof CardView cv) || cv.getZone() != null) { continue; }
+            objects.put(DeltaPacket.makeDeltaKey(cv), wireProps(cv));
+            for (final Object v : cv.getProps().values()) {
+                if (v instanceof CardStateView face) { objects.put(DeltaPacket.makeDeltaKey(face), wireProps(face)); }
+            }
+        }
+        if (objects.isEmpty()) { return; }
+        final JsonObject payload = new JsonObject();
+        payload.add("packet", BoardFacts.packetJson(liveGame(), new DeltaPacket(-1L, null, objects, 0, null)));
+        BoardFacts.addStackFacts(liveGame(), payload);
+        sendState(notify("applyDelta"), payload, null);
+    }
+
+    /**
+     * Every property of {@code obj} as a state packet carries it: the tracker's delayed ones merged in
+     * while it is frozen (a draft resolves inside a freeze), and each reference flattened to its id,
+     * the way {@code DeltaSyncManager.toNetworkValue} flattens them (package-private there). A card
+     * holds no {@code CombatView}, the one type that rule rebuilds rather than flattens.
+     */
+    private static Map<TrackableProperty, Object> wireProps(final TrackableObject obj) {
+        final Map<TrackableProperty, Object> props = new java.util.EnumMap<>(obj.getProps());
+        final Tracker tracker = obj.getTracker();
+        if (tracker != null && tracker.isFrozen()) { props.putAll(tracker.getDelayedPropsFor(obj)); }
+        final Map<TrackableProperty, Object> out = new java.util.EnumMap<>(TrackableProperty.class);
+        for (final Map.Entry<TrackableProperty, Object> e : props.entrySet()) {
+            out.put(e.getKey(), flattened(e.getKey().getType(), e.getValue()));
+        }
+        return out;
+    }
+
+    private static Object flattened(final TrackableType<?> type, final Object value) {
+        if (value == null) { return null; }
+        if (type == TrackableTypes.CardViewType || type == TrackableTypes.PlayerViewType || type == TrackableTypes.StackItemViewType) {
+            return ((TrackableObject) value).getId();
+        }
+        if (type == TrackableTypes.GameEntityViewType) {
+            return new int[]{ value instanceof CardView ? 0 : 1, ((GameEntityView) value).getId() };
+        }
+        if (type == TrackableTypes.CardViewCollectionType || type == TrackableTypes.PlayerViewCollectionType || type == TrackableTypes.StackItemViewListType) {
+            final List<Integer> ids = new java.util.ArrayList<>();
+            for (final Object o : (TrackableCollection<?>) value) { ids.add(o == null ? -1 : ((TrackableObject) o).getId()); }
+            return ids;
+        }
+        if (type == TrackableTypes.CardStateViewType) { return ((CardStateView) value).getState().ordinal(); }
+        return value;
     }
 
     // ---------------------------------------------------------- Tier C
