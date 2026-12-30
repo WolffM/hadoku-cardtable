@@ -100,14 +100,14 @@ export function CubeAnalysisScreen({ cube, tab, at, imported }: { cube?: string;
           cube !== undefined && (
             <>
               {stats !== null && (
-                <a className="cube-analysis__action ct-action" href={routeHash({ kind: 'stats', tab: 'cubes', cube: stats })} data-testid="cube-analysis-stats">
+                <a className="cube-analysis__action cube-analysis__headaction ct-action" href={routeHash({ kind: 'stats', tab: 'cubes', cube: stats })} data-testid="cube-analysis-stats">
                   <span className="ct-action__label">Stats</span>
                 </a>
               )}
-              <a className="cube-analysis__action ct-action" href={`${CUBE_COBRA}/cube/list/${encodeURIComponent(cube)}`} target="_blank" rel="noreferrer" data-testid="cube-analysis-cubecobra">
+              <a className="cube-analysis__action cube-analysis__headaction ct-action" href={`${CUBE_COBRA}/cube/list/${encodeURIComponent(cube)}`} target="_blank" rel="noreferrer" data-testid="cube-analysis-cubecobra">
                 <span className="ct-action__label">Cube Cobra</span>
               </a>
-              <button type="button" className="cube-analysis__action ct-action" disabled={analysis === null && loaded.error === null} onClick={() => setFresh((n) => n + 1)} data-testid="cube-analysis-refresh">
+              <button type="button" className="cube-analysis__action cube-analysis__headaction ct-action" disabled={analysis === null && loaded.error === null} onClick={() => setFresh((n) => n + 1)} data-testid="cube-analysis-refresh">
                 <span className="ct-action__label">Refresh</span>
               </button>
             </>
@@ -207,7 +207,7 @@ function StoredCubeScreen({ cubeId, listing, error }: { cubeId: string; listing:
         tools={
           listing !== null &&
           (listing.usage?.drafts ?? 0) > 0 && (
-            <a className="cube-analysis__action ct-action" href={routeHash({ kind: 'stats', tab: 'cubes', cube: listing.id })} data-testid="cube-page-stats">
+            <a className="cube-analysis__action cube-analysis__headaction ct-action" href={routeHash({ kind: 'stats', tab: 'cubes', cube: listing.id })} data-testid="cube-page-stats">
               <span className="ct-action__label">Stats</span>
             </a>
           )
@@ -851,7 +851,7 @@ function Combos({ analysis }: { analysis: CubeAnalysis }) {
           <li key={combo.id} className="cube-analysis__combo" data-testid={`cube-analysis-combo-${combo.id}`}>
             <span className="cube-analysis__pieces">
               {combo.cards.map((name, i) => (
-                <ComboPiece key={`${name}-${i}`} name={name} card={named(name)} />
+                <CardPiece key={`${name}-${i}`} name={name} card={named(name)} />
               ))}
             </span>
             <ul className="cube-analysis__results">
@@ -869,8 +869,8 @@ function Combos({ analysis }: { analysis: CubeAnalysis }) {
   );
 }
 
-/** One piece of a combo: its picture over its name, or its name alone where it has no picture. */
-function ComboPiece({ name, card }: { name: string; card: AnalysisCard | undefined }) {
+/** A card as a combo or an archetype shows it: its picture over its name, or its name alone where it has no picture. */
+function CardPiece({ name, card }: { name: string; card: AnalysisCard | undefined }) {
   const [failed, setFailed] = useState(false);
   const url = cardImageUrl(card?.scryfallId ?? undefined);
   return (
@@ -896,16 +896,10 @@ function Archetypes({ analysis }: { analysis: CubeAnalysis }) {
               <Bar value={a.share} max={max} />
               <span className="cube-analysis__num">{pct(a.share)}</span>
             </span>
-            <span className="cube-analysis__dim">
-              {a.cards.map((name, i) => {
-                const card = named(name);
-                return (
-                  <span key={name}>
-                    {i > 0 && ', '}
-                    {card === undefined ? name : <CardName card={card} />}
-                  </span>
-                );
-              })}
+            <span className="cube-analysis__strip">
+              {a.cards.map((name, i) => (
+                <CardPiece key={`${name}-${i}`} name={name} card={named(name)} />
+              ))}
             </span>
           </li>
         ))}

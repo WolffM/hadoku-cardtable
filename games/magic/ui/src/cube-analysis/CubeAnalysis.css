@@ -13,18 +13,41 @@
   gap: 24px;
 }
 
+.cube-analysis {
+  /* The head's one height: the tab bar and the buttons beside it share their top and bottom edge. */
+  --cube-analysis-bar: 2.625rem;
+}
+
+/* It takes the head's free width, up to its own, and scrolls inside it rather than push the buttons to a
+   row of their own: from no width, since a wrapping row moves an item down before it shrinks one. */
 .cube-analysis__tabs {
   display: flex;
-  flex-wrap: wrap;
+  flex: 1 1 0;
+  max-width: max-content;
+  align-items: center;
   gap: 4px;
+  min-width: 0;
+  height: var(--cube-analysis-bar);
   padding: 4px;
+  overflow-x: auto;
   border-radius: var(--hdk-radius);
   background: var(--color-bg-alt);
+  scrollbar-width: thin;
+}
+
+/* Too narrow for the title, the tabs and the buttons in one row: the tabs take a row of their own, under them. */
+@media (max-width: 1300px) {
+  .cube-analysis__tabs {
+    flex-basis: 100%;
+    order: 1;
+  }
 }
 
 .cube-analysis__tab,
 .cube-analysis__tab:visited {
-  padding: 7px 14px;
+  flex: none;
+  padding: 7px 12px;
+  white-space: nowrap;
   border-radius: var(--hdk-radius-sm);
   color: var(--ink-dim);
   text-decoration: none;
@@ -80,6 +103,13 @@
   font-size: 0.9em;
   text-decoration: none;
   white-space: nowrap;
+}
+
+.cube-analysis__headaction {
+  box-sizing: border-box;
+  height: var(--cube-analysis-bar);
+  padding: 0 14px;
+  font-size: 1em;
 }
 
 .cube-analysis__body :is(input:not([type='checkbox']), select) {
@@ -469,7 +499,26 @@
 .cube-analysis__archetype {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border-light);
+}
+
+/* An archetype's cards, a row of pictures: all eight across, four on a narrow screen. */
+.cube-analysis__strip {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cube-analysis__strip > .cube-analysis__piece {
+  width: auto;
+}
+
+@media (max-width: 760px) {
+  .cube-analysis__strip {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 640px) {

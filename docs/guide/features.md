@@ -133,7 +133,7 @@ from Cube Cobra, which stays where its edits are made.
 `#/analysis/<id>` opens one for any cube on Cube Cobra. It lays out what Cube
 Cobra knows to choose cuts by: averages, a colour by type and a colour by mana
 value table, asfans, keywords and tags, combos and archetypes, every count
-opening its cards, and every combo drawn as its cards' pictures. Its **Cuts**
+opening its cards, and every combo and archetype drawn as its cards' pictures. Its **Cuts**
 tab ranks every card by a keep score: where it stands in the cube on Cube
 Cobra's recommended cuts, its Elo, its Elo and pick and play rates in this
 cube's own drafts and how many cubes hold it, moved by what stands out about it.
