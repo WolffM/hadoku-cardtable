@@ -6,8 +6,9 @@
  *
  * This module answers the geometry questions `install.ts` needs —
  *
- *  - which of the VIEWER's own zones the card a press started on is sitting
- *    in right now (`castZoneOf`) — the only cards this gesture applies to;
+ *  - which cast zone the card a press started on is sitting in right now
+ *    (`castZoneOf`: the viewer's own, or another seat's Forge lets it play
+ *    from) — the only cards this gesture applies to;
  *  - is a point over the viewer's own battlefield (`overOwnBattlefield`), or
  *    back over the zone the card came from (`overHome`);
  *
@@ -19,8 +20,9 @@
  * on its own zone and the viewer's battlefield while a card is lifted.
  */
 import { clearPlacementColumns, showPlacementColumns } from '../../placement.ts';
-import { battlefieldEntry, viewerOf } from '../../board-view.ts';
-import type { BoardView } from '../../board-view.ts';
+import { battlefieldEntry, drawnCards, viewerOf } from '../../board-view.ts';
+import type { BoardCard, BoardPlayer, BoardView } from '../../board-view.ts';
+import type { ZoneOwner } from '../../zones.tsx';
 import type { LiveMatch } from '../match.ts';
 import { handCardWidth, sizeAsCard } from '../../card-size.ts';
 import { GLIDE_MS } from '../../motion.ts';
@@ -32,38 +34,80 @@ import { entryHeft, landingWeight, playEntry, type EntryWeight } from '../entrie
 import type { Point } from './types.ts';
 
 /**
- * The viewer's own zones a card is lifted out of to be cast. Forge offers a
- * card outside the hand from its `ZoneType.Flashback` scan — the graveyard,
- * exile, library and command zone (`Player.getCardsActivatableInExternalZones`,
- * read by `AvailableActions.collectActionable`) — and the board draws all
- * four: the library only as its top card, while the viewer may look at it
- * (Courser of Kruphix's lands, Future Sight's spells), and the command zone
- * for a commander.
+ * The zones a card is lifted out of to be cast. Forge offers a card outside
+ * the hand from its `ZoneType.Flashback` scan — the graveyard, exile, library
+ * and command zone (`Player.getCardsActivatableInExternalZones`, read by
+ * `AvailableActions.collectActionable`) — and the board draws all four: the
+ * library only as its top card, while the viewer may look at it (Courser of
+ * Kruphix's lands, Future Sight's spells), and the command zone for a commander.
  */
-export type CastZone = 'hand' | 'graveyard' | 'exile' | 'library' | 'command';
+export type CastZoneName = 'hand' | 'graveyard' | 'exile' | 'library' | 'command';
 
-/** The viewer's own zone the card is in right now, when it is one a cast lifts it out of. */
+/**
+ * A cast zone and whose it is. Usually the viewer's, but not always: Forge
+ * also offers cards the viewer may play out of ANOTHER seat's zones — Sen
+ * Triplets' revealed hand, the cards Gonti or Hostage Taker exiled (they stay
+ * in their owner's exile) — and those are lifted and carried exactly as the
+ * viewer's own are. Only the viewer's own hand is also a reorder.
+ */
+export interface CastZone {
+  readonly zone: CastZoneName;
+  readonly owner: ZoneOwner;
+}
+
+function zoneCards(player: BoardPlayer, zone: CastZoneName): readonly (BoardCard | null)[] {
+  switch (zone) {
+    case 'hand':
+      return player.hand ?? player.handShown ?? [];
+    case 'graveyard':
+      return player.graveyard;
+    case 'exile':
+      return player.exile;
+    case 'library':
+      return player.libraryTop?.slice(0, 1) ?? [];
+    case 'command':
+      return player.command ?? [];
+  }
+}
+
+const CAST_ZONES: readonly CastZoneName[] = ['hand', 'graveyard', 'exile', 'library', 'command'];
+
+/** The zone the card is in right now, when it is one a cast lifts it out of: the viewer's own first, then any other seat's. */
 export function castZoneOf(match: LiveMatch, id: number): CastZone | null {
-  const mine = viewerOf(match.view);
-  if (mine === undefined) return null;
-  if (mine.hand?.some((c) => c.id === id) === true) return 'hand';
-  if (mine.graveyard.some((c) => c.id === id)) return 'graveyard';
-  if (mine.exile.some((c) => c.id === id)) return 'exile';
-  if (mine.libraryTop?.[0]?.id === id) return 'library';
-  if (mine.command?.some((c) => c.id === id) === true) return 'command';
+  const view = match.view;
+  // A watcher casts nothing.
+  if (viewerOf(view) === undefined) return null;
+  const seats = [...(view?.players ?? [])].sort((a, b) => Number(b.isViewer) - Number(a.isViewer));
+  for (const player of seats) {
+    for (const zone of CAST_ZONES) {
+      if (zoneCards(player, zone).some((c) => c?.id === id)) return { zone, owner: player.isViewer ? 'you' : 'them' };
+    }
+  }
   return null;
+}
+
+/** The same zone of the same seat. */
+export function sameCastZone(a: CastZone | null, b: CastZone | null): boolean {
+  return a !== null && b !== null && a.zone === b.zone && a.owner === b.owner;
+}
+
+/** The viewer's own hand: the one cast zone a release inside is a reorder rather than a cancel. */
+export function isOwnHand(zone: CastZone | null): boolean {
+  return zone !== null && zone.zone === 'hand' && zone.owner === 'you';
 }
 
 /** True only for a card in the VIEWER's own hand right now. */
 export function isHandCard(match: LiveMatch, id: number): boolean {
-  return castZoneOf(match, id) === 'hand';
+  return isOwnHand(castZoneOf(match, id));
 }
 
-/** The current type line of a card in one of the viewer's cast zones, or null — it may have left already. */
+/** The current type line of a card in a cast zone of any seat, or null — it may have left already. */
 export function castCardTypeLine(match: LiveMatch, id: number): string | null {
-  const mine = viewerOf(match.view);
-  const card = [...(mine?.hand ?? []), ...(mine?.graveyard ?? []), ...(mine?.exile ?? []), ...(mine?.libraryTop ?? []), ...(mine?.command ?? [])].find((c) => c.id === id);
-  return card?.card.typeLine ?? null;
+  for (const player of match.view?.players ?? []) {
+    const card = drawnCards(player).find((c) => c.id === id);
+    if (card !== undefined) return card.card.typeLine ?? null;
+  }
+  return null;
 }
 
 /**
@@ -86,9 +130,14 @@ export function overOwnBattlefield(node: EventTarget | null): boolean {
   return node instanceof Element && node.closest('[data-zone="battlefield"][data-owner="you"]') !== null;
 }
 
-/** The pointer is back over the viewer's own zone the card came from: a release there is a cancel (or, in the hand, a reorder). */
+/** The zone's own element on the board. */
+function zoneSelector(zone: CastZone): string {
+  return `[data-zone="${zone.zone}"][data-owner="${zone.owner}"]`;
+}
+
+/** The pointer is back over the zone the card came from: a release there is a cancel (or, in the viewer's own hand, a reorder). */
 export function overHome(node: EventTarget | null, zone: CastZone): boolean {
-  return node instanceof Element && node.closest(`[data-zone="${zone}"][data-owner="you"]`) !== null;
+  return node instanceof Element && node.closest(zoneSelector(zone)) !== null;
 }
 
 /**
@@ -102,7 +151,7 @@ export function overHome(node: EventTarget | null, zone: CastZone): boolean {
 export function updateDropCues(canvas: ParentNode, spell: boolean, zone: CastZone, overZone: boolean): void {
   if (spell || overZone) clearPlacementColumns(canvas);
   else showPlacementColumns(canvas);
-  const home = canvas.querySelector(`[data-zone="${zone}"][data-owner="you"]`);
+  const home = canvas.querySelector(zoneSelector(zone));
   if (overZone) home?.setAttribute('data-cancel-hint', '');
   else home?.removeAttribute('data-cancel-hint');
 }

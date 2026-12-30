@@ -792,6 +792,62 @@ describe('a card Forge offers from the graveyard is picked up like a hand card',
 });
 
 /*
+ * Sen Triplets: the opponent plays with their hand revealed, and the viewer may cast spells and play
+ * lands from it. A card Forge offers there is picked up and carried as the viewer's own hand card is,
+ * never aimed with an arrow.
+ */
+describe("a card Forge offers from the other seat's revealed hand is picked up like a hand card", () => {
+  /** A card of the viewer's hand moved into the other seat's hand, shown to the viewer, and offered there at priority. */
+  async function inTheirHand() {
+    const board = await gestureBoard();
+    const { s, m, canvas } = board;
+    const hand = mineOf(m).hand!.map((c) => c.id);
+    const card = hand[0]!;
+    const them = theirsOf(m);
+    s.send(handDelta(hand.slice(1)));
+    s.send(
+      parseServerFrame(
+        deltaFrame(++seq, {
+          [String((1 << 28) | them.id)]: { _type: 1, _id: them.id, Hand: { t: 'list', v: [card].map((id) => ({ t: 'int', v: id })) } },
+          [String(card)]: { _type: 0, _id: card, PlayerMayLook: { t: 'list', v: [{ t: 'int', v: 0 }] } },
+        }),
+      ),
+    );
+    for (const f of notify([promptFrame('Priority'), weaklyFrame([card])])) s.send(f);
+    await waitFor(() => expect(canvas.querySelector(`[data-zone="hand"][data-owner="them"] [data-board-card="${card}"]`)).not.toBeNull());
+    await untilMatch(m, () => expect(m.weaklySelectable?.has(card)).toBe(true));
+    const theirHand = canvas.querySelector<HTMLElement>('[data-zone="hand"][data-owner="them"]')!;
+    const myBattlefield = canvas.querySelector<HTMLElement>('[data-zone="battlefield"][data-owner="you"]')!;
+    return { ...board, card, theirHand, myBattlefield };
+  }
+
+  it('the press lifts it, no arrow is drawn while it is carried, and the release over the table casts it', async () => {
+    const { s, m, canvas, card, myBattlefield } = await inTheirHand();
+    fireEvent.pointerDown(cardEl(canvas, card), { button: 0, clientX: 10, clientY: 10 });
+    expect(cardEl(canvas, card).getAttribute('data-cast-lift')).toBe('lifted');
+    fireEvent.pointerMove(myBattlefield, { clientX: 400, clientY: 300 });
+    expect(cardEl(canvas, card).style.left, 'it follows the pointer').toBe('400px');
+    expect(overlayOf(canvas).querySelector('[data-testid="targeter"]'), 'no arrow while it is carried').toBeNull();
+    expect(await s.framesFrom(m), 'nothing sent while it is carried').toHaveLength(0);
+    fireEvent.pointerUp(myBattlefield, { clientX: 400, clientY: 300 });
+    await s.untilClientFrames(1);
+    expect(await sent(s, m)).toEqual([['selectCard', card]]);
+  });
+
+  it('let go back over their hand, it goes home and nothing is sent', async () => {
+    const { s, m, canvas, card, theirHand, myBattlefield } = await inTheirHand();
+    fireEvent.pointerDown(cardEl(canvas, card), { button: 0, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(myBattlefield, { clientX: 400, clientY: 300 });
+    expect(theirHand.hasAttribute('data-cancel-hint'), 'no cancel cue over the table').toBe(false);
+    fireEvent.pointerMove(theirHand, { clientX: 20, clientY: 20 });
+    expect(theirHand.hasAttribute('data-cancel-hint'), 'the cancel cue is on the hand it came from').toBe(true);
+    fireEvent.pointerUp(theirHand, { clientX: 20, clientY: 20 });
+    await waitFor(() => expect(canvas.querySelector('[data-cast-lift]')).toBeNull(), { timeout: GLIDE_MS + 1000 });
+    expect(await s.framesFrom(m)).toHaveLength(0);
+  });
+});
+
+/*
  * Courser of Kruphix shows both players the top card of the library, and a land there can be
  * played from it.
  */

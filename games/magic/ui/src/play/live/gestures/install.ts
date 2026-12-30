@@ -195,7 +195,7 @@ import type { GameEntityRef } from '@hadoku/forge-wire';
 import { combatArrows, type AutoTargetArrow } from './auto-targets.ts';
 import { RAMMING_ATTR } from '../ram.ts';
 import { clearArrow, clearAutoTargetArrows, clearCommitted, commitArrowAt, drawArrow, drawAutoTargetArrows, followStack } from './arrow.ts';
-import { castCardTypeLine, castZoneOf, clearAllCastLifts, clearCastLift, clearDropCues, drawCastLift, floatCastLiftHome, isHandCard, needsTarget, overHome, overOwnBattlefield, parkedGhost, updateDropCues, type CastZone } from './cast.ts';
+import { castCardTypeLine, castZoneOf, clearAllCastLifts, clearCastLift, clearDropCues, drawCastLift, floatCastLiftHome, isHandCard, isOwnHand, needsTarget, overHome, overOwnBattlefield, parkedGhost, updateDropCues, type CastZone } from './cast.ts';
 import { closePileView } from '../../PileView.tsx';
 import { aimedTarget, commitAim, commitDrag, commitMarquee, landsInBox, rectOf } from './commit.ts';
 import {
@@ -808,13 +808,13 @@ export function installGestures(options: GestureOptions): GestureHandle {
     if (state.source === null || state.lifted === null) return;
     const source = state.source;
     const zone = state.lifted;
-    if (zone !== 'hand' && overHome(node, zone)) {
-      // Back over the graveyard or exile it came from: nothing was sent, so nothing is.
+    if (!isOwnHand(zone) && overHome(node, zone)) {
+      // Back over the graveyard, exile or other seat's hand it came from: nothing was sent, so nothing is.
       previewAt(null);
       floatCastLiftHome(canvas, source, state.from, () => {});
       return;
     }
-    if (zone === 'hand' && overHome(node, zone)) {
+    if (isOwnHand(zone) && overHome(node, zone)) {
       // Released back inside the hand — a reorder, never Forge. The ONE
       // line that changed here: this used to float the card back home
       // unconditionally; now a release inside the hand always means "commit
@@ -894,7 +894,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
    * every zone" exactly as a release past the hand's edge would. One primitive, not a second cast path.
    */
   function quickCast(id: number, zone: CastZone): void {
-    if (zone !== 'hand') closePileView();
+    if (zone.zone !== 'hand') closePileView();
     const box = cardBox(canvas, id);
     const point = box === null ? { x: 0, y: 0 } : centreOf(box);
     resolveLift({ source: id, press: point, from: point, at: point, target: null, moved: true, lifted: zone, held: false }, point, canvas);
@@ -911,7 +911,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
    *    declares or blocks (Settled: declaring/removing an attacker, assigning or recalling a
    *    blocker — `clickCard` itself decides which, exactly as the board's own click does), `target`
    *    for every other open selection or ask;
-   *  - otherwise, `id` is in one of this seat's own cast zones and Forge's ambient priority offer
+   *  - otherwise, `id` is in a cast zone (this seat's, or another's it may play from) and Forge's ambient priority offer
    *    names it (`castZoneOf`, gated the same way the real cast-from-hand branch gates it) → `play`
    *    for a land, `cast` for everything else;
    *  - otherwise, Forge's ambient offer merely names `id` (a mana ability, an activated ability at
@@ -1138,7 +1138,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
         const box = cardBox(canvas, press.id);
         const from = box === null ? pressAt : centreOf(box);
         handPressIndex = handOrderIds(canvas).indexOf(press.id);
-        drag = { source: press.id, press: pressAt, from, at: pressAt, target: null, moved: false, lifted: 'hand', held: true };
+        drag = { source: press.id, press: pressAt, from, at: pressAt, target: null, moved: false, lifted: { zone: 'hand', owner: 'you' }, held: true };
         // A touch lifts the card, holds its slot and shows the reorder only once it moves
         // (`onPointerMove`): a tap reads it, and nothing in the hand moves under the finger.
         if (event.pointerType !== 'touch') {
@@ -1224,8 +1224,9 @@ export function installGestures(options: GestureOptions): GestureHandle {
       const box = cardBox(canvas, under.id);
       claim(event);
       /*
-       * Only a card in one of the viewer's own cast zones is ever lifted: the
-       * hand, or a graveyard or exile Forge offers it from — a flashback
+       * Only a card in a cast zone is ever lifted: the hand, or a graveyard or
+       * exile Forge offers it from, the viewer's or another seat's (Sen
+       * Triplets' revealed hand, Gonti's exiled card) — a flashback
        * spell is picked up and carried exactly as a hand card is, with no
        * arrow, and its target is asked for only once it is cast. A battlefield land offered for its
        * mana ability is in none of them, so it drags exactly as it always has.
@@ -1268,7 +1269,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
       }
       // Picked up out of an opened pile: the card is in hand now, and the view gives way to it. A
       // touch picks it up only once it moves (`onPointerMove`); until then its tap reads the card there.
-      if (castZone !== null && castZone !== 'hand' && event.pointerType !== 'touch') closePileView();
+      if (castZone !== null && castZone.zone !== 'hand' && event.pointerType !== 'touch') closePileView();
       paint();
       return;
     }
@@ -1329,17 +1330,17 @@ export function installGestures(options: GestureOptions): GestureHandle {
       // A sideways-pannable touch press (portrait's hand carousel) is the browser's until it clearly
       // goes up: until then this layer leaves it alone — no lift following the finger — and a
       // sideways pan ends it with a `pointercancel` (`onPointerCancel`).
-      if (sidewaysPan && !drag.moved && !(drag.lifted === 'hand' ? pastSlopUpward(drag.press, at) : pastSlopAcross(drag.press, at))) return;
+      if (sidewaysPan && !drag.moved && !(isOwnHand(drag.lifted) ? pastSlopUpward(drag.press, at) : pastSlopAcross(drag.press, at))) return;
       const moved = drag.moved || pastSlop(drag.press, at);
       // The card is in hand from the moment the press clears the slop, not at the press itself.
       if (drag.lifted && moved && !drag.moved) playRole('ui.lift');
       const next: DragState = { ...drag, at, moved, target: targetAt(liveTarget(event), drag.source) };
       // A touch's hand card takes hold of its slot as it first moves, where a mouse's did at the press.
-      if (event.pointerType === 'touch' && moved && !drag.moved && next.lifted === 'hand' && next.source !== null) {
+      if (event.pointerType === 'touch' && moved && !drag.moved && isOwnHand(next.lifted) && next.source !== null) {
         const li = cardBox(canvas, next.source)?.closest('li');
         if (li instanceof HTMLElement) holdLiftedSlot(li, next.source);
       }
-      if (event.pointerType === 'touch' && moved && !drag.moved && next.lifted !== null && next.lifted !== 'hand') closePileView();
+      if (event.pointerType === 'touch' && moved && !drag.moved && next.lifted !== null && next.lifted.zone !== 'hand') closePileView();
       drag = next;
       if (next.lifted !== null && next.source !== null && (moved || event.pointerType !== 'touch')) {
         const overZone = overHome(liveTarget(event), next.lifted);
@@ -1347,7 +1348,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
         // rule re-reads the battlefield's current `--card-w` each time; this module never
         // overrides or clears that property, inside the hand or out of it.
         drawCastLift(canvas, next.source, at, 'lifted');
-        if (overZone && next.lifted === 'hand') {
+        if (overZone && isOwnHand(next.lifted)) {
           // Still inside the hand — the reorder preview, not the cast's drop cues.
           clearDropCues(canvas);
           previewAt(null);

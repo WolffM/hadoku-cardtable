@@ -35,7 +35,7 @@ import type { LiveAsk, LiveMatch } from '../match.ts';
 import { payingMana } from '../payment.ts';
 import { holdSpell, isPlaced, onSpellDrawn, placeSpell, releaseSpell, stackBoxOf } from '../stack-registry.ts';
 import { cardBox } from '../board-dom.ts';
-import { CAST_LANDING_ATTR, CAST_LIFT_ATTR, castLandingWeight, castZoneOf, clearCastLift, expectedGapBox, floatCastLiftHome, landCastGhost, type CastZone } from './cast.ts';
+import { CAST_LANDING_ATTR, CAST_LIFT_ATTR, castLandingWeight, castZoneOf, clearCastLift, sameCastZone, expectedGapBox, floatCastLiftHome, landCastGhost, type CastZone } from './cast.ts';
 import type { Point } from './types.ts';
 
 /**
@@ -58,7 +58,7 @@ export interface Parked {
   readonly home: Point;
   /** The card's stand-in at `at`, shown only while the board renders no element for the card itself. */
   readonly ghost: HTMLElement | null;
-  /** The viewer's zone the card was lifted out of: the hand, or a graveyard or exile Forge cast it from. */
+  /** The zone the card was lifted out of: a hand, or a graveyard or exile Forge cast it from — the viewer's, or another seat's. */
   readonly zone: CastZone;
   /** Forge's state has shown the card out of `zone` since the cast went out. */
   leftZone: boolean;
@@ -97,7 +97,7 @@ export type ParkEnd = Extract<PlayEnd, 'landed' | 'settled' | 'elsewhere' | 'off
  */
 function whereIs(match: LiveMatch, id: number, home: CastZone): 'home' | 'drawn' | 'limbo' {
   const zone = castZoneOf(match, id);
-  if (zone === home) return 'home';
+  if (sameCastZone(zone, home)) return 'home';
   if (zone !== null) return 'drawn';
   for (const p of match.view?.players ?? []) {
     for (const zone of [p.battlefield, p.graveyard, p.exile]) {
