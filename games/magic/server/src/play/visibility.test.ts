@@ -1575,7 +1575,7 @@ function namedArt(): { art: ArtIds; idOf: (name: string) => string } {
 		if (!ids.has(name)) ids.set(name, `00000000-0000-0000-0000-${String(ids.size + 1).padStart(12, '0')}`);
 		return ids.get(name)!;
 	};
-	return { art: { face: ({ name }) => ({ scryfallId: idOf(name) }), card: () => undefined, images: () => [], backs: () => [] }, idOf };
+	return { art: { face: ({ name }) => ({ scryfallId: idOf(name) }), card: () => undefined, images: () => [], backs: () => [], tokens: () => [] }, idOf };
 }
 
 const faceName = (face: WireObj | undefined): string | null => {

@@ -45,10 +45,17 @@ describe('the art a match tells each client to preload', () => {
 	it("is every card's images as the match's resolver has them, each once", () => {
 		const id = (n: number): string => `00000000-0000-0000-0000-00000000000${n}`;
 		const images: Record<string, string[]> = { 'Lightning Bolt': [id(1)], Mountain: [id(2)], 'Volcanic Hammer': [id(1)], 'Grizzly Bears': [id(3), `${id(3)}#back`] };
-		const ids: ArtIds = { face: () => undefined, card: () => undefined, images: (name) => images[name] ?? [], backs: () => [] };
+		const ids: ArtIds = { face: () => undefined, card: () => undefined, images: (name) => images[name] ?? [], backs: () => [], tokens: () => [] };
 		const art = artOf({ seats: [{ name: 'a', ai: false, deck: alice }, { name: 'b', ai: false, deck: bob }] }, ids);
 		expect(art).toEqual([id(1), id(2), id(3), `${id(3)}#back`]);
 		expect(ArtPreloadSchema.parse({ matchId: 'm1', ids: art }).ids).toEqual(art);
+	});
+
+	it('warms the tokens the cards make after every card, each once', () => {
+		const id = (n: number): string => `00000000-0000-0000-0000-00000000000${n}`;
+		const tokens: Record<string, string[]> = { 'Lightning Bolt': [id(9)], 'Grizzly Bears': [id(9), id(1)] };
+		const ids: ArtIds = { face: () => undefined, card: () => undefined, images: (name) => (name === 'Mountain' ? [id(1)] : []), backs: () => [], tokens: (name) => tokens[name] ?? [] };
+		expect(artOf({ seats: [{ name: 'a', ai: false, deck: alice }, { name: 'b', ai: false, deck: bob }] }, ids)).toEqual([id(1), id(9)]);
 	});
 });
 

@@ -46,10 +46,11 @@
  * half-applied to a board already drawn.
  */
 import { artIdIndex, artIdIndexFromTable, artIdKey, BACK_FACE, backFaceNames, mergeArtIdIndexes, ownTokenArt, tokenArtId, tokenKeyOf, type ArtIdSource, type ArtManifestFile, type ArtIdTableFile } from '@hadoku/carddata/art';
-import { toScryfallSetCode } from '@hadoku/carddata/set-codes';
+import { FORGE_TO_SCRYFALL_SET, toScryfallSetCode } from '@hadoku/carddata/set-codes';
 import { parseDck } from '@hadoku/carddata/dck';
 import type { DraftCard } from '@hadoku/shared';
 import type { ArtPins } from './forge-spec.js';
+import { tokenKeysMadeBy } from './token-makers.js';
 
 import pool from '../../../ui/src/draft/pool.json' with { type: 'json' };
 import table from './art-ids.json' with { type: 'json' };
@@ -86,12 +87,25 @@ export interface ArtIds {
 	images(name: string, set?: string | null): string[];
 	/** The names of a card's faces drawn as its back image: a transformed card's other side. */
 	backs(name: string, set?: string | null): string[];
+	/**
+	 * The ids the tokens a card makes are drawn by (`token-makers.ts`), when the card is printed in
+	 * `set`: Forge gives a token its maker's edition, so the board draws `t:<script>|<SET>` where the
+	 * table has it. Each seat's pin, that row, the bare row and our own art: a preload warms whichever a face draws.
+	 */
+	tokens(name: string, set?: string | null): string[];
 }
 
 /** The bundled cube's printings first (a cube card is the printing its cube was built from), then the committed table. */
 const TABLE = mergeArtIdIndexes(artIdIndex((pool as { cards: ArtIdSource[] }).cards), artIdIndexFromTable(table as ArtIdTableFile));
 /** A token nobody printed → the manifest row drawing it, by `t:<script>`. */
 const OWN_TOKENS = ownTokenArt((manifest as ArtManifestFile).entries);
+
+/** A Scryfall set code → the Forge codes naming it: a drafted line writes Scryfall's code, the token rows Forge's. */
+const FORGE_SETS_OF = (() => {
+	const out = new Map<string, string[]>();
+	for (const [forge, scryfall] of FORGE_TO_SCRYFALL_SET) out.set(scryfall, [...(out.get(scryfall) ?? []), forge]);
+	return out;
+})();
 
 const EMBLEM_NAME = /^Emblem\s*[—–-]\s*/;
 const CARD_KEY = /^c:([^|]+)\|([A-Za-z0-9]+)/;
@@ -253,6 +267,17 @@ export function createArtIds(
 		backs(name, set) {
 			const faces = catalogCard(name, set)?.faces?.filter((f) => f.scryfallId?.endsWith(BACK_FACE) === true).map((f) => f.name);
 			return faces !== undefined && faces.length > 0 ? faces : backFaceNames(TABLE, cardId(name, set));
+		},
+		tokens(name, set) {
+			const { set: printed } = printingOf(name, set);
+			const sets = printed == null || printed === '' ? [] : [printed.toUpperCase(), ...(FORGE_SETS_OF.get(printed.toUpperCase()) ?? [])];
+			const found = tokenKeysMadeBy(name).flatMap((key) => [
+				...seats.map((_, seat) => pinsOf(seat)?.[key]),
+				sets.map((s) => TABLE.get(artIdKey(key, s))).find((id) => id !== undefined),
+				TABLE.get(key),
+				ownTokens.get(key),
+			]);
+			return [...new Set(found.filter((id): id is string => id !== undefined))];
 		},
 	};
 	return ids;

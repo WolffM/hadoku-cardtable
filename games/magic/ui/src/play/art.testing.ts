@@ -27,7 +27,7 @@ export function artFrom(ids: ReadonlyMap<string, string>): ArtIds {
     const scryfallId = ids.get(name);
     return scryfallId === undefined ? undefined : { scryfallId };
   };
-  return { face: ({ name }) => card(name), card, images: () => [], backs: () => [] };
+  return { face: ({ name }) => card(name), card, images: () => [], backs: () => [], tokens: () => [] };
 }
 
 /** The id the server gives a card by its name and Forge set. */
