@@ -458,6 +458,11 @@ function CubeCard({
               <span className="ct-action__label">Stats</span>
             </a>
           )}
+          {cube.cubeCobraId !== null && (
+            <a className="inventory__action ct-action" href={routeHash({ kind: 'cube-analysis', cube: cube.cubeCobraId })} data-testid={`library-cube-analysis-${cube.id}`}>
+              <span className="ct-action__label">Analysis</span>
+            </a>
+          )}
           {cube.origin === 'cubecobra' && (
             <button type="button" className="inventory__action ct-action" data-testid={`inventory-refresh-${cube.id}`} disabled={busy} onClick={() => onRefresh(cube.id)}>
               <span className="ct-action__label">Refresh</span>

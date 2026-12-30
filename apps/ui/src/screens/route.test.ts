@@ -48,6 +48,18 @@ describe('parseRoute', () => {
     expect(parseRoute('#/library/cube/Vintage%20Cube')).toEqual({ kind: 'library', cube: 'Vintage Cube' });
   });
 
+  it("reads a Cube Cobra cube's analysis, its tab and the box that asks for one", () => {
+    expect(parseRoute('#/analysis')).toEqual({ kind: 'cube-analysis' });
+    expect(parseRoute('#/analysis/')).toEqual({ kind: 'cube-analysis' });
+    expect(parseRoute('#/analysis/LSVCube')).toEqual({ kind: 'cube-analysis', cube: 'LSVCube' });
+    expect(parseRoute('#/analysis/LSVCube/cuts')).toEqual({ kind: 'cube-analysis', cube: 'LSVCube', tab: 'cuts' });
+    expect(parseRoute('#/analysis/LSVCube/NOT%20A%20TAB')).toEqual({ kind: 'cube-analysis', cube: 'LSVCube' });
+    expect(parseRoute('#/analysis/a/b/c')).toEqual({ kind: 'lobby' });
+    for (const route of [{ kind: 'cube-analysis' }, { kind: 'cube-analysis', cube: 'Small Magic' }, { kind: 'cube-analysis', cube: 'LSVCube', tab: 'table' }] as const) {
+      expect(parseRoute(routeHash(route)), JSON.stringify(route)).toEqual(route);
+    }
+  });
+
   it("is the Library's Decks tab for a tab or a cube it does not know", () => {
     for (const hash of ['#/library/nonsense', '#/library/cube', '#/library/cube/', '#/library/cube/a/b', '#/library/decks']) {
       expect(parseRoute(hash), hash).toEqual({ kind: 'library' });

@@ -1,0 +1,104 @@
+{
+ "cuts": [
+  {
+   "cardID": "026e7167-d665-43d0-a51e-8df2d68cdb5e",
+   "details": {
+    "name": "Cecil, Dark Knight",
+    "oracle_id": "e4719557-d94e-490f-8a56-c1867a01d2ef",
+    "scryfall_id": "026e7167-d665-43d0-a51e-8df2d68cdb5e",
+    "elo": 1193.3498660804319,
+    "image_normal": "https://assets.cubecobra.com/cardimages/026e7167-d665-43d0-a51e-8df2d68cdb5e/normal.webp?v=1783906631"
+   }
+  },
+  {
+   "cardID": "7eb39e97-53c2-4df0-9fb3-a3d6a24ec41f",
+   "details": {
+    "name": "Avacyn's Pilgrim",
+    "oracle_id": "069f6530-e65c-4d52-85f3-e0a2acd148c5",
+    "scryfall_id": "7eb39e97-53c2-4df0-9fb3-a3d6a24ec41f",
+    "elo": 1337.6179073180836,
+    "image_normal": "https://assets.cubecobra.com/cardimages/7eb39e97-53c2-4df0-9fb3-a3d6a24ec41f/normal.webp?v=1783940925"
+   }
+  },
+  {
+   "cardID": "67600383-bbb8-411c-b8e6-2296650bc747",
+   "details": {
+    "name": "Emrakul, the Aeons Torn",
+    "oracle_id": "900ca697-ad38-4b2b-bc74-2ff7eb6ea951",
+    "scryfall_id": "67600383-bbb8-411c-b8e6-2296650bc747",
+    "elo": 1468.6747069522469,
+    "image_normal": "https://assets.cubecobra.com/cardimages/67600383-bbb8-411c-b8e6-2296650bc747/normal.webp?v=1783942013"
+   }
+  },
+  {
+   "cardID": "7ab75cdb-93a1-4f78-b404-37566295c321",
+   "details": {
+    "name": "Life // Death",
+    "oracle_id": "d476f4b3-db63-4756-ab76-4b35f63c2825",
+    "scryfall_id": "7ab75cdb-93a1-4f78-b404-37566295c321",
+    "elo": 1416.1060086513519,
+    "image_normal": "https://assets.cubecobra.com/cardimages/7ab75cdb-93a1-4f78-b404-37566295c321/normal.webp?v=1783945328"
+   }
+  },
+  {
+   "cardID": "612b2e6e-fe8d-49ad-b845-6fa7fa59ffd1",
+   "details": {
+    "name": "Concealing Curtains",
+    "oracle_id": "a3a56b02-7290-4352-a862-f2de608f2a86",
+    "scryfall_id": "612b2e6e-fe8d-49ad-b845-6fa7fa59ffd1",
+    "elo": 1254.3541392406553,
+    "image_normal": "https://assets.cubecobra.com/cardimages/612b2e6e-fe8d-49ad-b845-6fa7fa59ffd1/normal.webp?v=1783924877"
+   }
+  },
+  {
+   "cardID": "31d2422a-bb7d-4cdd-9aac-e5a936a4be3b",
+   "details": {
+    "name": "Karakas",
+    "oracle_id": "59119143-c0fa-49dd-adf0-e2fd3029c48b",
+    "scryfall_id": "31d2422a-bb7d-4cdd-9aac-e5a936a4be3b",
+    "elo": 1786.4302599710288,
+    "image_normal": "https://assets.cubecobra.com/cardimages/31d2422a-bb7d-4cdd-9aac-e5a936a4be3b/normal.webp?v=1783948023"
+   }
+  },
+  {
+   "cardID": "f6929259-2903-4f6f-9b06-42048fd55c6a",
+   "details": {
+    "name": "Celestial Colonnade",
+    "oracle_id": "876ac6f6-74de-4666-84c6-83d81f054723",
+    "scryfall_id": "f6929259-2903-4f6f-9b06-42048fd55c6a",
+    "elo": 1331.7318776880095,
+    "image_normal": "https://assets.cubecobra.com/cardimages/f6929259-2903-4f6f-9b06-42048fd55c6a/normal.webp?v=1783942037"
+   }
+  },
+  {
+   "cardID": "4e117771-5a8b-4812-b487-32ba34b7f724",
+   "details": {
+    "name": "Giver of Runes",
+    "oracle_id": "4ec85850-f274-4c0c-9a03-0488267caa14",
+    "scryfall_id": "4e117771-5a8b-4812-b487-32ba34b7f724",
+    "elo": 1413.1369939395472,
+    "image_normal": "https://assets.cubecobra.com/cardimages/4e117771-5a8b-4812-b487-32ba34b7f724/normal.webp?v=1783933162"
+   }
+  },
+  {
+   "cardID": "2a717b98-cdac-416d-bf6c-f6b6638e65d1",
+   "details": {
+    "name": "Tamiyo, Inquisitive Student",
+    "oracle_id": "1ed9e351-0000-4b75-8ecb-d15bd88df68a",
+    "scryfall_id": "2a717b98-cdac-416d-bf6c-f6b6638e65d1",
+    "elo": 1842.2078636059532,
+    "image_normal": "https://assets.cubecobra.com/cardimages/2a717b98-cdac-416d-bf6c-f6b6638e65d1/normal.webp?v=1791803860"
+   }
+  },
+  {
+   "cardID": "4ced112a-e775-4f97-97b3-74877e9dce12",
+   "details": {
+    "name": "Dragon's Rage Channeler",
+    "oracle_id": "0c016ccc-a341-4b76-87ba-69c639d2746d",
+    "scryfall_id": "4ced112a-e775-4f97-97b3-74877e9dce12",
+    "elo": 1338.1296245273177,
+    "image_normal": "https://assets.cubecobra.com/cardimages/4ced112a-e775-4f97-97b3-74877e9dce12/normal.webp?v=1783926848"
+   }
+  }
+ ]
+}

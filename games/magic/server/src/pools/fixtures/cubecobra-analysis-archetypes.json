@@ -1,0 +1,118 @@
+{
+ "archetypes": [
+  {
+   "label": "Combo",
+   "share": 0.08327625794276555,
+   "topCards": [
+    {
+     "oracleId": "cac55e46-b730-4569-b92c-a4b5922fc20c",
+     "name": "Time Spiral"
+    },
+    {
+     "oracleId": "23d3e5fe-3f82-44cf-91a1-6646a12a0255",
+     "name": "Echo of Eons"
+    },
+    {
+     "oracleId": "c823e687-6311-4c99-974b-fd77d204141a",
+     "name": "Timetwister"
+    },
+    {
+     "oracleId": "98492d7d-3b9e-4ae1-ac45-1b508d6d2670",
+     "name": "Coveted Jewel"
+    },
+    {
+     "oracleId": "eb9c9a34-88a8-4afe-a053-806f6b29834f",
+     "name": "Memory Jar"
+    },
+    {
+     "oracleId": "b3a81bb1-cbd5-41a0-8dd4-faea06593f84",
+     "name": "Relic of Sauron"
+    },
+    {
+     "oracleId": "ee6099b0-fb1f-42f1-b862-7708c6e36d05",
+     "name": "Lion's Eye Diamond"
+    },
+    {
+     "oracleId": "1ed9e351-0000-4b75-8ecb-d15bd88df68a",
+     "name": "Tamiyo, Inquisitive Student"
+    }
+   ]
+  },
+  {
+   "label": "Midrange",
+   "share": 0.06591709464083585,
+   "topCards": [
+    {
+     "oracleId": "5c58353a-fd60-4528-bf0d-669626cda0b2",
+     "name": "Ugin, Eye of the Storms"
+    },
+    {
+     "oracleId": "f2f165b6-ef0a-42ad-9352-ba68be8248b0",
+     "name": "Teferi, Hero of Dominaria"
+    },
+    {
+     "oracleId": "3d268e48-3004-4384-bf52-e63243fb5e02",
+     "name": "Magda, Brazen Outlaw"
+    },
+    {
+     "oracleId": "1ed9e351-0000-4b75-8ecb-d15bd88df68a",
+     "name": "Tamiyo, Inquisitive Student"
+    },
+    {
+     "oracleId": "d90af00a-d322-4265-9954-7b1e80702e18",
+     "name": "Skyclave Apparition"
+    },
+    {
+     "oracleId": "900ca697-ad38-4b2b-bc74-2ff7eb6ea951",
+     "name": "Emrakul, the Aeons Torn"
+    },
+    {
+     "oracleId": "1515b0c2-1b55-4cd4-ad81-fb6b1f3e8188",
+     "name": "Fractured Identity"
+    },
+    {
+     "oracleId": "0accfb04-bc8b-4cab-997a-2337ac42db8f",
+     "name": "Parallax Wave"
+    }
+   ]
+  },
+  {
+   "label": "Tempo",
+   "share": 0.057290906815194276,
+   "topCards": [
+    {
+     "oracleId": "fa43077b-5d8b-4fb1-8dda-2a9185e6715e",
+     "name": "Kaito, Bane of Nightmares"
+    },
+    {
+     "oracleId": "4fc5f871-a809-4a4a-adfb-eb4cd52837c8",
+     "name": "Fallen Shinobi"
+    },
+    {
+     "oracleId": "5c26c30b-bc4a-4d20-8406-ef9022256e0d",
+     "name": "Crabomination"
+    },
+    {
+     "oracleId": "37108cd4-bbab-4ce3-9ed6-f60e8422e703",
+     "name": "Ragavan, Nimble Pilferer"
+    },
+    {
+     "oracleId": "7514e401-7aa1-405d-9f7a-312b4e630cc2",
+     "name": "Etali, Primal Conqueror"
+    },
+    {
+     "oracleId": "22a78443-db21-4656-b38a-e3e3186fd94b",
+     "name": "Collective Brutality"
+    },
+    {
+     "oracleId": "7798a4d9-1c1d-48e6-b9a2-ecd6aec1efa7",
+     "name": "Palantír of Orthanc"
+    },
+    {
+     "oracleId": "594f6881-c059-46f8-aa4e-7151d502de73",
+     "name": "Jace, Vryn's Prodigy"
+    }
+   ]
+  }
+ ]
+}

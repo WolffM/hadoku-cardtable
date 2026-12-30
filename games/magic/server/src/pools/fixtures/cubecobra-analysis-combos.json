@@ -1,0 +1,144 @@
+{
+ "combos": [
+  {
+   "bracketTag": "B",
+   "dateCreated": 1798610949761,
+   "dateLastUpdated": 1798610949761,
+   "description": "Cast Emrakul for {15}.\nEmrakul triggers, granting you an extra turn after this one.\nTap Karakas to return Emrakul to your hand.",
+   "easyPrerequisites": "",
+   "id": "3727-4825",
+   "identity": "W",
+   "includes": [
+    {
+     "id": 4304
+    },
+    {
+     "id": 32056
+    }
+   ],
+   "legalities": {
+    "alchemy": false,
+    "brawl": false,
+    "commander": false,
+    "competitiveBrawl": false,
+    "legacy": true,
+    "modern": false,
+    "oathbreaker": false,
+    "pauper": false,
+    "pauperCommander": false,
+    "pauperCommanderMain": false,
+    "pioneer": false,
+    "predh": false,
+    "premodern": false,
+    "standard": false,
+    "standardBrawl": false,
+    "vintage": true
+   },
+   "manaNeeded": "{15} each turn",
+   "manaValueNeeded": 15,
+   "notablePrerequisites": "",
+   "notes": "",
+   "of": [
+    {
+     "id": 4304
+    }
+   ],
+   "popularity": 0,
+   "prices": {
+    "cardkingdom": "52.98",
+    "cardmarket": "18.05",
+    "tcgplayer": "42.34"
+   },
+   "produces": [
+    {
+     "feature": {
+      "id": 42,
+      "name": "Infinite turns",
+      "status": "S",
+      "uncountable": true
+     },
+     "quantity": 1
+    },
+    {
+     "feature": {
+      "id": 2617,
+      "name": "Lock",
+      "status": "H",
+      "uncountable": true
+     },
+     "quantity": 1
+    }
+   ],
+   "requires": [],
+   "salt": null,
+   "saltVoteCount": 0,
+   "spoiler": false,
+   "status": "OK",
+   "uses": [
+    {
+     "battlefieldCardState": "",
+     "card": {
+      "faces": 1,
+      "id": 3727,
+      "imageUriBackArtCrop": null,
+      "imageUriBackLarge": null,
+      "imageUriBackNormal": null,
+      "imageUriBackPng": null,
+      "imageUriBackSmall": null,
+      "imageUriFrontArtCrop": "https://cards.scryfall.io/art/front/e/5/e52214e1-404a-405a-b08e-20e13c087338.webp?1783933757",
+      "imageUriFrontLarge": "https://cards.scryfall.io/display/front/e/5/e52214e1-404a-405a-b08e-20e13c087338.webp?1783933757",
+      "imageUriFrontNormal": "https://cards.scryfall.io/grid/front/e/5/e52214e1-404a-405a-b08e-20e13c087338.webp?1783933757",
+      "imageUriFrontPng": "https://cards.scryfall.io/png/front/e/5/e52214e1-404a-405a-b08e-20e13c087338.png?1783933757",
+      "imageUriFrontSmall": "https://cards.scryfall.io/thumb/front/e/5/e52214e1-404a-405a-b08e-20e13c087338.webp?1783933757",
+      "layoutRotationFront": null,
+      "name": "Karakas",
+      "oracleId": "59119143-c0fa-49dd-adf0-e2fd3029c48b",
+      "spoiler": false,
+      "typeLine": "Legendary Land"
+     },
+     "exileCardState": "",
+     "graveyardCardState": "",
+     "libraryCardState": "",
+     "mustBeCommander": false,
+     "quantity": 1,
+     "usedFace": null,
+     "zoneLocations": [
+      "B"
+     ]
+    },
+    {
+     "battlefieldCardState": "",
+     "card": {
+      "faces": 1,
+      "id": 4825,
+      "imageUriBackArtCrop": null,
+      "imageUriBackLarge": null,
+      "imageUriBackNormal": null,
+      "imageUriBackPng": null,
+      "imageUriBackSmall": null,
+      "imageUriFrontArtCrop": "https://cards.scryfall.io/art/front/2/4/249db4d4-2542-47ee-a216-e13ffbc2319c.webp?1783921940",
+      "imageUriFrontLarge": "https://cards.scryfall.io/display/front/2/4/249db4d4-2542-47ee-a216-e13ffbc2319c.webp?1783921940",
+      "imageUriFrontNormal": "https://cards.scryfall.io/grid/front/2/4/249db4d4-2542-47ee-a216-e13ffbc2319c.webp?1783921940",
+      "imageUriFrontPng": "https://cards.scryfall.io/png/front/2/4/249db4d4-2542-47ee-a216-e13ffbc2319c.png?1783921940",
+      "imageUriFrontSmall": "https://cards.scryfall.io/thumb/front/2/4/249db4d4-2542-47ee-a216-e13ffbc2319c.webp?1783921940",
+      "layoutRotationFront": null,
+      "name": "Emrakul, the Aeons Torn",
+      "oracleId": "900ca697-ad38-4b2b-bc74-2ff7eb6ea951",
+      "spoiler": false,
+      "typeLine": "Legendary Creature — Eldrazi"
+     },
+     "exileCardState": "",
+     "graveyardCardState": "",
+     "libraryCardState": "",
+     "mustBeCommander": false,
+     "quantity": 1,
+     "usedFace": null,
+     "zoneLocations": [
+      "H"
+     ]
+    }
+   ],
+   "variantCount": 1
+  }
+ ]
+}

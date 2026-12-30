@@ -649,3 +649,4 @@ export * from './match-format.ts';
 export * from './deck-ids.ts';
 export { ReplayStoredResponseSchema, type ReplayStoredResponse } from './replay.ts';
 export * from './table-wire.ts';
+export * from './cube-analysis.ts';

@@ -1,6 +1,6 @@
 /**
  * The app's own pages and the rooms' API: the cover, the embed 404, the SPA fallback, the people
- * behind the avatars, the rooms, tournaments, card art, events (and their Discord mirror), Discord, sounds and the relays.
+ * behind the avatars, the rooms, tournaments, card art, a Cube Cobra cube's analysis, events (and their Discord mirror), Discord, sounds and the relays.
  */
 import { resolve } from 'node:path';
 import { jsonLogger } from '@hadoku/service-kernel/log';
@@ -9,6 +9,7 @@ import { MAGIC_CONFIG } from '../config.js';
 import { serveCover } from '../cover.js';
 import { attachCardArt } from '../http/card-art.js';
 import { attachCards } from '../http/cards.js';
+import { attachCubeAnalysis } from '../http/cube-analysis.js';
 import { attachClientEvents } from '@hadoku/game-server/http/client-events';
 import { attachDiscord } from '../http/discord.js';
 import { eventDiscordShape } from '../http/event-discord.js';
@@ -110,6 +111,8 @@ export const routesPlugin: CardtablePlugin = {
 			},
 		});
 		attachCards(api, { catalog: state.catalog, ...(CONFIG.testNoRateLimits ? { rateLimit: null } : {}) });
+		// A Cube Cobra cube's analysis for its trimming page, from Cube Cobra's own answers.
+		attachCubeAnalysis(api, CONFIG.testNoRateLimits ? { rateLimit: null } : {});
 		// Every event also in the Discord server's Events tab, through ArchiveBot (prod only: it holds the secret).
 		// The lobby restored its rooms in `stores`, so the boot sweep sees every event's room.
 		const discordCalendar = discordEvents({

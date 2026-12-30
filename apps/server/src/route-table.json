@@ -14,6 +14,7 @@
     "GET /api/cards/art",
     "GET /api/cards/printings",
     "GET /api/cards/search",
+    "GET /api/cubecobra/analysis/:id",
     "GET /api/decks/",
     "GET /api/decks/drafts",
     "GET /api/discord/recent",

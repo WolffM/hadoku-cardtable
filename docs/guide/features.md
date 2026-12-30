@@ -122,6 +122,17 @@ the rest. Every import is kept in the **Library**'s **Cubes** tab for the next
 draft, under its importer's name, where a Cube Cobra cube can be refreshed and
 the importer can delete theirs.
 
+**Trimming a cube.** A Cube Cobra cube has an **Analysis** button in the
+Library's **Cubes** tab, and `#/analysis/<id>` opens one for any cube on Cube
+Cobra. It lays out what Cube Cobra knows to choose cuts by: averages, a colour
+by type and a colour by mana value table, asfans, keywords and tags, combos and
+archetypes, every count opening its cards. Its **Cuts** tab ranks every card
+by a keep score, the mean of where it stands in the cube on Cube Cobra's
+recommended cuts, its Elo, its Elo and pick and play rates in this cube's own
+drafts and how many cubes hold it. A target size marks the cuts that reach it
+with every colour keeping its share. Cards can be marked, and the plan or the
+marks copied as a list; the edits themselves are made on Cube Cobra.
+
 **A cube's own rules.** A Cube Cobra cube brings its draft formats, and its
 primer's starting life and minimum deck size are filled in for its importer to
 confirm or change before saving; the room takes them as saved, or as imported
