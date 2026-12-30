@@ -209,6 +209,20 @@ const ATTACK_PROMPT = /^Select creatures to attack [^\n]*? or select player\/car
 const BLOCK_PROMPT = /^Select creatures to block [^\n]*? or select another attacker to declare blockers for\.$/m;
 
 /**
+ * Forge's two questions about a commander leaving play, both rule text pasted whole. A commander put in
+ * a graveyard or exile is asked by the state-based action (`GameAction.stateBasedAction_Commander`):
+ * "Smokestack: If a commander is in a graveyard or in exile and that card was put into that zone since
+ * the last time state-based actions were checked, its owner may put it into the command zone." One put
+ * in a hand or library (and any zone in Tiny Leaders and Oathbreaker) is asked by the commander's
+ * replacement effect (`Player.createCommanderEffect`, `lblApplyCardReplacementEffectToCardConfirm`):
+ * "Apply replacement effect of Commander Effect to Smokestack?" and the rule on a line of its own. The
+ * operator, 2026-12-30: *"why can't it just show 'Put commander in the command zone?'"* Both say the
+ * card's name, which the card's id suffix is already stripped from.
+ */
+const COMMANDER_ZONE_PROMPT = /^(.+): If a commander is in a graveyard or in exile and that card was put into that zone since the last time state-based actions were checked, its owner may put it into the command zone\.$/m;
+const COMMANDER_REPLACEMENT_PROMPT = /^Apply replacement effect of [^\n]*? to ([^\n]+)\?\r?\n[^\n]* may put it into the command zone instead\.$/m;
+
+/**
  * Forge's lines and what every surface says instead — display only; the wire keeps Forge's words. The
  * payment window pays life with a button (the operator, 2026-10-15: *"why not just show a button on the
  * card decision modal"*), so Forge's life-payment sentence goes.
@@ -217,6 +231,8 @@ const PROMPT_REWRITES: readonly (readonly [RegExp, string])[] = [
   [ATTACK_PROMPT, 'Select creatures to attack.'],
   [BLOCK_PROMPT, 'Select creatures to block.'],
   [LIFE_PAYMENT_LINE, ''],
+  [COMMANDER_ZONE_PROMPT, 'Put $1 in the command zone?'],
+  [COMMANDER_REPLACEMENT_PROMPT, 'Put $1 in the command zone?'],
 ];
 
 /*

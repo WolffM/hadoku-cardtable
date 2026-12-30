@@ -302,6 +302,26 @@ describe('the life-payment line', () => {
   });
 });
 
+describe('the command zone question', () => {
+  // The operator, 2026-12-30: "why can't it just show 'Put commander in the command zone?'"
+  it('asks a destroyed or exiled commander back in one short question', () => {
+    // Verbatim from a prod match's frames (Forge's state-based action, `GameAction.stateBasedAction_Commander`).
+    const destroyed = 'Smokestack: If a commander is in a graveyard or in exile and that card was put into that zone since the last time state-based actions were checked, its owner may put it into the command zone.';
+    expect(promptText(destroyed)).toBe('Put Smokestack in the command zone?');
+    expect(promptText(destroyed.replace('Smokestack', 'Circle of Protection: Red'))).toBe('Put Circle of Protection: Red in the command zone?');
+  });
+
+  it('asks a bounced or tucked commander the same way, whichever variant worded the rule', () => {
+    const rule = "If a commander would be put into its owner's hand or library from anywhere, its owner may put it into the command zone instead.";
+    expect(promptText(`Apply replacement effect of Commander Effect to Smokestack (212)?\r\n${rule}`)).toBe('Put Smokestack in the command zone?');
+    const oathbreaker = 'If a commander would be exiled or put into hand, graveyard, or library from anywhere, that player may put it into the command zone instead.';
+    expect(promptText(`Apply replacement effect of Commander Effect to Smokestack (212)?\n${oathbreaker}`)).toBe('Put Smokestack in the command zone?');
+    expect(promptText('Apply replacement effect of Rest in Peace to Hill Giant?\nIf a card would be put into a graveyard, exile it instead.'), 'any other replacement is untouched').toBe(
+      'Apply replacement effect of Rest in Peace to Hill Giant?\nIf a card would be put into a graveyard, exile it instead.',
+    );
+  });
+});
+
 describe('the combat prompts, on every surface', () => {
   // The operator, 2026-10-15: "'Select creatures to block Ravager of the Fells or select another attacker to declare blockers for.'
   // why does this text specify Ravager of the Fells? let's simplify this, just make it 'Select creatures to block.'"
