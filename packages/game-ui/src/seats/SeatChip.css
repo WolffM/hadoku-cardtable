@@ -214,13 +214,14 @@
   line-height: var(--seat-action-line, 1.2);
 }
 
-.pod-seats__action:not(:hover, :focus-visible) {
+/* At rest, and always while disabled: a seat's button that cannot be pressed takes no hover fill. */
+.pod-seats__action:is(:not(:hover, :focus-visible), :disabled) {
   border-color: var(--seat-action-edge, var(--color-border));
   background: var(--seat-action-bg, var(--color-bg));
   color: var(--seat-action-ink, var(--color-text));
 }
 
-.pod-seats__action:is(:hover, :focus-visible) {
+.pod-seats__action:where(:not(:disabled)):is(:hover, :focus-visible) {
   border-color: var(--seat-action-hover-edge, var(--color-primary));
   background: var(--seat-action-hover-bg, var(--color-primary));
   color: var(--seat-action-hover-ink, var(--color-on-primary));

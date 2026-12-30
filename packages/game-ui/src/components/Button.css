@@ -41,8 +41,8 @@
   }
 }
 
-.ct-action:hover,
-.ct-action:focus-visible {
+/* A disabled button takes no fill: it reads as off under the pointer too. `:not(:disabled)`, since a link wears this class as well; inside `:where()`, so the rule weighs what `.ct-action:hover` did and a site's own hover still wins as before. */
+.ct-action:where(:not(:disabled)):is(:hover, :focus-visible) {
   background: var(--color-primary);
   color: var(--color-on-primary);
   border-color: var(--color-primary);
@@ -53,8 +53,7 @@
   cursor: default;
 }
 
-.ct-action--danger:hover,
-.ct-action--danger:focus-visible {
+.ct-action--danger:where(:not(:disabled)):is(:hover, :focus-visible) {
   background: var(--color-danger);
   color: var(--color-on-danger);
   border-color: var(--color-danger);
