@@ -304,7 +304,7 @@ describe('DeckEditor — limited', () => {
 
   it('lists the room’s rules in the pool’s top right, and draws nothing there when the room changes none', () => {
     const listed = (): string[] => within(within(screen.getByTestId('pool-area')).getByTestId('deck-rule-lines')).getAllByRole('listitem').map((li) => li.textContent!);
-    render(createElement(DeckEditor, { mode: 'limited', draftId: DRAFT_ID, pool: POOL, rules: { command: 'commander', maxCopies: 1 }, game: { startingLife: 30 } }));
+    render(createElement(DeckEditor, { mode: 'limited', draftId: DRAFT_ID, pool: POOL, rules: { command: 'commander', plainDecks: true, maxCopies: 1 }, game: { startingLife: 30 } }));
     expect(listed()).toEqual(['Starting life 30', 'Commander decks', 'Singleton']);
     cleanup();
     // The sideboard step reads the same rules the same way.

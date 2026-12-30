@@ -13,10 +13,12 @@
  *
  * The preset the fields hold is drawn pressed, so a room shows which format it plays at a glance.
  *
- * The shared commander (`game.sharedCommander`) is the table's one card for every seat's command zone, so it
- * is offered only while the deck has no command zone of its own: choosing one clears it. A Commander command
- * zone has its own (`deck.commander`): the card every deck's commander is, under the rest of Commander's
- * deck rules, which no deck sits without (`plainDecks`). It, and the cards
+ * The shared commander is one picker, the table's one card as every seat's commander, whatever the command
+ * zone: with none it is `game.sharedCommander` (Commander's rules for that card alone, the room's own deck
+ * rules), under a Commander command zone `deck.commander` (every deck checked as if it led that card). The
+ * zone decides which the card is saved as, so switching zones keeps it; Oathbreaker has no shared card.
+ * A command zone always seats a deck without one too (`plainDecks`, written whenever no shared commander
+ * gives every deck one): a drafter who took no commander plays with an empty command zone. It, and the cards
  * the banned, restricted and banned-as-commander lists add, are named from the catalog's matches
  * (`CardNamePicker.tsx`), never typed blind; a list's box still takes a pasted list as it is.
  *
@@ -52,19 +54,18 @@ export interface RulesetText {
   points: string;
   /** The deck's command zone: blank for none. */
   command: '' | 'commander' | 'oathbreaker';
-  /** `'yes'`: decks without a command zone sit too (`deck.plainDecks`); blank, only the zone's. */
-  plainDecks: '' | 'yes';
   bannedAsCommander: string;
-  /** Under a Commander command zone, the card every deck's commander is (`deck.commander`): blank for each deck's own. */
-  commander: string;
-  /** The one card every seat's command zone starts with (`game.sharedCommander`): blank for none. */
+  /**
+   * The table's one card as every seat's commander: `deck.commander` under a Commander command zone,
+   * `game.sharedCommander` with none, not saved under Oathbreaker. Blank for none.
+   */
   sharedCommander: string;
   /** The chosen format's index in the draft's formats; blank for the one the seats fit (`draft.choice`). */
   choice: string;
 }
 type TextKey = keyof RulesetText;
 
-const NUMBERS: readonly { key: Exclude<TextKey, 'banned' | 'restricted' | 'points' | 'choice' | 'command' | 'plainDecks' | 'bannedAsCommander' | 'commander' | 'sharedCommander'>; label: string }[] = [
+const NUMBERS: readonly { key: Exclude<TextKey, 'banned' | 'restricted' | 'points' | 'choice' | 'command' | 'bannedAsCommander' | 'sharedCommander'>; label: string }[] = [
   { key: 'minMain', label: 'Minimum deck' },
   { key: 'maxMain', label: 'Maximum deck' },
   { key: 'maxSideboard', label: 'Sideboard' },
@@ -99,15 +100,13 @@ const numText = (n: number | null | undefined): string => (typeof n === 'number'
 /** The fields a preset sets: the deck part's, and the life its game starts at. */
 const PRESET_KEYS: readonly TextKey[] = ['minMain', 'maxMain', 'maxSideboard', 'maxCopies', 'maxPoints', 'banned', 'restricted', 'points', 'command', 'bannedAsCommander'];
 
-/** `text` with `format`'s preset over it: its deck part, and for a command zone format its life too, which takes the table's commander away. */
+/** `text` with `format`'s preset over it: its deck part, and for a command zone format its life too; the shared commander and the draft choice kept. */
 export function withPreset(text: RulesetText, format: CasualFormat): RulesetText {
-  const own = format.deck.command !== undefined;
-  const startingLife = own ? numText(format.startingLife) : text.startingLife;
-  const commander = format.deck.command === 'commander' ? text.commander : '';
-  return { ...text, ...rulesetText({ ...DEFAULT_RULESET, deck: casualRules(format) }), startingLife, plainDecks: own ? text.plainDecks : '', commander, sharedCommander: own ? '' : text.sharedCommander, choice: text.choice };
+  const startingLife = format.deck.command !== undefined ? numText(format.startingLife) : text.startingLife;
+  return { ...text, ...rulesetText({ ...DEFAULT_RULESET, deck: casualRules(format) }), startingLife, sharedCommander: text.sharedCommander, choice: text.choice };
 }
 
-/** `text` with Default over it: every field a preset sets blank, and the starting life; the table's commander and the draft choice kept. */
+/** `text` with Default over it: every field a preset sets blank, and the starting life; the shared commander and the draft choice kept. */
 export function withDefault(text: RulesetText): RulesetText {
   return { ...rulesetText(null), sharedCommander: text.sharedCommander, choice: text.choice };
 }
@@ -140,10 +139,8 @@ export function rulesetText(ruleset: Ruleset | null): RulesetText {
       .map(([name, n]) => `${name} = ${n}`)
       .join('\n'),
     command: deck.command ?? '',
-    plainDecks: deck.plainDecks === true ? 'yes' : '',
     bannedAsCommander: (deck.bannedAsCommander ?? []).join('\n'),
-    commander: deck.commander ?? '',
-    sharedCommander: ruleset?.game.sharedCommander ?? '',
+    sharedCommander: deck.commander ?? ruleset?.game.sharedCommander ?? '',
     choice: numText(ruleset?.draft.choice),
   };
 }
@@ -175,6 +172,8 @@ export function rulesetOf(text: RulesetText, base: Ruleset | null): { ok: true; 
     if (m === null) invalid.add('points');
     else points[m[1]!] = Number(m[2]);
   }
+  const shared = text.command === 'oathbreaker' ? '' : text.sharedCommander.trim();
+  const given = text.command === 'commander' && shared !== '';
   const deck = Object.fromEntries(
     Object.entries({
       minMain: num('minMain'),
@@ -186,20 +185,19 @@ export function rulesetOf(text: RulesetText, base: Ruleset | null): { ok: true; 
       restricted: lines(text.restricted).length > 0 ? lines(text.restricted) : undefined,
       points: Object.keys(points).length > 0 ? points : undefined,
       command: text.command === '' ? undefined : text.command,
-      plainDecks: text.plainDecks === 'yes' ? true : undefined,
+      plainDecks: text.command !== '' && !given ? true : undefined,
       bannedAsCommander: lines(text.bannedAsCommander).length > 0 ? lines(text.bannedAsCommander) : undefined,
-      commander: text.commander.trim() === '' ? undefined : text.commander.trim(),
+      commander: given ? shared : undefined,
     }).filter(([, v]) => v !== undefined),
   );
   const life = num('startingLife');
   const choice = text.choice === '' ? null : Number(text.choice);
-  const shared = text.sharedCommander.trim();
-  const game = { ...(life === undefined ? {} : { startingLife: life }), ...(shared === '' ? {} : { sharedCommander: shared }) };
+  const game = { ...(life === undefined ? {} : { startingLife: life }), ...(text.command === '' && shared !== '' ? { sharedCommander: shared } : {}) };
   const candidate = { deck, game, draft: { ...(base?.draft ?? DEFAULT_RULESET.draft), choice } };
   const parsed = RulesetSchema.safeParse(candidate);
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
-      const key = issue.path[1];
+      const key = issue.path[1] === 'commander' ? 'sharedCommander' : issue.path[1];
       if (typeof key === 'string' && key in text) invalid.add(key as TextKey);
     }
   }
@@ -292,8 +290,7 @@ export function RulesetFields({
 }) {
   const set = (key: TextKey, value: string): void => onChange({ ...text, [key]: value });
   const group = useId();
-  const command = (id: 'none' | 'commander' | 'oathbreaker'): void =>
-    onChange(id === 'none' ? { ...text, command: '', plainDecks: '', commander: '' } : { ...text, command: id, sharedCommander: '', commander: id === 'commander' ? text.commander : '' });
+  const command = (id: 'none' | 'commander' | 'oathbreaker'): void => set('command', id === 'none' ? '' : id);
   /** A card found by name onto a list's end, unless the list has it already. */
   const add = (key: TextKey, name: string): void => {
     if (lines(text[key]).includes(name)) return;
@@ -324,36 +321,9 @@ export function RulesetFields({
         <div className="ruleset__field" data-testid="ruleset-command">
           <span>Command zone</span>
           <FormatTabs tabs={COMMAND_TABS} value={text.command === '' ? 'none' : text.command} disabled={disabled} testId="ruleset-command" onChoose={command} />
-          {text.command !== '' && text.commander.trim() === '' && (
-            <button
-              type="button"
-              className="button ct-toggle ruleset__plain"
-              data-testid="ruleset-plainDecks"
-              aria-pressed={text.plainDecks === 'yes'}
-              disabled={disabled}
-              onClick={() => set('plainDecks', text.plainDecks === 'yes' ? '' : 'yes')}
-            >
-              {text.command === 'oathbreaker' ? 'Decks with no oathbreaker too' : 'Decks with no commander too'}
-            </button>
-          )}
         </div>
       )}
-      {text.command === 'commander' && (
-        <label className="ruleset__field">
-          <span>Commander</span>
-          <CardNamePicker
-            search={search}
-            value={text.commander}
-            keep
-            testId="ruleset-commander"
-            label="Commander"
-            invalid={invalid.has('commander')}
-            disabled={disabled}
-            onPick={(name) => onChange({ ...text, commander: name, plainDecks: name.trim() === '' ? text.plainDecks : '' })}
-          />
-        </label>
-      )}
-      {text.command === '' && (
+      {text.command !== 'oathbreaker' && (
         <label className="ruleset__field">
           <span>Shared commander</span>
           <CardNamePicker

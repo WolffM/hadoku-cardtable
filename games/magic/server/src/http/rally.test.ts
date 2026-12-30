@@ -229,12 +229,12 @@ describe('GET /api/rally/options/:kind', () => {
 		const bolt = cubes.find((c) => c.id === VINTAGE)!;
 		expect(bolt.detail).toBe('Cube');
 		expect(bolt.notes).toEqual(['3 packs of 10, 11, 11', 'Decks of at least 25 cards']);
-		expect(cubes.find((c) => c.id === PAUPER)!.notes).toEqual(["Everyone's commander: Smokestack"]);
+		expect(cubes.find((c) => c.id === PAUPER)!.notes).toEqual(['Shared commander: Smokestack']);
 		expect(cubes.find((c) => c.id !== VINTAGE && c.id !== PAUPER)?.notes, 'a cube with no rules of its own has no notes').toBeUndefined();
 		const cube = { kind: 'cube' as const, cubeId: PAUPER };
 		await presets.create('Smokestack', { rounds: [cube, cube, cube] }, 'fk:alice');
 		const [preset] = data(OptionsBody, (await get('/api/rally/options/draft-preset?q=smoke')).json).suggestions;
-		expect(preset!.notes).toEqual(["Everyone's commander: Smokestack"]);
+		expect(preset!.notes).toEqual(['Shared commander: Smokestack']);
 	});
 
 	it("a format's steps are written out when its packs go round other than pick 1, pass", async () => {

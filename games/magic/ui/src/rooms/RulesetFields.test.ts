@@ -167,70 +167,67 @@ describe('the command zone and its presets', () => {
     expect(rulesetOf(rulesetText(ruleset), ruleset)).toEqual({ ok: true, ruleset });
   });
 
-  it('seats decks with no commander beside a command zone, kept through a command preset and the round trip, gone with the zone', () => {
+  it('seats decks with no commander under any command zone, with nothing to press, and not without one', () => {
     const { onSave } = dialog(BOLT);
-    expect(screen.queryByTestId('ruleset-plainDecks'), 'no command zone, nothing to sit beside').toBeNull();
-    fireEvent.click(screen.getByTestId('ruleset-command-tab-commander'));
-    fireEvent.click(screen.getByTestId('ruleset-plainDecks'));
-    expect(screen.getByTestId('ruleset-plainDecks').getAttribute('aria-pressed')).toBe('true');
-    const mixed = saved(onSave);
-    expect(mixed.deck).toMatchObject({ command: 'commander', plainDecks: true });
-    expect(rulesetOf(rulesetText(mixed), mixed)).toEqual({ ok: true, ruleset: mixed });
-
+    expect(saved(onSave).deck.plainDecks, 'no command zone, nothing to sit beside').toBeUndefined();
+    for (const zone of ['commander', 'oathbreaker'] as const) {
+      fireEvent.click(screen.getByTestId(`ruleset-command-tab-${zone}`));
+      const mixed = saved(onSave);
+      expect(mixed.deck).toMatchObject({ command: zone, plainDecks: true });
+      expect(rulesetOf(rulesetText(mixed), mixed)).toEqual({ ok: true, ruleset: mixed });
+    }
     fireEvent.click(screen.getByTestId('ruleset-preset-duel-commander'));
     expect(saved(onSave).deck).toMatchObject({ command: 'commander', plainDecks: true });
 
     fireEvent.click(screen.getByTestId('ruleset-command-tab-none'));
-    expect(screen.queryByTestId('ruleset-plainDecks')).toBeNull();
     expect(saved(onSave).deck.plainDecks).toBeUndefined();
   });
 
-  it("names the table's commander from the catalog, keeps it through the round trip and a preset with no command zone, and gives it up for a deck's own", async () => {
-    const { onSave } = dialog(BOLT);
-    const field = (): HTMLInputElement | null => screen.queryByTestId('ruleset-sharedCommander') as HTMLInputElement | null;
-    await pickCard('ruleset-sharedCommander', 'smoke', 'Smokestack');
-    expect(field()!.value).toBe('Smokestack');
-    const shared = saved(onSave);
-    expect(shared.game).toEqual({ startingLife: 3, sharedCommander: 'Smokestack' });
-    expect(rulesetOf(rulesetText(shared), shared)).toEqual({ ok: true, ruleset: shared });
-
-    fireEvent.click(screen.getByTestId('ruleset-preset-chl'));
-    expect(saved(onSave).game).toEqual({ startingLife: 3, sharedCommander: 'Smokestack' });
-
-    fireEvent.click(screen.getByTestId('ruleset-command-tab-commander'));
-    expect(field(), 'a deck with its own command zone has no table commander to name').toBeNull();
-    expect(saved(onSave)).toMatchObject({ deck: { command: 'commander' }, game: { startingLife: 3 } });
-
-    fireEvent.click(screen.getByTestId('ruleset-command-tab-none'));
-    expect(field()!.value).toBe('');
+  it('opens a saved ruleset that seats only command zone decks as one that seats both', () => {
+    const { onSave } = dialog({ ...BOLT, deck: { command: 'commander' } });
+    expect(saved(onSave).deck).toMatchObject({ command: 'commander', plainDecks: true });
   });
 
-  it("names every deck's commander under a Commander zone, in place of decks with none, kept by Commander's presets and gone with the zone", async () => {
+  it("names one shared commander from the catalog under no command zone or Commander's, kept across both and the presets, saved as the zone's own", async () => {
     const { onSave } = dialog(BOLT);
-    const field = (): HTMLInputElement | null => screen.queryByTestId('ruleset-commander') as HTMLInputElement | null;
-    expect(field(), 'no command zone, no commander to give').toBeNull();
-    fireEvent.click(screen.getByTestId('ruleset-command-tab-oathbreaker'));
-    expect(field(), "an Oathbreaker's zone is not a commander's").toBeNull();
+    const field = (): HTMLInputElement | null => screen.queryByTestId('ruleset-sharedCommander') as HTMLInputElement | null;
+    await pickCard('ruleset-sharedCommander', 'atraxa', "Atraxa, Praetors' Voice");
+    expect(field()!.value).toBe("Atraxa, Praetors' Voice");
+    const table = saved(onSave);
+    expect(table.game).toEqual({ startingLife: 3, sharedCommander: "Atraxa, Praetors' Voice" });
+    expect(table.deck.commander).toBeUndefined();
+    expect(rulesetOf(rulesetText(table), table)).toEqual({ ok: true, ruleset: table });
 
-    fireEvent.click(screen.getByTestId('ruleset-preset-commander'));
-    fireEvent.click(screen.getByTestId('ruleset-plainDecks'));
-    await pickCard('ruleset-commander', 'atraxa', "Atraxa, Praetors' Voice");
-    expect(screen.queryByTestId('ruleset-plainDecks'), 'every deck has the given commander').toBeNull();
+    fireEvent.click(screen.getByTestId('ruleset-preset-chl'));
+    expect(saved(onSave).game).toEqual({ startingLife: 3, sharedCommander: "Atraxa, Praetors' Voice" });
+
+    fireEvent.click(screen.getByTestId('ruleset-command-tab-commander'));
+    expect(field()!.value, 'the same picker, the same card').toBe("Atraxa, Praetors' Voice");
     const given = saved(onSave);
-    expect(given.deck).toMatchObject({ command: 'commander', commander: "Atraxa, Praetors' Voice", minMain: 100 });
-    expect(given.deck.plainDecks).toBeUndefined();
+    expect(given.deck).toMatchObject({ command: 'commander', commander: "Atraxa, Praetors' Voice" });
+    expect(given.deck.plainDecks, 'every deck has the shared commander').toBeUndefined();
+    expect(given.game.sharedCommander).toBeUndefined();
     expect(rulesetOf(rulesetText(given), given)).toEqual({ ok: true, ruleset: given });
 
     fireEvent.click(screen.getByTestId('ruleset-preset-duel-commander'));
     expect(saved(onSave).deck.commander).toBe("Atraxa, Praetors' Voice");
     expect(screen.getByTestId('ruleset-preset-duel-commander').getAttribute('aria-pressed')).toBe('true');
 
-    for (const off of ['ruleset-preset-oathbreaker', 'ruleset-preset-chl', 'ruleset-preset-default', 'ruleset-command-tab-none']) {
-      fireEvent.click(screen.getByTestId('ruleset-preset-commander'));
-      await pickCard('ruleset-commander', 'atraxa', "Atraxa, Praetors' Voice");
-      fireEvent.click(screen.getByTestId(off));
-      expect(saved(onSave).deck.commander, off).toBeUndefined();
-    }
+    fireEvent.click(screen.getByTestId('ruleset-command-tab-oathbreaker'));
+    expect(field(), "an Oathbreaker's zone has no shared card").toBeNull();
+    const oath = saved(onSave);
+    expect(oath.deck.commander).toBeUndefined();
+    expect(oath.game.sharedCommander).toBeUndefined();
+    expect(oath.deck.plainDecks).toBe(true);
+
+    fireEvent.click(screen.getByTestId('ruleset-command-tab-none'));
+    expect(field()!.value).toBe("Atraxa, Praetors' Voice");
+    expect(saved(onSave).game.sharedCommander).toBe("Atraxa, Praetors' Voice");
+  });
+
+  it("opens a Commander zone's given commander in the shared commander picker", () => {
+    dialog({ ...BOLT, deck: { command: 'commander', commander: 'Ezuri, Renegade Leader' } });
+    expect((screen.getByTestId('ruleset-sharedCommander') as HTMLInputElement).value).toBe('Ezuri, Renegade Leader');
   });
 
   it('takes the table commander away when its box is emptied', () => {
@@ -271,11 +268,9 @@ describe('the command zone and its presets', () => {
 
     fireEvent.click(screen.getByTestId('ruleset-preset-oathbreaker'));
     fireEvent.click(screen.getByTestId('ruleset-command-tab-commander'));
-    fireEvent.click(screen.getByTestId('ruleset-plainDecks'));
     fireEvent.click(screen.getByTestId('ruleset-preset-default'));
     expect(screen.getByTestId('ruleset-command-tab-none').getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByTestId('ruleset-sharedCommander'), 'with no command zone the table commander can be named again').toBeTruthy();
-    expect(saved(onSave)).toEqual({ deck: {}, game: {}, draft: { ...BOLT.draft, choice: 1 } });
+    expect(saved(onSave)).toEqual({ deck: {}, game: { sharedCommander: 'Smokestack' }, draft: { ...BOLT.draft, choice: 1 } });
   });
 
   it('offers no command zone where the decks are dealt from the library, unless the rules already set one', () => {

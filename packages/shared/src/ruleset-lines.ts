@@ -58,11 +58,12 @@ export function deckAndGameLines(ruleset: Pick<Ruleset, 'deck' | 'game'> | null 
   const { deck, game } = ruleset;
   const lines: string[] = [];
   if (game.startingLife !== undefined) lines.push(`Starting life ${game.startingLife}`);
-  if (game.sharedCommander !== undefined) lines.push(`Everyone's commander: ${game.sharedCommander}`);
+  if (game.sharedCommander !== undefined) lines.push(`Shared commander: ${game.sharedCommander}`);
   if (deck.command === 'commander') lines.push('Commander decks');
-  if (deck.command === 'commander' && deck.commander !== undefined) lines.push(`Every deck's commander: ${deck.commander}`);
+  if (deck.command === 'commander' && deck.commander !== undefined) lines.push(`Shared commander: ${deck.commander}`);
   if (deck.command === 'oathbreaker') lines.push('Oathbreaker decks');
-  if (deck.plainDecks === true) lines.push(deck.command === 'oathbreaker' ? 'Decks with no oathbreaker too' : 'Decks with no commander too');
+  // A deck with no command zone sits by default; only a ruleset saved before that default seats none, and says so.
+  if (deck.command !== undefined && deck.plainDecks !== true && deck.commander === undefined) lines.push(deck.command === 'oathbreaker' ? 'Every deck needs an oathbreaker' : 'Every deck needs a commander');
   const min = deck.minMain;
   const max = deck.maxMain;
   if (min !== undefined && max !== undefined && max !== null && min === max) lines.push(`Decks of exactly ${min} cards`);

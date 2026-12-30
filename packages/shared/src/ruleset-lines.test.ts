@@ -58,19 +58,20 @@ describe('rulesetLines', () => {
         game: {},
         draft: { formats: [], choice: null },
       }),
-    ).toEqual(['Commander decks', 'Decks of exactly 100 cards', 'No sideboard', 'Singleton', 'Banned: Black Lotus', 'Restricted: 9 cards', 'Points: 1 card, at most 7 a deck']);
+    ).toEqual(['Commander decks', 'Every deck needs a commander', 'Decks of exactly 100 cards', 'No sideboard', 'Singleton', 'Banned: Black Lotus', 'Restricted: 9 cards', 'Points: 1 card, at most 7 a deck']);
   });
 
-  it('says a command zone room seats decks with no commander too', () => {
-    expect(rulesetLines({ deck: { command: 'commander', plainDecks: true }, game: {}, draft: { formats: [], choice: null } })).toEqual(['Commander decks', 'Decks with no commander too']);
-    expect(rulesetLines({ deck: { command: 'oathbreaker', plainDecks: true }, game: {}, draft: { formats: [], choice: null } })).toEqual(['Oathbreaker decks', 'Decks with no oathbreaker too']);
+  it('says nothing of decks with no commander, which sit by default, and says so of a ruleset that seats none', () => {
+    expect(rulesetLines({ deck: { command: 'commander', plainDecks: true }, game: {}, draft: { formats: [], choice: null } })).toEqual(['Commander decks']);
+    expect(rulesetLines({ deck: { command: 'oathbreaker', plainDecks: true }, game: {}, draft: { formats: [], choice: null } })).toEqual(['Oathbreaker decks']);
+    expect(rulesetLines({ deck: { command: 'oathbreaker' }, game: {}, draft: { formats: [], choice: null } })).toEqual(['Oathbreaker decks', 'Every deck needs an oathbreaker']);
   });
 
-  it("names every deck's commander under Commander", () => {
-    expect(rulesetLines({ deck: { command: 'commander', commander: 'Ezuri, Renegade Leader' }, game: {}, draft: { formats: [], choice: null } })).toEqual(['Commander decks', "Every deck's commander: Ezuri, Renegade Leader"]);
+  it('names the shared commander under Commander', () => {
+    expect(rulesetLines({ deck: { command: 'commander', commander: 'Ezuri, Renegade Leader' }, game: {}, draft: { formats: [], choice: null } })).toEqual(['Commander decks', 'Shared commander: Ezuri, Renegade Leader']);
   });
 
-  it("names the table's commander", () => {
-    expect(rulesetLines({ deck: {}, game: { sharedCommander: 'Smokestack' }, draft: { formats: [], choice: null } })).toEqual(["Everyone's commander: Smokestack"]);
+  it('names the shared commander with no command zone', () => {
+    expect(rulesetLines({ deck: {}, game: { sharedCommander: 'Smokestack' }, draft: { formats: [], choice: null } })).toEqual(['Shared commander: Smokestack']);
   });
 });

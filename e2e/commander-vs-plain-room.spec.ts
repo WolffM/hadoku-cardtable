@@ -4,7 +4,7 @@
  *
  * Alice has a Commander deck of her own (`PUT /api/me/built/:id`, format `commander`), over this stack's
  * fixture catalog. She makes a Classic room, opens Room settings → Rules → Edit, presses the Commander
- * preset and "Decks with no commander too", and saves. Her deck card offers her own Commander deck; bob's
+ * preset, and saves: a command zone seats decks with no commander by default, with nothing more to press. Her deck card offers her own Commander deck; bob's
  * offers the era's library decks with the era picker beside them, since the era checks a deck with no
  * command zone (`@hadoku/shared`'s `seatDeckRule`). Both ready, and the match is one Commander game: her
  * commander in her command zone, his empty and not drawn, both at Commander's 40.
@@ -28,7 +28,7 @@ const titled = makeTitled(forge);
 /** A mono-coloured legendary creature in the fixture catalog (`e2e/fixtures/sets-catalog.json`) and 99 basics of its colour. */
 const commanderDck = (name: string): string => `[metadata]\nName=${name}\n[Commander]\n1 Lumra, Bellow of the Woods\n[Main]\n99 Forest\n`;
 
-forgeTest(titled('a Classic room set to Commander with decks with no commander too seats a Commander deck against a library deck, as one Commander game'), async ({ browser, stack }) => {
+forgeTest(titled('a Classic room set to Commander seats a Commander deck against a library deck, as one Commander game'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
   const alice = await openFriend(browser, 'alice');
   const bob = await openFriend(browser, 'bob');
@@ -50,8 +50,6 @@ forgeTest(titled('a Classic room set to Commander with decks with no commander t
     await alice.page.getByTestId('room-ruleset').click();
     await expect(alice.page.getByTestId('room-rules')).toBeVisible();
     await alice.page.getByTestId('ruleset-preset-commander').click();
-    await alice.page.getByTestId('ruleset-plainDecks').click();
-    await expect(alice.page.getByTestId('ruleset-plainDecks')).toHaveAttribute('aria-pressed', 'true');
     await alice.page.getByTestId('room-rules-save').click();
     await expect(alice.page.getByTestId('room-rules')).toHaveCount(0);
 
