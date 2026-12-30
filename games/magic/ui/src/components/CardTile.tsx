@@ -300,8 +300,12 @@ function CardBody({ card, liveText, conditionMet = false }: { card: TileFace; li
         // a placeholder and may be re-sourced, so that property is kept even
         // where it is not currently required.
         //
-        // `loading="lazy"` because a pack is 15 cards and a pool reaches 45;
-        // `decoding="async"` so decode never blocks a pick. On error the img
+        // `loading="lazy"` because a pack is 15 cards and a pool reaches 45.
+        // `decoding="sync"` because a face is drawn only once its art is
+        // decoded (`useArtLoaded`, `artReady`): `async` let Chrome paint the
+        // tile a frame before that decoded art, so a pack flashed its text
+        // tiles first (measured in GPU-rastered Chromium: 2 of 26 reveals with
+        // `async`, none of 26 each with `sync` or the default). On error the img
         // removes itself and the text tile underneath is what you see, which is
         // a complete card on its own. Every card in this cube resolves to a URL
         // now — all 534 carry a scryfallId — so the path that matters here is a
@@ -358,7 +362,7 @@ const CardArt = memo(function CardArt({ url, crop }: { url: string; crop: TileCa
       alt=""
       aria-hidden="true"
       loading="lazy"
-      decoding="async"
+      decoding="sync"
       draggable={false}
       style={crop === undefined ? undefined : faceCropStyle(crop)}
       onError={(e) => {

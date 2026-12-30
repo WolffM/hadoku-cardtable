@@ -272,6 +272,13 @@ describe('the fan', () => {
     root.remove();
   });
 
+  it('paints each card art with its tile, never a frame after it', () => {
+    render(createElement(PackView, { cards: [{ ...card(0), scryfallId: '24c0d87b-0049-4beb-b9cb-6f813b7aa7dc' }], layout: 'grid', onPick: vi.fn(), disabled: false, emptyNote: '' }));
+    const art = [...document.querySelectorAll('.pack .card__art')];
+    expect(art).toHaveLength(1);
+    expect(art.map((img) => img.getAttribute('decoding'))).toEqual(art.map(() => 'sync'));
+  });
+
   it('picks the open card on Enter with the pick sound, and moves along the row on the arrows', () => {
     const roles: string[] = [];
     setRolePlayer({ play: (e: SoundEvent) => void roles.push(e.role) });
