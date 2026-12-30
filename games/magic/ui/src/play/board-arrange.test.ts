@@ -28,6 +28,7 @@ import {
   showPlacementColumns,
 } from './placement.ts';
 import { snapTo, virtualColumns, withColumnsToWidth, type SlotGeometry } from './snap.ts';
+import { PLACEMENT_WAIT_MS } from './motion.ts';
 import { boardFromFixture } from './fixtures.ts';
 import { BOARD_CSS, CANVAS_CSS, CARD_CSS, FLIGHT_CSS, POINTER, dragCard, fixture, layOut, renderBoard, spyInteraction, turnOf, useBoardTest } from './board.testing.ts';
 
@@ -196,6 +197,19 @@ describe('drag to arrange (#10)', () => {
     first.rerender(createElement(Board, { view: next, boardLayout: 'single' }));
     expect(tierIds(first.container, 'back'), 'the arrival took the gap').toEqual([before[0], '9901', ...before.slice(1)]);
     expect(pendingPlacementFor(them.id), 'and nothing is left waiting').toBeNull();
+  });
+
+  it('a reserved gap closes when its placement runs out, with nothing else drawing the board', () => {
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    const first = renderBoard(undefined, undefined, 'single');
+    const them = first.view.players.find((p) => !p.isViewer)!;
+    const gaps = () => first.container.querySelectorAll(`[data-testid="player"][data-player-id="${them.id}"] [data-zone="battlefield"] li[data-expected]`).length;
+    const firstId = Number(them.battlefield[0]!.id);
+    act(() => expectPlacement(them.id, 'back', { kind: 'before', id: firstId }, 9902));
+    expect(gaps(), 'the gap, the moment it is expected').toBe(1);
+    act(() => void vi.advanceTimersByTime(PLACEMENT_WAIT_MS + 5));
+    expect(gaps(), 'gone once it has run out, the board drawn by nothing but that').toBe(0);
   });
 
   it('`applyTheirArrangement` before the first render of a reloaded tab keeps the viewer’s own arrangement from sessionStorage (T10)', () => {

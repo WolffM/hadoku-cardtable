@@ -90,6 +90,33 @@ export const pendingFor = (playerId: number): PendingPlacement | undefined => PE
 /** Forget every pending placement. For a test that wants a clean slate, the same reason `forgetArrangements` exists. */
 export function forgetPendingPlacements(): void {
   PENDING_PLACEMENTS.clear();
+  for (const timer of EXPIRES.values()) clearTimeout(timer);
+  EXPIRES.clear();
+}
+
+/** By player id: the wake due when that player's placement runs out. */
+const EXPIRES = new Map<number, ReturnType<typeof setTimeout>>();
+
+/**
+ * Every mounted board draws again once `playerId`'s placement has run out, so its gap closes then and not at
+ * whatever next draws the board. Renewed in the meantime, it waits for the new end.
+ */
+function wakeAtExpiry(playerId: number): void {
+  clearTimeout(EXPIRES.get(playerId));
+  EXPIRES.delete(playerId);
+  const p = PENDING_PLACEMENTS.get(playerId);
+  if (p === undefined) return;
+  const timer = setTimeout(
+    () => {
+      EXPIRES.delete(playerId);
+      const now = PENDING_PLACEMENTS.get(playerId);
+      if (now === undefined) return;
+      if (now.expiresAt >= Date.now()) wakeAtExpiry(playerId);
+      else wakeBoards();
+    },
+    Math.max(0, p.expiresAt - Date.now()) + 1,
+  );
+  EXPIRES.set(playerId, timer);
 }
 
 /**
@@ -207,6 +234,7 @@ function nextFreeSpace(typeLine: string): { slot: BoardRow; target: DropTarget }
 export function expectPlacement(playerId: number, slot: string, target: DropTarget, cardId: number): void {
   if (!([...BOARD_ROWS, ...SINGLE_ROWS] as readonly string[]).includes(slot)) return;
   PENDING_PLACEMENTS.set(playerId, { cardId, slot: slot as BoardRow, target, expiresAt: Date.now() + PLACEMENT_WAIT_MS });
+  wakeAtExpiry(playerId);
   wakeBoards();
 }
 
@@ -260,6 +288,7 @@ export function endPlacement(playerId: number, cardId: number, how: PlayEnd): vo
 /** `playerId`'s placement stops waiting, and every mounted row redraws without its gap. */
 export function dropPlacement(playerId: number): void {
   PENDING_PLACEMENTS.delete(playerId);
+  wakeAtExpiry(playerId);
   wakeBoards();
 }
 

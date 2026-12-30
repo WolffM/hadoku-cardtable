@@ -112,15 +112,21 @@ export function useLivePanels(match: LiveMatch, rootRef: RefObject<HTMLElement |
   }, [logOpen, logWindow, match.says.length]);
   const [ownDeck, setOwnDeck] = useState<{ deck: OwnDeck; from: Element } | null>(null);
   const closeOwnDeck = useMemo(() => () => setOwnDeck(null), []);
-  const toggleOwnDeck = (from: Element): void => {
-    if (ownDeck !== null) {
-      setOwnDeck(null);
-      return;
-    }
-    fetchOwnDeck(match.matchId).then(
-      (deck) => setOwnDeck(deck === null ? null : { deck, from }),
-      (error: unknown) => reportClient(match, 'info', { what: 'own-deck', error: String(error) }),
-    );
-  };
+  // The same function while the list stays open or shut: the board takes it as a prop, and a new one each render
+  // would draw the whole board again for every message.
+  const deckOpen = ownDeck !== null;
+  const toggleOwnDeck = useCallback(
+    (from: Element): void => {
+      if (deckOpen) {
+        setOwnDeck(null);
+        return;
+      }
+      fetchOwnDeck(match.matchId).then(
+        (deck) => setOwnDeck(deck === null ? null : { deck, from }),
+        (error: unknown) => reportClient(match, 'info', { what: 'own-deck', error: String(error) }),
+      );
+    },
+    [deckOpen, match],
+  );
   return { conceding, setConceding, logOpen, setLogOpen, logbookId, menuOpen, setMenuOpen, chatOpen, setChatOpen, portrait, menuDrawsSettings, logListRef, logWindow, logWindowListRef, popOutLog, ownDeck, closeOwnDeck, toggleOwnDeck };
 }

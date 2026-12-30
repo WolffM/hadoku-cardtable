@@ -8,6 +8,8 @@ export type FrameStep = (now: number) => (() => void) | null;
 
 const loops = new Set<FrameStep>();
 let frame: number | null = null;
+/** From a frame's writes until the microtasks they queued (an observer told of them) have run. */
+let settling = false;
 
 /** Run `step` every frame, its read with every other loop's reads and its write after them. Returns the stop. */
 export function everyFrame(step: FrameStep): () => void {
@@ -36,10 +38,19 @@ export function frameDrawn(): Promise<void> {
   return frame === null ? Promise.resolve() : new Promise((resolve) => void nextFrame(() => resolve()));
 }
 
+/**
+ * True while this frame's writes settle: an observer told of them reads now what the next frame would read a
+ * frame late. Anywhere else a read that can wait for the next frame's read phase shares its one layout.
+ */
+export function settlingFrame(): boolean {
+  return settling;
+}
+
 /** Test-only: forgets every loop and the frame owed, as when a test leaves fake timers with one still due. */
 export function resetFrames(): void {
   loops.clear();
   frame = null;
+  settling = false;
 }
 
 function run(now: number): void {
@@ -56,6 +67,7 @@ function run(now: number): void {
       failed ??= { error };
     }
   }
+  settling = true;
   for (const [step, write] of writes) {
     try {
       write();
@@ -64,6 +76,8 @@ function run(now: number): void {
       failed ??= { error };
     }
   }
+  // After every microtask the writes queued, which were queued first.
+  queueMicrotask(() => (settling = false));
   if (loops.size > 0) frame ??= requestAnimationFrame(run);
   if (failed !== null) throw failed.error;
 }

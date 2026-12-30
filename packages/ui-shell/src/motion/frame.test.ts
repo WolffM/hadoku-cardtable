@@ -6,7 +6,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { everyFrame, frameDrawn, perFrame, resetFrames } from './frame.ts';
+import { everyFrame, frameDrawn, perFrame, resetFrames, settlingFrame } from './frame.ts';
 
 /** A requestAnimationFrame the test steps by hand: `tick()` runs the frame's callbacks. */
 function frames(): { tick: (at?: number) => void; queued: () => number } {
@@ -203,5 +203,28 @@ describe('frameDrawn', () => {
     await drawn;
     expect(log).toEqual(['paint', 'drawn']);
     expect(f.queued(), 'and leaves nothing owed').toBe(0);
+  });
+});
+
+describe('settlingFrame', () => {
+  it('is true for an observer told of a frame’s writes, and false again after them and outside a frame', async () => {
+    const f = frames();
+    const el = document.createElement('div');
+    document.body.append(el);
+    const seen: boolean[] = [];
+    const observer = new MutationObserver(() => seen.push(settlingFrame()));
+    observer.observe(el, { attributes: true });
+    expect(settlingFrame(), 'outside a frame').toBe(false);
+    everyFrame(() => () => el.setAttribute('data-x', '1'));
+    f.tick();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(seen, 'the observer ran while the frame’s writes settled').toEqual([true]);
+    expect(settlingFrame(), 'and nothing settles once they have').toBe(false);
+    el.setAttribute('data-x', '2');
+    await Promise.resolve();
+    expect(seen, 'a write in a task is not a frame’s').toEqual([true, false]);
+    observer.disconnect();
+    el.remove();
   });
 });

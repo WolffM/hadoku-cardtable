@@ -771,6 +771,9 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   const view = match.view;
   // One object while the view and its gating are: a new one every commit would have the board draw it again.
   const visualView = useMemo(() => (view === null ? null : withGatedPriority(view, viewerOpen, opponentOpen)), [view, viewerOpen, opponentOpen]);
+  // The board's callbacks, the same function for the match's life: it is drawn again only when what it shows changes.
+  const onRoll = useCallback((roll: Parameters<typeof soundThrow>[1]) => soundThrow(match, roll), [match]);
+  const onEffect = useCallback((data: Parameters<typeof reportClient>[2]) => reportClient(match, 'effect', data), [match]);
   const theirName = opponentOf(match.view)?.name ?? null;
   /** The turn counter is the logbook's, not the rail's. */
   const whoseTurnNow = match.view === null ? 'nobody' : whoseTurn(match.view);
@@ -1099,12 +1102,12 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
           interaction={interaction}
           revealed={match.revealed}
           rolls={match.rolls}
-          onRoll={(roll) => soundThrow(match, roll)}
+          onRoll={onRoll}
           boardLayout={boardLayout}
           fastMode={fastMode}
           handAsked={acts && choosingMulligan(match)}
           onOpenDeck={acts ? toggleOwnDeck : undefined}
-          onEffect={tells ? (data) => reportClient(match, 'effect', data) : undefined}
+          onEffect={tells ? onEffect : undefined}
         />
       )}
       {/* The seat's own avatar says what it got wrong; a spectator or watcher has no mistakes to say. */}

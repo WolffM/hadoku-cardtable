@@ -54,6 +54,7 @@ import {
 } from 'react';
 
 import { pastSlop } from '@hadoku/game-ui/input.ts';
+import { perFrame, settlingFrame } from '@hadoku/ui-shell/motion';
 
 import { usePortraitLayout } from '../portrait.ts';
 import { restingBox } from './placed.ts';
@@ -277,15 +278,21 @@ function boardOf(frame: Element): HTMLElement | null {
  * now. A frame where the stylesheet draws it reads nothing: every box read here lays the page out.
  */
 function keepOnBoard(frame: HTMLElement): void {
+  keepOnBoardRead(frame)?.();
+}
+
+/** {@link keepOnBoard}'s reads, returning its write: null when it writes nothing. */
+function keepOnBoardRead(frame: HTMLElement): (() => void) | null {
   const centred = frame.hasAttribute(CENTRED_ATTR);
-  if (!centred && !frame.hasAttribute(MOVED_ATTR)) return;
+  if (!centred && !frame.hasAttribute(MOVED_ATTR)) return null;
   const board = boardOf(frame);
   const drawn = drawnBox(frame);
-  if (board === null || drawn === null) return;
+  if (board === null || drawn === null) return null;
   const by = offsetOf(frame);
   const rest = atRest(drawn, by);
   const room = board.getBoundingClientRect();
-  setOffset(frame, centred ? clearOffset(offsetToCentre(rest, room), rest, room, clearBoxes(frame, board)) : clampOffset(by, rest, room));
+  const at = centred ? clearOffset(offsetToCentre(rest, room), rest, room, clearBoxes(frame, board)) : clampOffset(by, rest, room);
+  return () => setOffset(frame, at);
 }
 
 /**
@@ -632,6 +639,19 @@ export function installDialogMover(root: HTMLElement): () => void {
   const replaceCentred = (): void => {
     for (const frame of root.querySelectorAll<HTMLElement>(`[${CENTRED_ATTR}]`)) keepOnBoard(frame);
   };
+  /*
+   * What the observer below sees changed is placed again in the next frame's read phase, with every other
+   * reader's one layout, not a layout of its own after each commit's writes (placed cards, departures, a
+   * commit's own markup): before that frame is painted, so it is drawn where it was. Writes the frame made
+   * itself are read at once, since the next frame would place it a frame late.
+   */
+  const centredSoon = perFrame(() => {
+    const writes = Array.from(root.querySelectorAll<HTMLElement>(`[${CENTRED_ATTR}]`), keepOnBoardRead);
+    return () => {
+      for (const write of writes) write?.();
+    };
+  });
+  const replaceCentredSoon = (): void => (settlingFrame() ? replaceCentred() : centredSoon.soon());
 
   /*
    * What a centred question keeps clear of appeared, went, left the stack or moved (`placed.ts` moves a card by its
@@ -646,7 +666,7 @@ export function installDialogMover(root: HTMLElement): () => void {
         ? r.target instanceof Element && r.target.matches(CLEAR_CHANGES) && !(r.attributeName === 'style' && r.target.hasAttribute('data-placed-held'))
         : [...r.addedNodes, ...r.removedNodes].some(isClearChange),
     );
-    if (changed) replaceCentred();
+    if (changed) replaceCentredSoon();
   });
   clearChanged.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'data-placed-leaving', 'data-placed-held'] });
 
@@ -725,6 +745,7 @@ export function installDialogMover(root: HTMLElement): () => void {
     root.removeEventListener('pointerdown', onDown);
     root.removeEventListener('dragstart', onDragStart);
     clearChanged.disconnect();
+    centredSoon.cancel();
     window.removeEventListener('pointermove', onMove);
     window.removeEventListener('pointerup', onUp);
     window.removeEventListener('pointercancel', onUp);

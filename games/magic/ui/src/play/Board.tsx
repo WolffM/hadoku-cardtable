@@ -230,6 +230,7 @@
  */
 
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -579,7 +580,13 @@ function StagingArea({ card, interaction }: { card: BoardCard; interaction: Boar
 /** No rolls: one array, so a board given none draws the same as one given an empty list. */
 const NO_ROLLS: readonly ShownRoll[] = [];
 
-export function Board({
+/*
+ * Drawn again only when a prop changes or a store it reads wakes it (`mountBoard`): the room's own
+ * commits (a bar, a prompt line, a seat's presence) are most of a match's messages and change nothing here,
+ * and each one drawn again ran every layout effect below — the placed cards, the numbers, the departures
+ * — each measuring the page.
+ */
+export const Board = memo(function Board({
   view,
   interaction: rawInteraction,
   boardLayout = 'single',
@@ -1119,4 +1126,4 @@ export function Board({
       </section>
     </HoldsContext.Provider>
   );
-}
+});
