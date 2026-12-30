@@ -710,6 +710,29 @@
 :root[data-layout='portrait'] .seat-chip__zone[data-can-act] {
   border-color: var(--accent);
 }
+/*
+ * A commander's tax on the Command zone's button: a badge over its top-right corner, so the button keeps
+ * its width in a row four buttons already share.
+ */
+:root[data-layout='portrait'] .seat-chip__zone[data-count='command'] {
+  position: relative;
+}
+:root[data-layout='portrait'] .seat-chip__zone-tax {
+  position: absolute;
+  z-index: 1;
+  top: -6px;
+  right: -4px;
+  padding: 0 2px;
+  border-radius: 6px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  font-size: 8.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  color: var(--ink);
+  pointer-events: none;
+}
 
 /*
  * Poison, energy, experience and the monarch or the initiative, in one pill hanging off the chip's

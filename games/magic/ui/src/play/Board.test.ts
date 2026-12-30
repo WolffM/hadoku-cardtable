@@ -1215,6 +1215,32 @@ describe('the table as the operator blocked it (§A)', () => {
     expect(crowned.container.querySelector('[data-testid="seat-chip-me"] [data-count="command"]'), 'the monarch alone draws no button').toBeNull();
   });
 
+  // The operator, 2026-12-30: "show the tax on the phone's command zone button too".
+  it('in portrait, a commander’s tax is a badge on the Command zone’s button, partners’ both, and none before a cast', () => {
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    const base = withMana(fixture.viewerPlayerId, []);
+    const card = base.players[0]!.battlefield[0]!;
+    const command = [9001, 9002].map((id): BoardCard => ({ ...card, id, attachedCardIds: [], counters: [] }));
+    const casting = (casts: { cardId: number; casts: number }[]) => ({
+      ...base,
+      players: base.players.map((p) => (p.isViewer ? { ...p, command, commanderCasts: casts.map((c) => ({ ...c, name: card.card.name })) } : p)),
+    });
+    const button = (root: Element) => root.querySelector<HTMLButtonElement>('[data-testid="seat-chip-me"] [data-count="command"]')!;
+    const fresh = renderBoard(casting([]), undefined, 'single');
+    expect(button(fresh.container).querySelector('[data-counter="commander-tax"]'), 'nothing cast yet, no badge').toBeNull();
+    expect(button(fresh.container).getAttribute('aria-label')).toBe('command 2');
+    fresh.unmount();
+    const one = renderBoard(casting([{ cardId: 9001, casts: 1 }]), undefined, 'single');
+    expect(button(one.container).querySelector('[data-counter="commander-tax"]')?.textContent).toBe('+2');
+    expect(button(one.container).getAttribute('aria-label')).toBe('command 2, costs 2 more');
+    one.unmount();
+    const both = renderBoard(casting([{ cardId: 9001, casts: 2 }, { cardId: 9002, casts: 1 }]), undefined, 'single');
+    expect(button(both.container).querySelector('[data-counter="commander-tax"]')?.textContent).toBe('+2/+4');
+  });
+
   it('draws the floating mana a wire state carries, beside that seat’s own portrait', () => {
     // Two red, one white and one colourless, in ManaAtom's bytes and out of order.
     const { seat } = renderBoard(withMana(0, [[8, 2], [32, 1], [1, 1], [2, 0]]));

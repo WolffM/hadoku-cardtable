@@ -10,7 +10,7 @@ import { untucked } from './arrangement.ts';
 import type { BoardInteraction } from './interaction.ts';
 import { ExileArt, GraveyardArt, HandArt, InitiativeArt, MonarchArt } from './marks.tsx';
 import { compactCount } from './portrait.ts';
-import { CommanderMarks, LibraryCount, ManaPool, PlayerCounters, PlayerFace, PoisonMark, type SeatCounters } from './seat.tsx';
+import { CommanderMarks, commanderTaxes, LibraryCount, ManaPool, PlayerCounters, PlayerFace, PoisonMark, type SeatCounters } from './seat.tsx';
 import type { PileZone } from './zones.tsx';
 
 /** What a chip's pile buttons open: the board's pile viewer. */
@@ -54,6 +54,13 @@ function SeatChip({
   const marks = poison > 0 || counted.others.length > 0 || designations.length > 0 || (player.commanderDamage ?? []).length > 0;
   const pool = (player.manaPool ?? []).length > 0;
   const command = commandShown(player);
+  /*
+   * The tax on the commanders waiting in the zone (`commanderTaxes`), as a badge on the button's corner, since
+   * the board draws no command-zone cards here to carry it (the operator, 2026-12-30: *"show the tax on the
+   * phone's command zone button too"*). Partners with different taxes read `+2/+4`.
+   */
+  const taxes = commanderTaxes(player);
+  const tax = [...new Set(command.flatMap((c) => taxes.get(c.id) ?? []))].sort((a, b) => a - b);
   const pile = (zone: PileZone, count: number, art: ReactNode) => (
     <button
       type="button"
@@ -61,11 +68,16 @@ function SeatChip({
       data-count={zone}
       data-owner={side === 'me' ? 'you' : 'them'}
       data-can-act={(zone === 'command' && command.some((c) => interaction?.actionable?.has(c.id) === true)) || undefined}
-      aria-label={`${zone} ${count}`}
+      aria-label={zone === 'command' && tax.length > 0 ? `${zone} ${count}, costs ${tax.join(' or ')} more` : `${zone} ${count}`}
       onClick={() => onOpenPile(player.id, zone)}
     >
       {art}
       <span aria-hidden="true">{compactCount(count)}</span>
+      {zone === 'command' && tax.length > 0 && (
+        <span className="seat-chip__zone-tax" data-counter="commander-tax" aria-hidden="true">
+          {tax.map((n) => `+${n}`).join('/')}
+        </span>
+      )}
     </button>
   );
   return (
