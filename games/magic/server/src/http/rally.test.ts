@@ -61,7 +61,7 @@ afterEach(async () => {
 	for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true });
 });
 
-async function setup(opts: { jar?: boolean; packRateLimit?: RallyDeps['packRateLimit']; symbolsDir?: string; art?: ArtKeys; rulesets?: Record<string, Ruleset>; verdicts?: Record<string, PoolVerdict> } = {}) {
+async function setup(opts: { jar?: boolean; packRateLimit?: RallyDeps['packRateLimit']; symbolsDir?: string; art?: ArtKeys; rulesets?: Record<string, Ruleset>; refused?: readonly string[] } = {}) {
 	const dir = await mkdtemp(join(tmpdir(), 'rally-test-'));
 	dirs.push(dir);
 	const boosters = vi.fn(async (code: string, count: number, seed: string) => Array.from({ length: count }, () => booster(code, seed)));
@@ -77,11 +77,16 @@ async function setup(opts: { jar?: boolean; packRateLimit?: RallyDeps['packRateL
 			store.list().map((c) => ({
 				...c,
 				...(opts.rulesets?.[c.id] === undefined ? {} : { ruleset: opts.rulesets[c.id]! }),
-				...(opts.verdicts?.[c.id] === undefined ? {} : { verdict: opts.verdicts[c.id]! }),
+				...(opts.refused?.includes(c.id) === true ? { verdict: REFUSED } : {}),
 			})),
 		cards: (id) => store.cards(id),
 	};
-	const sets = createSetsStore({ forge, catalog: EMPTY_CATALOG, sampleBoosters: 1, log: () => undefined });
+	const setsStore = createSetsStore({ forge, catalog: EMPTY_CATALOG, sampleBoosters: 1, log: () => undefined });
+	const sets: RallyDeps['sets'] = {
+		list: async () => (await setsStore.list()).map((s) => (opts.refused?.includes(s.code) === true ? { ...s, verdict: REFUSED } : s)),
+		nameOf: (code) => setsStore.nameOf(code),
+		cardsFor: (code) => setsStore.cardsFor(code),
+	};
 	const presets = createPresetStore({ path: join(dir, 'presets.json') });
 
 	const app = express();
@@ -110,6 +115,9 @@ async function setup(opts: { jar?: boolean; packRateLimit?: RallyDeps['packRateL
 	}
 	return { get, raw, presets, boosters };
 }
+
+/** A verdict the lobby would refuse: Rally offers the pool all the same. */
+const REFUSED: PoolVerdict = { ok: false, unplayable: ['Wrath of Leknif'], missingText: [] };
 
 const SourcesBody = rallyEnvelope(z.strictObject({ sources: z.array(RallySourceSchema), symbols: z.literal(SYMBOLS_PATH) }));
 const OptionsBody = rallyEnvelope(z.strictObject({ suggestions: z.array(RallySuggestionSchema).max(8) }));
@@ -248,32 +256,23 @@ describe('the Drafts catalogue', () => {
 		}
 	});
 
+	// The operator, 2026-12-30: "rally should not refuse anything".
+	it('offers a cube and a set whatever their verdict, with every card', async () => {
+		const { get } = await setup({ refused: [PAUPER, 'ALA'] });
+		const pau = data(OptionsBody, (await get('/api/rally/options/draft?q=pau')).json).suggestions;
+		expect(pau[0]).toMatchObject({ id: `cube:${PAUPER}` });
+		expect(pau[0]!.notes).toBeUndefined();
+		const shards = data(OptionsBody, (await get('/api/rally/options/draft?q=shards')).json).suggestions;
+		expect(shards.map((s) => s.id)).toEqual(['set:ALA']);
+		const whole = data(CardsBody, (await (await setup()).get(`/api/rally/views/cube/${PAUPER}/cards`)).json);
+		const view = data(CardsBody, (await get(`/api/rally/views/draft/cube:${PAUPER}/cards`)).json);
+		expect(view.groups[0]!.cards).toHaveLength(whole.groups[0]!.cards.length);
+	});
+
 	it('the catalogues forms made before Drafts stored still answer', async () => {
 		const { get } = await setup();
 		const cubes = data(OptionsBody, (await get('/api/rally/options/cube?q=pau')).json).suggestions;
 		expect(cubes[0]!.id).toBe(PAUPER);
-	});
-});
-
-describe('a cube Forge cannot play every card of', () => {
-	// The operator, 2026-12-30: an imported cube with two cards Forge cannot play was missing from the search.
-	it('is offered as its room drafts it, without those cards: named in its notes, left off its cards and its packs', async () => {
-		const cards = (await (await setup()).get(`/api/rally/views/cube/${PAUPER}/cards`)).json as { data: { groups: { cards: { name: string }[] }[] } };
-		const [one, two] = cards.data.groups[0]!.cards.map((c) => c.name);
-		const { get } = await setup({ verdicts: { [PAUPER]: { ok: false, unplayable: [one!], missingText: [two!] } } });
-		const [pauper] = data(OptionsBody, (await get('/api/rally/options/draft?q=pau')).json).suggestions;
-		expect(pauper).toMatchObject({ id: `cube:${PAUPER}`, notes: [`Without ${one}, ${two}`] });
-		const view = data(CardsBody, (await get(`/api/rally/views/draft/cube:${PAUPER}/cards`)).json);
-		expect(view.groups[0]!.cards.map((c) => c.name)).not.toContain(one);
-		expect(view.groups[0]!.cards.map((c) => c.name)).not.toContain(two);
-		const pack = data(PackBody, (await get(`/api/rally/views/cube/${PAUPER}/pack`)).json);
-		expect(pack.packs[0]!.cards.map((c) => c.name)).not.toContain(one);
-	});
-
-	it('is not offered when the refusal names no card to leave out', async () => {
-		const { get } = await setup({ verdicts: { [PAUPER]: { ok: false, unplayable: [], missingText: [], message: 'Its list could not be read' } } });
-		const found = data(OptionsBody, (await get('/api/rally/options/draft?q=pau')).json).suggestions;
-		expect(found.map((s) => s.id)).not.toContain(`cube:${PAUPER}`);
 	});
 });
 

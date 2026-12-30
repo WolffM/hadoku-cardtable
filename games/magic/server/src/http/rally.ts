@@ -59,7 +59,6 @@ import {
 	type DraftFormat,
 	type DraftPlan,
 	type PoolSource,
-	type PoolVerdict,
 	type RallyCardGroup,
 	type RallyCardsView,
 	type RallyCatalogue,
@@ -221,11 +220,7 @@ const formatText = (format: DraftFormat): string => (format.packs.every((p) => p
 function notesOf(plan: DraftPlan, ruleset: Ruleset | null): string[] {
 	const format = ruleset === null ? null : formatFor(ruleset.draft, DEFAULT_PARAMS.seatCount);
 	const realistic = plan.rounds.some((src) => src.kind === 'set' && src.style === 'realistic');
-	const lines = [
-		...(format === null || realistic ? [] : [formatText(format)]),
-		...deckAndGameLines(ruleset),
-		...(plan.without !== undefined && plan.without.length > 0 ? [`Without ${plan.without.join(', ')}`] : []),
-	];
+	const lines = [...(format === null || realistic ? [] : [formatText(format)]), ...deckAndGameLines(ruleset)];
 	return lines.slice(0, NOTES_MAX).map((line) => clip(line, NOTE_MAX));
 }
 
@@ -240,7 +235,6 @@ function fullest(rounds: readonly FormatRound[], key: string): number {
 
 const clip = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, max - 1)}…`);
 
-const isPlayable = (verdict: { ok: boolean } | null): boolean => verdict === null || verdict.ok;
 
 export function attachRally(api: Router, deps: RallyDeps): void {
 	const log = deps.log ?? jsonLogger('cardtable-rally');
@@ -275,21 +269,6 @@ export function attachRally(api: Router, deps: RallyDeps): void {
 		return deps.cubes.list().find((c) => c.id === first.cubeId)?.ruleset ?? null;
 	}
 
-	/**
-	 * What a room drafting the cube runs: three rounds of it, less the cards Forge cannot play — the
-	 * leader's "Draft without them" (`room/plan.ts`'s `checkPlan`) — or null when that leaves nothing
-	 * to draft, or the refusal is not about named cards.
-	 */
-	function cubePlan(cube: { id: string; verdict: PoolVerdict | null }): DraftPlan | null {
-		const plan = thrice({ kind: 'cube', cubeId: cube.id });
-		const v = cube.verdict;
-		if (v === null || v.ok) return plan;
-		if (v.message !== undefined) return null;
-		const without = [...new Set([...v.unplayable, ...v.missingText])];
-		const left = (deps.cubes.cards(cube.id) ?? []).filter((card) => !without.includes(card.name)).length;
-		return without.length > 0 && left > 0 ? { ...plan, without } : null;
-	}
-
 	/** A plan as one search result: its kind, a line per source opening that source's cards, and its rules as notes. */
 	function optionOf(id: string, label: string, plan: DraftPlan, image: string | null): RallySuggestion {
 		const notes = notesOf(plan, rulesetOf(plan));
@@ -316,13 +295,13 @@ export function attachRally(api: Router, deps: RallyDeps): void {
 		switch (kind) {
 			case 'cube':
 				return ranked(
-					deps.cubes.list().filter((c) => cubePlan(c) !== null && RALLY_OPTION_ID.test(c.id)),
+					deps.cubes.list().filter((c) => RALLY_OPTION_ID.test(c.id)),
 					(c) => matchRank(q, c.name),
-					(c) => optionOf(c.id, c.name, cubePlan(c)!, coverUrl(c.artId, deps.art)),
+					(c) => optionOf(c.id, c.name, thrice({ kind: 'cube', cubeId: c.id }), coverUrl(c.artId, deps.art)),
 				);
 			case 'set':
 				return ranked(
-					(await deps.sets.list()).filter((s) => isPlayable(s.verdict) && RALLY_OPTION_ID.test(s.code)),
+					(await deps.sets.list()).filter((s) => RALLY_OPTION_ID.test(s.code)),
 					(s) => matchRank(q, s.name, s.code),
 					async (s) => optionOf(s.code, s.name, thrice({ kind: 'set', code: s.code, style: 'realistic' }), setCover(await deps.sets.cardsFor(s.code), deps.art)),
 				);
@@ -374,7 +353,7 @@ export function attachRally(api: Router, deps: RallyDeps): void {
 			case 'cube': {
 				const cube = deps.cubes.list().find((c) => c.id === id);
 				if (cube === undefined) throw new HttpRefusal(404, 'This cube is no longer on Cardtable.');
-				return { plan: cubePlan(cube) ?? thrice({ kind: 'cube', cubeId: id }), name: cube.name };
+				return { plan: thrice({ kind: 'cube', cubeId: id }), name: cube.name };
 			}
 			case 'set': {
 				const parsed = parseSetId(id);
