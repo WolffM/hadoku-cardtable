@@ -29,13 +29,13 @@ export function CardPile<T>({
   cols: number;
   testid: string;
   mv?: number;
-  /** A drop area of its own (`deck/dragMove.tsx`'s `data-drop-area`), lit while a card let go would land in it. */
-  drop?: { area: string; over: boolean };
+  /** A drop area of its own (`deck/dragMove.tsx`'s `data-drop-area`), lit while a card let go would land in it; `ready`: a card is on its way that could. */
+  drop?: { area: string; over: boolean; ready?: boolean };
   /** One item, keyed. */
   render: (item: T) => ReactNode;
 }) {
   return (
-    <div className="pile" data-testid={testid} data-mv={mv} data-empty={items.length === 0 ? '' : undefined} data-drop-area={drop?.area} data-drop-over={drop?.over === true ? '' : undefined}>
+    <div className="pile" data-testid={testid} data-mv={mv} data-empty={items.length === 0 ? '' : undefined} data-drop-area={drop?.area} data-drop-over={drop?.over === true ? '' : undefined} data-drop-ready={drop?.ready === true ? '' : undefined}>
       <h3 className="pile__head">
         <span className="pile__label">{head}</span>
         <span className="pile__n">{n}</span>

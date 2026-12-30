@@ -407,6 +407,25 @@ describe('DeckEditor — limited', () => {
     expect(screen.getByTestId('deck-area').hasAttribute('data-drop-over')).toBe(false);
   });
 
+  it("an empty command zone is lit as somewhere to go from a drag's start, over the pool too, and lit fully while a card is over it", () => {
+    render(createElement(DeckEditor, { mode: 'limited', draftId: DRAFT_ID, pool: POOL, savedDeck: ALL_SIDEBOARDED, rules: { command: 'commander' } }));
+    const zone = (): HTMLElement => screen.getByTestId('command-pile');
+    expect(zone().hasAttribute('data-empty')).toBe(true);
+    expect(zone().hasAttribute('data-drop-ready')).toBe(false);
+    const dt = dataTransfer();
+    fireEvent.dragStart(cardsIn('side-grid')[0]!.closest('[draggable]')!, { dataTransfer: dt });
+    fireEvent.dragOver(screen.getByTestId('pool-area'), { dataTransfer: dt });
+    expect(zone().hasAttribute('data-drop-ready')).toBe(true);
+    expect(zone().hasAttribute('data-drop-over')).toBe(false);
+    fireEvent.dragOver(zone(), { dataTransfer: dt });
+    expect(zone().hasAttribute('data-drop-over')).toBe(true);
+    fireEvent.drop(zone(), { dataTransfer: dt });
+    // Led, it is not empty: nothing invites a drop any more.
+    expect(within(zone()).getAllByTestId('card')).toHaveLength(1);
+    expect(zone().hasAttribute('data-drop-ready')).toBe(false);
+    expect(zone().hasAttribute('data-drop-over')).toBe(false);
+  });
+
   it('piles the deck by mana value, lands last, each pile counting its cards', () => {
     render(createElement(DeckEditor, { mode: 'limited', draftId: DRAFT_ID, pool: POOL, savedDeck: savedWith(POOL, 12, { Plains: 6 }) }));
     const piles = within(screen.getByTestId('main-grid')).getAllByTestId('curve-bucket');

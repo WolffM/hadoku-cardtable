@@ -100,6 +100,8 @@ export interface CardSplit {
   };
   /** The area a card let go here now would land in, for its highlight. */
   over: Area | null;
+  /** The area the card being dragged over the split came from, while one is (over its own area too); else null. */
+  dragging: Area | null;
 }
 
 /**
@@ -109,12 +111,16 @@ export interface CardSplit {
  */
 export function useCardSplit(onMove: (key: string, to: Area, from: Area) => void, onPlace?: (key: string, pile: string, before: string | null) => void): CardSplit {
   const [over, setOver] = useState<Area | null>(null);
+  const [dragging, setDragging] = useState<Area | null>(null);
   const placing = (e: DragEvent): { pile: string; before: string | null } | null => (onPlace === undefined ? null : placeOf(e));
   return {
     over,
+    dragging,
     handlers: {
       onDragOver: (e) => {
-        if (draggedFrom(e) === null) return;
+        const from = draggedFrom(e);
+        if (from === null) return;
+        setDragging(from);
         const to = destination(e)?.to ?? null;
         setOver(to);
         if (to === null && placing(e) === null) return;
@@ -122,10 +128,13 @@ export function useCardSplit(onMove: (key: string, to: Area, from: Area) => void
         e.dataTransfer.dropEffect = 'move';
       },
       onDragLeave: (e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null);
+        if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+        setOver(null);
+        setDragging(null);
       },
       onDrop: (e) => {
         setOver(null);
+        setDragging(null);
         const from = draggedFrom(e);
         if (from === null) return;
         const move = destination(e);
@@ -137,7 +146,10 @@ export function useCardSplit(onMove: (key: string, to: Area, from: Area) => void
         if (move !== null) onMove(key, move.to, from);
         if (place !== null && place.before !== key && (move?.to ?? from) === 'deck') onPlace?.(key, place.pile, place.before);
       },
-      onDragEnd: () => setOver(null),
+      onDragEnd: () => {
+        setOver(null);
+        setDragging(null);
+      },
     },
   };
 }

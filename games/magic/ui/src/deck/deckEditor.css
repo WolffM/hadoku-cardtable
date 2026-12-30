@@ -469,10 +469,11 @@
 }
 
 /* The command zone, the deck's first pile under a Commander or Oathbreaker format (`DeckEditor`'s
-   `command-pile`): a card-sized slot while it is empty, somewhere to let a card go, lit as the deck is
-   while a card let go would land in it. */
+   `command-pile`): a card-sized slot while it is empty, somewhere to let a card go; lit faintly while
+   any card is dragged and it is empty (`data-drop-ready`), and as the deck is while a card let go would
+   land in it. The ratio is parenthesised: bare, `--cw / 488 / 680` drew the slot as a flat line. */
 .deck-editor .pile[data-drop-area='command'] .pile__cols {
-  min-height: calc(var(--cw) / var(--card-ratio));
+  min-height: calc(var(--cw) / (var(--card-ratio)));
   border-radius: var(--radius);
   outline: 2px dashed var(--line);
   outline-offset: -2px;
@@ -483,6 +484,11 @@
 
 .deck-editor .pile[data-drop-area='command']:not([data-empty]) .pile__cols {
   outline-color: transparent;
+}
+
+.deck-editor .pile[data-drop-area='command'][data-drop-ready] .pile__cols {
+  outline-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  background-color: color-mix(in srgb, var(--accent) 4%, var(--bg-raised));
 }
 
 .deck-editor .pile[data-drop-area='command'][data-drop-over] .pile__cols {

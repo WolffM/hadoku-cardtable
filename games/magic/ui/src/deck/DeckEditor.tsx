@@ -945,7 +945,7 @@ export function DeckEditor({
                   head={<i className="ms ms-commander" aria-label="command zone" />}
                   items={commandTiles}
                   cols={fit?.cols[0] ?? 1}
-                  drop={given === undefined ? { area: 'command', over: split.over === 'command' } : undefined}
+                  drop={given === undefined ? { area: 'command', over: split.over === 'command', ready: split.dragging !== null && split.dragging !== 'command' && commandTiles.length === 0 } : undefined}
                   render={(t) => <EditorCard key={`${t.key}#${t.copy}`} tile={t} from="command" onMove={(tile) => outOfCommand(tile)} flash={0} onArt={given === undefined ? artButton(t) : undefined} />}
                 />
               )}
