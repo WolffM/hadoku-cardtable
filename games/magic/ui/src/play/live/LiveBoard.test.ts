@@ -1645,12 +1645,25 @@ describe('W1 — the pregame decision-area pop-up (the coin toss, either seat’
   const setTurn = (m: LiveMatch, turn: number) =>
     parseServerFrame(deltaFrame(m.view!.seq + 1, { [GAME_KEY]: { _type: DELTA_TYPE.game, _id: 1, Turn: { t: 'int', v: turn } } }));
 
+  /*
+   * The toss sounds only while its coin is in the air (`tossSounds`: under FLIP_MS after `at`), and a
+   * loaded runner can take longer than that to draw the seats frame (jit-claw-10, 2026-12-30: this file
+   * ran 113 s against 16 s here, and the toss had landed before the board saw it). So the clock stands
+   * at the toss's own moment for the rest of the test.
+   */
+  const pinClock = (): number => {
+    const at = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(at);
+    onTestFinished(() => clock.mockRestore());
+    return at;
+  };
+
   it('a fresh coin toss in the pregame sounds Game start once, and says so in the match log', async () => {
     const { s, m } = await liveBoard();
     const them = m.view!.players.find((p) => !p.isViewer)!;
     s.send(setTurn(m, 0));
     await untilMatch(m, () => expect(m.view!.turn).toBe(0));
-    const at = Date.now();
+    const at = pinClock();
     s.sendSeats([
       { seat: 0, claimed: true, playerId: m.playerId, coinToss: { winner: 1, at } },
       { seat: 1, claimed: true, playerId: them.id, name: them.name, coinToss: { winner: 1, at } },
@@ -1687,7 +1700,7 @@ describe('W1 — the pregame decision-area pop-up (the coin toss, either seat’
     );
     s.send(setTurn(m, 0));
     await untilMatch(m, () => expect(m.view!.turn).toBe(0));
-    const at = Date.now();
+    const at = pinClock();
     s.sendSeats([
       { seat: 0, claimed: true, playerId: m.playerId, coinToss: { winner: 1, at } },
       { seat: 1, claimed: true, playerId: them.id, name: them.name, coinToss: { winner: 1, at } },
