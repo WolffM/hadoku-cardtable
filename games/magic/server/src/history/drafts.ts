@@ -10,25 +10,18 @@
  *
  * ## The file
  *
- * Append-only: each record is one line, appended and fsynced before the append resolves. The
- * file is never rewritten, except by an account erase or merge, which reads it again (so a line
- * the backfill CLI appended meanwhile is kept), writes the whole file aside and renames it over the
- * old one. It is read when the store opens, into the counts (`countBySource`) and the set of drafts
- * already recorded; a line this build cannot read is logged, counts nothing, and is kept on disk.
+ * Append-only, one record a line (`jsonl.ts` keeps it): read when the store opens, into the counts
+ * (`countBySource`) and the set of drafts already recorded.
  *
  * Until the history programme's room history lands, this file is the record. Then it becomes a
  * room-history event, and this file is migrated and retired.
  */
 
-import { existsSync, readFileSync } from 'node:fs';
-import { mkdir, open } from 'node:fs/promises';
-import { join } from 'node:path';
 import { z } from 'zod';
-import { atomicWriteFile, serialQueue } from '@hadoku/service-kernel/state';
 
 import type { DraftState } from '@hadoku/draft';
-import type { PoolSource } from '@hadoku/shared';
-import { UNNAMED } from '@hadoku/game-server/room/constants';
+import type { DraftCard, PoolSource } from '@hadoku/shared';
+import { createJsonlStore } from './jsonl.js';
 
 export const DRAFT_RECORDS_FILE = 'drafts.jsonl';
 
@@ -38,11 +31,30 @@ const DraftSourceSchema = z.discriminatedUnion('kind', [
 ]);
 export type DraftSource = z.infer<typeof DraftSourceSchema>;
 
+const DraftPickSchema = z.strictObject({
+	name: z.string().min(1),
+	oracleId: z.string().optional(),
+	/** 1-based pack number. */
+	round: z.number().int().positive(),
+	/** 1-based, within the round. */
+	pick: z.number().int().positive(),
+	/** How many cards the pack held when it was picked, the picked card among them. */
+	packLeft: z.number().int().positive(),
+});
+export type DraftPick = z.infer<typeof DraftPickSchema>;
+
 const DraftSeatSchema = z.strictObject({
 	kind: z.enum(['user', 'bot']),
 	userId: z.string().nullable(),
 	displayName: z.string(),
 	picks: z.number().int().nonnegative(),
+	/**
+	 * A person's picks, in the order they made them, for the cube's card statistics. Never kept
+	 * for a bot (the operator, 2026-12-30: no draft stats by bots). `exact` when read off the
+	 * engine's pick log; false when rebuilt from the pool's order, which a card's draft action
+	 * (a swap, a pick that took two) can have moved. Absent on a record kept before it existed.
+	 */
+	taken: z.strictObject({ exact: z.boolean(), cards: z.array(DraftPickSchema) }).optional(),
 });
 export type DraftSeat = z.infer<typeof DraftSeatSchema>;
 
@@ -113,7 +125,50 @@ export function poolSourceOfKey(key: string | null): PoolSource | null {
 	return set === null ? null : { kind: 'set', code: set[1]!, style: set[2] as 'realistic' | 'set-cube' };
 }
 
-/** Each seat of a draft as the record keeps it: bot or person, their userId when `userIdOf` knows it, their name, the cards they took. */
+/** A dealt card's round, off its id (`#<round>:<seat>:<i>`, 0-based round), or null for an id that names none. */
+function dealtRoundOf(cardId: string): number | null {
+	const at = /#(\d+):\d+:\d+$/.exec(cardId);
+	return at === null ? null : Number(at[1]);
+}
+
+const pickOf = (card: DraftCard, at: { round: number; pick: number; packLeft: number }): DraftPick => ({
+	name: card.name,
+	...(card.oracleId === undefined ? {} : { oracleId: card.oracleId }),
+	...at,
+});
+
+/**
+ * Seat `seat`'s picks: off the engine's pick log when it holds the whole draft (it starts at
+ * round 1's pick 1), else rebuilt from the pool's order — each card's round off its dealt id,
+ * its pick its place among that round's cards, its pack that round's size less the picks before.
+ */
+export function takenOf(state: DraftState, seat: number): NonNullable<DraftSeat['taken']> {
+	const log = state.pickLog?.[seat] ?? [];
+	if (log.length > 0 && log[0]!.round === 1 && log[0]!.pick === 1) {
+		const byId = new Map<string, DraftCard>();
+		for (const pool of [...state.pools, ...state.burned]) for (const c of pool) byId.set(c.cardId, c);
+		const cards: DraftPick[] = [];
+		for (const e of log) {
+			const card = byId.get(e.cardId);
+			if (card !== undefined) cards.push(pickOf(card, { round: e.round, pick: e.pick, packLeft: e.packLeft }));
+		}
+		return { exact: true, cards };
+	}
+	const pool = state.pools[seat] ?? [];
+	const perRound = new Map<number, number>();
+	const size = (round: number): number => state.roundSizes?.[round] ?? state.packSize;
+	let position = 0;
+	const cards = pool.map((card) => {
+		const round = dealtRoundOf(card.cardId) ?? Math.min(state.packCount - 1, Math.floor(position / state.packSize));
+		position++;
+		const pick = (perRound.get(round) ?? 0) + 1;
+		perRound.set(round, pick);
+		return pickOf(card, { round: round + 1, pick, packLeft: Math.max(1, size(round) - (pick - 1)) });
+	});
+	return { exact: false, cards };
+}
+
+/** Each seat of a draft as the record keeps it: bot or person, their userId when `userIdOf` knows it, their name, the cards they took (a person's picks, never a bot's). */
 export function draftSeatsOf(state: DraftState, userIdOf: (participantId: string) => string | null): DraftSeat[] {
 	const byReservation = new Map(Object.entries(state.table.reservations).map(([seat, r]) => [Number(seat), r.participantId]));
 	const byRemembered = new Map(Object.entries(state.table.remembered).map(([pid, seat]) => [seat, pid]));
@@ -128,7 +183,7 @@ export function draftSeatsOf(state: DraftState, userIdOf: (participantId: string
 		}
 		// A person who stepped away keeps their seat by reservation, then by the table's memory of it.
 		const participantId = occupant?.participantId ?? byReservation.get(seat) ?? byRemembered.get(seat) ?? null;
-		seats.push({ kind: 'user', userId: participantId === null ? null : userIdOf(participantId), displayName, picks });
+		seats.push({ kind: 'user', userId: participantId === null ? null : userIdOf(participantId), displayName, picks, taken: takenOf(state, seat) });
 	}
 	return seats;
 }
@@ -165,140 +220,63 @@ type Log = (entry: Record<string, unknown>) => void;
 
 const dealKey = (draftId: string, startedAt: number): string => `${draftId}\0${startedAt}`;
 
-/** Parse the file's lines. A line that is not a record is logged by its line number and handed back as it is, to be kept. */
-function readRecords(file: string, log: Log): { records: DraftRecord[]; unreadable: string[] } {
-	const records: DraftRecord[] = [];
-	const unreadable: string[] = [];
-	if (!existsSync(file)) return { records, unreadable };
-	readFileSync(file, 'utf8')
-		.split('\n')
-		.forEach((line, i) => {
-			if (line.trim() === '') return;
-			let raw: unknown;
-			try {
-				raw = JSON.parse(line);
-			} catch (err) {
-				log({ event: 'draft-record-unreadable', file, line: i + 1, detail: (err as Error).message });
-				unreadable.push(line);
-				return;
-			}
-			const parsed = DraftRecordSchema.safeParse(raw);
-			if (parsed.success) {
-				records.push(parsed.data);
-				return;
-			}
-			log({ event: 'draft-record-unreadable', file, line: i + 1, detail: parsed.error.issues.map((x) => `${x.path.join('.')}: ${x.message}`).join('; ') });
-			unreadable.push(line);
-		});
-	return { records, unreadable };
-}
-
 /**
- * The store over `<dir>/drafts.jsonl`. Opening it reads the file once, synchronously, so the
- * counts are there before anyone asks. Writes go one at a time, in the order they were asked for.
+ * The store over `<dir>/drafts.jsonl` (`jsonl.ts`). Opening it reads the file once, synchronously,
+ * so the counts are there before anyone asks.
  */
 export function createDraftRecordStore(dir: string, log: Log): DraftRecordStore {
-	const file = join(dir, DRAFT_RECORDS_FILE);
-	/** Every record on disk, in file order. Changed only inside `serial`, after the file has. */
-	let records: DraftRecord[] = [];
 	const deals = new Set<string>();
 	const drafts = new Set<string>();
 	/** Appends asked for and not yet written: `has` answers for them already, so a draft reported twice is kept once. */
 	const pending = new Set<string>();
-	/** Lines on disk this build cannot read: counted by nothing, and written back as they were by a rewrite. */
-	let unreadable: string[] = [];
 	let counts: Map<string, SourceCount> | null = null;
 	const known = (r: DraftRecord): void => {
-		records.push(r);
 		deals.add(dealKey(r.draftId, r.startedAt));
 		drafts.add(r.draftId);
 		counts = null;
 	};
-	const load = (): void => {
-		records = [];
-		deals.clear();
-		drafts.clear();
-		const read = readRecords(file, log);
-		for (const r of read.records) known(r);
-		unreadable = read.unreadable;
-	};
-	load();
-	const serial = serialQueue();
+	const file = createJsonlStore<DraftRecord, DraftSeat>({
+		dir,
+		file: DRAFT_RECORDS_FILE,
+		what: 'draft',
+		schema: DraftRecordSchema,
+		seatsOf: (r) => r.seats,
+		log,
+		loaded(records) {
+			deals.clear();
+			drafts.clear();
+			for (const r of records) known(r);
+			counts = null;
+		},
+		added: known,
+	});
 
 	const tally = (): Map<string, SourceCount> => {
 		const out = new Map<string, SourceCount>();
-		for (const r of records) {
+		for (const r of file.records) {
 			if (r.outcome !== 'complete') continue;
 			for (const key of new Set(r.rounds.map(sourceKeyOf))) out.set(key, { drafts: (out.get(key)?.drafts ?? 0) + 1 });
 		}
 		return out;
 	};
 
-	/** The whole file again, from `records` and the lines nothing could read: written aside, fsynced, renamed over. */
-	const rewrite = (): Promise<void> => atomicWriteFile(file, [...records.map((r) => JSON.stringify(r)), ...unreadable].map((line) => `${line}\n`).join(''));
-
-	/**
-	 * Rewrite every seat `to(seat)` answers a change for; answers how many seats changed. The file is
-	 * read again first, so a line appended by another writer (the backfill CLI) is kept, not dropped.
-	 */
-	const reseat = (to: (seat: DraftSeat) => DraftSeat | null): Promise<number> =>
-		serial(async () => {
-			load();
-			let changed = 0;
-			for (const r of records) {
-				r.seats = r.seats.map((seat) => {
-					const next = to(seat);
-					if (next === null) return seat;
-					changed++;
-					return next;
-				});
-			}
-			if (changed > 0) {
-				counts = null;
-				await rewrite();
-			}
-			return changed;
-		});
-
 	return {
 		append(r) {
-			const record = DraftRecordSchema.parse(r);
-			const key = dealKey(record.draftId, record.startedAt);
+			const key = dealKey(r.draftId, r.startedAt);
 			pending.add(key);
-			return serial(async () => {
-				try {
-					await mkdir(dir, { recursive: true });
-					const handle = await open(file, 'a');
-					try {
-						await handle.write(`${JSON.stringify(record)}\n`);
-						await handle.sync();
-					} finally {
-						await handle.close();
-					}
-					known(record);
-				} finally {
-					pending.delete(key);
-				}
-			});
+			return file.append(r).finally(() => pending.delete(key));
 		},
 		countBySource() {
 			counts ??= tally();
 			return counts;
 		},
-		anonymise(userIds) {
-			return reseat((seat) => (seat.userId !== null && userIds.has(seat.userId) ? { ...seat, userId: null, displayName: UNNAMED } : null));
-		},
-		move(renames) {
-			return reseat((seat) => {
-				const to = seat.userId === null ? undefined : renames.get(seat.userId);
-				return to === undefined ? null : { ...seat, userId: to };
-			});
-		},
+		anonymise: (userIds) => file.anonymise(userIds),
+		move: (renames) => file.move(renames),
 		roundsOf(eventId) {
-			return records.find((r) => r.eventId === eventId)?.rounds ?? null;
+			return file.records.find((r) => r.eventId === eventId)?.rounds ?? null;
 		},
 		recordOf(draftId, startedAt) {
-			return records.find((r) => r.draftId === draftId && r.startedAt === startedAt);
+			return file.records.find((r) => r.draftId === draftId && r.startedAt === startedAt);
 		},
 		has(draftId, startedAt) {
 			if (startedAt !== undefined) return deals.has(dealKey(draftId, startedAt)) || pending.has(dealKey(draftId, startedAt));

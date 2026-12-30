@@ -1427,7 +1427,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 			const deckOf = (text: string | null, id = text === null ? undefined : libraryIdByText.get(text)) =>
 				text === null ? null : summarizeDeck(text, costs, id);
 			const seats: MatchStartInput['seats'] = spec.seats.map((s, i) => {
-				if (s.ai) return { ai: true, memberId: null, deck: deckOf(s.deck) };
+				if (s.ai) return { ai: true, memberId: null, deck: deckOf(s.deck), ...(s.deck === null ? {} : { deckText: s.deck }) };
 				const owner = match.seats[i]?.owner ?? null;
 				const drafted = owner === null ? undefined : draftedDeckOf(pool, owner, s.deck);
 				const member = owner === null ? undefined : room.members.find((m) => m.id === owner);

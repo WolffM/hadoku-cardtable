@@ -49,6 +49,7 @@ export {
   botRng,
   type DraftConfig,
   type DraftState,
+  type DraftPickEntry,
   type DraftStatus,
   type DraftEvent,
   type PickResult,

@@ -26,12 +26,18 @@
  * (`play/history.ts`): it keeps the board, not the changes that built it. The
  * end-of-game state is the seat's board, as its history folds.
  *
+ * And which cards each player PLAYED: every card of theirs (by `Owner`, so a card a thief took is
+ * still its owner's) seen on the stack or the battlefield, tokens left out — so a land played, a
+ * spell cast and a creature put into play from a graveyard each count, and a card cast and
+ * resolved between two flushes (an instant into the graveyard, unseen on the stack) does not. A
+ * face-down card counts under the name it is first seen by, once anyone sees one.
+ *
  * Any human seat's frames will do for all of this: players, the stack, the
  * battlefield, graveyards and exile are public, and the projector hides only
  * cards' faces, never a player's counters or the size of a zone.
  */
 
-import { boolOf, coreTypes, DELTA_TYPE, deltaKey, gameOf, idsOf, intOf, tagOf, type PropertyBag } from '@hadoku/forge-wire';
+import { boolOf, cardName, coreTypes, DELTA_TYPE, deltaKey, enumOf, gameOf, idsOf, intOf, tagOf, type PropertyBag } from '@hadoku/forge-wire';
 
 import type { Match } from '../play/match.js';
 import type { WireObj } from '../play/visibility.js';
@@ -74,6 +80,8 @@ export interface SeatFacts {
 	onPlay?: boolean;
 	end: SeatEnd | null;
 	play: SeatPlay | null;
+	/** The names of the cards the seat's player played (see the module header), each once, in the order first seen. */
+	played: string[];
 }
 
 export interface MatchFacts {
@@ -124,7 +132,12 @@ export interface PlayTally {
 	readonly play: ReadonlyMap<number, SeatPlay>;
 	/** The player whose turn turn 1 was, once a frame has said. */
 	readonly firstPlayer: number | null;
+	/** Each player's played cards' names (see the module header), by Forge player id. */
+	playedBy(playerId: number): string[];
 }
+
+/** Where a card counts as played: cast onto the stack, or put onto the battlefield. */
+const PLAYED_ZONES: ReadonlySet<string> = new Set(['Stack', 'Battlefield']);
 
 const emptyPlay = (): SeatPlay => ({ cardsDrawn: 0, landsPlayed: 0, lifeLost: 0, lifeGained: 0, spellsCast: 0, abilitiesActivated: 0 });
 
@@ -133,12 +146,19 @@ export function createPlayTally(): PlayTally {
 	const play = new Map<number, SeatPlay>();
 	const last = new Map<number, { drawn: number; lands: number; life: number }>();
 	const stackSeen = new Set<number>();
+	/** Every card seen played, by card id: its owner, and its name once one was seen. */
+	const played = new Map<number, { owner: number; name: string | null }>();
 	let firstPlayer: number | null = null;
 
 	return {
 		play,
 		get firstPlayer() {
 			return firstPlayer;
+		},
+		playedBy(playerId) {
+			const names: string[] = [];
+			for (const card of played.values()) if (card.owner === playerId && card.name !== null && !names.includes(card.name)) names.push(card.name);
+			return names;
 		},
 		note(board) {
 			const game = gameOf(board);
@@ -158,6 +178,15 @@ export function createPlayTally(): PlayTally {
 					p.landsPlayed += rise(seen.lands, now.lands);
 					if (now.life < seen.life) p.lifeLost += seen.life - now.life;
 					if (now.life > seen.life) p.lifeGained += now.life - seen.life;
+				} else if (o._type === DELTA_TYPE.card) {
+					const seen = played.get(o._id);
+					if (seen !== undefined && seen.name !== null) continue;
+					if (seen === undefined) {
+						const zone = enumOf(o, 'Zone');
+						const owner = intOf(o, 'Owner');
+						if (zone === null || !PLAYED_ZONES.has(zone) || owner === null || boolOf(o, 'Token')) continue;
+						played.set(o._id, { owner, name: cardName(board, o._id) });
+					} else seen.name = cardName(board, o._id);
 				} else if (o._type === DELTA_TYPE.stackItem && !stackSeen.has(o._id) && tagOf(o, 'ActivatingPlayer')?.t === 'int') {
 					stackSeen.add(o._id);
 					const activator = int(o, 'ActivatingPlayer');
@@ -230,6 +259,7 @@ export function matchFacts(match: Match): MatchFacts | null {
 				...(firstPlayer === null || pid === null ? {} : { onPlay: pid === firstPlayer }),
 				end: ends[s.seat] ?? null,
 				play: pid === null ? null : (play.get(pid) ?? emptyPlay()),
+				played: pid === null ? [] : match.session.tally.playedBy(pid),
 			};
 		}),
 	};

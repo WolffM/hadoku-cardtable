@@ -133,6 +133,22 @@ describe('the draft runs to completion', () => {
     }
   });
 
+  it('the pick log names every pick: its round, its number, and the pack it came from', () => {
+    const { state } = playOut(newDraft());
+    for (let s = 0; s < 8; s++) {
+      const log = state.pickLog[s]!;
+      expect(log.map((e) => e.cardId)).toEqual(state.pools[s]!.map((c) => c.cardId));
+      expect(log.map((e) => `${e.round}:${e.pick}:${e.packLeft}`)).toEqual(
+        Array.from({ length: 45 }, (_, i) => `${Math.floor(i / 15) + 1}:${(i % 15) + 1}:${15 - (i % 15)}`),
+      );
+    }
+  });
+
+  it('a draft saved before the pick log starts one empty', () => {
+    const { pickLog: _gone, ...old } = newDraft();
+    expect(withDraftDefaults(old).pickLog).toEqual(Array.from({ length: 8 }, () => []));
+  });
+
   it('every pack is emptied', () => {
     const { state } = playOut(newDraft());
     for (const queue of state.queues) expect(queue).toEqual([]);

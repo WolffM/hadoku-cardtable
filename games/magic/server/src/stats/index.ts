@@ -30,6 +30,8 @@ import type { KeyBook } from '@hadoku/game-server/stats/keys';
 import { buildMatchReport, buildSeriesReport, type MatchStart, type SeatStart, type SeriesSeatStart } from './report.js';
 import type { StatsReporter } from '@hadoku/game-server/stats/reporter';
 import { BUILT_ID_PREFIX, type MagicUserDoc, type MagicUserStore } from '../users/index.js';
+import { matchCardSeatOf, type MatchCardRecord, type MatchCardStore } from '../history/matches.js';
+import type { MatchFacts } from './facts.js';
 
 export { createKeyBook, type KeyBook } from '@hadoku/game-server/stats/keys';
 export { statsPoolOf, summarizeDeck, type DeckSummary, type MatchStart } from './report.js';
@@ -64,6 +66,11 @@ export function createMatchStats(deps: {
 		users: Pick<MagicUserStore, 'update'>;
 		userOf(roomId: string, memberId: string): string | null;
 	};
+	/** Where the match card record is kept, and who holds a room member's seat. Absent: nothing is kept. */
+	cards?: {
+		store: Pick<MatchCardStore, 'append'>;
+		userOf(roomId: string, memberId: string): string | null;
+	};
 }): MatchStats {
 	const now = deps.now ?? Date.now;
 	/** Each person's seat with a deck id, or a built deck's text: that deck was played now. Never in the way of the report. */
@@ -87,6 +94,42 @@ export function createMatchStats(deps: {
 				.catch((err: unknown) => deps.log({ evt: 'last-played-failed', matchId: match.id, deckId: known, reason: (err as Error).message }));
 		}
 	};
+	/** Every seat's deck and played cards, kept on our own disk. Never in the way of the report. */
+	const keepCards = (facts: MatchFacts, input: MatchStartInput): void => {
+		const cards = deps.cards;
+		if (cards === undefined) return;
+		const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+		const record: MatchCardRecord = {
+			v: 1,
+			matchId: facts.matchId,
+			roomId: input.roomId ?? null,
+			startedAt: input.startedAt,
+			endedAt: facts.endedAt,
+			pool: input.mode,
+			source: str(input.attrs.source),
+			cube: str(input.attrs.cube),
+			set: str(input.attrs.set),
+			draftId: str(input.attrs.draftId),
+			eventId: str(input.attrs.event),
+			turns: facts.turns,
+			endReason: facts.endReason,
+			seats: facts.seats.map((f) => {
+				const s = input.seats[f.seat];
+				const userId = s === undefined || s.ai || s.memberId === null || input.roomId === undefined ? null : cards.userOf(input.roomId, s.memberId);
+				return matchCardSeatOf({
+					seat: f.seat,
+					kind: (s?.ai ?? f.ai) ? 'bot' : userId === null ? 'guest' : 'user',
+					userId,
+					displayName: s?.displayName ?? f.name,
+					placement: f.placement,
+					colors: s?.deck?.colors ?? [],
+					deckText: s?.deckText ?? null,
+					played: f.played,
+				});
+			}),
+		};
+		cards.store.append(record).catch((err: unknown) => deps.log({ evt: 'match-cards-failed', matchId: facts.matchId, reason: (err as Error).message }));
+	};
 	/** Forge's AI, a member with a key the book holds (a user), or one without (a guest). */
 	const kindOf = (ai: boolean, memberId: string | null): Pick<SeatStart, 'kind' | 'userKey'> => {
 		if (ai) return { kind: 'bot' };
@@ -105,6 +148,13 @@ export function createMatchStats(deps: {
 				const seats = input.seats.map(({ ai, memberId, deckText: _deckText, ...rest }): SeatStart => ({ ...rest, ...kindOf(ai, memberId) }));
 				const start: MatchStart = { ...input, seats };
 				const facts = matchFacts(match);
+				if (facts !== null) {
+					try {
+						keepCards(facts, input);
+					} catch (err) {
+						deps.log({ evt: 'match-cards-failed', matchId: match.id, reason: (err as Error).message });
+					}
+				}
 				const report = facts === null ? null : buildMatchReport(facts, start);
 				if (report === null) {
 					deps.log({ evt: 'stats-skipped', matchId: match.id, reason: 'the result could not be read' });

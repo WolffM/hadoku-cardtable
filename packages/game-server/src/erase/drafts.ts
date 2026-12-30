@@ -19,9 +19,10 @@ export interface SeatRecords {
 	move(renames: ReadonlyMap<string, string>): Promise<number>;
 }
 
-export function draftsEraseStep(store: SeatRecords): EraseStep {
+/** `what` names the step in the erase's summary: a game keeping more than one such record registers one step each. */
+export function draftsEraseStep(store: SeatRecords, what = 'drafts'): EraseStep {
 	return {
-		what: 'drafts',
+		what,
 		erase: ({ userId }) => store.anonymise(new Set([userId])),
 		merge: ({ from, into }) => store.move(new Map([[from.userId, into.userId]])),
 	};

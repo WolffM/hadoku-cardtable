@@ -10,6 +10,7 @@ import { tierOf, userIdOf } from '@hadoku/game-server/edge-auth';
 import { statsReporterFor } from '@hadoku/game-server/stats/reporter';
 import { createKeyBook, createMatchStats } from '../stats/index.js';
 import { magicUserStore } from '../users/index.js';
+import { matchCardStore } from '../history/index.js';
 import type { CardtablePlugin } from './state.js';
 
 export const statsPlugin: CardtablePlugin = {
@@ -30,12 +31,17 @@ export const statsPlugin: CardtablePlugin = {
 		// so a match taken back after a restart is reported too. Built before the lobby, which reports
 		// every series result (`onSeriesEnd`) from its first sweep on.
 		const statsLog = jsonLogger('cardtable-stats');
+		// The userId the room keeps for a seat's member, one who has since left the room too.
+		const userOf = (roomId: string, memberId: string): string | null =>
+			[...state.lobby.usersOf(roomId), ...state.lobby.departedOf(roomId)].find((u) => u.memberId === memberId)?.userId ?? null;
 		state.matchStats = createMatchStats({
 			keys: state.statsKeys,
 			log: statsLog,
 			startOf: (match) => state.tables.matchStart(match),
 			// "Last played", in each player's own document (`users/`), by the userId the room keeps for the seat.
-			played: { users: magicUserStore(), userOf: (roomId, memberId) => state.lobby.usersOf(roomId).find((u) => u.memberId === memberId)?.userId ?? null },
+			played: { users: magicUserStore(), userOf },
+			// Every seat's deck and played cards, for the cube card statistics (`history/matches.ts`).
+			cards: { store: matchCardStore(), userOf },
 			reporter: statsReporterFor(CONFIG, 'CARDTABLE_SERVICE_KEY', 'cardtable', statsLog),
 		});
 		return {

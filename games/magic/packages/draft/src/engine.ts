@@ -50,6 +50,17 @@ import { actionsOf, HOOKS } from './actions/index.ts';
 import { putPackLast, STEP_MARK, type Draft, type DraftAsk, type PackMark, type PickedEvent, type SeatEffect } from './actions/kit.ts';
 import { derive, shuffle, type Rng } from './rng.ts';
 
+/** One pick in {@link DraftState.pickLog}: a pick that took two cards logs both, at one pick number. */
+export interface DraftPickEntry {
+  cardId: string;
+  /** 1-based: the pack number. */
+  round: number;
+  /** 1-based, within the round: the seat's pick count, as `roundPicks` counts it. */
+  pick: number;
+  /** How many cards the pack held when the pick was made, the picked card among them. */
+  packLeft: number;
+}
+
 /** One seat's human occupant, as the caller describes it at creation. */
 export interface HumanSeat {
   participantId: string;
@@ -154,6 +165,14 @@ export interface DraftState {
   roundCards: number[];
   /** What each seat has taken, in pick order. Index === SeatId. */
   pools: DraftCard[][];
+  /**
+   * Every pick each seat made, as it was made: which card, in which round, at which pick, from a
+   * pack of how many. Index === SeatId. `pools` is not this: a card's draft action can swap a card
+   * out of a pool or take two at once, so a pool's order says nothing exact about when a card went.
+   * The draft record (`history/`) reads it. A draft saved before it existed starts it empty, and one
+   * saved mid-draft starts it partway, so a log whose first entry is not round 1's pick 1 is partial.
+   */
+  pickLog: DraftPickEntry[][];
   /**
    * The `cardId`s each seat drafted face up and still holds face up, in pick
    * order (`actions/`). Index === SeatId. Public, unlike the pool around them.
@@ -313,6 +332,7 @@ type ActionFields = Pick<
   | 'roundSizes'
   | 'roundSteps'
   | 'burned'
+  | 'pickLog'
 >;
 
 /**
@@ -346,6 +366,7 @@ export function withDraftDefaults<
     roundSizes: state.roundSizes ?? Array.from({ length: state.packCount }, () => state.packSize),
     roundSteps: state.roundSteps ?? Array.from({ length: state.packCount }, () => null),
     burned: state.burned ?? perSeat(() => []),
+    pickLog: state.pickLog ?? perSeat(() => []),
   };
 }
 
@@ -638,6 +659,8 @@ export function pick(state: DraftState, seatId: SeatId, cardId: string, options:
 
   d.pools[seatId] = [...(d.pools[seatId] ?? []), ...taken];
   d.roundPicks[seatId] = (d.roundPicks[seatId] ?? 0) + 1;
+  const pickLog = (d.pickLog[seatId] ??= []);
+  for (const c of taken) pickLog.push({ cardId: c.cardId, round: d.packNumber, pick: d.roundPicks[seatId], packLeft: pack.length });
   // Every card of the pack that did not stay in it was drafted, wherever a use then sent it.
   const drafted = pack.filter((c) => !rest.includes(c)).length;
   d.roundCards[seatId] = (d.roundCards[seatId] ?? 0) + drafted;

@@ -29,6 +29,7 @@ import { createKeyBook, createMatchStats, summarizeDeck, type MatchStart } from 
 import { buildMatchReport } from './report.js';
 import type { PoolSource } from '@hadoku/shared';
 import { REPO_ROOT } from '../root.js';
+import type { MatchCardRecord } from '../history/matches.js';
 
 const TRANSCRIPT = loadTranscript();
 
@@ -183,6 +184,32 @@ describe('what a finished match is read as', () => {
 		for (const s of h.match.seats) expect(s).not.toHaveProperty('tally');
 		expect([...h.match.session.tally.play.keys()].sort()).toEqual([0, 1]);
 		expect(matchFacts(h.match)!.seats[0]!.play).toMatchObject({ cardsDrawn: 2, spellsCast: 1 });
+	});
+
+	it("names the cards each player played: on the stack or the battlefield, by owner, no token, a face-down card once it is named", () => {
+		const h = harness();
+		const zone = (v: string) => ({ t: 'enum', c: 'forge.game.zone.ZoneType', v });
+		const card = (id: number, owner: number, z: string, props: Record<string, unknown> = {}) => ({
+			[deltaKey(DELTA_TYPE.card, id)]: { _type: DELTA_TYPE.card, _id: id, Owner: int(owner), Controller: int(owner), Zone: zone(z), ...props },
+		});
+		const name = (v: string) => ({ Name: { t: 'str', v } });
+		h.host.push(
+			...delta({}, { ...card(9001, 0, 'Battlefield', name('Forest')), ...card(9002, 0, 'Library', name('Island')), ...card(9003, 1, 'Stack', name('Lightning Bolt')) }),
+			// A token is nobody's card; a card taken by the other player is still its owner's.
+			...delta({}, { ...card(9004, 0, 'Battlefield', { ...name('Goblin'), Token: { t: 'bool', v: true } }), ...card(9005, 1, 'Battlefield', { ...name('Grizzly Bears'), Controller: int(0) }) }),
+			// Face down on the stack, named once it turns up.
+			...delta({}, card(9006, 0, 'Stack')),
+			...delta({ [deltaKey(DELTA_TYPE.card, 9006)]: { _type: DELTA_TYPE.card, _id: 9006, Zone: zone('Battlefield'), ...name('Den Protector') } }),
+			// Left the battlefield: still played.
+			...delta({ [deltaKey(DELTA_TYPE.card, 9001)]: { _type: DELTA_TYPE.card, _id: 9001, Zone: zone('Graveyard') } }),
+			...delta(player(1, { Life: int(0), HasLost: { t: 'bool', v: true } })),
+		);
+		h.host.push({ t: 'gameover', winner: 'Seat 1' });
+		const facts = matchFacts(h.match)!;
+		expect(facts.seats.map((s) => s.played)).toEqual([
+			['Forest', 'Den Protector'],
+			['Lightning Bolt', 'Grizzly Bears'],
+		]);
 	});
 
 	it('a concede is the end reason, whatever the board says', () => {
@@ -370,6 +397,55 @@ describe('who a report names', () => {
 			['guest', undefined],
 		]);
 		expect(JSON.stringify(logs)).not.toContain('k-alice');
+	});
+
+	it("keeps every seat's deck card by card and the cards it played, the AI's too, in the match card record", async () => {
+		const kept: MatchCardRecord[] = [];
+		const h = harness();
+		const dck = (main: string, side: string) => `[metadata]\nName=A deck\n[Main]\n${main}\n[Sideboard]\n${side}\n`;
+		const stats = createMatchStats({
+			keys: createKeyBook(),
+			log: () => undefined,
+			reporter: reporterInto([], () => undefined, ''),
+			startOf: () => ({
+				mode: 'draft',
+				roomId: 'r-room1',
+				startedAt: 0,
+				attrs: { source: 'cube', cube: 'cc-test', draftId: 'r-room1', event: 'r-room1-1000' },
+				seats: [
+					{ ai: false, memberId: 'fk:alice', displayName: 'Alice', deck: { name: 'A deck', colors: ['G'], cards: 3, basicLands: 2 }, deckText: dck('2 Forest\n1 Bala Ged Recovery // Bala Ged Sanctuary|ZNR', '1 Island') },
+					{ ai: true, memberId: null, deck: { name: 'A deck', colors: ['R'], cards: 1, basicLands: 0 }, deckText: dck('1 Lightning Bolt', '') },
+				],
+			}),
+			cards: { store: { append: async (r) => void kept.push(r) }, userOf: (roomId, memberId) => (roomId === 'r-room1' && memberId === 'fk:alice' ? 'user-alice' : null) },
+		});
+		const zone = (v: string) => ({ t: 'enum', c: 'forge.game.zone.ZoneType', v });
+		const card = (id: number, owner: number, z: string, n: string) => ({
+			[deltaKey(DELTA_TYPE.card, id)]: { _type: DELTA_TYPE.card, _id: id, Owner: int(owner), Zone: zone(z), Name: { t: 'str', v: n } },
+		});
+		h.host.push(
+			// The back face of a double-faced card counts as the card the deck lists.
+			...delta({}, { ...card(9101, 0, 'Battlefield', 'Bala Ged Sanctuary'), ...card(9102, 1, 'Stack', 'Lightning Bolt') }),
+			...delta(player(1, { Life: int(0), HasLost: { t: 'bool', v: true } })),
+		);
+		h.host.push({ t: 'gameover', winner: 'Seat 1' });
+		stats.gameOver(h.match);
+		await vi.waitFor(() => expect(kept).toHaveLength(1));
+		expect(kept[0]).toMatchObject({ v: 1, matchId: h.match.id, roomId: 'r-room1', pool: 'draft', source: 'cube', cube: 'cc-test', set: null, draftId: 'r-room1', eventId: 'r-room1-1000', endReason: 'life' });
+		expect(kept[0]!.seats).toEqual([
+			{
+				seat: 0,
+				kind: 'user',
+				userId: 'user-alice',
+				displayName: 'Alice',
+				placement: 1,
+				colors: ['G'],
+				main: [['Forest', 2], ['Bala Ged Recovery // Bala Ged Sanctuary', 1]],
+				side: [['Island', 1]],
+				played: ['Bala Ged Recovery // Bala Ged Sanctuary'],
+			},
+			{ seat: 1, kind: 'bot', userId: null, displayName: 'Seat 2', placement: 2, colors: ['R'], main: [['Lightning Bolt', 1]], side: [], played: ['Lightning Bolt'] },
+		]);
 	});
 
 	it('skips a match no room started, and says so', () => {

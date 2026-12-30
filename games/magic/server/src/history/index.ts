@@ -1,6 +1,6 @@
 /**
  * Magic's draft record (`drafts.ts`): `<stateDir>/history/drafts.jsonl` (`CONFIG.dataDir` is the
- * state dir when one is set).
+ * state dir when one is set), and its match card record (`matches.ts`), `matches.jsonl` beside it.
  *
  * One store per process, opened on first use, the way `users/index.ts` holds the user store, so
  * every reader (the socket's finished draft, a closed room's abandoned one, the pools' usage, the
@@ -29,9 +29,11 @@ import { jsonLogger } from '@hadoku/service-kernel/log';
 import { stateOf, type DraftRoom, type DraftRooms } from '../room/draftRooms.js';
 import type { Lobby } from '../room/lobby.js';
 import { podOfDraftId } from '../room/pods.js';
+import { createMatchCardStore, type MatchCardStore } from './matches.js';
 import { createDraftRecordStore, draftRecordOf, draftSourceOf, poolSourceOfKey, type DraftRecord, type DraftRecordStore, type DraftSource } from './drafts.js';
 
 export * from './drafts.js';
+export * from './matches.js';
 
 type Log = (entry: Record<string, unknown>) => void;
 
@@ -52,6 +54,14 @@ export function draftRecordStore(): DraftRecordStore {
  */
 export function useDraftRecordStore(store: DraftRecordStore | null): void {
 	shared = store;
+}
+
+let sharedMatches: MatchCardStore | null = null;
+
+/** The process's match card record (`matches.ts`), under the state dir beside the draft record. */
+export function matchCardStore(): MatchCardStore {
+	sharedMatches ??= createMatchCardStore(join(CONFIG.dataDir, 'history'), log);
+	return sharedMatches;
 }
 
 type NameOf = (src: PoolSource) => string;

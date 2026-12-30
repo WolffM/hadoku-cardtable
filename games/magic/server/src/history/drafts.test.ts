@@ -146,10 +146,12 @@ describe('a draft completed through the socket', () => {
 		await waitUntil(() => views.length > 0, 'the owner to be seated', 20_000);
 
 		// The owner picks the first card of every pack; at `botPickMs: 0` the bots catch up within each pick.
+		const picked: string[] = [];
 		for (let picks = 0; picks < 45; picks++) {
 			await waitUntil(() => views.at(-1)?.viewer.kind === 'seat' && (views.at(-1)!.viewer as { pack: DraftCard[] }).pack.length > 0, `pack ${picks + 1}`, 20_000);
 			const before = views.length;
 			const pack = (views.at(-1)!.viewer as { pack: DraftCard[] }).pack;
+			picked.push(pack[0]!.name);
 			peer.emit(DRAFT_CHANNEL.clientToServer, pickCard(roomId, pack[0]!.cardId));
 			await waitUntil(() => views.length > before, `pick ${picks + 1} to land`, 20_000);
 		}
@@ -165,8 +167,15 @@ describe('a draft completed through the socket', () => {
 		expect(record.rounds).toEqual([0, 1, 2].map(() => ({ kind: 'cube', cubeId: CUBE_ID, name: CUBE_NAME, origin: 'shortlist' })));
 		expect(record.seats).toHaveLength(8);
 		expect(record.seats.map((s) => s.picks)).toEqual(Array(8).fill(15 * 3));
-		expect(record.seats[0]).toEqual({ kind: 'user', userId: OWNER_USER, displayName: 'w127 owner', picks: 45 });
-		expect(record.seats.slice(1).every((s) => s.kind === 'bot' && s.userId === null)).toBe(true);
+		const { taken, ...owner0 } = record.seats[0]!;
+		expect(owner0).toEqual({ kind: 'user', userId: OWNER_USER, displayName: 'w127 owner', picks: 45 });
+		// The owner's every pick, exactly as it was made; no bot's are kept.
+		expect(taken?.exact).toBe(true);
+		expect(taken?.cards.map((c) => c.name)).toEqual(picked);
+		expect(taken?.cards.map((c) => `${c.round}:${c.pick}:${c.packLeft}`)).toEqual(
+			Array.from({ length: 45 }, (_, i) => `${Math.floor(i / 15) + 1}:${(i % 15) + 1}:${15 - (i % 15)}`),
+		);
+		expect(record.seats.slice(1).every((s) => s.kind === 'bot' && s.userId === null && s.taken === undefined)).toBe(true);
 		expect(record.eventId).toMatch(/^r-[0-9a-f]+-\d{13}$/);
 		expect(roomsMod.stateOf(room).status).toBe('complete');
 		expect(record.durationMs).toBe(record.endedAt - record.startedAt);
@@ -316,3 +325,37 @@ describe("a format's draft, recorded", () => {
 	});
 });
 
+
+describe("a seat's picks, rebuilt from its pool", () => {
+	it("a draft saved before the pick log: each card's round off its dealt id, its pick its place in that round, and marked inexact", () => {
+		const card = (cardId: string, name: string): DraftCard => ({ cardId, name, manaCost: [], manaValue: 0, colors: [], typeLine: 'Instant', oracleText: '', setCode: 'TST', collectorNumber: '1', rarity: 'common' }) as DraftCard;
+		const state = {
+			packCount: 2,
+			packSize: 3,
+			roundSizes: [3, 3],
+			pickLog: [[]],
+			pools: [[card('a#0:0:0', 'A'), card('b#0:1:2', 'B'), card('c#1:0:1', 'C')]],
+			burned: [[]],
+		} as unknown as Parameters<typeof history.takenOf>[0];
+		expect(history.takenOf(state, 0)).toEqual({
+			exact: false,
+			cards: [
+				{ name: 'A', round: 1, pick: 1, packLeft: 3 },
+				{ name: 'B', round: 1, pick: 2, packLeft: 2 },
+				{ name: 'C', round: 2, pick: 1, packLeft: 3 },
+			],
+		});
+	});
+
+	it('a pick log that starts partway (a draft saved mid-way before it existed) is not trusted', () => {
+		const state = {
+			packCount: 1,
+			packSize: 3,
+			pickLog: [[{ cardId: 'b#0:0:1', round: 1, pick: 2, packLeft: 2 }]],
+			pools: [[{ cardId: 'a#0:0:0', name: 'A' }, { cardId: 'b#0:0:1', name: 'B' }]],
+			burned: [[]],
+		} as unknown as Parameters<typeof history.takenOf>[0];
+		expect(history.takenOf(state, 0).exact).toBe(false);
+		expect(history.takenOf(state, 0).cards.map((c) => c.pick)).toEqual([1, 2]);
+	});
+});
