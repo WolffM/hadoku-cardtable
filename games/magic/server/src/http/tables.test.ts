@@ -1459,6 +1459,91 @@ describe('a room table', () => {
 		expect(h.specs).toEqual([]);
 	});
 
+	/** `PUT …/ai-deck`: the table's one player picks the AI's deck; `{ deck: null }` is Random again. */
+	const pickAiDeck = (h: Harness, user: string, deck: unknown, roomId = ROOM) =>
+		call(h, 'PUT', `/api/tables/rooms/${roomId}/ai-deck`, { deck }, edgeHeaders(user));
+	const myAiDeck = (body: Record<string, unknown>): string | null => ((body.you as { aiDeck?: string | null }).aiDeck ?? null);
+
+	it("the table's one player picks the AI's deck, and Play the AI plays it (rhomancer, #371)", async () => {
+		const h = await boot({ cards: ezuriFacts, builtDecks: async (who) => (who === 'alice' ? [{ dck: EZURI_TWO_DCK }, { dck: EZURI_DCK }] : null) });
+		await commanderTable(h);
+		const picked = await pickAiDeck(h, 'alice', { dck: EZURI_TWO_DCK });
+		expect(picked.status).toBe(200);
+		expect(myAiDeck(picked.body)).toBe('Ezuri Elves Two');
+		expect((await startSolo(h)).status).toBe(201);
+		expect(h.specs[0]?.seats.map((s) => s.deck)).toEqual([EZURI_DCK, EZURI_TWO_DCK]);
+	});
+
+	it("the pick may be the deck the player plays themselves, which the draw leaves out", async () => {
+		const h = await boot({ cards: ezuriFacts, builtDecks: async (who) => (who === 'alice' ? [{ dck: EZURI_TWO_DCK }, { dck: EZURI_DCK }] : null) });
+		await commanderTable(h);
+		expect((await pickAiDeck(h, 'alice', { dck: EZURI_DCK })).status).toBe(200);
+		expect((await startSolo(h)).status).toBe(201);
+		expect(h.specs[0]?.seats.map((s) => s.deck)).toEqual([EZURI_DCK, EZURI_DCK]);
+	});
+
+	it("{ deck: null } is Random again: the pick is cleared and the start draws", async () => {
+		const h = await boot({ cards: ezuriFacts, builtDecks: async (who) => (who === 'alice' ? [{ dck: EZURI_TWO_DCK }, { dck: EZURI_DCK }] : null) });
+		await commanderTable(h);
+		expect((await pickAiDeck(h, 'alice', { dck: EZURI_DCK })).status).toBe(200);
+		const cleared = await pickAiDeck(h, 'alice', null);
+		expect(cleared.status).toBe(200);
+		expect(myAiDeck(cleared.body)).toBeNull();
+		expect((await startSolo(h)).status).toBe(201);
+		// The draw leaves out the deck alice plays: Ezuri Elves Two.
+		expect(h.specs[0]?.seats[1]?.deck).toBe(EZURI_TWO_DCK);
+	});
+
+	it("an AI deck that is not legal under the room's rules is refused by name, and nothing is picked", async () => {
+		const h = await boot({ cards: ezuriFacts });
+		await commanderTable(h);
+		const res = await pickAiDeck(h, 'alice', { dck: '[metadata]\nName=Ezuri Elves\n[Commander]\n1 Smokestack\n[Main]\n99 Forest\n' });
+		expect(res.status).toBe(422);
+		expect(String(res.body.error)).toMatch(/^the AI's deck "Ezuri Elves" is not legal in .+$/);
+		expect(myAiDeck((await view(h, 'alice')).body)).toBeNull();
+	});
+
+	it("only the table's one seated player picks the AI's deck", async () => {
+		const h = await boot({ cards: ezuriFacts });
+		await commanderTable(h);
+		expect((await pickAiDeck(h, 'bob', { dck: EZURI_TWO_DCK })).status).toBe(409);
+		expect(myAiDeck((await view(h, 'alice')).body)).toBeNull();
+	});
+
+	it("a pick the room's rules no longer allow is refused at the start, naming the pool, and no match is made", async () => {
+		const h = await boot({ cards: ezuriFacts });
+		const room = openRoom(h);
+		room.settings.ruleset = ruleset({ deck: { command: 'commander', minMain: 100, maxMain: 100, maxCopies: 1 } });
+		expect((await putDeck(h, 'alice', { deck: { dck: EZURI_DCK } })).status).toBe(200);
+		expect((await pickAiDeck(h, 'alice', { dck: EZURI_TWO_DCK })).status).toBe(200);
+		room.settings.ruleset = ruleset({ deck: { command: 'commander', minMain: 100, maxMain: 100, maxCopies: 1, banned: ['Llanowar Elves'] } });
+		const res = await startSolo(h);
+		expect(res.status).toBe(422);
+		expect(String(res.body.error)).toMatch(/^the AI's deck "Ezuri Elves Two" is not legal in .+$/);
+		expect(h.specs).toEqual([]);
+	});
+
+	it("a picked AI deck stays through a series and the next one, where a drawn one would be drawn again", async () => {
+		const h = await boot({ cards: ezuriFacts, builtDecks: async (who) => (who === 'alice' ? [{ dck: EZURI_TWO_DCK }, { dck: EZURI_DCK }] : null) });
+		await commanderTable(h);
+		expect((await pickAiDeck(h, 'alice', { dck: EZURI_DCK })).status).toBe(200);
+		const startBot = async () => {
+			const before = h.hosts.length;
+			const pending = call(h, 'POST', '/api/play/matches', { room: ROOM, bot: true }, edgeHeaders('alice'));
+			await untilHost(h, before + 1, pending);
+			if (h.hosts.length > before) (h.hosts.at(-1) as ReplayHost).push(...OPENING);
+			return pending;
+		};
+		expect((await startBot()).status).toBe(201);
+		expect(h.specs.at(-1)?.seats[1]?.deck).toBe(EZURI_DCK);
+		(h.hosts.at(-1) as ReplayHost).push({ t: 'gameover', winner: 'user-alice' });
+		await view(h, 'alice');
+		// A new series from the room, where a drawn bot deck would be drawn again.
+		expect((await startBot()).status).toBe(201);
+		expect(h.lobby.room(ROOM)?.tables[0]?.series).toMatchObject({ length: 1, games: [] });
+		expect(h.specs.at(-1)?.seats[1]?.deck, 'the pick, not a draw').toBe(EZURI_DCK);
+	});
+
 	it("refuses to start a table whose commander is no card, before a match is made", async () => {
 		const h = await boot({ cards: smokestackOnly });
 		const room = openRoom(h);
@@ -2009,7 +2094,7 @@ describe('a room table', () => {
 		// Carol sees the table, as a member of the room who is not playing — and she
 		// is not its leader either, which alice is.
 		const seen = await view(h, 'carol');
-		expect(seen.body.you).toEqual({ player: false, leader: false, deck: null });
+		expect(seen.body.you).toEqual({ player: false, leader: false, deck: null, aiDeck: null });
 		expect(players(seen.body).map((p) => p.you)).toEqual([false, false]);
 	});
 
@@ -2029,7 +2114,7 @@ describe('a room table', () => {
 			h.lobby.open(ROOM, THREE);
 			const sat = await sit(h, 'carol');
 			expect(sat.status).toBe(200);
-			expect(sat.body.you).toEqual({ player: true, leader: false, deck: null });
+			expect(sat.body.you).toEqual({ player: true, leader: false, deck: null, aiDeck: null });
 			expect(players(sat.body)).toEqual([{ seat: 0, name: 'user-carol', you: true, ready: false, deck: null }]);
 			expect(locked(sat.body)).toBe(false);
 			// Bob loads a deck without sitting first: that still takes the next seat,
@@ -2045,7 +2130,7 @@ describe('a room table', () => {
 			]);
 			// Alice, the third, is refused a seat and sees herself as no player.
 			expect(await sit(h, 'alice')).toMatchObject({ status: 409, body: { error: 'this table already has two players' } });
-			expect((await view(h, 'alice')).body.you).toEqual({ player: false, leader: true, deck: null });
+			expect((await view(h, 'alice')).body.you).toEqual({ player: false, leader: true, deck: null, aiDeck: null });
 			// Sitting again is a no-op answer, not a refusal.
 			expect((await sit(h, 'carol')).status).toBe(200);
 		});
@@ -2058,7 +2143,7 @@ describe('a room table', () => {
 			// One ready player is not a lock: alice, ready, may still stand.
 			const stood = await stand(h, 'alice');
 			expect(stood.status).toBe(200);
-			expect(stood.body.you).toEqual({ player: false, leader: true, deck: null });
+			expect(stood.body.you).toEqual({ player: false, leader: true, deck: null, aiDeck: null });
 			expect(players(stood.body).map((p) => p.name)).toEqual(['user-bob']);
 			// Her seat is free for the next person, and bob stays in his.
 			expect(players((await sit(h, 'carol')).body).map((p) => [p.seat, p.name])).toEqual([
@@ -2707,9 +2792,9 @@ describe('a room table', () => {
 		expect(seen.map((r) => (r.body.you as { leader: boolean }).leader)).toEqual([true, false, false]);
 		// The flag is the room's leader and nothing else: alice leads without a deck.
 		expect(seen.map((r) => r.body.you)).toEqual([
-			{ player: false, leader: true, deck: null },
-			{ player: false, leader: false, deck: null },
-			{ player: false, leader: false, deck: null },
+			{ player: false, leader: true, deck: null, aiDeck: null },
+			{ player: false, leader: false, deck: null, aiDeck: null },
+			{ player: false, leader: false, deck: null, aiDeck: null },
 		]);
 	});
 
