@@ -195,7 +195,18 @@ export function cdnUrlFor(key: string, cdnBase: string = CDN_BASE): string {
 }
 
 /**
- * Scryfall's sharded image path: `<size>/<front|back>/<id[0]>/<id[1]>/<id>.jpg`.
+ * Each size as the file Scryfall serves for it: `normal` is still its JPEG (the API's `jpeg`), and
+ * `small` and `large` are the WebPs that replaced theirs, at the same pixels (`thumb` 146x204,
+ * `display` 672x936). Scryfall stopped serving the small and large JPEGs on 2027-01-01.
+ */
+const SCRYFALL_VERSIONS: Record<ArtImageSize, { readonly path: string; readonly ext: string }> = {
+  small: { path: 'thumb', ext: 'webp' },
+  normal: { path: 'normal', ext: 'jpg' },
+  large: { path: 'display', ext: 'webp' },
+};
+
+/**
+ * Scryfall's sharded image path: `<version>/<front|back>/<id[0]>/<id[1]>/<id>.<ext>`.
  *
  * Deterministic, so nothing has to be looked up and no request is made to find
  * out where an image lives. Returns `null` for an id that is not a
@@ -207,7 +218,8 @@ function scryfallArtUrl(artId: string, size: ArtImageSize): string | null {
   const back = artId.endsWith(BACK_FACE);
   const id = back ? artId.slice(0, -BACK_FACE.length) : artId;
   if (!SCRYFALL_ID_PATTERN.test(id)) return null;
-  return `${SCRYFALL_IMAGE_BASE}/${size}/${back ? 'back' : 'front'}/${id[0]}/${id[1]}/${id}.jpg`;
+  const { path, ext } = SCRYFALL_VERSIONS[size];
+  return `${SCRYFALL_IMAGE_BASE}/${path}/${back ? 'back' : 'front'}/${id[0]}/${id[1]}/${id}.${ext}`;
 }
 
 /**

@@ -100,14 +100,14 @@ describe('GET /api/art/<id>: where every card image comes from', () => {
 	it("sends a card the mirror lacks, or a size it does not copy, to Scryfall's image", async () => {
 		const other = '7bf864db-4754-433d-9d77-6695f78f6c09';
 		expect((await get(`/api/art/${other}/back`)).headers.get('location')).toBe(`https://cards.scryfall.io/normal/back/7/b/${other}.jpg`);
-		expect((await get(`/api/art/${ID}?size=small`)).headers.get('location')).toBe(`https://cards.scryfall.io/small/front/5/9/${ID}.jpg`);
+		expect((await get(`/api/art/${ID}?size=small`)).headers.get('location')).toBe(`https://cards.scryfall.io/thumb/front/5/9/${ID}.webp`);
 	});
 
 	it('sends our own token art to its one CDN copy at every size, since Scryfall has none of it', () => {
 		const TOKEN = 'cccccccc-0000-4000-8000-000000000001';
 		const keys: ArtKeys = { keyFor: (id) => (id === TOKEN || id === ID ? KEY : undefined), settled: async () => undefined };
 		for (const size of ['small', 'normal', 'large'] as const) expect(artLocation(TOKEN, size, keys, new Set([TOKEN])), size).toBe(`https://cdn.hadoku.me/${KEY}`);
-		expect(artLocation(ID, 'small', keys, new Set([TOKEN])), 'a mirrored card at another size').toBe(`https://cards.scryfall.io/small/front/5/9/${ID}.jpg`);
+		expect(artLocation(ID, 'small', keys, new Set([TOKEN])), 'a mirrored card at another size').toBe(`https://cards.scryfall.io/thumb/front/5/9/${ID}.webp`);
 	});
 
 	it('only ever sends a browser to our CDN or Scryfall, never to our own origin', async () => {

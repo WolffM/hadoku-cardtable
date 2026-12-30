@@ -85,14 +85,11 @@ describe('resolveArtUrl — case 2, scryfall entry or no entry at all', () => {
     expect(resolveArtUrl(ID_ABSENT, MANIFEST)).toBe(scryfallUrl(ID_ABSENT));
   });
 
-  it('defaults to normal, and passes the other sizes through', () => {
-    expect(resolveArtUrl(ID_ABSENT, MANIFEST)).toBe(scryfallUrl(ID_ABSENT, 'normal'));
-    expect(resolveArtUrl(ID_ABSENT, MANIFEST, { size: 'small' })).toBe(
-      scryfallUrl(ID_ABSENT, 'small'),
-    );
-    expect(resolveArtUrl(ID_ABSENT, MANIFEST, { size: 'large' })).toBe(
-      scryfallUrl(ID_ABSENT, 'large'),
-    );
+  it('defaults to the normal JPEG, and asks for the other sizes as the WebPs that replace them', () => {
+    // Scryfall serves no small or large JPEG from 2027-01-01; thumb (146x204) and display (672x936) are their sizes.
+    expect(resolveArtUrl(ID_ABSENT, MANIFEST)).toBe(`${SCRYFALL_IMAGE_BASE}/normal/front/4/d/${ID_ABSENT}.jpg`);
+    expect(resolveArtUrl(ID_ABSENT, MANIFEST, { size: 'small' })).toBe(`${SCRYFALL_IMAGE_BASE}/thumb/front/4/d/${ID_ABSENT}.webp`);
+    expect(resolveArtUrl(ID_ABSENT, MANIFEST, { size: 'large' })).toBe(`${SCRYFALL_IMAGE_BASE}/display/front/4/d/${ID_ABSENT}.webp`);
   });
 
   it('shards on the id, not on a fixed prefix', () => {
@@ -254,7 +251,7 @@ describe("resolveArtUrl — a back face's art id", () => {
 
   it("builds Scryfall's back image for the same card", () => {
     expect(resolveArtUrl(back, MANIFEST)).toBe(`${SCRYFALL_IMAGE_BASE}/normal/back/4/d/${ID_ABSENT}.jpg`);
-    expect(resolveArtUrl(back, MANIFEST, { size: 'large' })).toBe(`${SCRYFALL_IMAGE_BASE}/large/back/4/d/${ID_ABSENT}.jpg`);
+    expect(resolveArtUrl(back, MANIFEST, { size: 'large' })).toBe(`${SCRYFALL_IMAGE_BASE}/display/back/4/d/${ID_ABSENT}.webp`);
   });
 
   it('is repointed by its own manifest row, leaving the front alone', () => {
