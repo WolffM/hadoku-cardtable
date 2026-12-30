@@ -61,6 +61,8 @@ export const MatchCardRecordSchema = z.strictObject({
 	endReason: z.string().nullable(),
 	seats: z.array(MatchCardSeatSchema),
 	backfilled: z.literal(true).optional(),
+	/** No board stream of the game survives (its winner came from the stats store), so every seat's `played` is empty for want of one, not because nothing was played. */
+	playedUnknown: z.literal(true).optional(),
 });
 export type MatchCardRecord = z.infer<typeof MatchCardRecordSchema>;
 

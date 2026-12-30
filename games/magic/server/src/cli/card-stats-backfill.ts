@@ -9,6 +9,15 @@
  *   npx tsx games/magic/server/src/cli/card-stats-backfill.ts --site prod|ppe [--only drafts|matches] [--write]
  *   npx tsx games/magic/server/src/cli/card-stats-backfill.ts --dir <state dir> [--only drafts|matches] [--write]
  *
+ *   … --results <file.jsonl>   the stats store's answers for the games with no public stream
+ *
+ * A game whose public stream is gone keeps its decks in its action log but not who won. The
+ * game-stats store does: `--results` names a file of its `GET /game-stats/api/v1/_games/cardtable/matches/<id>`
+ * answers, one per line, and each such game is kept from its header and that answer, `playedUnknown`
+ * (`history/backfill.ts`'s `matchCardRecordOfStoredResult`). Its seats' userIds come from the
+ * replay index (`recordings/.replay-index.json`). A game whose stream stops before it finished takes
+ * its winner from the same file, and keeps the cards its stream saw played.
+ *
  * `--only` backfills one record. A server older than the draft record's `taken` reads a rewritten
  * line as unreadable (kept, counted by nothing), so a site still on that build takes `--only matches`:
  * no build before the match card record reads `matches.jsonl` at all.
@@ -28,7 +37,7 @@ import { parseArgs } from 'node:util';
 import { gunzipSync } from 'node:zlib';
 import { atomicWriteFile } from '@hadoku/service-kernel/state';
 
-import { matchCardRecordOfRecording, withBackfilledPicks, type ActionsHeader, type DraftSnapshot } from '../history/backfill.js';
+import { matchCardRecordOfRecording, matchCardRecordOfStoredResult, withBackfilledPicks, type ActionsHeader, type DraftSnapshot, type StoredResult } from '../history/backfill.js';
 import { DRAFT_RECORDS_FILE, DraftRecordSchema, type DraftRecord } from '../history/drafts.js';
 import { createMatchCardStore, type MatchCardRecord } from '../history/matches.js';
 
@@ -39,7 +48,7 @@ function fail(message: string): never {
 	process.exit(1);
 }
 
-const { values } = parseArgs({ options: { site: { type: 'string' }, dir: { type: 'string' }, only: { type: 'string' }, write: { type: 'boolean', default: false } } });
+const { values } = parseArgs({ options: { site: { type: 'string' }, dir: { type: 'string' }, only: { type: 'string' }, results: { type: 'string' }, write: { type: 'boolean', default: false } } });
 if (values.only !== undefined && values.only !== 'drafts' && values.only !== 'matches') fail(`--only is drafts or matches, not ${values.only}`);
 const doDrafts = values.only !== 'matches';
 const doMatches = values.only !== 'drafts';
@@ -99,6 +108,24 @@ const recordingsDir = join(dir, 'recordings');
 const skipped = new Map<string, number>();
 const kept: MatchCardRecord[] = [];
 let already = 0;
+const stored = new Map<string, StoredResult>();
+if (values.results !== undefined) {
+	for (const line of (await readFile(values.results, 'utf8')).split('\n')) {
+		if (line.trim() === '') continue;
+		const r = JSON.parse(line) as StoredResult;
+		stored.set(r.matchId, r);
+	}
+}
+/** Each recorded match's seats' userIds, off the replay index the server keeps beside the recordings. */
+async function usersOf(): Promise<Map<string, Map<number, string>>> {
+	const file = join(recordingsDir, '.replay-index.json');
+	const out = new Map<string, Map<number, string>>();
+	if (!existsSync(file)) return out;
+	const index = JSON.parse(await readFile(file, 'utf8')) as { rows?: [string, unknown, { users?: { seat: number; userId: string }[] }][] };
+	for (const [id, , row] of index.rows ?? []) out.set(id, new Map((row.users ?? []).map((u) => [u.seat, u.userId])));
+	return out;
+}
+const users = stored.size === 0 ? new Map<string, Map<number, string>>() : await usersOf();
 for (const name of doMatches && existsSync(recordingsDir) ? (await readdir(recordingsDir)).sort() : []) {
 	if (!name.endsWith('.actions.jsonl.gz')) continue;
 	const id = name.slice(0, -'.actions.jsonl.gz'.length);
@@ -113,8 +140,13 @@ for (const name of doMatches && existsSync(recordingsDir) ? (await readdir(recor
 	}
 	const publicFile = join(recordingsDir, `${id}.public.jsonl.gz`);
 	const publicLines = existsSync(publicFile) ? ((await readGz(publicFile)) as Parameters<typeof matchCardRecordOfRecording>[1]) : [];
-	const result = matchCardRecordOfRecording(header, publicLines, drafts.records);
-	if ('skipped' in result) skipped.set(result.skipped, (skipped.get(result.skipped) ?? 0) + 1);
+	const result = matchCardRecordOfRecording(header, publicLines, drafts.records, stored.get(id));
+	const report = 'skipped' in result && result.skipped === 'no public stream' ? stored.get(id) : undefined;
+	if (report !== undefined) {
+		const record = matchCardRecordOfStoredResult(header, report, users.get(id) ?? new Map(), drafts.records);
+		if (record === null) skipped.set('stats store disagrees on its seats', (skipped.get('stats store disagrees on its seats') ?? 0) + 1);
+		else kept.push(record);
+	} else if ('skipped' in result) skipped.set(result.skipped, (skipped.get(result.skipped) ?? 0) + 1);
 	else kept.push(result.record);
 }
 if (doMatches) {

@@ -10,9 +10,9 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
 
-import { matchCardRecordOfRecording, withBackfilledPicks, type ActionsHeader } from './backfill.ts';
+import { matchCardRecordOfRecording, matchCardRecordOfStoredResult, withBackfilledPicks, type ActionsHeader, type StoredResult } from './backfill.ts';
 import type { DraftRecord } from './drafts.ts';
-import { createMatchCardStore, deckCardsOf, playedOfDeck, type MatchCardRecord } from './matches.ts';
+import { createMatchCardStore, deckCardsOf, MatchCardRecordSchema, playedOfDeck, type MatchCardRecord } from './matches.ts';
 
 const dirs: string[] = [];
 afterAll(async () => {
@@ -213,5 +213,59 @@ describe("a draft record's picks, backfilled", () => {
 		expect(records[0]!.seats[0]!.taken).toEqual({ exact: false, cards: [{ name: 'A', round: 1, pick: 1, packLeft: 3 }, { name: 'B', round: 1, pick: 2, packLeft: 2 }] });
 		expect(records[0]!.seats[1]!.taken).toBeUndefined();
 		expect(withBackfilledPicks(records, [{ createdAt: 1_000, app: { state: state as never } }]).filled).toBe(0);
+	});
+});
+
+describe('a game that stopped short, or was restored, backfilled', () => {
+	const unfinished = () => stream().filter((l) => !('env' in l && (l as { env: { frame?: { method?: string } } }).env.frame?.method === 'finishGame'));
+	const said: StoredResult = { matchId: HEADER.matchId, endedAt: 9_500, attrs: { endReason: 'concede' }, counters: {}, seats: [{ seat: 0, kind: 'user', placement: 2 }, { seat: 1, kind: 'bot', placement: 1 }] };
+
+	it("takes a stream that stopped before the game finished's winner from the stats store, and keeps the cards it saw played", () => {
+		const kept = matchCardRecordOfRecording(HEADER, unfinished(), [DRAFT], said);
+		if (!('record' in kept)) throw new Error(`skipped: ${kept.skipped}`);
+		expect(kept.record.endReason).toBe('concede');
+		expect(kept.record.seats.map((s) => [s.placement, s.played])).toEqual([[2, ['Forest', 'Llanowar Elves']], [1, ['Lightning Bolt']]]);
+		expect(kept.record.playedUnknown).toBeUndefined();
+	});
+
+	it('keeps a game restored after a restart, which starts from its own scenario; a testing room’s scenario stays out', () => {
+		const restored: ActionsHeader = { ...HEADER, spec: { ...HEADER.spec, scenario: 'turn=3', restore: true } };
+		expect('record' in matchCardRecordOfRecording(restored, stream(), [DRAFT])).toBe(true);
+		expect(matchCardRecordOfRecording({ ...HEADER, spec: { ...HEADER.spec, scenario: 'turn=3' } }, stream(), [DRAFT])).toEqual({ skipped: 'scenario' });
+	});
+});
+
+describe('a game whose public stream is gone, backfilled from the stats store', () => {
+	const result = (over: Partial<StoredResult> = {}): StoredResult => ({
+		matchId: HEADER.matchId,
+		endedAt: 9_000,
+		attrs: { endReason: 'concede' },
+		counters: { turns: 7 },
+		seats: [
+			{ seat: 0, kind: 'user', placement: 2 },
+			{ seat: 1, kind: 'bot', placement: 1 },
+		],
+		...over,
+	});
+
+	it("keeps its decks from the action log and who won from the store, its draft, and says nothing of what was played", () => {
+		const record = matchCardRecordOfStoredResult(HEADER, result(), new Map([[0, 'u-alice']]), [DRAFT])!;
+		expect(MatchCardRecordSchema.parse(record)).toEqual(record);
+		expect(record).toMatchObject({ endedAt: 9_000, turns: 7, endReason: 'concede', pool: 'draft', cube: 'cc-test', draftId: 'r-1', backfilled: true, playedUnknown: true });
+		expect(record.seats.map((s) => [s.kind, s.userId, s.placement, s.colors, s.main, s.played])).toEqual([
+			['user', 'u-alice', 2, ['G'], [['Llanowar Elves', 1], ['Forest', 16]], []],
+			['bot', null, 1, ['R'], [['Lightning Bolt', 1], ['Mountain', 16]], []],
+		]);
+	});
+
+	it('a person the replay index cannot name is a guest', () => {
+		expect(matchCardRecordOfStoredResult(HEADER, result(), new Map(), [])!.seats[0]!.kind).toBe('guest');
+	});
+
+	it('keeps nothing when the store disagrees on its seats: another match, another count, or a bot in a person’s seat', () => {
+		expect(matchCardRecordOfStoredResult(HEADER, result({ matchId: 'm-other' }), new Map(), [])).toBeNull();
+		expect(matchCardRecordOfStoredResult(HEADER, result({ seats: [{ seat: 0, kind: 'user', placement: 1 }] }), new Map(), [])).toBeNull();
+		const swapped = result({ seats: [{ seat: 0, kind: 'bot', placement: 1 }, { seat: 1, kind: 'user', placement: 2 }] });
+		expect(matchCardRecordOfStoredResult(HEADER, swapped, new Map(), [])).toBeNull();
 	});
 });

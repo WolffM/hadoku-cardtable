@@ -10,7 +10,10 @@
  *   dealt in) and its public stream (who won, each seat's account, the decks' colours, and every
  *   frame, folded through the same tally a live game keeps, for the cards played; a deck's colours
  *   folded as the live report folds them when the stream predates the recorder naming them). A recording
- *   with no public stream says nobody won, and a scenario's game is a testing room's: neither is kept.
+ *   with no public stream says nobody won, and a scenario's game is a testing room's: neither is kept,
+ *   unless the stats store says who won (`matchCardRecordOfStoredResult`). A game restored after a
+ *   restart also starts from a scenario, its own (`restore`): it is a real game, kept as the live
+ *   report keeps it, its played cards those seen from the restore on.
  */
 
 import type { DraftState } from '@hadoku/draft';
@@ -65,7 +68,8 @@ export interface ActionsHeader {
 	matchId: string;
 	roomId?: string;
 	startedAt: string;
-	spec: { seats: RecordedSeatSpec[]; format?: string; scenario?: unknown };
+	/** `scenario` is the state a game was started from: a testing room's, or, with `restore`, a real game's own as a restart left it. */
+	spec: { seats: RecordedSeatSpec[]; format?: string; scenario?: unknown; restore?: boolean };
 }
 
 type PublicLine =
@@ -103,17 +107,30 @@ function sourceOf(header: ActionsHeader, startedAt: number, drafts: readonly Dra
 	return { pool: 'draft', source, cube, set, draftId, eventId: draft.eventId };
 }
 
-/** The match card record of one recorded game, or why it is not kept. */
+/** The stats store's report agrees with the action log on the seats: as many, each a bot exactly where the log has one. */
+function seatsAgree(header: ActionsHeader, result: StoredResult): boolean {
+	const seats = header.spec.seats;
+	return result.matchId === header.matchId && result.seats.length === seats.length && result.seats.every((r) => seats[r.seat] !== undefined && (r.kind === 'bot') === seats[r.seat]!.ai);
+}
+
+/**
+ * The match card record of one recorded game, or why it is not kept. A stream that stops before
+ * the game finished (an older server's concede, a lost tail) says nobody won; `stored`, the stats
+ * store's report of the game, says who did, and the cards the stream saw played are kept as played.
+ */
 export function matchCardRecordOfRecording(
 	header: ActionsHeader,
 	publicLines: readonly PublicLine[],
 	drafts: readonly DraftRecord[],
+	stored?: StoredResult,
 ): { record: MatchCardRecord } | { skipped: string } {
-	if (header.spec.scenario !== undefined) return { skipped: 'scenario' };
+	if (header.spec.scenario !== undefined && header.spec.restore !== true) return { skipped: 'scenario' };
 	const end = publicLines.find((l): l is Extract<PublicLine, { t: 'end' }> => l.t === 'end' && 'endedAt' in l);
 	if (end === undefined) return { skipped: 'no public stream' };
 	const finished = publicLines.some((l) => l.t === 'env' && (l as Extract<PublicLine, { t: 'env' }>).env.frame?.method === 'finishGame');
-	if (!finished) return { skipped: 'unfinished' };
+	const result = finished ? undefined : stored;
+	if (!finished && result === undefined) return { skipped: 'unfinished' };
+	if (result !== undefined && !seatsAgree(header, result)) return { skipped: 'stats store disagrees on its seats' };
 
 	const board = new Map<string, WireObj>();
 	const tally = createPlayTally();
@@ -155,7 +172,7 @@ export function matchCardRecordOfRecording(
 			endedAt: Date.parse(end.endedAt),
 			...sourceOf(header, startedAt, drafts),
 			turns: game === undefined ? null : (intOf(game, 'Turn') ?? null),
-			endReason: end.winner === null ? null : reason,
+			endReason: result !== undefined ? (typeof result.attrs.endReason === 'string' ? result.attrs.endReason : null) : end.winner === null ? null : reason,
 			seats: header.spec.seats.map((s, seat) => {
 				const userId = s.ai ? null : (end.seats.find((e) => e.seat === seat)?.userId ?? null);
 				const pid = playerOf(seat);
@@ -164,7 +181,7 @@ export function matchCardRecordOfRecording(
 					kind: s.ai ? 'bot' : userId === null ? 'guest' : 'user',
 					userId,
 					displayName: s.displayName ?? s.name,
-					placement: end.winner === null || end.winner === seat ? 1 : 2,
+					placement: result !== undefined ? result.seats.find((r) => r.seat === seat)!.placement : end.winner === null || end.winner === seat ? 1 : 2,
 					// The recorder's own, else what the live report folds them from (`stats/report.ts`), for a recording older than the recorder's.
 					colors: colors[seat] ?? (s.deck === null ? [] : summarizeDeck(s.deck, LIBRARY_CARD_COSTS).colors),
 					deckText: s.deck,
@@ -173,5 +190,58 @@ export function matchCardRecordOfRecording(
 			}),
 			backfilled: true,
 		},
+	};
+}
+
+/** One match as the game-stats store answers it (`GET …/_games/cardtable/matches/<id>`), as far as the backfill reads it. */
+export interface StoredResult {
+	matchId: string;
+	endedAt: number;
+	attrs: { endReason?: unknown };
+	counters: { turns?: unknown };
+	seats: { seat: number; kind: string; placement: number }[];
+}
+
+/**
+ * The match card record of a game whose public stream is gone, from its action log's header (the
+ * decks) and the stats store's report of it (who won, when it ended, its turns and end reason).
+ * No board survives, so nothing says which cards were played: `playedUnknown`. `null` when the two
+ * disagree on the seats, which would put a deck under the wrong result.
+ */
+export function matchCardRecordOfStoredResult(
+	header: ActionsHeader,
+	result: StoredResult,
+	users: ReadonlyMap<number, string>,
+	drafts: readonly DraftRecord[],
+): MatchCardRecord | null {
+	const seats = header.spec.seats;
+	if (!seatsAgree(header, result)) return null;
+	const startedAt = Date.parse(header.startedAt);
+	const reason = typeof result.attrs.endReason === 'string' ? result.attrs.endReason : null;
+	const turns = result.counters.turns;
+	return {
+		v: 1,
+		matchId: header.matchId,
+		roomId: header.roomId ?? null,
+		startedAt,
+		endedAt: result.endedAt,
+		...sourceOf(header, startedAt, drafts),
+		turns: typeof turns === 'number' && Number.isInteger(turns) ? turns : null,
+		endReason: reason,
+		seats: seats.map((s, seat) => {
+			const userId = s.ai ? null : (users.get(seat) ?? null);
+			return matchCardSeatOf({
+				seat,
+				kind: s.ai ? 'bot' : userId === null ? 'guest' : 'user',
+				userId,
+				displayName: s.displayName ?? s.name,
+				placement: result.seats.find((r) => r.seat === seat)!.placement,
+				colors: s.deck === null ? [] : summarizeDeck(s.deck, LIBRARY_CARD_COSTS).colors,
+				deckText: s.deck,
+				played: [],
+			});
+		}),
+		backfilled: true,
+		playedUnknown: true,
 	};
 }
