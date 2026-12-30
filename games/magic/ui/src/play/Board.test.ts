@@ -165,7 +165,7 @@ describe('players', () => {
     expect(library.getAttribute('aria-label')).toBe('library 46');
     expect(library.querySelector('svg.seat__count-art'), 'a drawn mark beside it').toBeTruthy();
     expect(within(seat(1)).getByTestId('library-count').textContent).toBe('47');
-    expect(library.querySelectorAll('svg.seat__count-art path'), 'three stacked trapezoids').toHaveLength(3);
+    expect(library.querySelectorAll('svg.seat__count-art :is(rect, path)'), 'three stacked cards, as the room list draws a deck').toHaveLength(3);
     expect(within(seat(0)).queryByTestId('hand-count')).toBeNull();
     expect(within(seat(1)).queryByTestId('hand-count')).toBeNull();
   });
@@ -2390,7 +2390,7 @@ describe('wave 33 §B', () => {
     expect(untouched.targetPlayerIds).toEqual([]);
   });
 
-  it("a Commander game's counts draw beside a seat's counters: the commander damage it took as it is, its commander's tax at 2 a cast", () => {
+  it("a Commander game's commander damage draws beside a seat's counters, as it is", () => {
     const state = new Map(foldPackets(loadPackets(fixture)).state);
     const commander = toBoardView(withServerArt(state, TEST_ART), 27, { viewerPlayerId: fixture.viewerPlayerId }).players.flatMap((p) => p.battlefield)[0]!;
     const key = deltaKey(DELTA_TYPE.player, 1);
@@ -2399,10 +2399,30 @@ describe('wave 33 §B', () => {
     const { seat } = renderBoard(toBoardView(withServerArt(state, TEST_ART), 27, { viewerPlayerId: fixture.viewerPlayerId }));
     const theirBar = seat(1).querySelector<HTMLElement>('[data-player-bar]')!;
     const damage = theirBar.querySelector<HTMLElement>('[data-counter="commander-damage"]')!;
-    const tax = theirBar.querySelector<HTMLElement>('[data-counter="commander-tax"]')!;
     expect([damage.textContent, damage.dataset.tip]).toEqual(['7', `7 commander damage from ${commander.card.name}`]);
-    expect([tax.textContent, tax.dataset.tip]).toEqual(['+4', `${commander.card.name} costs 4 more`]);
+    expect(theirBar.querySelector('[data-counter="commander-tax"]'), 'the tax is not in the seat bar').toBeNull();
     expect(seat(0).querySelectorAll('[data-counter^="commander"]')).toHaveLength(0);
+  });
+
+  // The operator, 2026-12-30: "when a commander costs more, it should show that marker on the card, not next to the current deck size".
+  it("a commander's tax draws on its own card in the command zone, at 2 a cast, and in the pile the zone opens", () => {
+    const base = boardFromFixture(fixture);
+    const card = base.players[0]!.battlefield[0]!;
+    const commander: BoardCard = { ...card, id: 9001, attachedCardIds: [], counters: [] };
+    const fresh: BoardCard = { ...card, id: 9002, attachedCardIds: [], counters: [] };
+    const view = {
+      ...base,
+      players: base.players.map((p) => (p.isViewer ? { ...p, command: [commander, fresh], commanderCasts: [{ cardId: 9001, name: card.card.name, casts: 2 }] } : p)),
+    };
+    const { seat, zone, container } = renderBoard(view);
+    const taxed = (root: Element, id: number) => root.querySelector<HTMLElement>(`.board-card[data-card-id="${id}"] [data-counter="commander-tax"]`);
+    const tax = taxed(zone(0, 'command'), 9001)!;
+    expect([tax.textContent, tax.dataset.tip]).toEqual(['+4', `${card.card.name} costs 4 more`]);
+    expect(taxed(zone(0, 'command'), 9002), 'a commander not cast yet costs nothing more').toBeNull();
+    expect(seat(0).querySelector('[data-player-bar] [data-counter="commander-tax"]'), 'and nothing beside the library count').toBeNull();
+    fireEvent.click(zone(0, 'command'));
+    const pile = container.querySelector<HTMLElement>('[data-testid="pile-view"]')!;
+    expect(taxed(pile, 9001)?.textContent).toBe('+4');
   });
 
   it('item 4: a seat’s energy/experience counters draw beside its hand/library counts, abbreviated, and only when non-zero; poison draws beside its life total', () => {

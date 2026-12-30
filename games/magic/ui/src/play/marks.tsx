@@ -46,13 +46,19 @@ export function HandArt({ className }: { className: string }) {
   );
 }
 
-/** Three stacked trapezoids (the operator, 2026-10-17). */
+/**
+ * A deck, stacked: three cards, each offset up and right of the one in front, the same mark the room list
+ * draws for a constructed table (`@hadoku/game-ui/front/icons.tsx`'s `ConstructedIcon`; the operator,
+ * 2026-12-30: *"we have a prettier version of the stacked cards there"*). Outlined, in the place's ink.
+ */
 export function LibraryArt({ className }: { className: string }) {
   return (
-    <svg className={className} viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-      <path d="M4.6 1.6h6.8l2.4 3.4H2.2Z" />
-      <path d="M4.6 6.2h6.8l2.4 3.4H2.2Z" />
-      <path d="M4.6 10.8h6.8l2.4 3.4H2.2Z" />
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <g fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+        <rect x="3.5" y="8" width="11" height="13" rx="1.2" />
+        <path d="M5.5 8V6.2A1.2 1.2 0 0 1 6.7 5h9.6a1.2 1.2 0 0 1 1.2 1.2v11.6a1.2 1.2 0 0 1-1.2 1.2h-1.8" />
+        <path d="M8 5V3.2A1.2 1.2 0 0 1 9.2 2h9.6A1.2 1.2 0 0 1 20 3.2v11.6a1.2 1.2 0 0 1-1.2 1.2h-1.3" />
+      </g>
     </svg>
   );
 }

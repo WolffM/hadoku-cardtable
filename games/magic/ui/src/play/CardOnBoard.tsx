@@ -99,6 +99,11 @@ interface CardOnBoardProps {
   inExile?: boolean;
   /** The library's top card, drawn under its owner's avatar while the seat may see it — not a permanent. */
   libraryTop?: boolean;
+  /**
+   * A commander in the command zone that has been cast before: how much more its next cast costs (`seat.tsx`'s
+   * `commanderTaxes`), drawn on the card as the command glyph and `+n`. Absent before its first cast.
+   */
+  commanderTax?: number;
 }
 
 /**
@@ -148,6 +153,7 @@ function sameCardProps(a: CardOnBoardProps, b: CardOnBoardProps): boolean {
     a.depth === b.depth &&
     a.inExile === b.inExile &&
     a.libraryTop === b.libraryTop &&
+    a.commanderTax === b.commanderTax &&
     (a.pile === undefined) === (b.pile === undefined) &&
     pa.length === pb.length &&
     pa.every((c, i) => c === pb[i]) &&
@@ -172,6 +178,7 @@ export const CardOnBoard = memo(function CardOnBoard({
   depth = 0,
   inExile = false,
   libraryTop = false,
+  commanderTax,
 }: CardOnBoardProps) {
   const selectable = interaction !== undefined && interaction.selectable.has(entry.id);
   /** This card is one Forge already marked picked, not merely offered — see `BoardInteraction.highlighted`. */
@@ -395,6 +402,13 @@ export const CardOnBoard = memo(function CardOnBoard({
       )}
       {onBattlefield && <StateMarks entry={entry} />}
       {showCounters && <Counters entry={entry} timeFirst={inExile} />}
+      {commanderTax !== undefined && (
+        <ul className="board-card__counters" aria-label={`${entry.card.name} costs ${commanderTax} more`}>
+          <li className="board-card__counter" data-counter="commander-tax" data-tip={`${entry.card.name} costs ${commanderTax} more`}>
+            <i className="ms ms-commander" aria-hidden="true" />+{commanderTax}
+          </li>
+        </ul>
+      )}
       {(onBattlefield || slot === 'hand' || (libraryTop && entry.seenByOpponent === true)) && (
         <CardTags
           entry={entry}

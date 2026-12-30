@@ -398,10 +398,19 @@ export function PlayerCounters({ counters }: { counters: SeatCounters['others'] 
 const COMMANDER_TAX = 2;
 
 /**
- * A Commander game's two counts, in the counters' track and their manner (the glyph, then the number;
- * the words in `data-tip` and `aria-label`): the commander damage this player has taken, a mark for
- * each commander that has dealt any (21 from one loses), and the tax on each of their own commanders
- * cast before, `+2` a cast. Nothing in a game without them.
+ * What casting this commander costs more than its printed cost, by its id: `+2` a cast before. It is drawn
+ * on the commander's own card where it waits in the command zone (`CardOnBoard`'s `commanderTax`), not in
+ * the seat's counter track (the operator, 2026-12-30: *"it should show that marker on the card, not next
+ * to the current deck size"*). Empty in a game without commanders, or before one is cast.
+ */
+export function commanderTaxes(player: BoardPlayer): ReadonlyMap<number, number> {
+  return new Map((player.commanderCasts ?? []).map((c) => [c.cardId, c.casts * COMMANDER_TAX]));
+}
+
+/**
+ * The commander damage this player has taken, in the counters' track and their manner (the glyph, then the
+ * number; the words in `data-tip` and `aria-label`): a mark for each commander that has dealt any (21 from
+ * one loses). Nothing in a game without it.
  */
 export function CommanderMarks({ player }: { player: BoardPlayer }) {
   return (
@@ -412,18 +421,13 @@ export function CommanderMarks({ player }: { player: BoardPlayer }) {
           {d.damage}
         </span>
       ))}
-      {(player.commanderCasts ?? []).map((c) => (
-        <span key={`t${c.cardId}`} className="seat__counter" data-counter="commander-tax" data-tip={`${c.name} costs ${c.casts * COMMANDER_TAX} more`} aria-label={`${c.name} costs ${c.casts * COMMANDER_TAX} more`}>
-          <i className="ms ms-commander" aria-hidden="true" />+{c.casts * COMMANDER_TAX}
-        </span>
-      ))}
     </>
   );
 }
 
 /**
  * A seat's library count, as a MARK rather than a word (item 10: *"can we get symbols to display hand/deck
- * size instead of words?"*): three stacked trapezoids and the number. Your own opens your deck list (the
+ * size instead of words?"*): a stacked deck (`marks.tsx`'s `LibraryArt`) and the number. Your own opens your deck list (the
  * operator, 2026-10-17: "Clicking on deck icon should let you open your deck list"); anyone else's is a count
  * and nothing more. The words are its accessible name: the mark is for the eye, the label for everything else.
  */

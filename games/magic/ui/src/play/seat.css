@@ -341,7 +341,8 @@
   flex: none;
   width: 14px;
   height: 14px;
-  fill: var(--ink-dim);
+  color: var(--ink-dim);
+  fill: currentColor;
 }
 
 /*

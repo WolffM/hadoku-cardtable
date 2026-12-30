@@ -259,7 +259,7 @@ import { addWork } from './live/work-meter.ts';
 import { pinFlight } from './flight.ts';
 import { installPlaced } from './live/placed.ts';
 import { closeUp, DEPARTURE_MAX_MS, departuresOf, installDepartures, type Departure } from './live/departures.ts';
-import { CommanderMarks, LibraryCount, ManaPool, PlayerCounters, PlayerFace, SeatStatus, type SeatCounters } from './seat.tsx';
+import { CommanderMarks, commanderTaxes, LibraryCount, ManaPool, PlayerCounters, PlayerFace, SeatStatus, type SeatCounters } from './seat.tsx';
 import { PileView } from './PileView.tsx';
 import { useCardMenu } from './card-menu/CardMenu.tsx';
 import { observeZoneBoxes, type ZoneBoxes } from './zone-box.ts';
@@ -527,7 +527,7 @@ function PlayerArea({
        * opens the same pile. Left out of the render here entirely, same reasoning as the hand above.
        */}
       {!portrait && player.command !== undefined && player.command.length > 0 && (
-        <Zone owner={player.name} ownerSide={side} zone="command" label={PILE_LABEL.command} cards={player.command} interaction={interaction} onOpen={() => onOpenPile('command')} />
+        <Zone owner={player.name} ownerSide={side} zone="command" label={PILE_LABEL.command} cards={player.command} interaction={interaction} onOpen={() => onOpenPile('command')} commanderTaxes={commanderTaxes(player)} />
       )}
     </section>
   );
@@ -1110,7 +1110,7 @@ export function Board({
                 .reverse()
                 .sort((a, b) => Number(interaction?.actionable?.has(b.id) === true) - Number(interaction?.actionable?.has(a.id) === true))
                 .map((c) => (
-                <CardOnBoard key={c.id} entry={c} interaction={pileInteraction} inExile={shownPile.zone === 'exile'} />
+                <CardOnBoard key={c.id} entry={c} interaction={pileInteraction} inExile={shownPile.zone === 'exile'} commanderTax={shownPile.zone === 'command' ? commanderTaxes(pileOwner).get(c.id) : undefined} />
               ))}
             </PileView>
           )}

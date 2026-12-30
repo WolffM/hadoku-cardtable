@@ -51,7 +51,7 @@ function SeatChip({
   const handCount = player.isViewer && player.hand !== null ? player.hand.length : player.handCount;
   const { poison } = counted;
   const designations = designationsOf(player);
-  const marks = poison > 0 || counted.others.length > 0 || designations.length > 0 || (player.commanderDamage ?? []).length > 0 || (player.commanderCasts ?? []).length > 0;
+  const marks = poison > 0 || counted.others.length > 0 || designations.length > 0 || (player.commanderDamage ?? []).length > 0;
   const pool = (player.manaPool ?? []).length > 0;
   const command = commandShown(player);
   const pile = (zone: PileZone, count: number, art: ReactNode) => (

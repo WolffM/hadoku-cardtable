@@ -57,6 +57,7 @@ export function Zone({
   arranging,
   onOpen,
   portrait = false,
+  commanderTaxes,
 }: {
   owner: string;
   ownerSide: ZoneOwner;
@@ -82,6 +83,8 @@ export function Zone({
    * and edge chevrons every board lane already has — not a second scroller.
    */
   portrait?: boolean;
+  /** The command zone only: each commander's tax by its id (`seat.tsx`'s `commanderTaxes`), drawn on its card. */
+  commanderTaxes?: ReadonlyMap<number, number>;
 }) {
   const held = heldHandSlot();
   return (
@@ -115,7 +118,7 @@ export function Zone({
         {cards.map((c) => (
           <Fragment key={c.id}>
             {zone === 'hand' && held?.cardId === c.id ? <li data-hand-gap="" aria-hidden="true" style={{ height: held.height }} /> : null}
-            <CardOnBoard entry={c} interaction={interaction} arranging={arranging} slot={arranging ? 'hand' : undefined} inExile={zone === 'exile'} />
+            <CardOnBoard entry={c} interaction={interaction} arranging={arranging} slot={arranging ? 'hand' : undefined} inExile={zone === 'exile'} commanderTax={commanderTaxes?.get(c.id)} />
           </Fragment>
         ))}
       </ul>
