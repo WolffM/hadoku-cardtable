@@ -66,6 +66,10 @@ describe('rulesetLines', () => {
     expect(rulesetLines({ deck: { command: 'oathbreaker', plainDecks: true }, game: {}, draft: { formats: [], choice: null } })).toEqual(['Oathbreaker decks', 'Decks with no oathbreaker too']);
   });
 
+  it("names every deck's commander under Commander", () => {
+    expect(rulesetLines({ deck: { command: 'commander', commander: 'Ezuri, Renegade Leader' }, game: {}, draft: { formats: [], choice: null } })).toEqual(['Commander decks', "Every deck's commander: Ezuri, Renegade Leader"]);
+  });
+
   it("names the table's commander", () => {
     expect(rulesetLines({ deck: {}, game: { sharedCommander: 'Smokestack' }, draft: { formats: [], choice: null } })).toEqual(["Everyone's commander: Smokestack"]);
   });

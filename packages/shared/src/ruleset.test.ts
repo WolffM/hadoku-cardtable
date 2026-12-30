@@ -32,6 +32,10 @@ describe('RulesetSchema', () => {
     ["a table's commander over two lines", { ...DEFAULT_RULESET, game: { sharedCommander: 'Smokestack\n[Main]' } }],
     ["a table's commander beside the deck's own command zone", { ...DEFAULT_RULESET, deck: { command: 'commander' }, game: { sharedCommander: 'Smokestack' } }],
     ['decks with no command zone beside no command zone format', { ...DEFAULT_RULESET, deck: { plainDecks: true } }],
+    ["every deck's commander with no command zone", { ...DEFAULT_RULESET, deck: { commander: 'Ezuri, Renegade Leader' } }],
+    ["every deck's commander under Oathbreaker", { ...DEFAULT_RULESET, deck: { command: 'oathbreaker', commander: 'Ezuri, Renegade Leader' } }],
+    ["every deck's commander beside decks with none", { ...DEFAULT_RULESET, deck: { command: 'commander', plainDecks: true, commander: 'Ezuri, Renegade Leader' } }],
+    ["every deck's commander over two lines", { ...DEFAULT_RULESET, deck: { command: 'commander', commander: 'Ezuri\n[Main]' } }],
   ])('refuses %s', (_, ruleset) => {
     expect(RulesetSchema.safeParse(ruleset).success).toBe(false);
   });
@@ -41,6 +45,11 @@ describe('RulesetSchema', () => {
     expect(RulesetSchema.parse(shared)).toEqual(shared);
     const clash = RulesetSchema.safeParse({ ...shared, deck: { command: 'oathbreaker' } });
     expect(clash.success ? [] : clash.error.issues.map((i) => i.path)).toEqual([['game', 'sharedCommander']]);
+  });
+
+  it("accepts every deck's commander under a Commander command zone, with the rest of its rules", () => {
+    const given = { ...DEFAULT_RULESET, deck: { command: 'commander', commander: 'Ezuri, Renegade Leader', minMain: 100, maxCopies: 1 } };
+    expect(RulesetSchema.parse(given)).toEqual(given);
   });
 
   it('seats decks with no command zone beside a command zone format', () => {
@@ -111,6 +120,7 @@ describe('mapCubeCobraFormats', () => {
 describe('seatDeckRule', () => {
   const commander: Ruleset = { ...DEFAULT_RULESET, deck: { command: 'commander', maxCopies: 1 } };
   const mixed: Ruleset = { ...DEFAULT_RULESET, deck: { command: 'commander', plainDecks: true } };
+  const given: Ruleset = { ...DEFAULT_RULESET, deck: { command: 'commander', commander: 'Ezuri, Renegade Leader' } };
 
   it.each([
     ['no ruleset, a plain deck', null, false, 'ruleset'],
@@ -120,6 +130,8 @@ describe('seatDeckRule', () => {
     ['Commander, a plain deck', commander, false, null],
     ['Commander with plain decks, its own deck', mixed, true, 'ruleset'],
     ['Commander with plain decks, a plain deck: the pool checks it', mixed, false, 'pool'],
+    ["every deck's commander given, a deck with its own", given, true, 'ruleset'],
+    ["every deck's commander given, a deck with none: the rules check it with that one", given, false, 'ruleset'],
   ] as const)('%s', (_, ruleset, commanded, rule) => {
     expect(seatDeckRule(ruleset, commanded)).toBe(rule);
   });
@@ -128,5 +140,6 @@ describe('seatDeckRule', () => {
     expect(seatedDecks(null)).toEqual({ command: false, plain: true });
     expect(seatedDecks(commander)).toEqual({ command: true, plain: false });
     expect(seatedDecks(mixed)).toEqual({ command: true, plain: true });
+    expect(seatedDecks(given), 'the players\' own decks, whatever their command zone').toEqual({ command: true, plain: false, given: true });
   });
 });

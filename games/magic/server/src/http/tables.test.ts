@@ -1391,6 +1391,34 @@ describe('a room table', () => {
 		expect(h.playBodies[0]).toMatchObject({ command: 'commander', decks: [EZURI_DCK, library.deck(SECOND_DECK)?.text] });
 	});
 
+	it("gives every deck the room's commander, seats a deck with no commander of its own, and deals it to both seats at Commander's life", async () => {
+		const forests = '[metadata]\nName=Forests\n[Main]\n99 Forest\n';
+		const withIsland = (name: string): DraftCard | null => (name === 'Island' ? ({ name, typeLine: 'Basic Land — Island', colors: [], manaCost: [], oracleText: '' } as unknown as DraftCard) : ezuriFacts(name));
+		const h = await boot({ cards: withIsland, builtDecks: async (who) => (who === 'alice' ? [{ dck: forests }] : null) });
+		const room = openRoom(h);
+		room.settings.ruleset = ruleset({ deck: { command: 'commander', commander: 'Ezuri, Renegade Leader', minMain: 100, maxMain: 100, maxCopies: 1 } });
+		expect(myDeck((await putDeck(h, 'alice', { deck: { dck: forests } })).body)).toMatchObject({ name: 'Forests', legal: true });
+		// A deck with its own commander sits too: the room's is the one it plays.
+		expect(myDeck((await putDeck(h, 'bob', { deck: { dck: EZURI_DCK } })).body)).toMatchObject({ legal: true });
+		// Ezuri is green: an elf is inside its colours, an Island outside them.
+		expect(myDeck((await putDeck(h, 'alice', { deck: { dck: forests.replace('99 Forest', '98 Forest\n1 Llanowar Elves') } })).body)).toMatchObject({ legal: true });
+		expect(myDeck((await putDeck(h, 'alice', { deck: { dck: forests.replace('99 Forest', '98 Forest\n1 Island') } })).body)).toMatchObject({ legal: false });
+		expect((await putDeck(h, 'alice', { deck: { dck: forests } })).status).toBe(200);
+		await setReady(h, 'alice');
+		await setReady(h, 'bob');
+		expect((await startRoom(h, 'alice')).status).toBe(201);
+		expect(h.playBodies[0]).toMatchObject({ command: 'commander', sharedCommander: 'Ezuri, Renegade Leader', decks: [forests, EZURI_DCK] });
+		// Forge's Commander life, 40: nothing sent for it.
+		expect(h.playBodies[0]).not.toHaveProperty('startingLife');
+
+		// Against the AI: the owner's own deck with no commander is one it may play.
+		const solo = await boot({ cards: ezuriFacts, builtDecks: async () => [{ dck: forests }] });
+		solo.lobby.open(ROOM, [{ id: ALICE, name: 'user-alice' }]).settings.ruleset = room.settings.ruleset;
+		expect((await putDeck(solo, 'alice', { deck: { dck: EZURI_DCK } })).status).toBe(200);
+		expect((await start(solo, { room: ROOM, bot: true }, '/api/play/matches', 'application/json', edgeHeaders('alice'))).status).toBe(201);
+		expect(solo.specs[0]?.seats.map((s) => s.deck)).toEqual([EZURI_DCK, forests]);
+	});
+
 	/** A second Commander deck of Alice's: the same Ezuri, with an elf among the Forests. */
 	const EZURI_TWO_DCK = '[metadata]\nName=Ezuri Elves Two\n[Commander]\n1 Ezuri, Renegade Leader\n[Main]\n1 Llanowar Elves\n98 Forest\n';
 	/** A Classic room set to Commander, with Alice seated and her Ezuri deck loaded. */

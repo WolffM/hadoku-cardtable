@@ -60,6 +60,7 @@ export function deckAndGameLines(ruleset: Ruleset | null | undefined): string[] 
   if (game.startingLife !== undefined) lines.push(`Starting life ${game.startingLife}`);
   if (game.sharedCommander !== undefined) lines.push(`Everyone's commander: ${game.sharedCommander}`);
   if (deck.command === 'commander') lines.push('Commander decks');
+  if (deck.command === 'commander' && deck.commander !== undefined) lines.push(`Every deck's commander: ${deck.commander}`);
   if (deck.command === 'oathbreaker') lines.push('Oathbreaker decks');
   if (deck.plainDecks === true) lines.push(deck.command === 'oathbreaker' ? 'Decks with no oathbreaker too' : 'Decks with no commander too');
   const min = deck.minMain;

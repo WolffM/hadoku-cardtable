@@ -12,7 +12,8 @@
  * (`routes.ts`'s `seatRulesOf`). Decks with a command zone are the player's own: no library deck has a
  * commander, and the server checks one against every card under the room's rules rather than the era's,
  * so the pool does not narrow them. Decks without one are the pool's answer, and in Free play the
- * player's own as well. A Commander room that seats plain decks too (`plainDecks`) offers both.
+ * player's own as well. A Commander room that seats plain decks too (`plainDecks`) offers both. One whose table gives
+ * every deck its commander (`deck.commander`) offers every deck of the player's own, each checked with that card as its commander.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -179,8 +180,8 @@ export function useRoomDeckOptions({
   const namedArt = useNamedArt();
   const myDeckOptions = useMemo(() => {
     if (myDecks === null) return null;
-    /** Whether a deck is offered: one with a command zone where the room seats those, one without in Free play where it seats those, at its floor. */
-    const offers = (deck: Deck, floor: number): boolean => (commandSize(deck) > 0 ? seats.command : seats.plain && freePlay && mainDeckSize(deck) >= floor);
+    /** Whether a deck is offered: one with a command zone where the room seats those (any, where the table gives the commander), one without in Free play where it seats those, at its floor. */
+    const offers = (deck: Deck, floor: number): boolean => (commandSize(deck) > 0 || seats.given === true ? seats.command : seats.plain && freePlay && mainDeckSize(deck) >= floor);
     return [
       ...myDecks.drafted.flatMap((d) => {
         if (d.deck === null) return [];
@@ -192,7 +193,7 @@ export function useRoomDeckOptions({
         return deck !== null && offers(deck, CONSTRUCTED_LIMITS.minMainDeckSize) ? [{ option: draftedDeckOption(`${MY_DECK}${b.id}`, b.name, deck, [], undefined, true), dck: b.dck }] : [];
       }),
     ];
-  }, [myDecks, namedArt, seats.command, seats.plain, freePlay]);
+  }, [myDecks, namedArt, seats.command, seats.plain, seats.given, freePlay]);
 
   /**
    * What the deck dropdown offers, or null while an answer is in flight: an era's legal library

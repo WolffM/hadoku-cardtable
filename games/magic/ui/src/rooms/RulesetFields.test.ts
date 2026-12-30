@@ -205,6 +205,34 @@ describe('the command zone and its presets', () => {
     expect(field()!.value).toBe('');
   });
 
+  it("names every deck's commander under a Commander zone, in place of decks with none, kept by Commander's presets and gone with the zone", async () => {
+    const { onSave } = dialog(BOLT);
+    const field = (): HTMLInputElement | null => screen.queryByTestId('ruleset-commander') as HTMLInputElement | null;
+    expect(field(), 'no command zone, no commander to give').toBeNull();
+    fireEvent.click(screen.getByTestId('ruleset-command-tab-oathbreaker'));
+    expect(field(), "an Oathbreaker's zone is not a commander's").toBeNull();
+
+    fireEvent.click(screen.getByTestId('ruleset-preset-commander'));
+    fireEvent.click(screen.getByTestId('ruleset-plainDecks'));
+    await pickCard('ruleset-commander', 'atraxa', "Atraxa, Praetors' Voice");
+    expect(screen.queryByTestId('ruleset-plainDecks'), 'every deck has the given commander').toBeNull();
+    const given = saved(onSave);
+    expect(given.deck).toMatchObject({ command: 'commander', commander: "Atraxa, Praetors' Voice", minMain: 100 });
+    expect(given.deck.plainDecks).toBeUndefined();
+    expect(rulesetOf(rulesetText(given), given)).toEqual({ ok: true, ruleset: given });
+
+    fireEvent.click(screen.getByTestId('ruleset-preset-duel-commander'));
+    expect(saved(onSave).deck.commander).toBe("Atraxa, Praetors' Voice");
+    expect(screen.getByTestId('ruleset-preset-duel-commander').getAttribute('aria-pressed')).toBe('true');
+
+    for (const off of ['ruleset-preset-oathbreaker', 'ruleset-preset-chl', 'ruleset-preset-default', 'ruleset-command-tab-none']) {
+      fireEvent.click(screen.getByTestId('ruleset-preset-commander'));
+      await pickCard('ruleset-commander', 'atraxa', "Atraxa, Praetors' Voice");
+      fireEvent.click(screen.getByTestId(off));
+      expect(saved(onSave).deck.commander, off).toBeUndefined();
+    }
+  });
+
   it('takes the table commander away when its box is emptied', () => {
     const { onSave } = dialog({ ...BOLT, game: { sharedCommander: 'Smokestack' } });
     fireEvent.change(screen.getByTestId('ruleset-sharedCommander'), { target: { value: '' } });

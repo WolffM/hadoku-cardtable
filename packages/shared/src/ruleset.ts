@@ -49,6 +49,13 @@ export const RulesetDeckSchema = z.strictObject({
   plainDecks: z.literal(true).optional(),
   /** Cards the deck may play but not lead (Duel Commander's "banned as commander"). */
   bannedAsCommander: z.array(cardName).max(RULESET_NAMES_MAX).optional(),
+  /**
+   * With a `commander` {@link command} zone: every deck's commander is this card, given by the table and
+   * never drafted or built in. The deck is checked as if its command zone held it alone (its colours, the
+   * format's size counting it), whatever its own command zone says, and the match deals it to every seat.
+   * Unlike `game.sharedCommander`, the rest of the format's deck rules hold. {@link givenCommander} reads it.
+   */
+  commander: cardName.regex(/^[^\r\n]+$/, { error: 'one card name, on one line' }).optional(),
 });
 export type RulesetDeck = z.infer<typeof RulesetDeckSchema>;
 
@@ -109,6 +116,14 @@ export const RulesetSchema = z
     path: ['game', 'sharedCommander'],
     error: 'a deck with a command zone of its own cannot be given the table\'s commander too',
   })
+  .refine((ruleset) => ruleset.deck.commander === undefined || ruleset.deck.command === 'commander', {
+    path: ['deck', 'commander'],
+    error: 'the table gives every deck its commander only in a Commander command zone',
+  })
+  .refine((ruleset) => ruleset.deck.commander === undefined || ruleset.deck.plainDecks === undefined, {
+    path: ['deck', 'plainDecks'],
+    error: 'with the table giving every deck its commander, no deck sits without one',
+  })
   .refine((ruleset) => ruleset.deck.plainDecks === undefined || ruleset.deck.command !== undefined, {
     path: ['deck', 'plainDecks'],
     error: 'decks without a command zone are only seated beside a command zone format',
@@ -123,19 +138,30 @@ export type Ruleset = z.infer<typeof RulesetSchema>;
  * none with a command zone. The one answer the server's gate and the room's deck list both read.
  */
 export function seatDeckRule(ruleset: Ruleset | null | undefined, commanded: boolean): 'ruleset' | 'pool' | null {
+  // The table gives every deck its commander, so every deck is a command zone deck, whatever its own zone holds.
+  if (givenCommander(ruleset?.deck) !== undefined) return 'ruleset';
   const command = ruleset?.deck.command !== undefined;
   if (commanded) return command ? 'ruleset' : null;
   if (!command) return 'ruleset';
   return ruleset?.deck.plainDecks === true ? 'pool' : null;
 }
 
+/** The card the table gives every deck as its commander (`deck.commander`), under a Commander command zone; else none. */
+export function givenCommander(deck: RulesetDeck | null | undefined): string | undefined {
+  return deck?.command === 'commander' ? deck.commander : undefined;
+}
+
 /** Which decks a room's tables seat (`seatDeckRule`): those with a command zone, and those without. */
 export interface SeatedDecks {
   readonly command: boolean;
   readonly plain: boolean;
+  /** The table gives every deck its commander (`givenCommander`): a player's own deck sits whatever its command zone holds. */
+  readonly given?: true;
 }
 
 export function seatedDecks(ruleset: Ruleset | null | undefined): SeatedDecks {
+  // No library deck is built for a Commander table, so the given commander's decks are the players' own, as a command zone's are.
+  if (givenCommander(ruleset?.deck) !== undefined) return { command: true, plain: false, given: true };
   return { command: seatDeckRule(ruleset, true) !== null, plain: seatDeckRule(ruleset, false) !== null };
 }
 

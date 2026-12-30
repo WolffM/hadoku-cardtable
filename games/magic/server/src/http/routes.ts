@@ -169,7 +169,7 @@ import express, { type NextFunction, type Request, type Response, type Router } 
 import { deckFromDeckFile, isBasicLand, poolOf, withDraftNotes } from '@hadoku/deck';
 import { LIBRARY_CARD_COSTS } from '@hadoku/deck/library';
 import { parseDck, type DeckEntry } from '@hadoku/carddata/dck';
-import { clockOn, CONSTRUCTED_GAME_TYPE, DECK_EDITS_OFF, DEFAULT_ROOM_SETTINGS, draftedDeckId, FREE_PICK, GAME_CLOCK_MS, MATCH_FORMAT, RandomOptionsSchema, seatDeckRule, seatedDecks, secureRandom, type ClockStart, type DeckRef, type DraftCard, type RandomPool, type RoomTable, type Look, type Ruleset, type RulesetDeck, type SeatDeckRow, type TableViewRow } from '@hadoku/shared';
+import { clockOn, CONSTRUCTED_GAME_TYPE, DECK_EDITS_OFF, DEFAULT_ROOM_SETTINGS, draftedDeckId, FREE_PICK, GAME_CLOCK_MS, givenCommander, MATCH_FORMAT, RandomOptionsSchema, seatDeckRule, seatedDecks, secureRandom, type ClockStart, type DeckRef, type DraftCard, type RandomPool, type RoomTable, type Look, type Ruleset, type RulesetDeck, type SeatDeckRow, type TableViewRow } from '@hadoku/shared';
 
 import { botPoolAt, notesAt, type DraftRooms } from '../room/draftRooms.js';
 import { botDeckText } from '../room/botDeck.js';
@@ -792,12 +792,15 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 */
 	function gameRulesOf(room: MagicRoomView): GameRules | { error: string } {
 		const ruleset = room.settings.ruleset;
-		const named = ruleset?.game.sharedCommander;
+		// A Commander deck's commander the table gives (`deck.commander`) plays at Forge's Commander life, as any Commander deck does.
+		const given = givenCommander(ruleset?.deck);
+		const named = given ?? ruleset?.game.sharedCommander;
 		const startingLife = ruleset?.game.startingLife;
 		if (named !== undefined) {
 			const card = deps.cards?.(named);
 			if (card === null || card === undefined) return { error: `this room's rules put ${JSON.stringify(named)} in every command zone, and no card has that name` };
-			return { startingLife: startingLife ?? DEFAULT_STARTING_LIFE, command: 'commander', sharedCommander: card.name };
+			const life = startingLife ?? (given === undefined ? DEFAULT_STARTING_LIFE : undefined);
+			return { ...(life === undefined ? {} : { startingLife: life }), command: 'commander', sharedCommander: card.name };
 		}
 		const command = ruleset?.deck.command;
 		return { ...(startingLife === undefined ? {} : { startingLife }), ...(command === undefined ? {} : { command }) };
@@ -953,7 +956,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		const legal = ((await deps.builtDecks(userId)) ?? [])
 			.map((b) => b.dck)
 			.filter((dck) => {
-				if (!bringsCommandZone({ dck }, library)) return false;
+				if (!bringsCommandZone({ dck }, library) && givenCommander(room.settings.ruleset?.deck) === undefined) return false;
 				const verdict = checkSeat({ deck: { dck }, rules: seatRulesOf(room, pool, { dck }) }, contextFor(owner));
 				return !('error' in verdict) && verdict.legal;
 			});

@@ -95,7 +95,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Icon } from '@wolffm/themes';
 import { BACK_FACE, printingRef } from '@hadoku/carddata/art';
 import type { CardRequest, DeckEntry } from '@hadoku/carddata/dck';
-import { DECK_EDITS_BETWEEN_GAMES, type RulesetDeck } from '@hadoku/shared';
+import { DECK_EDITS_BETWEEN_GAMES, givenCommander, type RulesetDeck } from '@hadoku/shared';
 import {
   BASIC_LAND_NAMES,
   BASIC_LAND_OF,
@@ -136,7 +136,8 @@ import { transformOf, usePanZoom, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP } from './pan.ts
 import { cardHeightOf, cssPx, gridAt, largestCard, MIN_CARD_W, pilesAt, useBox } from '../components/cardFit.ts';
 import { keptShare, SplitDivider } from '../components/SplitDivider.tsx';
 import { MV_CAP, groupCards, mvLabel, sortCards, type SortKey } from './cardOrder.ts';
-import { addCopy, byNameAlone, cardIndex, cardRuleOf, choosePrinting, chosenPrinting, draftedSeat, type CardRule, emptyBuild, fromCommand, mainSummary, namedCardPool, removeCopy, toCommand, withSuggestedBasics } from './build.ts';
+import { addCopy, byNameAlone, cardIndex, cardRuleOf, choosePrinting, chosenPrinting, draftedSeat, type CardRule, emptyBuild, fromCommand, mainSummary, namedCardPool, removeCopy, toCommand, withCommander, withSuggestedBasics } from './build.ts';
+import { cardLookup, type CardLookup } from './builtDecks.ts';
 import { artClient, type ArtClient } from './artRules.ts';
 import { DeckArtPicker } from './DeckArtPicker.tsx';
 import { deckCardArtId, ownCardArtId, useNamedArt } from '../screens/libraryPeek.ts';
@@ -206,6 +207,8 @@ export interface DeckEditorProps {
   onChange?: (deck: Deck) => void;
   /** `build`: the player's art rules and a card's printings, for the art picker. Defaults to the server's. */
   art?: ArtClient;
+  /** Cards by name, for the commander the rules give every deck (`rules.commander`). Defaults to the server's. */
+  lookup?: CardLookup;
 }
 
 /** `build`: how many results the top area is sized for. More pan; fewer never resize the page. */
@@ -323,6 +326,7 @@ export function DeckEditor({
   onMore,
   poolAsk,
   art: givenArt,
+  lookup: givenLookup,
 }: DeckEditorProps) {
   const build = mode === 'build';
   /** `build`'s top area is the search's answer, not the sideboard. */
@@ -361,8 +365,34 @@ export function DeckEditor({
   /** The card that last moved, and where to — its tiles there flash once. */
   const [landed, setLanded] = useState<{ key: string; to: Area; n: number } | null>(null);
 
-  /** Every face the deck's cards may be drawn from: the pool, or in `build` the results and every face known for the deck. */
-  const known = useMemo(() => (build ? [...added, ...deckFaces, ...pool] : pool), [build, added, deckFaces, pool]);
+  /**
+   * The commander the rules give every deck (`rules.commander`): the deck plays with it alone in its
+   * command zone (`playing`), so its pile, its count and the rules' verdict here read that deck, as the
+   * server's gate does. It is nobody's to move. Its face is the catalog's, asked once by its name.
+   */
+  const given = givenCommander(rules);
+  const playing = useMemo(() => (given === undefined ? deck : withCommander(deck, given)), [deck, given]);
+  const lookup = useMemo(() => givenLookup ?? cardLookup(), [givenLookup]);
+  const [givenFace, setGivenFace] = useState<DraftCard | null>(null);
+  useEffect(() => {
+    setGivenFace(null);
+    if (given === undefined) return;
+    let live = true;
+    lookup([given], []).then(
+      ([card]) => {
+        if (live) setGivenFace(card ?? null);
+      },
+      (err: unknown) => console.warn(`[cardtable] the rules' commander ${given} could not be looked up; it is drawn by its name`, err),
+    );
+    return () => {
+      live = false;
+    };
+  }, [given, lookup]);
+  /** Every face the deck's cards may be drawn from: the pool, or in `build` the results and every face known for the deck; and the given commander's. */
+  const known = useMemo(() => {
+    const own = build ? [...added, ...deckFaces, ...pool] : pool;
+    return givenFace === null ? own : [givenFace, ...own];
+  }, [build, added, deckFaces, pool, givenFace]);
   const faces = useMemo(() => facesByKey(known), [known]);
   // A face drawn by its name draws again once the server has said what its art is.
   const namedArt = useNamedArt();
@@ -400,8 +430,8 @@ export function DeckEditor({
         const request = byNameAlone(cardRequestOf(face));
         return { key: cardKey(request), copy: 0, face: { ...face, cardId: `w${n++}` }, request, basic: false };
       });
-    return { mainTiles: [...main, ...basics], sideTiles: results ? answer() : tilesOf(deck.sideboard, false), commandTiles: tilesOf(deck.command ?? [], false) };
-  }, [deck, faces, facesByName, namedArt, results, pool, build]);
+    return { mainTiles: [...main, ...basics], sideTiles: results ? answer() : tilesOf(deck.sideboard, false), commandTiles: tilesOf(playing.command ?? [], false) };
+  }, [deck, playing, faces, facesByName, namedArt, results, pool, build]);
   /**
    * Cards by the key a deck entry carries, for the counts, the colours and Auto. A drafted deck's
    * are its pool's; a built deck's are the faces its tiles are drawn with, so a saved line pinned to
@@ -442,10 +472,13 @@ export function DeckEditor({
   };
   /** A card into the command zone, from the list or the deck; or (`toMain`) out of it into the deck, else out of the deck. */
   const intoCommand = (tile: Tile): void => {
+    if (given !== undefined) return;
     if (results) keepFace(tile);
     setDeck((d) => toCommand(d, tile.request));
   };
-  const outOfCommand = (tile: Tile, toMain = false): void => setDeck((d) => fromCommand(d, tile.request, toMain, ruleOf(tile.face.name).copies));
+  const outOfCommand = (tile: Tile, toMain = false): void => {
+    if (given === undefined) setDeck((d) => fromCommand(d, tile.request, toMain, ruleOf(tile.face.name).copies));
+  };
   const dropOnto = (to: Area, key: string, from: Area): void => {
     const tile = (from === 'pool' ? sideTiles : from === 'deck' ? mainTiles : commandTiles).find((t) => t.key === key);
     if (tile === undefined) return;
@@ -489,7 +522,9 @@ export function DeckEditor({
   /** The zone's pile: under a format with one, and under any other while the deck holds command cards, so they can be moved out. */
   const drawsZone = zone !== undefined || commandTiles.length > 0;
   const commanders = commandTiles.map(faceOf);
-  const zoneKey = zone === undefined || !commandZoneSettled(zone, commanders) ? null : JSON.stringify(commanders.map((c) => c.name));
+  // A given commander narrows the list once its face is known: drawn by its name alone, it has no colours to read.
+  const unread = given !== undefined && givenFace === null;
+  const zoneKey = zone === undefined || unread || !commandZoneSettled(zone, commanders) ? null : JSON.stringify(commanders.map((c) => c.name));
   // `commanders` is read under `zoneKey`, its names: the same names are the same cards.
   const asked = useMemo<PoolFilter>(() => (zoneKey === null ? filter : { ...filter, commandZone: commandZoneFilter(commanders) }), [filter, zoneKey]);
   const onPoolAskRef = useRef(onPoolAsk);
@@ -638,7 +673,7 @@ export function DeckEditor({
   };
   const measurePool = (): { row: number; inner: number } | null => (layout === null || fit === null ? null : { row: fit.gridH, inner: layout.total });
 
-  const count = deckSize(deck);
+  const count = deckSize(playing);
   const complete = count >= minMain;
 
   /* ── limited: the server's verdict, asked once the deck is at its floor and has stopped moving ── */
@@ -713,8 +748,8 @@ export function DeckEditor({
     rules === undefined
       ? []
       : [
-          ...deckRuleIssues(deck, rules).filter((issue) => issue.kind !== 'under-minimum-size'),
-          ...(zone === undefined ? [] : commandIssues(deck, zone, (name) => facesByName.get(name), new Set(rules.bannedAsCommander ?? []))),
+          ...deckRuleIssues(playing, rules).filter((issue) => issue.kind !== 'under-minimum-size'),
+          ...(zone === undefined ? [] : commandIssues(playing, zone, (name) => facesByName.get(name), new Set(rules.bannedAsCommander ?? []))),
         ];
   const points = rulePoints(deck, rules);
   // The server's word, or with none to ask, the rules' own: nothing past the floor refused.
@@ -888,8 +923,8 @@ export function DeckEditor({
                   head={<i className="ms ms-commander" aria-label="command zone" />}
                   items={commandTiles}
                   cols={fit?.cols[0] ?? 1}
-                  drop={{ area: 'command', over: split.over === 'command' }}
-                  render={(t) => <EditorCard key={`${t.key}#${t.copy}`} tile={t} from="command" onMove={(tile) => outOfCommand(tile)} flash={0} onArt={artButton(t)} />}
+                  drop={given === undefined ? { area: 'command', over: split.over === 'command' } : undefined}
+                  render={(t) => <EditorCard key={`${t.key}#${t.copy}`} tile={t} from="command" onMove={(tile) => outOfCommand(tile)} flash={0} onArt={given === undefined ? artButton(t) : undefined} />}
                 />
               )}
               {piles.map((pile, mv) => (

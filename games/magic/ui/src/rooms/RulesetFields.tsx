@@ -14,7 +14,9 @@
  * The preset the fields hold is drawn pressed, so a room shows which format it plays at a glance.
  *
  * The shared commander (`game.sharedCommander`) is the table's one card for every seat's command zone, so it
- * is offered only while the deck has no command zone of its own: choosing one clears it. It, and the cards
+ * is offered only while the deck has no command zone of its own: choosing one clears it. A Commander command
+ * zone has its own (`deck.commander`): the card every deck's commander is, under the rest of Commander's
+ * deck rules, which no deck sits without (`plainDecks`). It, and the cards
  * the banned, restricted and banned-as-commander lists add, are named from the catalog's matches
  * (`CardNamePicker.tsx`), never typed blind; a list's box still takes a pasted list as it is.
  *
@@ -53,6 +55,8 @@ export interface RulesetText {
   /** `'yes'`: decks without a command zone sit too (`deck.plainDecks`); blank, only the zone's. */
   plainDecks: '' | 'yes';
   bannedAsCommander: string;
+  /** Under a Commander command zone, the card every deck's commander is (`deck.commander`): blank for each deck's own. */
+  commander: string;
   /** The one card every seat's command zone starts with (`game.sharedCommander`): blank for none. */
   sharedCommander: string;
   /** The chosen format's index in the draft's formats; blank for the one the seats fit (`draft.choice`). */
@@ -60,7 +64,7 @@ export interface RulesetText {
 }
 type TextKey = keyof RulesetText;
 
-const NUMBERS: readonly { key: Exclude<TextKey, 'banned' | 'restricted' | 'points' | 'choice' | 'command' | 'plainDecks' | 'bannedAsCommander' | 'sharedCommander'>; label: string }[] = [
+const NUMBERS: readonly { key: Exclude<TextKey, 'banned' | 'restricted' | 'points' | 'choice' | 'command' | 'plainDecks' | 'bannedAsCommander' | 'commander' | 'sharedCommander'>; label: string }[] = [
   { key: 'minMain', label: 'Minimum deck' },
   { key: 'maxMain', label: 'Maximum deck' },
   { key: 'maxSideboard', label: 'Sideboard' },
@@ -99,7 +103,8 @@ const PRESET_KEYS: readonly TextKey[] = ['minMain', 'maxMain', 'maxSideboard', '
 export function withPreset(text: RulesetText, format: CasualFormat): RulesetText {
   const own = format.deck.command !== undefined;
   const startingLife = own ? numText(format.startingLife) : text.startingLife;
-  return { ...text, ...rulesetText({ ...DEFAULT_RULESET, deck: casualRules(format) }), startingLife, plainDecks: own ? text.plainDecks : '', sharedCommander: own ? '' : text.sharedCommander, choice: text.choice };
+  const commander = format.deck.command === 'commander' ? text.commander : '';
+  return { ...text, ...rulesetText({ ...DEFAULT_RULESET, deck: casualRules(format) }), startingLife, plainDecks: own ? text.plainDecks : '', commander, sharedCommander: own ? '' : text.sharedCommander, choice: text.choice };
 }
 
 /** `text` with Default over it: every field a preset sets blank, and the starting life; the table's commander and the draft choice kept. */
@@ -137,6 +142,7 @@ export function rulesetText(ruleset: Ruleset | null): RulesetText {
     command: deck.command ?? '',
     plainDecks: deck.plainDecks === true ? 'yes' : '',
     bannedAsCommander: (deck.bannedAsCommander ?? []).join('\n'),
+    commander: deck.commander ?? '',
     sharedCommander: ruleset?.game.sharedCommander ?? '',
     choice: numText(ruleset?.draft.choice),
   };
@@ -182,6 +188,7 @@ export function rulesetOf(text: RulesetText, base: Ruleset | null): { ok: true; 
       command: text.command === '' ? undefined : text.command,
       plainDecks: text.plainDecks === 'yes' ? true : undefined,
       bannedAsCommander: lines(text.bannedAsCommander).length > 0 ? lines(text.bannedAsCommander) : undefined,
+      commander: text.commander.trim() === '' ? undefined : text.commander.trim(),
     }).filter(([, v]) => v !== undefined),
   );
   const life = num('startingLife');
@@ -285,7 +292,8 @@ export function RulesetFields({
 }) {
   const set = (key: TextKey, value: string): void => onChange({ ...text, [key]: value });
   const group = useId();
-  const command = (id: 'none' | 'commander' | 'oathbreaker'): void => onChange(id === 'none' ? { ...text, command: '', plainDecks: '' } : { ...text, command: id, sharedCommander: '' });
+  const command = (id: 'none' | 'commander' | 'oathbreaker'): void =>
+    onChange(id === 'none' ? { ...text, command: '', plainDecks: '', commander: '' } : { ...text, command: id, sharedCommander: '', commander: id === 'commander' ? text.commander : '' });
   /** A card found by name onto a list's end, unless the list has it already. */
   const add = (key: TextKey, name: string): void => {
     if (lines(text[key]).includes(name)) return;
@@ -316,7 +324,7 @@ export function RulesetFields({
         <div className="ruleset__field" data-testid="ruleset-command">
           <span>Command zone</span>
           <FormatTabs tabs={COMMAND_TABS} value={text.command === '' ? 'none' : text.command} disabled={disabled} testId="ruleset-command" onChoose={command} />
-          {text.command !== '' && (
+          {text.command !== '' && text.commander.trim() === '' && (
             <button
               type="button"
               className="button ct-toggle ruleset__plain"
@@ -329,6 +337,21 @@ export function RulesetFields({
             </button>
           )}
         </div>
+      )}
+      {text.command === 'commander' && (
+        <label className="ruleset__field">
+          <span>Commander</span>
+          <CardNamePicker
+            search={search}
+            value={text.commander}
+            keep
+            testId="ruleset-commander"
+            label="Commander"
+            invalid={invalid.has('commander')}
+            disabled={disabled}
+            onPick={(name) => onChange({ ...text, commander: name, plainDecks: name.trim() === '' ? text.plainDecks : '' })}
+          />
+        </label>
       )}
       {text.command === '' && (
         <label className="ruleset__field">

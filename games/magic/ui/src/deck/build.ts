@@ -221,6 +221,15 @@ export function toCommand(deck: Deck, card: CardRequest): Deck {
   return { ...rest, command: [...command, { count: 1, card: held ?? card }] };
 }
 
+/**
+ * The deck as a table that gives every deck its commander plays it (`@hadoku/shared`'s `givenCommander`):
+ * that card alone in its command zone, whatever its own held. The server's gate reads a seat the same way
+ * (`server/src/http/gate.ts`'s `withCommander`).
+ */
+export function withCommander(deck: Deck, name: string): Deck {
+  return { ...deck, command: [{ count: 1, card: { name, set: null, artIndex: DEFAULT_ART_INDEX, collectorNumber: null, foil: false, backFace: false, flags: null } }] };
+}
+
 /** A built deck with `card` out of its command zone: into the main deck (up to `limit` copies) when `toMain`, else out of the deck. */
 export function fromCommand(deck: Deck, card: CardRequest, toMain: boolean, limit?: number): Deck {
   const key = cardKey(card);

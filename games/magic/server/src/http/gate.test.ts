@@ -188,3 +188,37 @@ describe('the verdict the browser is sent', () => {
 		expectTypeOf<DeckIssueRow['kind']>().toEqualTypeOf<DeckIssue['kind'] | ShapeIssueKind>();
 	});
 });
+
+describe("a commander the table gives every deck (`deck.commander`)", () => {
+	/** A legendary creature of the colours given, which no pool holds. */
+	const leader = (name: string, colors: string[]) => ({ name, typeLine: 'Legendary Creature — Human', colors, manaCost: colors, oracleText: '' });
+	const RAINBOW = leader('Rainbow Leader', ['W', 'U', 'B', 'R', 'G']);
+	const RED = leader('Red Leader', ['R']);
+	const facts = (name: string) =>
+		name === RAINBOW.name ? RAINBOW : name === RED.name ? RED : name === 'Island' ? { name, typeLine: 'Basic Land — Island', colors: [], oracleText: '' } : POOL.find((c) => c.name === name);
+	const given = { ...ctx, cardFacts: facts };
+	const seat = (commander: string) => ({ deck: { dck: draftedDeckText() }, rules: { kind: 'draft' as const, draftId: DRAFT, deck: { command: 'commander' as const, commander } } });
+
+	it("in a draft: the drafted deck plays it, undrafted, counted in the deck's size", () => {
+		const v = checkSeat(seat(RAINBOW.name), given) as SeatVerdict;
+		expect(v.issues).toEqual([]);
+		expect(v.legal).toBe(true);
+		const exact = checkSeat({ ...seat(RAINBOW.name), rules: { ...seat(RAINBOW.name).rules, deck: { command: 'commander' as const, commander: RAINBOW.name, minMain: 41, maxMain: 41 } } }, given) as SeatVerdict;
+		expect(exact.issues, '40 drafted and basic cards and the given commander').toEqual([]);
+	});
+
+	it("in a draft: every card is checked inside its colours", () => {
+		const v = checkSeat(seat(RED.name), given) as SeatVerdict;
+		expect(v.legal).toBe(false);
+		expect(v.issues.some((i) => i.kind === 'outside-identity' && i.cardName === 'Island')).toBe(true);
+	});
+
+	it("on the free arm: a deck with no command zone of its own sits with it, and a deck's own commander is not the one checked", () => {
+		const plain = '[metadata]\nName=Islands\n[Main]\n40 Island\n';
+		const free = (dck: string, commander: string) => ({ deck: { dck }, rules: { kind: 'free' as const, deck: { command: 'commander' as const, commander } } });
+		expect((checkSeat(free(plain, RAINBOW.name), given) as SeatVerdict).issues).toEqual([]);
+		const own = '[metadata]\nName=Red\n[Commander]\n1 Red Leader\n[Main]\n40 Island\n';
+		expect((checkSeat(free(own, RAINBOW.name), given) as SeatVerdict).legal).toBe(true);
+		expect((checkSeat(free(plain, RED.name), given) as SeatVerdict).issues.map((i) => i.kind)).toContain('outside-identity');
+	});
+});

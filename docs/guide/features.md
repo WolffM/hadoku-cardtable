@@ -205,6 +205,17 @@ Decks keep their own size and colours, and the game its own life (20 unless the
 rules say otherwise). It cannot be combined with a **Command zone** of the deck's
 own.
 
+**Every deck's commander, under Commander.** With the **Command zone** set to
+Commander, the rules can also name one card as the **Commander**: every deck
+plays it as its commander, given by the table, so nobody drafts it or builds it
+in. Unlike a shared commander, the rest of Commander's deck rules hold: the
+deck is checked with that card as its whole command zone, counted in its size
+and every card inside its colours. A drafted deck plays it too, and so does any
+of your own decks, whatever its own command zone held. The builder draws it in
+the command zone, where it cannot be moved, and keeps the card list to its
+colours. Every deck has it, so **Decks with no commander too** is not offered
+beside it.
+
 **In a tournament.** Each game of a round carries both its players onto the board when it starts, wherever they are in the room, once; a player who leaves it is never pulled back, and has **Return to game** on their table. Between the games of a series, **Ready** on the sideboard step is the way into the next one: it opens at once for the player whose Ready completes the pair, and the one who readied first waits in the room and is carried in. A tournament room's bracket, standings and podium show what people played: a game between two bots, and a bot no person met, are not drawn, in any phase; the standings keep the server's places, and each bot's record counts all its games.
 
 **What it does not do.** No card image ever ships in this repo. A card's art

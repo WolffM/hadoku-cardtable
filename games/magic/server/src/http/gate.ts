@@ -70,7 +70,7 @@ import {
 	type DeckIssue,
 } from '@hadoku/deck';
 import { libraryPoolMismatch, type LibraryDeck } from '@hadoku/deck/library';
-import { FREE_PICK, MAX_DCK_BYTES, RulesetDeckSchema, type DeckIssueRow, type DeckRef, type DeckRules, type DraftCard, type RulesetDeck, type VerdictRow } from '@hadoku/shared';
+import { FREE_PICK, givenCommander, MAX_DCK_BYTES, RulesetDeckSchema, type DeckIssueRow, type DeckRef, type DeckRules, type DraftCard, type RulesetDeck, type VerdictRow } from '@hadoku/shared';
 
 import { poolLabel } from '../pools/pool-label.js';
 import { draftPoolId } from '../room/format-id.js';
@@ -105,6 +105,11 @@ export type SeatVerdict = VerdictRow & { text: string };
 export function bringsCommandZone(ref: DeckRef, library: Pick<TablesLibrary, 'deck'>): boolean {
 	const text = 'library' in ref ? library.deck(ref.library)?.text : ref.dck;
 	return text !== undefined && countCards(parseDck(text), 'commander') > 0;
+}
+
+/** `deck` with `name` as its whole command zone: the table's commander (`@hadoku/shared`'s `givenCommander`). */
+export function withCommander(deck: Deck, name: string): Deck {
+	return { ...deck, command: [{ count: 1, card: { name, set: null, artIndex: 1, collectorNumber: null, foil: false, backFace: false, flags: null } }] };
 }
 
 /** A seat that could not be checked at all — an unknown id, not a bad deck. */
@@ -373,9 +378,13 @@ export function checkSeat(seat: SeatRequest, ctx: GateContext): SeatVerdict | Se
 		text = seat.deck.dck;
 	}
 	const file = parseDck(text);
-	const ruleset = seat.rules.kind === 'draft' ? undefined : seat.rules.deck;
+	// The table's commander (`deck.commander`): a drafted deck is held to its colours too, as any other is.
+	const given = givenCommander(seat.rules.deck);
+	const ruleset = seat.rules.kind === 'draft' && given === undefined ? undefined : seat.rules.deck;
 	const shape = dckShapeIssues(text, file, ruleset?.command !== undefined);
-	const deck = deckFromDeckFile(file);
+	const own = deckFromDeckFile(file);
+	// The deck as it plays: with the table's commander as its whole command zone, as the bridge deals it.
+	const deck = given === undefined ? own : withCommander(own, given);
 	// A command zone's rules: its commander, and every card inside their colours (`@hadoku/deck`'s `command.ts`).
 	const command =
 		ruleset?.command === undefined
@@ -416,7 +425,7 @@ export function checkSeat(seat: SeatRequest, ctx: GateContext): SeatVerdict | Se
 		deckRules === undefined
 			? deckIssues(drafted, entries)
 			: [...formatIssues(drafted, rulesetPool(LIMITED_FORMAT, deckRules)), ...poolIssues(drafted, entries)];
-	const issues = [...shape, ...found.map(wireIssue)];
+	const issues = [...shape, ...found.map(wireIssue), ...command];
 	return {
 		deckName,
 		rulesName: poolLabel(draftPoolId(seat.rules.draftId), ctx.library, 'your'),
