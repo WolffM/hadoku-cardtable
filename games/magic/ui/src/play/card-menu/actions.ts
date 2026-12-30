@@ -1,8 +1,9 @@
 /*
- * The board's quick actions: what a right-click (a long-press on touch) on one
- * of the viewer's own battlefield cards offers. The operator, 2026-10-19:
- * *"let's start introducing a custom context menu for some quick actions. The
- * first quick action i need is 'stack all of the same tokens'"*.
+ * The board's quick actions: what a right-click anywhere on the board (a long-press on a card on
+ * touch) offers. The operator, 2026-10-19: *"let's start introducing a custom context menu for some
+ * quick actions. The first quick action i need is 'stack all of the same tokens'"*; and 2026-12-30:
+ * *"right-clicking anywhere on the board should give me the option to stack all cards of the same
+ * type"*. A card action needs the viewer's own card under the pointer; a board action needs none.
  *
  * `CARD_ACTIONS` is the whole menu, in order. An action says when it applies;
  * the menu lists the ones that do and does not open at all when none does — a
@@ -25,8 +26,8 @@ export interface StackGroup {
 
 /** What an action is asked about, and what it may do. */
 export interface CardActionContext {
-  /** The card the menu was opened on. */
-  readonly card: BoardCard;
+  /** The viewer's own card the menu was opened on; null when it was opened anywhere else on the board. */
+  readonly card: BoardCard | null;
   /** Every card on that card's battlefield, the viewer's own. */
   readonly battlefield: readonly BoardCard[];
   /** That battlefield's piles as drawn now, each as card ids bottom first. */
@@ -59,12 +60,26 @@ const attached = (card: BoardCard): boolean => (card.attachedCardIds ?? []).leng
  * action again"*. Damage does not split them.
  */
 export function sameToken(a: BoardCard, b: BoardCard): boolean {
-  return a.tapped === b.tapped && kin(a, b);
+  return a.token && samePermanent(a, b);
 }
 
 /** The same token but for whether it is tapped. */
 function kin(a: BoardCard, b: BoardCard): boolean {
-  if (!a.token || !sameCard(a, b) || attached(a) || attached(b)) return false;
+  return a.token && twin(a, b);
+}
+
+/**
+ * Whether two permanents stack as one, token or card: `sameToken`'s rule with the token left out —
+ * seven untapped Mountains are one pile, the tapped ones another. A token and a card of one name
+ * never are (`sameCard`).
+ */
+export function samePermanent(a: BoardCard, b: BoardCard): boolean {
+  return a.tapped === b.tapped && twin(a, b);
+}
+
+/** The same permanent but for whether it is tapped. */
+function twin(a: BoardCard, b: BoardCard): boolean {
+  if (!sameCard(a, b) || attached(a) || attached(b)) return false;
   return (
     a.card.power === b.card.power &&
     a.card.toughness === b.card.toughness &&
@@ -88,13 +103,56 @@ const pileIndex = (piles: CardActionContext['piles'], id: number): number => pil
  * not one pile already; none at all when there is nothing to stack.
  */
 export function stackGroups({ card, battlefield, piles }: Pick<CardActionContext, 'card' | 'battlefield' | 'piles'>): readonly StackGroup[] {
+  if (card === null) return [];
   const mine = sameTokensAs(card, battlefield);
   const other = battlefield.filter((c) => c.tapped !== card.tapped && kin(c, card));
   const groups = [
     { ids: mine.map((c) => c.id), onto: card.id },
     { ids: other.map((c) => c.id), onto: other[0]?.id ?? card.id },
   ];
-  return groups.filter((g) => new Set(g.ids.map((id) => pileIndex(piles, id))).size > 1);
+  return groups.filter((g) => split(piles, g.ids));
+}
+
+/** Whether a group's cards are in more than one pile. */
+const split = (piles: CardActionContext['piles'], ids: readonly number[]): boolean => new Set(ids.map((id) => pileIndex(piles, id))).size > 1;
+
+/**
+ * What "Stack all of the same cards" gathers: every set of `samePermanent` twins on the battlefield
+ * that is not one pile already, in the order their first card is drawn. Each set goes onto the pile
+ * that already holds the most of it (the first such, on a tie), so a pile the player built stays put.
+ */
+export function sameCardGroups({ battlefield, piles }: Pick<CardActionContext, 'battlefield' | 'piles'>): readonly StackGroup[] {
+  const drawn = [...battlefield].sort((a, b) => pileIndex(piles, a.id) - pileIndex(piles, b.id));
+  const sets: BoardCard[][] = [];
+  for (const card of drawn) {
+    const set = sets.find((s) => samePermanent(s[0]!, card));
+    if (set === undefined) sets.push([card]);
+    else set.push(card);
+  }
+  return sets
+    .filter((set) => split(piles, set.map((c) => c.id)))
+    .map((set) => {
+      const held = (card: BoardCard): number => set.filter((c) => pileIndex(piles, c.id) === pileIndex(piles, card.id)).length;
+      const onto = set.reduce((best, card) => (held(card) > held(best) ? card : best));
+      return { ids: set.map((c) => c.id), onto: onto.id };
+    });
+}
+
+/**
+ * Where "Always stack the same cards" puts what just arrived: each arrival onto the pile of the first
+ * twin drawn before it that is not itself still arriving, else onto the first arrival of its kind —
+ * three Soldiers made at once are one pile. An arrival with no twin stays where `group` put it.
+ */
+export function arrivalGroups(arrivals: readonly BoardCard[], battlefield: readonly BoardCard[], piles: CardActionContext['piles']): readonly StackGroup[] {
+  const order = new Map(arrivals.map((c, i) => [c.id, i]));
+  const drawn = [...battlefield].sort((a, b) => pileIndex(piles, a.id) - pileIndex(piles, b.id));
+  const groups: StackGroup[] = [];
+  for (const card of arrivals) {
+    const twins = drawn.filter((c) => c.id !== card.id && samePermanent(c, card));
+    const onto = twins.find((c) => !order.has(c.id)) ?? twins.find((c) => order.get(c.id)! < order.get(card.id)!);
+    if (onto !== undefined && pileIndex(piles, onto.id) !== pileIndex(piles, card.id)) groups.push({ ids: [card.id], onto: onto.id });
+  }
+  return groups;
 }
 
 const STACK_SAME_TOKENS: CardAction = {
@@ -104,8 +162,15 @@ const STACK_SAME_TOKENS: CardAction = {
   run: (ctx) => ctx.stack(stackGroups(ctx)),
 };
 
-/** The menu, in order. */
-export const CARD_ACTIONS: readonly CardAction[] = [STACK_SAME_TOKENS];
+const STACK_SAME_CARDS: CardAction = {
+  id: 'stack-same-cards',
+  label: 'Stack all of the same cards',
+  applies: (ctx) => sameCardGroups(ctx).length > 0,
+  run: (ctx) => ctx.stack(sameCardGroups(ctx)),
+};
+
+/** The menu, in order: what the card under the pointer offers, then the whole board's. */
+export const CARD_ACTIONS: readonly CardAction[] = [STACK_SAME_TOKENS, STACK_SAME_CARDS];
 
 export function actionsFor(ctx: CardActionContext, actions: readonly CardAction[] = CARD_ACTIONS): readonly CardAction[] {
   return actions.filter((a) => a.applies(ctx));

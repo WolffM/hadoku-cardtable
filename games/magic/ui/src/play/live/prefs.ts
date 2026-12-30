@@ -91,6 +91,8 @@ export const PlayPrefsSchema = borrowed.emptyObject
      * alone (`./mistakes.ts`, `./MistakeBubble.tsx`).
      */
     mistakeBubbles: borrowed.boolean.optional(),
+    /** "Always stack the same cards" (2026-12-30): an arrival goes onto its twin's pile (`../card-menu/auto-stack.ts`). Off by default. */
+    autoStack: borrowed.boolean.optional(),
     /**
      * The motion switches (`@hadoku/ui-shell/motion`), and the front page's featured match. Unset, each
      * follows the system's `prefers-reduced-motion`, so none has a default here.
@@ -120,6 +122,7 @@ export interface PlayPrefs {
   endStepAlways?: boolean;
   gameSpeed?: GameSpeed;
   mistakeBubbles?: boolean;
+  autoStack?: boolean;
   cardMotion?: boolean;
   screenShake?: boolean;
   ambientMotion?: boolean;
@@ -155,6 +158,7 @@ export const PLAY_PREFS_DEFAULTS: {
   endStepAlways: boolean;
   gameSpeed: GameSpeed;
   mistakeBubbles: boolean;
+  autoStack: boolean;
   uiScale: number;
   packLayout: PackLayout;
   experimental: boolean;
@@ -164,6 +168,7 @@ export const PLAY_PREFS_DEFAULTS: {
   endStepAlways: false,
   gameSpeed: fastModeDefaultOverride() ? 'instant' : 'normal',
   mistakeBubbles: true,
+  autoStack: false,
   uiScale: 1,
   packLayout: 'fan',
   experimental: false,

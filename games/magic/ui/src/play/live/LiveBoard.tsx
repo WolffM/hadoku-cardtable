@@ -153,6 +153,7 @@ import { routeHash } from '@hadoku/game-ui/screens/route.ts';
 import { ActionButton } from '@hadoku/game-ui/components/ActionButton.tsx';
 import { opponentOf, sameValue, seatOfCard, viewerOf, type BoardView, type PoolColor, type StackEntry } from '../board-view.ts';
 import { Board } from '../Board.tsx';
+import { useAutoStack } from '../card-menu/auto-stack.ts';
 import type { BoardInteraction, HeldTags } from '../interaction.ts';
 import { lookupFromState, plainRulesText, promptLines, promptText, selectionText } from '../prompts/lookup.ts';
 import { RevealNotice } from '../prompts/RevealNotice.tsx';
@@ -964,7 +965,9 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
     match.buttons,
     match.barHold,
   ]);
-  const { boardLayout, fastMode, mistakeBubbles } = useMatchPrefs(match, acts, tells, seated);
+  const { boardLayout, fastMode, mistakeBubbles, autoStack } = useMatchPrefs(match, acts, tells, seated);
+  // After `Board`'s own placement effect (a child's layout effects run first): see `useAutoStack`.
+  useAutoStack(visualView, autoStack && acts, boardLayout);
   useBoardLayers(match, acts, rootRef, boardLayout);
   useLiveLayout(rootRef, match, questionTopOf);
 

@@ -95,10 +95,12 @@ forgeTest(titled('right-click a token → Stack all of the same tokens: the unta
   await expect(menu(a), 'Escape closes the menu').toHaveCount(0);
   expect(await piles(a, 'you'), 'and changes nothing').toEqual(split);
 
-  // A Goblin has no twin and the Bears are no token: nothing to stack, no menu.
+  // A Goblin has no twin and the Bears are no token: nothing of their own to stack, only the board's.
   for (const id of [goblin, bears, countered]) {
     await rightClick(a, id);
-    await expect(menu(a), `no menu on ${id}: nothing to stack`).toHaveCount(0);
+    await expect(menu(a).getByRole('menuitem'), `on ${id}: the board's action alone`).toHaveText(['Stack all of the same cards']);
+    await a.keyboard.press('Escape');
+    await expect(menu(a)).toHaveCount(0);
   }
 
   await rightClick(a, s4);

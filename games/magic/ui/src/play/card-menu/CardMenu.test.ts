@@ -88,27 +88,57 @@ describe('the board’s card menu', () => {
       document.removeEventListener('focusin', onFocus);
     }
     expect(b.menu()).not.toBeNull();
-    expect(b.items().map((i) => i.textContent)).toEqual(['Stack all of the same tokens']);
+    expect(b.items().map((i) => i.textContent)).toEqual(['Stack all of the same tokens', 'Stack all of the same cards']);
     expect(document.activeElement).toBe(b.items()[0]);
     expect(shownAtFocus, 'focused once placed, never while hidden').toEqual(['']);
   });
 
-  it('opens nothing on a card with nothing to offer, and leaves that right-click alone', () => {
+  it('a card with nothing of its own to offer lists the board’s action alone', () => {
     const b = renderBoard();
     for (const id of [906, 907, 8]) {
-      expect(b.rightClick(id), `card ${id}`).toBe(false);
-      expect(b.menu(), `card ${id}`).toBeNull();
+      expect(b.rightClick(id), `card ${id}`).toBe(true);
+      expect(b.items().map((i) => i.textContent), `card ${id}`).toEqual(['Stack all of the same cards']);
     }
   });
 
-  it('never opens on the other seat’s cards', () => {
+  it('anywhere else on the board — the other seat’s cards, the table between — lists the board’s action', () => {
     const b = renderBoard();
     const theirs = b.container.querySelector<HTMLElement>('.seat:not([data-viewer]) li.board-card')!;
+    for (const at of [theirs, b.container.querySelector<HTMLElement>('.seat[data-viewer]')!]) {
+      const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+      act(() => {
+        at.dispatchEvent(ev);
+      });
+      expect(ev.defaultPrevented).toBe(true);
+      expect(b.items().map((i) => i.textContent)).toEqual(['Stack all of the same cards']);
+      expect(b.menu()!.getAttribute('aria-label')).toBe('Board');
+    }
+  });
+
+  it('a right-click outside the board is left to the browser', () => {
+    const b = renderBoard();
+    const outside = document.createElement('div');
+    document.body.append(outside);
     const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
     act(() => {
-      theirs.dispatchEvent(ev);
+      outside.dispatchEvent(ev);
+    });
+    outside.remove();
+    expect(ev.defaultPrevented).toBe(false);
+    expect(b.menu()).toBeNull();
+  });
+
+  it('"Stack all of the same cards": every set of twins into one pile, tapped apart, and then it is not offered', () => {
+    const b = renderBoard();
+    b.rightClick(8);
+    act(() => {
+      b.items()[0]!.click();
     });
     expect(b.menu()).toBeNull();
+    expect(b.pileOf(904).sort()).toEqual([...SOLDIERS].sort());
+    expect(b.pileOf(908).sort()).toEqual([...TAPPED].sort());
+    expect(b.pileOf(906)).toEqual([906]);
+    expect(b.rightClick(8)).toBe(false);
   });
 
   it('Escape closes it, and so does a press outside it', () => {
@@ -124,10 +154,14 @@ describe('the board’s card menu', () => {
   it('the arrow keys move between items and wrap', () => {
     const b = renderBoard();
     b.rightClick(902);
-    const [first] = b.items();
+    const [first, second] = b.items();
     fireEvent.keyDown(first!, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(second);
+    fireEvent.keyDown(second!, { key: 'ArrowDown' });
     expect(document.activeElement).toBe(first);
     fireEvent.keyDown(first!, { key: 'End' });
+    expect(document.activeElement).toBe(second);
+    fireEvent.keyDown(second!, { key: 'Home' });
     expect(document.activeElement).toBe(first);
   });
 
@@ -161,6 +195,6 @@ describe('the board’s card menu', () => {
     act(() => {
       b.card(901).dispatchEvent(new CustomEvent(CARD_LONG_PRESS, { bubbles: true, detail: { x: 30, y: 30 } }));
     });
-    expect(b.items().map((i) => i.textContent)).toEqual(['Stack all of the same tokens']);
+    expect(b.items().map((i) => i.textContent)).toEqual(['Stack all of the same tokens', 'Stack all of the same cards']);
   });
 });

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Arrangement } from '../arrangement.ts';
 import type { BoardCard } from '../board-view.ts';
 import { boardFromFixture, PLAY_FIXTURES } from '../fixtures.ts';
-import { actionsFor, CARD_ACTIONS, pilesOf, sameToken, sameTokensAs, stackGroups, withStacked, type CardActionContext } from './actions.ts';
+import { actionsFor, arrivalGroups, CARD_ACTIONS, pilesOf, sameCardGroups, samePermanent, sameToken, sameTokensAs, stackGroups, withStacked, type CardActionContext } from './actions.ts';
 
 const seed = boardFromFixture(PLAY_FIXTURES[0]!).players.find((p) => p.isViewer)!.battlefield.find((c) => c.id === 8)!;
 const PLAYER = 1;
@@ -58,19 +58,22 @@ describe('sameToken: Forge’s own rule for which tokens stack, tapped apart', (
   });
 });
 
-const ctxOf = (card: BoardCard, battlefield: readonly BoardCard[], piles: number[][]): CardActionContext => ({ card, battlefield, piles, stack: vi.fn() });
+const ctxOf = (card: BoardCard | null, battlefield: readonly BoardCard[], piles: number[][]): CardActionContext => ({ card, battlefield, piles, stack: vi.fn() });
 const stackAction = CARD_ACTIONS.find((a) => a.id === 'stack-same-tokens')!;
+const stackAllAction = CARD_ACTIONS.find((a) => a.id === 'stack-same-cards')!;
+/** The token action alone: these cases are about it, whatever else the menu lists. */
+const tokenActionsFor = (ctx: CardActionContext) => actionsFor(ctx, [stackAction]);
 
 describe('Stack all of the same tokens', () => {
   const field = [soldier(1), soldier(2), soldier(3), goblin(4)];
   it('is offered while the same tokens are in more than one pile', () => {
-    expect(actionsFor(ctxOf(field[0]!, field, [[1], [2], [3], [4]]))).toEqual([stackAction]);
-    expect(actionsFor(ctxOf(field[0]!, field, [[1, 2], [3], [4]]))).toEqual([stackAction]);
+    expect(tokenActionsFor(ctxOf(field[0]!, field, [[1], [2], [3], [4]]))).toEqual([stackAction]);
+    expect(tokenActionsFor(ctxOf(field[0]!, field, [[1, 2], [3], [4]]))).toEqual([stackAction]);
   });
 
   it('is not offered once they are one pile, nor on a token with no twin', () => {
-    expect(actionsFor(ctxOf(field[0]!, field, [[1, 2, 3], [4]]))).toEqual([]);
-    expect(actionsFor(ctxOf(field[3]!, field, [[1], [2], [3], [4]]))).toEqual([]);
+    expect(tokenActionsFor(ctxOf(field[0]!, field, [[1, 2, 3], [4]]))).toEqual([]);
+    expect(tokenActionsFor(ctxOf(field[3]!, field, [[1], [2], [3], [4]]))).toEqual([]);
   });
 
   it('gathers every twin onto the card it was opened on', () => {
@@ -88,17 +91,17 @@ describe('Stack all of the same tokens', () => {
     ]);
     // Only the state that is still split: the untapped are one pile already.
     expect(stackGroups(ctxOf(mixed[0]!, mixed, [[1, 3, 5], [2], [4]]))).toEqual([{ ids: [2, 4], onto: 2 }]);
-    expect(actionsFor(ctxOf(mixed[0]!, mixed, [[1, 3, 5], [2, 4]]))).toEqual([]);
+    expect(tokenActionsFor(ctxOf(mixed[0]!, mixed, [[1, 3, 5], [2, 4]]))).toEqual([]);
   });
 
   it('is offered again once an untap splits a pile — not a one-shot', () => {
     // Two piles, one tapped and one untapped; then the untap step untaps them all.
     const piles = [[1, 3], [2, 4]];
     const tapped = [soldier(1), soldier(2, { tapped: true }), soldier(3), soldier(4, { tapped: true })];
-    expect(actionsFor(ctxOf(tapped[0]!, tapped, piles))).toEqual([]);
+    expect(tokenActionsFor(ctxOf(tapped[0]!, tapped, piles))).toEqual([]);
     const untapped = tapped.map((c) => ({ ...c, tapped: false }));
     const ctx = ctxOf(untapped[0]!, untapped, piles);
-    expect(actionsFor(ctx)).toEqual([stackAction]);
+    expect(tokenActionsFor(ctx)).toEqual([stackAction]);
     stackAction.run(ctx);
     expect(ctx.stack).toHaveBeenCalledWith([{ ids: [1, 2, 3, 4], onto: 1 }]);
   });
@@ -124,5 +127,73 @@ describe('withStacked: the arrangement’s own stacking, every twin at once', ()
   it('works from the default grouping, where every token is its own pile, one group after another', () => {
     const next = withStacked(field, PLAYER, {}, [{ ids: [1, 3, 5], onto: 1 }, { ids: [2, 4], onto: 2 }], 'single');
     expect(pilesOf(field, PLAYER, next, 'single')).toEqual([[1, 3, 5], [2, 4], [6]]);
+  });
+});
+
+/** A card, not a token: a Mountain unless `over` says otherwise. */
+const mountain = (id: number, over: Partial<BoardCard> = {}): BoardCard =>
+  soldier(id, { card: { ...seed.card, name: 'Mountain', power: undefined, toughness: undefined }, token: false, ...over });
+
+describe('samePermanent: the token rule, for any permanent', () => {
+  it('two untapped Mountains are the same; tapped, a counter or an attachment sets one apart', () => {
+    expect(samePermanent(mountain(1), mountain(2))).toBe(true);
+    expect(samePermanent(mountain(1), mountain(2, { tapped: true }))).toBe(false);
+    expect(samePermanent(mountain(1), mountain(2, { counters: [{ name: 'ICE', count: 1 }] }))).toBe(false);
+    expect(samePermanent(mountain(1), mountain(2, { attachedCardIds: [9] }))).toBe(false);
+  });
+
+  it('a token is never the same as a card of its name, and sameToken still wants tokens', () => {
+    expect(samePermanent(soldier(1), soldier(2, { token: false }))).toBe(false);
+    expect(sameToken(mountain(1), mountain(2))).toBe(false);
+  });
+});
+
+describe('Stack all of the same cards', () => {
+  const field = [mountain(1), soldier(2), mountain(3), mountain(4, { tapped: true }), soldier(5), goblin(6), mountain(7, { tapped: true })];
+
+  it('is offered with no card under the pointer, and gathers every set of twins, tapped apart', () => {
+    const ctx = ctxOf(null, field, [[1], [2], [3], [4], [5], [6], [7]]);
+    expect(actionsFor(ctx)).toEqual([stackAllAction]);
+    stackAllAction.run(ctx);
+    expect(ctx.stack).toHaveBeenCalledWith([
+      { ids: [1, 3], onto: 1 },
+      { ids: [2, 5], onto: 2 },
+      { ids: [4, 7], onto: 4 },
+    ]);
+  });
+
+  it('gathers onto the pile that already holds the most of a set', () => {
+    expect(sameCardGroups({ battlefield: field, piles: [[1, 3], [2], [6], [4, 7], [5]] })).toEqual([{ ids: [2, 5], onto: 2 }]);
+    const lands = [mountain(1), mountain(2), mountain(3), mountain(4)];
+    expect(sameCardGroups({ battlefield: lands, piles: [[1], [2, 3], [4]] })).toEqual([{ ids: [1, 2, 3, 4], onto: 2 }]);
+  });
+
+  it('is not offered once every set is one pile', () => {
+    expect(actionsFor(ctxOf(null, field, [[1, 3], [2, 5], [4, 7], [6]]))).toEqual([]);
+  });
+
+  it('follows the token action on a token, which still gathers only its own', () => {
+    expect(actionsFor(ctxOf(field[1]!, field, [[1], [2], [3], [4], [5], [6], [7]]))).toEqual([stackAction, stackAllAction]);
+  });
+});
+
+describe('arrivalGroups: where an arrival goes while "Always stack the same cards" is on', () => {
+  it('onto the pile of the first twin already there', () => {
+    const field = [mountain(1), mountain(2), goblin(3), mountain(4)];
+    expect(arrivalGroups([field[3]!], field, [[1, 2], [3], [4]])).toEqual([{ ids: [4], onto: 1 }]);
+  });
+
+  it('an arrival with no twin, or with only a tapped one, stays where it is', () => {
+    const field = [mountain(1, { tapped: true }), goblin(2), mountain(3)];
+    expect(arrivalGroups([field[2]!], field, [[1], [2], [3]])).toEqual([]);
+    expect(arrivalGroups([field[1]!], field, [[1], [2], [3]])).toEqual([]);
+  });
+
+  it('three tokens made at once are one pile, on the first of them', () => {
+    const field = [goblin(1), soldier(2), soldier(3), soldier(4)];
+    expect(arrivalGroups(field.slice(1), field, [[1], [2], [3], [4]])).toEqual([
+      { ids: [3], onto: 2 },
+      { ids: [4], onto: 2 },
+    ]);
   });
 });

@@ -14,6 +14,8 @@
  *     not this (`@hadoku/game-ui/settings/Settings.tsx`).
  *   - **"Say my mistakes"** (approved 2026-10-26) — default on. Client-only: the board draws the
  *     seat's own mistake bubble (`../play/live/MistakeBubble.tsx`).
+ *   - **Always stack the same cards** (2026-12-30) — default off. Client-only: a permanent that
+ *     arrives goes onto its twin's pile (`../play/card-menu/auto-stack.ts`).
  *   - **Always use oldest art** (wave 126) — default off. Not a preference: an art rule, kept on our
  *     server beside the art picks (`GET`/`PUT /api/me/art`, `../deck/artRules.ts`) and resolved at
  *     match start. A refused write draws the toggle as it was.
@@ -117,6 +119,12 @@ export function GameSettings() {
         checked={prefs?.mistakeBubbles ?? PLAY_PREFS_DEFAULTS.mistakeBubbles}
         label="Say my mistakes"
         onChange={(on) => persist({ mistakeBubbles: on })}
+      />
+      <Toggle
+        testId="live-settings-auto-stack"
+        checked={prefs?.autoStack ?? PLAY_PREFS_DEFAULTS.autoStack}
+        label="Always stack the same cards"
+        onChange={(on) => persist({ autoStack: on })}
       />
       <OldestArtToggle />
     </fieldset>

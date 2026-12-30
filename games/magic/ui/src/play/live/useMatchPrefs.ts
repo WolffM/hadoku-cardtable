@@ -11,18 +11,19 @@ import { FAST_TEMPO, setGameTempo } from './tempo.ts';
 
 /**
  * The seat's preferences (`./prefs.ts`), applied from the service itself: board layout, Game
- * speed, "Say my mistakes" and the End step stop. The settings panel only saves
+ * speed, "Say my mistakes", "Always stack the same cards" and the End step stop. The settings panel only saves
  * (`../../settings/GameSettings.tsx`), and it may be drawn by a host this board never sees, the
  * fleet header's popout, so whatever changes them, this reads the change and applies it.
  * Before the first read, each is its default.
  */
-export function useMatchPrefs(match: LiveMatch, acts: boolean, tells: boolean, seated: boolean): { boardLayout: BoardLayout; fastMode: boolean; mistakeBubbles: boolean } {
+export function useMatchPrefs(match: LiveMatch, acts: boolean, tells: boolean, seated: boolean): { boardLayout: BoardLayout; fastMode: boolean; mistakeBubbles: boolean; autoStack: boolean } {
   const { prefs } = usePrefs(getPlayPrefsClient());
   const boardLayout: BoardLayout = prefs?.boardLayout === 'type-separated' ? 'type-separated' : PLAY_PREFS_DEFAULTS.boardLayout;
   const gameSpeed = prefs?.gameSpeed ?? PLAY_PREFS_DEFAULTS.gameSpeed;
   /** Game speed `instant` is Fast Mode: the pacer lets go and the beats that would hold it are not drawn. */
   const fastMode = gameSpeed === 'instant';
   const mistakeBubbles = prefs?.mistakeBubbles ?? PLAY_PREFS_DEFAULTS.mistakeBubbles;
+  const autoStack = prefs?.autoStack ?? PLAY_PREFS_DEFAULTS.autoStack;
   const prefsRead = prefs !== null;
   const endStepStop = prefs?.endStepStop ?? PLAY_PREFS_DEFAULTS.endStepStop;
   const endStepAlways = prefs?.endStepAlways ?? PLAY_PREFS_DEFAULTS.endStepAlways;
@@ -66,5 +67,5 @@ export function useMatchPrefs(match: LiveMatch, acts: boolean, tells: boolean, s
     if (!acts || !prefsRead || match.stats.snapshots === 0) return;
     sendStopPreference(match, endStepStop, true, endStepAlways);
   }, [match, prefsRead, endStepStop, endStepAlways, acts, match.stats.snapshots]);
-  return { boardLayout, fastMode, mistakeBubbles };
+  return { boardLayout, fastMode, mistakeBubbles, autoStack };
 }

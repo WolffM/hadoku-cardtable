@@ -1,9 +1,10 @@
 /*
- * The board's own context menu: a right-click on one of the viewer's own
- * battlefield cards, or a long-press on touch (the inspector's own long-press,
- * `CARD_LONG_PRESS`), lists the quick actions that apply to it
- * (`actions.ts`). The browser's menu never shows on the board
- * (`live/gestures/install.ts` suppresses it); a card with no action to offer
+ * The board's own context menu: a right-click anywhere on the board, or a
+ * long-press on a card on touch (the inspector's own long-press,
+ * `CARD_LONG_PRESS`), lists the quick actions that apply there
+ * (`actions.ts`): the card's own when it is one of the viewer's battlefield
+ * cards, then the whole board's. The browser's menu never shows on the board
+ * (`live/gestures/install.ts` suppresses it); a spot with no action to offer
  * opens nothing.
  *
  * Drawn the way the settings popover is (`settings/Settings.tsx`, the same
@@ -36,12 +37,13 @@ export interface CardMenuSeat {
 }
 
 interface Open {
-  readonly cardId: number;
+  /** The viewer's own card it was opened on, or null. */
+  readonly cardId: number | null;
   readonly x: number;
   readonly y: number;
 }
 
-function contextFor(seat: CardMenuSeat, card: BoardCard): CardActionContext {
+function contextFor(seat: CardMenuSeat, card: BoardCard | null): CardActionContext {
   return {
     card,
     battlefield: seat.cards,
@@ -66,13 +68,14 @@ export function useCardMenu(root: RefObject<HTMLElement | null>, seat: CardMenuS
     /** True when it opened: the event was the menu's. */
     const openAt = (target: EventTarget | null, x: number, y: number): boolean => {
       const now = latest.current;
+      const onBoard = target instanceof Node && board.contains(target);
       const el = target instanceof Element ? target.closest<HTMLElement>('li.board-card[data-card-id]') : null;
-      const card = el !== null && board.contains(el) ? now?.cards.find((c) => c.id === Number(el.dataset.cardId)) : undefined;
-      if (now === null || card === undefined || actionsFor(contextFor(now, card)).length === 0) {
+      const card = (el !== null && board.contains(el) ? now?.cards.find((c) => c.id === Number(el.dataset.cardId)) : undefined) ?? null;
+      if (now === null || !onBoard || actionsFor(contextFor(now, card)).length === 0) {
         setOpen(null);
         return false;
       }
-      setOpen({ cardId: card.id, x, y });
+      setOpen({ cardId: card?.id ?? null, x, y });
       return true;
     };
     // At the scope, not the board: a right-click that cancelled a live gesture is the gesture's, and
@@ -95,13 +98,13 @@ export function useCardMenu(root: RefObject<HTMLElement | null>, seat: CardMenuS
   }, [root]);
 
   if (open === null || seat === null) return null;
-  const card = seat.cards.find((c) => c.id === open.cardId);
+  const card = open.cardId === null ? null : seat.cards.find((c) => c.id === open.cardId);
   if (card === undefined) return null;
   const ctx = contextFor(seat, card);
   const actions = actionsFor(ctx);
   // The card left, or what it offered no longer applies: nothing to draw.
   if (actions.length === 0) return null;
-  return <CardMenu key={`${open.cardId}@${open.x},${open.y}`} at={open} label={card.card.name} actions={actions} ctx={ctx} onClose={close} />;
+  return <CardMenu key={`${open.cardId}@${open.x},${open.y}`} at={open} label={card?.card.name ?? 'Board'} actions={actions} ctx={ctx} onClose={close} />;
 }
 
 function CardMenu({
@@ -159,7 +162,7 @@ function CardMenu({
       role="menu"
       aria-label={label}
       data-testid="card-menu"
-      data-for-card={ctx.card.id}
+      data-for-card={ctx.card?.id}
       style={place ?? { visibility: 'hidden' }}
       onKeyDown={onKeyDown}
     >

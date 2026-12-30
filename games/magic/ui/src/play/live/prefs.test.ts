@@ -51,10 +51,16 @@ describe('PlayPrefsSchema', () => {
       endStepAlways: false,
       gameSpeed: 'instant',
       mistakeBubbles: true,
+      autoStack: false,
       uiScale: 1,
       packLayout: 'fan',
       experimental: false,
     });
+  });
+
+  it('holds "Always stack the same cards", a plain boolean', () => {
+    expect(PlayPrefsSchema.safeParse({ autoStack: true }).success).toBe(true);
+    expect(PlayPrefsSchema.safeParse({ autoStack: 'on' }).success).toBe(false);
   });
 
   it('holds "Say my mistakes", a plain boolean', () => {
@@ -107,8 +113,8 @@ describe('PlayPrefsSchema', () => {
 });
 
 describe('PLAY_PREFS_DEFAULTS', () => {
-  it('matches Board’s own default (item 11: single), the End step stop’s (on), Game speed normal (paced), "Say my mistakes" (on), a draft pack fanned, and Experimental features off — and no motion switch, each of which follows the system until set', () => {
-    expect(PLAY_PREFS_DEFAULTS).toEqual({ boardLayout: 'single', endStepStop: true, endStepAlways: false, gameSpeed: 'normal', mistakeBubbles: true, uiScale: 1, packLayout: 'fan', experimental: false });
+  it('matches Board’s own default (item 11: single), the End step stop’s (on), Game speed normal (paced), "Say my mistakes" (on), "Always stack the same cards" (off), a draft pack fanned, and Experimental features off — and no motion switch, each of which follows the system until set', () => {
+    expect(PLAY_PREFS_DEFAULTS).toEqual({ boardLayout: 'single', endStepStop: true, endStepAlways: false, gameSpeed: 'normal', mistakeBubbles: true, autoStack: false, uiScale: 1, packLayout: 'fan', experimental: false });
   });
 
   it('parses through its own schema — the defaults are themselves valid prefs', () => {
