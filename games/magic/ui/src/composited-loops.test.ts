@@ -42,6 +42,22 @@ function keyframes(texts: readonly string[]): Map<string, Set<string>> {
   return out;
 }
 
+/** An animation list's animations: split at its own commas, never at a timing function's (`cubic-bezier(0.45, 0, …)`). */
+function topLevel(list: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let from = 0;
+  for (let i = 0; i < list.length; i += 1) {
+    if (list[i] === '(') depth += 1;
+    else if (list[i] === ')') depth -= 1;
+    else if (list[i] === ',' && depth === 0) {
+      parts.push(list.slice(from, i));
+      from = i + 1;
+    }
+  }
+  return [...parts, list.slice(from)];
+}
+
 describe('endless animations move only what the compositor moves', () => {
   const files = uiSheets();
   const texts = files.map((f) => readFileSync(f, 'utf8'));
@@ -52,7 +68,7 @@ describe('endless animations move only what the compositor moves', () => {
     texts.forEach((text, n) => {
       // `animation` itself, and a custom property holding an animation list (`--stack-hover`).
       for (const decl of text.matchAll(/(?:animation|--[\w-]+)\s*:([^;]*);/g)) {
-        for (const part of decl[1]!.split(',')) {
+        for (const part of topLevel(decl[1]!)) {
           if (!/\binfinite\b/.test(part)) continue;
           for (const name of part.match(/[\w-]+/g) ?? []) {
             const props = frames.get(name);

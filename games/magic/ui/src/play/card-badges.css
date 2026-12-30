@@ -692,22 +692,31 @@
   to { translate: -37.5% 0; }
 }
 
-/* Hexproof: a band of hex lattice crosses the art diagonally. */
+/*
+ * Hexproof: a band of hex lattice crosses the art diagonally. The lattice is the badge's own mask and holds
+ * still; the band is a layer three cards wide that slides under it — a `translate`, so the compositor moves
+ * it. Sweeping the band as a second mask's `mask-position` drew every hexproof card again on every frame.
+ */
+[data-protection='hexproof'] > .board-card__face > .board-card__protection {
+  overflow: clip;
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='24' viewBox='0 0 14 24'%3E%3Cpath d='M7 0 L14 4 L14 12 L7 16 L0 12 L0 4 Z M7 16 L7 24' fill='none' stroke='currentColor' stroke-width='1'/%3E%3C/svg%3E");
+  mask-size: 7px 12px;
+  mask-repeat: repeat;
+}
+
 [data-protection='hexproof'] > .board-card__face > .board-card__protection::before {
-  background: var(--hexproof);
-  mask-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='24' viewBox='0 0 14 24'%3E%3Cpath d='M7 0 L14 4 L14 12 L7 16 L0 12 L0 4 Z M7 16 L7 24' fill='none' stroke='currentColor' stroke-width='1'/%3E%3C/svg%3E"),
-    linear-gradient(115deg, transparent 35%, var(--ink) 48%, var(--ink) 52%, transparent 65%);
-  mask-size: 7px 12px, 300% 100%;
-  mask-repeat: repeat, no-repeat;
-  mask-composite: intersect;
+  right: auto;
+  width: 300%;
+  border-radius: 0;
+  background: linear-gradient(115deg, transparent 35%, var(--hexproof) 48%, var(--hexproof) 52%, transparent 65%);
   opacity: 0.9;
   animation: protection-sweep 5s cubic-bezier(0.45, 0, 0.55, 1) var(--protection-start) infinite;
 }
 
+/* From its right end over the art to its left (two cards of its three, 66.667% of itself), as the mask's sweep did. */
 @keyframes protection-sweep {
-  0% { mask-position: 0 0, 100% 0; }
-  55%, 100% { mask-position: 0 0, 0% 0; }
+  0% { translate: -66.667% 0; }
+  55%, 100% { translate: 0 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

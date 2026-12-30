@@ -104,7 +104,8 @@ import { aimBetween, breathe, newArrow, positionArrow, removeArrow } from '@hado
 import { landArrow, retireCommitted } from './gestures/arrow.ts';
 import { shards } from './departures.ts';
 import { centreOf } from '../lift.ts';
-import { battlefieldCard, cardBox, faceBox, overlayOf, zoneOf } from './board-dom.ts';
+import { cardBox, faceBox, overlayOf, zoneOf } from './board-dom.ts';
+import { timed } from './work-meter.ts';
 import type { Point } from './gestures/types.ts';
 import {
   chainFlowing,
@@ -376,6 +377,9 @@ function setHoverPhase(el: HTMLElement, id: number): void {
   el.style.setProperty('--stack-phase', loopPhase(id).toFixed(4));
 }
 
+/** A repaint at the next frame: an art decode or the artists' table arriving, several of which often land in one frame. */
+const repaintAtFrame = (): void => requestRepaint(true);
+
 /** Overlay-relative centre of a box. */
 function overlayPoint(at: Point, overlayBox: DOMRect): { x: number; y: number } {
   return { x: at.x - overlayBox.left, y: at.y - overlayBox.top };
@@ -601,7 +605,7 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
     // An ability is never a back: it hides no card, so their first drag of it (which registers it here
     // face-down, `stack-relays.ts`'s `onPlaced`) must not turn it over and rebuild it mid-move.
     const theirs = !item.isAbility && (record !== undefined ? record.side === 'them' : item.controllerName !== viewerName());
-    const wantBack = theirs && !artReady(cardImageUrl(item.sourceCard?.scryfallId), requestRepaint);
+    const wantBack = theirs && !artReady(cardImageUrl(item.sourceCard?.scryfallId), repaintAtFrame);
     if (d === undefined) {
       const el = document.createElement('div');
       el.className = 'placed';
@@ -741,8 +745,8 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
     const url = cardImageUrl(item.sourceCard?.scryfallId);
     if (url === null) return true;
     // Both asked every time, so both loads start together.
-    const credited = artistsReady(requestRepaint);
-    return artReady(url, requestRepaint) && credited;
+    const credited = artistsReady(repaintAtFrame);
+    return artReady(url, repaintAtFrame) && credited;
   }
 
   /** What `positionOf` reads of an ability's chip: its source's box and its own drawn size, read before any chip is moved. */
@@ -811,7 +815,8 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
   /** The spells drawn here — arriving, waiting or on their way out — by item id: their card ids, for `PlacedHost.onHolding`. */
   const holding = new Map<number, number>();
   function hold(id: number, cardId: number | null): void {
-    if (cardId === null) return;
+    // Told again only when it changes: each telling re-renders the whole board before this paint ends.
+    if (cardId === null || holding.get(id) === cardId) return;
     holding.set(id, cardId);
     host.onHolding?.(new Set(holding.values()));
   }
@@ -1131,6 +1136,10 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
   }
 
   function render(): void {
+    timed('stack', paint);
+  }
+
+  function paint(): void {
     const root = overlay();
     const view = lastView;
     if (root === null || view === null) {
@@ -1256,6 +1265,8 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
     }, ms);
   }
 
+  /** The spots `clearOfClickable` found last paint, by each chip's ask, for the room they were found in: a repaint asking the same reuses them. */
+  let lastClear: { room: string; spots: Map<string, Point> } = { room: '', spots: new Map() };
   /** The last `settleStack` this board ran, by what it was asked: a repaint with the same asks reuses it. */
   let lastSettle: { key: string; result: ReturnType<typeof settleStack> } | null = null;
   /** Each drawn item's box as this paint settles it, for its arrows: never a box read mid-slide. */
@@ -1292,7 +1303,15 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
    */
   function clickableBoxes(): { ids: number[]; boxes: Rect[] } {
     const drawnBox = (r: Rect): boolean => r.right > r.left && r.bottom > r.top;
-    const cards = [...clickable.ids].flatMap((id) => [battlefieldCard(canvas, id)].flatMap((el) => (el === null ? [] : [{ id, box: rectOf(el) }]))).filter((c) => drawnBox(c.box));
+    // One walk of the battlefields, not one per card: `battlefieldCard`'s own query, first match per id.
+    const onTable = new Map<number, HTMLElement>();
+    if (clickable.ids.size > 0) {
+      for (const el of canvas.querySelectorAll<HTMLElement>('[data-zone="battlefield"] [data-board-card]')) {
+        const id = Number(el.getAttribute('data-board-card'));
+        if (clickable.ids.has(id) && !onTable.has(id)) onTable.set(id, el);
+      }
+    }
+    const cards = [...clickable.ids].flatMap((id) => [onTable.get(id)].flatMap((el) => (el === undefined ? [] : [{ id, box: rectOf(el) }]))).filter((c) => drawnBox(c.box));
     const faces = [...canvas.querySelectorAll<HTMLElement>('[data-player-face]')].map(rectOf).filter(drawnBox);
     return { ids: cards.map((c) => c.id), boxes: [...cards.map((c) => c.box), ...faces] };
   }
@@ -1330,7 +1349,19 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
     const bounds = tableBounds(overlayBox);
     const keepOut = wants.some((w) => w?.settles === true) ? controlBoxes() : [];
     const { ids: avoidIds, boxes: avoid } = wants.some((w) => w?.settles === true && w.yields) ? clickableBoxes() : { ids: [], boxes: [] };
-    for (const w of wants) if (w !== null && w.settles) w.at = clearOfClickable({ want: w.at, ...w.size, seed: w.seed, yields: w.yields }, bounds, keepOut, avoid);
+    // Each chip's spot clear of what can be clicked, searched again only when what it is asked changes: a crowded
+    // board searches the whole table for one, and a paint comes every frame while anything eases.
+    const room = JSON.stringify([bounds, keepOut, avoid]);
+    if (room !== lastClear.room) lastClear = { room, spots: new Map() };
+    const spots = new Map<string, Point>();
+    for (const w of wants) {
+      if (w === null || !w.settles) continue;
+      const ask = { want: w.at, ...w.size, seed: w.seed, yields: w.yields };
+      const key = JSON.stringify(ask);
+      w.at = spots.get(key) ?? lastClear.spots.get(key) ?? clearOfClickable(ask, bounds, keepOut, avoid);
+      spots.set(key, w.at);
+    }
+    lastClear.spots = spots;
     // Top first, as `settleStack` reads it: a trigger still waiting to go on the stack is newer than anything on it.
     const settling = wants.flatMap((w, n) => (w !== null && w.settles ? [n] : [])).sort((a, b) => Number(shown[b]!.item.pending === true) - Number(shown[a]!.item.pending === true) || a - b);
     const asks: StackAsk[] = settling.map((n) => ({ want: wants[n]!.at, ...wants[n]!.size, seed: wants[n]!.seed, pinned: wants[n]!.held, yields: wants[n]!.yields }));

@@ -14,7 +14,8 @@ describe('the board’s frame facts', () => {
   it('count the board by side, and say whose turn it is', () => {
     const player = (id: number, isViewer: boolean, battlefield: number, handCount: number) => ({ id, isViewer, battlefield: Array.from({ length: battlefield }), handCount });
     const view = { turn: 7, phase: 'COMBAT_DAMAGE', activePlayerId: 2, stack: [{}], players: [player(1, true, 8, 4), player(2, false, 9, 6)] } as unknown as BoardView;
-    expect(boardFacts(view)).toEqual({ phase: 'COMBAT_DAMAGE', turn: 7, whose: 'theirs', mine: 8, theirs: 9, hand: 4, stack: 1 });
+    expect(boardFacts(view)).toEqual({ phase: 'COMBAT_DAMAGE', turn: 7, whose: 'theirs', mine: 8, theirs: 9, hand: 4, stack: 1, waiting: 0 });
+    expect(boardFacts({ ...view, pendingTriggers: [{}, {}] } as unknown as BoardView)).toMatchObject({ stack: 1, waiting: 2 });
     expect(boardFacts(null)).toEqual({ turn: -1 });
   });
 

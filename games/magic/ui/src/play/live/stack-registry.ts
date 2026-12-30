@@ -114,6 +114,8 @@ export function chainFlowing(): boolean {
  */
 export const peerClickable = new Map<number, readonly number[]>();
 export function setPeerClickable(seat: number, cards: readonly number[]): void {
+  const told = peerClickable.get(seat);
+  if (told !== undefined && told.length === cards.length && told.every((id, n) => id === cards[n])) return;
   peerClickable.set(seat, cards);
   requestRepaint();
 }

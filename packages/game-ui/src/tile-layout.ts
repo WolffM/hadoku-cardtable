@@ -95,13 +95,25 @@ export const HOVER_REACH = 10;
 
 type Core = { x: number; y: number; hw: number; hh: number };
 
-/** How much of the boxes in `boxes` a `width` × `height` box centred on `p` covers, in px². */
-function covering(p: Point, width: number, height: number, boxes: readonly Rect[]): number {
+/**
+ * How much of the boxes in `boxes` a `width` × `height` box centred on `p` covers, in px². Once the
+ * sum passes `cap` it stops counting and returns what it has, which is past `cap`: a spot that already
+ * covers more than the best one found is out, however much more (a crowded board asks for thousands).
+ */
+function covering(p: Point, width: number, height: number, boxes: readonly Rect[], cap = Infinity): number {
   let sum = 0;
+  const left = p.x - width / 2;
+  const right = p.x + width / 2;
+  const top = p.y - height / 2;
+  const bottom = p.y + height / 2;
   for (const b of boxes) {
-    const w = Math.min(p.x + width / 2, b.right) - Math.max(p.x - width / 2, b.left);
-    const h = Math.min(p.y + height / 2, b.bottom) - Math.max(p.y - height / 2, b.top);
-    if (w > 0.01 && h > 0.01) sum += w * h;
+    const w = Math.min(right, b.right) - Math.max(left, b.left);
+    if (!(w > 0.01)) continue;
+    const h = Math.min(bottom, b.bottom) - Math.max(top, b.top);
+    if (h > 0.01) {
+      sum += w * h;
+      if (sum > cap) return sum;
+    }
   }
   return sum;
 }
@@ -180,14 +192,23 @@ function spread(ask: StackAsk, bounds: Rect, keepOut: readonly Rect[], done: rea
   const hw = (ask.width * STACK_CORE) / 2;
   const hh = (ask.height * STACK_CORE) / 2;
   const start = within(ask.want, size, bounds);
-  const allowed = (p: Point): boolean =>
-    fits(p, size, bounds) &&
-    keepOut.every((k) => p.x + size.width / 2 <= k.left || p.x - size.width / 2 >= k.right || p.y + size.height / 2 <= k.top || p.y - size.height / 2 >= k.bottom);
+  // `fits` as plain numbers, worked out once: a crowded board tries thousands of spots a paint.
+  const loX = bounds.left + EDGE_GAP + size.width / 2;
+  const hiX = Math.max(loX, bounds.right - EDGE_GAP - size.width / 2);
+  const loY = bounds.top + EDGE_GAP + size.height / 2;
+  const hiY = Math.max(loY, bounds.bottom - EDGE_GAP - size.height / 2);
+  const allowed = (p: Point): boolean => {
+    if (!(p.x > loX - 0.01 && p.x < hiX + 0.01 && p.y > loY - 0.01 && p.y < hiY + 0.01)) return false;
+    for (const k of keepOut) {
+      if (!(p.x + size.width / 2 <= k.left || p.x - size.width / 2 >= k.right || p.y + size.height / 2 <= k.top || p.y - size.height / 2 >= k.bottom)) return false;
+    }
+    return true;
+  };
   const crowd = (p: Point): number => crowding({ x: p.x, y: p.y, hw, hh }, done);
   const avoid = ask.yields === true ? clickable : [];
   const reachW = ask.width + 2 * HOVER_REACH;
   const reachH = ask.height + 2 * HOVER_REACH;
-  const covers = (p: Point): number => (avoid.length === 0 ? 0 : covering(p, reachW, reachH, avoid));
+  const covers = (p: Point, cap?: number): number => (avoid.length === 0 ? 0 : covering(p, reachW, reachH, avoid, cap));
   if (allowed(start) && covers(start) === 0 && crowd(start) === 0) return start;
   // The push: straight away from what is in the way (the cores it hits and the cards it must not cover, else the box it must stay out of), turned by its seed.
   let ax = 0;
@@ -222,7 +243,7 @@ function spread(ask: StackAsk, bounds: Rect, keepOut: readonly Rect[], done: rea
       const a = push + (off * 2 * Math.PI) / SPREAD_RAYS;
       const p = { x: start.x + r * Math.cos(a), y: start.y + r * Math.sin(a) };
       if (!allowed(p)) continue;
-      const v = covers(p);
+      const v = covers(p, pile === null ? undefined : pile.covers + 0.01);
       if (pile !== null && v > pile.covers + 0.01) continue;
       const c = crowd(p);
       if (v === 0 && c === 0) return p;
@@ -232,8 +253,3 @@ function spread(ask: StackAsk, bounds: Rect, keepOut: readonly Rect[], done: rea
   return pile?.p ?? start;
 }
 
-/** Whether a `tile` centred on `p` lies inside `bounds`, as `within` would keep it. */
-function fits(p: Point, tile: { width: number; height: number }, bounds: Rect): boolean {
-  const q = within(p, tile, bounds);
-  return Math.abs(q.x - p.x) < 0.01 && Math.abs(q.y - p.y) < 0.01;
-}

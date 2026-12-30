@@ -9,11 +9,14 @@
  * - `board`: the board's render, from its function to its layout effects (`Board.tsx`), `effects` included.
  * - `effects`: what a new view draws — hits, rams, departures (`numbers.ts`'s `notify`).
  * - `gestures`: the gesture layer's paint — the attack and block arrows, the marks (`gestures/install.ts`).
+ * - `stack`: the stack layer's paint — its chips' places and its arrows (`placed.ts`'s `render`), which runs
+ *   after the board's own layout effects and from repaints of its own, so `board` never saw it. A paint asked
+ *   for while a frame from the server is applied is inside `forge` too.
  *
  * Two clock reads per timed call and a map write: nothing that is itself worth timing.
  */
 
-export type WorkLabel = 'forge' | 'board' | 'effects' | 'gestures';
+export type WorkLabel = 'forge' | 'board' | 'effects' | 'gestures' | 'stack';
 
 const spent = new Map<WorkLabel, number>();
 /** A label already being timed: a call inside it (an `ingest` replaying its buffer) is counted once. */

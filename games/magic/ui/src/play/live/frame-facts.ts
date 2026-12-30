@@ -22,6 +22,8 @@ export function boardFacts(view: BoardView | null): ClientEvent['data'] {
     theirs: view.players.reduce((sum, p) => (p.isViewer ? sum : sum + p.battlefield.length), 0),
     hand: viewer?.handCount ?? 0,
     stack: view.stack.length,
+    // Triggers drawn as chips before they go on the stack: they cost a paint as much as an item on it.
+    waiting: view.pendingTriggers?.length ?? 0,
   };
 }
 
