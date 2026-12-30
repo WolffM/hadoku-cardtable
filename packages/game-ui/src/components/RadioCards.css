@@ -84,6 +84,16 @@
 }
 
 /*
+ * A control inside a card (an (i), an edit button) is drawn over the stretched input; left in the
+ * flow, it sat under the input, which took every press on it as a pick of the card. No specificity,
+ * so a control that positions itself keeps its own position.
+ */
+:where(.radio-cards .radio-cards__card) :where(button, a) {
+  position: relative;
+  z-index: 1;
+}
+
+/*
  * The large size: a choice that is the whole screen until it is made — the room's
  * mode before the leader picks one. Tiles, each its name on top and its art filling
  * the tile behind it (the operator, 2026-10-21).

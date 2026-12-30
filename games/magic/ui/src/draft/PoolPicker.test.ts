@@ -274,6 +274,19 @@ describe('a cube too small for the pod', () => {
     expect((screen.getByTestId('pool-picker-cubes-os') as HTMLInputElement).checked, 'the (i) does not pick the cube').toBe(false);
   });
 
+  it("counts the cube's own packs: Bolt Cube's three of 11 for 8 seats fill its 264 cards, and only two of 15 come round", () => {
+    const elevens = { title: '4-8', seats: [4, 8] as [number, number], packs: [11, 11, 11].map((size) => ({ size, steps: null })) };
+    const bolt = cube({ id: 'bolt', name: 'Bolt Cube', size: 264, ruleset: { deck: {}, game: {}, draft: { formats: [elevens], choice: null } } });
+    const shorter = cube({ id: 'short', name: 'Shorter', size: 262, ruleset: { deck: {}, game: {}, draft: { formats: [elevens], choice: null } } });
+    render(createElement(PoolPicker, { ...baseProps, cubes: [bolt, shorter], seats: 8 }));
+
+    const notes = screen.getAllByTestId('pool-picker-repeats');
+    expect(notes, 'Bolt Cube covers 8 × 33 = 264').toHaveLength(1);
+    expect(screen.getByTestId('pool-picker-cubes-short').closest('label')?.contains(notes[0]!)).toBe(true);
+    fireEvent.click(notes[0]!);
+    expect(screen.getByTestId('pool-picker-repeats-popover').textContent).toContain('Each player opens 3 packs of 11, so this table drafts 264 cards from a cube of 262. 2 cards will appear twice');
+  });
+
   it('shows nothing at a size where the cube covers every pack', () => {
     render(createElement(PoolPicker, { ...baseProps, cubes: [cube({ id: 'os', size: 356 })], seats: 7 }));
     expect(screen.queryByTestId('pool-picker-repeats')).toBeNull();

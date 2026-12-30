@@ -126,6 +126,14 @@ test(
       await expect(verdict, 'the mainboard less the unknown card: the maybeboard is not the cube').toHaveText('2 cards', { timeout: UI_TIMEOUT });
       await expect(verdict).toHaveAttribute('data-state', 'ready');
 
+      /* ── its tile's (i) takes a press: drawn over the tile's stretched radio, not under it ── */
+      const cobraTile = page.getByTestId('pool-picker-cubes').locator('label', { hasText: COBRA_NAME });
+      // A plain click, never forced: Playwright refuses a press another element would receive.
+      await cobraTile.getByTestId('pool-picker-repeats').click();
+      await expect(page.getByTestId('pool-picker-repeats-popover'), 'two cards for a pod of eight come round again').toContainText('will appear twice');
+      await page.getByTestId('pool-picker-repeats-popover-close').click();
+      await expect(page.getByTestId('pool-picker-repeats-popover')).toHaveCount(0);
+
       /* ── a pasted list ──────────────────────────────────────────────── */
       const listNames = catalogNames().slice(0, LIST_SIZE);
       expect(listNames, 'the fixture catalog has enough cards for a pod').toHaveLength(LIST_SIZE);

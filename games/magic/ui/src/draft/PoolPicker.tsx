@@ -74,6 +74,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { cubePoolKey, rulesetLines, setPoolKey, type CubeSummary, type DraftPreset, type ImportCubeBody, type PoolSource, type PoolVerdict, type SetSummary } from '@hadoku/shared';
+import { formatFor } from '@hadoku/draft';
 
 import { SetSymbol } from '../components/ManaPip.tsx';
 import { FormatTabs, type FormatTab } from '../screens/constructed-mode/FormatTabs.tsx';
@@ -219,7 +220,8 @@ function CubeRow({
   input: ReactNode;
   checked: boolean;
   verdictState: VerdictState | undefined;
-  repeats: number;
+  /** Null when the pod's size is not known. */
+  repeats: ReturnType<typeof cubeRepeats> | null;
   stars: PoolFavourites;
   onEdit?: () => void;
 }) {
@@ -233,7 +235,7 @@ function CubeRow({
         <span className="pool-picker__name">{cube.name}</span>
         <span className="pool-picker__size">
           {cardsCount(cube.size)}
-          {repeats > 0 && <RepeatNote size={cube.size} repeats={repeats} />}
+          {repeats !== null && repeats.repeats > 0 && <RepeatNote size={cube.size} repeats={repeats.repeats} packs={repeats.packs} />}
           {rules.length > 0 && <RulesNote lines={rules} />}
           {onEdit !== undefined && (
             <button
@@ -256,13 +258,23 @@ function CubeRow({
   );
 }
 
-/** Cards a whole-cube deal of three 15-card packs a seat takes past the cube's end: each comes round again in a later pack (`deal.ts`). */
-export function cubeRepeats(size: number, seats: number): number {
-  return Math.max(0, seats * CUBE_PACKS * CUBE_PACK_SIZE - size);
+/** A whole-cube deal's packs: the cube's own format for this many seats (`formatFor`, as the room deals), else three of 15. */
+function cubePacks(cube: Pick<CubeSummary, 'ruleset'>, seats: number): readonly number[] {
+  return formatFor(cube.ruleset?.draft, seats)?.packs.map((pack) => pack.size) ?? DEFAULT_PACKS;
 }
 
-const CUBE_PACKS = 3;
-const CUBE_PACK_SIZE = 15;
+const DEFAULT_PACKS: readonly number[] = [15, 15, 15];
+
+/**
+ * Cards a whole-cube deal takes past the cube's end, each coming round again in a later pack
+ * (`deal.ts`): every seat opens the cube's packs, Bolt Cube's three of 11 or three of 15.
+ */
+export function cubeRepeats(cube: Pick<CubeSummary, 'size' | 'ruleset'>, seats: number): { repeats: number; packs: string } {
+  const packs = cubePacks(cube, seats);
+  const dealt = seats * packs.reduce((sum, size) => sum + size, 0);
+  const same = packs.every((size) => size === packs[0]);
+  return { repeats: Math.max(0, dealt - cube.size), packs: `${countOf(packs.length, 'pack')} of ${same ? String(packs[0]) : packs.join(', ')}` };
+}
 
 /** An (i) beside a cube's size, opening `title` as a popover: the cube card's one way to say more about it. */
 function InfoNote({ title, testId, children }: { title: string; testId: string; children: ReactNode }) {
@@ -292,11 +304,11 @@ function InfoNote({ title, testId, children }: { title: string; testId: string; 
 }
 
 /** The (i) on a cube too small for the pod: the operator asked for it (2026-11-21), after a repeat read as a bug. */
-function RepeatNote({ size, repeats }: { size: number; repeats: number }) {
+function RepeatNote({ size, repeats, packs }: { size: number; repeats: number; packs: string }) {
   return (
     <InfoNote title="Repeated cards" testId="pool-picker-repeats">
       <p className="pool-picker__info-text">
-        Each player opens {CUBE_PACKS} packs of {CUBE_PACK_SIZE}, so this table drafts {cardsCount(size + repeats)} from a cube of {size}.{' '}
+        Each player opens {packs}, so this table drafts {cardsCount(size + repeats)} from a cube of {size}.{' '}
         {countOf(repeats, 'card')} will appear twice, in different packs.
       </p>
     </InfoNote>
@@ -384,7 +396,7 @@ function CubeList({
                 input={input}
                 checked={option.value === value}
                 verdictState={verdictState}
-                repeats={seats === undefined ? 0 : cubeRepeats(cube.size, seats)}
+                repeats={seats === undefined ? null : cubeRepeats(cube, seats)}
                 stars={stars}
                 onEdit={onEdit !== undefined && cube.canEdit === true ? () => onEdit(cube) : undefined}
               />
