@@ -115,10 +115,11 @@ export function toDraftCard(card: GameplayCard, cardId: string): Record<string, 
     collectorNumber: String(raw.collector_number ?? '0'),
     rarity: rarityOf(raw.rarity),
   };
-  if (typeof raw.power === 'string') out.power = raw.power;
-  if (typeof raw.toughness === 'string') out.toughness = raw.toughness;
-  if (typeof raw.loyalty === 'string') out.loyalty = raw.loyalty;
-  if (typeof raw.defense === 'string') out.defense = raw.defense;
+  // A double-faced card (every battle among them) keeps its front's numbers on that face, not at the top.
+  for (const stat of ['power', 'toughness', 'loyalty', 'defense'] as const) {
+    const value = raw[stat] ?? front?.[stat];
+    if (typeof value === 'string') out[stat] = value;
+  }
   const others = faceCards(card, out);
   if (others.length > 0) out.faces = others;
   return out;

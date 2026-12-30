@@ -96,3 +96,33 @@ describe('oracleId, Scryfall record to DraftCard', () => {
     expect('oracleId' in toDraftCard(projectCard({ id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', oracle_id: 'o-mountain', name: 'Mountain' }), 'c2')).toBe(false);
   });
 });
+
+/** A battle: a transform DFC whose defense, like its back face's power, is printed on its face, not at the top. */
+const INVASION: RawCard = {
+  id: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+  name: 'Invasion of Azgol // Ashen Reaper',
+  lang: 'en',
+  layout: 'transform',
+  set: 'mom',
+  collector_number: '232',
+  rarity: 'uncommon',
+  cmc: 2,
+  type_line: 'Battle — Siege // Creature — Zombie Elemental',
+  card_faces: [
+    { object: 'card_face', name: 'Invasion of Azgol', mana_cost: '{B}{R}', colors: ['B', 'R'], type_line: 'Battle — Siege', oracle_text: 'When this Siege enters, target player sacrifices a creature or planeswalker of their choice and loses 1 life.', defense: '4' },
+    { object: 'card_face', name: 'Ashen Reaper', mana_cost: '', colors: ['B', 'R'], type_line: 'Creature — Zombie Elemental', oracle_text: 'Menace', power: '2', toughness: '1' },
+  ],
+};
+
+describe('a double-faced card’s numbers', () => {
+  it('a battle carries its front face’s defense, and its back face its own power and toughness', () => {
+    const card = toDraftCard(projectCard(INVASION), 'c3');
+    expect(card.defense).toBe('4');
+    expect('power' in card).toBe(false);
+    expect((card.faces as Array<Record<string, unknown>>)[0]).toMatchObject({ name: 'Ashen Reaper', power: '2', toughness: '1' });
+  });
+
+  it('a transformed creature carries its front face’s power and toughness', () => {
+    expect(toDraftCard(projectCard(DELVER), 'c4')).toMatchObject({ power: '1', toughness: '1' });
+  });
+});
