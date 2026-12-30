@@ -416,4 +416,18 @@ describe('loadCardCatalog — no Alchemy', () => {
 		expect(catalog.isAlchemy('A-Shipwreck Sifters')).toBe(true);
 		expect(catalog.isAlchemy('A-Town')).toBe(false);
 	});
+
+	it('serves an Alchemy card the operator made playable, its Alchemy printing included, even from an older file that lists it as dropped', async () => {
+		const key = { ...BOLT, cardId: 'key to the archive', name: 'Key to the Archive', setCode: 'YMID', collectorNumber: '59' };
+		const path = await writeCatalog(dir, {
+			cards: { 'lightning bolt': BOLT, 'key to the archive': key },
+			aliases: {},
+			printings: { 'YMID:59': { key: 'key to the archive' } },
+			alchemy: ['key to the archive'],
+		} as Parameters<typeof writeCatalog>[1]);
+		const catalog = loadCardCatalog(path);
+		expect(catalog.isAlchemy('Key to the Archive')).toBe(false);
+		expect(catalog.byName('Key to the Archive')?.setCode).toBe('YMID');
+		expect(catalog.byPrinting('YMID', '59')?.name).toBe('Key to the Archive');
+	});
 });

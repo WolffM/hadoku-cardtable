@@ -83,7 +83,7 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { foldName, isAlchemySet, normaliseName } from '@hadoku/carddata';
+import { foldName, isAlchemySet, isPlayableAlchemy, normaliseName } from '@hadoku/carddata';
 import { parseCardRef } from '@hadoku/carddata/art';
 import { compareCards, passesFilter, type CardFilter, type SortKey } from '@hadoku/deck';
 import { DraftCardSchema, RaritySchema, type DraftCard, type Rarity } from '@hadoku/shared';
@@ -227,10 +227,12 @@ function parseCatalogState(path: string): CatalogState | null {
 	const file = raw as Partial<CatalogFile>;
 
 	// No Alchemy (`@hadoku/carddata`'s `alchemy.ts`). A current build already left it out; a file
-	// that still carries some (an older build, a hand-written fixture) serves none of it.
+	// that still carries some (an older build, a hand-written fixture) serves none of it. A card the
+	// operator made playable (`isPlayableAlchemy`) is served, Alchemy printing and all.
+	const playable = (key: string): boolean => isPlayableAlchemy(key, normaliseName);
 	const alchemy = new Set<string>();
 	if (Array.isArray(file.alchemy)) {
-		for (const name of file.alchemy) if (typeof name === 'string') alchemy.add(normaliseName(name));
+		for (const name of file.alchemy) if (typeof name === 'string' && !playable(name)) alchemy.add(normaliseName(name));
 	}
 	const cards = new Map<string, DraftCard>();
 	let rejected = 0;
@@ -238,7 +240,7 @@ function parseCatalogState(path: string): CatalogState | null {
 		for (const [key, value] of Object.entries(file.cards)) {
 			const parsed = DraftCardSchema.safeParse(value);
 			if (!parsed.success) rejected++;
-			else if (isAlchemySet({ code: parsed.data.setCode })) alchemy.add(key);
+			else if (isAlchemySet({ code: parsed.data.setCode }) && !playable(key)) alchemy.add(key);
 			else cards.set(key, parsed.data);
 		}
 	}
@@ -264,7 +266,7 @@ function parseCatalogState(path: string): CatalogState | null {
 				printingsRejected++;
 				continue;
 			}
-			if (isAlchemySet({ code: printingKeyStr.slice(0, printingKeyStr.indexOf(':')) })) continue;
+			if (isAlchemySet({ code: printingKeyStr.slice(0, printingKeyStr.indexOf(':')) }) && !playable(ref.key)) continue;
 			const rarity = RaritySchema.safeParse(ref.rarity);
 			printings.set(printingKeyStr, {
 				key: ref.key,

@@ -9,9 +9,10 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { isAlchemySet, withoutAlchemy } from './alchemy.ts';
+import { isAlchemySet, isPlayableAlchemy, withoutAlchemy } from './alchemy.ts';
 import { runBuildCatalog } from './catalog-build.ts';
-import { buildCardIndex, normaliseName } from './resolve.ts';
+import { parseCardRequest } from './dck.ts';
+import { buildCardIndex, normaliseName, resolveCard } from './resolve.ts';
 import type { GameplayCard } from './scryfall/project.ts';
 
 function card(fields: Record<string, unknown>): GameplayCard {
@@ -110,6 +111,41 @@ describe('withoutAlchemy', () => {
     expect(split.kept.map((c) => `${String(c.name)}|${String(c.set)}`)).toEqual(['Falcon Abomination|mid', 'Bone Shards|mh2', 'A-Town|unk']);
     expect(split.alchemyNames).toEqual(['A-Falcon Abomination', 'Ethereal Grasp', 'Gutmorn, Pactbound Servant']);
     expect(split.dropped).toBe(4);
+  });
+});
+
+/** Alchemy: Innistrad's Key to the Archive, made playable (the operator, 2026-12-30). */
+const KEY_TO_THE_ARCHIVE = card({
+  id: '88888888-8888-4888-8888-888888888888',
+  oracle_id: 'o-key',
+  name: 'Key to the Archive',
+  set: 'ymid',
+  set_name: 'Alchemy: Innistrad',
+  set_type: 'alchemy',
+  collector_number: '59',
+  type_line: 'Artifact',
+  digital: true,
+  games: ['arena'],
+});
+
+describe('a playable Alchemy card', () => {
+  it('keeps its Alchemy printing and is not listed as dropped', () => {
+    expect(isPlayableAlchemy('Key to the Archive')).toBe(true);
+    expect(isPlayableAlchemy('key to the archive', normaliseName)).toBe(true);
+    expect(isPlayableAlchemy('Gutmorn, Pactbound Servant')).toBe(false);
+    const split = withoutAlchemy([...ALL, KEY_TO_THE_ARCHIVE]);
+    expect(split.kept.map((c) => `${String(c.name)}|${String(c.set)}`)).toContain('Key to the Archive|ymid');
+    expect(split.alchemyNames).not.toContain('Key to the Archive');
+    expect(split.dropped).toBe(4);
+  });
+
+  it('resolves by its name alone to its digital printing, where any other digital-only card is refused', () => {
+    const VOW = card({ id: '99999999-9999-4999-8999-999999999999', oracle_id: 'o-vow', name: 'Digital Vow', set: 'prm', set_name: 'Promos', set_type: 'promo', collector_number: '1', digital: true, games: ['mtgo'] });
+    const index = buildCardIndex([KEY_TO_THE_ARCHIVE, VOW]);
+    const key = resolveCard(parseCardRequest('Key to the Archive'), index);
+    expect(key.ok && key.card.id).toBe(KEY_TO_THE_ARCHIVE.id);
+    const vow = resolveCard(parseCardRequest('Digital Vow'), index);
+    expect(!vow.ok && vow.reason).toBe('digital-only');
   });
 });
 

@@ -1,0 +1,17 @@
+# The operator, 2026-12-30, of Key to the Archive (Alchemy: Innistrad) in their Smokestack cube: "lets
+# make that card playable". Alice (seat 0) holds her main phase with Key to the Archive and an Island in
+# hand and four Plains to cast it. When it enters she drafts one of three cards from its spellbook, then
+# discards a card.
+turn=1
+activeplayer=human
+activephase=MAIN1
+humanlife=20
+ailife=20
+humanhand=Key to the Archive;Island
+humanbattlefield=Plains;Plains;Plains;Plains
+humanlibrary=Island;Island;Island;Island;Island;Island
+humangraveyard=
+aihand=
+aibattlefield=Mountain
+ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+aigraveyard=

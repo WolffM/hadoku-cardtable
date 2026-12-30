@@ -36,7 +36,7 @@
  */
 
 import { join } from 'node:path';
-import { withoutAlchemy } from './alchemy.ts';
+import { isPlayableAlchemy, withoutAlchemy } from './alchemy.ts';
 import { loadCorpusCards } from './corpus-dir.ts';
 import type { CardRequest } from './dck.ts';
 import { FORGE_FLAVOR_NAMES } from './flavor-names.generated.ts';
@@ -448,7 +448,8 @@ function resolveByName(request: CardRequest, index: CardIndex): Resolution {
     }
   }
 
-  // Tier 3: the name alone, earliest non-digital printing.
+  // Tier 3: the name alone, earliest non-digital printing: a playable Alchemy card (`alchemy.ts`) has
+  // only digital ones, so it takes its earliest.
   const candidates: RankedPrinting[] = [];
   for (const key of keys) {
     const bucket = index.byName.get(key);
@@ -466,7 +467,7 @@ function resolveByName(request: CardRequest, index: CardIndex): Resolution {
   }
 
   candidates.sort(rankedOrder);
-  const paper = candidates.find((c) => !isDigital(c.card));
+  const paper = candidates.find((c) => !isDigital(c.card)) ?? (isPlayableAlchemy(name, normaliseName) ? candidates[0] : undefined);
   if (paper === undefined) {
     return {
       ok: false,

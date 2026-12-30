@@ -62,7 +62,7 @@ export { cubesDir, listCubeFiles, loadCube, loadAllCubes } from './cubes.ts';
 
 export { corpusDir } from './corpus-dir.ts';
 
-export { isAlchemySet, withoutAlchemy } from './alchemy.ts';
+export { isAlchemySet, isPlayableAlchemy, withoutAlchemy } from './alchemy.ts';
 
 export {
   parseDraftRecipe,

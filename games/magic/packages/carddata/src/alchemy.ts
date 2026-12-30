@@ -24,12 +24,30 @@
  * paper playtest card) is a real card that merely starts with "A-", which is
  * why a name alone never decides it.
  *
+ * **One exception, `PLAYABLE_ALCHEMY`** (the operator, 2026-12-30, of Key to
+ * the Archive in their Smokestack cube: "lets make that card playable"): an
+ * Alchemy card named there is kept whole, its Alchemy printings with it, since
+ * it has no other. Its set is still no draft set.
+ *
  * `resolve.ts`'s `buildCardIndex` applies this to every card it indexes, and
  * every card lookup in the repo goes through that index, so nothing downstream
  * of the catalog can show one.
  */
 
 import type { GameplayCard } from './scryfall/project.ts';
+
+/**
+ * Alchemy cards the operator made playable (the file header), by exact name.
+ * Each needs a Forge script (`forge-gui/res/cardsfolder`) or it is unplayable anyway.
+ */
+const PLAYABLE_ALCHEMY: ReadonlySet<string> = new Set(['Key to the Archive']);
+
+/** Whether `name` is an Alchemy card kept anyway (`PLAYABLE_ALCHEMY`), compared by `normalise` (the caller's key function). */
+export function isPlayableAlchemy(name: string, normalise: (name: string) => string = (n) => n): boolean {
+  const key = normalise(name);
+  for (const playable of PLAYABLE_ALCHEMY) if (normalise(playable) === key) return true;
+  return false;
+}
 
 /** Scryfall's `set_type` for Alchemy sets. */
 const ALCHEMY_SET_TYPE = 'alchemy';
@@ -119,7 +137,8 @@ export interface AlchemySplit {
 /**
  * Drop every Alchemy printing, and every printing of a card that is Alchemy
  * (an Alchemy printing and no paper one: its other digital printings, such as
- * Oracle of the Alpha's in MKM's bonus sheet, go too).
+ * Oracle of the Alpha's in MKM's bonus sheet, go too). A `PLAYABLE_ALCHEMY`
+ * card keeps every printing.
  */
 export function withoutAlchemy(cards: Iterable<GameplayCard>): AlchemySplit {
   const all = [...cards];
@@ -135,6 +154,10 @@ export function withoutAlchemy(cards: Iterable<GameplayCard>): AlchemySplit {
   let dropped = 0;
   for (const card of all) {
     const key = cardKey(card);
+    if (isPlayableAlchemy(str(card, 'name') ?? '')) {
+      kept.push(card);
+      continue;
+    }
     const alchemyCard = hasAlchemy.has(key) && !hasPaper.has(key);
     if (isAlchemyPrinting(card) || alchemyCard) {
       dropped++;
