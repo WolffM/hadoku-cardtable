@@ -189,7 +189,7 @@ export async function dealPod(alice: Player, bob: Player, origin: string, bobSea
   // The picker is the room's plan, so checked means the server stored it. The verdict alone proves nothing:
   // the default cube already reads ready (CI, 11-22..11-24: four pods dealt on the default cube, no plan PUT).
   await pickRadio(alice.page, `pool-picker-cubes-${CUBE_ID}`, 'the room’s plan is the seeded cube', UI_TIMEOUT);
-  await expect(alice.page.getByTestId('pool-picker-verdict'), 'Forge plays every card in it').toHaveAttribute('data-state', 'ready', { timeout: UI_TIMEOUT });
+  await expect(alice.page.getByTestId('pool-picker'), 'Forge plays every card in it').toHaveAttribute('data-verdict', 'ready', { timeout: UI_TIMEOUT });
 
   await sitPodAt(alice.page, 0);
   if (bobSeat === 'watch') await spectate(bob.page, UI_TIMEOUT);

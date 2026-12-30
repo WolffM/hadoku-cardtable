@@ -71,7 +71,6 @@ const baseProps: PoolPickerProps = {
   busy: false,
   checking: false,
   refusal: null,
-  readyCards: null,
   myId: 'u-me',
   seats: 8,
   onPickCube: noop,
@@ -186,7 +185,7 @@ describe('the Custom tab (AF305 §B: three pack slots, ONE shared picker)', () =
     expect(onPickCustomRound).toHaveBeenCalledWith(2, { kind: 'cube', cubeId: 'c7' });
   });
 
-  it("a round whose chosen source's own cached verdict is refused names that round and lists the cards; an ok or unchecked round draws no line", () => {
+  it("each pack slot wears its chosen source's own cached verdict: refused, ready, or none when unchecked", () => {
     const bad = cube({ id: 'bad', verdict: { ok: false, unplayable: ['Card A'], missingText: ['Card B'] } });
     const good = cube({ id: 'good', verdict: { ok: true, cards: 99 } });
     const unchecked = cube({ id: 'unchecked' }); // verdict: null
@@ -199,18 +198,16 @@ describe('the Custom tab (AF305 §B: three pack slots, ONE shared picker)', () =
       }),
     );
 
-    // Round 0 is active by default.
-    const round0 = screen.getByTestId('pool-picker-custom-round-0-verdict');
-    expect(round0.getAttribute('data-state'), 'round 0 names itself refused').toBe('refused');
-    expect(round0.textContent, 'and lists the cards').toBe('Card A, Card B');
+    const slot = (n: number): string | null => screen.getByTestId(`pool-picker-custom-round-${n}`).closest('label')!.getAttribute('data-verdict');
+    expect(slot(0)).toBe('refused');
+    expect(slot(1)).toBe('ready');
+    expect(slot(2), 'never checked at this pin').toBeNull();
+  });
 
-    fireEvent.click(screen.getByTestId('pool-picker-custom-round-1'));
-    const round1 = screen.getByTestId('pool-picker-custom-round-1-verdict');
-    expect(round1.getAttribute('data-state')).toBe('ready');
-    expect(round1.textContent).toBe('99 cards');
-
-    fireEvent.click(screen.getByTestId('pool-picker-custom-round-2'));
-    expect(screen.queryByTestId('pool-picker-custom-round-2-verdict'), 'never checked at this pin — no line at all').toBeNull();
+  it('the verdict is no line of text, only the picker’s own state', () => {
+    render(createElement(PoolPicker, { ...baseProps, cubes: [cube({ id: 'c1' })], selected: { kind: 'cube', cubeId: 'c1' } }));
+    expect(screen.getByTestId('pool-picker').getAttribute('data-verdict')).toBe('ready');
+    expect(screen.getByTestId('pool-picker').textContent).not.toMatch(/can’t be drafted|Checking…/);
   });
 
   it("each pack slot shows its OWN source's cached verdict too — a check and the card count, or a refused mark", () => {

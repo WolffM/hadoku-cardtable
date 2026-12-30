@@ -471,15 +471,13 @@ export function DraftLobby({
   const pendingLocalAttempt = tab === 'custom' ? customAttempt !== null : attempt !== null;
   const checking = pod !== null && !pendingLocalAttempt && verdict === null;
   const planOk = verdict !== null && verdict.ok;
-  const readyCards = verdict !== null && verdict.ok ? verdict.cards : null;
   /**
    * What the picker shows refused: a local attempt's own refusal, else the
    * CURRENT plan's own background verdict when THAT is refused (no jar yet,
    * or a Forge pin change that re-failed a once-good cube) — never defaulted
    * to "ready" just because nobody locally attempted anything. Found live
-   * (wave 73 §B): without this, `readyCards === null` (verdict refused) but
-   * `refusal` (the old, attempt-only field) stayed `null` too, so the
-   * verdict line showed `data-state="ready"` with no text while Ready stayed
+   * (wave 73 §B): without this, a refused verdict left `refusal` (the old,
+   * attempt-only field) `null`, so the picker read "ready" while Ready stayed
    * correctly disabled — a driver waiting on "ready" by state got stuck
    * forever (draft.spec.ts's jar-less tests, 2026-10-22).
    */
@@ -554,7 +552,6 @@ export function DraftLobby({
             checking={checking}
             refusal={refusal}
             onDraftWithout={canDraftWithout ? draftWithout : undefined}
-            readyCards={readyCards}
             myId={myMemberId ?? ''}
             seats={pod.seats.length}
             onPickCube={pickCube}

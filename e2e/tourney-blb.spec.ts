@@ -631,7 +631,7 @@ async function runScenario(browser: Browser, scenario: Scenario, info: TestInfo)
     await leader.f.page.getByTestId('pool-picker-tab-set').click();
     await leader.f.page.getByTestId('pool-picker-sets-BLB').click();
     await leader.f.page.getByTestId('pool-picker-style-set-cube').click();
-    await expect(leader.f.page.getByTestId('pool-picker-verdict'), 'BLB · Set-cube checks out').toHaveAttribute('data-state', 'ready', { timeout: 90_000 });
+    await expect(leader.f.page.getByTestId('pool-picker'), 'BLB · Set-cube checks out').toHaveAttribute('data-verdict', 'ready', { timeout: 90_000 });
     await leader.f.page.getByTestId('match-rules').click();
     const botsPlay = leader.f.page.getByTestId('bots-play');
     if ((await botsPlay.getAttribute('aria-pressed')) !== String(scenario.botsPlay)) await botsPlay.click();

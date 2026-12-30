@@ -112,8 +112,8 @@ test(
       // "Which seat is mine" reads the room's own member id (`draft-pools.spec.ts`'s note).
       await routeRealIdentity(alice, roomId);
       await expect(page.getByTestId('pool-picker-cubes'), 'the pool picker is up').toBeVisible({ timeout: UI_TIMEOUT });
-      const verdict = page.getByTestId('pool-picker-verdict');
-      await expect(verdict, 'the room’s first plan checks out').toHaveAttribute('data-state', 'ready', { timeout: UI_TIMEOUT });
+      const verdict = page.getByTestId('pool-picker');
+      await expect(verdict, 'the room’s first plan checks out').toHaveAttribute('data-verdict', 'ready', { timeout: UI_TIMEOUT });
 
       /* ── a Cube Cobra link, by one of the cube's pages that is not its overview ── */
       await page.getByTestId('pool-picker-import-link').fill(`https://cubecobra.com/cube/playtest/${COBRA_ID}`);
@@ -123,8 +123,8 @@ test(
       await expect(page.getByTestId(`pool-picker-cubes-cc-${COBRA_ID}`), 'the imported cube is the one chosen').toBeChecked();
       await expect(cubeRadio(page, COBRA_NAME), 'under Cube Cobra’s own name for it').toBeChecked();
       await page.getByTestId('pool-picker-refusal-without').click();
-      await expect(verdict, 'the mainboard less the unknown card: the maybeboard is not the cube').toHaveText('2 cards', { timeout: UI_TIMEOUT });
-      await expect(verdict).toHaveAttribute('data-state', 'ready');
+      await expect(verdict, 'the mainboard less the unknown card checks out').toHaveAttribute('data-verdict', 'ready', { timeout: UI_TIMEOUT });
+      await expect(page.getByTestId('pool-picker-cubes').locator('label', { hasText: COBRA_NAME }).locator('.pool-picker__size'), 'the maybeboard is not the cube').toContainText(`${String(COBRA_CARDS.length)} cards`);
 
       /* ── its tile's (i) takes a press: drawn over the tile's stretched radio, not under it ── */
       const cobraTile = page.getByTestId('pool-picker-cubes').locator('label', { hasText: COBRA_NAME });
@@ -144,8 +144,8 @@ test(
       await expect(page.getByTestId('pool-picker-refusal'), 'the list is checked at once').toContainText(UNKNOWN_CARD, { timeout: UI_TIMEOUT });
       await expect(cubeRadio(page, LIST_NAME), 'the pasted list is the one chosen').toBeChecked();
       await page.getByTestId('pool-picker-refusal-without').click();
-      await expect(verdict, 'every line but the unknown card, whichever way it was spelled').toHaveText(`${String(LIST_SIZE)} cards`, { timeout: UI_TIMEOUT });
-      await expect(verdict).toHaveAttribute('data-state', 'ready');
+      await expect(verdict, 'every line but the unknown card checks out').toHaveAttribute('data-verdict', 'ready', { timeout: UI_TIMEOUT });
+      await expect(page.getByTestId('pool-picker-cubes').locator('label', { hasText: LIST_NAME }).locator('.pool-picker__size'), 'every line, whichever way it was spelled').toContainText(`${String(LIST_SIZE + 1)} cards`);
 
       /* ── both are kept: the Library's Cubes tab lists them, the list with no refresh ── */
       const inventory = await alice.context.newPage();

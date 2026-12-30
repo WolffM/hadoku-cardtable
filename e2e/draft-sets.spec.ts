@@ -289,7 +289,7 @@ forgeTest(
     await expect(alice.page.getByTestId('pool-picker-sets'), 'the set list is up').toBeVisible({ timeout: UI_TIMEOUT });
     await setRadio(alice.page, ISD.code).click();
     await styleRadio(alice.page, 'realistic').click();
-    await expect(alice.page.getByTestId('pool-picker-verdict'), "alice's pick checks out").toHaveAttribute('data-state', 'ready', { timeout: UI_TIMEOUT });
+    await expect(alice.page.getByTestId('pool-picker'), "alice's pick checks out").toHaveAttribute('data-verdict', 'ready', { timeout: UI_TIMEOUT });
 
     /* ── bob, who never touched a tab, sees the same set live ── */
     await expect(bob.page.getByTestId('pool-picker-tab-set'), 'bob’s picker followed alice onto the Set tab, with no reload').toHaveAttribute('aria-selected', 'true', { timeout: UI_TIMEOUT });
@@ -365,7 +365,7 @@ forgeTest(
       await alice.page.getByTestId(`pool-picker-custom-round-${round}-sets-${set.code}`).click();
       await alice.page.getByTestId(`pool-picker-custom-round-${round}-style-realistic`).click();
     }
-    await expect(alice.page.getByTestId('pool-picker-verdict'), 'the custom plan checks out').toHaveAttribute('data-state', 'ready', { timeout: UI_TIMEOUT });
+    await expect(alice.page.getByTestId('pool-picker'), 'the custom plan checks out').toHaveAttribute('data-verdict', 'ready', { timeout: UI_TIMEOUT });
 
     /* ── both sit, ready, and the rest of the pod fills with AI ── */
     await sitAndReady(alice, bob);

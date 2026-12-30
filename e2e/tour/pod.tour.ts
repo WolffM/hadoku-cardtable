@@ -90,7 +90,7 @@ test('pod: a BLB set-cube pod from the lobby to the podium, as two players and a
       say(`${id}: ${Date.now() - t0} ms to press and settle`);
     }
     await expect(a.getByTestId('pool-picker-sets-BLB')).toBeChecked();
-    await expect(a.getByTestId('pool-picker-verdict')).toHaveAttribute('data-state', 'ready', { timeout: 90_000 });
+    await expect(a.getByTestId('pool-picker')).toHaveAttribute('data-verdict', 'ready', { timeout: 90_000 });
     await shotBoth([a], 'lobby-blb', S('lobby', '#/room/<id>', 'BLB · Set-cube chosen, its verdict ready'), { full: true });
     await a.getByTestId('match-rules').click();
     const botsPlay = a.getByTestId('bots-play');

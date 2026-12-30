@@ -284,7 +284,7 @@ describe('the pool picker (wave 73 §B)', () => {
     render(createElement(DraftLobby, { ...baseProps, pod, members: [alice, bob] }));
     await waitFor(() => expect(screen.getByTestId(`pool-picker-cubes-${cube.id}`)).not.toBeNull());
 
-    expect(screen.getByTestId('pool-picker-verdict').getAttribute('data-state')).toBe('checking');
+    expect(screen.getByTestId('pool-picker').getAttribute('data-verdict')).toBe('checking');
     expect((screen.getByTestId('ready-toggle') as HTMLButtonElement).disabled, 'Start waits on the first check').toBe(true);
   });
 
@@ -305,12 +305,11 @@ describe('the pool picker (wave 73 §B)', () => {
     });
 
     render(createElement(DraftLobby, { ...baseProps, pod, members: [alice, bob] }));
-    await waitFor(() => expect(screen.getByTestId('pool-picker-verdict').getAttribute('data-state')).toBe('refused'));
+    await waitFor(() => expect(screen.getByTestId('pool-picker').getAttribute('data-verdict')).toBe('refused'));
 
-    expect(screen.getByTestId('pool-picker-verdict').textContent).toBe('Forge is not available to check playability — try again once the pool service is up Show');
     // A refusal opens as a modal (the operator, 2026-10-22: "this error should appear as a popout modal").
     expect(screen.getByTestId('pool-picker-refusal').textContent).toContain('Forge is not available to check playability');
-    // `pool-picker-verdict` renders on the first pass from the `pod` prop; the cube
+    // `pool-picker` renders on the first pass from the `pod` prop; the cube
     // radios come from the async `pools.listCubes()` and may not have landed yet —
     // `findByTestId`, not `getByTestId`, so a slow fake (or a busy CI runner)
     // does not flake this (hadoku-cardtable-76, 1 failure in 30 unmodified).
@@ -319,15 +318,14 @@ describe('the pool picker (wave 73 §B)', () => {
     expect((screen.getByTestId('ready-toggle') as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('an ok verdict shows the card count, and Ready is enabled', async () => {
+  it('an ok verdict enables Ready', async () => {
     const cube = cubeFixture({ size: 540 });
     vi.mocked(pools.listCubes).mockResolvedValue([cube]);
     const pod = plannedPod(cubePlan(cube.id), cube.name, { ok: true, cards: 540 });
 
     render(createElement(DraftLobby, { ...baseProps, pod, members: [alice, bob] }));
-    await waitFor(() => expect(screen.getByTestId('pool-picker-verdict').getAttribute('data-state')).toBe('ready'));
+    await waitFor(() => expect(screen.getByTestId('pool-picker').getAttribute('data-verdict')).toBe('ready'));
 
-    expect(screen.getByTestId('pool-picker-verdict').textContent).toBe('540 cards');
     expect((screen.getByTestId('ready-toggle') as HTMLButtonElement).disabled).toBe(false);
   });
 
@@ -371,13 +369,12 @@ describe('the pool picker (wave 73 §B)', () => {
     fireEvent.click(screen.getByTestId(`pool-picker-cubes-${bad.id}`));
     expect(rooms.setPlan).toHaveBeenCalledWith('r-cube', cubePlan(bad.id));
 
-    await waitFor(() => expect(screen.getByTestId('pool-picker-verdict').getAttribute('data-state')).toBe('refused'));
-    expect(screen.getByTestId('pool-picker-verdict').textContent).toBe('1 card can’t be drafted Show');
+    await waitFor(() => expect(screen.getByTestId('pool-picker').getAttribute('data-verdict')).toBe('refused'));
     expect(screen.getByTestId('pool-picker-refusal-unplayable').textContent).toBe('Not A Real Card');
-    // Closed, it stays closed while the same refusal stands; the line opens it again.
+    // Closed, it stays closed while the same refusal stands; clicking the refused card opens it again.
     fireEvent.click(screen.getByTestId('pool-picker-refusal-close'));
     expect(screen.queryByTestId('pool-picker-refusal')).toBeNull();
-    fireEvent.click(screen.getByTestId('pool-picker-refusal-show'));
+    fireEvent.click(screen.getByTestId(`pool-picker-cubes-${bad.id}`));
     expect(screen.getByTestId('pool-picker-refusal')).not.toBeNull();
     expect((screen.getByTestId(`pool-picker-cubes-${bad.id}`) as HTMLInputElement).checked, 'the picker shows the attempted cube').toBe(true);
     expect((screen.getByTestId(`pool-picker-cubes-${good.id}`) as HTMLInputElement).checked, 'not the one it replaced').toBe(false);
@@ -404,7 +401,7 @@ describe('the pool picker (wave 73 §B)', () => {
     expect(rooms.setPlan).toHaveBeenCalledTimes(1);
 
     vi.mocked(rooms.setPlan).mockResolvedValueOnce({ ok: true, room: {} as never });
-    fireEvent.click(screen.getByTestId('pool-picker-refusal-show'));
+    fireEvent.click(screen.getByTestId(`pool-picker-cubes-${bad.id}`));
     fireEvent.click(screen.getByTestId('pool-picker-refusal-without'));
     expect(rooms.setPlan).toHaveBeenLastCalledWith('r-cube', { ...cubePlan(bad.id), without: ['Ademi', 'GO TO JAIL'] });
     await waitFor(() => expect(screen.queryByTestId('pool-picker-refusal')).toBeNull());
@@ -502,7 +499,7 @@ describe('the Custom tab (wave 74 §F)', () => {
     expect(screen.getByTestId('pool-picker-tab-set').getAttribute('aria-selected')).not.toBe('true');
   });
 
-  it('a refused round names which round and lists the cards, from that source’s own cached verdict — not a round trip', async () => {
+  it('a refused round marks its own pack slot, from that source’s own cached verdict — not a round trip', async () => {
     const good = cubeFixture({ id: 'good-cube', name: 'A fine cube' });
     const bad = setFixture({ code: 'ARB', name: 'Alara Reborn', verdict: { ok: false, unplayable: ['Some Card Forge Does Not Know'], missingText: [] } });
     vi.mocked(pools.listCubes).mockResolvedValue([good]);
@@ -533,13 +530,8 @@ describe('the Custom tab (wave 74 §F)', () => {
     await waitFor(() => expect((screen.getByTestId('pool-picker-custom-round-2-style-realistic') as HTMLInputElement).disabled).toBe(false));
     fireEvent.click(screen.getByTestId('pool-picker-custom-round-2-style-realistic'));
 
-    const round2Verdict = await waitFor(() => screen.getByTestId('pool-picker-custom-round-2-verdict'));
-    expect(round2Verdict.getAttribute('data-state'), 'round 2 names itself refused') .toBe('refused');
-    expect(round2Verdict.textContent, 'and lists the cards').toBe('Some Card Forge Does Not Know');
-    // Round 2 is the active slot now — the other two rounds' pickers (and their verdict
-    // lines) are not mounted at all (AF305 §B: one shared picker, not three at once).
-    expect(screen.queryByTestId('pool-picker-custom-round-0-verdict')).toBeNull();
-    expect(screen.queryByTestId('pool-picker-custom-round-1-verdict')).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('pool-picker-custom-round-2').closest('label')!.getAttribute('data-verdict'), 'round 2 names itself refused').toBe('refused'));
+    expect(screen.getByTestId('pool-picker-custom-round-0').closest('label')!.getAttribute('data-verdict')).not.toBe('refused');
   });
 
   // Found live (AF305, the tracker's screenshot review): Custom's pack slots

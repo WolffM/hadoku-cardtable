@@ -67,9 +67,14 @@
  * active picker below it) shows that round's OWN chosen source's cached
  * verdict (`CubeSummary.verdict` / `SetSummary.verdict`, the same cache the
  * contract already keeps per source at this Forge pin, "listing never
- * triggers a check") — independent of the shared verdict line at the foot of
- * the card, which still gates Ready off the real `PUT …/pod/plan` round trip
- * for the combined plan, same as every tab.
+ * triggers a check") — independent of the combined plan's own verdict, which
+ * still gates Ready off the real `PUT …/pod/plan` round trip, same as every tab.
+ *
+ * That verdict is no line of text (the operator, 2026-12-30: "'2 cards can’t
+ * be drafted' or '539 cards' these are annoying, and unecessary"): the chosen
+ * card turns danger, a refusal opens its modal, and clicking the refused card
+ * opens it again. The picker's root carries the state as `data-verdict`
+ * (`checking` / `ready` / `refused`) for anything that waits on it.
  */
 import { useEffect, useState, type ReactNode } from 'react';
 
@@ -108,7 +113,7 @@ export function refusalOf(verdict: PoolVerdict | null, message: string): Refusal
 }
 export type PoolTab = 'cube' | 'set' | 'custom';
 export type SourceStyle = Extract<PoolSource, { kind: 'set' }>['style'];
-/** The shared verdict line's own three states — also used to flip the chosen gallery card's border/fill. */
+/** The combined plan's verdict: the picker root's `data-verdict`, and the chosen gallery card's border/fill. */
 type VerdictState = 'checking' | 'ready' | 'refused';
 
 const STYLE_OPTIONS: readonly RadioCard<SourceStyle>[] = [
@@ -155,8 +160,6 @@ export interface PoolPickerProps {
   checking: boolean;
   /** The last attempted plan's own refusal, or null. */
   refusal: Refusal | null;
-  /** The accepted plan's card count, once a verdict says ok. */
-  readyCards: number | null;
   /** My own friend id — whose presets get a Delete button. */
   myId: string;
   /** The pod's seats, bots included: how many drafters a Cube tab deal is for. */
@@ -361,7 +364,7 @@ function CubeList({
   stars: PoolFavourites;
   value: string | null;
   disabled: boolean;
-  /** Flips the CHOSEN card's border/fill to the danger token while refused. Only the Cube tab passes this (its one source gates the shared verdict); a Custom round shows its own cached verdict underneath instead. */
+  /** Flips the CHOSEN card's border/fill to the danger token while refused. Only the Cube tab passes this (its one source gates the plan's verdict); a Custom round's slot shows its own cached verdict instead. */
   verdictState?: VerdictState;
   /** The Cube tab's seats, for each card's repeat note; a Custom round's demand is its own, so it passes none. */
   seats?: number;
@@ -481,19 +484,7 @@ function SetList({
   );
 }
 
-/** A source's own cached verdict, drawn the same way the shared verdict line is — used only by a Custom round (see the file header). */
-function RoundVerdict({ round, source, cubes, sets }: { round: number; source: PoolSource | null; cubes: readonly CubeSummary[]; sets: readonly SetSummary[] }) {
-  const verdict = sourceVerdict(source, cubes, sets);
-  if (verdict === null) return null;
-  const state = verdict.ok ? 'ready' : 'refused';
-  return (
-    <p className="pool-picker__verdict pool-picker__round-verdict" data-testid={`pool-picker-custom-round-${round}-verdict`} data-state={state}>
-      {verdict.ok ? cardsCount(verdict.cards) : [...verdict.unplayable, ...verdict.missingText].join(', ')}
-    </p>
-  );
-}
-
-/** Custom's active pack: a Cube/Set type switch, then whichever gallery is active, and that round's own cached verdict. */
+/** Custom's active pack: a Cube/Set type switch, then whichever gallery is active. */
 function CustomActivePicker({
   round,
   source,
@@ -553,7 +544,6 @@ function CustomActivePicker({
           onPick={(code, style) => onPick(round, { kind: 'set', code, style })}
         />
       )}
-      <RoundVerdict round={round} source={source} cubes={cubes} sets={sets} />
     </div>
   );
 }
@@ -582,13 +572,6 @@ function PresetRow({ preset, myId, busy, onLoad, onDelete }: { preset: DraftPres
 
 function countOf(n: number, noun: string): string {
   return `${n} ${noun}${n === 1 ? '' : 's'}`;
-}
-
-/** The verdict line's word on a refusal: how many cards, or the server's own message. */
-function refusalSummary(refusal: Refusal): string {
-  if (refusal.message !== undefined) return refusal.message;
-  const n = refusal.unplayable.length + refusal.missingText.length;
-  return `${countOf(n, 'card')} can’t be drafted`;
 }
 
 /** One named list in the refusal's modal, or nothing when it is empty. */
@@ -622,7 +605,6 @@ export function PoolPicker({
   busy,
   checking,
   refusal,
-  readyCards,
   myId,
   seats,
   onPickCube,
@@ -643,8 +625,8 @@ export function PoolPicker({
   /**
    * A refusal opens as a modal, not a line at the page's foot (the operator, 2026-10-22: "this error
    * should appear as a popout modal, not at the bottom of the page"). Closed, it stays closed until a
-   * DIFFERENT refusal arrives — the room's own verdict is re-read on every poll — and the line keeps a
-   * way back to it, since Ready stays off while it stands.
+   * DIFFERENT refusal arrives — the room's own verdict is re-read on every poll — and clicking the
+   * refused card opens it again, since Ready stays off while it stands.
    */
   const refusalKey = refusal === null ? null : JSON.stringify(refusal);
   const [dismissed, setDismissed] = useState<string | null>(null);
@@ -685,7 +667,14 @@ export function PoolPicker({
   const typeOf = (round: 0 | 1 | 2): 'cube' | 'set' => customType[round];
 
   return (
-    <div className="pool-picker" data-testid="pool-picker">
+    <div
+      className="pool-picker"
+      data-testid="pool-picker"
+      data-verdict={verdictState}
+      onClick={(event) => {
+        if (refusal !== null && event.target instanceof Element && event.target.closest('.pool-picker__card[data-verdict="refused"]') !== null) setDismissed(null);
+      }}
+    >
       <FormatTabs testId="pool-picker" tabs={TABS} value={tab} disabled={!leader} onChoose={onTabChange} />
 
       {tab === 'cube' && (
@@ -826,18 +815,6 @@ export function PoolPicker({
         </p>
       )}
 
-      <p className="pool-picker__verdict" data-testid="pool-picker-verdict" data-state={verdictState}>
-        {verdictState === 'checking' && 'Checking…'}
-        {verdictState === 'ready' && readyCards !== null && cardsCount(readyCards)}
-        {verdictState === 'refused' && refusal !== null && (
-          <>
-            {refusalSummary(refusal)}{' '}
-            <button type="button" className="pool-picker__why" data-testid="pool-picker-refusal-show" onClick={() => setDismissed(null)}>
-              Show
-            </button>
-          </>
-        )}
-      </p>
       {refusalOpen && refusal !== null && (
         <Modal
           title="This pool can’t be drafted"

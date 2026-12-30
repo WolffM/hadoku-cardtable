@@ -472,7 +472,7 @@ forgeTest(titled('fire drill: the tournament runbook, symptom by symptom, in an 
       await page.getByTestId('pool-picker-tab-set').click();
       await page.getByTestId('pool-picker-sets-BLB').click();
       await page.getByTestId('pool-picker-style-set-cube').click();
-      await expect(page.getByTestId('pool-picker-verdict'), 'BLB · Set-cube checks out').toHaveAttribute('data-state', 'ready', { timeout: 90_000 });
+      await expect(page.getByTestId('pool-picker'), 'BLB · Set-cube checks out').toHaveAttribute('data-verdict', 'ready', { timeout: 90_000 });
       await page.getByTestId('match-rules').click();
       const botsPlay = page.getByTestId('bots-play');
       if ((await botsPlay.getAttribute('aria-pressed')) !== 'false') await botsPlay.click();

@@ -43,7 +43,7 @@ export async function selectCustomRound(page: Page, round: 0 | 1 | 2): Promise<v
 
 /** Press Ready only once the pod's own plan verdict reads `ready` — never a blind press (see the header). */
 export async function readyPod(page: Page, timeout = 60_000): Promise<void> {
-  await expect(page.getByTestId('pool-picker-verdict'), 'the pod’s plan check settles before Ready').toHaveAttribute('data-state', 'ready', { timeout });
+  await expect(page.getByTestId('pool-picker'), 'the pod’s plan check settles before Ready').toHaveAttribute('data-verdict', 'ready', { timeout });
   await page.getByTestId('ready-toggle').click();
 }
 

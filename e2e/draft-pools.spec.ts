@@ -159,7 +159,7 @@ forgeTest(
     /* ── alice (the leader) picks a shortlisted cube; bob sees it live ── */
     for (const p of players) await expect(p.page.getByTestId('pool-picker-cubes'), `${p.name}: the pool picker is up`).toBeVisible({ timeout: UI_TIMEOUT });
     await cubeRadio(alice.page, LEGACY_CUBE).click();
-    await expect(alice.page.getByTestId('pool-picker-verdict'), "alice's pick checks out").toHaveAttribute('data-state', 'ready', { timeout: UI_TIMEOUT });
+    await expect(alice.page.getByTestId('pool-picker'), "alice's pick checks out").toHaveAttribute('data-verdict', 'ready', { timeout: UI_TIMEOUT });
     await expect(cubeRadio(alice.page, LEGACY_CUBE), 'the picker shows it chosen').toBeChecked();
     await expect(cubeRadio(bob.page, LEGACY_CUBE), 'bob sees the same choice, with no reload').toBeChecked({ timeout: UI_TIMEOUT });
 
@@ -175,7 +175,7 @@ forgeTest(
      */
     await expect(alice.page.getByTestId(`pool-picker-cubes-${UNPLAYABLE_ID}`), 'the injected test cube is listed').toBeVisible({ timeout: UI_TIMEOUT });
     await cubeRadio(alice.page, UNPLAYABLE_NAME).click();
-    await expect(alice.page.getByTestId('pool-picker-verdict'), 'refused, naming the card Forge does not know').toHaveAttribute('data-state', 'refused', {
+    await expect(alice.page.getByTestId('pool-picker'), 'refused, naming the card Forge does not know').toHaveAttribute('data-verdict', 'refused', {
       timeout: UI_TIMEOUT,
     });
     // Named in a modal over the page (the operator, 2026-10-22: "this error should appear as a popout modal"),
@@ -188,16 +188,15 @@ forgeTest(
     await expect(cubeRadio(bob.page, LEGACY_CUBE), 'the room’s own plan is untouched by alice’s refused attempt').toBeChecked();
 
     // Draft without them: the same cube, less the card Forge refused, becomes the room's plan.
-    await alice.page.getByTestId('pool-picker-refusal-show').click();
+    await cubeRadio(alice.page, UNPLAYABLE_NAME).click(); // the refused card opens its refusal again
     await alice.page.getByTestId('pool-picker-refusal-without').click();
-    await expect(alice.page.getByTestId('pool-picker-verdict'), 'the cube less its refused card checks out').toHaveAttribute('data-state', 'ready', { timeout: UI_TIMEOUT });
-    await expect(alice.page.getByTestId('pool-picker-verdict')).toHaveText('2 cards');
+    await expect(alice.page.getByTestId('pool-picker'), 'the cube less its refused card checks out').toHaveAttribute('data-verdict', 'ready', { timeout: UI_TIMEOUT });
     await expect(alice.page.getByTestId('pool-picker-refusal')).toHaveCount(0);
     await expect(cubeRadio(bob.page, UNPLAYABLE_NAME), 'bob sees the room move to it').toBeChecked({ timeout: UI_TIMEOUT });
 
     // Alice picks the Legacy cube again, whole, for the deal below.
     await cubeRadio(alice.page, LEGACY_CUBE).click();
-    await expect(alice.page.getByTestId('pool-picker-verdict'), 'ready again').toHaveAttribute('data-state', 'ready', { timeout: UI_TIMEOUT });
+    await expect(alice.page.getByTestId('pool-picker'), 'ready again').toHaveAttribute('data-verdict', 'ready', { timeout: UI_TIMEOUT });
 
     /* ── both sit, ready, and the rest of the pod fills with AI ────────── */
     await sitPodAt(alice.page, 0);

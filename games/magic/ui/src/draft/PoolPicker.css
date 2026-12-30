@@ -190,10 +190,6 @@
   border-radius: var(--hdk-radius);
 }
 
-.pool-picker__round-verdict {
-  font-size: 0.85em;
-}
-
 /* ── presets, as chips ────────────────────────────────────────────────── */
 
 .pool-picker__presets {
@@ -288,27 +284,6 @@
   color: var(--color-text-secondary);
 }
 
-/* ── the shared verdict line (every tab) ─────────────────────────────── */
-
-.pool-picker__verdict {
-  margin: 0;
-  color: var(--color-text-secondary);
-}
-
-.pool-picker__verdict[data-state='refused'] {
-  color: var(--danger);
-}
-
-.pool-picker__why {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
 .pool-picker__refusal-lead {
   margin: 0;
 }
@@ -318,10 +293,6 @@
   padding-left: 1.2em;
   columns: 2 12rem;
   column-gap: 16px;
-}
-
-.pool-picker__verdict[data-state='ready'] {
-  color: var(--color-text);
 }
 
 /* ── phone width: the gallery still wraps but to one lane, packs stack ── */

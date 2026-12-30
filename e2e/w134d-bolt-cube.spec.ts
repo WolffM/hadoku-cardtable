@@ -173,7 +173,7 @@ test(
       /* ── the import: the cube, its two formats, and its primer's life and deck ── */
       const page = alice.page;
       await expect(page.getByTestId('pool-picker-cubes'), 'the pool picker is up').toBeVisible({ timeout: UI_TIMEOUT });
-      const verdict = page.getByTestId('pool-picker-verdict');
+      const verdict = page.getByTestId('pool-picker');
       await page.getByTestId('pool-picker-import-link').fill(`https://cubecobra.com/cube/overview/${COBRA_ID}`);
       await page.getByTestId('pool-picker-import-go').click();
       const confirm = page.getByTestId('import-rules');
@@ -185,8 +185,8 @@ test(
       await confirm.getByTestId('import-rules-save').click();
       await expect(confirm, 'saved').toHaveCount(0, { timeout: UI_TIMEOUT });
       await expect(page.getByTestId(`pool-picker-cubes-cc-${COBRA_ID}`), 'the imported cube is the room’s').toBeChecked({ timeout: UI_TIMEOUT });
-      await expect(verdict, 'every card of the cube is one Forge plays').toHaveText(`${String(CUBE.cards.mainboard.length)} cards`, { timeout: UI_TIMEOUT });
-      await expect(verdict).toHaveAttribute('data-state', 'ready');
+      await expect(verdict, 'every card of the cube is one Forge plays').toHaveAttribute('data-verdict', 'ready', { timeout: UI_TIMEOUT });
+      await expect(page.getByTestId(`pool-picker-cubes-cc-${COBRA_ID}`).locator('xpath=ancestor::label').locator('.pool-picker__size'), 'the whole mainboard').toContainText(`${String(CUBE.cards.mainboard.length)} cards`);
 
       await expect
         .poll(
