@@ -566,6 +566,7 @@ export function PackView({ cards, layout, onPick, onLift, onLean, disabled: held
         const card = at === null ? undefined : cardsRef.current[at];
         if (card === undefined || onPick === undefined) return;
         event.preventDefault();
+        playRole('ui.draft-pick');
         onPick(card.cardId);
       } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault();

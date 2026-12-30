@@ -272,7 +272,9 @@ describe('the fan', () => {
     root.remove();
   });
 
-  it('picks the open card on Enter, and moves along the row on the arrows', () => {
+  it('picks the open card on Enter with the pick sound, and moves along the row on the arrows', () => {
+    const roles: string[] = [];
+    setRolePlayer({ play: (e: SoundEvent) => void roles.push(e.role) });
     const { onPick } = mount();
     fireEvent.keyDown(window, { key: 'ArrowRight' });
     fireEvent.keyDown(window, { key: 'ArrowRight' });
@@ -283,6 +285,7 @@ describe('the fan', () => {
     fireEvent.keyDown(window, { key: 'Enter' });
     expect(onPick).toHaveBeenCalledTimes(1);
     expect(onPick).toHaveBeenCalledWith('c1');
+    expect(roles.at(-1)).toBe('ui.draft-pick');
   });
 
   it('leaves Enter alone while it is typed into a field, or while picking is off', () => {
