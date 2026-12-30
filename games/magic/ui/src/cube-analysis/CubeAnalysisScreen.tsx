@@ -17,7 +17,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { analysisBucket, analysisType, ANALYSIS_BUCKETS, ANALYSIS_TYPES, CubeAnalysisSchema, type AnalysisBucket, type AnalysisCard, type CubeAnalysis, type CubeListing, type DraftCard } from '@hadoku/shared';
 import { useChromeShell } from '@hadoku/ui-shell/chrome/shell';
-import { apiUrl, bodyOf, getJson, serverMessage } from '@hadoku/game-ui/http.ts';
+import { apiUrl, bodyOf, getJson, serverMessage, type Fetch } from '@hadoku/game-ui/http.ts';
 import { useLoad } from '@hadoku/game-ui/load.ts';
 import { navigate, routeHash, type Route } from '@hadoku/game-ui/screens/route.ts';
 
@@ -64,11 +64,14 @@ type AnalysisTab = (typeof ANALYSIS_TABS)[number]['tab'];
 const BUCKET_NAME: Record<AnalysisBucket, string> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green', M: 'Gold', C: 'Colourless', L: 'Land' };
 const PART_NAME: Record<CubeAnalysis['missing'][number], string> = { drafts: "this cube's drafts", cuts: 'recommended cuts', archetypes: 'archetypes', combos: 'combos' };
 
-export async function fetchAnalysis(cube: string, fresh: boolean): Promise<CubeAnalysis> {
-  const res = await getJson(apiUrl(`/cubecobra/analysis/${encodeURIComponent(cube)}${fresh ? '?fresh=1' : ''}`));
+/** `GET /api/cubecobra/analysis/:id`, the analysis or what is wrong; `fetchImpl` is the page's own fetch outside a test. */
+export async function fetchAnalysis(cube: string, fresh: boolean, fetchImpl?: Fetch): Promise<CubeAnalysis> {
+  const res = await getJson(apiUrl(`cubecobra/analysis/${encodeURIComponent(cube)}${fresh ? '?fresh=1' : ''}`), fetchImpl);
   const body = await bodyOf(res);
   if (!res.ok) throw new Error(serverMessage(body, res.status));
-  return CubeAnalysisSchema.parse(body);
+  const parsed = CubeAnalysisSchema.safeParse(body);
+  if (!parsed.success) throw new Error('The server sent something that is not a cube analysis.');
+  return parsed.data;
 }
 
 /** Where each tab of the page is: `#/analysis/<id>/<tab>` unless the page is a Library cube's. */

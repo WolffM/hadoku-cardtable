@@ -1,11 +1,12 @@
 /*
- * The analysis page's arithmetic: the keep score, the trim plan, asfans, tallies and the link parse.
+ * The analysis page's arithmetic (the keep score, the trim plan, asfans, tallies, the link parse), the list, and its one request.
  */
 import { describe, expect, it } from 'vitest';
 import type { AnalysisCard, CubeDraftRecord, DraftCard } from '@hadoku/shared';
+import { apiUrl } from '@hadoku/game-ui/http.ts';
 
 import { asfan, byKeep, mainboardRate, matrix, mean, percentiles, pickRate, scoreCards, tally, trimPlan, MIN_DRAFTED, MIN_SEEN } from './analysis.ts';
-import { cubeCobraIdOf, listCardsOf, listColumns } from './CubeAnalysisScreen.tsx';
+import { cubeCobraIdOf, fetchAnalysis, listCardsOf, listColumns } from './CubeAnalysisScreen.tsx';
 
 let n = 0;
 function card(name: string, over: Partial<AnalysisCard> = {}): AnalysisCard {
@@ -156,5 +157,28 @@ describe('the list', () => {
       ['U', ['Ponder']],
       ['R', ['Bear', 'Goblin', 'Ogre', 'Shock']],
     ]);
+  });
+});
+
+describe('fetchAnalysis', () => {
+  const answering = (status: number, body: string) => {
+    const asked: string[] = [];
+    const fetchImpl = async (url: string) => {
+      asked.push(url);
+      return new Response(body, { status, headers: { 'content-type': status === 200 && body.startsWith('{') ? 'application/json' : 'text/html' } });
+    };
+    return { asked, fetchImpl };
+  };
+
+  it('asks the analysis route under the api, with no doubled slash', async () => {
+    const { asked, fetchImpl } = answering(500, '{"error":"no"}');
+    await expect(fetchAnalysis('Small Magic', true, fetchImpl)).rejects.toThrow('no');
+    expect(asked).toEqual([apiUrl('cubecobra/analysis/Small%20Magic?fresh=1')]);
+    expect(asked[0]).not.toMatch(/\/\/cubecobra/);
+  });
+
+  it('says plainly when the answer is no analysis (the app page, from a path no route matched)', async () => {
+    const { fetchImpl } = answering(200, '<!doctype html><html></html>');
+    await expect(fetchAnalysis('LSVCube', false, fetchImpl)).rejects.toThrow('The server sent something that is not a cube analysis.');
   });
 });

@@ -275,6 +275,8 @@ describe('the app base, when the bundler names none', () => {
     expect(appBase()).toBe('/');
     expect(appLocation().pathname).toBe(appBase());
     expect(apiUrl('rooms')).toBe('/api/rooms');
+    // A leading slash once doubled into `/api//…`, which no route matched (the cube analysis, 2026-12-30).
+    expect(apiUrl('/rooms')).toBe('/api/rooms');
     expect(defaultSocketPath()).toBe('/socket.io/');
   });
 });

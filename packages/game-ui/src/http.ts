@@ -58,9 +58,12 @@ export function apiBase(base: string = appBase()): string {
   return underBase(base, 'api');
 }
 
-/** An `/api` path, `rooms/r-1`, under this build's base. */
+/**
+ * An `/api` path, `rooms/r-1`, under this build's base. A leading `/` is the same path: the base
+ * already ends in one, and `/api//rooms` matches no route, so the server answers the app's page.
+ */
 export function apiUrl(path: string): string {
-  return `${apiBase()}${path}`;
+  return `${apiBase()}${path.replace(/^\/+/, '')}`;
 }
 
 export function isRecord(v: unknown): v is Record<string, unknown> {
