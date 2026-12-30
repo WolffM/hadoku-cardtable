@@ -1236,6 +1236,25 @@ describe('hidden information is untouched by any of this', () => {
     expect(card.hidden).toBe(true);
   });
 
+  it('carries what is under a face-down permanent its controller may look at as its one face — a manifest, to its controller', () => {
+    const state = baseState();
+    const id = cardIdNamed(state, 'Mountain');
+    renameCard(state, id, 'Serra Angel', '');
+    faceDown(state, id);
+    const card = cardsById(adapt(state)).get(id)!;
+    expect(card.hidden, 'the table still shows it face down').toBe(true);
+    expect(card.card.faces?.map((f) => f.name), 'with the card under it to inspect').toEqual(['Serra Angel']);
+    expect(card.card.faces![0]!.scryfallId, 'drawn with its art').toBeDefined();
+  });
+
+  it('carries nothing under a face-down permanent the seat was sent no Original face for — a manifest, to the opponent', () => {
+    const state = baseState();
+    const id = cardIdNamed(state, 'Mountain');
+    faceDown(state, id);
+    state.delete(cardStateKey(id, 0));
+    expect(cardsById(adapt(state)).get(id)!.card.faces).toBeUndefined();
+  });
+
   it('names a stack target this seat may not see "Hidden card"', () => {
     const state = baseState();
     const target = cardIdNamed(state, 'Mountain');

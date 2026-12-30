@@ -117,7 +117,9 @@
  * 2026-10-17: *"mousewheel up/down lets you cycle between other relevant cards"*). The wheel scrolls
  * nothing else meanwhile; on a card with one face it is left alone. A Room is drawn as its two doors
  * (`../Board.tsx`'s `RoomDoors`), each door a tile whose one other face is the other door: the panel
- * opens on the door under the pointer, with its lock state, and the wheel turns to the other.
+ * opens on the door under the pointer, with its lock state, and the wheel turns to the other. A
+ * face-down card its controller may look at is drawn as its back carrying the card under it as its one
+ * face (`../HiddenCard.tsx`): the panel opens on that card, and the wheel turns back to the back.
  *
  * ## Staleness, on purpose
  *
@@ -667,8 +669,12 @@ export function mountInspector(root: ParentNode): () => void {
     dismiss();
     current = target;
 
-    const clone = enlarged(target.tile);
     faces = [target.tile, ...otherFacesOf(target.tile)];
+    // A face-down card with its card under it (a manifest, to its controller) opens on that card: the
+    // back is what the table already shows (the operator, 2026-12-30: "hovering it should show the real
+    // card underneath, shouldn't have to do mousewheel"). The wheel still turns back to it.
+    faceAt = faces.length > 1 && target.tile.hasAttribute('data-card-back') ? 1 : 0;
+    const clone = enlarged(faces[faceAt]!);
 
     const hoverR = rectOf((target.trigger ?? target.tile).getBoundingClientRect());
     // A window is open: the panel stands beside it, on it only where nothing else holds a whole card — the hovered

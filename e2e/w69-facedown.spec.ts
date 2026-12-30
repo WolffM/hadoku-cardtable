@@ -11,10 +11,13 @@
  * Alice's screen is sent her own card (Forge lets the controller look), so her stack card is the
  * Angel; bob's is never sent its name, so his stack card is the same back as any hidden card — the
  * card's own size, named "Hidden card" — and hovering it enlarges that back, never a face.
+ *
+ * Once it resolves, alice's table draws her face-down permanent face down and hovering it enlarges the
+ * Angel under it (CR 708.5); bob's still enlarges the back.
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { dragHandCard, makeTitled, offeredNamed, pressPaymentAuto, stackCount } from './play/board.ts';
+import { dragHandCard, makeTitled, offeredNamed, passOverStack, pressPaymentAuto, stackCount } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { startScenarioMatch } from './play/scenario.ts';
 
@@ -155,4 +158,31 @@ forgeTest(titled('a face-down spell on the stack is the caster’s own card on h
   const leaks = await naming(bob.page, NAME);
   console.log(`[w69-facedown] bob: ${leaks.length} element(s) name ${NAME}${leaks.length === 0 ? '' : `: ${leaks.join(' | ')}`}`);
   expect(leaks, `bob: nothing on his screen names ${NAME}`).toEqual([]);
+
+  // It resolves: a face-down 2/2 on alice's battlefield. The operator, 2026-12-30: "hovering it should
+  // show the real card underneath, shouldn't have to do mousewheel". Her table draws it face down and
+  // her inspector opens on the Angel; bob's opens on the back.
+  const backOn = (page: Page) => page.locator('[data-zone="battlefield"] [data-card-back]');
+  await expect
+    .poll(
+      async () => {
+        await passOverStack(bob.page);
+        await passOverStack(alice.page);
+        return [await backOn(alice.page).count(), await backOn(bob.page).count()];
+      },
+      { timeout: 30_000, message: 'the face-down Angel resolves onto the battlefield on both screens' },
+    )
+    .toEqual([1, 1]);
+  await bob.page.waitForTimeout(800);
+  for (const [who, page, expected] of [['alice', alice.page, NAME], ['bob', bob.page, null]] as const) {
+    const permanent = (await backOn(page).boundingBox())!;
+    await page.mouse.move(permanent.x + permanent.width / 2, permanent.y + permanent.height / 2, { steps: 4 });
+    await expect.poll(() => inspected(page), { timeout: 5_000, message: `${who}: hovering the face-down permanent opens the inspector` }).not.toBeNull();
+    const view = (await inspected(page))!;
+    console.log(`[w69-facedown] ${who} battlefield inspector: ${JSON.stringify(view)}`);
+    expect(view.name, `${who}: the inspector shows ${expected ?? 'no face'}`).toBe(expected);
+    expect(view.back, `${who}: ${expected === null ? 'the back' : 'not the back'}`).toBe(expected === null);
+    await page.mouse.move(2, 2);
+  }
+  expect(await naming(bob.page, NAME), `bob: still nothing on his screen names ${NAME}`).toEqual([]);
 });

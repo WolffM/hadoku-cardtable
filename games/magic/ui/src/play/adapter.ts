@@ -857,6 +857,20 @@ function otherFaces(state: WireState, id: number, view: WireObject, shown: Draft
 }
 
 /**
+ * The card under a face-down permanent, for the one face its back carries: a manifest, a morph, a
+ * cloak, to the player Forge lets look (CR 708.5, `CardView.canFaceDownBeShownTo`). The table still
+ * draws it face down; hovering it shows this (the operator, 2026-12-30: *"hovering it should show the
+ * real card underneath"*). It is the card's Original face, which `visibility.ts` sends only to a seat
+ * that may look, so on any other seat's wire there is nothing here.
+ */
+function underneath(state: WireState, id: number, view: WireObject, onBattlefield: boolean): TileCard[] {
+  if (!onBattlefield || !boolOf(view, 'Facedown')) return [];
+  const face = state.get(cardStateKey(id, ORIGINAL_STATE));
+  const name = wireName(undefined, face);
+  return name === null ? [] : [faceCard(id, face, name, false)];
+}
+
+/**
  * Every face of card `id` this seat may see, the one on show first — for a choice between them
  * (`prompts/lookup.ts`'s `faces`). Empty for a card this seat was sent nothing for.
  */
@@ -972,7 +986,7 @@ function buildBoardCard(
   if (core.includes('Planeswalker') && loyaltyCounter !== undefined) card.loyalty = String(loyaltyCounter.count);
   const defenseCounter = counters.find((c) => c.name === 'Defense');
   if (core.includes('Battle') && defenseCounter !== undefined) card.defense = String(defenseCounter.count);
-  const faces = hidden ? [] : withDoors(otherFaces(state, id, view, card), doors);
+  const faces = hidden ? underneath(state, id, view, onBattlefield) : withDoors(otherFaces(state, id, view, card), doors);
   if (faces.length > 0) card.faces = faces;
 
   const keywords = readKeywords(face);

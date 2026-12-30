@@ -14,6 +14,7 @@ export function CardBack({
   style,
   faceDown = false,
   named,
+  faces,
 }: {
   /** `li` in a list of backs (a hidden hand). */
   as?: 'span' | 'li';
@@ -24,10 +25,12 @@ export function CardBack({
   faceDown?: boolean;
   /** A face-down card the inspector enlarges like any face: its tile's id and the words a screen reader says. */
   named?: { cardId: string; label: string };
+  /** The name of what is under it, drawn out of sight by `CardTile`'s `useFaces`, for the inspector. */
+  faces?: string;
 }) {
   const marks =
     named !== undefined
-      ? { 'data-card-back': '', 'data-card-id': named.cardId, role: 'img', 'aria-label': named.label }
+      ? { 'data-card-back': '', 'data-card-id': named.cardId, 'data-faces': faces, role: 'img', 'aria-label': named.label }
       : faceDown
         ? { 'data-card-back': '', 'aria-hidden': true }
         : {};

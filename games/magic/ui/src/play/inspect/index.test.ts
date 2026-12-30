@@ -19,6 +19,7 @@ import { cleanup, fireEvent, render } from '@testing-library/react';
 
 import { cardImageUrl } from '../../draft/cardImage.ts';
 import type { BoardCard, BoardPlayer, BoardView } from '../board-view.ts';
+import { HIDDEN_CARD_NAME } from '../adapter.ts';
 import { Board } from '../Board.tsx';
 import type { BoardInteraction } from '../interaction.ts';
 import { CARD_LONG_PRESS, LONG_PRESS_MS, mountInspector, OPEN_WINDOW, openCardView, PREF_W, type CardLongPress } from './index.ts';
@@ -886,6 +887,27 @@ describe('the wheel turns a card to its other faces', () => {
     expect(state(), 'round to the door it opened on').toEqual(['Forgotten Cellar', 'locked', 'Locked door']);
     wheel(right, 100);
     expect(state(), 'two doors, so two turns round').toEqual(['Walk-In Closet', 'unlocked', 'Unlocked door']);
+  });
+
+  /* The operator, 2026-12-30, of a manifest: "hovering it should show the real card underneath, shouldn't have to do mousewheel". */
+  it('a face-down permanent with its card under it opens on that card, and the wheel turns to its back', () => {
+    const back = card(5, HIDDEN_CARD_NAME);
+    const manifest: BoardCard = { ...back, hidden: true, card: { ...back.card, faces: [card(5, 'Serra Angel').card] } };
+    const { board, panel } = mountBoard(undefined, { ...VIEW, players: [{ ...YOU, battlefield: [manifest] }, THEM] });
+    const tile = board.querySelector('[data-card-back][data-card-id="w5"]')!;
+    expect(tile, 'the table draws it face down').not.toBeNull();
+    hover(tile);
+    expect(shown(panel()), 'hovering it shows what is under it').toBe('Serra Angel');
+    wheel(tile, 100);
+    expect(panel()?.querySelector('[data-card-back]'), 'and the wheel turns to its back').not.toBeNull();
+  });
+
+  it('a face-down permanent with nothing under it on this seat opens on its back', () => {
+    const back = card(5, HIDDEN_CARD_NAME);
+    const { board, panel } = mountBoard(undefined, { ...VIEW, players: [YOU, { ...THEM, battlefield: [{ ...back, hidden: true }] }] });
+    hover(board.querySelector('[data-card-back][data-card-id="w5"]')!);
+    expect(panel()?.querySelector('[data-card-back]')).not.toBeNull();
+    expect(shown(panel())).toBeUndefined();
   });
 
   it('draws the other faces nowhere a zone’s cards are read', () => {

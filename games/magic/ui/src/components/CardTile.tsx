@@ -168,8 +168,8 @@ function facesHost(): HTMLElement {
 
 let facesSeq = 0;
 
-/** A card's other faces, drawn into {@link facesHost} under the name its tile carries. */
-function useFaces(card: TileCard): { key: string | undefined; drawn: ReactNode } {
+/** A card's other faces, drawn into {@link facesHost} under the name its tile carries (a face-down card's back carries them too, `play/HiddenCard.tsx`). */
+export function useFaces(card: TileCard): { key: string | undefined; drawn: ReactNode } {
   // Its related cards (tokens, a meld's partner) ride after its own faces, wherever the tile is drawn.
   const faces: readonly TileFace[] = useMemo(() => withRelatedFaces(card).faces ?? [], [card]);
   const [key] = useState(() => `cf${++facesSeq}`);
