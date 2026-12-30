@@ -92,7 +92,7 @@ const whenLooped = (page: Page, foundry: number, loop: number, timeout: number) 
     { polling: 'raf', timeout },
   );
 
-forgeTest(titled('Thopter Foundry + Sword of the Meek: the server plays the Sword’s trigger, and the next loop is offered as Forge asks it while the last one’s beats still play'), async ({ browser, stack }) => {
+forgeTest(titled('Thopter Foundry + Sword of the Meek: the Sword’s trigger asks nobody, and the next loop is offered as Forge asks it while the last one’s beats still play'), async ({ browser, stack }) => {
   test.setTimeout(4 * 60_000);
   const { alice } = await startScenarioVsAi(browser, stack, 'tf-thopter-sword', { fastMode: false });
   const page = alice.page;
@@ -151,10 +151,14 @@ forgeTest(titled('Thopter Foundry + Sword of the Meek: the server plays the Swor
   // However the loops overlapped, every life gained is drawn.
   await expect(life(page), 'every loop’s life is drawn once the beats are over').toHaveText(String(20 + LOOPS), { timeout: 10_000 });
 
-  // The Sword's trigger is nobody's click: the server plays it every loop, and the browser is asked only the
-  // Foundry's own one-ability offer (the click's own), never the Sword's.
+  // The Sword's trigger is nobody's click: Forge asks nothing for a trigger (upstream e49763fc524,
+  // `PlaySpellAbility.java:99`). The Foundry's one-ability offer reaches the browser on the first loop;
+  // every later ask is the same card's same ability, which the server answers from that first answer
+  // (`repeatedAbilityToPlay`, pinned in `match.test.ts`: "a second click of the same mana source").
   const all = serverLog(stack);
-  const swordAsks = all.filter((r) => r.evt === 'ask-auto-answered' && r.seat === 0 && r.method === 'getAbilityToPlay' && r.why === 'one ability');
-  expect(swordAsks.length, 'the server played the Sword’s trigger each loop').toBeGreaterThanOrEqual(LOOPS);
-  expect(all.filter((r) => r.evt === 'ask-forwarded' && r.seat === 0 && r.method === 'getAbilityToPlay').length, 'only the Foundry’s own offer reaches the browser').toBe(LOOPS);
+  const asks = all.filter((r) => r.seat === 0 && r.method === 'getAbilityToPlay' && (r.evt === 'ask-auto-answered' || r.evt === 'ask-forwarded'));
+  expect(asks.filter((r) => r.evt === 'ask-forwarded').length, 'the Foundry’s first offer reaches the browser, once').toBe(1);
+  expect([...new Set(asks.filter((r) => r.evt === 'ask-auto-answered').map((r) => r.why))], 'every other ask is the Foundry’s again, none a trigger’s').toEqual([
+    'forge re-asked its own already-answered getAbilityToPlay',
+  ]);
 });

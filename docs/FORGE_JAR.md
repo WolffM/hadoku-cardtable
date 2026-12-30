@@ -100,14 +100,14 @@ nothing but print the two lines (and touch the bundle's recency marker — see
 "prune"). A BUILD means they do not, so the script clones `WolffM/forge` at
 that pin into scratch, runs the same `mvn -pl forge-gui-desktop -am clean
 package -DskipTests -Dmaven.test.skip=true` `scripts/lanes/build-jar.sh`
-runs ("Rebuilding" below), verifies the jar as "The jar check is not optional" requires (`forge`
-present, `sentry` absent), and only then moves the result into place —
+runs ("Rebuilding" below), verifies the jar as "The jar check is not optional" requires (`server`
+in `Main.class`, no Sentry DSN in `BugReporter.class`), and only then moves the result into place —
 atomically, under a per-pin `flock`, so two jobs racing on one CI runner for the
 same pin build at most once and never see a half-written bundle. Pin churn is
 roughly 5 moves in 30 days across the pool, so most runs on most CI runners are
 a HIT; a BUILD is the exception, not the common case. The CI runners have no
 `unzip` on PATH (and almost certainly no `strings`), so verification reads
-the jar's `forge/view/Main.class` with whichever of `unzip`, the JDK's own
+the jar's `forge/view/Main.class` and `forge/gui/error/BugReporter.class` with whichever of `unzip`, the JDK's own
 `jar` tool (guaranteed by the `jdk21` runner label), or `python3` is actually
 present, in that order.
 
@@ -151,8 +151,9 @@ gate once and prints every step without running one.
    -Dmaven.test.skip=true`. `clean` is not optional across a pin move: an
    incremental build can re-package stale classes from the previous checkout.
 4. **Verifies the jar** ("The jar check is not optional" below): `forge/view/Main.class`
-   must contain `server` and must not contain `sentry`, read with Python's
-   `zipfile` (no `unzip`/`strings` needed).
+   must contain `server` and reference no `io/sentry` class, and
+   `forge/gui/error/BugReporter.class` must not carry upstream's DSN host
+   (`sentry.asgardsrealm.net`), read with Python's `zipfile` (no `unzip`/`strings` needed).
 5. **Installs it under its own pin**, `jars/<pin>.jar` — never over `forge.jar`
    directly — and prints its sha256 for the install record.
 
@@ -204,12 +205,15 @@ where we put it (ours).
 
 ## The jar check is not optional
 
-The fork carries exactly two commits on top of upstream, and a jar built from
-the wrong tree fails in ways that are quiet rather than loud:
+Two of the fork's commits fail quietly rather than loudly when a jar is built
+from the wrong tree:
 
 - `1f19a230` strips the Sentry DSN. Built without it, **our crashes are reported
   to the upstream Forge project**, which is someone else's error budget and our
-  stack traces.
+  stack traces. Upstream moved `Sentry.init` and its hardcoded DSN out of `Main`
+  into `BugReporter.initSentry()` (`49801847bf9`), and since the 2026-12-30 sync
+  the strip lives there too, so the check reads both classes: `Main` must not
+  call Sentry itself, and `BugReporter` must not carry the DSN.
 - `2ad70eb4` implements `forge server`. Built without it, the jar takes the
   argument and runs the desktop path, which on a headless host fails somewhere
   less obvious than "unknown command".

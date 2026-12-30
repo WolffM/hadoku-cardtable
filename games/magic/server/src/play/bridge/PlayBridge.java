@@ -716,7 +716,7 @@ public final class PlayBridge {
         final int seat;
 
         SeatPlayer(final LobbyPlayer stock, final MatchContext match, final int seat) {
-            super(stock.getName(), stock.getAvatarIndex(), stock.getSleeveIndex());
+            super(stock.getIdentity());
             setAvatarCardImageKey(stock.getAvatarCardImageKey());
             setSleeveArtKey(stock.getSleeveArtKey());
             setSleeveArtOffset(stock.getSleeveArtOffset());

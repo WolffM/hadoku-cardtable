@@ -252,6 +252,7 @@ final class SeatController extends PlayerControllerHuman {
         @Override public PaymentDecision visit(final CostPutCounterYou cost) { return deciding(() -> super.visit(cost)); }
         @Override public PaymentDecision visit(final CostRemoveAnyCounter cost) { return deciding(() -> super.visit(cost)); }
         @Override public PaymentDecision visit(final CostRemoveCounter cost) { return deciding(() -> super.visit(cost)); }
+        @Override public PaymentDecision visit(final CostRemoveStoredRoll cost) { return deciding(() -> super.visit(cost)); }
         @Override public PaymentDecision visit(final CostReturn cost) { return deciding(() -> super.visit(cost)); }
         @Override public PaymentDecision visit(final CostReveal cost) { return deciding(() -> super.visit(cost)); }
         @Override public PaymentDecision visit(final CostRevealChosen cost) { return deciding(() -> super.visit(cost)); }

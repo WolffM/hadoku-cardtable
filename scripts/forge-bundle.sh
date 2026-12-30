@@ -33,10 +33,10 @@ require_tool() {
 }
 
 # ── jar verification ────────────────────────────────────────────────────────
-# Mirrors docs/FORGE_JAR.md step 3: the fork carries exactly two commits on
-# top of upstream (strip Sentry, implement `forge server`), and a jar built
-# from the wrong tree fails quietly rather than with a build error — so this
-# greps the compiled class instead of trusting the checkout.
+# Mirrors docs/FORGE_JAR.md step 3: two of the fork's commits (strip Sentry,
+# implement `forge server`) fail quietly when a jar is built from the wrong
+# tree rather than with a build error — so this greps the compiled classes
+# instead of trusting the checkout.
 #
 # The CI runners have no `unzip` and almost certainly no `strings` on PATH — only
 # the host is guaranteed to carry them. So the class is extracted by whichever
@@ -46,20 +46,20 @@ require_tool() {
 # dir with an absolute jar path), then `python3`'s zipfile module. Dying with
 # all three named beats a cryptic failure from whichever one happened to be
 # tried last.
-extract_main_class() {
-  local jar="$1" dest="$2" extract_dir extract_base
+extract_class() {
+  local jar="$1" name="$2" dest="$3" extract_dir extract_base
 
   if command -v unzip >/dev/null 2>&1; then
-    unzip -p "$jar" forge/view/Main.class >"$dest" 2>/dev/null && return 0
+    unzip -p "$jar" "$name" >"$dest" 2>/dev/null && return 0
   fi
 
   if command -v jar >/dev/null 2>&1; then
     extract_base="${SCRATCH_BASE:-${TMPDIR:-$CACHE_ROOT/.scratch}}"
     mkdir -p "$extract_base"
     extract_dir=$(mktemp -d "$extract_base/forge-bundle-extract.XXXXXX")
-    if (cd "$extract_dir" && jar xf "$jar" forge/view/Main.class) >/dev/null 2>&1 \
-      && [ -f "$extract_dir/forge/view/Main.class" ]; then
-      cp "$extract_dir/forge/view/Main.class" "$dest"
+    if (cd "$extract_dir" && jar xf "$jar" "$name") >/dev/null 2>&1 \
+      && [ -f "$extract_dir/$name" ]; then
+      cp "$extract_dir/$name" "$dest"
       rm -rf "$extract_dir"
       return 0
     fi
@@ -67,38 +67,46 @@ extract_main_class() {
   fi
 
   if command -v python3 >/dev/null 2>&1; then
-    python3 -c 'import zipfile,sys; sys.stdout.buffer.write(zipfile.ZipFile(sys.argv[1]).read("forge/view/Main.class"))' "$jar" >"$dest" 2>/dev/null && return 0
+    python3 -c 'import zipfile,sys; sys.stdout.buffer.write(zipfile.ZipFile(sys.argv[1]).read(sys.argv[2]))' "$jar" "$name" >"$dest" 2>/dev/null && return 0
   fi
 
-  log "cannot extract forge/view/Main.class to verify it: none of unzip, jar, python3 is on PATH (or all failed)"
+  log "cannot extract $name to verify it: none of unzip, jar, python3 is on PATH (or all failed)"
   return 1
 }
 
 verify_jar() {
-  local jar="$1" class_file extract_base
+  local jar="$1" main_class reporter_class extract_base
 
   extract_base="${SCRATCH_BASE:-${TMPDIR:-$CACHE_ROOT/.scratch}}"
   mkdir -p "$extract_base"
-  class_file=$(mktemp "$extract_base/forge-bundle-mainclass.XXXXXX")
+  main_class=$(mktemp "$extract_base/forge-bundle-mainclass.XXXXXX")
+  reporter_class=$(mktemp "$extract_base/forge-bundle-reporterclass.XXXXXX")
 
-  if ! extract_main_class "$jar" "$class_file"; then
-    rm -f "$class_file"
+  if ! extract_class "$jar" forge/view/Main.class "$main_class" \
+    || ! extract_class "$jar" forge/gui/error/BugReporter.class "$reporter_class"; then
+    rm -f "$main_class" "$reporter_class"
     return 1
   fi
 
   # Printable-byte runs, one per line — equivalent to `strings` for finding
   # an exact token like "server" in a class file full of binary bytecode.
-  if ! tr -c '[:print:]' '\n' <"$class_file" | grep -qx server; then
+  if ! tr -c '[:print:]' '\n' <"$main_class" | grep -qx server; then
     log "jar verification failed: forge/view/Main.class does not contain the string 'server' (wrong build, or forge server was not implemented in this tree)"
-    rm -f "$class_file"
+    rm -f "$main_class" "$reporter_class"
     return 1
   fi
-  if tr -c '[:print:]' '\n' <"$class_file" | grep -qi sentry; then
-    log "jar verification failed: forge/view/Main.class still contains 'sentry' — the Sentry DSN was not stripped from this tree"
-    rm -f "$class_file"
+  if tr -c '[:print:]' '\n' <"$main_class" | grep -q 'io/sentry'; then
+    log "jar verification failed: forge/view/Main.class calls Sentry itself — the fork's strip is not in this tree"
+    rm -f "$main_class" "$reporter_class"
     return 1
   fi
-  rm -f "$class_file"
+  # Upstream keeps Sentry.init and its hardcoded DSN in BugReporter.initSentry (49801847bf9).
+  if tr -c '[:print:]' '\n' <"$reporter_class" | grep -q 'sentry\.asgardsrealm\.net'; then
+    log "jar verification failed: forge/gui/error/BugReporter.class still carries the Sentry DSN — the fork's strip is not in this tree"
+    rm -f "$main_class" "$reporter_class"
+    return 1
+  fi
+  rm -f "$main_class" "$reporter_class"
   return 0
 }
 

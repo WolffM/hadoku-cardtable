@@ -104,10 +104,13 @@ HasPrintedPT	BooleanType	no
 StationLevels	StringType	no	
 Power	IntegerType	yes	java.lang.Integer(int x1004) null(null x1)
 Toughness	IntegerType	yes	java.lang.Integer(int x1012) null(null x1)
+BasePower	IntegerType	no	
+BaseToughness	IntegerType	no	
 Loyalty	StringType	yes	java.lang.String(str x294)
 Defense	StringType	yes	java.lang.String(str x293)
 FunctionalVariant	StringType	no	
 AttractionLights	IntegerSetType	yes	java.util.Collections$UnmodifiableSet(set x2308)
+SoundEffect	StringType	no	
 ChangedColorWords	StringMapType	yes	com.google.common.collect.RegularImmutableMap(map x2314)
 HasChangedColors	BooleanType	yes	java.lang.Boolean(bool x1) null(null x1)
 ChangedTypes	StringMapType	yes	com.google.common.collect.RegularImmutableMap(map x2314)

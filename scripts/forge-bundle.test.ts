@@ -66,8 +66,9 @@ const REAL_UNZIP = spawnSync('/usr/bin/bash', ['-c', 'command -v unzip || true']
 beforeAll(() => {
   fakeBinDir = mkdtempSync(join(LANE_SCRATCH, 'fakebin-'));
 
-  // A minimal, pure-Node STORED-method zip writer: one entry,
-  // forge/view/Main.class, bytes "server\n". The CI runners have no `zip` CLI
+  // A minimal, pure-Node STORED-method zip writer: two entries,
+  // forge/view/Main.class (bytes "server\n") and forge/gui/error/BugReporter.class
+  // (bytes "reporter\n", or FAKE_JAR_REPORTER's when set). The CI runners have no `zip` CLI
   // (and the fake `mvn` below used to shell out to one), so the fixture jar
   // is built with nothing but Node's own `node:zlib` (crc32, Node >=22.2;
   // we run 24) and `node:fs` — no external tool at all.
@@ -77,32 +78,38 @@ beforeAll(() => {
 import { writeFileSync } from 'node:fs';
 
 const out = process.argv[2];
-const name = Buffer.from('forge/view/Main.class', 'ascii');
-const data = Buffer.from('server\\n', 'ascii');
-const crc = crc32(data);
+const entries = [
+  ['forge/view/Main.class', 'server\\n'],
+  ['forge/gui/error/BugReporter.class', process.env.FAKE_JAR_REPORTER ?? 'reporter\\n'],
+].map(([n, d]) => ({ name: Buffer.from(n, 'ascii'), data: Buffer.from(d, 'ascii') }));
 
 function u16(n) { const b = Buffer.alloc(2); b.writeUInt16LE(n, 0); return b; }
 function u32(n) { const b = Buffer.alloc(4); b.writeUInt32LE(n, 0); return b; }
 
-const localHeader = Buffer.concat([
-  u32(0x04034b50), u16(20), u16(0), u16(0), u16(0), u16(0),
-  u32(crc), u32(data.length), u32(data.length), u16(name.length), u16(0), name,
-]);
-const localRecord = Buffer.concat([localHeader, data]);
+const records = [];
+const centrals = [];
+let offset = 0;
+for (const { name, data } of entries) {
+  const crc = crc32(data);
+  const localRecord = Buffer.concat([
+    u32(0x04034b50), u16(20), u16(0), u16(0), u16(0), u16(0),
+    u32(crc), u32(data.length), u32(data.length), u16(name.length), u16(0), name, data,
+  ]);
+  centrals.push(Buffer.concat([
+    u32(0x02014b50), u16(20), u16(20), u16(0), u16(0), u16(0), u16(0),
+    u32(crc), u32(data.length), u32(data.length), u16(name.length), u16(0), u16(0),
+    u16(0), u16(0), u32(0), u32(offset), name,
+  ]));
+  records.push(localRecord);
+  offset += localRecord.length;
+}
 
-const centralHeader = Buffer.concat([
-  u32(0x02014b50), u16(20), u16(20), u16(0), u16(0), u16(0), u16(0),
-  u32(crc), u32(data.length), u32(data.length), u16(name.length), u16(0), u16(0),
-  u16(0), u16(0), u32(0), u32(0), name,
-]);
-
-const cdOffset = localRecord.length;
-const cdSize = centralHeader.length;
+const central = Buffer.concat(centrals);
 const eocd = Buffer.concat([
-  u32(0x06054b50), u16(0), u16(0), u16(1), u16(1), u32(cdSize), u32(cdOffset), u16(0),
+  u32(0x06054b50), u16(0), u16(0), u16(entries.length), u16(entries.length), u32(central.length), u32(offset), u16(0),
 ]);
 
-writeFileSync(out, Buffer.concat([localRecord, centralHeader, eocd]));
+writeFileSync(out, Buffer.concat([...records, central, eocd]));
 `,
     'utf8',
   );
@@ -164,7 +171,8 @@ exit 0
   );
 
   // A jar the real verification accepts: forge/view/Main.class whose bytes
-  // contain the string "server" and not "sentry". Logs every invocation to
+  // contain the string "server" and no io/sentry, and a BugReporter.class with
+  // no Sentry DSN (unless FAKE_JAR_REPORTER plants one). Logs every invocation to
   // FAKE_MVN_CALL_LOG (if set) BEFORE honouring FAKE_MVN_FAIL, so a test can
   // tell "mvn ran and failed" apart from "mvn never ran".
   writeExecutable(
@@ -360,6 +368,20 @@ describe('scripts/forge-bundle.sh', () => {
 
     expect(result.status).not.toBe(0);
     expect(result.stderr).toMatch(/build failed/);
+    expect(existsSync(join(cacheRoot, pin))).toBe(false);
+  });
+
+  it("a jar whose BugReporter still carries upstream's Sentry DSN is refused", () => {
+    const cacheRoot = freshCacheRoot();
+    const pin = freshPin();
+
+    const result = runScript({
+      cacheRoot,
+      env: { FAKE_GIT_PIN: pin, FAKE_JAR_REPORTER: 'x\nhttps://key@sentry.asgardsrealm.net/3\n' },
+    });
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toMatch(/BugReporter\.class still carries the Sentry DSN/);
     expect(existsSync(join(cacheRoot, pin))).toBe(false);
   });
 

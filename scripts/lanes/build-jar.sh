@@ -59,16 +59,19 @@ run git -C "$CLONE" checkout -q --detach "$PIN"
 run env -C "$CLONE" \
   mvn -q -pl forge-gui-desktop -am clean package -DskipTests -Dmaven.test.skip=true
 
-# The two fork commits are invisible to the build: verify the compiled class carries `forge
-# server` and no Sentry DSN.
-echo "+ verify forge/view/Main.class: has 'server', no 'sentry'"
+# The fork's Sentry strip and `forge server` are invisible to the build: verify the compiled classes.
+# Main must carry `forge server` and reference no io.sentry class itself; BugReporter, where upstream
+# keeps Sentry.init and its hardcoded DSN (initSentry, 49801847bf9), must not carry the DSN's host.
+echo "+ verify forge/view/Main.class has 'server' and no io/sentry; BugReporter.class has no Sentry DSN"
 if [ $DRY = 0 ]; then
   JAR=$(ls "$CLONE"/forge-gui-desktop/target/forge-gui-desktop-*-jar-with-dependencies.jar)
   python3 -I - "$JAR" <<'EOF'
 import sys, zipfile
-c = zipfile.ZipFile(sys.argv[1]).read('forge/view/Main.class')
-if b'server' not in c: sys.exit('build-jar: STOP — no `forge server` in Main.class')
-if b'sentry' in c.lower(): sys.exit('build-jar: STOP — Sentry still in Main.class')
+z = zipfile.ZipFile(sys.argv[1])
+main = z.read('forge/view/Main.class')
+if b'server' not in main: sys.exit('build-jar: STOP — no `forge server` in Main.class')
+if b'io/sentry' in main: sys.exit('build-jar: STOP — Main.class calls Sentry itself')
+if b'sentry.asgardsrealm.net' in z.read('forge/gui/error/BugReporter.class'): sys.exit('build-jar: STOP — the Sentry DSN is still in BugReporter.class')
 EOF
 else
   JAR="$CLONE/forge-gui-desktop/target/forge-gui-desktop-*-jar-with-dependencies.jar"

@@ -1195,8 +1195,6 @@ final class SeatGui extends SeatGuiOffers {
     @Override public void updatePhase(final boolean saveState) { }
     @Override public void updateTurn(final PlayerView player) { }
     @Override public void updatePlayerControl() { }
-    @Override public void enableOverlay() { }
-    @Override public void disableOverlay() { }
     @Override public void showManaPool(final PlayerView player) { }
     @Override public void hideManaPool(final PlayerView player) { }
     @Override public void updateStack() { }

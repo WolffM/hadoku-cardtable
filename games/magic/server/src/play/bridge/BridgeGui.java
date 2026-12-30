@@ -25,7 +25,8 @@ import forge.game.Game;
 import forge.game.GameRules;
 import forge.game.GameState;
 import forge.game.GameType;
-import forge.game.event.GameEventCombatUpdate;
+import forge.game.event.GameEvent;
+import forge.game.event.GameEventCombatChanged;
 import forge.game.phase.PhaseType;
 import forge.game.player.RegisteredPlayer;
 import forge.gamemodes.match.HostedMatch;
@@ -294,17 +295,27 @@ final class BridgeGui extends GuiDesktop {
      * Every seat sees a declaration as it is made: the defender's blocks on the
      * attacker's screen, the attacker's attacks on the defender's.
      *
-     * <p>{@code InputBlock}/{@code InputAttack} fire {@code GameEventCombatUpdate}
-     * after each click has changed {@code Combat} ({@code InputBlock.java:87-88},
-     * {@code InputAttack.java:358-359}). The acting seat's own stream carries the change
-     * with its next prompt, but every other seat hears of it only through its
-     * {@code GameEventForwarder}, which flushes when an event arrives 500 ms or more
-     * after its last flush, or when an input queue changes
-     * ({@code GameEventForwarder.java:38-46}, {@code :65-68}). Inside one input no
-     * queue changes, so a click within 500 ms of the previous one sat in the buffer
-     * until the next click — measured: an undo 300 ms after a block never reached the
-     * attacker. Flushing every seat's buffer here, on the thread that fired the event
-     * (where the forwarder itself flushes), sends each click as it lands.
+     * <p>{@code InputBlock}/{@code InputAttack} fire {@code GameEventCombatChanged}
+     * after each click has changed {@code Combat} ({@code InputBlock.java:161},
+     * {@code InputAttack.java:374}; upstream retired {@code GameEventCombatUpdate} for it,
+     * c53c5dd2768, #13542). Effects fire it too (Amass, Incubate, a block effect) in the middle of a
+     * resolution, whose events the forwarder batches as it always has, so a flush happens only
+     * while some seat is declaring: its input is an {@code InputAttack} or {@code InputBlock}. The
+     * acting seat's own stream carries the change with its next prompt, but every other seat hears
+     * of it only through its {@code GameEventForwarder}, which flushes on priority, at the end of a
+     * turn and when an input queue changes ({@code GameEventForwarder.java:41-51}, {@code :72-75}).
+     * Inside one input none of those happens, so a click sat in the buffer until the next prompt.
+     * Flushing every seat's buffer here, on the thread that fired the event (where the forwarder
+     * itself flushes), sends each click as it lands.
+     *
+     * <p><b>After the forwarder, not before.</b> Guava's {@code EventBus} hands an event to the
+     * subscribers of its own class before those of an interface it implements, and the forwarders
+     * take {@code GameEvent}. A subscriber of {@code GameEventCombatChanged} itself ran first and
+     * flushed a buffer that did not hold the change yet, so the other seat saw no block until
+     * alice's next prompt (forge.yml 52836499131, {@code w54-blockers.spec.ts:183}). Taking
+     * {@code GameEvent} too puts this among the forwarders' own subscribers, in registration order,
+     * and {@code HostedMatch.startGame} registers the forwarders before the start-game hook
+     * registers this.
      */
     static final class CombatSync {
         private final Game game;
@@ -314,7 +325,10 @@ final class BridgeGui extends GuiDesktop {
         }
 
         @Subscribe
-        public void combatUpdated(final GameEventCombatUpdate ev) {
+        public void combatUpdated(final GameEvent ev) {
+            if (!(ev instanceof GameEventCombatChanged) || !declaring()) {
+                return;
+            }
             for (final var player : game.getPlayers()) {
                 if (player.getController() instanceof PlayerControllerHuman human
                         && human.getGui() instanceof RemoteClientGuiGame remote
@@ -322,6 +336,18 @@ final class BridgeGui extends GuiDesktop {
                     remote.getForwarder().flush();
                 }
             }
+        }
+
+        private boolean declaring() {
+            for (final var player : game.getPlayers()) {
+                if (player.getController() instanceof PlayerControllerHuman human) {
+                    final Object in = human.getInputQueue().getInput();
+                    if (in instanceof forge.gamemodes.match.input.InputAttack || in instanceof forge.gamemodes.match.input.InputBlock) {
+                        return true;
+                    }
+                }
+            }
+            return false;
         }
     }
 
@@ -521,14 +547,21 @@ final class BridgeGui extends GuiDesktop {
         }
 
         @Override public void addRememberedAction(final forge.game.player.actions.PlayerAction action) { forge.addRememberedAction(action); }
-        @Override public void setRememberedActions() { forge.setRememberedActions(); }
-        @Override public void nextRememberedAction() { forge.nextRememberedAction(); }
         @Override public void repeatRememberedActions() { forge.repeatRememberedActions(); }
         @Override public void cancelPlayback() { forge.cancelPlayback(); }
+        @Override public void pauseOrStepPlayback() { forge.pauseOrStepPlayback(); }
         @Override public void cancelCurrentMacro() { forge.cancelCurrentMacro(); }
-        @Override public boolean isRecording() { return forge.isRecording(); }
+        @Override public void onEmptyStackPriority() { forge.onEmptyStackPriority(); }
+        @Override public void forgetLoop() { forge.forgetLoop(); }
         @Override public boolean isReplaying() { return forge.isReplaying(); }
+        @Override public boolean isPaused() { return forge.isPaused(); }
         @Override public boolean hasRememberedActions() { return forge.hasRememberedActions(); }
+        @Override public boolean canRepeat() { return forge.canRepeat(); }
+        @Override public void applyState(final State state) { forge.applyState(state); }
+        @Override public Boolean consumeRememberedConfirm(final forge.game.card.CardView card) { return forge.consumeRememberedConfirm(card); }
+        @Override public forge.game.spellability.SpellAbility rememberedManaAbility(final List<forge.game.spellability.SpellAbility> choices) {
+            return forge.rememberedManaAbility(choices);
+        }
         @Override public Byte consumeRememberedColorChoice(final List<MagicColor.Color> choices) { return forge.consumeRememberedColorChoice(choices); }
         @Override public Map<Byte, Integer> consumeRememberedManaCombo(final List<MagicColor.Color> choices, final int manaAmount, final boolean different) {
             return forge.consumeRememberedManaCombo(choices, manaAmount, different);

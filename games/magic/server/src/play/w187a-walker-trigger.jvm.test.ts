@@ -6,15 +6,16 @@
  * every noncreature spell cast beside Saheeli, Sublime Artificer stopped on a picker nobody had
  * clicked open: six triggers, six pickers, each answered by hand.
  *
- * Forge asks `getAbilityToPlay` for every trigger it puts on the stack, the trigger its one option
- * (`PlaySpellAbility.chooseOptionalAdditionalCosts`), and the server answers a one-ability ask the seat
- * did not open by clicking. What a planeswalker cannot pay now (`withheld`) is a fact about a click on
- * it: the 2026-11-27 ruling, "show all abilities every time but only make the ones that are payable
- * clickable", is about the menu a click opens.
+ * Forge used to ask `getAbilityToPlay` for every trigger it put on the stack, the trigger its one
+ * option (`PlaySpellAbility.chooseOptionalAdditionalCosts`), and the server answered that one-ability
+ * ask itself. Since upstream e49763fc524 (#13498) Forge skips the additional-cost choice for a trigger
+ * (`PlaySpellAbility.java:99`), so it asks nothing at all. What a planeswalker cannot pay now
+ * (`withheld`) is a fact about a click on it: the 2026-11-27 ruling, "show all abilities every time
+ * but only make the ones that are payable clickable", is about the menu a click opens.
  *
  * Scenario `w187a-walker-trigger`, seat 0's turn-1 main:
  *   - She casts Lotus Petal. Saheeli's trigger goes on the stack and her Servo arrives, and no ask
- *     about Saheeli ever reaches the seat; the bridge's own ask for the trigger names nothing withheld.
+ *     about Saheeli ever reaches the seat, nor does Forge ask the bridge one.
  *   - She clicks Professor Onyx at 1 loyalty: the menu asks, +1 offered, −3 and −8 named as withheld,
  *     in card order.
  *
@@ -73,10 +74,8 @@ forgeDescribe('a planeswalker’s own trigger is never an ability picker; a clic
 
 				const asked = bridgeAsks(s, saheeli);
 				console.log(`[w187a] the bridge's asks about Saheeli: ${JSON.stringify(asked.map(brief))}; reached the seat: ${JSON.stringify((reached.get(saheeli) ?? []).map(brief))}`);
-				expect(asked.map((ask) => ask.abilities.length), 'Forge asked which ability to play for her trigger, the trigger its one option').toEqual([1]);
+				expect(asked.map(brief), 'Forge asks nothing about her trigger: a trigger has no additional cost to choose').toEqual([]);
 				expect((reached.get(saheeli) ?? []).map(brief), 'a planeswalker’s own trigger opened the ability picker: the ask reached the seat').toEqual([]);
-				expect(asked[0]!.withheld, 'what she cannot pay is a fact about a click: the trigger’s ask names nothing withheld').toBeUndefined();
-				expect(oneAbility(asked[0]!), 'so the server answers it').not.toBeNull();
 
 				await waitUntil(() => (s.answerAsks(), inOwnMain(s, 0, 1) && s.zone(0, 'Battlefield').some((c) => c.name === 'Lotus Petal')), 'the Petal to resolve and seat 0 to hold priority again', 30_000, s);
 				onyxId = s.card(0, 'Battlefield', 'Professor Onyx').id;

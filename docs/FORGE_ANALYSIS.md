@@ -13,15 +13,15 @@ kept with their derivations, and are dated where they are given.
 ## Headline
 
 **Forge's network layer is far more separable than its reputation suggests.**
-The entire client↔server protocol is one closed enum of 60 methods, and the
+The entire client↔server protocol is one closed enum of 56 methods, and the
 entire transport seam is a 3-method interface. The game logic never learns that
 a player is remote.
 
 | Question | Answer | Evidence |
 | --- | --- | --- |
-| Is the protocol a closed set? | **Yes — 60 methods**, 41 server→client, 16 client→server, 3 client macro calls | `net/ProtocolMethod.java` |
+| Is the protocol a closed set? | **Yes — 56 methods**, 40 server→client, 15 client→server, 1 client macro call | `net/ProtocolMethod.java` |
 | How wide is the transport seam? | **3 methods** | `net/IRemote.java` |
-| Is the view layer a closed type space? | **Yes — 213 typed properties** | `trackable/TrackableProperty.java` |
+| Is the view layer a closed type space? | **Yes — 216 typed properties** | `trackable/TrackableProperty.java` |
 | Does the net stack need a GUI toolkit? | **No.** `FServerManager` imports zero Swing/AWT/libGDX | `net/server/FServerManager.java` |
 | Can Forge run headless? | **Yes, and it's regression-tested** | `HeadlessStartupTest.java` |
 | Is hidden information handled per-client? | **Yes, already** | `DeltaSyncManager`, `TrackableObject.hasConsumer` |
@@ -123,7 +123,7 @@ cancellation**. This is requirement #1 in the watchparty request.
 
 ## The view layer is a closed, typed property space
 
-`TrackableProperty` is an enum of **214 constants** at the September clone (213 at
+`TrackableProperty` is an enum of **214 constants** at the September clone (216 at
 the current pin), each declared with its type:
 
 ```java
