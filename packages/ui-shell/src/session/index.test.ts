@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { PROBE_GAP_MS, RELOAD_GUARD_MS, RELOADED_KEY, SESSION_WRITE_HOLD_MS, SessionLostError, startSessionWatch, watchSocket, type SessionHost, type SessionWatch, type WatchedSocket } from './index.ts';
+import { OUTAGE_GRACE_MS, OUTAGE_PROBE_GAP_MS, OUTAGE_RECONNECT_MS, PROBE_GAP_MS, RELOAD_GUARD_MS, RELOADED_KEY, SESSION_WRITE_HOLD_MS, SessionLostError, startSessionWatch, watchSocket, type SessionHost, type ReconnectPacing, type SessionWatch, type WatchedSocket } from './index.ts';
 
 const ORIGIN = 'https://hadoku.me';
 const PROBE = '/cardtable/api/whoami';
@@ -25,19 +25,26 @@ function page(status: () => number, session: (url: string) => Promise<Response> 
   return { host, sent, stored, reloads: () => reloads };
 }
 
-/** A socket.io-shaped socket that only records. */
+/** A socket.io-shaped socket that only records, its manager paced as the room sockets are (250 ms, at most 1 s). */
 function socket() {
   const listeners = new Map<string, Set<(reason?: unknown) => void>>();
   let disconnects = 0;
+  const pacing = { delay: 250, max: 1000 };
+  // socket.io's Manager reads its pacing with no value and sets it with one.
+  const io = {
+    reconnectionDelay: (ms?: number) => (ms === undefined ? pacing.delay : void (pacing.delay = ms)),
+    reconnectionDelayMax: (ms?: number) => (ms === undefined ? pacing.max : void (pacing.max = ms)),
+  } as ReconnectPacing;
   const s: WatchedSocket = {
     on: (event, fn) => listeners.set(event, (listeners.get(event) ?? new Set()).add(fn)),
     off: (event, fn) => listeners.get(event)?.delete(fn),
     disconnect: () => {
       disconnects += 1;
     },
+    io,
   };
   const fire = (event: string, reason?: unknown) => [...(listeners.get(event) ?? [])].forEach((fn) => fn(reason));
-  return { s, fire, disconnects: () => disconnects, listening: () => [...listeners.values()].reduce((n, set) => n + set.size, 0) };
+  return { s, fire, pacing: () => ({ ...pacing }), disconnects: () => disconnects, listening: () => [...listeners.values()].reduce((n, set) => n + set.size, 0) };
 }
 
 /** Lets a probe's fetch answer and its handler run: a few microtask turns, no clock. */
@@ -100,6 +107,82 @@ describe('startSessionWatch', () => {
     expect(p.reloads()).toBe(0);
   });
 
+  describe('an edge that cannot reach the app', () => {
+    const OWN = { delay: 250, max: 1000 };
+    const SLOW = { delay: OUTAGE_RECONNECT_MS, max: OUTAGE_RECONNECT_MS };
+
+    it('a restart’s few seconds of 502 leave every socket on its own pacing', async () => {
+      const p = page(() => 502);
+      let t = 0;
+      watch = startSessionWatch({ scope: '/cardtable/', probeUrl: PROBE, host: p.host, now: () => t });
+      const a = socket();
+      watchSocket(a.s);
+      for (; t < OUTAGE_GRACE_MS; t += PROBE_GAP_MS) {
+        a.fire('connect_error');
+        await settle();
+      }
+      expect(a.pacing()).toEqual(OWN);
+      a.fire('connect');
+      t += OUTAGE_GRACE_MS;
+      a.fire('connect_error');
+      await settle();
+      expect(a.pacing(), 'a connect starts the outage clock again').toEqual(OWN);
+    });
+
+    it('an outage past the grace slows every socket and the probe; the first connect puts them back', async () => {
+      const p = page(() => 530);
+      let t = 0;
+      watch = startSessionWatch({ scope: '/cardtable/', probeUrl: PROBE, host: p.host, now: () => t });
+      const a = socket();
+      const b = socket();
+      watchSocket(a.s);
+      watchSocket(b.s);
+      for (; t <= OUTAGE_GRACE_MS; t += PROBE_GAP_MS) {
+        a.fire('connect_error');
+        await settle();
+      }
+      expect([a.pacing(), b.pacing()]).toEqual([SLOW, SLOW]);
+
+      const probes = p.sent.filter((u) => u === PROBE).length;
+      for (let waited = 0; waited < OUTAGE_PROBE_GAP_MS; waited += PROBE_GAP_MS, t += PROBE_GAP_MS) {
+        b.fire('connect_error');
+        await settle();
+      }
+      expect(p.sent.filter((u) => u === PROBE).length, 'one probe per outage gap').toBe(probes + 1);
+
+      const late = socket();
+      watchSocket(late.s);
+      expect(late.pacing(), 'a socket opened mid-outage waits it out too').toEqual(SLOW);
+
+      b.fire('connect');
+      expect([a.pacing(), b.pacing(), late.pacing()]).toEqual([OWN, OWN, OWN]);
+      expect(watch.lost()).toBe(false);
+      expect(p.reloads()).toBe(0);
+    });
+
+    it('no answer at all is an outage; an answered probe ends it', async () => {
+      const p = page(() => 200);
+      const raw = p.host.fetch;
+      let reachable = false;
+      p.host.fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
+        reachable ? raw(input, init) : Promise.reject(new TypeError('Failed to fetch'))) as typeof fetch;
+      let t = 0;
+      watch = startSessionWatch({ scope: '/cardtable/', probeUrl: PROBE, host: p.host, now: () => t });
+      const a = socket();
+      watchSocket(a.s);
+      for (; t <= OUTAGE_GRACE_MS; t += PROBE_GAP_MS) {
+        a.fire('connect_error');
+        await settle();
+      }
+      expect(a.pacing()).toEqual(SLOW);
+      reachable = true;
+      t += OUTAGE_PROBE_GAP_MS;
+      a.fire('connect_error');
+      await settle();
+      expect(a.pacing()).toEqual(OWN);
+    });
+  });
+
   it('a 401 outside the scope (another service) is not a suspicion', async () => {
     const p = page(() => 200);
     watch = startSessionWatch({ scope: '/cardtable/', probeUrl: PROBE, host: p.host, now: () => 0 });
@@ -127,7 +210,7 @@ describe('startSessionWatch', () => {
     expect(p.host.fetch).not.toBe(own);
     const a = socket();
     watchSocket(a.s);
-    expect(a.listening()).toBe(2);
+    expect(a.listening()).toBe(3);
     a.fire('disconnect', 'io client disconnect');
     expect(a.listening()).toBe(0);
     watch.stop();

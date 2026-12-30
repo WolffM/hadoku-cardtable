@@ -278,9 +278,11 @@ curl -s -A "Mozilla/5.0 hadoku-agent" -H "X-User-Key: $K" -H "X-Hadoku-Install: 
   stores: new accounts, anonymous callers by agent and IP (our own egress
   excluded), the busiest accounts, rate limits, errors, the frame rate. It exits 2 on a gate
   breach (an anonymous caller cardtable itself answered), a `seal-refused` the edge let through,
-  a critical hosting alert, an outage (50+ edge 5xx on prod) or a stale backup.
+  a critical hosting alert, an outage nobody was paged for (50+ edge 5xx on prod in spans the fleet
+  heartbeat never paged during) or a stale backup. Edge 5xx are listed one line per span, not per request.
   **It runs weekly** (hadoku's crontab, Mondays 06:00 host time (Pacific),
-  `scripts/telemetry/weekly.sh` over the last 7 days, from the PPE tree, reading the caller key
+  `scripts/telemetry/weekly.sh` since the last run that read the logs (`last-window`, so a week the
+  host was down for lands in the next report), from the PPE tree, reading the caller key
   from `~/repos/hadoku-cardtable/.devvault.local.json`, where key rotation writes it) and posts
   to the alerts channel (`DISCORD_CARDTABLE_ALERT_WEBHOOK`, beside the hosting alerts) **only
   when it exits 2**; a quiet week posts nothing. Reports in

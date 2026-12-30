@@ -5,21 +5,27 @@
  *
  * - **Needs a look**, one line per event, oldest first: every service event at warn or above
  *   (seal refusals, rate limits, capacity refusals, the hosting alerts, each with its
- *   resolution), every edge 5xx, and every gate breach.
+ *   resolution), every gate breach, and the edge 5xx as one line per span ({@link SPAN_GAP_MS}):
+ *   a tunnel outage is thousands of one tab's retries, and one line each made a 2 MB report
+ *   (2026-12-28: 12 236 lines, one browser).
  * - **Traffic**, aggregates per site (prod, ppe; `unknown` for events posted before the servers
  *   tagged their site): requests, accounts, anonymous callers, usage, capacity, 4xx.
  * - **Frame rate**, per site: the servers' `frames` events over the window against the week before
  *   it, with a `DEGRADED` line where the window is clearly worse (`./watch-frames.ts`). Advisory: it
  *   never changes the exit code.
  *
- *   node scripts/telemetry/watch.ts [--hours 24] [--own-ip 187.15.91.*] [--json] [--post]   # cardtable's entry point
+ *   node scripts/telemetry/watch.ts [--hours 24 | --since <ISO>] [--own-ip 187.15.91.*] [--json] [--post]   # cardtable's entry point
+ *
+ * `--since` wins over `--hours`: weekly.sh passes the start of the last run that read the logs, so a
+ * run the host missed (it was down, 2026-12-21) leaves no hole between two windows.
  *
  * Exits 2, after printing `ALERT: …` saying why, when something needs a look NOW: an anonymous
  * caller answered by the app itself rather than the edge's sign-in page (a hole in the gate), a
  * `seal-refused` event (a request the edge let through that the server's own floor refused — a
  * direct tunnel hit or an edge rule wider than ours), a critical event (a 🚨 hosting alert: a
- * failover or a lost match), an outage ({@link OUTAGE_5XX} or more edge 5xx on prod in the window:
- * the tunnel or the server was down while people played), or a stale backup: monitoring-api's job log holds no `succeeded` run
+ * failover or a lost match), an outage nobody was told of ({@link OUTAGE_5XX} or more edge 5xx on
+ * prod in spans the fleet heartbeat never paged during: the tunnel or the server was down while
+ * people played; see {@link heartbeatPages}), or a stale backup: monitoring-api's job log holds no `succeeded` run
  * of `telemetry.backupJob` (cardtable: `cardtable:state-backup`, hadoku_site's mgmt-api, nightly) in the last 36 h, or could not be
  * read. That job records `succeeded` only once the night's snapshot restores in full from the
  * fleet data store, so the row is the proof. The job pages when it runs and finds itself stale;
@@ -35,7 +41,9 @@
  *   existed, raises the ALERT.
  * - hadoku_site's nightly member battletest (`members-e2e.yml`, job `telemetry.battletestJob`,
  *   `site:e2e-members`; an app without one leaves it out): about
- *   two dozen accounts made and deleted from the CI runner's address. Its runs' windows come from
+ *   two dozen accounts made and deleted from the CI runner's address, which is often our own
+ *   egress (since 2026-12-07 it runs against `/cardtable-ppe/` from the fleet, so it is matched
+ *   before our own egress is set aside, or its accounts are listed as new every day). Its runs' windows come from
  *   the job log; see {@link battletestTraffic} for what inside them counts as the suite's. Gate
  *   breaches are judged before this is set aside: a hole the battletest finds is a hole.
  *
@@ -271,6 +279,70 @@ function count<T>(xs: T[], key: (x: T) => string): [string, number][] {
 	return [...m].sort((a, b) => b[1] - a[1]);
 }
 
+/**
+ * Edge 5xx this far apart or closer are one span, one line. A restart's burst and a tunnel outage
+ * are each one; two outages an hour apart are two.
+ */
+export const SPAN_GAP_MS = 15 * 60_000;
+/** A heartbeat page this long before a span began still covers it: the page can beat the edge's first logged 5xx. */
+const PAGE_LEAD_MS = 10 * 60_000;
+
+/** The fleet's out-of-band heartbeat (hadoku_site monitoring-api `services/heartbeat.ts`), which pages the operator on an outage as it happens. */
+export const HEARTBEAT = { service: 'monitoring-api', event: 'alert.heartbeat.outage' } as const;
+
+export interface HeartbeatPages {
+	/** When the heartbeat paged an outage or a degraded host. */
+	at: string[];
+	/** Why its events could not be read: no span then counts as paged. */
+	error: string | null;
+}
+
+/** Every page the heartbeat delivered since `since`. */
+export function heartbeatPages(listing: Listing<Event>): HeartbeatPages {
+	return {
+		at: listing.rows.filter((e) => e.event === HEARTBEAT.event && eventContext(e).delivered !== false).map((e) => e.timestamp),
+		error: listing.error,
+	};
+}
+
+/** One run of edge 5xx on one site, no two more than {@link SPAN_GAP_MS} apart. */
+export interface Span {
+	site: string;
+	from: string;
+	to: string;
+	rows: Row[];
+	/** When the heartbeat paged during it, or null. */
+	paged: string | null;
+}
+
+export function spansOf(app: WatchApp, rows: Row[], pages: HeartbeatPages): Span[] {
+	const out: Span[] = [];
+	const open = new Map<string, Span>();
+	for (const r of rows.filter((x) => x.status >= 500).sort((a, b) => a.timestamp.localeCompare(b.timestamp))) {
+		const site = siteOfPath(app, r.path);
+		const span = open.get(site);
+		if (span !== undefined && Date.parse(r.timestamp) - Date.parse(span.to) <= SPAN_GAP_MS) {
+			span.to = r.timestamp;
+			span.rows.push(r);
+		} else {
+			const fresh: Span = { site, from: r.timestamp, to: r.timestamp, rows: [r], paged: null };
+			open.set(site, fresh);
+			out.push(fresh);
+		}
+	}
+	for (const span of out) {
+		const from = Date.parse(span.from) - PAGE_LEAD_MS;
+		const to = Date.parse(span.to);
+		span.paged = pages.at.find((at) => Date.parse(at) >= from && Date.parse(at) <= to) ?? null;
+	}
+	return out;
+}
+
+const duration = (ms: number): string => {
+	const min = Math.round(ms / 60_000);
+	return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
+};
+
 /** One line of the first section. `what` groups lines alike (the digest counts by it); `detail` is this one's own. */
 export interface Incident {
 	at: string;
@@ -354,20 +426,29 @@ export function battletestTraffic(rows: Row[], events: Event[], runs: Run[]): Ba
  * resolution is info, and stands beside the alert it closes), every edge 5xx whoever caused it, and
  * every gate breach. Oldest first.
  */
-function needsALook(app: WatchApp, rows: Row[], events: Event[], breaches: Row[], ownIp: string): Incident[] {
+function needsALook(app: WatchApp, spans: Span[], events: Event[], breaches: Row[], ownIp: string): Incident[] {
 	const who = (r: Row): string =>
 		`${r.user_type} ${r.user_id ?? '-'}${r.user_id === app.tourUserId ? ' (tour)' : r.ip_address === ownIp ? ' (own egress)' : ''}`;
+	const list = (xs: [string, number][], k = 3): string =>
+		xs.slice(0, k).map(([key, n]) => `${n} × ${key}`).join(', ') + (xs.length > k ? `, +${xs.length - k} more` : '');
 	return [
 		...events.filter((e) => (!isTraffic(levelOfEvent(e)) || e.event === 'alert') && !offEdgeRefusal(e)).map((e) => eventIncident(app, e)),
-		...rows
-			.filter((r) => r.status >= 500)
-			.map((r) => ({
-				at: r.timestamp,
-				site: siteOfPath(app, r.path),
+		...spans.map((sp) => {
+			const statuses = count(sp.rows, (r) => String(r.status));
+			const callers = count(sp.rows, who);
+			const long = Date.parse(sp.to) - Date.parse(sp.from);
+			return {
+				at: sp.from,
+				site: sp.site,
 				level: 'error',
-				what: `edge ${r.status} ${r.method} ${shape(r.path)}`,
-				detail: `${r.backend} answered ${r.method} ${r.path} for ${who(r)}`,
-			})),
+				what: `edge ${statuses.map(([k]) => k).join('/')}`,
+				detail:
+					`${statuses.length === 1 ? `${sp.rows.length} × ${statuses[0][0]}` : `${sp.rows.length} × 5xx (${list(statuses)})`} to ${stamp(sp.to)}${long > 0 ? ` (${duration(long)})` : ''}; ` +
+					`paths ${list(count(sp.rows, (r) => `${r.method} ${shape(r.path)}`))}; ` +
+					`${callers.length} caller(s): ${list(callers)}` +
+					(sp.paged === null ? '' : `; paged by the fleet heartbeat at ${stamp(sp.paged)}`),
+			};
+		}),
 		...breaches.map((r) => ({
 			at: r.timestamp,
 			site: siteOfPath(app, r.path),
@@ -494,14 +575,18 @@ export function summarise(
 	unread: string[] = [],
 	runs: Runs = { runs: [], error: null },
 	frames: FrameRate = { sites: {}, error: null },
+	heartbeat: HeartbeatPages = { at: [], error: null },
 ) {
-	const everyVisitor = rows.filter((r) => (app.tourUserId === undefined || r.user_id !== app.tourUserId) && r.ip_address !== ownIp);
+	const notTour = rows.filter((r) => app.tourUserId === undefined || r.user_id !== app.tourUserId);
+	const everyVisitor = notTour.filter((r) => r.ip_address !== ownIp);
 	// The edge answers an anonymous caller itself (backend 'auth': the sign-in page or a 401).
 	// Anything else reached the app's own server without an account. Judged before the
 	// battletest is set aside: a hole it finds is a hole.
 	const breaches = everyVisitor.filter((r) => isAnonymous(r) && r.backend !== 'auth' && r.status < 400);
-	const incidents = needsALook(app, rows, events, breaches, ownIp);
-	const battletest = battletestTraffic(everyVisitor, events, runs.runs);
+	const spans = spansOf(app, rows, heartbeat);
+	const incidents = needsALook(app, spans, events, breaches, ownIp);
+	// Matched on our own egress too: the suite often runs from it.
+	const battletest = battletestTraffic(notTour, events, runs.runs);
 	const visitors = everyVisitor.filter((r) => !battletest.rows.has(r));
 	const traffic = events.filter((e) => isTraffic(levelOfEvent(e)) && !battletest.events.has(e));
 	const refusedOffEdge = events.filter(offEdgeRefusal);
@@ -518,11 +603,14 @@ export function summarise(
 			sealRefused: events.filter((e) => e.event === 'seal-refused' && !offEdgeRefusal(e)).length,
 			critical: incidents.filter((i) => i.level === 'critical' && i.what !== 'gate-breach').length,
 			prod5xx: rows.filter((r) => r.status >= 500 && siteOfPath(app, r.path) === 'prod').length,
+			/** Prod's 5xx in spans the heartbeat never paged during: the ones only this report tells of. */
+			prod5xxUnpaged: spans.filter((sp) => sp.site === 'prod' && sp.paged === null).reduce((n, sp) => n + sp.rows.length, 0),
 			staleBackup: backup?.stale === true,
 			unread,
 		},
 		backup,
 		frames,
+		heartbeat,
 		battletest: {
 			runs: battletest.runs,
 			accounts: battletest.accounts.size,
@@ -550,18 +638,21 @@ export type Summary = ReturnType<typeof summarise>;
  * Edge 5xx on prod in one window that make an outage. Measured over the daily reports of
  * 2026-11-02..12-10: no quiet day held more than 17, and every outage players hit (the tunnel
  * down on 11-28, 11-29 and 12-08) left 68 or more in a day; four of those five reports exited 0
- * (docs/planning/telemetry-daily-retro-2026-12-10.md).
+ * (docs/planning/telemetry-daily-retro-2026-12-10.md). Counted over the spans the fleet heartbeat
+ * did not page during: one it paged was told to the operator as it happened (2026-12-21, 05:52Z),
+ * and the weekly ALERT a week later said it again. A heartbeat log that cannot be read pages
+ * nothing, so every span counts.
  */
 export const OUTAGE_5XX = 50;
 
 /** Why the run exits 2, or null when nothing needs a look now. */
 export function alertLine(s: Summary): string | null {
 	const a = s.alerts;
-	const outage = a.prod5xx >= OUTAGE_5XX;
+	const outage = a.prod5xxUnpaged >= OUTAGE_5XX;
 	return a.gateBreaches + a.sealRefused + a.critical === 0 && !outage && !a.staleBackup && a.unread.length === 0
 		? null
 		: `ALERT: ${a.gateBreaches} gate breach(es), ${a.sealRefused} seal-refused, ${a.critical} critical event(s)` +
-				(outage ? `, ${a.prod5xx} edge 5xx on prod` : '') +
+				(outage ? `, ${a.prod5xxUnpaged} edge 5xx on prod${a.prod5xxUnpaged < a.prod5xx ? ' the heartbeat never paged' : ''}` : '') +
 				(a.staleBackup ? `, backup ${s.backup?.error ? `unreadable (${s.backup.error})` : 'stale'}` : '') +
 				(a.unread.length ? `, incomplete (${a.unread.join('; ')})` : '');
 }
@@ -596,6 +687,7 @@ export function render(s: Summary): string {
 	if (alert !== null) out.push(alert);
 	for (const u of s.alerts.unread) out.push(`\n## INCOMPLETE: ${u}`);
 	if (s.backup) out.push(`\n## Backup: ${backupText(s.app, s.backup)}`);
+	if (s.heartbeat.error !== null) out.push(`\n## Fleet heartbeat unreadable (${s.heartbeat.error}): every 5xx span counts as unpaged`);
 	if (s.battletest.runs > 0 || s.battletest.error !== null) out.push(`\n## ${battletestText(s.app, s.battletest)}`);
 	const sw = Math.max(4, ...s.incidents.map((i) => i.site.length));
 	section(
@@ -828,22 +920,26 @@ export async function main(argv: string[], root: string, deps: WatchDeps = realD
 		args: argv,
 		options: {
 			hours: { type: 'string', default: '24' },
+			since: { type: 'string' },
 			'own-ip': { type: 'string' },
 			json: { type: 'boolean', default: false },
 			post: { type: 'boolean', default: false },
 		},
 	});
-	const since = new Date(deps.now().getTime() - Number(args.hours) * 3_600_000).toISOString();
+	const since =
+		args.since === undefined ? new Date(deps.now().getTime() - Number(args.hours) * 3_600_000).toISOString() : new Date(args.since).toISOString();
 	const key = serviceKey(app.envPrefix, deps.env, root);
 	const get = serviceClient(deps, key);
 	const baselineSince = new Date(Date.parse(since) - BASELINE_DAYS * 24 * 3_600_000).toISOString();
-	const [logs, events, mine, backup, battletest, frameHistory] = await Promise.all([
+	const pagedSince = new Date(Date.parse(since) - PAGE_LEAD_MS).toISOString();
+	const [logs, events, mine, backup, battletest, frameHistory, heartbeat] = await Promise.all([
 		pages<Row>(get, `/logs/query?path=${app.path}&since=${since}`, 'logs'),
 		pages<Event>(get, `/service-events?service=${app.service}&since=${since}`, 'events'),
 		ownIp(deps, args['own-ip']),
 		latestBackup(get, deps.now(), app.backupJob),
 		battletestRuns(get, since, app.battletestJob),
 		pages<Event>(get, `/service-events?service=${app.service}&event=frames&since=${baselineSince}`, 'events'),
+		pages<Event>(get, `/service-events?service=${HEARTBEAT.service}&event=${HEARTBEAT.event}&since=${pagedSince}`, 'events'),
 	]);
 	const unread = [
 		...(logs.error === null ? [] : [`edge log: ${logs.error}`]),
@@ -854,7 +950,7 @@ export async function main(argv: string[], root: string, deps: WatchDeps = realD
 		since,
 		frameHistory.error,
 	);
-	const summary = summarise(app, logs.rows, events.rows, mine, since, backup, unread, battletest, frames);
+	const summary = summarise(app, logs.rows, events.rows, mine, since, backup, unread, battletest, frames, heartbeatPages(heartbeat));
 	const { app: _app, ...plain } = summary;
 	const report = args.json ? JSON.stringify(plain, null, 2) : render(summary);
 	deps.print(report);

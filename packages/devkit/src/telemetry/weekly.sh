@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The weekly security watch: watch.ts over the last 7 days, one report per run.
+# The weekly security watch: watch.ts since the last run that read the logs, one report per run.
 #
 #   scripts/telemetry/weekly.sh          # the app's entry point; the crontab runs it
 #   scripts/telemetry/weekly.sh --help   # this text, and the paths it would use; runs nothing
@@ -9,6 +9,11 @@
 #   <outDir>/ALERTS             one line per run watch.ts exited 2 (a gate breach, a seal-refused,
 #                               a critical event, an outage, a stale backup: its `ALERT:` line),
 #                               or failed (3 = the Discord post)
+#   <outDir>/last-window        when the last run that exited 0 or 2 started: the next window's
+#                               start, so a week the host was down for (2026-12-21) is in the
+#                               next report instead of in none. No file, or one older than 30
+#                               days: the last 7 days. A run that failed leaves it, and the next
+#                               run reads that week again.
 #
 # outDir is the config's `telemetry.outDir` (default <stateDir>/telemetry). A run that exits 2
 # also posts a digest, with the report attached, to the Discord channel behind the vault secret
@@ -35,7 +40,7 @@ NODE=$(dk_env TELEMETRY_NODE); [ -n "$NODE" ] || { NODE=$DK_NODE_BIN/node; [ -x 
 WATCH="$DK_SRC/telemetry/watch.ts"
 
 if [ "${1:-}" = --help ]; then
-  sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'
   echo; printf '%s: %s\n' app "$DK_APP_ID" tree "$DK_ROOT" out "$OUT" "key file" "$KEY_FILE" node "$NODE" watch "$WATCH"
   exit 0
 fi
@@ -43,11 +48,19 @@ fi
 mkdir -p "$OUT"
 day=$(date -u +%F)
 report="$OUT/$day.txt"
+started=$(date -u +%FT%TZ)
+
+window=(--hours 168)
+last=$(cat "$OUT/last-window" 2>/dev/null)
+if [ -n "$last" ] && last_s=$(date -u -d "$last" +%s 2>/dev/null) && [ "$last_s" -gt "$(date -u -d '30 days ago' +%s)" ]; then
+	window=(--since "$last")
+fi
 
 cd "$DK_ROOT" || exit 1
-env "${DK_ENV_PREFIX}_TELEMETRY_KEY_FILE=$KEY_FILE" "$NODE" "$WATCH" --hours 168 --post > "$report" 2>&1
+env "${DK_ENV_PREFIX}_TELEMETRY_KEY_FILE=$KEY_FILE" "$NODE" "$WATCH" "${window[@]}" --post > "$report" 2>&1
 code=$?
 ln -sfn "$day.txt" "$OUT/latest.txt"
+case $code in 0 | 2) echo "$started" > "$OUT/last-window" ;; esac
 
 case $code in
 	0) ;;

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { resetInstallHeaders } from '../../../service-kernel/src/install-id/index.ts';
 
-import { alertLine, OUTAGE_5XX, battletestRuns, eventContext, HttpError, latestBackup, retrying, digest, pages, render, serviceClient, summarise, type Event, type Get, type Row, type WatchApp } from './watch.ts';
+import { alertLine, OUTAGE_5XX, SPAN_GAP_MS, heartbeatPages, battletestRuns, eventContext, HttpError, latestBackup, retrying, digest, pages, render, serviceClient, summarise, type Event, type Get, type Row, type WatchApp } from './watch.ts';
 
 /** Cardtable's telemetry block, as its devkit.config.json names it: the cases below were written against it. */
 const APP: WatchApp = {
@@ -133,9 +133,9 @@ describe('a listing that stops answering', () => {
 describe('summarise', () => {
 	const s = summarise(APP, ROWS, EVENTS, '198.51.100.*', at('00:00'));
 
-	it('lists every warn+ event, alert resolution and edge 5xx individually, oldest first', () => {
+	it('lists every warn+ event and alert resolution, and the edge 5xx a span at a time, oldest first', () => {
 		expect(s.incidents.map((i) => [i.at.slice(11, 16), i.site, i.level, i.what])).toEqual([
-			['01:02', 'ppe', 'error', 'edge 502 GET /cardtable-ppe/socket.io/'],
+			['01:02', 'ppe', 'error', 'edge 502'],
 			['02:00', 'prod', 'warn', 'seal-refused'],
 			['03:00', 'prod', 'critical', 'alert failover:claw-9'],
 			['03:10', 'prod', 'info', 'alert failover:claw-9:resolved'],
@@ -181,11 +181,53 @@ describe('summarise', () => {
 
 describe('outages', () => {
 	const fives = (n: number, path = '/cardtable/socket.io/') => Array.from({ length: n }, (_, i) => row(at(`06:${String(i % 60).padStart(2, '0')}`), path, { status: 530 }));
+	const paged = (...times: string[]) => heartbeatPages({ rows: times.map((t) => ({ timestamp: t, event: 'alert.heartbeat.outage', level: 'error', context_json: '{"delivered":true}' })), error: null });
 
 	it('exits 2 once prod answers OUTAGE_5XX edge 5xx in the window, and names them', () => {
 		expect(alertLine(summarise(APP, fives(OUTAGE_5XX), [], '198.51.100.*', at('00:00')))).toBe(
 			`ALERT: 0 gate breach(es), 0 seal-refused, 0 critical event(s), ${OUTAGE_5XX} edge 5xx on prod`,
 		);
+	});
+
+	it('one tab retrying through a tunnel outage is one line: its span, its statuses, its paths and its caller', () => {
+		const s = summarise(APP, [...fives(40), ...fives(20, '/cardtable/api/whoami')], [], '198.51.100.*', at('00:00'));
+		expect(s.incidents).toHaveLength(1);
+		expect(s.incidents[0]).toMatchObject({ at: at('06:00'), site: 'prod', level: 'error', what: 'edge 530' });
+		expect(s.incidents[0].detail).toBe(
+			'60 × 530 to 2026-11-04 06:39:00 (39 min); paths 40 × GET /cardtable/socket.io/, 20 × GET /cardtable/api/whoami; 1 caller(s): 60 × member 3f2b8c1e-5d4a-4e7b-9a10-6c2d8e4f1a01',
+		);
+	});
+
+	it('splits two bursts further apart than SPAN_GAP_MS into two lines', () => {
+		const later = new Date(Date.parse(at('06:00')) + SPAN_GAP_MS + 60_000).toISOString();
+		const s = summarise(APP, [row(at('06:00'), '/cardtable/', { status: 502 }), row(later, '/cardtable/', { status: 502 })], [], '198.51.100.*', at('00:00'));
+		expect(s.incidents.map((i) => i.at)).toEqual([at('06:00'), later]);
+	});
+
+	it('an outage the fleet heartbeat paged during is told once, live: listed with its page, no ALERT', () => {
+		const s = summarise(APP, fives(OUTAGE_5XX), [], '198.51.100.*', at('00:00'), null, [], undefined, undefined, paged(at('05:52')));
+		expect(alertLine(s)).toBeNull();
+		expect(s.incidents[0].detail).toMatch(/; paged by the fleet heartbeat at 2026-11-04 05:52:00$/);
+		expect(s.alerts.prod5xx).toBe(OUTAGE_5XX);
+	});
+
+	it('a page outside the span covers nothing, and an unreadable heartbeat log covers nothing', () => {
+		const early = summarise(APP, fives(OUTAGE_5XX), [], '198.51.100.*', at('00:00'), null, [], undefined, undefined, paged(at('05:00')));
+		expect(alertLine(early)).toBe(`ALERT: 0 gate breach(es), 0 seal-refused, 0 critical event(s), ${OUTAGE_5XX} edge 5xx on prod`);
+		const unread = summarise(APP, fives(OUTAGE_5XX), [], '198.51.100.*', at('00:00'), null, [], undefined, undefined, { at: [], error: 'HTTP 500' });
+		expect(alertLine(unread)).not.toBeNull();
+		expect(render(unread)).toContain('## Fleet heartbeat unreadable (HTTP 500): every 5xx span counts as unpaged');
+	});
+
+	it('counts only the unpaged spans toward the ALERT, and says so', () => {
+		const tomorrow = fives(OUTAGE_5XX).map((r) => ({ ...r, timestamp: r.timestamp.replace('11-04', '11-05') }));
+		const s = summarise(APP, [...fives(OUTAGE_5XX), ...tomorrow], [], '198.51.100.*', at('00:00'), null, [], undefined, undefined, paged(at('06:10')));
+		expect(alertLine(s)).toBe(`ALERT: 0 gate breach(es), 0 seal-refused, 0 critical event(s), ${OUTAGE_5XX} edge 5xx on prod the heartbeat never paged`);
+	});
+
+	it('a page the heartbeat could not deliver covers nothing', () => {
+		const undelivered = heartbeatPages({ rows: [{ timestamp: at('06:10'), event: 'alert.heartbeat.outage', level: 'error', context_json: '{"delivered":false}' }], error: null });
+		expect(undelivered.at).toEqual([]);
 	});
 
 	it("stays quiet below it, and never counts ppe's", () => {
@@ -253,6 +295,15 @@ describe('the member battletest', () => {
 		const hole = row(at('10:00'), '/cardtable/api/rooms', { user_id: null, user_type: 'public', ip_address: RUNNER });
 		const s = summarise(APP, [...ROWS_BT, hole], EVENTS_BT, '198.51.100.*', at('00:00'), null, [], runs);
 		expect(alertLine(s)).toBe('ALERT: 1 gate breach(es), 0 seal-refused, 0 critical event(s)');
+	});
+
+	it('sets the suite aside when it runs from our own egress (cardtable-ppe from the fleet, since 2026-12-07)', () => {
+		const OWN = '198.51.100.*';
+		const ownRows = ROWS_BT.map((r) => (r.ip_address === RUNNER ? { ...r, ip_address: OWN } : r));
+		const s = summarise(APP, ownRows, EVENTS_BT, OWN, at('00:00'), null, [], runs);
+		expect(s.battletest).toMatchObject({ runs: 1, accounts: 3, ips: [OWN] });
+		expect(s.sites.ppe.newAccounts.map((a) => a.userId)).toEqual([PERSON]);
+		expect(s.sites.ppe.costlyActs).toEqual([]);
 	});
 
 	it('counts the suite as visitors, and says so, when the job log cannot be read', () => {
@@ -419,6 +470,7 @@ describe('another app', () => {
 		const s = summarise(FAKE, [row(at('01:00'), '/fakeapp/api/x'), row(at('01:01'), '/fakeapp-ppe/api/x', { status: 503 })], [], '198.51.100.*', at('00:00'));
 		expect(Object.keys(s.sites)).toEqual(['prod', 'ppe']);
 		expect(s.incidents.map((i) => i.site)).toEqual(['ppe']);
+		expect(s.incidents[0].what).toBe('edge 503');
 		expect(render(s)).toMatch(/^fakeapp telemetry since/);
 		expect(digest(s)).toMatch(/^\*\*fakeapp watch\*\*/);
 	});
@@ -465,9 +517,32 @@ describe('another app', () => {
 			'/service-events?service=fakeapp&since=2026-11-04T00:00:00.000Z&limit=1000&offset=0',
 			'/jobs?job_name=fakeapp%3Astate-backup&state=succeeded&since=2026-11-03T00:00:00.000Z&limit=1',
 			'/service-events?service=fakeapp&event=frames&since=2026-10-28T00:00:00.000Z&limit=1000&offset=0',
+			'/service-events?service=monitoring-api&event=alert.heartbeat.outage&since=2026-11-03T23:50:00.000Z&limit=1000&offset=0',
 		]);
 		expect(out.join('\n')).toContain('fakeapp telemetry since 2026-11-04T00:00:00.000Z: 1 edge rows, 0 server events');
 		expect(out.join('\n')).toContain('## prod: 1 requests');
+	});
+
+	it('reads from --since when it is given, whatever --hours says', async () => {
+		const { fixtureConfig, writeConfig } = await import('../config.testing.ts');
+		const { main } = await import('./watch.ts');
+		const root = mkdtempSync(join(tmpdir(), 'watch-since-'));
+		writeConfig(root, fixtureConfig(join(root, 'state'), { appId: 'fakeapp', envPrefix: 'FAKEAPP', telemetry: { service: 'fakeapp', path: '/fakeapp', keyFile: 'key.json', backupJob: 'fakeapp:state-backup' } }));
+		const asked: string[] = [];
+		const stub = (async (url: string | URL | Request) => {
+			asked.push(String(url).replace('https://hadoku.me/health/api', ''));
+			return new Response(JSON.stringify(String(url).includes('/jobs') ? { jobs: [{ timestamp: '2026-11-04T10:00:00.000Z' }] } : { logs: [], events: [], hasMore: false }), { status: 200 });
+		}) as typeof fetch;
+		const out: string[] = [];
+		await main(['--hours', '168', '--since', '2026-10-21T14:00:00Z', '--own-ip', '198.51.100.*'], root, {
+			fetch: stub,
+			env: { FAKEAPP_TELEMETRY_KEY: 'fake-key' },
+			now: () => new Date('2026-11-04T12:00:00.000Z'),
+			print: (l) => out.push(l),
+			printError: (l) => out.push(l),
+		});
+		expect(asked[0]).toBe('/logs/query?path=/fakeapp&since=2026-10-21T14:00:00.000Z&limit=1000&offset=0');
+		expect(out.join('\n')).toMatch(/^fakeapp telemetry since 2026-10-21T14:00:00.000Z/);
 	});
 
 	it('posts to Discord with --post only when the run exits 2', async () => {

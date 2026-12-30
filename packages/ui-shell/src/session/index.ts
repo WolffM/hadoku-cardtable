@@ -30,6 +30,14 @@
  * header posts them with the page's own `fetch`), and while one is in flight, and for
  * {@link SESSION_WRITE_HOLD_MS} after one succeeds, no suspicion is probed and no probe's 401
  * stops the page. A write that fails holds nothing past its answer.
+ *
+ * An edge that cannot reach the app is not a lost session either, but it is no reason to knock
+ * every second. When the probe has met a 5xx or no answer at all for {@link OUTAGE_GRACE_MS}, the
+ * page waits it out: every watched socket reconnects {@link OUTAGE_RECONNECT_MS} apart and the
+ * probe asks at most once per {@link OUTAGE_PROBE_GAP_MS}. One tab knocked about 12k times through
+ * a 21-hour tunnel outage (2026-12-21) at the sockets' usual pace. The first socket that connects,
+ * or a probe that is answered, puts every socket back on its own pacing, so a restart's few seconds
+ * of 502 never slow a reconnect.
  */
 
 /** The least time between two probes. */
@@ -42,12 +50,32 @@ export const RELOADED_KEY = 'hadoku:session-lost-reload';
 export const SESSION_SERVICE_PATHS = ['/session/', '/auth/'] as const;
 /** How long after a session write succeeds the page is left to its own navigation. */
 export const SESSION_WRITE_HOLD_MS = PROBE_GAP_MS;
+/** How long the probe meets a 5xx or no answer before the page waits the outage out. */
+export const OUTAGE_GRACE_MS = 60_000;
+/** A watched socket's reconnect pacing while the page waits an outage out. */
+export const OUTAGE_RECONNECT_MS = 30_000;
+/** The least time between two probes while the page waits an outage out. */
+export const OUTAGE_PROBE_GAP_MS = 60_000;
 
-/** What the watch needs of a socket (socket.io's `Socket` is one): its connect errors and its end, and a way to end it. */
+/** A socket's reconnect pacing, as socket.io's `Manager` reads and sets it (no value reads it). */
+export interface ReconnectPacing {
+  reconnectionDelay(): number;
+  reconnectionDelay(ms: number): unknown;
+  reconnectionDelayMax(): number;
+  reconnectionDelayMax(ms: number): unknown;
+}
+
+type SocketEvent = 'connect' | 'connect_error' | 'disconnect';
+
+/**
+ * What the watch needs of a socket (socket.io's `Socket` is one): its connects, connect errors and
+ * end, a way to end it, and its manager's reconnect pacing (`io`) for waiting an outage out.
+ */
 export interface WatchedSocket {
-  on(event: 'connect_error' | 'disconnect', listener: (reason?: unknown) => void): unknown;
-  off(event: 'connect_error' | 'disconnect', listener: (reason?: unknown) => void): unknown;
+  on(event: SocketEvent, listener: (reason?: unknown) => void): unknown;
+  off(event: SocketEvent, listener: (reason?: unknown) => void): unknown;
   disconnect(): unknown;
+  io?: ReconnectPacing;
 }
 
 /** socket.io's reason when the page itself closed a socket: the watch lets go of it. */
@@ -111,11 +139,48 @@ export function startSessionWatch(options: SessionWatchOptions): SessionWatch {
   const scopeUrl = new URL(options.scope, host.location.origin);
   const pageFetch = host.fetch;
   /** Each watched socket, with its own two listeners. */
-  const sockets = new Map<WatchedSocket, { onError: () => void; onClose: (reason?: unknown) => void }>();
+  const sockets = new Map<WatchedSocket, { onConnect: () => void; onError: () => void; onClose: (reason?: unknown) => void }>();
+  /** Each slowed socket's own pacing, put back when the outage ends. */
+  const ownPacing = new Map<WatchedSocket, { delay: number; max: number }>();
+  /** When the probe first met a 5xx or no answer, since it was last answered; null while the edge answers. */
+  let downSince: number | null = null;
+  /** Past the grace: the page waits the outage out. */
+  let waiting = false;
+
+  const slow = (socket: WatchedSocket): void => {
+    const io = socket.io;
+    if (io === undefined || ownPacing.has(socket)) return;
+    ownPacing.set(socket, { delay: io.reconnectionDelay(), max: io.reconnectionDelayMax() });
+    io.reconnectionDelay(OUTAGE_RECONNECT_MS);
+    io.reconnectionDelayMax(OUTAGE_RECONNECT_MS);
+  };
+  const unslow = (socket: WatchedSocket): void => {
+    const own = ownPacing.get(socket);
+    if (own === undefined) return;
+    ownPacing.delete(socket);
+    socket.io?.reconnectionDelay(own.delay);
+    socket.io?.reconnectionDelayMax(own.max);
+  };
+  /** The edge answers again: every socket back on its own pacing. */
+  const recovered = (): void => {
+    downSince = null;
+    waiting = false;
+    for (const socket of [...ownPacing.keys()]) unslow(socket);
+  };
+  /** The probe met a 5xx or no answer: past the grace, every socket waits the outage out. */
+  const down = (): void => {
+    downSince ??= now();
+    if (now() - downSince < OUTAGE_GRACE_MS) return;
+    waiting = true;
+    for (const socket of sockets.keys()) slow(socket);
+  };
+
   const release = (socket: WatchedSocket): void => {
     const listeners = sockets.get(socket);
     if (listeners === undefined) return;
     sockets.delete(socket);
+    unslow(socket);
+    socket.off('connect', listeners.onConnect);
     socket.off('connect_error', listeners.onError);
     socket.off('disconnect', listeners.onClose);
   };
@@ -191,15 +256,18 @@ export function startSessionWatch(options: SessionWatchOptions): SessionWatch {
     try {
       const res = await pageFetch.call(undefined, options.probeUrl, { credentials: 'same-origin', cache: 'no-store', headers: { accept: 'application/json' } });
       if (res.status === 401) lose();
+      else if (res.status >= 500) down();
+      else recovered();
     } catch {
-      // No answer is not "signed out": the next suspicion asks again.
+      // No answer is not "signed out": the next suspicion asks again, at the outage's pace once it lasts.
+      down();
     } finally {
       probing = false;
     }
   };
 
   const suspect = (): void => {
-    if (isLost || probing || held() || now() - lastProbe < PROBE_GAP_MS) return;
+    if (isLost || probing || held() || now() - lastProbe < (waiting ? OUTAGE_PROBE_GAP_MS : PROBE_GAP_MS)) return;
     void probe();
   };
 
@@ -223,12 +291,15 @@ export function startSessionWatch(options: SessionWatchOptions): SessionWatch {
       }
       if (sockets.has(socket)) return;
       const listeners = {
+        onConnect: recovered,
         onError: () => suspect(),
         onClose: (reason?: unknown) => {
           if (reason === CLOSED_BY_PAGE) release(socket);
         },
       };
       sockets.set(socket, listeners);
+      if (waiting) slow(socket);
+      socket.on('connect', listeners.onConnect);
       socket.on('connect_error', listeners.onError);
       socket.on('disconnect', listeners.onClose);
     },
