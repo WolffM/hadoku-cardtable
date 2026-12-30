@@ -18,6 +18,7 @@
  *   GET    /api/tables/rooms/:roomId                    both players' state at ONE of a room's tables (`?table=`, default `tables[0]`)
  *   GET    /api/tables/rooms/:roomId/my-deck            the caller's own deck in the room, as a list: what they sit down with next
  *   PUT    /api/tables/rooms/:roomId/deck               `{ deck, table? }` → check MY deck in the TABLE's pool and hold it
+ *   PUT    /api/tables/rooms/:roomId/ai-deck            `{ deck: DeckRef | null, table? }` → the AI's deck, picked by the table's one player; null is Random again
  *   POST   /api/tables/rooms/:roomId/ready              `{ ready, table? }` → I am (not) ready
  *   POST   /api/tables/rooms/:roomId/sit                `{ table?, seat? }` → take that seat, or the first free one (a deck may come later)
  *   POST   /api/tables/rooms/:roomId/stand              `{ table? }` → give my seat back; refused once the table is locked
@@ -689,7 +690,8 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 			// and no client can derive the second one for itself: `room.leader` is a
 			// hashed ParticipantId and nothing tells a caller which id is theirs.
 			// `deck` is the deck I hold, which a tournament's entrant holds unseated.
-			you: { player: players.some((p) => p.member.id === me), leader: room.leader === me, deck: held === null ? null : ownDeckOf(room, held, matchId, me) },
+			// `aiDeck`: the AI's deck the caller picked for this table, by name; null for Random.
+			you: { player: players.some((p) => p.member.id === me), leader: room.leader === me, deck: held === null ? null : ownDeckOf(room, held, matchId, me), aiDeck: held?.aiDeckPicked?.name ?? null },
 			// In seat order. `seat` is the seat they sit in, which a screen draws them at; with the
 			// first seat empty, the one player's `seat` is 1.
 			players: players.map((p) => ({
@@ -867,6 +869,8 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 			const state: TablePlayerState = { ...p.state, deck: decks[seat]!, seriesDeck: null };
 			if (opts.vsBot) state.aiDeck = decks[1]!.text;
 			else delete state.aiDeck;
+			// A deal deals the AI's deck itself: a pick of it does not survive.
+			delete state.aiDeckPicked;
 			rooms.setPlayerState(room.id, p.member.id, state);
 			if (opts.ready !== undefined) rooms.setSeatReady(room.id, tableId, p.member.id, opts.ready);
 		}
@@ -1128,6 +1132,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 			seriesDeck: mine?.state.seriesDeck ?? null,
 			// The bot's deck stays with the seat: a sideboarded 75 is the same series.
 			...(mine?.state.aiDeck === undefined ? {} : { aiDeck: mine.state.aiDeck }),
+			...(mine?.state.aiDeckPicked === undefined ? {} : { aiDeckPicked: mine.state.aiDeckPicked }),
 		};
 		if ((!fieldOpen && !rooms.sit(room.id, table.id, me)) || !rooms.setPlayerState(room.id, me, state)) {
 			noMatch(res);
@@ -1135,6 +1140,57 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 		}
 		rooms.setSeatReady(room.id, table.id, me, false);
 		log({ evt: 'room-deck-loaded', room: room.id, table: table.id, deck: verdict.deckName, rules: verdict.rulesName, legal: verdict.legal, sat: takesSeat });
+		answerTable(res, me, room, table);
+	});
+
+	/**
+	 * The AI's deck, picked by the table's one seated player: the deck Play the AI then plays, every
+	 * series — where a drawn one is drawn again by a new one — or, with `{ deck: null }`, Random again.
+	 * Checked by the rule the seat's own deck is checked by (`seatRulesOf`) and refused by name when it
+	 * is not legal; never at a table that deals its decks, that a match has locked, or that someone
+	 * else sits at — the AI's deck is the one human's to pick, as Play the AI is theirs to press.
+	 */
+	tables.put('/rooms/:roomId/ai-deck', (req: Request, res: Response) => {
+		const found = tableFor(req, res, String(req.params.roomId));
+		if (found === null) return;
+		const { room, me } = found;
+		if (wrongGameType(room, res)) return;
+		const body = (req.body ?? {}) as Record<string, unknown>;
+		if (typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some((k) => k !== 'deck' && k !== 'table')) return refuse(res, 400, 'body is { deck: DeckRef | null, table? }');
+		const table = resolveTable(res, room, body.table);
+		if (table === null) return;
+		if (liveMatchId(room, table) !== null) return refuse(res, 409, 'the match has already started');
+		if (dealsDecks(room)) return refuse(res, 409, "this table's decks are dealt");
+		const players = playersOf(rooms, room, table.id);
+		if (players.length !== 1 || players[0]!.member.id !== me) return refuse(res, 409, "the AI's deck is the table's one seated player's to pick");
+		const mine = players[0]!;
+		if (body.deck === null) {
+			const state: TablePlayerState = { ...mine.state };
+			delete state.aiDeck;
+			delete state.aiDeckPicked;
+			if (!rooms.setPlayerState(room.id, me, state)) {
+				noMatch(res);
+				return;
+			}
+			log({ evt: 'room-ai-deck-cleared', room: room.id, table: table.id });
+			answerTable(res, me, room, table);
+			return;
+		}
+		const parsed = parseDeckBody(body);
+		if (!parsed.ok) return refuse(res, 400, parsed.error);
+		if (unknownPool(room, res)) return;
+		const pool = tablePoolOf(room, players);
+		const seat: SeatRequest = { deck: parsed.deck, rules: seatRulesOf(room, pool, parsed.deck) };
+		const verdict = checkSeat(seat, context(req));
+		if ('error' in verdict) return refuse(res, 400, verdict.error);
+		// A guard in the player's own words: the sentence names the deck and the pool, never a card.
+		if (!verdict.legal) return refuse(res, 422, `the AI's deck "${verdict.deckName}" is not legal in ${poolName(pool)}`);
+		const state: TablePlayerState = { ...mine.state, aiDeck: verdict.text, aiDeckPicked: { name: verdict.deckName } };
+		if (!rooms.setPlayerState(room.id, me, state)) {
+			noMatch(res);
+			return;
+		}
+		log({ evt: 'room-ai-deck-picked', room: room.id, table: table.id, deck: verdict.deckName, rules: verdict.rulesName });
 		answerTable(res, me, room, table);
 	});
 

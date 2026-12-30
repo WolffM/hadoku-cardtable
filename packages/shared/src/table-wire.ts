@@ -127,7 +127,13 @@ export type TablePlayerRow = z.infer<typeof TablePlayerRowSchema>;
  * the deck you hold in this room, seated here or not (a tournament's entrant
  * holds theirs before any table seats them); `null` for none.
  */
-export const TableYouRowSchema = z.object({ player: z.boolean(), leader: z.boolean(), deck: SeatDeckRowSchema.nullable().optional() });
+export const TableYouRowSchema = z.object({
+  player: z.boolean(),
+  leader: z.boolean(),
+  deck: SeatDeckRowSchema.nullable().optional(),
+  /** The AI's deck the caller picked for this table (`PUT …/ai-deck`), by name; null for Random. */
+  aiDeck: z.string().nullable().optional(),
+});
 export type TableYouRow = z.infer<typeof TableYouRowSchema>;
 
 /** A room's table, as every `/api/tables/rooms/:id…` call answers it. */

@@ -182,7 +182,8 @@ Random, a Gauntlet) has no command zone to offer. Against the AI, the AI draws
 one of your own Commander decks that is legal under the room's rules — never
 the one you are playing, when you have another. With none, it plays a library
 deck where the room lets in **Decks with no commander too**, and elsewhere the
-start says so.
+start says so. To choose its deck instead, pick one of
+your Commander decks on the AI's seat; Random is the default.
 
 **A Commander deck against any deck.** Under a command zone, **Decks with no
 commander too** lets a deck without one sit as well: the room's library decks

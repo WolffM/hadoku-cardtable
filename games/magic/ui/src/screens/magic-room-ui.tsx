@@ -125,6 +125,7 @@ import { resolveTable } from './tableActions.ts';
 import { RANDOM_DECK, isEra, newestFormat, type DeckRef, type RoomTable, type StartOutcome, type TableOutcome, type TablesClient } from './tables.ts';
 import { SettingsGear } from '@hadoku/game-ui/settings/Settings.tsx';
 import { DeckFilterBar } from './DeckFilterBar.tsx';
+import { AiDeckPicker } from './AiDeckPicker.tsx';
 import { ScenarioPicker } from './ScenarioPicker.tsx';
 import type { DeckRecords } from '../stats/deckOrder.ts';
 import { takeWarmRoom } from '../rooms/warm.ts';
@@ -1089,18 +1090,28 @@ export function RoomTableScreen({ roomId, tableId, step, initial }: { roomId: st
                   {...(iAmLeader && handOver ? { onMakeLeader: makeLeader } : {})}
                   openAction={(seat) =>
                     // Forge's AI takes an empty seat while nobody else is seated, offered to whoever is seated, leader
-                    // or not, live once my deck is legal; the server plays a library deck legal in the room's pool.
+                    // or not, live once my deck is legal; the server plays a library deck legal in the room's pool —
+                    // or, where the room seats command decks, one of mine (its own pick, or Random beside it).
                     botSeats.includes(seat) && (
-                      <ActionButton
-                        action="vs-bot"
-                        className="pod-seats__action"
-                        data-testid="play-vs-bot"
-                        aria-label="Play the AI"
-                        disabled={!canReady || underway}
-                        onPress={mode === 'gauntlet' ? () => gauntletMove(() => client.gauntletReady(roomId, true, true)) : startVsBot}
-                      >
-                        AI
-                      </ActionButton>
+                      <>
+                        <ActionButton
+                          action="vs-bot"
+                          className="pod-seats__action"
+                          data-testid="play-vs-bot"
+                          aria-label="Play the AI"
+                          disabled={!canReady || underway}
+                          onPress={mode === 'gauntlet' ? () => gauntletMove(() => client.gauntletReady(roomId, true, true)) : startVsBot}
+                        >
+                          AI
+                        </ActionButton>
+                        {seats.command && mode !== 'gauntlet' && (
+                          <AiDeckPicker
+                            current={table?.you.aiDeck ?? null}
+                            disabled={tableLocked || underway}
+                            onPick={(dck) => tableWrite(() => client.pickAiDeck(roomId, dck === null ? null : { dck }))}
+                          />
+                        )}
+                      </>
                     )
                   }
                   mineAction={

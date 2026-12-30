@@ -1,0 +1,11 @@
+/* The AI's deck picker on its open seat (`AiDeckPicker.tsx`): the seat's own button, as a select. */
+
+.aipick {
+  max-width: 16ch;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.aipick:disabled {
+  cursor: default;
+}
