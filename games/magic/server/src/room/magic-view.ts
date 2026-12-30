@@ -31,6 +31,12 @@ export type MagicViewGame = MagicRoomGame & { ai: AiPersona };
 /** Every key Magic's part adds to a room's view. */
 export interface MagicViewPart {
 	game: MagicViewGame;
+	/**
+	 * The scenario picker's reach (`room-core.ts`'s `testingAdmits`): the service tier as well as an admin
+	 * (the operator, 2026-12-30), so an agent's own identity can open any shipped board. Every other
+	 * testing room is an admin's alone.
+	 */
+	testingTier?: 'service';
 	/** A Challenge room (`RoomRecord.historical`): born whole, its field the event's. */
 	historical?: true;
 	/** A Challenge's entrant → its real player's library deck id (`RoomRecord.aiDeckAssignments`). */
@@ -54,6 +60,7 @@ export function magicViewPart(room: RoomRecord, checks: GameHooks): MagicViewPar
 			...(room.game.scenarioName === undefined ? {} : { scenarioName: room.game.scenarioName }),
 			ai: roomAi(room),
 		},
+		...(room.testing && room.game.scenarioPicker === true ? { testingTier: 'service' as const } : {}),
 		...(room.game.historical === true ? { historical: true } : {}),
 		// Public like the seats' own `deckId`s, and what the lock deals each AI entrant (`GameHooks.currentTournamentDeck`).
 		...(room.game.aiDeckAssignments === undefined ? {} : { aiDeckAssignments: { ...room.game.aiDeckAssignments } }),

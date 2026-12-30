@@ -174,8 +174,7 @@ import { clockOn, CONSTRUCTED_GAME_TYPE, DECK_EDITS_OFF, DEFAULT_ROOM_SETTINGS, 
 import { botPoolAt, notesAt, type DraftRooms } from '../room/draftRooms.js';
 import { botDeckText } from '../room/botDeck.js';
 import { httpCaller } from '@hadoku/game-server/http/request';
-import { noMatch, refuse } from '@hadoku/game-server/http/room-core';
-import { isAdmin } from '@hadoku/game-server/edge-auth';
+import { noMatch, refuse, testingAdmits } from '@hadoku/game-server/http/room-core';
 import { isStorableUserId } from '@hadoku/game-server/users/store';
 import { draftIdOfPool, draftPoolId } from '../room/format-id.js';
 import type { Lobby, MagicRoomView } from '../room/lobby.js';
@@ -382,7 +381,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	const { rooms } = deps;
 
 	/**
-	 * A testing room, to a non-admin, is as if it did not exist — one guard
+	 * A testing room, to anyone it does not admit (`testingAdmits`), is as if it did not exist — one guard
 	 * for every `/rooms/:roomId…` route on this router, same discipline as
 	 * `http/rooms.ts`'s own `rooms.param('id', …)`. Checked here rather than
 	 * per route because every route below reaches a room through this one
@@ -390,7 +389,7 @@ export function attachTables(api: Router, deps: TablesDeps): TablesHandle {
 	 */
 	tables.param('roomId', (req: Request, res: Response, next: NextFunction, roomId: string) => {
 		const room = magicView(rooms.get(roomId));
-		if (room !== undefined && room.testing === true && !isAdmin(req)) return noMatch(res);
+		if (room !== undefined && room.testing === true && !testingAdmits(req, room)) return noMatch(res);
 		next();
 	});
 

@@ -25,7 +25,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import type { RateLimitConfig } from '@wolffm/rooms-server';
 import { isDurableParticipantId } from '@wolffm/rooms-protocol';
 import { SEATS_OPEN_BEFORE_MS } from '@hadoku/platform-wire/events';
-import { edgeTierOf, isAdmin } from '../edge-auth.js';
+import { edgeTierOf, isAdmin, rankOf, tierOf } from '../edge-auth.js';
 import type { Caller } from '../room/caller.js';
 import { MIN_OPEN_SEATS } from '../room/lobby.js';
 import { tierAdmits } from '../room/tier-floor.js';
@@ -39,6 +39,8 @@ export interface RoomViewCore {
 	leader: string;
 	members: readonly { id: string; ready: boolean }[];
 	testing?: boolean;
+	/** The lowest tier a testing room admits ({@link testingAdmits}); absent for admin alone. */
+	testingTier?: string;
 	/** The room's own tier floor (`room/tier-floor.ts`); absent for none. */
 	minTier?: string;
 }
@@ -293,12 +295,18 @@ function hasSettings(v: object): v is { settings: Record<string, unknown> } {
 	return 'settings' in v && typeof (v as { settings?: unknown }).settings === 'object' && (v as { settings?: unknown }).settings !== null;
 }
 
+/** Whether `req`'s caller may reach a testing room: an admin always, and its own `testingTier` and above when it names one. */
+export function testingAdmits(req: Request, room: Pick<RoomViewCore, 'testingTier'>): boolean {
+	return isAdmin(req) || (room.testingTier !== undefined && rankOf(tierOf(req)) >= rankOf(room.testingTier));
+}
+
 /**
- * Whether `req`'s caller may know `room` exists at all: a testing room is an admin's, and a room
- * with a tier floor (`room/tier-floor.ts`) is for that tier and above, by the edge's own name for it.
+ * Whether `req`'s caller may know `room` exists at all: a testing room is an admin's, or its own
+ * `testingTier`'s ({@link testingAdmits}), and a room with a tier floor (`room/tier-floor.ts`) is for
+ * that tier and above, by the edge's own name for it.
  */
 export function roomVisibleTo(req: Request, room: RoomViewCore): boolean {
-	if (room.testing === true && !isAdmin(req)) return false;
+	if (room.testing === true && !testingAdmits(req, room)) return false;
 	return tierAdmits(room.minTier, edgeTierOf(req));
 }
 
@@ -368,7 +376,7 @@ export function attachRoomCore<V extends RoomViewCore, C, P extends object, G = 
 
 	rooms.get('/', (req: Request, res: Response) => {
 		const me = callerOf(req).id;
-		// A testing room is never offered to a non-admin, nor a friends-only room below friend.
+		// A testing room is offered to an admin or its own `testingTier`, and a friends-only room never below friend.
 		const offered = lobby.offered().filter((room) => roomVisibleTo(req, room));
 		const pick = deps.featured?.(me) ?? null;
 		const featured = pick !== null && offered.some((room) => room.id === pick.roomId) ? pick : null;

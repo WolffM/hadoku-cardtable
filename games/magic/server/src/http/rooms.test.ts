@@ -2746,6 +2746,30 @@ describe('testing rooms (admin only, seeded)', () => {
 		expect(h.lobby.get(named.id)?.game?.scenario).toContain('Castle Locthwain');
 	});
 
+	it('the scenario picker is open to the service tier too (the operator, 2026-12-30): it sees, joins and picks it, and plays at its table; every other testing room stays an admin\'s', async () => {
+		const h = await openFullApp(await tempDir());
+		await seedTestingRooms({ lobby: h.lobby, log: () => {} });
+		const service = { headers: { 'x-hadoku-tier': 'service' } };
+		const listed = (await call(h, 'GET', '/api/rooms', service)).body as { rooms: { id: string; name: string; testing: boolean }[] };
+		expect(listed.rooms.filter((r) => r.testing).map((r) => r.name)).toEqual(['Testing: Board — pick a scenario']);
+		const picker = listed.rooms.find((r) => r.testing)!;
+		expect((await call(h, 'GET', `/api/rooms/${picker.id}`, service)).status).toBe(200);
+		expect((await call(h, 'GET', `/api/rooms/${picker.id}/scenarios`, service)).status).toBe(200);
+		expect((await call(h, 'POST', `/api/rooms/${picker.id}/join`, service)).status).toBe(200);
+		const picked = await call(h, 'PUT', `/api/rooms/${picker.id}/scenario`, { ...service, body: { name: 'tr-lands' } });
+		expect(picked.status, picked.text).toBe(200);
+		expect((await call(h, 'GET', `/api/tables/rooms/${picker.id}`, service)).status).toBe(200);
+
+		// The other testing rooms, to the service tier: as if they did not exist, as to a friend.
+		const admin = { headers: { 'x-hadoku-tier': 'admin' } };
+		const named = ((await call(h, 'GET', '/api/rooms', admin)).body as { rooms: { id: string; name: string }[] }).rooms.find((r) => r.name === 'Testing: Board — Nonbasic lands')!;
+		expect((await call(h, 'GET', `/api/rooms/${named.id}`, service)).status).toBe(404);
+		expect((await call(h, 'POST', `/api/rooms/${named.id}/join`, service)).status).toBe(404);
+		expect((await call(h, 'GET', `/api/tables/rooms/${named.id}`, service)).status).toBe(404);
+		// A friend still never reaches the picker.
+		expect((await call(h, 'GET', `/api/rooms/${picker.id}`)).status).toBe(404);
+	});
+
 	it('a "your series" room hands its seat, deck and lead to the first admin in; a watching room keeps its player', async () => {
 		const h = await openFullApp(await tempDir());
 		await seedTestingRooms({ lobby: h.lobby, log: () => {}, library: TABLES_LIBRARY });
