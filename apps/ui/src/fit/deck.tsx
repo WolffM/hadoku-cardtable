@@ -16,7 +16,7 @@ import '@wolffm/themes/icons.css';
 import '@hadoku/magic-ui/styles.css';
 // The router's sheet (`screens/Screen.tsx`), where `.shell` is the column the editor fills: without it the editor drew at its content's height.
 import '@hadoku/magic-ui/screens/screens.css';
-import { DEFAULT_RULESET, deckAndGameLines, type DraftCard, type Ruleset } from '@hadoku/shared';
+import { DEFAULT_RULESET, type DraftCard, type Ruleset } from '@hadoku/shared';
 import { DeckScreen } from '@hadoku/magic-ui/screens/DeckScreen.tsx';
 import poolData from '@hadoku/magic-ui/draft/pool.json';
 import { deckFromPool, dckTextOf } from '@hadoku/magic-ui/draft/deckFromPool.ts';
@@ -73,7 +73,7 @@ const ctx = {
   name: 'Fit pod',
   leader: true,
   gone: false,
-  ...(ruleset === null ? {} : { rules: ruleset.deck, ruleLines: deckAndGameLines(ruleset) }),
+  ...(ruleset === null ? {} : { rules: ruleset.deck, game: ruleset.game }),
 } as PodContext;
 const podMs = params.get('podMs');
 const podSource: PodSource = {

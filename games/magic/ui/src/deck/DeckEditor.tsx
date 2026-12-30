@@ -41,10 +41,11 @@
  * copies, too many points) shows on one `deck-rules` line, as the room's gate
  * words it (`DeckFacts.tsx`'s `deckRuleIssues`); a points list adds the deck's
  * total against its cap. Play still waits on the server's verdict, which
- * applies the same rules. What the room changes from the format (a commander,
- * a banned list, singleton: `deckAndGameLines`) is listed in the pool's top
- * right (`ruleLines`, from `#/deck/<podId>`), so a drafter builds knowing it;
- * with nothing changed, nothing is drawn and the pool keeps the width.
+ * applies the same rules. Those rules and the room's `game` part (a commander,
+ * a banned list, singleton, starting life: `deckAndGameLines`) are listed in the
+ * pool's top right, read here from what the editor judges by, so every mode
+ * (the drafted build, the sideboard step, a built deck) shows them alike; with
+ * nothing to say, nothing is drawn and the pool keeps the width.
  *
  * ## Basics
  *
@@ -98,7 +99,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Icon } from '@wolffm/themes';
 import { BACK_FACE, printingRef } from '@hadoku/carddata/art';
 import type { CardRequest, DeckEntry } from '@hadoku/carddata/dck';
-import { DECK_EDITS_BETWEEN_GAMES, givenCommander, type RulesetDeck } from '@hadoku/shared';
+import { DECK_EDITS_BETWEEN_GAMES, deckAndGameLines, givenCommander, type RulesetDeck, type RulesetGame } from '@hadoku/shared';
 import {
   BASIC_LAND_NAMES,
   BASIC_LAND_OF,
@@ -183,8 +184,8 @@ export interface DeckEditorProps {
   minMain?: number;
   /** The room's own deck rules (its ruleset's deck part), or a built deck's format's. Absent: the mode's own. */
   rules?: RulesetDeck | undefined;
-  /** The room's rules as a player reads them (`deckAndGameLines`), shown beside the pool. Empty or absent: none shown. */
-  ruleLines?: readonly string[];
+  /** The room ruleset's game part (starting life, a shared commander), listed beside the pool with `rules`'. */
+  game?: RulesetGame | undefined;
   /**
    * The seat the server's check is asked about. Defaults to the drafted seat (`draftedSeat`); `build` passes its format's,
    * null for none to ask about. With none asked, a deck with `rules` is judged by them here once it is at its floor.
@@ -228,7 +229,6 @@ export const POOL_SHARE_KEY = 'cardtable.deck.pool-share';
 const BASIC_NAMES = new Set(BASIC_LAND_NAMES);
 
 const NO_FACES: readonly DraftCard[] = [];
-const NO_LINES: readonly string[] = [];
 
 /**
  * A card with no copy of its name in `pool` — a basic, or a stale save — drawn by its name, as a
@@ -323,7 +323,7 @@ export function DeckEditor({
   allowBasics = mode !== 'sideboard',
   minMain: modeMin = LIMITED_MIN_MAIN_DECK_SIZE,
   rules,
-  ruleLines = NO_LINES,
+  game,
   seatOf,
   poolHead,
   searching = true,
@@ -339,6 +339,8 @@ export function DeckEditor({
   /** `build`'s top area is the search's answer, not the sideboard. */
   const results = build && searching;
   const minMain = rules?.minMain ?? modeMin;
+  /** What the pool's top right lists: the rules the deck is judged by and the room's game rules. */
+  const ruleLines = useMemo(() => deckAndGameLines({ deck: rules ?? {}, game: game ?? {} }), [rules, game]);
   /** Each card's copy limit and points under `rules`: what a search result shows and what a press there may add. */
   const ruleOf = useMemo(() => cardRuleOf(rules), [rules]);
   const [deck, setDeckState] = useState<Deck>(() => openDeck(savedDeck, mode, draftId, pool, allowBasics));

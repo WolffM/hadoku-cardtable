@@ -32,6 +32,7 @@ import { useChromeShell } from '@hadoku/ui-shell/chrome/shell';
 import { myChoice, rematchOf, SeriesSideboardPanel, startNextGame, useMatchExits, useSideboardInputs } from '../play/live/series/GameResultScreen.tsx';
 import { enterMatch } from '../play/live/matchStart.ts';
 import { roomFeed } from '@hadoku/game-ui/rooms/feed.ts';
+import type { RulesetGame } from '@hadoku/shared';
 import { tablesClient, type RoomTable, type SeatChoice, type TablesClient } from './tables.ts';
 import './TableSideboard.css';
 
@@ -47,9 +48,11 @@ export interface TableSideboardProps {
   refresh: unknown;
   /** Tests pass a client over a stub fetch. Production passes nothing. */
   tables?: TablesClient;
+  /** The room ruleset's game part, listed beside the pool with the deck's rules. */
+  game?: RulesetGame | undefined;
 }
 
-export function TableSideboard({ roomId, tableId, refresh, tables: given }: TableSideboardProps) {
+export function TableSideboard({ roomId, tableId, refresh, tables: given, game }: TableSideboardProps) {
   const tables = useMemo(() => given ?? tablesClient(), [given]);
   const [table, setTable] = useState<RoomTable | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -120,6 +123,7 @@ export function TableSideboard({ roomId, tableId, refresh, tables: given }: Tabl
         tables={tables}
         choice={choice}
         inputs={inputs}
+        game={game}
         title="Sideboard"
         refusal={refusal}
         exits={exits}

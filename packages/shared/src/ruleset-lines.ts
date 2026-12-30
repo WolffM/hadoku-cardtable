@@ -52,8 +52,8 @@ export function formatLine(format: DraftFormat): string {
   return `${format.title}, ${seats}: ${packsLine(format)}`;
 }
 
-/** Every line of {@link rulesetLines} but the draft's: the deck and game rules alone. */
-export function deckAndGameLines(ruleset: Ruleset | null | undefined): string[] {
+/** Every line of {@link rulesetLines} but the draft's: the deck and game rules alone (all a deck builder needs of them). */
+export function deckAndGameLines(ruleset: Pick<Ruleset, 'deck' | 'game'> | null | undefined): string[] {
   if (ruleset === null || ruleset === undefined) return [];
   const { deck, game } = ruleset;
   const lines: string[] = [];

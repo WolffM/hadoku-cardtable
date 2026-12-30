@@ -1236,7 +1236,7 @@ export function RoomTableScreen({ roomId, tableId, step, initial }: { roomId: st
       // The match's own frame (`MatchScreen.tsx`'s `.shell.shell--match`, one viewport tall), so
       // `.table-sideboard-frame` fills it as `.live` does and the panel is the in-game one's size.
       <div className="shell shell--match" data-testid="table-sideboard-page">
-        <TableSideboard key={`${stepTable.id}:${stepTable.series.games.length}`} roomId={roomId} tableId={stepTable.id} refresh={view} tables={client} />
+        <TableSideboard key={`${stepTable.id}:${stepTable.series.games.length}`} roomId={roomId} tableId={stepTable.id} refresh={view} tables={client} game={view?.settings.ruleset?.game} />
       </div>
     );
   }

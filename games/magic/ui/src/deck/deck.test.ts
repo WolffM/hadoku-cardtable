@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { serveNamedArt } from '../play/art.testing.ts';
 import { createElement, Profiler, useEffect, useRef, type ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { DEFAULT_RULESET, deckAndGameLines, type DraftCard } from '@hadoku/shared';
+import type { DraftCard } from '@hadoku/shared';
 import { draftCard } from '@hadoku/shared/draft-card.testing';
 import { choosesPrintings, parseDck } from '@hadoku/carddata/dck';
 import { basicLand, type Deck, deckFromDeckFile, moveToMain, moveToSideboard, setBasicLand, cardRequestOf, cardKey } from '@hadoku/deck';
@@ -303,12 +303,15 @@ describe('DeckEditor — limited', () => {
   });
 
   it('lists the room’s rules in the pool’s top right, and draws nothing there when the room changes none', () => {
-    const commander = { ...DEFAULT_RULESET, deck: { command: 'commander' as const, maxCopies: 1 }, game: {} };
-    render(createElement(DeckEditor, { mode: 'limited', draftId: DRAFT_ID, pool: POOL, ruleLines: deckAndGameLines(commander) }));
-    const listed = within(screen.getByTestId('pool-area')).getByTestId('deck-rule-lines');
-    expect(within(listed).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Commander decks', 'Singleton']);
+    const listed = (): string[] => within(within(screen.getByTestId('pool-area')).getByTestId('deck-rule-lines')).getAllByRole('listitem').map((li) => li.textContent!);
+    render(createElement(DeckEditor, { mode: 'limited', draftId: DRAFT_ID, pool: POOL, rules: { command: 'commander', maxCopies: 1 }, game: { startingLife: 30 } }));
+    expect(listed()).toEqual(['Starting life 30', 'Commander decks', 'Singleton']);
     cleanup();
-    render(createElement(DeckEditor, { mode: 'limited', draftId: DRAFT_ID, pool: POOL, ruleLines: deckAndGameLines(DEFAULT_RULESET) }));
+    // The sideboard step reads the same rules the same way.
+    render(createElement(DeckEditor, { mode: 'sideboard', draftId: DRAFT_ID, pool: POOL, rules: { maxCopies: 1 } }));
+    expect(listed()).toEqual(['Singleton']);
+    cleanup();
+    render(createElement(DeckEditor, { mode: 'limited', draftId: DRAFT_ID, pool: POOL, rules: {}, game: {} }));
     expect(screen.queryByTestId('deck-rule-lines')).toBeNull();
   });
 

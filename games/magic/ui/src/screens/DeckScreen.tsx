@@ -272,7 +272,7 @@ function PodDeckScreen({
           mode="limited"
           draftId={draftId}
           rules={ctx?.rules}
-          ruleLines={ctx?.ruleLines}
+          game={ctx?.game}
           pool={loaded.mine.pool}
           savedDeck={loaded.mine.deck}
           client={client}

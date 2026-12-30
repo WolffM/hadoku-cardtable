@@ -28,7 +28,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { magicGame, type DraftCard } from '@hadoku/shared';
+import { magicGame, type DraftCard, type RulesetGame } from '@hadoku/shared';
 import type { RoomTable as SharedRoomTable } from '@hadoku/shared';
 import { type EndedBy } from '@hadoku/forge-wire';
 import { parseDck } from '@hadoku/carddata/dck';
@@ -354,6 +354,7 @@ export function SideboardStep({
   tables,
   choice,
   inputs,
+  game,
 }: {
   roomId: string;
   /** This match's own table (`GameResultScreen`'s `findMyTable`) — a pod's table 2+, never `tables[0]` by default. */
@@ -362,6 +363,8 @@ export function SideboardStep({
   choice: SeatChoice;
   /** Read by `GameResultScreen` before it shows anything (`useSideboardInputs`). */
   inputs: { text: string | null; draftPool: DraftCard[] | null };
+  /** The room ruleset's game part, listed beside the pool with the deck's rules, as in the build. */
+  game: RulesetGame | undefined;
 }) {
   const { text, draftPool } = inputs;
   const draftId = choice.rules.kind === 'draft' ? choice.rules.draftId : null;
@@ -424,6 +427,7 @@ export function SideboardStep({
         allowBasics={draftId !== null}
         minMain={draftId !== null ? LIMITED_MIN_MAIN_DECK_SIZE : Math.min(CONSTRUCTED_LIMITS.minMainDeckSize, openingMain)}
         rules={choice.rules.deck}
+        game={game}
         onReady={onReady}
         readyState={readyState}
       />
@@ -451,12 +455,15 @@ export function SeriesSideboardPanel({
   refusal,
   exits,
   titleId,
+  game,
 }: {
   roomId: string;
   tableId: string | undefined;
   tables: TablesClient;
   choice: SeatChoice;
   inputs: { text: string | null; draftPool: DraftCard[] | null } | undefined;
+  /** The room ruleset's game part (`SideboardStep`'s). */
+  game: RulesetGame | undefined;
   title: string;
   dataResult?: GameOutcome;
   refusal: string | null;
@@ -478,7 +485,7 @@ export function SeriesSideboardPanel({
           <span className="live__sideboard-spacer" />
           {exits}
         </div>
-        {inputs !== undefined && <SideboardStep roomId={roomId} tableId={tableId} tables={tables} choice={choice} inputs={inputs} />}
+        {inputs !== undefined && <SideboardStep roomId={roomId} tableId={tableId} tables={tables} choice={choice} inputs={inputs} game={game} />}
       </div>
     </section>
   );
@@ -931,6 +938,7 @@ export function GameResultScreen({ match, roomId }: { match: LiveMatch; roomId: 
         tables={tables}
         choice={choice}
         inputs={sideboardInputs}
+        game={room?.settings.ruleset?.game}
         title={OUTCOME_TITLE[outcome]}
         dataResult={outcome}
         refusal={refusal}
