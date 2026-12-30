@@ -141,6 +141,7 @@
     "PUT /api/rooms/:id/scenario",
     "PUT /api/sounds/assignments/:cell",
     "PUT /api/sounds/marks",
+    "PUT /api/tables/rooms/:roomId/ai-deck",
     "PUT /api/tables/rooms/:roomId/deck",
     "PUT /api/trim/",
     "USE /api/client-events",
