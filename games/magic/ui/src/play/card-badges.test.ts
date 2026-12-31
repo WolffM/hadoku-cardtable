@@ -14,6 +14,7 @@ import { cardStateKey, DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
 
 import { follows, readSheet, readWith, styled, withoutComments } from '@hadoku/game-ui/css-source.testing.ts';
 
+import { setMotionChoices } from '@hadoku/ui-shell/motion';
 import { HIT_MS, loopPhase, UNLOCK_BEAT_MS } from './motion.ts';
 import { forgetCardWidths } from './card-size.ts';
 import { toBoardView } from './adapter.ts';
@@ -666,48 +667,88 @@ describe('§A.15 — a card’s state is drawn', () => {
   });
 
   /*
-   * The operator asked twice for tapping to turn the card instead of snapping it. One angle eases on the `<li>`
-   * (`--card-turn`) while the layout changes at once, so at every angle the drawn card has to fit the place the row
-   * already gave it: as wide as its face, no taller than a portrait card. A turn without its scale is 1.2× as wide
-   * at 45°, the overflow that took the first attempt off main. jsdom runs no transition, so each angle is set and read.
+   * The operator asked twice for tapping to turn the card instead of snapping it. The layout changes at once and the
+   * drawn card eases (`./turn.ts`, on the compositor), so at every angle it has to fit the place the row already gave
+   * it: as wide as its face, no taller than a portrait card. A turn without its scale is 1.2× as wide at 45°, the
+   * overflow that took the first attempt off main. jsdom runs no animation, so each turn's keyframes are read.
    */
-  it('turns through every angle inside its own place, and the overlays ride the drawn edges', () => {
-    const sheet = withoutComments(CARD_CSS);
-    expect(sheet, 'one angle, inherited by the face, the art and the overlays').toMatch(/@property --card-turn \{\s*syntax: '<angle>';\s*inherits: true;/);
-    expect(sheet, 'eased on the <li>').toMatch(/\.board-card \{[^}]*transition: --card-turn \d+ms/);
-    expect(sheet, 'card motion off: the snap').toMatch(/prefers-reduced-motion: reduce\) \{\s*\.board-card \{\s*transition: none;/);
+  type Started = { el: Element; pseudo: string | undefined; frames: Keyframe[]; options: KeyframeAnimationOptions };
+  /** Every turn `installTurns` starts while `run` changes the board: jsdom has no `animate` nor timeline, so they are stubbed, and the face is 100px wide. */
+  async function turnsDuring(run: () => unknown): Promise<Started[]> {
+    const started: Started[] = [];
+    const animate = vi.fn(function (this: Element, frames: Keyframe[], options: KeyframeAnimationOptions) {
+      started.push({ el: this, pseudo: options.pseudoElement ?? undefined, frames, options });
+      return { cancel: () => undefined, finished: new Promise(() => undefined), effect: null } as unknown as Animation;
+    });
+    Object.defineProperty(Element.prototype, 'animate', { value: animate, configurable: true, writable: true });
+    Object.defineProperty(document, 'timeline', { configurable: true, value: { currentTime: 0 } });
+    const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(100);
+    onTestFinished(() => {
+      delete (Element.prototype as Partial<Element>).animate;
+      Reflect.deleteProperty(document, 'timeline');
+      width.mockRestore();
+    });
+    run();
+    // A mutation's callback runs as a microtask, as it does before a frame is drawn.
+    await Promise.resolve();
+    return started;
+  }
+  /** Each keyframe's angle and its scales multiplied, off its `rotate()` and `scale()`s. */
+  const angleOf = (transform: string): number => Number(/rotate\(([-\d.e]+)deg\)/.exec(transform)?.[1]);
+  const scaleOf = (transform: string): number => [...transform.matchAll(/scale\(([-\d.e]+)\)/g)].reduce((at, m) => at * Number(m[1]), 1);
+  const shiftOf = (transform: string): number => Number(/translateY\((-?[\d.e]+)px\)/.exec(transform)?.[1] ?? 0);
+  const transformsOf = (turn: Started | undefined): string[] => (turn?.frames ?? []).map((f) => String(f.transform));
 
+  it('turns through every angle inside its own place, and the badges ride the drawn edges', async () => {
+    const sheet = withoutComments(CARD_CSS);
+    expect(sheet, 'no angle is animated in the style any more: the turn is the compositor\'s').not.toMatch(/--card-turn/);
     const css = styled(CANVAS_CSS);
     const r = 488 / 680;
-    const scaleOf = (transform: string): number => [...transform.matchAll(/scale\(([-\d.e]+)\)/g)].reduce((at, m) => at * Number(m[1]), 1);
-    const marginOf = (value: string): number => Number(/(-?[\d.e+-]+)%/.exec(value)?.[1] ?? 0) / 100;
     for (const tapped of [true, false]) {
-      const li = card(renderBoard(withState({ tapped, summoningSick: true })).container);
+      const { container, rerender } = renderBoard(withState({ tapped: !tapped, summoningSick: true }));
+      const turns = await turnsDuring(() => rerender(createElement(Board, { view: withState({ tapped, summoningSick: true }), boardLayout: 'type-separated' })));
+      const li = card(container);
       const face = li.querySelector(':scope > .board-card__face')!;
       const art = face.querySelector(':scope > .card')!;
       const marks = li.querySelector(':scope > .board-card__marks')!;
-      for (let deg = 0; deg <= 90; deg += 5) {
-        const at = { '--card-turn': `${deg}deg` };
+      const where = tapped ? 'tapping' : 'untapping';
+      // Only the art turns: a flyer's loop is the art's own `translate`, drawn in the face's frame, so a turned face swings it.
+      expect(turns.some((t) => t.el === face && t.pseudo === undefined), `${where}: the face never turns`).toBe(false);
+      expect(css(face, 'transform'), `${where}: nor at rest`).toMatch(/^(none)?$/);
+      const turn = turns.find((t) => t.el === art);
+      expect(turn?.options, `${where}: eased at the house's pace`).toMatchObject({ duration: 220, easing: 'cubic-bezier(0.3, 0.7, 0.3, 1)' });
+      const frames = transformsOf(turn);
+      expect([angleOf(frames[0]!), angleOf(frames.at(-1)!)], `${where}: from one rest to the other`).toEqual(tapped ? [0, 90] : [90, 0]);
+      const shifts = transformsOf(turns.find((t) => t.el === marks)).map(shiftOf);
+      expect(shifts, `${where}: the marks ride every frame`).toHaveLength(frames.length);
+      frames.forEach((transform, i) => {
+        const deg = angleOf(transform);
         const [c, s] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
-        // Only the art turns: a flyer's loop is the art's own `translate`, drawn in the face's frame, so a turned face swings it.
-        expect(readWith(css, face, 'transform', at), `${tapped ? 'tapping' : 'untapping'} at ${deg}°: the face never turns`).toMatch(/^(none)?$/);
         // The drawn card, in face widths: turned, the art is laid out r wide and 1 tall; upright, 1 wide and 1/r tall.
-        const scale = scaleOf(readWith(css, art, 'transform', at)) * (tapped ? r : 1);
+        const scale = scaleOf(transform) * (tapped ? r : 1);
         const [wide, tall] = [scale * (c + s / r), scale * (s + c / r)];
-        const where = `${tapped ? 'tapping' : 'untapping'} at ${deg}°`;
-        expect(wide, `${where}: as wide as the face`).toBeCloseTo(1, 4);
-        expect(tall, `${where}: no taller than a portrait card`).toBeLessThanOrEqual(1 / r + 1e-4);
-        expect(marginOf(readWith(css, marks, 'margin-top', at)), `${where}: the marks on the drawn top edge`).toBeCloseTo(((tapped ? r : 1 / r) - tall) / 2, 4);
-      }
+        expect(wide, `${where} at ${deg}°: as wide as the face`).toBeCloseTo(1, 4);
+        expect(tall, `${where} at ${deg}°: no taller than a portrait card`).toBeLessThanOrEqual(1 / r + 1e-4);
+        expect(shifts[i]! / 100, `${where} at ${deg}°: the marks on the drawn top edge`).toBeCloseTo(((tapped ? r : 1 / r) - tall) / 2, 4);
+      });
+      // Its last frame is where the style rests it, so nothing jumps as the turn lets go.
+      expect(css(art, 'transform'), `${where}: the rest`).toMatch(tapped ? /^translate\(-50%, -50%\) rotate\(90deg\)$/ : /^(none)?$/);
+      expect(scaleOf(frames.at(-1)!), `${where}: the last frame drawn at the rest's own size`).toBeCloseTo(1, 6);
       cleanup();
     }
+    // Card motion off: the snap, as a card mounted turned or upright rests.
+    setMotionChoices({ cardMotion: false });
+    onTestFinished(() => setMotionChoices({}));
+    const { rerender } = renderBoard(withState({ tapped: false }));
+    expect(await turnsDuring(() => rerender(createElement(Board, { view: withState({ tapped: true }), boardLayout: 'type-separated' }))), 'card motion off').toEqual([]);
+    expect(await turnsDuring(() => renderBoard(withState({ tapped: true }))), 'mounted turned').toEqual([]);
   });
 
   /*
    * The operator, 2026-12-10: *"Turn the overlays with the art."* What is drawn on the art is laid in the art's box and takes
    * the art's turn, at every angle and in either box; the face itself still never turns (above).
    */
-  it('what is drawn on the art turns with it in its box: the protection layer and the attacking flyer’s ring', () => {
+  it('what is drawn on the art turns with it in its box: the protection layer and the attacking flyer’s ring', async () => {
     const sheet = withoutComments(CARD_CSS);
     expect(sheet, 'one rule for every overlay on the art').toContain(
       ['.board-card > .board-card__face > .board-card__protection,', '.board-card > .board-card__face::before,', '.board-card[data-shimmer] > .board-card__face::after {'].join('\n'),
@@ -716,23 +757,28 @@ describe('§A.15 — a card’s state is drawn', () => {
     const before = (el: Element, property: string): string => getComputedStyle(el, '::before').getPropertyValue(property).trim();
     const percent = (value: string): number => Number(/(-?[\d.e+-]+)%/.exec(value)?.[1] ?? 0) / 100;
     const r = 488 / 680;
+    const state = (tapped: boolean) => withState({ tapped, attacking: tapped, keywords: ['Flying', 'Ward:1'] });
     for (const tapped of [true, false]) {
-      const li = card(renderBoard(withState({ tapped, attacking: tapped, keywords: ['Flying', 'Ward:1'] })).container);
+      const { container, rerender } = renderBoard(state(!tapped));
+      const turns = await turnsDuring(() => rerender(createElement(Board, { view: state(tapped), boardLayout: 'type-separated' })));
+      const li = card(container);
       expect(li.hasAttribute('data-flying') && li.dataset.protection === 'ward', 'a warded flyer').toBe(true);
       const face = li.querySelector(':scope > .board-card__face')!;
       const art = face.querySelector(':scope > .card')!;
       const layer = face.querySelector(':scope > .board-card__protection')!;
-      for (let deg = 0; deg <= 90; deg += 15) {
-        const at = { '--card-turn': `${deg}deg` };
-        const where = `${tapped ? 'tapping' : 'untapping'} at ${deg}°`;
-        // The art's turn, less the step that centres a turned art in its landscape box: an overlay's box is centred already.
-        const turn = readWith(css, art, 'transform', at).replace(/^translate\(-50%, -50%\)\s*/, '');
-        expect(readWith(css, layer, 'transform', at), `${where}: the layer takes the art's turn`).toBe(turn);
-        expect(percent(readWith(css, layer, 'top', at)), `${where}: the layer is as tall as the art`).toBeCloseTo(tapped ? (1 - 1 / r) / 2 : 0, 4);
-        expect(percent(readWith(css, layer, 'left', at)), `${where}: and as wide`).toBeCloseTo(tapped ? (1 - r) / 2 : 0, 4);
-        if (!tapped) continue;
-        expect(readWith(before, face, 'transform', at), `${where}: the ring takes the art's turn`).toBe(turn);
-        expect(readWith(before, face, 'top', at), `${where}: the ring stands 4px off the art`).toMatch(/- 4px\)$/);
+      const where = tapped ? 'tapping' : 'untapping';
+      // The art's turn, less the step that centres a turned art in its landscape box: an overlay's box is centred already.
+      const turn = transformsOf(turns.find((t) => t.el === art)).map((t) => t.replace(/^translate\(-50%, -50%\)\s*/, ''));
+      expect(turn.length, `${where}: the art turns`).toBeGreaterThan(2);
+      expect(transformsOf(turns.find((t) => t.el === layer)), `${where}: the layer takes the art's turn`).toEqual(turn);
+      expect(transformsOf(turns.find((t) => t.el === face && t.pseudo === '::before')), `${where}: the ring takes the art's turn`).toEqual(turn);
+      // At rest, laid in the art's own box: as tall and as wide as it, in either box.
+      expect(css(layer, 'transform'), `${where}: the layer rests turned with the art`).toMatch(tapped ? /^rotate\(90deg\)$/ : /^(none)?$/);
+      expect(percent(css(layer, 'top')), `${where}: the layer is as tall as the art`).toBeCloseTo(tapped ? (1 - 1 / r) / 2 : 0, 4);
+      expect(percent(css(layer, 'left')), `${where}: and as wide`).toBeCloseTo(tapped ? (1 - r) / 2 : 0, 4);
+      if (tapped) {
+        expect(readWith(before, face, 'transform', {}), `${where}: the ring rests turned with the art`).toBe('rotate(90deg)');
+        expect(readWith(before, face, 'top', {}), `${where}: the ring stands 4px off the art`).toMatch(/- 4px\)$/);
       }
       cleanup();
     }

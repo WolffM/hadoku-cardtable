@@ -258,6 +258,7 @@ import { heldValues } from './live/damage-hold.ts';
 import type { PT } from './live/pt-impact.ts';
 import { addWork } from './live/work-meter.ts';
 import { pinFlight } from './flight.ts';
+import { installTurns } from './turn.ts';
 import { installPlaced } from './live/placed.ts';
 import { closeUp, DEPARTURE_MAX_MS, departuresOf, installDepartures, type Departure } from './live/departures.ts';
 import { CommanderMarks, commanderTaxes, LibraryCount, ManaPool, PlayerCounters, PlayerFace, SeatStatus, type SeatCounters } from './seat.tsx';
@@ -838,6 +839,8 @@ export const Board = memo(function Board({
   }, [rolls, view]);
   // A flyer's every part on one clock, however late it was mounted (`./flight.ts`).
   useLayoutEffect(() => (root.current === null ? undefined : pinFlight(root.current)), []);
+  // A card's quarter turn, eased on the compositor as its state changes (`./turn.ts`).
+  useLayoutEffect(() => (root.current === null ? undefined : installTurns(root.current)), []);
   useLayoutEffect(() => {
     numbers.current?.notify(view, revealed ?? undefined);
   }, [view, revealed]);

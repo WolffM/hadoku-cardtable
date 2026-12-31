@@ -245,8 +245,8 @@ forgeTest(titled('a card piled behind a tapped card is drawn upright: only its o
   await expect(card(b!), 'the card behind it is not').not.toHaveAttribute('data-tapped');
   const turned = (id: string) =>
     page.evaluate(async (cid) => {
-      // Read at the end of the card's turn (`card-badges.css` eases it), never mid-way.
-      await Promise.all(document.querySelector(`li.board-card[data-card-id="${cid}"]`)!.getAnimations().map((a) => a.finished));
+      // Read at the end of the card's turn (`turn.ts` eases it), never mid-way.
+      await Promise.all(document.querySelector(`li.board-card[data-card-id="${cid}"]`)!.getAnimations({ subtree: true }).filter((a) => a.id === 'card-turn').map((a) => a.finished));
       const face = document.querySelector(`li.board-card[data-card-id="${cid}"] > .board-card__face > .card`)!;
       const t = getComputedStyle(face).transform;
       // A quarter turn: the matrix's a and d are ~0, b and c are ±1. Upright: none, or the identity.
@@ -315,8 +315,8 @@ forgeTest(titled('a box drawn over four lands taps those four and no others, and
   // above reads it, so the visual turn is proven, not just the state that is supposed to cause it.
   const turnedNow = (id: string) =>
     page.evaluate(async (cid) => {
-      // Each one's turn started at the release (`card-badges.css` eases it): read where it ends.
-      await Promise.all(document.querySelector(`li.board-card[data-card-id="${cid}"]`)?.getAnimations().map((a) => a.finished) ?? []);
+      // Each one's turn started at the release (`turn.ts` eases it): read where it ends.
+      await Promise.all(document.querySelector(`li.board-card[data-card-id="${cid}"]`)?.getAnimations({ subtree: true }).filter((a) => a.id === 'card-turn').map((a) => a.finished) ?? []);
       const face = document.querySelector(`li.board-card[data-card-id="${cid}"] > .board-card__face > .card`);
       if (face === null) return false;
       const t = getComputedStyle(face).transform;

@@ -1,13 +1,14 @@
 /**
  * Tapping and untapping turn the card instead of snapping it (the operator asked twice). The layout changes at once,
- * as it always did; only the drawn card moves, one angle (`--card-turn`, `card-badges.css`) eased on its `<li>`.
+ * as it always did; only the drawn card moves, its parts' `transform`s eased together on the compositor (`turn.ts`,
+ * each animation's `id` `card-turn`; the angle is read off the art's own matrix).
  * The first attempt turned the art without shrinking it and the card hung out of a one-card battlefield for five
  * frames (`table-fit.spec.ts`), so this reads the drawn card on every frame of each turn, on both screens: inside the
  * place the row keeps for it (its `<li>`'s width, a portrait card's height), inside the battlefield, and the
  * battlefield never scrolling.
  *
  * Each turn is stepped by the page's own clock, a fixed slice a frame, so a slow runner's frames still see every stage
- * of it; the spec waits on the turn's own `finished` (`getAnimations()`), never a sleep. With card motion off, by the
+ * of it; the spec waits on the turn's own `finished` (`getAnimations({ subtree: true })`), never a sleep. With card motion off, by the
  * system's setting or by the player's switch, there is no turn to see: no frame between upright and turned.
  *
  * Scenario: `bolt-player` (alice's one Mountain, alone in its row, Main 1 with a Bolt in hand: tapping it floats
@@ -52,8 +53,8 @@ async function watchTurns(page: Page, id: number): Promise<void> {
         const zone = li?.closest<HTMLElement>('[data-zone="battlefield"]');
         if (li != null && art != null && zone != null) {
           // The turn runs on this page's frames, a fixed slice each: paused where it was first seen, then stepped.
-          for (const a of li.getAnimations()) {
-            if (!(a instanceof CSSTransition) || a.transitionProperty !== '--card-turn') continue;
+          for (const a of li.getAnimations({ subtree: true })) {
+            if (a.id !== 'card-turn') continue;
             if (!w.__turn.held.has(a)) {
               w.__turn.held.add(a);
               a.pause();
@@ -78,7 +79,7 @@ async function watchTurns(page: Page, id: number): Promise<void> {
           if (out(drawn, place)) misses.push(`outside its place: drawn ${box(drawn)}, place ${box(place)}`);
           if (out(drawn, zone.getBoundingClientRect())) misses.push(`outside the battlefield: drawn ${box(drawn)}, battlefield ${box(zone.getBoundingClientRect())}`);
           if (zone.scrollWidth > zone.clientWidth + 1 || zone.scrollHeight > zone.clientHeight + 1) misses.push(`the battlefield scrolls: ${zone.scrollWidth}×${zone.scrollHeight} in ${zone.clientWidth}×${zone.clientHeight}`);
-          w.__turn.samples.push({ frame: w.__frameNo ?? -1, turn: parseFloat(style.getPropertyValue('--card-turn')), misses });
+          w.__turn.samples.push({ frame: w.__frameNo ?? -1, turn: (() => { const t = getComputedStyle(art).transform; const m = t === 'none' || t === '' ? new DOMMatrix() : new DOMMatrix(t); return Math.round(Math.atan2(m.b, m.a) * 1800 / Math.PI) / 10; })(), misses });
         }
         requestAnimationFrame(tick);
       };
@@ -95,12 +96,15 @@ const restartWatch = (page: Page): Promise<void> => page.evaluate(() => void ((w
 async function turnSeen(page: Page, id: number): Promise<{ rest: string; mid: number[]; frames: number; misses: string[]; running: number }> {
   return page.evaluate(async (cardId) => {
     const li = document.querySelector<HTMLElement>(`[data-zone="battlefield"] [data-board-card="${cardId}"]`)!;
-    const turns = li.getAnimations().filter((a) => a instanceof CSSTransition && a.transitionProperty === '--card-turn');
+    const turns = li.getAnimations({ subtree: true }).filter((a) => a.id === 'card-turn');
     await Promise.all(turns.map((a) => a.finished));
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
     const { samples } = (window as unknown as { __turn: Watch }).__turn;
     return {
-      rest: getComputedStyle(li).getPropertyValue('--card-turn').trim(),
+      rest: (() => {
+        const art = li.querySelector(':scope > .board-card__face > .card')!;
+        return `${(() => { const t = getComputedStyle(art).transform; const m = t === 'none' || t === '' ? new DOMMatrix() : new DOMMatrix(t); return Math.round(Math.atan2(m.b, m.a) * 1800 / Math.PI) / 10; })()}deg`;
+      })(),
       mid: [...new Set(samples.filter((s) => s.turn > 0.5 && s.turn < 89.5).map((s) => Math.round(s.turn)))],
       frames: samples.length,
       misses: samples.flatMap((s) => s.misses.map((m) => `f${s.frame} ${Math.round(s.turn)}°: ${m}`)).slice(0, 12),

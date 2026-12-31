@@ -599,8 +599,8 @@
   position: absolute;
   z-index: -1;
   right: 14%;
-  /* Under the drawn art's bottom edge at every angle of its turn: not turned with it, the lift is up the screen. */
-  bottom: calc((1 - (488 * sin(var(--card-turn)) + 680 * cos(var(--card-turn))) / (488 * cos(var(--card-turn)) + 680 * sin(var(--card-turn))) / var(--card-box)) * 50%);
+  /* Under the drawn art's bottom edge, turned or not (`./turn.ts` holds it there through a turn): never turned with it, the lift is up the screen. */
+  bottom: 0;
   left: 14%;
   height: 5px;
   border-radius: 50%;
@@ -752,18 +752,8 @@
 .board-card__type-pill {
   position: absolute;
   z-index: var(--z-card-badge, 1);
-  /* 58.5% upright, 35% turned (clear of the P/T badge and a pile's count), eased by the turn itself. */
-  /*
-   * The share is of the card as it is DRAWN at the angle, not of its box: the box snaps to its new shape as a
-   * turn starts while the art is still drawn at the old one, and the badges' `margin-block` (below) already
-   * lays every badge from the drawn card's top. The drawn card is `R` of the face's width tall, the box
-   * `--card-box` of it, so the drawn height is `R / --card-box` of the box's; at rest the two agree.
-   */
-  top: calc(
-    (100% - var(--pile-fan)) * (0.585 - 0.235 * sin(var(--card-turn))) *
-      (680 * cos(var(--card-turn)) + 488 * sin(var(--card-turn))) / (488 * cos(var(--card-turn)) + 680 * sin(var(--card-turn))) /
-      var(--card-box)
-  );
+  /* 58.5% upright, 35% turned (clear of the P/T badge and a pile's count); `./turn.ts` carries it between them on the drawn card. */
+  top: calc((100% - var(--pile-fan)) * var(--pill-share));
   /* Centred on that line by `transform`, never `translate`, which a flyer's rest replaces (this file's overlay rule). */
   transform: translateY(-50%);
   left: 4px;
@@ -1227,11 +1217,10 @@
  * 11px.
  */
 .board-card:is([data-tapped]:not([data-untapped-pending]), [data-tapped-pending], [data-attacking]:not([data-vigilant])) {
-  --card-turn: 90deg;
-  --card-box: calc(488 / 680);
   --art-inset-block: calc((1 - 680 / 488) * 50%);
   --art-inset-inline: calc((1 - 488 / 680) * 50%);
-  --art-turn: var(--card-turn-drawn) scale(calc(680 / 488));
+  --art-turn: rotate(90deg);
+  --pill-share: 0.35;
   margin-block: calc((680 / 488 - 488 / 680) / 2 * (100% - var(--pile-fan)));
 }
 
@@ -1254,30 +1243,17 @@
   top: 50%;
   left: 50%;
   width: calc(100% * 488 / 680);
-  transform: translate(-50%, -50%) var(--card-turn-drawn) scale(calc(680 / 488));
+  transform: translate(-50%, -50%) var(--art-turn);
 }
 
-/* The turn: `--card-turn` eases 0 ↔ 90deg on the `<li>`, scaled to the face's width and the row's height (table-fit), overlays on its
- * edges. Only the art turns, in the landscape box or the portrait one, never the face: a flyer's loop is the art's own `translate`,
- * drawn in its face's frame, so a turned face would swing the loop a quarter on the first frame of an untap. Motion off: a snap. */
-@property --card-turn {
-  syntax: '<angle>';
-  inherits: true;
-  initial-value: 0deg;
-}
-
+/* The two places a card rests in, and nothing between: `./turn.ts` eases a card from one to the other on the compositor, every part
+ * that follows the art with it. Only the art turns, in the landscape box or the portrait one, never the face: a flyer's loop is the
+ * art's own `translate`, drawn in its face's frame, so a turned face would swing the loop a quarter on the first frame of an untap. */
 .board-card {
-  --card-turn: 0deg;
-  --card-box: calc(680 / 488);
-  --card-turn-drawn: rotate(var(--card-turn)) scale(calc(488 / (488 * cos(var(--card-turn)) + 680 * sin(var(--card-turn)))));
   --art-inset-block: 0%;
   --art-inset-inline: 0%;
-  --art-turn: var(--card-turn-drawn);
-  transition: --card-turn 220ms var(--ease-house, ease-out);
-}
-
-.board-card > .board-card__face > .card {
-  transform: var(--card-turn-drawn);
+  --art-turn: none;
+  --pill-share: 0.585;
 }
 
 /* What is drawn on the art (the protection layer, a flying attacker's ring, the doom mark, the cast-forbidden veil, the shimmer) is
@@ -1288,16 +1264,6 @@
 .board-card[data-shimmer] > .board-card__face::after {
   inset: calc(var(--art-inset-block) - var(--overlay-out, 0px)) calc(var(--art-inset-inline) - var(--overlay-out, 0px));
   transform: var(--art-turn);
-}
-
-.board-card > :is(.board-card__marks, .board-card__counters, .board-card__tags, .board-card__relations, .board-card__pt, .board-card__picked, .board-card__type-pill) {
-  margin-block: calc((var(--card-box) - (680 * cos(var(--card-turn)) + 488 * sin(var(--card-turn))) / (488 * cos(var(--card-turn)) + 680 * sin(var(--card-turn)))) / 2 * (100% - var(--pile-fan)));
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .board-card {
-    transition: none;
-  }
 }
 
 :root[data-layout='portrait'] [data-testid$='-lands'] > .board-card {

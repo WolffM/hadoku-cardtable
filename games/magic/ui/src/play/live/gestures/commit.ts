@@ -251,16 +251,52 @@ export function landsInBox(match: LiveMatch, rect: Rect, root: ParentNode): Land
 export const TAPPED_PENDING_ATTR = 'data-tapped-pending';
 export const UNTAPPED_PENDING_ATTR = 'data-untapped-pending';
 
-/** Mark every id's own board element pending-tapped (or pending-untapped), all at once — the box's release, before Forge confirms any of them. */
-export function markTapPending(root: ParentNode, ids: readonly number[], tap: boolean): void {
-  for (const id of ids) cardBox(root, id)?.setAttribute(tap ? TAPPED_PENDING_ATTR : UNTAPPED_PENDING_ATTR, '');
+/** A confirmed land whose mark waits for React to draw its `data-tapped`: what drops the mark then. */
+const awaitingDrawn = new WeakMap<Element, MutationObserver>();
+
+function unmark(el: HTMLElement): void {
+  awaitingDrawn.get(el)?.disconnect();
+  awaitingDrawn.delete(el);
+  el.removeAttribute(TAPPED_PENDING_ATTR);
+  el.removeAttribute(UNTAPPED_PENDING_ATTR);
 }
 
-/** Drop the pending mark off one id: Forge confirmed it (its own `data-tapped` now carries it) or the sweep gave up on it. */
+/** Mark every id's own board element pending-tapped (or pending-untapped), all at once — the box's release, before Forge confirms any of them. */
+export function markTapPending(root: ParentNode, ids: readonly number[], tap: boolean): void {
+  for (const id of ids) {
+    const el = cardBox(root, id);
+    if (el === null) continue;
+    unmark(el);
+    el.setAttribute(tap ? TAPPED_PENDING_ATTR : UNTAPPED_PENDING_ATTR, '');
+  }
+}
+
+/** Drop the pending mark off one id: the sweep gave up on it. */
 export function clearTapPending(root: ParentNode, id: number): void {
   const el = cardBox(root, id);
-  el?.removeAttribute(TAPPED_PENDING_ATTR);
-  el?.removeAttribute(UNTAPPED_PENDING_ATTR);
+  if (el !== null) unmark(el);
+}
+
+/**
+ * Drop the pending mark off a land Forge has confirmed `tapped`, once its own
+ * `data-tapped` draws it. The frame that confirms it arrives before React has
+ * committed it, and a mark dropped in between draws the land upright for that
+ * moment: a turn cut short and begun again. A mutation's callback runs before
+ * the frame is drawn, so the mark goes as `data-tapped` comes.
+ */
+export function clearTapPendingWhenDrawn(root: ParentNode, id: number, tapped: boolean): void {
+  const el = cardBox(root, id);
+  if (el === null) return;
+  if (el.hasAttribute('data-tapped') === tapped) {
+    unmark(el);
+    return;
+  }
+  awaitingDrawn.get(el)?.disconnect();
+  const observer = new MutationObserver(() => {
+    if (el.hasAttribute('data-tapped') === tapped) unmark(el);
+  });
+  observer.observe(el, { attributes: true, attributeFilter: ['data-tapped'] });
+  awaitingDrawn.set(el, observer);
 }
 
 /** This seat's own battlefield, off the view. */

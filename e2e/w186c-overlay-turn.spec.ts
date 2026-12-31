@@ -5,7 +5,7 @@
  * The operator, 2026-12-10: *"Turn the overlays with the art."* Since the face stopped turning (a flyer's loop
  * jumped on every untap, `fly-jump.spec.ts`) only the art eased a quarter turn, and every overlay laid in the
  * face's box snapped to the new orientation on the first frame. Now each is laid in the art's box and takes the
- * art's `transform` (`card-badges.css`, `--art-turn`), while its own loop stays on `translate`, in the face's
+ * art's `transform` (`card-badges.css`'s `--art-turn` at rest, `turn.ts`'s keyframes between), while its own loop stays on `translate`, in the face's
  * frame, as the art's does; the face itself is never transformed.
  *
  * Scenario `tr-protection`: alice's Main Phase 1 with Owlin Shieldmage (flying, ward) untapped. At her
@@ -53,8 +53,8 @@ async function watchOverlays(page: Page, id: number): Promise<void> {
         const face = li?.querySelector<HTMLElement>(':scope > .board-card__face');
         const art = face?.querySelector(':scope > .card');
         if (li != null && face != null && art != null) {
-          for (const a of li.getAnimations()) {
-            if (!(a instanceof CSSTransition) || a.transitionProperty !== '--card-turn') continue;
+          for (const a of li.getAnimations({ subtree: true })) {
+            if (a.id !== 'card-turn') continue;
             if (!w.__ov.held.has(a)) {
               w.__ov.held.add(a);
               a.pause();
@@ -81,7 +81,7 @@ async function watchOverlays(page: Page, id: number): Promise<void> {
           const ringStyle = getComputedStyle(face, '::before');
           const ring = li.hasAttribute('data-attacking') && ringStyle.content !== 'none' && ringStyle.content !== 'normal';
           if (ring) read('ring', ringStyle, 4);
-          w.__ov.samples.push({ turn: parseFloat(getComputedStyle(li).getPropertyValue('--card-turn')), ring, misses });
+          w.__ov.samples.push({ turn: (() => { const t = getComputedStyle(art).transform; const m = t === 'none' || t === '' ? new DOMMatrix() : new DOMMatrix(t); return Math.round(Math.atan2(m.b, m.a) * 1800 / Math.PI) / 10; })(), ring, misses });
         }
         requestAnimationFrame(tick);
       };
@@ -97,11 +97,14 @@ const restartWatch = (page: Page): Promise<void> => page.evaluate(() => void ((w
 async function turnSeen(page: Page, id: number): Promise<{ rest: string; mid: number[]; frames: number; ringFrames: number; misses: string[] }> {
   return page.evaluate(async (cardId) => {
     const li = document.querySelector<HTMLElement>(`[data-zone="battlefield"] [data-board-card="${cardId}"]`)!;
-    await Promise.all(li.getAnimations().filter((a) => a instanceof CSSTransition && a.transitionProperty === '--card-turn').map((a) => a.finished));
+    await Promise.all(li.getAnimations({ subtree: true }).filter((a) => a.id === 'card-turn').map((a) => a.finished));
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
     const { samples } = (window as unknown as { __ov: Watch }).__ov;
     return {
-      rest: getComputedStyle(li).getPropertyValue('--card-turn').trim(),
+      rest: (() => {
+        const art = li.querySelector(':scope > .board-card__face > .card')!;
+        return `${(() => { const t = getComputedStyle(art).transform; const m = t === 'none' || t === '' ? new DOMMatrix() : new DOMMatrix(t); return Math.round(Math.atan2(m.b, m.a) * 1800 / Math.PI) / 10; })()}deg`;
+      })(),
       mid: [...new Set(samples.filter((s) => s.turn > 0.5 && s.turn < 89.5).map((s) => Math.round(s.turn)))],
       frames: samples.length,
       ringFrames: samples.filter((s) => s.ring).length,

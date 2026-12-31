@@ -17,8 +17,8 @@
  * unchanged — but the DRAWN state no longer waits on it. Every boxed land
  * gets `./commit.ts`'s `data-tapped-pending` at the release, all of them at
  * once (`card.css`'s tapped selector draws it the same as a real
- * `data-tapped`); `pumpTaps` drops the mark off a land the moment its real
- * `Tapped` arrives, and `endTapSweep` drops it off whatever the sweep never
+ * `data-tapped`); `pumpTaps` drops the mark off a land as React draws its
+ * real `Tapped`, and `endTapSweep` drops it off whatever the sweep never
  * reached.
  *
  * ### and untaps them
@@ -36,7 +36,7 @@
 import { landsOffered, selectCard, type LiveMatch } from '../match.ts';
 import { declaringCombat } from '../combat.ts';
 import { viewerOf } from '../../board-view.ts';
-import { clearTapPending, markTapPending } from './commit.ts';
+import { clearTapPending, clearTapPendingWhenDrawn, markTapPending } from './commit.ts';
 
 /** How long a box's tap sweep may sit with no land tapping before the rest of it is dropped. */
 const TAP_SWEEP_MS = 5000;
@@ -60,13 +60,23 @@ export function createTapSweep({ canvas, match }: { canvas: HTMLElement; match: 
   let tapTimer: ReturnType<typeof setTimeout> | null = null;
 
   /**
+   * Drop a land's optimistic mark: at once if Forge has not turned it, or as
+   * React draws the turn Forge confirmed, so it is never drawn upright between.
+   */
+  function unmark(id: number): void {
+    const land = (viewerOf(match.view)?.battlefield ?? []).find((c) => c.id === id);
+    if (land !== undefined && land.tapped === tapTo) clearTapPendingWhenDrawn(canvas, id, tapTo);
+    else clearTapPending(canvas, id);
+  }
+
+  /**
    * The sweep is over, however it ended: every land still in it — queued, or
    * the one just sent — had its optimistic pending mark cleared.
    * A land the sweep never reaches is cleared here too.
    */
   function endTapSweep(): void {
-    for (const id of tapQueue) clearTapPending(canvas, id);
-    if (tapSent !== null) clearTapPending(canvas, tapSent);
+    for (const id of tapQueue) unmark(id);
+    if (tapSent !== null) unmark(tapSent);
     tapQueue = [];
     tapSent = null;
     tapInput = null;
@@ -97,15 +107,15 @@ export function createTapSweep({ canvas, match }: { canvas: HTMLElement; match: 
       const sent = mine.find((c) => c.id === tapSent);
       // Not turned on the board yet: Forge has not answered that click.
       if (sent !== undefined && sent.tapped !== tapTo) return;
-      // Forge's own `data-tapped` now carries it: the optimistic mark has done its job.
-      clearTapPending(canvas, tapSent);
+      // Forge's own `data-tapped` carries it now, or as soon as React draws it: the optimistic mark has done its job.
+      unmark(tapSent);
       tapSent = null;
     }
     while (tapQueue.length > 0) {
       const next = tapQueue[0]!;
       const land = mine.find((c) => c.id === next);
       if (land === undefined || land.tapped === tapTo) {
-        clearTapPending(canvas, next);
+        unmark(next);
         tapQueue.shift();
         continue;
       }
