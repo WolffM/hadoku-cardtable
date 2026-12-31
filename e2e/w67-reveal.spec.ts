@@ -11,12 +11,13 @@
  * not as a notice either: the board draws the Genju where it is — on top of alice's library, then in
  * her hand, face up on bob's screen too — and alice reaches her main phase with her priority live.
  *
- * The trigger. A trigger's one ability is not a question. Forge asks `getAbilityToPlay` for every
- * trigger it puts on the stack (`PlaySpellAbility.chooseOptionalAdditionalCosts`), with that trigger
+ * The trigger. A trigger's one ability is not a question. Forge asked `getAbilityToPlay` for every
+ * trigger it put on the stack (`PlaySpellAbility.chooseOptionalAdditionalCosts`), with that trigger
  * as the only option; the browser used to answer it, one round trip per trigger (43–107 ms on the
- * CI runners, the player's RTT in production) with Forge's game thread parked until then. The server
- * answers it now, and the offer never reaches the wire: the trigger resolves (alice loses 1 life for
- * the revealed Genju) with nothing asked of alice. Then she drags the Genju (an Aura) onto her
+ * CI runners, the player's RTT in production) with Forge's game thread parked until then, and then the
+ * server did. Since upstream e49763fc524 (#13498) Forge asks nothing for a trigger
+ * (`PlaySpellAbility.java:99`): the trigger resolves (alice loses 1 life for the revealed Genju) with
+ * nothing asked of anyone. Then she drags the Genju (an Aura) onto her
  * battlefield and clicks her Mountain as its target: her own click is still hers, and the log still
  * says what she played.
  */
@@ -106,7 +107,7 @@ forgeTest(titled("Dark Confidant's reveal is drawn on the board on both screens,
   for (const r of [...asked, ...wired, ...answered]) {
     console.log(`[w67-reveal] upkeep ${String(r.evt)} ${String(r.callId ?? '')} ${r.ms === undefined ? '' : `${String(r.ms)} ms`} ${String(r.why ?? '')}`.trim());
   }
-  expect(asked.length, 'Forge asked getAbilityToPlay for the Confidant trigger').toBeGreaterThan(0);
+  expect(asked.map((r) => String(r.callId)), 'Forge asks nothing for the Confidant trigger').toEqual([]);
   expect(
     wired.map((r) => String(r.callId)),
     "a getAbilityToPlay for the trigger's one ability reached alice's browser — a round trip the server should have answered",

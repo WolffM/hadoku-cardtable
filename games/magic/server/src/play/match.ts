@@ -360,6 +360,10 @@ export class Match extends HostedMatch<BridgeLine, BridgeCommand> {
 			this.graceTimer = setTimeout(() => {
 				this.graceTimer = null;
 				this.syncClock();
+				// The grace rides the roster's clock readings (`seatIdentities`), and its end changes them
+				// even when no clock starts with it: a seat nobody came to that nothing waits on stays held,
+				// and `syncClock` tells the roster only when a clock moved.
+				this.game.tellRoster();
 			}, left);
 			this.graceTimer.unref();
 		}

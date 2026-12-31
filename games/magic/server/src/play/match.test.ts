@@ -5629,6 +5629,20 @@ describe('the chess clock (MatchSpec.clockMs)', () => {
 			expect(h.match.clockLeft()![1]).toBe(60_000);
 		});
 
+		it('tells both screens the grace is over even when no clock starts at its end: the waited-on seat is already running', () => {
+			// clock-start.spec's 'ready' red: alice won the coin toss and was at her game, so her clock
+			// ran inside the grace; bob never came, nothing was waiting on him, and at the grace's end no
+			// clock moved, so nothing re-told the roster and alice's screen kept drawing bob's held.
+			vi.useFakeTimers();
+			const h = clocked([600_000, 600_000]);
+			waitingOnSeat0(h);
+			h.match.seatConnected(0);
+			expect(h.told.at(-1)![1]!.clock, "bob's clock is told held inside the grace").toMatchObject({ grace: true });
+			vi.advanceTimersByTime(NEW_GAME_CLOCK_GRACE_MS);
+			expect(h.told.at(-1)![1]!.clock, 'the grace ended: told without it').not.toHaveProperty('grace');
+			expect(h.told.at(-1)![0]!.clock, 'alice still runs').toMatchObject({ running: true });
+		});
+
 		it('starts the seat the game is waiting on the instant the grace ends', () => {
 			vi.useFakeTimers();
 			const h = clocked([60_000, 60_000]);
