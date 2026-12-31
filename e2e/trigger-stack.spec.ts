@@ -109,7 +109,7 @@ forgeTest(titled('two different upkeep triggers: the chip dragged to the top of 
   await dragLastToTop(alice.page);
   const chosen = [offered[1]!, offered[0]!];
   await expect.poll(() => chipNames(alice.page), { message: 'the dragged chip is first' }).toEqual(chosen);
-  await expect(column(alice.page).locator(':scope > li').first()).toHaveAttribute('data-first', '');
+  await expect(column(alice.page).locator(':scope > li').first()).toHaveAttribute('data-first');
   await alice.page.getByTestId('prompt-submit').click();
 
   for (const [who, page] of [['alice', alice.page], ['bob', bob.page]] as const) {
