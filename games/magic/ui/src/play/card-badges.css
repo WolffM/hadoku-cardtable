@@ -753,8 +753,19 @@
   position: absolute;
   z-index: var(--z-card-badge, 1);
   /* 58.5% upright, 35% turned (clear of the P/T badge and a pile's count), eased by the turn itself. */
-  top: calc((100% - var(--pile-fan)) * (0.585 - 0.235 * sin(var(--card-turn))));
-  translate: 0 -50%;
+  /*
+   * The share is of the card as it is DRAWN at the angle, not of its box: the box snaps to its new shape as a
+   * turn starts while the art is still drawn at the old one, and the badges' `margin-block` (below) already
+   * lays every badge from the drawn card's top. The drawn card is `R` of the face's width tall, the box
+   * `--card-box` of it, so the drawn height is `R / --card-box` of the box's; at rest the two agree.
+   */
+  top: calc(
+    (100% - var(--pile-fan)) * (0.585 - 0.235 * sin(var(--card-turn))) *
+      (680 * cos(var(--card-turn)) + 488 * sin(var(--card-turn))) / (488 * cos(var(--card-turn)) + 680 * sin(var(--card-turn))) /
+      var(--card-box)
+  );
+  /* Centred on that line by `transform`, never `translate`, which a flyer's rest replaces (this file's overlay rule). */
+  transform: translateY(-50%);
   left: 4px;
   right: calc(4px + var(--pile-fan));
   padding: 0 4px;
