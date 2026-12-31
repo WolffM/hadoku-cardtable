@@ -10,6 +10,7 @@ import { afterMarked, assignBlock, clickCard, combatAimer, removeBlock } from '.
 import { attackAssignment, isBlockAssignment, isMarked, ownBlocker } from '../combat.ts';
 import { viewerOf } from '../../board-view.ts';
 import { cardBox } from '../board-dom.ts';
+import { ATTACKING_PENDING_ATTR, markAttackPending } from './pending.ts';
 import { cardElements, cardIdUnder, targetUnder } from './targets.ts';
 import type { DragState, DropTarget } from './types.ts';
 import { playRole } from '@hadoku/game-ui/sound/index.ts';
@@ -45,7 +46,7 @@ export function aimedTarget(match: LiveMatch, source: number | null, node: Event
 }
 
 /** Everything a release can mean. */
-export function commitDrag(match: LiveMatch, drag: DragState, node: EventTarget | null): void {
+export function commitDrag(match: LiveMatch, drag: DragState, node: EventTarget | null, root: ParentNode): void {
   const source = drag.source !== null && boardInteraction(match).selectable.has(drag.source) ? drag.source : null;
   const target = aimedTarget(match, source, node);
 
@@ -86,7 +87,7 @@ export function commitDrag(match: LiveMatch, drag: DragState, node: EventTarget 
    * defender is already the marked one, the attacker's click is all it takes.
    */
   if (source !== null && target.kind !== 'stack' && attackAssignment(match, source, target) !== null) {
-    attackWith(match, [source], target);
+    attackWith(match, [source], target, root);
     return;
   }
   // Forge's own `max`: one thing wanted, so the drop is the thing meant.
@@ -103,14 +104,14 @@ export function commitDrag(match: LiveMatch, drag: DragState, node: EventTarget 
  * that creature's own click (`clickCard`): an attacker declared against the current defender or
  * called back, a blocker taken out of combat. A press anywhere else sends nothing.
  */
-export function commitAim(match: LiveMatch, ids: readonly number[], node: EventTarget | null): void {
+export function commitAim(match: LiveMatch, ids: readonly number[], node: EventTarget | null, root: ParentNode): void {
   const [first] = ids;
   if (first === undefined) return;
   const target = aimedTarget(match, first, node);
   if (target !== null && target.kind !== 'stack') {
     playRole('ui.target');
     if (target.kind === 'card' && ownBlocker(match, first)) assignBlock(match, first, target.id);
-    else attackWith(match, ids, target);
+    else attackWith(match, ids, target, root);
     return;
   }
   if (ids.length === 1 && cardIdUnder(node) === first) clickCard(match, first);
@@ -120,14 +121,18 @@ export function commitAim(match: LiveMatch, ids: readonly number[], node: EventT
  * Declare `attackers` against the defender `target`: the defender's click first,
  * so `InputAttack` makes it current, then every attacker's own click — sent only
  * once Forge has marked the defender (`afterMarked`), or at once when it already
- * is. One attacker for a drag, a box's whole group for an aimed box. An attacker
- * already attacking `target` is left out: its click would toggle it off.
+ * is. One attacker for a drag, a box's whole group for an aimed box, every
+ * creature for "All". An attacker already attacking `target` is left out: its
+ * click would toggle it off. Every one sent is drawn attacking at once, on
+ * `root`'s board (`./pending.ts`): Forge declares them one at a time.
  */
-export function attackWith(match: LiveMatch, attackers: readonly number[], target: { kind: 'card' | 'player'; id: number }): void {
-  const todo = attackers.filter((id) => attackAssignment(match, id, target) === 'assign');
+export function attackWith(match: LiveMatch, attackers: readonly number[], target: { kind: 'card' | 'player'; id: number }, root: ParentNode): void {
+  // One already sent and still drawn on its mark is attacking as far as this seat can tell: its click again would call it back.
+  const todo = attackers.filter((id) => attackAssignment(match, id, target) === 'assign' && cardBox(root, id)?.hasAttribute(ATTACKING_PENDING_ATTR) !== true);
   if (todo.length === 0) return;
   const declare = (): void => {
-    for (const id of todo) selectCard(match, id);
+    const sent = todo.filter((id) => selectCard(match, id));
+    markAttackPending(root, sent);
   };
   if (isMarked(match, target)) { declare(); return; }
   const picked = target.kind === 'card' ? selectCard(match, target.id) : selectPlayer(match, target.id);
@@ -238,65 +243,6 @@ export function landsInBox(match: LiveMatch, rect: Rect, root: ParentNode): Land
   }
   const { ids, on } = boxToggle(hits, tapped);
   return { ids, tap: on };
-}
-
-/**
- * The lands a box taps are all drawn tapped at once, never one at a time.
- * Forge still takes one `selectCard` at a time (`./install.ts`'s `pumpTaps`,
- * unchanged) — this is the DRAWN state only, an optimistic attribute every
- * boxed land gets at the release, before any of them is confirmed.
- * `card.css`'s tapped selector draws `data-tapped-pending` as tapped and
- * `data-untapped-pending` as upright, whatever `data-tapped` says.
- */
-export const TAPPED_PENDING_ATTR = 'data-tapped-pending';
-export const UNTAPPED_PENDING_ATTR = 'data-untapped-pending';
-
-/** A confirmed land whose mark waits for React to draw its `data-tapped`: what drops the mark then. */
-const awaitingDrawn = new WeakMap<Element, MutationObserver>();
-
-function unmark(el: HTMLElement): void {
-  awaitingDrawn.get(el)?.disconnect();
-  awaitingDrawn.delete(el);
-  el.removeAttribute(TAPPED_PENDING_ATTR);
-  el.removeAttribute(UNTAPPED_PENDING_ATTR);
-}
-
-/** Mark every id's own board element pending-tapped (or pending-untapped), all at once — the box's release, before Forge confirms any of them. */
-export function markTapPending(root: ParentNode, ids: readonly number[], tap: boolean): void {
-  for (const id of ids) {
-    const el = cardBox(root, id);
-    if (el === null) continue;
-    unmark(el);
-    el.setAttribute(tap ? TAPPED_PENDING_ATTR : UNTAPPED_PENDING_ATTR, '');
-  }
-}
-
-/** Drop the pending mark off one id: the sweep gave up on it. */
-export function clearTapPending(root: ParentNode, id: number): void {
-  const el = cardBox(root, id);
-  if (el !== null) unmark(el);
-}
-
-/**
- * Drop the pending mark off a land Forge has confirmed `tapped`, once its own
- * `data-tapped` draws it. The frame that confirms it arrives before React has
- * committed it, and a mark dropped in between draws the land upright for that
- * moment: a turn cut short and begun again. A mutation's callback runs before
- * the frame is drawn, so the mark goes as `data-tapped` comes.
- */
-export function clearTapPendingWhenDrawn(root: ParentNode, id: number, tapped: boolean): void {
-  const el = cardBox(root, id);
-  if (el === null) return;
-  if (el.hasAttribute('data-tapped') === tapped) {
-    unmark(el);
-    return;
-  }
-  awaitingDrawn.get(el)?.disconnect();
-  const observer = new MutationObserver(() => {
-    if (el.hasAttribute('data-tapped') === tapped) unmark(el);
-  });
-  observer.observe(el, { attributes: true, attributeFilter: ['data-tapped'] });
-  awaitingDrawn.set(el, observer);
 }
 
 /** This seat's own battlefield, off the view. */

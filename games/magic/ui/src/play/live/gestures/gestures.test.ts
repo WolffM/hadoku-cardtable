@@ -31,7 +31,7 @@ import * as Placement from '../../placement.ts';
 import { answerAsk, boardInteraction, selectCard, type LiveMatch } from '../match.ts';
 import { deliver, untilMatch, type ReplayServer } from '../replay-server.ts';
 import { needsTarget } from './cast.ts';
-import { TAPPED_PENDING_ATTR, UNTAPPED_PENDING_ATTR } from './commit.ts';
+import { TAPPED_PENDING_ATTR, UNTAPPED_PENDING_ATTR } from './pending.ts';
 import { TIP_INSET } from '@hadoku/ui-shell/effects';
 import { MATCH_EVENTS } from '../transport.ts';
 import { heldManaPress, releaseHeldPress } from '../mana-press.ts';

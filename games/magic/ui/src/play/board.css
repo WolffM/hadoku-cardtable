@@ -502,7 +502,7 @@
   opacity: 1;
 }
 
-.board[data-focus] .board-card:is([data-selectable], [data-combat-ready], [data-attacking]),
+.board[data-focus] .board-card:is([data-selectable], [data-combat-ready], :is([data-attacking], [data-attacking-pending])),
 .board[data-focus] .staging .board-card,
 .board[data-focus] .seat[data-selectable] .face {
   z-index: calc(var(--z-focus, 10) + 1);

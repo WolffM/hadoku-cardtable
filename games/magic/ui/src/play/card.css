@@ -232,7 +232,7 @@
   --pt-font: min(10px, var(--face-w) * 0.27);
 }
 
-:is(.board-card[data-pile-size], .board-card__pile > .board-card):is([data-tapped]:not([data-untapped-pending]), [data-tapped-pending], [data-attacking]:not([data-vigilant])) {
+:is(.board-card[data-pile-size], .board-card__pile > .board-card):is([data-tapped]:not([data-untapped-pending]), [data-tapped-pending], :is([data-attacking], [data-attacking-pending]):not([data-vigilant])) {
   --copies-font: min(13px, var(--face-w) * 0.16);
   --pt-font: min(10px, var(--face-w) * 0.12);
 }
@@ -271,7 +271,7 @@
   );
 }
 
-.board-card[data-pile-size]:is([data-tapped]:not([data-untapped-pending]), [data-tapped-pending], [data-attacking]:not([data-vigilant])) > .board-card__copies {
+.board-card[data-pile-size]:is([data-tapped]:not([data-untapped-pending]), [data-tapped-pending], :is([data-attacking], [data-attacking-pending]):not([data-vigilant])) > .board-card__copies {
   top: auto;
   bottom: calc(max(1px, var(--credit-strip) - 3px) + var(--pile-fan));
   left: 2px;

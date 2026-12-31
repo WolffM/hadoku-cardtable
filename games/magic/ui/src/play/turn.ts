@@ -43,11 +43,11 @@ export function anglesOf(from: number, to: number): number[] {
 }
 
 /** Turned, as `card-badges.css` draws it: the same selector. */
-export const TURNED = ':is([data-tapped]:not([data-untapped-pending]), [data-tapped-pending], [data-attacking]:not([data-vigilant]))';
+export const TURNED = ':is([data-tapped]:not([data-untapped-pending]), [data-tapped-pending], [data-attacking]:not([data-vigilant]), [data-attacking-pending]:not([data-vigilant]))';
 /** A land on a phone's back lane tilts instead, and snaps (`portrait.css`). */
 const TILTS = ":root[data-layout='portrait'] [data-testid$='-lands'] > .board-card";
 /** What a card's state is drawn from. */
-const STATE_ATTRS = ['data-tapped', 'data-untapped-pending', 'data-tapped-pending', 'data-attacking', 'data-vigilant'];
+const STATE_ATTRS = ['data-tapped', 'data-untapped-pending', 'data-tapped-pending', 'data-attacking', 'data-attacking-pending', 'data-vigilant'];
 
 /** The drawn card's height over the face's width at `deg`: the scan turned `deg`, fitted to the face's width. */
 export function drawnTall(deg: number): number {

@@ -494,6 +494,8 @@ function deliverFrame(match: LiveMatch, h: HeldFrame): void {
   if (WINDOW_FRAMES.has(h.frame.method)) {
     match.inputId = h.input ?? null;
     match.spentInput = null;
+    // Forge moved on to another input (or none): the one it locked is closed, not taking its next pick.
+    if (match.inputLock !== null && match.inputId !== match.buttonsInput) endInputLock(match);
   }
   if (h.frame.kind === 'ask' && !match.settled.has(h.frame.callId)) startAskClock(match, h.frame.callId, h.rx ?? null);
   applyFrame(match, h.frame);
@@ -605,9 +607,31 @@ export function pressButton(match: LiveMatch, which: 'ok' | 'cancel'): boolean {
   return true;
 }
 
-/** The bar this seat may press now: Forge's latest, unless {@link LiveMatch.barHold} still stands. */
+/** The bar this seat may press now: Forge's latest, unless {@link LiveMatch.barHold} or Forge's own {@link LiveMatch.inputLock} still stands. */
 export function liveBar(match: LiveMatch): LiveButtons | null {
-  return pressableBar(match.buttons, match.barHold, holdNow());
+  const bar = pressableBar(match.buttons, match.barHold, holdNow());
+  return bar !== null && inputLocked(match) ? { ...bar, enable1: false, enable2: false } : bar;
+}
+
+/**
+ * The bar the windows are drawn from: {@link liveBar}, except while Forge locks an input it is still
+ * showing (`LiveMatch.inputLock`) — then the bar it locked, so the window stays up, as it was, through
+ * every attacker Forge takes. What may be PRESSED is still {@link liveBar}'s.
+ */
+export function drawnBar(match: LiveMatch): LiveButtons | null {
+  return inputLocked(match) ? match.buttons : liveBar(match);
+}
+
+/** Forge's lock is over without its input shown again: what is drawn is the bar Forge sent with it. */
+function endInputLock(match: LiveMatch): void {
+  if (match.inputLock === null) return;
+  match.buttons = match.inputLock.shown;
+  match.inputLock = null;
+}
+
+/** Whether Forge's lock on an input it is still showing (`LiveMatch.inputLock`) stands: the window drawn, nothing on it pressable. */
+export function inputLocked(match: LiveMatch): boolean {
+  return match.inputLock !== null && holdStands(match.inputLock, holdNow());
 }
 
 /**
@@ -1933,7 +1957,7 @@ function applyFrame(match: LiveMatch, frame: ServerFrame): void {
     match.sameTarget = false;
     match.inputLive = true;
   } else if (frame.kind === 'notify' && frame.method === 'updateButtons') {
-    match.buttons = {
+    const shown: LiveButtons = {
       label1: typeof frame.label1 === 'string' ? frame.label1 : 'OK',
       label2: typeof frame.label2 === 'string' ? frame.label2 : 'Cancel',
       enable1: frame.enable1 === true,
@@ -1942,6 +1966,21 @@ function applyFrame(match: LiveMatch, frame: ServerFrame): void {
       ...(frame.refusalCause1 === undefined ? {} : { refusalCause1: frame.refusalCause1 }),
       ...(frame.manaLost === undefined ? {} : { manaLost: frame.manaLost }),
     };
+    // Forge locking an input it is still showing (`LiveMatch.inputLock`): the window stays as it was. A bar the
+    // server names no input for (Forge's own `InputLockUI`, `MatchContext.inputId`) is never a lock.
+    const live = match.buttons !== null && (match.buttons.enable1 || match.buttons.enable2);
+    if (!shown.enable1 && !shown.enable2 && live && match.barHold === null && match.inputId !== null && match.inputId === match.buttonsInput) {
+      const lock = { since: holdNow(), shown };
+      match.inputLock = lock;
+      lapseHold(lock, () => match.inputLock, () => {
+        endInputLock(match);
+        notify(match);
+      });
+    } else {
+      match.inputLock = null;
+      match.buttons = shown;
+    }
+    match.buttonsInput = match.inputId;
     match.barHold = null;
     match.selectionAwaitsBar = null;
     match.inputLive = true;
@@ -2167,6 +2206,8 @@ export function forgeInputDefaults() {
     reveal: null,
     revealed: null,
     barHold: null,
+    inputLock: null,
+    buttonsInput: null,
     windowHalf: [],
     selectables: null,
     selectionAwaitsBar: null,

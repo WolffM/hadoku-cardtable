@@ -34,6 +34,8 @@ import { createElement, type ComponentType } from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import { parseServerFrame, type GameLogLine, DELTA_TYPE, deltaKey } from '@hadoku/forge-wire';
 import { buttonsFrame, deltaFrame, phaseDelta, promptFrame, selectablesFrame, weaklyFrame } from '../../../../packages/forge-wire/src/frames.testing.ts';
+import { ATTACKING_PENDING_ATTR } from './gestures/pending.ts';
+import { TURNED } from '../turn.ts';
 import { SERVER_RESTARTING_EVENT } from '@hadoku/shared';
 import { QUIET_RECONNECT_MS } from '@hadoku/game-ui/restart-notice.ts';
 import { viewerOf, type BoardPlayer, type BoardView, type StackEntry } from '../board-view.ts';
@@ -1474,6 +1476,23 @@ describe('§A.6 / item 16 — Forge’s second button is refused for the whole o
     const unoffered = mine.find((id) => !offered.includes(id));
     expect(unoffered, 'the fixture gives a third creature to leave out').not.toBeUndefined();
     expect(s.clientFrames().some((f) => f.ok && f.value.kind === 'act' && f.value.method === 'selectCard' && f.value.card.id === unoffered)).toBe(false);
+
+    // Forge declares them one at a time; every one sent is drawn attacking at once, and only those.
+    const card = (id: number) => document.querySelector(`li.board-card[data-board-card="${id}"]`)!;
+    for (const id of offered) {
+      expect(card(id).hasAttribute(ATTACKING_PENDING_ATTR), `creature ${id} is drawn attacking as it is sent`).toBe(true);
+      expect(card(id).matches(TURNED), `creature ${id} is drawn turned`).toBe(true);
+      expect(card(id).hasAttribute('data-attacking'), 'Forge has declared none of them yet').toBe(false);
+    }
+    expect(card(unoffered!).hasAttribute(ATTACKING_PENDING_ATTR), 'the creature never sent is not').toBe(false);
+    // Forge declares the first: its own attribute takes over, the second stays drawn on its mark.
+    s.send(notify(deltaFrame(m.view!.seq + 1, { [String(offered[0])]: { _type: DELTA_TYPE.card, _id: offered[0]!, Attacking: { t: 'bool', v: true } } })));
+    await waitFor(() => expect(card(offered[0]!).hasAttribute('data-attacking')).toBe(true));
+    expect(card(offered[0]!).hasAttribute(ATTACKING_PENDING_ATTR), 'the mark goes as Forge’s own attacking is drawn').toBe(false);
+    expect(card(offered[1]!).hasAttribute(ATTACKING_PENDING_ATTR)).toBe(true);
+    // Declaring ends with the second never declared: it is drawn as Forge has it again.
+    s.send(notify(phaseDelta(m.view!.seq + 1, 'COMBAT_DECLARE_BLOCKERS', me.id)));
+    await waitFor(() => expect(card(offered[1]!).hasAttribute(ATTACKING_PENDING_ATTR)).toBe(false));
   });
 
   /**

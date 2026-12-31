@@ -587,10 +587,10 @@ describe('drag to stack (#1, #19)', () => {
   it('the attacking outline is a floating layer while flying, never the static one', () => {
     const css = withoutComments(CARD_CSS);
     const lift = (selector: string) => css.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
-    expect(lift('.board-card[data-flying][data-attacking] > .board-card__face'), 'the static outline is off while flying').toMatch(/outline:\s*none/);
+    expect(lift('.board-card[data-flying]:is([data-attacking], [data-attacking-pending]) > .board-card__face'), 'the static outline is off while flying').toMatch(/outline:\s*none/);
     // The SAME selector also names this `::before` in the reduced-motion exclusion list below, so every
     // match is taken and the real rule (it draws something — `content:`) is picked out from the dummy one.
-    const beforeRule = new RegExp(`${'.board-card[data-flying][data-attacking] > .board-card__face::before'.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`, 'g');
+    const beforeRule = new RegExp(`${'.board-card[data-flying]:is([data-attacking], [data-attacking-pending]) > .board-card__face::before'.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`, 'g');
     const ring = [...css.matchAll(beforeRule)].map((m) => m[1]!).find((body) => /content:/.test(body)) ?? '';
     expect(ring, 'the ring rule was found at all').not.toBe('');
     expect(ring, 'a ring in the same danger token the grounded outline uses').toContain('var(--danger)');
@@ -598,7 +598,7 @@ describe('drag to stack (#1, #19)', () => {
     expect(ring, 'drawn about the same rest the art is').toMatch(/translate:\s*0 var\(--fly-rest\)/);
     // Reduced motion stops the ring looping too, same as every other part of a flyer.
     expect(css, 'reduced motion turns the ring off along with everything else it flies').toMatch(
-      /prefers-reduced-motion: reduce\) \{[^@]*\[data-flying\]\[data-attacking\][^}]*board-card__face::before[^}]*\{\s*animation: none;/,
+      /prefers-reduced-motion: reduce\) \{[^@]*\[data-flying\]:is\(\[data-attacking\], \[data-attacking-pending\]\)[^{]*board-card__face::before[^}]*\{\s*animation: none;/,
     );
   });
 

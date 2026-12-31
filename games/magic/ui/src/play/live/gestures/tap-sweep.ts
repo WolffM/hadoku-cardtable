@@ -15,7 +15,7 @@
  *
  * The SEND stays one at a time — Forge's own loop above is
  * unchanged — but the DRAWN state no longer waits on it. Every boxed land
- * gets `./commit.ts`'s `data-tapped-pending` at the release, all of them at
+ * gets `./pending.ts`'s `data-tapped-pending` at the release, all of them at
  * once (`card.css`'s tapped selector draws it the same as a real
  * `data-tapped`); `pumpTaps` drops the mark off a land as React draws its
  * real `Tapped`, and `endTapSweep` drops it off whatever the sweep never
@@ -36,7 +36,7 @@
 import { landsOffered, selectCard, type LiveMatch } from '../match.ts';
 import { declaringCombat } from '../combat.ts';
 import { viewerOf } from '../../board-view.ts';
-import { clearTapPending, clearTapPendingWhenDrawn, markTapPending } from './commit.ts';
+import { clearTapPending, clearTapPendingWhenDrawn, markTapPending } from './pending.ts';
 
 /** How long a box's tap sweep may sit with no land tapping before the rest of it is dropped. */
 const TAP_SWEEP_MS = 5000;

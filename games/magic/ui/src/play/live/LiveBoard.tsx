@@ -178,6 +178,8 @@ import {
   doomAskOf,
   genuinelyAsked,
   isAutoYieldOn,
+  drawnBar,
+  inputLocked,
   liveBar,
   nothingToDecide,
   choosingMulligan,
@@ -480,10 +482,10 @@ function attackAllTarget(match: LiveMatch): { defenderId: number; ids: number[] 
   return ids.length === 0 ? null : { defenderId: defender.id, ids };
 }
 
-/** Send every id `attackAllTarget` named against the defending player — the drag path's own `playRole('ui.target')` (`commit.ts`), since this bypasses the drag that would otherwise play it. */
-function attackAll(match: LiveMatch, target: { defenderId: number; ids: number[] }): void {
+/** Send every id `attackAllTarget` named against the defending player — the drag path's own `playRole('ui.target')` (`commit.ts`), since this bypasses the drag that would otherwise play it. Every one is drawn attacking at once on `root`'s board. */
+function attackAll(match: LiveMatch, target: { defenderId: number; ids: number[] }, root: ParentNode): void {
   playRole('ui.target');
-  attackWith(match, target.ids, { kind: 'player', id: target.defenderId });
+  attackWith(match, target.ids, { kind: 'player', id: target.defenderId }, root);
 }
 
 /** What a watching window is offered: nothing. */
@@ -561,6 +563,13 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   /* Nothing renders for an ask that answers itself — not even for a frame. */
   const ask = auto === null && acts ? pending : null;
   const bar = liveBar(match);
+  /*
+   * What the windows are drawn from: the same bar, except while Forge locks the input it is still showing
+   * (`LiveMatch.inputLock`, as `InputAttack` takes each attacker "All" sent) — then the window stays, as it
+   * was, with nothing on it pressable until Forge shows it again.
+   */
+  const shownBar = drawnBar(match);
+  const locked = inputLocked(match);
   const status = liveStatus(match);
   /* `null` while the match is live: a live match needs no line about where it is. */
   const statusLine = statusText(match);
@@ -573,7 +582,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   const alert = status === 'live' ? match.lastError : null;
   const askOpen = ask !== null;
   // Which decision the seat is looking at (`./decisions.ts`), read above the interaction: the stack has to know a question is in front of it.
-  const { paying, playOrDraw, confirmPrompt, selectionKind, selectionPopup, pregameWait, route, mulliganPick, decisionOk, decisionCancel, decision, ownDecisionOpen } = decisionsOf(match, acts, ask, bar);
+  const { paying, playOrDraw, confirmPrompt, selectionKind, selectionPopup, pregameWait, route, mulliganPick, decisionOk, decisionCancel, decision, ownDecisionOpen } = decisionsOf(match, acts, ask, shownBar);
   const { coinToss, coinFlipping } = useCoinToss(match, acts, watcher);
   /*
    * What this window tells the match's log: a seat, everything; a watcher on the match's own page, once it has
@@ -1008,7 +1017,7 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
    * once, never in both. A yes/no keeps its sheet where it shows a card or asks "Always" with it.
    */
   const decisionAnswer: BarAnswerProps | null =
-    decision && bar !== null
+    decision && shownBar !== null
       ? {
           testId: 'live-decision',
           message: mulliganPick
@@ -1017,10 +1026,10 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
           context: mulliganPick ? null : context,
           button1: decisionOk
             ? {
-                label: combatDone ?? passLabel(route) ?? bar.label1,
-                enabled: !mulliganPick || bar.enable1,
+                label: combatDone ?? passLabel(route) ?? shownBar.label1,
+                enabled: !locked && (!mulliganPick || shownBar.enable1),
                 // Forge would refuse it: a press says why (`pressButton`), nothing is sent.
-                ...(bar.refusal1 === undefined ? {} : { refused: true }),
+                ...(shownBar.refusal1 === undefined ? {} : { refused: true }),
                 testId: 'live-decision-ok',
                 // The empty-stack pass glows whenever End Turn does: nothing left to do but move on.
                 highlight: route === 'pass' && endTurnHighlighted,
@@ -1028,9 +1037,9 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
               }
             : undefined,
           button2: decisionCancel
-            ? { label: bar.label2, enabled: true, testId: 'live-decision-cancel', onClick: () => pressWithSound(match, 'cancel') }
+            ? { label: shownBar.label2, enabled: !locked, testId: 'live-decision-cancel', onClick: () => pressWithSound(match, 'cancel') }
             : allTarget !== null
-            ? { label: 'All', enabled: true, testId: 'live-attack-all', onClick: () => attackAll(match, allTarget) }
+            ? { label: 'All', enabled: !locked, testId: 'live-attack-all', onClick: () => attackAll(match, allTarget, rootRef.current ?? document) }
             : undefined,
           secondFirst: !decisionCancel && allTarget !== null,
         }

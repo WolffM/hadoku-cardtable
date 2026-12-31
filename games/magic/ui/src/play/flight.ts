@@ -18,7 +18,9 @@
  * watch never sees it, and without `data-attacking` in `attributeFilter` the observer's own
  * attribute branch did not either (`animationstart` would still catch it, a frame later — the same
  * gap the module header already names as worth closing). Watching `data-attacking` too pins it in
- * the SAME pass as everything else, before the first frame it is drawn in.
+ * the SAME pass as everything else, before the first frame it is drawn in. The ring draws for an
+ * attacker a gesture has only just sent (`data-attacking-pending`, `live/gestures/pending.ts`) as well,
+ * so that is watched too.
  */
 
 import { fromClock } from '@hadoku/ui-shell/motion';
@@ -57,7 +59,7 @@ export function pinFlight(root: HTMLElement): () => void {
     }
     for (const el of pinned) pin(el);
   });
-  observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-flying', 'data-attacking'] });
+  observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-flying', 'data-attacking', 'data-attacking-pending'] });
   // Whatever already flies as this is installed (a layout effect, before the board is first drawn).
   for (const flyer of root.querySelectorAll(FLYING)) pin(flyer);
   const onStart = (event: AnimationEvent): void => {

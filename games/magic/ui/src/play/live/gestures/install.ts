@@ -178,6 +178,7 @@ import {
   type LiveMatch,
 } from '../match.ts';
 import { clickCard, combatAimer } from '../presses.ts';
+import { clearAttackPending } from './pending.ts';
 import { declaringAttackers, declaringCombat, insufficientBlockers, ownBlocker, pickedOf } from '../combat.ts';
 import { payingMana } from '../payment.ts';
 import { reportSwallowedClick } from '../match-reports.ts';
@@ -1007,7 +1008,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
       if (event.button === 2) cancelledByRightClick = true;
       if (event.button === 0) {
         clicks.arm('combat-aim');
-        commitAim(match, held.ids, eventTarget(event));
+        commitAim(match, held.ids, eventTarget(event), canvas);
       }
       paint();
       return;
@@ -1517,7 +1518,7 @@ export function installGestures(options: GestureOptions): GestureHandle {
         resolveLift(heldDrag, { x: event.clientX, y: event.clientY }, liveTarget(event));
         return;
       }
-      if (heldDrag.moved) commitDrag(match, heldDrag, liveTarget(event));
+      if (heldDrag.moved) commitDrag(match, heldDrag, liveTarget(event), canvas);
       return;
     }
     if (heldMarquee !== null && heldMarquee.moved) {
@@ -1647,6 +1648,8 @@ export function installGestures(options: GestureOptions): GestureHandle {
   const unsubscribe = subscribe(match, () => {
     if (!live) return;
     sweep.pump();
+    // Declaring is over: an attacker Forge never took is drawn as Forge has it again (`./pending.ts`).
+    if (!declaringAttackers(match)) clearAttackPending(canvas.ownerDocument);
     dropStaleAim();
     parking.settleIfResolved();
     parking.syncStackStandIn();

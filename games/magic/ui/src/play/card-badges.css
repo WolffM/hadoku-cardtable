@@ -614,7 +614,7 @@
   .board-card[data-flying] > :not(.board-card__face, .board-card__pile),
   .board-card[data-flying] > .board-card__face::after,
   .board-card[data-flying] > .board-card__face > .board-card__protection,
-  .board-card[data-flying][data-attacking] > .board-card__face::before {
+  .board-card[data-flying]:is([data-attacking], [data-attacking-pending]) > .board-card__face::before {
     animation: none;
   }
 }
@@ -628,7 +628,7 @@
 .board[data-game-over] .board-card[data-flying] > :not(.board-card__face, .board-card__pile),
 .board[data-game-over] .board-card[data-flying] > .board-card__face::after,
 .board[data-game-over] .board-card[data-flying] > .board-card__face > .board-card__protection,
-.board[data-game-over] .board-card[data-flying][data-attacking] > .board-card__face::before {
+.board[data-game-over] .board-card[data-flying]:is([data-attacking], [data-attacking-pending]) > .board-card__face::before {
   animation: none;
 }
 
@@ -1120,7 +1120,7 @@
  * selectable ring or the can-act glow, which are both `box-shadow` on the SAME
  * element and would otherwise replace each other outright.
  */
-.board-card[data-attacking] > .board-card__face {
+.board-card:is([data-attacking], [data-attacking-pending]) > .board-card__face {
   outline: 2px solid var(--danger);
   outline-offset: 2px;
 }
@@ -1138,11 +1138,11 @@
  * for the same reason, just above. Grounded (not `[data-flying]`) is untouched: the static `outline`
  * above still draws for every other attacker.
  */
-.board-card[data-flying][data-attacking] > .board-card__face {
+.board-card[data-flying]:is([data-attacking], [data-attacking-pending]) > .board-card__face {
   outline: none;
 }
 
-.board-card[data-flying][data-attacking] > .board-card__face::before {
+.board-card[data-flying]:is([data-attacking], [data-attacking-pending]) > .board-card__face::before {
   --overlay-out: 4px;
 
   content: '';
@@ -1193,7 +1193,7 @@
  * `data-untapped-pending` is the same mark for a box that untaps: the card is
  * drawn upright from the release, whatever its `data-tapped` still says.
  */
-.board-card:is([data-tapped]:not([data-untapped-pending]), [data-tapped-pending], [data-attacking]:not([data-vigilant])) > .board-card__face {
+.board-card:is([data-tapped]:not([data-untapped-pending]), [data-tapped-pending], :is([data-attacking], [data-attacking-pending]):not([data-vigilant])) > .board-card__face {
   aspect-ratio: 680 / 488;
 }
 
@@ -1216,7 +1216,7 @@
  * columns, an untapped card joining it — would re-centre the row and move every turned card in it by
  * 11px.
  */
-.board-card:is([data-tapped]:not([data-untapped-pending]), [data-tapped-pending], [data-attacking]:not([data-vigilant])) {
+.board-card:is([data-tapped]:not([data-untapped-pending]), [data-tapped-pending], :is([data-attacking], [data-attacking-pending]):not([data-vigilant])) {
   --art-inset-block: calc((1 - 680 / 488) * 50%);
   --art-inset-inline: calc((1 - 488 / 680) * 50%);
   --art-turn: rotate(90deg);
@@ -1229,7 +1229,7 @@
  * from the row's top, as they had before it turned — rather than following its centring step, so a
  * collar behind an attacking creature still stands inside the row.
  */
-.board-card:is([data-tapped]:not([data-untapped-pending]), [data-tapped-pending], [data-attacking]:not([data-vigilant])) > .board-card__pile {
+.board-card:is([data-tapped]:not([data-untapped-pending]), [data-tapped-pending], :is([data-attacking], [data-attacking-pending]):not([data-vigilant])) > .board-card__pile {
   margin-top: calc((680 / 488 - 488 / 680) / -2 * (100% - var(--pile-fan)));
 }
 
@@ -1238,7 +1238,7 @@
  * a quarter it is exactly the box: width w·488/680, height w, rotated → w wide
  * and w·488/680 tall.
  */
-.board-card:is([data-tapped]:not([data-untapped-pending]), [data-tapped-pending], [data-attacking]:not([data-vigilant])) > .board-card__face > .card {
+.board-card:is([data-tapped]:not([data-untapped-pending]), [data-tapped-pending], :is([data-attacking], [data-attacking-pending]):not([data-vigilant])) > .board-card__face > .card {
   position: absolute;
   top: 50%;
   left: 50%;

@@ -1795,7 +1795,7 @@ describe('focus lighting: while a pick is open, only what can be picked stays li
     expect(css).toMatch(/\.board\[data-focus\]::after\s*\{[^}]*opacity: 1;/);
     expect(css, 'the picks rise over the layer').toContain(
       [
-        '.board[data-focus] .board-card:is([data-selectable], [data-combat-ready], [data-attacking]),',
+        '.board[data-focus] .board-card:is([data-selectable], [data-combat-ready], :is([data-attacking], [data-attacking-pending])),',
         '.board[data-focus] .staging .board-card,',
         '.board[data-focus] .seat[data-selectable] .face {',
         '  z-index: calc(var(--z-focus, 10) + 1);',
