@@ -6,6 +6,9 @@
  *   `#/embed/<catalogue>/<id>/pack`   a pack opened fresh on every load, fan or grid
  *   `#/embed/<catalogue>/<id>/about`  the rules a room drafting it plays by, and its Cube Cobra primer
  *
+ * The cards and about pages open with a button to the source's own list, in a new tab: a Cube Cobra
+ * cube's on Cube Cobra, a set's on Scryfall.
+ *
  * `App.tsx` draws this with no header, no room and no music: Rally frames it in a modal over its
  * form, up to 960 px wide and as narrow as a phone. The frame's height is ours to say: every change of this page's height is
  * posted to the parent as `hadoku-embed:size` (`useFrameHeight`), so nothing here scrolls inside
@@ -26,7 +29,7 @@
 
 import { useEffect, useState, type CSSProperties } from 'react';
 
-import type { RallyAboutView, RallyCardGroup } from '@hadoku/shared';
+import type { RallyAboutView, RallyCardGroup, RallyLink } from '@hadoku/shared';
 
 import { groupCards } from '../deck/cardOrder.ts';
 import { CardPile } from '../components/CardPile.tsx';
@@ -186,6 +189,20 @@ function PackPage({ packs, onRedraw }: { packs: readonly RallyCardGroup[] | null
   );
 }
 
+/** A button per source list of its own, each opening in a new tab: `Cube Cobra`, `Scryfall`. Nothing when there is none. */
+function LinkBar({ links }: { links: readonly RallyLink[] }) {
+  if (links.length === 0) return null;
+  return (
+    <div className="rally-embed__bar">
+      {links.map((link) => (
+        <a key={link.url} className="button" data-testid="rally-link" href={link.url} target="_blank" rel="noopener noreferrer">
+          {link.label}
+        </a>
+      ))}
+    </div>
+  );
+}
+
 /** The widest and narrowest a card is drawn in the colour columns, and the gap between columns. */
 const COLUMN_MAX_W = 140;
 const COLUMN_MIN_W = 92;
@@ -208,12 +225,13 @@ export function colourColumns(width: number, columns: number): { perRow: number;
  * a column per colour, then multicolour, colourless and lands, each the picks' own `CardPile`, sorted
  * by mana value, every card's name strip showing and the shared inspector on hover.
  */
-function CardsPage({ groups }: { groups: readonly RallyCardGroup[] }) {
+function CardsPage({ groups, links }: { groups: readonly RallyCardGroup[]; links: readonly RallyLink[] }) {
   const [measure, box] = useBox<HTMLDivElement>();
   // One numbering across the page: the inspector reads a tile by its `w<n>` wrapper (`PoolView.tsx`'s header).
   let n = 0;
   return (
     <div ref={measure}>
+      <LinkBar links={links} />
       {groups.map((group, g) => {
         const columns = groupCards(group.cards, 'color', (card) => card);
         const fit = box.width > 0 ? colourColumns(box.width, columns.length) : null;
@@ -247,10 +265,11 @@ function CardsPage({ groups }: { groups: readonly RallyCardGroup[] }) {
   );
 }
 
-/** What a room drafting it plays by: its rules a line each, then its primer as written, or a line saying it has neither. */
+/** Its own list's link, then what a room drafting it plays by: its rules a line each, then its primer as written, or a line saying it has neither. */
 function AboutPage({ about }: { about: RallyAboutView }) {
   return (
     <div data-testid="rally-about">
+      <LinkBar links={about.links} />
       {about.rules.length > 0 && (
         <ul className="rally-embed__rules" data-testid="rally-rules">
           {about.rules.map((rule) => (
@@ -297,7 +316,7 @@ export function RallyEmbed({ catalogue, id, view }: RallyEmbedProps) {
     <div className="rally-embed" data-testid="rally-embed" data-view={view} data-state={load.state} ref={setRoot} aria-busy={load.state === 'loading'}>
       {name !== null && !framed() && <h2 className="rally-embed__name">{name}</h2>}
       {load.state === 'error' && <p className="ct-error">{load.message}</p>}
-      {load.state === 'ready' && load.result.view === 'cards' && <CardsPage groups={load.result.data.groups} />}
+      {load.state === 'ready' && load.result.view === 'cards' && <CardsPage groups={load.result.data.groups} links={load.result.data.links} />}
       {load.state === 'ready' && load.result.view === 'about' && <AboutPage about={load.result.data} />}
       {view === 'pack' && load.state !== 'error' && (
         <PackPage packs={load.state === 'ready' && load.result.view === 'pack' ? load.result.data.packs : null} onRedraw={() => setDraw((d) => d + 1)} />

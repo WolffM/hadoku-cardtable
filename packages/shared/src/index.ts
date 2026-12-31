@@ -633,6 +633,8 @@ export {
   RallyCardsViewSchema,
   RallyPackViewSchema,
   RallyAboutViewSchema,
+  RallyLinkSchema,
+  RALLY_LINK_HOSTS,
   rallyEnvelope,
   type RallyCatalogue,
   type RallyView,
@@ -643,6 +645,7 @@ export {
   type RallyCardsView,
   type RallyPackView,
   type RallyAboutView,
+  type RallyLink,
 } from './rally.ts';
 export { SERVER_RESTARTING_EVENT } from '@hadoku/platform-wire/restarting';
 export * from './ruleset.ts';

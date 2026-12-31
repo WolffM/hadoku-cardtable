@@ -89,10 +89,21 @@ export const RallyCardGroupSchema = z.strictObject({
 });
 export type RallyCardGroup = z.infer<typeof RallyCardGroupSchema>;
 
+/** Where a source's own list lives: a Cube Cobra cube on Cube Cobra, a set on Scryfall. */
+export const RALLY_LINK_HOSTS = ['https://cubecobra.com/', 'https://scryfall.com/'] as const;
+
+/** A button on a view page that opens a source's own list in a new tab: `Cube Cobra`, `Scryfall`. */
+export const RallyLinkSchema = z.strictObject({
+  label: z.string().min(1),
+  url: z.string().refine((u) => RALLY_LINK_HOSTS.some((h) => u.startsWith(h)), 'a link goes to Cube Cobra or Scryfall'),
+});
+export type RallyLink = z.infer<typeof RallyLinkSchema>;
+
 /** `GET /api/rally/views/{kind}/{id}/cards`: every card the option drafts from, one group per distinct pool. */
 export const RallyCardsViewSchema = z.strictObject({
   name: z.string(),
   groups: z.array(RallyCardGroupSchema).min(1),
+  links: z.array(RallyLinkSchema),
 });
 export type RallyCardsView = z.infer<typeof RallyCardsViewSchema>;
 
@@ -112,6 +123,7 @@ export const RallyAboutViewSchema = z.strictObject({
   name: z.string(),
   rules: z.array(z.string()),
   primer: z.string().nullable(),
+  links: z.array(RallyLinkSchema),
 });
 export type RallyAboutView = z.infer<typeof RallyAboutViewSchema>;
 

@@ -63,7 +63,7 @@ afterEach(async () => {
 });
 
 async function setup(
-	opts: { jar?: boolean; packRateLimit?: RallyDeps['packRateLimit']; symbolsDir?: string; art?: ArtKeys; rulesets?: Record<string, Ruleset>; refused?: readonly string[]; primers?: Record<string, string> } = {},
+	opts: { jar?: boolean; packRateLimit?: RallyDeps['packRateLimit']; symbolsDir?: string; art?: ArtKeys; rulesets?: Record<string, Ruleset>; refused?: readonly string[]; primers?: Record<string, string>; cubeCobra?: Record<string, string> } = {},
 ) {
 	const dir = await mkdtemp(join(tmpdir(), 'rally-test-'));
 	dirs.push(dir);
@@ -81,6 +81,8 @@ async function setup(
 				...c,
 				...(opts.rulesets?.[c.id] === undefined ? {} : { ruleset: opts.rulesets[c.id]! }),
 				...(opts.refused?.includes(c.id) === true ? { verdict: REFUSED } : {}),
+				// A test names the cubes imported from Cube Cobra, and their ids there.
+				...(opts.cubeCobra?.[c.id] === undefined ? {} : { origin: 'cubecobra' as const, cubeCobraId: opts.cubeCobra[c.id]! }),
 			})),
 		cards: (id) => store.cards(id),
 		// The store reads a Cube Cobra cube's primer live; a test names the ones Cube Cobra would answer.
@@ -314,7 +316,14 @@ describe('GET /api/rally/views/:kind/:id/about', () => {
 		const bolt = data(AboutBody, (await get(`/api/rally/views/cube/${VINTAGE}/about`)).json);
 		expect(bolt.rules).toEqual(['3 packs of 10, 11, 11', 'Decks of at least 25 cards']);
 		expect(bolt.primer).toBe('# Bolt\n\nStarting life total is 3.');
-		expect(data(AboutBody, (await get(`/api/rally/views/draft/cube:${PAUPER}/about`)).json)).toEqual({ name: expect.any(String), rules: ['Shared commander: Smokestack'], primer: null });
+		expect(data(AboutBody, (await get(`/api/rally/views/draft/cube:${PAUPER}/about`)).json)).toEqual({ name: expect.any(String), rules: ['Shared commander: Smokestack'], primer: null, links: [] });
+	});
+
+	it("links a Cube Cobra cube's list on Cube Cobra; a cube with no Cube Cobra id links nothing", async () => {
+		const { get } = await setup({ cubeCobra: { [VINTAGE]: 'vintage cube' } });
+		expect(data(AboutBody, (await get(`/api/rally/views/cube/${VINTAGE}/about`)).json).links).toEqual([{ label: 'Cube Cobra', url: 'https://cubecobra.com/cube/list/vintage%20cube' }]);
+		expect(data(CardsBody, (await get(`/api/rally/views/draft/cube:${VINTAGE}/cards`)).json).links).toEqual([{ label: 'Cube Cobra', url: 'https://cubecobra.com/cube/list/vintage%20cube' }]);
+		expect(data(CardsBody, (await get(`/api/rally/views/cube/${PAUPER}/cards`)).json).links).toEqual([]);
 	});
 
 	it("a format's steps are written out when its packs go round other than pick 1, pass", async () => {
@@ -324,7 +333,12 @@ describe('GET /api/rally/views/:kind/:id/about', () => {
 
 	it('a set has no rules of its own and no primer', async () => {
 		const { get } = await setup();
-		expect(data(AboutBody, (await get('/api/rally/views/set/ALA/about')).json)).toEqual({ name: 'Shards of Alara', rules: [], primer: null });
+		expect(data(AboutBody, (await get('/api/rally/views/set/ALA/about')).json)).toEqual({
+			name: 'Shards of Alara',
+			rules: [],
+			primer: null,
+			links: [{ label: 'Scryfall', url: 'https://scryfall.com/sets/ala' }],
+		});
 	});
 });
 
@@ -471,6 +485,16 @@ describe('GET /api/rally/views/:kind/:id/cards', () => {
 		expect(view.groups.map((g) => g.label)).toEqual(['Rounds 1 and 2 · Shards of Alara', 'Round 3 · Alara Reborn']);
 		expect(view.groups[1]!.cards.map((c) => c.name)).not.toContain('ARB 1');
 		expect(view.groups[1]!.cards.map((c) => c.name)).toContain('ARB 2');
+		// Each set's own list on Scryfall, named, since there are two; a set-cube round links the same list as a realistic one.
+		expect(view.links).toEqual([
+			{ label: 'Shards of Alara on Scryfall', url: 'https://scryfall.com/sets/ala' },
+			{ label: 'Alara Reborn on Scryfall', url: 'https://scryfall.com/sets/arb' },
+		]);
+	});
+
+	it("a set cube's cards page links the set's list on Scryfall", async () => {
+		const { get } = await setup();
+		expect(data(CardsBody, (await get('/api/rally/views/set/ALA:set-cube/cards')).json).links).toEqual([{ label: 'Scryfall', url: 'https://scryfall.com/sets/ala' }]);
 	});
 
 	it('says plainly that a deleted preset is gone', async () => {

@@ -5,9 +5,9 @@
  *   GET /api/rally/sources                    → the one Drafts catalogue, listing its Pack view, and the symbols stylesheet
  *   GET /api/rally/symbols.css, keyrune.woff2 → set symbols for Rally's option rows (`rally-symbols.ts`)
  *   GET /api/rally/options/:kind?q=           → up to 8 matches, best first, each with its kind and a line per source
- *   GET /api/rally/views/:kind/:id/cards      → every card a source drafts from (what an option's line opens)
+ *   GET /api/rally/views/:kind/:id/cards      → every card a source drafts from (what an option's line opens), and its own list's link
  *   GET /api/rally/views/:kind/:id/pack       → a freshly opened pack (one per round for a mixed preset)
- *   GET /api/rally/views/:kind/:id/about      → its rules and its Cube Cobra primer (what a line's (i) opens)
+ *   GET /api/rally/views/:kind/:id/about      → its rules, its Cube Cobra primer and its list's link (what a line's (i) opens)
  *
  * Every answer is Rally's `{ success, data }` wrapper. The first two are read by Rally's builder,
  * the last three by Cardtable's own view pages (`games/magic/ui/src/rally/`), which Rally frames over its
@@ -67,6 +67,7 @@ import {
 	type RallyCardsView,
 	type RallyCatalogue,
 	type RallyLine,
+	type RallyLink,
 	type RallyPackView,
 	type RallySource,
 	type RallySuggestion,
@@ -444,6 +445,19 @@ export function attachRally(api: Router, deps: RallyDeps): void {
 		return which === null ? label : `${which} · ${label}`;
 	};
 
+	/** A source's own list, if it has one: a Cube Cobra cube's on Cube Cobra, a set's on Scryfall; none for a pasted list or the shortlist. */
+	function linkOf(src: PoolSource): { site: string; url: string } | null {
+		if (src.kind === 'set') return { site: 'Scryfall', url: `https://scryfall.com/sets/${encodeURIComponent(src.code.toLowerCase())}` };
+		const cubeCobraId = deps.cubes.list().find((c) => c.id === src.cubeId)?.cubeCobraId ?? null;
+		return cubeCobraId === null ? null : { site: 'Cube Cobra', url: `https://cubecobra.com/cube/list/${encodeURIComponent(cubeCobraId)}` };
+	}
+
+	/** A button per distinct pool with a list of its own, named for its site, or for its source too when there are several. */
+	function linksOf(plan: DraftPlan): RallyLink[] {
+		const pools = grouped(plan, poolKey).map(({ src }) => ({ src, link: linkOf(src) }));
+		return pools.flatMap(({ src, link }) => (link === null ? [] : [{ label: pools.length === 1 ? link.site : `${nameOf(src)} on ${link.site}`, url: link.url }]));
+	}
+
 	async function cardsView(kind: RallyCatalogue, id: string): Promise<RallyCardsView> {
 		const { plan, name } = await planOf(kind, id);
 		const groups = grouped(plan, poolKey);
@@ -455,13 +469,14 @@ export function attachRally(api: Router, deps: RallyDeps): void {
 				label: groupLabel(rounds, groups.length === 1, nameOf(src)),
 				cards: [...planPool(plan, (s) => resolved.get(s) ?? [], src)],
 			})),
+			links: linksOf(plan),
 		};
 	}
 
 	async function aboutView(kind: RallyCatalogue, id: string): Promise<RallyAboutView> {
 		const { plan, name } = await planOf(kind, id);
 		const cubeId = onlyCube(plan);
-		return { name, rules: rulesOf(plan, rulesetOf(plan)), primer: cubeId === null ? null : await deps.cubes.primer(cubeId) };
+		return { name, rules: rulesOf(plan, rulesetOf(plan)), primer: cubeId === null ? null : await deps.cubes.primer(cubeId), links: linksOf(plan) };
 	}
 
 	async function packView(kind: RallyCatalogue, id: string): Promise<RallyPackView> {

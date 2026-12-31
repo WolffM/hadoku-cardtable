@@ -125,6 +125,10 @@ describe('RallyEmbed', () => {
         { label: 'Rounds 1 and 2 · Shards of Alara', cards: [card('Rhox War Monk', ['G', 'W', 'U']), card('Akrasan Squire', ['W'])] },
         { label: 'Round 3 · Alara Reborn', cards: [card('Bloodbraid Elf', ['R', 'G'])] },
       ],
+      links: [
+        { label: 'Shards of Alara on Scryfall', url: 'https://scryfall.com/sets/ala' },
+        { label: 'Alara Reborn on Scryfall', url: 'https://scryfall.com/sets/arb' },
+      ],
     };
     answers.push({ success: true, data: view });
     render(createElement(RallyEmbed, { catalogue: 'draft-preset', id: 'p', view: 'cards' }));
@@ -135,6 +139,12 @@ describe('RallyEmbed', () => {
     expect(screen.getAllByTestId('card')).toHaveLength(3);
     // Every tile carries its own inspector id, numbered across the whole page.
     expect([...document.querySelectorAll('.rally-embed__tile')].map((el) => el.getAttribute('data-card-id'))).toEqual(['w0', 'w1', 'w2']);
+    // A button per source's own list, each opening in a new tab.
+    const links = screen.getAllByTestId('rally-link') as HTMLAnchorElement[];
+    expect(links.map((a) => [a.textContent, a.href, a.target, a.rel])).toEqual([
+      ['Shards of Alara on Scryfall', 'https://scryfall.com/sets/ala', '_blank', 'noopener noreferrer'],
+      ['Alara Reborn on Scryfall', 'https://scryfall.com/sets/arb', '_blank', 'noopener noreferrer'],
+    ]);
   });
 
   it('lays a source\'s cards out as colour columns, each a stacked pile sorted by mana value, read through the inspector', async () => {
@@ -146,6 +156,7 @@ describe('RallyEmbed', () => {
           cards: [card('Big White', ['W'], 5), card('Small White', ['W'], 1), card('Blue', ['U'], 2), card('Gold', ['W', 'U'], 3), card('Mid White', ['W'], 3)],
         },
       ],
+      links: [],
     };
     answers.push({ success: true, data: view });
     render(createElement(RallyEmbed, { catalogue: 'set', id: 'ALA', view: 'cards' }));
@@ -173,19 +184,21 @@ describe('RallyEmbed', () => {
   });
 
   it("draws the about page: the rules a line, then the primer as written; a line when it has neither", async () => {
-    answers.push({ success: true, data: { name: 'Bolt', rules: ['3 packs of 11', 'Starting life 3'], primer: '# Bolt\n\nPlay fast.' } satisfies RallyAboutView });
+    answers.push({ success: true, data: { name: 'Bolt', rules: ['3 packs of 11', 'Starting life 3'], primer: '# Bolt\n\nPlay fast.', links: [{ label: 'Cube Cobra', url: 'https://cubecobra.com/cube/list/bolt' }] } satisfies RallyAboutView });
     render(createElement(RallyEmbed, { catalogue: 'cube', id: 'c', view: 'about' }));
     await settle();
     expect(String((fetchMock.mock.calls[0] as unknown[])[0])).toMatch(/api\/rally\/views\/cube\/c\/about$/);
     expect([...screen.getByTestId('rally-rules').querySelectorAll('li')].map((li) => li.textContent)).toEqual(['3 packs of 11', 'Starting life 3']);
     expect(screen.getByTestId('rally-primer').textContent).toBe('# Bolt\n\nPlay fast.');
+    expect((screen.getByTestId('rally-link') as HTMLAnchorElement).href).toBe('https://cubecobra.com/cube/list/bolt');
     cleanup();
-    answers.push({ success: true, data: { name: 'Plain', rules: [], primer: null } satisfies RallyAboutView });
+    answers.push({ success: true, data: { name: 'Plain', rules: [], primer: null, links: [] } satisfies RallyAboutView });
     render(createElement(RallyEmbed, { catalogue: 'cube', id: 'd', view: 'about' }));
     await settle();
     expect(screen.queryByTestId('rally-rules')).toBeNull();
     expect(screen.queryByTestId('rally-primer')).toBeNull();
     expect(screen.getByText('No rules of its own and no primer.')).toBeTruthy();
+    expect(screen.queryByTestId('rally-link')).toBeNull();
   });
 
   it('stands the bar and a face-down pack in for the pack until it arrives', async () => {
