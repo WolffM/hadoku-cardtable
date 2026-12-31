@@ -83,6 +83,43 @@
   }
 }
 
+/*
+ * Into a library: it lifts off its row as a card bounced does, then flies into the library's count mark —
+ * `--to-x`/`--to-y`, shrinking to `--to-scale` — and sinks into it as it arrives, as every card into a
+ * library does (`pile-flights.css`'s `board-pile-in`). The mark stays drawn: it is a count, not a card.
+ */
+.board-departure[data-exit='tuck'][data-exit-go] {
+  animation: board-exit-tuck calc(700ms / var(--tempo, 1)) forwards;
+}
+
+@keyframes board-exit-tuck {
+  0% {
+    translate: 0 0;
+    scale: 1;
+    opacity: 1;
+    filter: drop-shadow(0 0 0 var(--shadow));
+    animation-timing-function: cubic-bezier(0.2, 0, 0.4, 1);
+  }
+
+  22% {
+    translate: 0 -14px;
+    scale: 1.08;
+    filter: drop-shadow(0 12px 12px var(--shadow));
+    animation-timing-function: cubic-bezier(0.5, 0, 0.2, 1);
+  }
+
+  85% {
+    opacity: 1;
+  }
+
+  100% {
+    translate: var(--to-x, 0) var(--to-y, 0);
+    scale: var(--to-scale, 1);
+    opacity: 0;
+    filter: drop-shadow(0 0 0 var(--shadow));
+  }
+}
+
 /* The card a stand-in is flying to, until it gets there: laid out, not drawn. */
 [data-departure-landing] {
   visibility: hidden;

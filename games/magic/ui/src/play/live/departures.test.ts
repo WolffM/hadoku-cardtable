@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeRect, stubBox } from '@hadoku/game-ui/fake-layout.testing.ts';
 
 import type { BoardCard, BoardPlayer, BoardView } from '../board-view.ts';
+import { boardView } from '../board-view.testing.ts';
 import { claimParticles, PARTICLE_BUDGET } from '@hadoku/ui-shell/motion';
 import { closeUp, departureCause, placeOver, departuresOf, DISSOLVE_SWEEP, dissolveSweep, withLeaving, EXIT_MOTIONS, shards, exitMotionFor, installDepartures, LANDING_ATTR, LEAVING_GAP_ATTR, specks, type Departure, type DepartureCause } from './departures.ts';
 
@@ -70,18 +71,32 @@ describe('exitMotionFor', () => {
   it('back to a hand flies there, face up', () => {
     expect(exitMotionFor(departure('hand'))).toBe('return');
   });
+
+  it('into a library (Condemn, Chaos Warp) is tucked in, never sliced as if destroyed', () => {
+    expect(exitMotionFor(departure('library'))).toBe('tuck');
+    expect(exitMotionFor({ ...departure('library'), cause: 'destroyed' }), 'whatever the cause').toBe('tuck');
+  });
 });
 
 describe('departuresOf', () => {
   const card = (id: number): BoardCard => ({ id }) as BoardCard;
   const player = (id: number, over: Partial<BoardPlayer>): BoardPlayer =>
     ({ id, hand: null, handCount: 3, battlefield: [], graveyard: [], exile: [], ...over }) as BoardPlayer;
-  const view = (...players: BoardPlayer[]): BoardView => ({ players }) as unknown as BoardView;
+  const view = (...players: BoardPlayer[]): BoardView => boardView(players);
 
   it('a card in a hand this screen sees went to that hand, face up', () => {
     const prev = view(player(0, { hand: [], handCount: 0, battlefield: [card(7)] }), player(1, {}));
     const next = view(player(0, { hand: [card(7)], handCount: 1 }), player(1, {}));
     expect(departuresOf(prev, next)).toEqual([expect.objectContaining({ cardId: 7, to: 'hand', toPlayerId: 0 })]);
+  });
+
+  it('a card in a library now went into that library: its owner’s, top or bottom, shuffled or not', () => {
+    const prev = view(player(0, { libraryIds: [1, 2] }), player(1, { battlefield: [card(7), card(8)], libraryIds: [3] }));
+    const next = view(player(0, { libraryIds: [1, 8, 2] }), player(1, { libraryIds: [3, 7] }));
+    expect(departuresOf(prev, next).map((d) => [d.cardId, d.to, d.toPlayerId])).toEqual([
+      [7, 'library', 1],
+      [8, 'library', 0],
+    ]);
   });
 
   it('a card found nowhere went to a hidden hand that grew — its own player’s first — and nowhere shown when none did', () => {
@@ -304,6 +319,26 @@ describe('installDepartures', () => {
     expect(own.hasAttribute(LANDING_ATTR), 'not drawn twice while the copy flies').toBe(true);
     vi.advanceTimersByTime(50 + EXIT_MOTIONS.return.ms);
     expect(own.hasAttribute(LANDING_ATTR)).toBe(false);
+    expect(canvas.querySelector('.board-departure')).toBeNull();
+    handle.dispose();
+  });
+
+  it('into a library: the copy lifts off and flies into the library’s count mark, which is never hidden', () => {
+    vi.useFakeTimers();
+    const canvas = board();
+    const handle = installDepartures(canvas, { onDone: () => undefined });
+    handle.snapshot();
+    keepPlace(canvas);
+    canvas.insertAdjacentHTML('beforeend', '<section class="seat" data-testid="player" data-player-id="1"><div data-player-face="" data-player-id="1"></div><span data-testid="library-count">30</span></section>');
+    const count = canvas.querySelector<HTMLElement>('[data-testid="library-count"]')!;
+    stubBox(count, { left: 20, top: 20, width: 30, height: 42 });
+    handle.leave([{ departure: { ...departure('library'), toPlayerId: 1 }, delayMs: 0 }]);
+    const standIn = canvas.querySelector<HTMLElement>('.board-departure')!;
+    expect(standIn.getAttribute('data-exit')).toBe('tuck');
+    // From the gap's centre (330, 442) to the count's (35, 41), at the count's width over the gap's.
+    expect(['--to-x', '--to-y', '--to-scale'].map((v) => standIn.style.getPropertyValue(v))).toEqual(['-295px', '-401px', '0.5']);
+    expect(count.hasAttribute(LANDING_ATTR), 'a count, not a card: it stays drawn').toBe(false);
+    vi.advanceTimersByTime(EXIT_MOTIONS.tuck.ms);
     expect(canvas.querySelector('.board-departure')).toBeNull();
     handle.dispose();
   });

@@ -139,7 +139,7 @@ import {
   type BoardSound,
 } from '../motion.ts';
 import { at, centre, hold, markTempo, moment, particleShare, prefersReducedMotion, restartMark, Stage, timerSet, together, writeDurations, type MotionContext, type Running, type Timed } from '@hadoku/ui-shell/motion';
-import { battlefieldCard, faceBox, libraryOf, overlayOf, zoneOf } from './board-dom.ts';
+import { battlefieldCard, faceBox, overlayOf, zoneBoxOf } from './board-dom.ts';
 import { DEPARTURE_ATTR, departureCause, exitMotionFor, exitMs, LEAVING_GAP_ATTR, type Departure } from './departures.ts';
 import { ALIGN_MS, bendOf, BLAST_MS, blast, boxIn, contactMs, fanOf, ram, RAM_STAGGER_MS, ramMs, strikeOffset, windUpOf, type Point } from './ram.ts';
 import { crash, crashParticles, fly, impact, motionContext, shake } from '@hadoku/ui-shell/effects';
@@ -147,7 +147,7 @@ import './bolt-colours.css';
 import { cardColours, colourRow } from './sound-events.ts';
 import { CAST_LANDING_ATTR, landCastGhost, parkedGhost } from './gestures/cast.ts';
 import { entryMotionFor, entryWeight, entryDurationMs, landingWeight, playEntry, playLanding } from './entries.ts';
-import { installMill, millsOf, setAsideAfter, type Mill, type SetAside } from './mill.ts';
+import { installPileFlights, millsIn, pileFlightsOf, setAsideAfter, type PileFlight, type SetAside } from './pile-flights.ts';
 import { clearImpact, glintCard, impactBadge, ptBadge, PT_GLINT_CLASS, PT_IMPACT_ATTR, PT_IMPACT_MS, type PT } from './pt-impact.ts';
 import { quake } from './quake.ts';
 import { recoil } from './recoil.ts';
@@ -313,6 +313,8 @@ export interface NumbersHandle {
   /**
    * Note where each stack item of `view` is drawn — `notify` does, and a host whose stack layer draws
    * after `notify` (`Board.tsx`: `numbers` decides the beats `placed` reads) calls this again once it has.
+   * Last in the commit, it also notes which element draws each hand and pile card (`pile-flights.ts`'s
+   * `snapshot`): what the next commit's cards into a library are copied from.
    */
   noteStack(view: BoardView): void;
   dispose(): void;
@@ -368,9 +370,9 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
   const attackingSince = new Map<number, number>();
   /** Each shake of the table, likewise. */
   const shakes = new Set<() => void>();
-  /** Cards milled, library to graveyard (`mill.ts`). */
-  const mill = installMill(canvas, prefersReducedMotion, (data) => host.report?.(data));
-  /** Cards out of a library and in no zone yet (`mill.ts`'s `setAsideAfter`). */
+  /** Cards flying between a library and a pile: milled, exiled off the top, put into one (`pile-flights.ts`). */
+  const pileFlights = installPileFlights(canvas, prefersReducedMotion, (data) => host.report?.(data));
+  /** Cards out of a library and in no zone yet (`pile-flights.ts`'s `setAsideAfter`). */
   let setAside: ReadonlyMap<number, SetAside> = new Map();
 
   const overlay = (): HTMLElement | null => overlayOf(canvas);
@@ -694,15 +696,15 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
 
   /**
    * Where an entry's stand-in starts: the graveyard pile it left; a card's size at the middle of the hand
-   * or library mark it left (`from`: the hand is a whole row of cards and the library a count, and the
-   * stand-in starts the size of what it starts from); where the stack drew it. Null for exile and
-   * tokens, which appear over their slot.
+   * or library it left (`board-dom.ts`'s `zoneBoxOf`: the hand is a whole row of cards and the library a
+   * count, and the stand-in starts the size of what it starts from); where the stack drew it. Null for
+   * exile and tokens, which appear over their slot.
    */
-  function entryFrom(origin: Arrival['origin'], from: Boxed | null, pileOwner: 'you' | 'them' | null, card: Element): Pick<Element, 'getBoundingClientRect'> | null {
-    if (origin === 'graveyard') return pileOwner === null ? null : zoneOf(canvas, pileOwner, origin);
+  function entryFrom(origin: Arrival['origin'], from: Boxed | null, fromPlayerId: number | null, card: Element): Pick<Element, 'getBoundingClientRect'> | null {
+    if (origin === 'graveyard') return fromPlayerId === null ? null : zoneBoxOf(canvas, fromPlayerId, origin);
     let box: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'> | null = null;
     if (origin === 'stack' && from !== null) box = boxOf(from);
-    const zone = origin === 'hand' && pileOwner !== null ? zoneOf(canvas, pileOwner, 'hand') : origin === 'library' ? from : null;
+    const zone = (origin === 'hand' || origin === 'library') && fromPlayerId !== null ? zoneBoxOf(canvas, fromPlayerId, origin) : null;
     if (zone !== null) {
       const mid = centre(boxOf(zone));
       const c = card.getBoundingClientRect();
@@ -728,7 +730,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     delayMs: number,
     origin: Arrival['origin'],
     heft: number,
-    pileOwner: 'you' | 'them' | null,
+    fromPlayerId: number | null,
     ctx: MotionContext,
   ): Timed {
     const { tempo } = ctx;
@@ -750,7 +752,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
         const key = `entry:${cardId}`;
         const run = fast()
           ? playLanding(canvas, now, weight, key, ctx)
-          : playEntry({ board: canvas, card: now, from: entryFrom(origin, from, pileOwner, now), motion: entryMotionFor(origin), weight, key }, ctx);
+          : playEntry({ board: canvas, card: now, from: entryFrom(origin, from, fromPlayerId, now), motion: entryMotionFor(origin), weight, key }, ctx);
         views.add(run);
         void run.finished.then(() => (views.delete(run), arrived()));
       }));
@@ -793,8 +795,8 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
    * Draws a view's beats. Every length here is on the instance's own clock (`./tempo.ts`), which runs `tempo` times
    * the wall's: a beat's timer, a note of when something lands, and what each effect is handed are wall time.
    */
-  function apply(view: BoardView, diff: ViewDiff, before: BoardView | null, revealed: Revealed | undefined, mills: readonly Mill[], tempo: number): void {
-    const c = applyContext(view, diff, before, revealed, mills, tempo);
+  function apply(view: BoardView, diff: ViewDiff, before: BoardView | null, revealed: Revealed | undefined, flights: readonly PileFlight[], tempo: number): void {
+    const c = applyContext(view, diff, before, revealed, flights, tempo);
     const { item, reveal, origin, effects, startMs, stage, ctx, parts, play, count, sounds, combat } = c;
     applyLife(c);
     applyPT(c);
@@ -802,13 +804,13 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     applyDeaths(c);
     applyRams(c);
     for (const later of c.afterBlows) later();
-    if (mills.length > 0) stage?.cue(CUE.mill, view.seq, Date.now() + startMs / tempo);
+    if (millsIn(flights).length > 0) stage?.cue(CUE.mill, view.seq, Date.now() + startMs / tempo);
     /** When something on this instance's clock happens, on the wall's. */
     const wall = (ms: number): number => Date.now() + ms / tempo;
     if (c.firstCardImpact !== null) stage?.cue(CUE.card, view.seq, wall(c.firstCardImpact));
     stage?.cue<readonly BoardSound[]>(CUE.sounds, view.seq, sounds.map((s) => ({ role: s.role, at: wall(s.ms), intensity: s.intensity, mine: s.mine, colourCell: s.colourCell ?? null })));
     if (c.firstExit !== null) stage?.cue(CUE.exit, view.seq, wall(c.firstExit));
-    if (item !== undefined && effects) stage?.cue(CUE.effects, item.id, Math.max(Date.now() + together(parts).endsInMs, wall(Math.max(startMs, c.millEnd))));
+    if (item !== undefined && effects) stage?.cue(CUE.effects, item.id, Math.max(Date.now() + together(parts).endsInMs, wall(Math.max(startMs, c.flightsEnd))));
     if (item !== undefined) noteResolvedTempo(item.id, tempo);
     // The other seat's attack is seen before anything after it is drawn (`live/pace.ts` waits on this beat).
     if (diff.attacks.length > 0 && !fast()) {
@@ -845,7 +847,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
   }
 
   /** What a view's steps share (`applyLife` … `applyRams`), built as `apply` starts: every length is on the view's own clock. */
-  function applyContext(view: BoardView, diff: ViewDiff, before: BoardView | null, revealed: Revealed | undefined, mills: readonly Mill[], tempo: number) {
+  function applyContext(view: BoardView, diff: ViewDiff, before: BoardView | null, revealed: Revealed | undefined, flights: readonly PileFlight[], tempo: number) {
     const item = diff.resolved[0];
     const reveal = revealOf(item, revealed, tempo);
     // The card the hits leave glows for a beat from the moment the resolution is drawn, so they always leave it
@@ -854,7 +856,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     if (reveal !== null && reveal.at instanceof Element && canvas.contains(reveal.at)) markBeat(reveal.at, tempo, REVEAL_BEAT_MS / tempo);
     const origin = reveal?.at ?? sourceOf(item);
     const effects =
-      diff.life.length + diff.hits.length + diff.departures.length + diff.arrivals.length + mills.length + diff.pt.length + diff.damage.filter((c) => c.to > c.from).length > 0;
+      diff.life.length + diff.hits.length + diff.departures.length + diff.arrivals.length + flights.length + diff.pt.length + diff.damage.filter((c) => c.to > c.from).length > 0;
     // What it does starts at once (a reveal's beat aside); the spell waits on the stack meanwhile and goes last (`placed.ts`).
     const startMs = reveal?.waitMs ?? 0;
     /**
@@ -904,9 +906,9 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
         ? planRams(diff.hits, diff.faceHits, (id) => leaving.has(id) || battlefieldCard(canvas, id) !== null, (id) => creatures.has(id))
         : null;
     return {
-      view, diff, before, mills, tempo, item, reveal, origin, effects, startMs, spellHue, stage, ctx, parts, play, count, nextDelay, nextBolt, leaving, fatalLand, sounds, boltSound, viewers, combat,
-      /** What the view drew, for its report: the P/T changes staggered, the arrivals from a maker, when the mill lands, the rams drawn, and the least time a rammer's attack had been on screen when its ram set off (-1 for none). */
-      ptStaggered: 0, fromMaker: 0, millEnd: 0, ramsDrawn: 0, attackLeadMs: -1,
+      view, diff, before, flights, tempo, item, reveal, origin, effects, startMs, spellHue, stage, ctx, parts, play, count, nextDelay, nextBolt, leaving, fatalLand, sounds, boltSound, viewers, combat,
+      /** What the view drew, for its report: the P/T changes staggered, the arrivals from a maker, when the pile flights land, the rams drawn, and the least time a rammer's attack had been on screen when its ram set off (-1 for none). */
+      ptStaggered: 0, fromMaker: 0, flightsEnd: 0, ramsDrawn: 0, attackLeadMs: -1,
       /** A combat blow's life landings, scheduled after the rams' blows so a timer due at the same moment fires second. */
       afterBlows: [] as (() => void)[],
       /** When the first hit on a player lands (its life total's sound waits for it), the first hit on a card, and the first permanent starts leaving (the damage and death sounds wait for them). */
@@ -1119,7 +1121,7 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
 
   /** What arrived on a battlefield, each from where it came. */
   function applyArrivals(c: ApplyContext): void {
-    const { diff, before, item, ctx, play, nextDelay } = c;
+    const { diff, item, ctx, play, nextDelay } = c;
     for (const arrival of diff.arrivals) {
       const maker = arrival.source === null ? null : battlefieldCard(canvas, arrival.source);
       if (maker !== null) c.fromMaker += 1;
@@ -1127,30 +1129,23 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
       const weight = entryWeight(arrival.heft);
       // An arrival's budget whichever way it is drawn: Fast Mode's landing, reduced motion's fade and a played card's trip end sooner.
       play(hold(delay + entryDurationMs(entryMotionFor(arrival.origin === 'other' ? 'stack' : arrival.origin), weight)));
-      const pileOwner: 'you' | 'them' | null =
-        arrival.fromPlayerId === undefined ? null : before?.players.find((p) => p.id === arrival.fromPlayerId)?.isViewer === true ? 'you' : 'them';
       // Off the stack: from where the stack drew its spell, read now — `placed.ts` takes that card away in this same commit.
-      // Out of a library: from that library's pile, never its maker (Solemn Simulacrum's land comes out of the deck).
-      const from =
-        arrival.stackItemId !== undefined
-          ? stackBox(arrival.stackItemId)
-          : arrival.origin === 'library' && arrival.fromPlayerId !== undefined
-            ? libraryOf(canvas, arrival.fromPlayerId)
-            : (maker ?? sourceOf(item));
-      play(arrive(arrival.cardId, arrival.source, from, delay, arrival.origin, arrival.heft, pileOwner, ctx));
+      // Out of a hand, a graveyard or a library: from that zone (`entryFrom`), never its maker (Solemn Simulacrum's land comes out of the deck).
+      const from = arrival.stackItemId !== undefined ? stackBox(arrival.stackItemId) : (maker ?? sourceOf(item));
+      play(arrive(arrival.cardId, arrival.source, from, delay, arrival.origin, arrival.heft, arrival.fromPlayerId ?? null, ctx));
     }
   }
 
-  /** What was milled and what left the battlefield, each at its beat. */
+  /** What flew between a library and a pile, and what left the battlefield, each at its beat. */
   function applyDeaths(c: ApplyContext): void {
-    const { diff, view, mills, tempo, startMs, spellHue, play, fatalLand, sounds, viewers } = c;
+    const { diff, view, flights, tempo, startMs, spellHue, play, fatalLand, sounds, viewers } = c;
     /*
-     * Cards milled fly from their library to their graveyard as the effects start. The spell waits for them on the
-     * stack, but nothing else does: they are in the graveyard already, and Forge sends one mill in more than one
+     * Cards fly between a library and a pile as the effects start (milled, exiled off the top, put back). The spell
+     * waits for them on the stack, but nothing else does: they are where they went already, and Forge sends one mill in more than one
      * frame (measured, Glimpse the Unthinkable: nine cards, then the tenth with the resolution), whose second frame
      * a hold would keep from the other seat's screen until the first run had landed.
      */
-    c.millEnd = mills.length === 0 ? 0 : mill.fly(mills, startMs, tempo);
+    c.flightsEnd = flights.length === 0 ? 0 : pileFlights.fly(flights, startMs, tempo);
     /*
      * What left the battlefield goes at its beat: what a hit killed the moment that hit lands, everything
      * else (destroyed, sacrificed, exiled) as the effects start.
@@ -1298,19 +1293,19 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
     notify(view: BoardView, revealed?: Revealed) {
       if (!live) return;
       const before = prevView;
-      const all = diffViews(before, view);
+      const all = diffViews(before, view, setAside);
       // A card a seat played lands by its play's own trip (`gestures/cast.ts`'s `landCastGhost`), never twice.
       const diff = host.landingDrawn === undefined ? all : { ...all, arrivals: all.arrivals.filter((a) => !host.landingDrawn!(a.cardId)) };
       prevView = view;
-      const mills = millsOf(before, view, setAside);
+      const flights = pileFlightsOf(before, view, setAside);
       setAside = setAsideAfter(before, view, setAside);
       // What a reveal belongs to resolves next: the top of the stack drawn before this view, at the tempo it will resolve at.
       const top = before?.stack[0];
       const revealTempo = top === undefined ? 1 : nextTempo(tempoCount, `resolve:${itemKey(top)}`, view.turn);
       // The instance this view draws, and which of its kind this turn it is (`./tempo.ts`).
-      const key = before === null ? null : instanceKey(diff, mills, view);
+      const key = before === null ? null : instanceKey(diff, flights, view);
       const tempo = tempoOf(key === null ? 0 : countInstance(tempoCount, key, view.turn));
-      timed('effects', () => apply(view, diff, before, revealed, mills, tempo));
+      timed('effects', () => apply(view, diff, before, revealed, flights, tempo));
       markReveal(revealed, revealTempo);
       noteStack(view);
       noteTempoStack(view);
@@ -1319,12 +1314,14 @@ export function installNumbers(canvas: HTMLElement, host: NumbersHost = {}): Num
       for (const id of attacking) if (!attackingSince.has(id)) attackingSince.set(id, Date.now());
     },
     noteStack(view: BoardView) {
-      if (live) noteStack(view);
+      if (!live) return;
+      noteStack(view);
+      pileFlights.snapshot(view);
     },
     dispose() {
       live = false;
       timers.clear();
-      mill.dispose();
+      pileFlights.dispose();
       for (const view of [...views]) view.cancel();
       for (const cancel of shakes) cancel();
       shakes.clear();

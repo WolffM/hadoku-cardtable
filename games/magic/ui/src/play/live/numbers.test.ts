@@ -729,7 +729,7 @@ describe('installNumbers: a resolution’s hits', () => {
     vi.useFakeTimers();
     const { canvas, overlay } = sorinBoard();
     stubBox(overlay, { left: 0, top: 0, width: 1200, height: 800 });
-    canvas.querySelector('[data-player-face][data-player-id="0"]')!.insertAdjacentHTML('afterend', '<span data-testid="library-count">30</span>');
+    canvas.querySelector('[data-player-face][data-player-id="0"]')!.insertAdjacentHTML('afterend', '<section data-testid="player" data-player-id="0"><span data-testid="library-count">30</span></section>');
     const library = canvas.querySelector<HTMLElement>('[data-testid="library-count"]')!;
     const libraryBox = vi.spyOn(library, 'getBoundingClientRect').mockReturnValue(fakeRect({ left: 20, top: 600, width: 40, height: 40 }));
     const handle = installNumbers(canvas, { fastMode: () => false });

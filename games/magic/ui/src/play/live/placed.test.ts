@@ -1603,6 +1603,27 @@ describe('installPlaced: resolution (item 4, decision c)', () => {
     handle.dispose();
   });
 
+  it('leaving for a library (Memory Lapse) travels into it: its point moves onto that library’s count mark', () => {
+    vi.useFakeTimers();
+    const { canvas } = board();
+    const seat = document.createElement('div');
+    seat.setAttribute('data-testid', 'player');
+    seat.setAttribute('data-player-id', '0');
+    seat.innerHTML = '<span data-testid="library-count">30</span>';
+    canvas.querySelector('.board')!.append(seat);
+    stubBox(seat.querySelector<HTMLElement>('[data-testid="library-count"]')!, { left: 10, top: 700, width: 40, height: 40 });
+    placeSpell(301, { x: 400, y: 300 }, 'you');
+    const handle = installPlaced(canvas);
+    handle.notify(view([stackItem(9, { sourceCardId: 301 })]));
+    const countered = view([]);
+    countered.players[0]!.libraryIds = [301];
+    handle.notify(countered);
+    const el = canvas.querySelector<HTMLElement>('[data-placed-spell="9"]')!;
+    expect(el.hasAttribute('data-placed-leaving')).toBe(true);
+    expect([el.style.getPropertyValue('--placed-x'), el.style.getPropertyValue('--placed-y')], 'the count’s centre').toEqual(['30px', '720px']);
+    handle.dispose();
+  });
+
   it('nothing else moves when one item resolves — item 4', () => {
     setMotionChoices({ cardMotion: false });
     const { canvas } = board();

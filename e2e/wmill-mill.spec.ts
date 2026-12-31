@@ -2,7 +2,7 @@
  * Cards milled fly from their library into their graveyard, against real Forge.
  *
  * The operator, 2026-11-01: *"we need a 'milling' animation. something for cards put into the graveyard from
- * the library."* `games/magic/ui/src/play/live/mill.ts` finds every card that left a library and appeared in a graveyard
+ * the library."* `games/magic/ui/src/play/live/pile-flights.ts` finds every card that left a library and appeared in a graveyard
  * in the same frame and flies a copy of it, face up, from the library's count mark into its place on the pile,
  * which hides it until the copy lands. A big mill is a riffle that ends in about a second.
  *
@@ -12,10 +12,10 @@
  *  3. Glimpse the Unthinkable on bob: ten of his (the riffle);
  *  4. Notion Rain: both surveilled cards dragged into her graveyard (a surveil).
  *
- * Every step is measured on BOTH screens from the page itself (a recorder on `[data-mill]` copies): how many
+ * Every step is measured on BOTH screens from the page itself (a recorder on the copies a mill flies, `[data-flight="mill"]`): how many
  * copies flew, whether each one's art had decoded when it was drawn, and how long the run is planned to take:
- * the run's own plan as the page reports it (`mill.ts`'s `totalMs`, which its timers are scheduled from —
- * `mill.test.ts` pins that schedule on fake timers), and each copy's flight as its animation plans it
+ * the run's own plan as the page reports it (`pile-flights.ts`'s `totalMs`, which its timers are scheduled from —
+ * `pile-flights.test.ts` pins that schedule on fake timers), and each copy's flight as its animation plans it
  * (`endTime / playbackRate`). How long the copies stood on screen is the host's (a loaded claw drew a
  * planned 680 ms run in 1148 ms) and is logged only. `[wmill]` lines are the evidence. Each seat wears a watchparty character
  * (`forge:seats`'s `avatarId`, which a match no room started does not carry), so the film shows real faces.
@@ -32,7 +32,7 @@ import { ART_ROUTE } from './art.ts';
 const forge = forgeAvailability();
 const titled = makeTitled(forge);
 
-/** `mill.ts`'s `MILL_MAX_MS` and `MILL_MAX_FLYERS`. */
+/** `pile-flights.ts`'s `RUN_MAX_MS` and `RUN_MAX_FLYERS`. */
 const MILL_MAX_MS = 1000;
 const MAX_FLYERS = 12;
 
@@ -47,7 +47,7 @@ interface Flight {
   planned: number;
 }
 
-/** Before the page opens: Fast Mode off, every `[data-mill]` copy recorded, and each seat's watchparty face. */
+/** Before the page opens: Fast Mode off, every mill's copy recorded, and each seat's watchparty face. */
 async function prepare(page: Page): Promise<void> {
   await setPlayFastModeDefault(page.context(), false);
   await page.addInitScript(() => {
@@ -56,11 +56,11 @@ async function prepare(page: Page): Promise<void> {
     new MutationObserver((records) => {
       for (const r of records) {
         for (const n of r.addedNodes) {
-          if (!(n instanceof HTMLElement) || !n.hasAttribute('data-mill')) continue;
+          if (!(n instanceof HTMLElement) || n.dataset.flight !== 'mill') continue;
           const img = n.querySelector('img');
           const planned = n.getAnimations({ subtree: true }).map((a) => Number(a.effect?.getComputedTiming().endTime ?? 0) / (a.playbackRate || 1));
           flights.push({
-            id: n.getAttribute('data-mill')!,
+            id: n.getAttribute('data-pile-flight')!,
             added: performance.now(),
             removed: null,
             art: img !== null && img.complete && img.naturalWidth > 0,
@@ -68,8 +68,8 @@ async function prepare(page: Page): Promise<void> {
           });
         }
         for (const n of r.removedNodes) {
-          if (!(n instanceof HTMLElement) || !n.hasAttribute('data-mill')) continue;
-          const f = flights.findLast((x) => x.id === n.getAttribute('data-mill') && x.removed === null);
+          if (!(n instanceof HTMLElement) || n.dataset.flight !== 'mill') continue;
+          const f = flights.findLast((x) => x.id === n.getAttribute('data-pile-flight') && x.removed === null);
           if (f !== undefined) f.removed = performance.now();
         }
       }
@@ -164,7 +164,7 @@ forgeTest(titled('cards milled fly from their library to their graveyard on both
   let logFrom = 0;
   async function drewMill(label: string, count: number, maxMs: number): Promise<void> {
     await expect.poll(async () => (await Promise.all(pages.map(hiddenOnPiles))).every((n) => n === 0), { timeout: 10_000, message: `${label}: every milled card is shown on its pile` }).toBe(true);
-    // Each screen's own account of its runs (`mill.ts`'s report): how many cards, how many flew, what was not
+    // Each screen's own account of its runs (`pile-flights.ts`'s report, `what: 'mill'`): how many cards, how many flew, what was not
     // found, and the run's planned length.
     const reports = (): Record<string, unknown>[] => serverLog(stack).slice(logFrom).filter((r) => r.evt === 'client' && r.what === 'mill');
     await expect.poll(() => new Set(reports().map((r) => r.seat)).size, { timeout: 10_000, message: `${label}: both screens reported their run` }).toBe(2);

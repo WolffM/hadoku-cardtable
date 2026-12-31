@@ -104,7 +104,8 @@ import { aimBetween, breathe, newArrow, positionArrow, removeArrow } from '@hado
 import { landArrow, retireCommitted } from './gestures/arrow.ts';
 import { shards } from './departures.ts';
 import { centreOf } from '../lift.ts';
-import { cardBox, faceBox, overlayOf, zoneOf } from './board-dom.ts';
+import { cardBox, faceBox, overlayOf, zoneBoxOf, zoneOf } from './board-dom.ts';
+import { cardPlaces } from './card-zones.ts';
 import { timed } from './work-meter.ts';
 import type { Point } from './gestures/types.ts';
 import {
@@ -931,21 +932,16 @@ export function installPlaced(canvas: HTMLElement, host: PlacedHost = {}): Place
     restartMark(el, STACK_SETTLE_ATTR, { ms: PLACEMENT_WAIT_MS, after: schedule, onEnd: 'stack-settle' });
   }
 
-  /** The element a resolved spell's card is drawn in now: the card itself, else the pile or hand that holds it. */
+  /**
+   * The element a resolved spell's card is drawn in now: the card itself, else the zone that holds it — a
+   * pile, a hand, or a library's count mark (Memory Lapse, Hinder), wherever `card-zones.ts` finds it.
+   */
   function destinationOf(cardId: number): Element | null {
     const own = cardBox(canvas, cardId);
     if (own !== null) return own;
-    for (const p of lastView?.players ?? []) {
-      const zone = p.graveyard.some((c) => c.id === cardId)
-        ? 'graveyard'
-        : p.exile.some((c) => c.id === cardId)
-          ? 'exile'
-          : (p.hand ?? []).some((c) => c.id === cardId)
-            ? 'hand'
-            : null;
-      if (zone !== null) return canvas.querySelector(`[data-testid="player"][data-player-id="${p.id}"] [data-zone="${zone}"]`);
-    }
-    return null;
+    const place = lastView === null ? undefined : cardPlaces(lastView).get(cardId);
+    if (place === undefined || place.playerId === null || place.zone === 'battlefield' || place.zone === 'stack') return null;
+    return zoneBoxOf(canvas, place.playerId, place.zone);
   }
 
   /** An ability's source card on the battlefield: the effect goes back into what made it. */

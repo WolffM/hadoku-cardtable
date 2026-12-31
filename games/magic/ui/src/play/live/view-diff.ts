@@ -5,6 +5,7 @@
 
 import type { BoardView, DamageHit, FaceHit, StackEntry } from '../board-view.ts';
 import { damagePower } from '../motion.ts';
+import { cardPlaces } from './card-zones.ts';
 import { departuresOf, type Departure } from './departures.ts';
 import { entryHeft } from './entries.ts';
 import { ptChanges, type PTChange } from './pt-impact.ts';
@@ -169,8 +170,11 @@ function battlefieldDamage(view: BoardView): Map<number, { damage: number; owner
  * there is no "before" to compare the opening hand's life totals against,
  * and spawning numbers for the deal-in would be a number for every player at
  * the moment the board first mounts, which nothing changed.
+ *
+ * `setAside`: the cards out of a library and in no zone since (`pile-flights.ts`'s `setAsideAfter`), still the
+ * library's — a card a search is looking at leaves every list for a frame before it is put anywhere.
  */
-export function diffViews(prev: BoardView | null, next: BoardView): ViewDiff {
+export function diffViews(prev: BoardView | null, next: BoardView, setAside: ReadonlyMap<number, { readonly playerId: number }> = new Map()): ViewDiff {
   if (prev === null) return NO_DIFF;
 
   const life: LifeChange[] = [];
@@ -191,27 +195,12 @@ export function diffViews(prev: BoardView | null, next: BoardView): ViewDiff {
   const stillOn = new Set(next.stack.map((item) => item.id));
   const resolved = prev.stack.filter((item) => !stillOn.has(item.id));
 
-  // Everywhere the viewer could see a card before: a battlefield, a graveyard, an exile, a hand they
-  // see, a library top shown, the stack. A card on a battlefield now and in none of those came from
-  // nowhere visible — a hidden hand excepted: a card played from one is the other seat's landing.
-  const seen = new Set<number>(prevDamage.keys());
-  for (const player of prev.players) {
-    for (const card of [...player.graveyard, ...player.exile, ...(player.hand ?? [])]) seen.add(card.id);
-    for (const card of player.libraryTop ?? []) seen.add(card.id);
-  }
-  for (const item of prev.stack) if (item.sourceCardId !== null) seen.add(item.sourceCardId);
-  // Where a card sat before, when it was a graveyard or an exile: whichever player's pile it rose
-  // or blinked out of, for `entries.ts`'s `rise`/`blink` motion to travel from.
-  const graveyardOf = new Map<number, number>();
-  const exileOf = new Map<number, number>();
-  const handOf = new Map<number, number>();
-  const libraryTopOf = new Map<number, number>();
-  for (const player of prev.players) {
-    for (const card of player.graveyard) graveyardOf.set(card.id, player.id);
-    for (const card of player.exile) exileOf.set(card.id, player.id);
-    for (const card of player.hand ?? []) handOf.set(card.id, player.id);
-    for (const card of player.libraryTop ?? []) libraryTopOf.set(card.id, player.id);
-  }
+  // Where every card was before (`card-zones.ts`): a battlefield, a pile, a hand the viewer sees or a card of
+  // one it was shown, a library (every seat has every library's ids), the stack. A card in none of those
+  // came from nowhere visible — a hidden hand excepted: a card played from one is the other seat's landing.
+  // An ability's source on the stack was seen too, wherever it is drawn (ninjutsu's, out of a hand).
+  const before = cardPlaces(prev);
+  const abilitySources = new Set(prev.stack.flatMap((item) => (item.isAbility && item.sourceCardId !== null ? [item.sourceCardId] : [])));
   // A permanent spell that left the stack this view: the card it resolves into.
   const spellOff = new Map<number, StackEntry>();
   for (const item of resolved) if (!item.isAbility && item.sourceCardId !== null) spellOff.set(item.sourceCardId, item);
@@ -221,11 +210,12 @@ export function diffViews(prev: BoardView | null, next: BoardView): ViewDiff {
     const now = next.players.find((p) => p.id === id);
     return before !== undefined && now !== undefined && before.hand == null && now.handCount < before.handCount;
   };
-  // A library that shrank this view: where a card from nowhere visible most likely came out of (Bribery's is the other seat's).
+  // A library that shrank this view: where a card from nowhere visible most likely came out of, for a board
+  // that lists no library ids (Bribery's is the other seat's).
   const libraryShrank = (id: number): boolean => {
-    const before = prev.players.find((p) => p.id === id);
+    const was = prev.players.find((p) => p.id === id);
     const now = next.players.find((p) => p.id === id);
-    return before !== undefined && now !== undefined && now.libraryCount < before.libraryCount;
+    return was !== undefined && now !== undefined && now.libraryCount < was.libraryCount;
   };
   const arrivals: Arrival[] = [];
   // Every permanent that reaches a battlefield arrives, however it got there: anything that hits the
@@ -237,26 +227,29 @@ export function diffViews(prev: BoardView | null, next: BoardView): ViewDiff {
   // A card someone played (a drag, the other seat's echo) is an arrival here too; the board drops
   // the ones that play draws itself (`installNumbers`'s `host.landingDrawn`, AC8: never twice).
   for (const player of next.players) {
-    const library = [player.id, ...next.players.map((p) => p.id)].find(libraryShrank);
+    const shrunkLibrary = [player.id, ...next.players.map((p) => p.id)].find(libraryShrank);
     for (const card of player.battlefield) {
       const heft = entryHeft(card.card);
       const source = card.createdBy ?? null;
-      if (seen.has(card.id)) {
-        const gy = graveyardOf.get(card.id);
-        const ex = gy === undefined ? exileOf.get(card.id) : undefined;
-        const hand = handOf.get(card.id);
-        if (gy !== undefined) arrivals.push({ cardId: card.id, source, origin: 'graveyard', fromPlayerId: gy, heft });
-        else if (ex !== undefined) arrivals.push({ cardId: card.id, source, origin: 'exile', fromPlayerId: ex, heft });
-        else if (spellOff.has(card.id)) arrivals.push({ cardId: card.id, source, origin: 'stack', stackItemId: spellOff.get(card.id)!.id, heft });
-        // Put there out of a hand by something resolving (a land played from one resolves nothing).
-        else if (hand !== undefined && resolved.length > 0) arrivals.push({ cardId: card.id, source, origin: 'hand', fromPlayerId: hand, heft });
-        // Off a library's revealed top, by something resolving (Oath of Druids under Courser of Kruphix).
-        else if (libraryTopOf.has(card.id) && resolved.length > 0) arrivals.push({ cardId: card.id, source, origin: 'library', fromPlayerId: libraryTopOf.get(card.id)!, heft });
+      const explained = resolved.length > 0 || card.createdBy !== undefined;
+      const was = before.get(card.id);
+      // Out of a library: one it was listed in, or set aside from while it was looked at (Solemn Simulacrum's search).
+      const library = was?.zone === 'library' ? was.playerId! : setAside.get(card.id)?.playerId;
+      if (library !== undefined) {
+        if (explained) arrivals.push({ cardId: card.id, source, origin: 'library', fromPlayerId: library, heft });
         continue;
       }
-      if (card.createdBy === undefined && resolved.length === 0) continue;
+      if ((was !== undefined && was.zone !== 'command') || abilitySources.has(card.id)) {
+        if (was?.zone === 'graveyard') arrivals.push({ cardId: card.id, source, origin: 'graveyard', fromPlayerId: was.playerId!, heft });
+        else if (was?.zone === 'exile') arrivals.push({ cardId: card.id, source, origin: 'exile', fromPlayerId: was.playerId!, heft });
+        else if (spellOff.has(card.id)) arrivals.push({ cardId: card.id, source, origin: 'stack', stackItemId: spellOff.get(card.id)!.id, heft });
+        // Put there out of a hand by something resolving (a land played from one resolves nothing).
+        else if (was?.zone === 'hand' && resolved.length > 0) arrivals.push({ cardId: card.id, source, origin: 'hand', fromPlayerId: was.playerId!, heft });
+        continue;
+      }
+      if (!explained) continue;
       if (card.token) arrivals.push({ cardId: card.id, source, origin: 'token', heft });
-      else if (library !== undefined) arrivals.push({ cardId: card.id, source, origin: 'library', fromPlayerId: library, heft });
+      else if (shrunkLibrary !== undefined) arrivals.push({ cardId: card.id, source, origin: 'library', fromPlayerId: shrunkLibrary, heft });
       else if (card.createdBy !== undefined) arrivals.push({ cardId: card.id, source, origin: 'other', heft });
       else {
         const hand = [player.id, ...next.players.map((p) => p.id)].find(hiddenHandShrank);

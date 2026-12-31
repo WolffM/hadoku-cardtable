@@ -1,0 +1,86 @@
+/*
+ * A card flying between a library and a pile (`pile-flights.ts`), a copy of the card, face up, with a short lift
+ * on the way and a small turn of its own (`--flight-turn`). Its length is `--flight-ms`, written by
+ * `pile-flights.ts`, as is the way to or from the library's count mark.
+ *
+ * Out of a library (`mill`, `library-exile`): laid over its place on the pile, set off at the count mark
+ * (`--from-x`/`--from-y`, shrunk to `--from-scale`) and flown in; the pile card it lands on is hidden until then
+ * (`[data-departure-landing]`).
+ *
+ * Into a library (`into-library`): laid over the middle of the zone it left and flown into the count mark
+ * (`--to-x`/`--to-y`, shrinking to `--to-scale`), sinking into it as it arrives.
+ */
+.board-pile-flight {
+  animation: board-pile-out calc(var(--flight-ms) / var(--tempo, 1)) forwards;
+}
+
+.board-pile-flight[data-flight='into-library'] {
+  animation-name: board-pile-in;
+}
+
+@keyframes board-pile-out {
+  0% {
+    translate: var(--from-x, 0) var(--from-y, 0);
+    scale: var(--from-scale, 1);
+    rotate: 0deg;
+    opacity: 0;
+    filter: drop-shadow(0 0 0 var(--shadow));
+    animation-timing-function: cubic-bezier(0.3, 0, 0.5, 1);
+  }
+
+  15% {
+    opacity: 1;
+  }
+
+  45% {
+    translate: calc(var(--from-x, 0) * 0.55) calc(var(--from-y, 0) * 0.55 - 18px);
+    scale: 1.06;
+    rotate: var(--flight-turn, 0deg);
+    filter: drop-shadow(0 10px 10px var(--shadow));
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  100% {
+    translate: 0 0;
+    scale: 1;
+    rotate: 0deg;
+    opacity: 1;
+    filter: drop-shadow(0 0 0 var(--shadow));
+  }
+}
+
+@keyframes board-pile-in {
+  0% {
+    translate: 0 0;
+    scale: 1;
+    rotate: 0deg;
+    opacity: 1;
+    filter: drop-shadow(0 0 0 var(--shadow));
+    animation-timing-function: cubic-bezier(0.3, 0, 0.5, 1);
+  }
+
+  45% {
+    translate: calc(var(--to-x, 0) * 0.45) calc(var(--to-y, 0) * 0.45 - 18px);
+    scale: 1.06;
+    rotate: var(--flight-turn, 0deg);
+    filter: drop-shadow(0 10px 10px var(--shadow));
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  85% {
+    opacity: 1;
+  }
+
+  100% {
+    translate: var(--to-x, 0) var(--to-y, 0);
+    scale: var(--to-scale, 1);
+    rotate: 0deg;
+    opacity: 0;
+    filter: drop-shadow(0 0 0 var(--shadow));
+  }
+}
+
+/* Reduced motion: no flight, the pile card fades in at its turn. */
+[data-pile-fade] {
+  animation: fade-in calc(240ms / var(--tempo, 1)) ease-out;
+}

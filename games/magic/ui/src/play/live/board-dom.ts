@@ -27,14 +27,32 @@ export function faceBox(root: ParentNode, id: number): HTMLElement | null {
   );
 }
 
-/** A player's seat, else the whole board when it draws none. */
-export function seatOf(root: HTMLElement, playerId: number): ParentNode {
-  return faceBox(root, playerId)?.closest('.seat') ?? root;
+/** A zone of a player's that the board draws off the battlefield: a pile, a hand, or the library's count. */
+export type SeatZone = 'library' | 'hand' | 'graveyard' | 'exile' | 'command';
+
+/**
+ * Where a player's `zone` is drawn: the one place every layer finds it, to fly a card into or out of it.
+ * In the player's seat; on a phone, where the seat draws no piles, the zone's button on the seat chip
+ * its face sits in (the seat or chip around the face, either way); else the same zone by side (a board drawing no seats); else the player's face. A
+ * library is its count mark (`library-count` in a seat, the chip's `library` count), never the strip of
+ * known top cards under the avatar: that is a few cards of it, and absent most of the game.
+ */
+export function zoneBoxOf(root: ParentNode, playerId: number, zone: SeatZone): HTMLElement | null {
+  const sel = zone === 'library' ? '[data-testid="library-count"], [data-count="library"]' : `[data-zone="${zone}"], [data-count="${zone}"]`;
+  const face = faceBox(root, playerId);
+  const side = face?.hasAttribute('data-viewer') === true ? 'you' : 'them';
+  return (
+    root.querySelector<HTMLElement>(`[data-testid="player"][data-player-id="${playerId}"]`)?.querySelector<HTMLElement>(sel) ??
+    face?.closest('.seat, .seat-chip')?.querySelector<HTMLElement>(sel) ??
+    (zone === 'library' ? null : zoneOf(root, side, zone)) ??
+    face
+  );
 }
 
-/** Where a library's cards leave from: its count mark under the owner's avatar, else the owner's face. */
-export function libraryOf(root: HTMLElement, playerId: number): HTMLElement | null {
-  return seatOf(root, playerId).querySelector<HTMLElement>('[data-testid="library-count"]') ?? faceBox(root, playerId);
+/** A card drawn in a player's `zone` (a pile card, a hand card), else anywhere off a battlefield. */
+export function zoneCard(root: ParentNode, playerId: number, zone: SeatZone, cardId: number): HTMLElement | null {
+  const sel = `[data-zone="${zone}"] [data-board-card="${cardId}"]`;
+  return zoneBoxOf(root, playerId, zone)?.querySelector<HTMLElement>(`[data-board-card="${cardId}"]`) ?? root.querySelector<HTMLElement>(sel);
 }
 
 /** One side's zone: `you` is the seat drawn at the bottom, `them` the one across. */

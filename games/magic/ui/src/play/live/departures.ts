@@ -32,11 +32,16 @@
  * A motion with `travels` in its entry is drawn going somewhere: its stand-in is given the way to its
  * destination as `--to-x`/`--to-y` (from its centre to the destination's) and `--to-scale` (the
  * destination's width over its own), and its keyframes end there. The destination's own element is
- * hidden (`[data-departure-landing]`) until the stand-in reaches it, so the card is drawn once. Back to a
- * hand is the one today:
- * the card lifts off its row and flies into its owner's hand — to its own card in a hand this screen
- * sees, else onto that hand's newest back. Face up all the way, into either: it was on the battlefield
- * for everyone to see, so flipping it over on the way would hide nothing.
+ * hidden (`[data-departure-landing]`) until the stand-in reaches it, so the card is drawn once. Two travel:
+ *
+ *  - back to a hand (`return`): the card lifts off its row and flies into its owner's hand — to its own
+ *    card in a hand this screen sees, else onto that hand's newest back;
+ *  - into a library (`tuck`: Condemn, Chaos Warp, Oblation): it lifts off its row and sinks into that
+ *    library's count mark (`board-dom.ts`'s `zoneBoxOf`), the way every card into a library goes
+ *    (`pile-flights.ts`'s `into-library`). The mark is never hidden: it is a count, not a card.
+ *
+ * Face up all the way, into either: it was on the battlefield for everyone to see, so flipping it over
+ * on the way would hide nothing.
  *
  * Reduced motion: no stand-in; the gap closes at the card's beat.
  */
@@ -48,7 +53,8 @@ import { seedOf } from '@hadoku/ui-shell/effects';
 import './bolt-colours.css';
 import './departures.css';
 import { centre, claimParticles, markTempo, particleShare, prefersReducedMotion, shared, Stage, timerSet } from '@hadoku/ui-shell/motion';
-import { overlayOf } from './board-dom.ts';
+import { overlayOf, zoneBoxOf } from './board-dom.ts';
+import { cardPlaces, type CardPlace } from './card-zones.ts';
 
 /** An overlay stand-in over `at` (client box) relative to the overlay's `box`; `card`: a copy sizes by `--card-w`, which the overlay is outside of. */
 export function placeOver(el: HTMLElement, at: { readonly left: number; readonly top: number; readonly width: number; readonly height: number }, box: { readonly left: number; readonly top: number }, { sized = false, card = false } = {}): void {
@@ -82,8 +88,8 @@ export function departureCause(cause: DeathCause): DepartureCause {
   }
 }
 
-/** Where a permanent went when it left the battlefield; `gone` for nowhere this seat is shown (a token ceasing to exist, a library). */
-export type ExitDestination = 'graveyard' | 'exile' | 'hand' | 'gone';
+/** Where a permanent went when it left the battlefield; `gone` for nowhere this seat is shown (a token ceasing to exist). */
+export type ExitDestination = 'graveyard' | 'exile' | 'hand' | 'library' | 'gone';
 
 export interface Departure {
   readonly cardId: number;
@@ -123,6 +129,8 @@ export const EXIT_MOTIONS = {
   slice: { ms: 620, pieces: 2 },
   /** Back to a hand: it lifts off its row and flies, face up, to its own card there or the hand's newest back. */
   return: { ms: 760, pieces: 1, travels: true },
+  /** Into a library: it lifts off its row and flies into the library's count mark, sinking into it as it arrives. */
+  tuck: { ms: 700, pieces: 1, travels: true },
   /**
    * Exiled: it dissolves, coloured by what exiled it. An edge crosses it from one corner to the other, eating it away with a ragged border that
    * glows in the colour of what exiled it, and it sheds motes of that colour as the edge passes. Two
@@ -268,6 +276,7 @@ export type ExitMotion = keyof typeof EXIT_MOTIONS;
  */
 export function exitMotionFor(departure: Departure): ExitMotion {
   if (departure.to === 'hand') return 'return';
+  if (departure.to === 'library') return 'tuck';
   if (departure.to === 'exile') return 'dissolve';
   if (departure.cause === 'damage') return 'shatter';
   return departure.cause === undefined || departure.cause === 'destroyed' ? 'slice' : 'crumple';
@@ -278,15 +287,10 @@ export function exitMs(departure: Departure): number {
   return EXIT_MOTIONS[exitMotionFor(departure)].ms;
 }
 
-function destinationIn(view: BoardView, cardId: number): { to: ExitDestination | 'battlefield'; playerId: number | null } {
-  for (const player of view.players) {
-    const has = (cards: readonly BoardCard[] | null): boolean => (cards ?? []).some((c) => c.id === cardId);
-    if (has(player.battlefield)) return { to: 'battlefield', playerId: player.id };
-    if (has(player.graveyard)) return { to: 'graveyard', playerId: player.id };
-    if (has(player.exile)) return { to: 'exile', playerId: player.id };
-    if (has(player.hand) || (player.handShown ?? []).some((c) => c?.id === cardId)) return { to: 'hand', playerId: player.id };
-  }
-  return { to: 'gone', playerId: null };
+/** Where a card that left a battlefield went, by where `next` has it (`card-zones.ts`): a command zone or the stack is nowhere a motion goes. */
+function destinationOf(place: CardPlace | undefined): { to: ExitDestination | 'battlefield'; playerId: number | null } {
+  if (place === undefined || place.zone === 'stack' || place.zone === 'command') return { to: 'gone', playerId: null };
+  return { to: place.zone, playerId: place.playerId };
 }
 
 /**
@@ -318,10 +322,15 @@ export function departuresOf(prev: BoardView | null, next: BoardView, stillLeavi
     if (id !== null) grown.set(id, grown.get(id)! - 1);
     return id;
   };
+  // Read only once a card is missing from every battlefield: most views move nothing off one.
+  const onBattlefield = new Set(next.players.flatMap((p) => p.battlefield.map((c) => c.id)));
+  let places: Map<number, CardPlace> | null = null;
   for (const player of prev.players) {
     const drawn = withLeaving(player.battlefield, stillLeaving.filter((d) => d.playerId === player.id));
     for (const card of player.battlefield) {
-      const { to, playerId } = destinationIn(next, card.id);
+      if (onBattlefield.has(card.id)) continue;
+      places ??= cardPlaces(next);
+      const { to, playerId } = destinationOf(places.get(card.id));
       if (to === 'battlefield') continue;
       const base = { cardId: card.id, playerId: player.id, card, index: drawn.findIndex((c) => c.id === card.id) };
       const hiddenHand = to === 'gone' ? intoHidden(player.id) : null;
@@ -405,14 +414,14 @@ export interface DeparturesHandle {
 export const LANDING_ATTR = 'data-departure-landing';
 
 /**
- * Where a card going back to its owner's hand lands: its own card there when this screen sees it, else
- * that hand's newest back not yet flown to, else the hand itself. The hand is the one in the seat of the player's face.
+ * Where a travelling stand-in lands. Into a library: its count mark. Back to a hand: its own card there
+ * when this screen sees it, else that hand's newest back not yet flown to, else the hand itself.
  */
-function handLanding(canvas: HTMLElement, departure: Departure, taken: ReadonlySet<Element>): HTMLElement | null {
+function landingOf(canvas: HTMLElement, departure: Departure, taken: ReadonlySet<Element>): HTMLElement | null {
+  if (departure.to === 'library') return zoneBoxOf(canvas, departure.toPlayerId, 'library');
   const own = canvas.querySelector<HTMLElement>(`[data-zone="hand"] [data-board-card="${departure.cardId}"]`);
   if (own !== null) return own;
-  const seat = canvas.querySelector(`[data-player-face][data-player-id="${departure.toPlayerId}"]`)?.closest('.seat');
-  const hand = seat?.querySelector<HTMLElement>('[data-zone="hand"]') ?? null;
+  const hand = zoneBoxOf(canvas, departure.toPlayerId, 'hand');
   if (hand === null) return null;
   // The newest back no other card is flying to: two cards into one hand land on two backs.
   const backs = [...hand.querySelectorAll<HTMLElement>('.card-back')].filter((b) => !b.hasAttribute(LANDING_ATTR) && !taken.has(b));
@@ -689,7 +698,7 @@ export function installDepartures(canvas: HTMLElement, host: DeparturesHost): De
          * (42 px, measured on an attacking creature burned in combat).
          */
         const at = was === undefined ? place : new DOMRect(was.left, was.top - (turn?.step ?? 0), place.width, place.height);
-        const landing = travels(motion) ? handLanding(canvas, departure, taken) : null;
+        const landing = travels(motion) ? landingOf(canvas, departure, taken) : null;
         if (landing !== null) taken.add(landing);
         // Its copy's turned step, from the row card's: reading it off the copy, after every stand-in is
         // built, is the same number for the price of laying out the whole batch of copies a second time.
@@ -722,8 +731,8 @@ export function installDepartures(canvas: HTMLElement, host: DeparturesHost): De
           pending.copyDy = Math.max(pending.copyDy, Math.abs(b.at.top + fits[i]! - b.was.top));
         }
         const { wrap, at, landing, departure, delayMs, motion, tempo } = b;
-        // Only a card or a back is hidden while it is flown to — never a whole hand.
-        const hides = landing !== null && landing.getAttribute('data-zone') === null;
+        // Only a card or a back is hidden while it is flown to — never a whole hand, nor a library's count.
+        const hides = landing !== null && departure.to === 'hand' && landing.getAttribute('data-zone') === null && landing.getAttribute('data-count') === null;
         if (hides) landing.setAttribute(LANDING_ATTR, '');
         beatOf(
           departure.cardId,

@@ -33,7 +33,7 @@
  */
 
 import { battlefieldEntry, type BoardView, type StackEntry } from '../board-view.ts';
-import type { Mill } from './mill.ts';
+import { flightKind, millsIn, type PileFlight } from './pile-flights.ts';
 import type { ViewDiff } from './view-diff.ts';
 
 /** How much faster each repeat of one key plays. */
@@ -74,7 +74,7 @@ function nameOf(view: BoardView, cardId: number): string {
 }
 
 /** The instance a view draws, by what made it (module header), or null when it draws nothing. */
-export function instanceKey(diff: ViewDiff, mills: readonly Mill[], next: BoardView): string | null {
+export function instanceKey(diff: ViewDiff, flights: readonly PileFlight[], next: BoardView): string | null {
   const item = diff.resolved[0];
   if (item !== undefined) return `resolve:${itemKey(item)}`;
   if (diff.hits.length > 0 || diff.faceHits.length > 0) return 'blows';
@@ -83,7 +83,7 @@ export function instanceKey(diff: ViewDiff, mills: readonly Mill[], next: BoardV
   if (leaving !== undefined) return `leave:${leaving.card.card.name}>${leaving.to}`;
   const arrival = diff.arrivals[0];
   if (arrival !== undefined) return `arrive:${nameOf(next, arrival.source ?? arrival.cardId)}`;
-  if (mills.length > 0) return 'mill';
+  if (flights.length > 0) return millsIn(flights).length > 0 ? 'mill' : `pile:${flightKind(flights[0]!)}`;
   if (diff.life.length > 0) return 'life';
   if (diff.pt.length > 0) return 'pt';
   if (diff.damage.some((c) => c.to > c.from)) return 'damage';

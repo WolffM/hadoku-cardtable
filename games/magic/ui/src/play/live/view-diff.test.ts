@@ -126,6 +126,26 @@ describe('diffViews: what a resolution did', () => {
     expect(diffViews(before, after).arrivals).toEqual([{ cardId: 9, source: null, origin: 'library', fromPlayerId: 0, heft: 0 }]);
   });
 
+  it('a card listed in a library before arrives from that library, whoever’s battlefield it lands on', () => {
+    const before = withStack(view([{ ...player(0, 20), libraryIds: [5, 6] }, { ...player(1, 20), libraryIds: [9, 8] }]), [item(41, 7)]);
+    const after = view([{ ...player(0, 20, { battlefield: [card(9, 0)] }), libraryIds: [5, 6] }, { ...player(1, 20), libraryIds: [8] }]);
+    expect(diffViews(before, after).arrivals).toEqual([{ cardId: 9, source: null, origin: 'library', fromPlayerId: 1, heft: 0 }]);
+  });
+
+  it('a card a search had set aside out of every list arrives from the library it left (Solemn Simulacrum, the frame after)', () => {
+    const before = withStack(view([{ ...player(0, 20), libraryIds: [5] }, player(1, 20)]), [item(41, 7)]);
+    const after = view([{ ...player(0, 20, { battlefield: [card(9, 0)] }), libraryIds: [5] }, player(1, 20)]);
+    const setAside = new Map([[9, { playerId: 0 }]]);
+    expect(diffViews(before, after, setAside).arrivals).toEqual([{ cardId: 9, source: null, origin: 'library', fromPlayerId: 0, heft: 0 }]);
+    expect(diffViews(before, after).arrivals, 'without it, from nowhere this board can tell').toEqual([]);
+  });
+
+  it('a card out of a library that nothing resolving or making explains is no arrival: a board being set up', () => {
+    const before = view([{ ...player(0, 20), libraryIds: [9, 5] }, player(1, 20)]);
+    const after = view([{ ...player(0, 20, { battlefield: [card(9, 0)] }), libraryIds: [5] }, player(1, 20)]);
+    expect(diffViews(before, after).arrivals).toEqual([]);
+  });
+
   it('a card put onto one battlefield out of the other seat’s library arrives from that library (Bribery)', () => {
     const before = withStack(view([player(0, 20), { ...player(1, 20), libraryCount: 30 }]), [item(41, null)]);
     const after = view([player(0, 20, { battlefield: [card(9, 0)] }), { ...player(1, 20), libraryCount: 29 }]);
