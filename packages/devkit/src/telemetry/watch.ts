@@ -34,7 +34,7 @@
  * `--own-ip` is our own egress, masked the way the log masks it; agents' probes
  * and e2e browsers come from it and are not visitors. Default: looked up once.
  *
- * Two kinds of expected traffic are counted on one line each rather than listed:
+ * Three kinds of expected traffic are counted on one line each rather than listed:
  * - a seal refusal that never came through the edge (`via` `tunnel`: a direct hit on the public
  *   tunnel hostname, which scanners find daily; `local`: a probe from this host). The seal did its
  *   job. Only `via: edge` (an edge rule wider than our floor), or a refusal posted before `via`
@@ -46,6 +46,9 @@
  *   before our own egress is set aside, or its accounts are listed as new every day). Its runs' windows come from
  *   the job log; see {@link battletestTraffic} for what inside them counts as the suite's. Gate
  *   breaches are judged before this is set aside: a hole the battletest finds is a hole.
+ * - our own new accounts ({@link ourAccounts}): a service key's, and one only ever seen from our
+ *   own egress. That egress is the operator's home network too, so a new account made there (a
+ *   new browser at home) is counted on that line, not listed.
  *
  * `--post` also sends a digest to Discord, with the full report attached, when the run exits 2 and
  * only then (a quiet window posts nothing), through
@@ -459,8 +462,24 @@ function needsALook(app: WatchApp, spans: Span[], events: Event[], breaches: Row
 	].sort((a, b) => a.at.localeCompare(b.at));
 }
 
+/**
+ * The accounts that are ours, left out of "New accounts": a service key's (`service` tier, never a
+ * person), and one whose every edge request came from our own egress (an agent's browser on PPE,
+ * 2026-12-30). An account with no edge request in the window is nobody's to judge, and stays.
+ */
+export function ourAccounts(rows: Row[], events: Event[], ownIp: string): Set<string> {
+	const ours = new Set(
+		events
+			.filter((e) => e.event === 'caller-first-seen' && eventContext(e).tier === 'service')
+			.map((e) => text(eventContext(e).userId)),
+	);
+	const fromElsewhere = new Set(rows.filter((r) => r.user_id !== null && r.ip_address !== ownIp).map((r) => r.user_id as string));
+	for (const r of rows) if (r.user_id !== null && r.ip_address === ownIp && !fromElsewhere.has(r.user_id)) ours.add(r.user_id);
+	return ours;
+}
+
 /** One site's normal traffic: `rows` are its visitors' requests, `events` its info events. */
-function aggregate(rows: Row[], events: Event[], refusals: Event[]) {
+function aggregate(rows: Row[], events: Event[], refusals: Event[], ours: Set<string>) {
 	const anon = rows.filter(isAnonymous);
 	const named = rows.filter((r) => !isAnonymous(r));
 
@@ -490,6 +509,7 @@ function aggregate(rows: Row[], events: Event[], refusals: Event[]) {
 		.sort((a, b) => b.requests - a.requests);
 
 	const contexts = (name: string) => events.filter((e) => e.event === name).map(eventContext);
+	const firstSeen = events.filter((e) => e.event === 'caller-first-seen');
 
 	// Usage: the windows' counts summed; people as the busiest window's count (a person spans windows).
 	const usage = contexts('usage');
@@ -512,7 +532,8 @@ function aggregate(rows: Row[], events: Event[], refusals: Event[]) {
 	return {
 		requests: rows.length,
 		byTier: count(rows, (r) => r.user_type),
-		newAccounts: events.filter((e) => e.event === 'caller-first-seen').map((e): Record<string, unknown> & { at: string } => ({ at: e.timestamp, ...eventContext(e) })),
+		newAccounts: firstSeen.filter((e) => !ours.has(text(eventContext(e).userId))).map((e): Record<string, unknown> & { at: string } => ({ at: e.timestamp, ...eventContext(e) })),
+		ourNewAccounts: firstSeen.filter((e) => ours.has(text(eventContext(e).userId))).length,
 		anonymous: {
 			requests: anon.length,
 			byKind: count(anon, (r) => kind(r.user_agent)),
@@ -590,6 +611,7 @@ export function summarise(
 	const visitors = everyVisitor.filter((r) => !battletest.rows.has(r));
 	const traffic = events.filter((e) => isTraffic(levelOfEvent(e)) && !battletest.events.has(e));
 	const refusedOffEdge = events.filter(offEdgeRefusal);
+	const ours = ourAccounts(notTour, events, ownIp);
 	const siteOf = (e: Event) => siteOfEvent(app, e);
 	const sites = [...new Set([...visitors.map((r) => siteOfPath(app, r.path)), ...traffic.map(siteOf), ...refusedOffEdge.map(siteOf)])].sort(
 		(a, b) => rank(SITE_ORDER, a) - rank(SITE_ORDER, b) || (a === 'unknown' ? 1 : b === 'unknown' ? -1 : a.localeCompare(b)),
@@ -627,6 +649,7 @@ export function summarise(
 					visitors.filter((r) => siteOfPath(app, r.path) === s),
 					traffic.filter((e) => siteOf(e) === s),
 					refusedOffEdge.filter((e) => siteOf(e) === s),
+					ours,
 				),
 			]),
 		) as Record<string, SiteSummary>,
@@ -711,7 +734,10 @@ export function render(s: Summary): string {
 		sub('Requests by tier', table(a.byTier));
 		sub(
 			'New accounts (caller-first-seen)',
-			a.newAccounts.map((e) => `  ${JSON.stringify(e)}`),
+			[
+				...a.newAccounts.map((e) => `  ${JSON.stringify(e)}`),
+				...(a.ourNewAccounts ? [`  (${a.ourNewAccounts} of ours left out: a service key, or only ever our own egress)`] : []),
+			],
 		);
 		sub('Anonymous: by kind', table(a.anonymous.byKind));
 		sub('Anonymous: by agent', table(a.anonymous.byAgent));

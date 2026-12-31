@@ -306,6 +306,28 @@ describe('the member battletest', () => {
 		expect(s.sites.ppe.costlyActs).toEqual([]);
 	});
 
+	it('leaves our own new accounts out of the list, and counts them: a service key, and an account only ever seen from our egress', () => {
+		const OWN = '198.51.100.*';
+		const agent = '5c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f';
+		const browser = '6d2e3f4a-5b6c-4d7e-9f8a-0b1c2d3e4f5a';
+		const both = '7e3f4a5b-6c7d-4e8f-8a9b-1c2d3e4f5a6b';
+		const events = [
+			ev(at('20:43'), 'caller-first-seen', 'info', { site: 'ppe', userId: agent, tier: 'service', ua: 'Mozilla/5.0 hadoku-agent' }),
+			firstSeen('21:00', browser),
+			firstSeen('21:05', both),
+			firstSeen('21:10', PERSON),
+		];
+		const rows = [
+			row(at('21:00'), '/cardtable-ppe/', { user_id: browser, ip_address: OWN }),
+			row(at('21:05'), '/cardtable-ppe/', { user_id: both, ip_address: OWN }),
+			row(at('21:06'), '/cardtable-ppe/', { user_id: both, ip_address: '203.0.113.*' }),
+		];
+		const s = summarise(APP, rows, events, OWN, at('00:00'));
+		expect(s.sites.ppe.newAccounts.map((a) => a.userId), 'seen from elsewhere too, or not at the edge at all: listed').toEqual([both, PERSON]);
+		expect(s.sites.ppe.ourNewAccounts).toBe(2);
+		expect(render(s)).toContain('  (2 of ours left out: a service key, or only ever our own egress)');
+	});
+
 	it('counts the suite as visitors, and says so, when the job log cannot be read', () => {
 		const s = summarise(APP, ROWS_BT, EVENTS_BT, '198.51.100.*', at('00:00'), null, [], { runs: [], error: '/jobs: HTTP 500' });
 		expect(s.sites.ppe.newAccounts).toHaveLength(4);
