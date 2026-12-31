@@ -257,12 +257,17 @@ export interface StopPolicy {
 	 * `getGui().order(...)` (`PlayerControllerHuman.java:2309-2313`, `:2136`), and
 	 * it is the only `order` ask Forge sends with the remember-this checkbox.
 	 *
-	 *  - `'forge'` answers it with the order Forge itself offered (its own
-	 *    `activePlayerSAs` order), unremembered, so a trigger pile does not stop the
-	 *    game every time.
-	 *  - `'ask'` puts it to the player, which is what full control is for.
+	 *  - `'distinct'` puts an order of abilities to the player whenever two of them
+	 *    say different things (the operator, 2026-12-30: *"when multiple triggers happen
+	 *    at the same time, the active player should be able to stack them"*, after an
+	 *    AI's Smokestack put its soot counter on before its own sacrifice). A pile of one
+	 *    ability many times (Scapeshift's Valakuts) has one order and is answered, and
+	 *    so is any other remembered order (replacement effects), with Forge's own.
+	 *  - `'forge'` answers every one with the order Forge itself offered (its own
+	 *    `activePlayerSAs` order), unremembered.
+	 *  - `'ask'` puts every one to the player, which is what full control is for.
 	 */
-	readonly orderSimultaneous: 'ask' | 'forge';
+	readonly orderSimultaneous: 'ask' | 'distinct' | 'forge';
 }
 
 /**
@@ -311,8 +316,8 @@ export const DEFAULT_STOP_POLICY: StopPolicy = {
 	passOwnSpell: true,
 	holdForSpellCopy: true,
 	holdForNewPlay: true,
-	// Ordering is a full-control thing: Forge's own order unless asked.
-	orderSimultaneous: 'forge',
+	// Two different abilities at once are the seat's to stack; the prompt's Auto hands it back to Forge.
+	orderSimultaneous: 'distinct',
 };
 
 /**

@@ -15,8 +15,8 @@
  *     (`wave33-evidence/e-findings.md` §E2).
  *  3. **Q8 — the ordering ask.** w33 could never reach it (a scenario's phase
  *     jump never materialised Upkeep triggers); S drives a real game to
- *     Upkeep with two simultaneous triggers instead. No ordering ask without
- *     Full Control; a real one with it.
+ *     Upkeep with two simultaneous triggers instead. Since 2026-12-30 the
+ *     ordering ask reaches the browser without Full Control.
  *  4. **The Choose X slider at its cap** (w33 L13, shipped unit-tested only):
  *     it renders as a real slider against Forge's own wire shape (not a
  *     checkbox-list fallback — G found the wire key is never the bare
@@ -41,11 +41,10 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { castCard, clickHandCard, clickOnce, enabledOk, graveyardCount, lifeOf, livePrompt, makeTitled, offeredCard, pressPaymentAuto, promptMethod, resizeWindow, says, serverLog, stackCount } from './play/board.ts';
-import { openFriend, type Friend } from './play/browser.ts';
 import { answerConfirm, confirmYes } from './play/confirm.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { forgeAvailability, forgeTest, type PlayStack, startPlayStack } from './play/harness.ts';
-import { createScenarioMatch, matchUrl, readScenario, startScenarioMatch } from './play/scenario.ts';
+import { startScenarioMatch } from './play/scenario.ts';
 import { pressInMenu } from './play/phone.ts';
 
 /*
@@ -280,113 +279,37 @@ async function driveToOrderDecision(
   throw new Error(`no order decision (auto-answered or real) appeared in the server log within ${timeoutMs}ms — stuck on alice:"${await says(alice.page)}" bob:"${await says(bob.page)}"`);
 }
 
-/**
- * Start `scenarioName`, claim seat 0 for alice, and click Full Control on
- * her page before navigating bob at all or running any mulligan dance —
- * either of those can cost the race against the server's own unattended
- * auto-pass (see the Q8 test's own comment for the measured 93ms miss a
- * first draft of this lost that way).
- *
- * It does still wait for the board itself to be up first (`[aria-label="Game
- * board"]` visible, the turn counter rendered): measured directly, skipping
- * that wait entirely raced a DIFFERENT thing — the client's own startup opens
- * a stray second socket for the same participant a few ms after the first
- * (visible in the server log as a `joined … role: player` immediately
- * followed by `joined … role: spectator`, then the first disconnects and the
- * second is promoted), and a click fired into that churn can land on the
- * connection that is about to be dropped, silently losing it (no
- * `full-control` line of any kind reaches the server log at all — not even a
- * refusal). `[aria-label="Game board"]` renders only once the client has
- * settled on its live connection, so waiting for it is what actually avoids
- * that race; retrying the click if `aria-pressed` does not flip covers
- * whatever of that churn survives past the board rendering.
- */
-async function startWithFullControlRace(
-  browser: Parameters<typeof openFriend>[0],
-  stack: PlayStack,
-  scenarioName: string,
-): Promise<{ alice: Friend; bob: Friend; matchId: string }> {
-  const scenario = readScenario(scenarioName);
-  const alice = await openFriend(browser, 'alice');
-  const matchId = await createScenarioMatch(alice, stack.origin, scenario, {}, scenarioName);
-  await alice.page.goto(matchUrl(stack.origin, matchId));
-  await expect(alice.page.locator('[aria-label="Game board"]'), 'alice\'s board is up and her connection has settled').toBeVisible({ timeout: 30_000 });
-  const toggle = alice.page.getByTestId('live-full-control');
-  for (let i = 0; i < 20 && (await toggle.getAttribute('aria-pressed')) !== 'true'; i++) {
-    await pressInMenu(alice.page, 'live-full-control');
-    await alice.page.waitForTimeout(50);
-  }
-  await expect(toggle, 'Full Control is on for alice, before bob ever joins or any mulligan is answered').toHaveAttribute('aria-pressed', 'true', { timeout: 5_000 });
-  const bob = await openFriend(browser, 'bob');
-  await bob.page.goto(matchUrl(stack.origin, matchId));
-  return { alice, bob, matchId };
-}
-
-test(titled('Q8 — two simultaneous triggers raise no ordering ask by default, and a real one with Full Control on'), async ({ browser }) => {
+test(titled('Q8 — two different simultaneous triggers reach the browser as the trigger stack, and a click answers it'), async ({ browser }) => {
   test.skip(!forge.ok, forge.ok ? '' : forge.reason);
   if (!forge.ok) return;
   test.setTimeout(3 * 60_000);
 
-  // Part 1 — Full Control OFF: no order ask ever reaches the browser.
-  const stackA = await startPlayStack(forge);
+  // Wave 32 answered this with Forge's own order outside Full Control; the operator asked for it back on
+  // 2026-12-30 ("the active player should be able to stack them"). Full Control asks it too, which
+  // `scenario-order.jvm.test.ts` holds without a browser.
+  const stack = await startPlayStack(forge);
   try {
-    const { alice, bob, matchId } = await startScenarioMatch(browser, stackA, 'two-triggers');
-    let sawOrderAsk = false;
+    const { alice, bob, matchId } = await startScenarioMatch(browser, stack, 'two-triggers');
+    let sawStack = false;
     const watcher = setInterval(() => {
-      void promptMethod(alice.page).then((m) => {
-        if (m === 'order') sawOrderAsk = true;
-      }).catch(() => undefined);
+      void alice.page
+        .getByTestId('trigger-stack')
+        .count()
+        .then((n) => {
+          if (n > 0) sawStack = true;
+        })
+        .catch(() => undefined);
     }, 20);
     let decision: Record<string, unknown>;
     try {
-      decision = await driveToOrderDecision(alice, bob, stackA, matchId, 60_000);
+      decision = await driveToOrderDecision(alice, bob, stack, matchId, 60_000);
     } finally {
       clearInterval(watcher);
     }
-    // Precondition: the two simultaneous triggers really did raise an order
-    // decision at all — that only happens when two (or more) things need
-    // ordering, so this line existing IS the proof "two-triggers" set up.
-    expect(decision.evt, 'the order decision was made by Forge\'s own default, not sent to the browser').toBe('ask-auto-answered');
-    expect(sawOrderAsk, 'no ordering ask ever reached the browser without Full Control').toBe(false);
+    expect(decision.evt, 'the ordering decision was a real ask, answered over the wire, not auto-answered').toBe('ask-answered');
+    expect(sawStack, 'the ordering ask reached the browser as the trigger stack').toBe(true);
   } finally {
-    await stackA.stop();
-  }
-
-  // Part 2 — Full Control ON: a real ordering ask opens, and a click answers it.
-  //
-  // `two-triggers.state` lands at the OPPONENT's Cleanup Step, one phase short
-  // of alice's own Upkeep, and the server auto-passes every stop neither seat
-  // needs with no client round trip at all — measured (Part 1's own server
-  // log) at single-digit milliseconds per phase, so Cleanup→Untap→Upkeep can
-  // clear before a client fully through `startScenarioMatch`'s own sequencing
-  // (both pages navigated, both boards confirmed up, the mulligan dance run on
-  // both sides) ever gets to click Full Control — measured directly: the
-  // first attempt (plain `startScenarioMatch` + a click) logged `full-control`
-  // landing 93ms AFTER the order decision had already been auto-answered.
-  // `startWithFullControlRace` below removes everything from that path that
-  // is not "alice's own page, on the match, clicking Full Control": no wait
-  // for the board to fully settle, no navigating bob first, no mulligan dance
-  // (this scenario deals no mulligan-eligible hand to begin with — turn 1 is
-  // already in progress at Cleanup).
-  const stackB = await startPlayStack(forge);
-  try {
-    const { alice, bob, matchId } = await startWithFullControlRace(browser, stackB, 'two-triggers');
-    let sawOrderAsk = false;
-    const watcher = setInterval(() => {
-      void promptMethod(alice.page).then((m) => {
-        if (m === 'order') sawOrderAsk = true;
-      }).catch(() => undefined);
-    }, 20);
-    let decision: Record<string, unknown>;
-    try {
-      decision = await driveToOrderDecision(alice, bob, stackB, matchId, 60_000);
-    } finally {
-      clearInterval(watcher);
-    }
-    expect(decision.evt, 'with Full Control on, the ordering decision was a REAL ask, answered over the wire — not auto-answered').toBe('ask-answered');
-    expect(sawOrderAsk, 'the ordering ask reached the browser — the precondition this half needs').toBe(true);
-  } finally {
-    await stackB.stop();
+    await stack.stop();
   }
 });
 

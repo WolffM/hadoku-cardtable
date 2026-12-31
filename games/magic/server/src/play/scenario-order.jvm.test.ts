@@ -16,11 +16,10 @@
  * moment both triggers are queued.
  *
  * The claim under test is `stop-policy.ts`'s `orderSimultaneous` policy
- * (`DEFAULT_STOP_POLICY: 'forge'`, `FULL_CONTROL_POLICY: 'ask'`): under the
- * default policy this ask is answered server-side with Forge's own offered
- * order (`onlyAnswer`'s `order` case) and never reaches the client at all;
- * under full control every stop comes back, so the SAME ask reaches the
- * client raw, unanswered, for the player to actually decide.
+ * (`DEFAULT_STOP_POLICY: 'distinct'`, `FULL_CONTROL_POLICY: 'ask'`): two
+ * different abilities are the player's to order under either, so the ask
+ * reaches the client raw, unanswered (wave 32 answered it with Forge's own
+ * order outside full control; the operator asked for it back on 2026-12-30).
  *
  *   CARDTABLE_FORGE_JAR=… CARDTABLE_FORGE_RES=… CARDTABLE_PLAY_WORK_DIR=/tmp/claude-1000/w34-s/work \
  *   pnpm exec vitest run games/magic/server/src/play/scenario-order.jvm.test.ts \
@@ -79,33 +78,27 @@ async function driveToUpkeepWithBothTriggers(s: Scenario): Promise<void> {
 
 forgeDescribe('Q8: the order ask, exercised against real Forge', (config) => {
 	it(
-		'default policy: the order ask is answered server-side and never reaches the client',
+		'default policy: two different upkeep triggers reach the seat to order, unanswered by the server',
 		async () => {
-			const seen: { method: string }[] = [];
+			const seen: { method: string; showRememberCheckbox?: boolean; sourceChoices?: { label: string }[] }[] = [];
 			const s = await startScenario(config, {
 				seed: 8,
 				decks: DECKS,
 				scenario: scenarioText('two-triggers'),
 				reply: (f) => {
-					seen.push(f as { method: string });
+					seen.push(f as never);
 					return undefined;
 				},
 			});
 			try {
 				await finishMulligan(s);
 				await driveToUpkeepWithBothTriggers(s);
-				// The precondition: two DIFFERENT upkeep triggers really did land on
-				// the stack together (not Forge quietly resolving one before the
-				// other was even queued).
 				expect(bothTriggersShown(s)).toBe(true);
-				// The claim: no raw `order` ask ever reached the client...
-				expect(seen.some((a) => a.method === 'order'), 'an order ask reached the client under the default policy').toBe(false);
-				// ...because the server answered it with Forge's own offered order.
-				const auto = s.logs.find(
-					(l) => l.evt === 'ask-auto-answered' && l.seat === 0 && l.method === 'order',
-				) as { why?: string } | undefined;
-				expect(auto, 'the order ask was auto-answered server-side').toBeDefined();
-				expect(auto?.why).toBe("Forge's own order");
+				const order = seen.find((a) => a.method === 'order');
+				expect(order, 'the order ask reached the seat under the default policy').toBeDefined();
+				expect(order?.showRememberCheckbox).toBe(true);
+				expect(order?.sourceChoices?.map((c) => c.label.replace(/ \(\d+\):.*/s, '')).sort()).toEqual(['Dark Confidant', 'Phyrexian Arena']);
+				expect(s.logs.some((l) => l.evt === 'ask-auto-answered' && l.seat === 0 && l.method === 'order')).toBe(false);
 			} finally {
 				await s.stop();
 			}

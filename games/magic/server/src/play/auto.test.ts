@@ -93,59 +93,88 @@ describe('onlyAnswer, over every committed prompt fixture', () => {
 		]);
 	});
 
-	// `order.json` is the one fixture that is NOT here: "Select order for simultaneous
-	// abilities" is answered with Forge's own order unless the seat is in full control
-	// (wave 32, Q8) — its own cases follow below.
+	// `order.json` is the one fixture that is NOT here: an order of different simultaneous
+	// abilities is the seat's under the default too (2026-12-30), but its own cases follow below.
 	it.each(FIXTURE_FILES.filter((f) => f !== 'order.json'))('%s is a real choice and is asked', (file) => {
 		expect(onlyAnswer(fixture(file))).toBeNull();
 	});
 
 	/*
-	 * Wave 32, Q8 — *"Select order for simultaneous abilities"* is Forge's
-	 * `getGui().order(...)` (`PlayerControllerHuman.java:2309-2313`), and the operator
-	 * wants it to be a full-control thing. The list Forge hands over is already in its
-	 * own order, and answering with it unchanged is what Forge does when it gets no
-	 * choice (`chosen == null` → the same list).
+	 * *"Select order for simultaneous abilities"* is Forge's `getGui().order(...)`
+	 * (`PlayerControllerHuman.orderSimultaneousSa`). Wave 32 (Q8) answered it with Forge's own
+	 * order outside full control; on 2026-12-30 the operator asked for it back: *"when multiple
+	 * triggers happen at the same time, the active player should be able to stack them"*. Only an
+	 * order with one answer is still answered: the same ability many times.
 	 */
-	describe('Q8: the order of simultaneous abilities', () => {
+	describe('the order of simultaneous abilities', () => {
 		const KEYS = ['sa-9101', 'sa-9102', 'sa-9103'];
+		type OrderFrame = Extract<ServerFrame, { method: 'order' }>;
+		const base = () => fixture('order.json') as unknown as OrderFrame;
+		/** Three Valakut triggers: one ability, three times, each with its own card id. */
+		const valakuts = (): ServerFrame =>
+			({
+				...base(),
+				sourceChoices: [41, 42, 43].map((id, i) => ({
+					key: `sa-${9201 + i}`,
+					label: `Valakut, the Molten Pinnacle (${id}): Whenever a Mountain you control enters, if you control at least five other Mountains, you may have Valakut, the Molten Pinnacle deal 3 damage to any target.`,
+					ref: { kind: 'spellAbility', id: 9201 + i },
+				})),
+			}) as unknown as ServerFrame;
 
-		it('is answered with the order Forge itself offered, unremembered, by default', () => {
-			const answer = onlyAnswer(fixture('order.json'));
-			expect(answer?.result).toEqual({ ordered: KEYS, rememberDecision: false });
-			expect(answer?.why).toBe("Forge's own order");
+		it('reaches the seat by default when the abilities say different things', () => {
+			expect(DEFAULT_STOP_POLICY.orderSimultaneous).toBe('distinct');
+			expect(onlyAnswer(fixture('order.json'))).toBeNull();
 		});
 
-		it('is a question for a policy that asks, and for full control', () => {
-			expect(onlyAnswer(fixture('order.json'), { ...DEFAULT_STOP_POLICY, orderSimultaneous: 'ask' })).toBeNull();
-			expect(onlyAnswer(fixture('order.json'), FULL_CONTROL_POLICY)).toBeNull();
+		it('is answered with Forge’s own order by default when it is one ability many times', () => {
+			const answer = onlyAnswer(valakuts());
+			expect(answer?.result).toEqual({ ordered: ['sa-9201', 'sa-9202', 'sa-9203'], rememberDecision: false });
+			expect(answer?.why).toBe('every ability the same');
+		});
+
+		it('full control asks even the pile of one ability; `forge` answers every order', () => {
+			expect(onlyAnswer(valakuts(), FULL_CONTROL_POLICY)).toBeNull();
 			expect(FULL_CONTROL_POLICY.orderSimultaneous).toBe('ask');
+			const forge = { ...DEFAULT_STOP_POLICY, orderSimultaneous: 'forge' } as const;
+			expect(onlyAnswer(fixture('order.json'), forge)).toMatchObject({ result: { ordered: KEYS, rememberDecision: false }, why: "Forge's own order" });
+		});
+
+		it('a remembered order of replacement effects keeps Forge’s own by default', () => {
+			const replacements = {
+				...base(),
+				title: 'Select order for replacement effects',
+				top: 'Apply first',
+				sourceChoices: base().sourceChoices.map((c) => ({ ...c, ref: null })),
+			} as unknown as ServerFrame;
+			expect(onlyAnswer(replacements)).toMatchObject({ result: { ordered: KEYS, rememberDecision: false }, why: "Forge's own order" });
 		});
 
 		it('does not touch an ordering that has no remember checkbox — a library or damage order is the player’s', () => {
 			const library = { ...fixture('order.json'), showRememberCheckbox: false } as unknown as ServerFrame;
-			expect(onlyAnswer(library)).toBeNull();
+			expect(onlyAnswer(library, { ...DEFAULT_STOP_POLICY, orderSimultaneous: 'forge' })).toBeNull();
 		});
 
 		it('takes the re-order ask’s items from the destination side, and nothing when both sides hold some', () => {
-			const base = fixture('order.json') as unknown as { sourceChoices: unknown[]; destChoices: unknown[] };
-			const reorder = { ...base, sourceChoices: [], destChoices: base.sourceChoices } as unknown as ServerFrame;
-			expect(onlyAnswer(reorder)?.result).toEqual({ ordered: KEYS, rememberDecision: false });
-			const both = { ...base, destChoices: base.sourceChoices.slice(0, 1) } as unknown as ServerFrame;
-			expect(onlyAnswer(both)).toBeNull();
+			const forge = { ...DEFAULT_STOP_POLICY, orderSimultaneous: 'forge' } as const;
+			const reorder = { ...base(), sourceChoices: [], destChoices: base().sourceChoices } as unknown as ServerFrame;
+			expect(onlyAnswer(reorder, forge)?.result).toEqual({ ordered: KEYS, rememberDecision: false });
+			const both = { ...base(), destChoices: base().sourceChoices.slice(0, 1) } as unknown as ServerFrame;
+			expect(onlyAnswer(both, forge)).toBeNull();
 		});
 
-		it('a seat in full control is still asked, end to end through the match', () => {
+		it('reaches the seat end to end through the match, and a pile of one ability does not', () => {
 			const h = harness({}, { open: true });
-			const ask = { ...(fixture('order.json') as unknown as Record<string, unknown>), callId: 'o-1' };
-			h.match.session.setFullControl(0, true);
-			push(h, 0, ask);
+			push(h, 0, { ...(fixture('order.json') as unknown as Record<string, unknown>), callId: 'o-1' });
 			expect(framesFor(h, 0).filter((f) => f.kind === 'ask' && f.callId === 'o-1')).toHaveLength(1);
 			expect(h.host.commands.filter((c) => c.t === 'reply')).toEqual([]);
-			// And without full control the same ask never reaches the browser.
-			push(h, 1, { ...ask, callId: 'o-2' });
+			push(h, 1, { ...(valakuts() as unknown as Record<string, unknown>), callId: 'o-2' });
 			expect(framesFor(h, 1).filter((f) => f.kind === 'ask' && f.callId === 'o-2')).toEqual([]);
-			expect(h.host.commands).toContainEqual({ t: 'reply', seat: 1, callId: 'o-2', result: { ordered: KEYS, rememberDecision: false } });
+			expect(h.host.commands).toContainEqual({
+				t: 'reply',
+				seat: 1,
+				callId: 'o-2',
+				result: { ordered: ['sa-9201', 'sa-9202', 'sa-9203'], rememberDecision: false },
+			});
 		});
 	});
 });
@@ -232,8 +261,7 @@ describe('onlyAnswer, where Forge left exactly one possibility', () => {
 			remainingObjectsMax: 0,
 		});
 		expect(onlyAnswer(one)).toMatchObject({ result: { ordered: [ask.sourceChoices[0]?.key], rememberDecision: false } });
-		// An ordering with no remember checkbox (a library or damage order); the
-		// one WITH it is Forge's own simultaneous-ability order, answered since Q8.
+		// An ordering with no remember checkbox (a library or damage order) is never answered for the seat.
 		const slack = narrowed('order.json', {
 			sourceChoices: [ask.sourceChoices[0]],
 			remainingObjectsMin: 0,
@@ -1866,7 +1894,7 @@ describe('a stop preference is a VALUE — the next request is not a branch', ()
 			passOwnSpell: true,
 			holdForSpellCopy: true,
 			holdForNewPlay: true,
-			orderSimultaneous: 'forge',
+			orderSimultaneous: 'distinct',
 			attackStopIsTheDeclaration: true,
 			blockStopIsTheDeclaration: true,
 		});

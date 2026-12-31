@@ -6,7 +6,8 @@
  * (`~/.pm2/logs/cardtable-out.log`): at 01:00:10.781 seat 0 auto-paid
  * `{6}{G}` for World Breaker, and at 01:00:10.795 Forge asked `order`
  * (`ask-auto-answered … "why":"Forge's own order"` — the SERVER answered it,
- * the browser never saw it) — two SIMULTANEOUS triggers from one cast.
+ * the browser never saw it; since 2026-12-30 the seat orders two different abilities itself) — two
+ * SIMULTANEOUS triggers from one cast.
  * World Breaker (`forge-gui/res/cardsfolder/w/world_breaker.txt`) has
  * `K:Devoid` (colorless despite `{6}{G}`) and mana value 7, so casting it
  * fires BOTH Sanctum of Ugin's own "whenever you cast a colorless spell
@@ -98,8 +99,14 @@ forgeDescribe('W18+W16 are one event: World Breaker’s own target then Sanctum�
         expect(s.prompt(0)).toContain('World Breaker');
         expect(s.prompt(0)).toContain('exile target artifact, enchantment, or land');
         expect(s.prompt(0)).not.toContain('Sanctum');
-        // No `order` ask ever reached the browser — the server answered it.
-        expect(s.asks.map((a) => (a as unknown as { method: string }).method)).not.toContain('order');
+        // The two cast triggers are two different abilities, so their order is the seat's (2026-12-30): the ask
+        // reached it, World Breaker's and Sanctum's, and the server answered nothing.
+        const orders = s.asks.filter((a) => (a as unknown as { method: string }).method === 'order') as unknown as { sourceChoices: { label: string }[] }[];
+        expect(orders).toHaveLength(1);
+        const labels = orders[0]!.sourceChoices.map((c) => c.label).join('\n');
+        expect(labels).toContain('World Breaker');
+        expect(labels).toContain('Sanctum of Ugin');
+        expect(s.logs.some((l) => l.evt === 'ask-auto-answered' && l.method === 'order')).toBe(false);
       } finally {
         await s.stop();
       }

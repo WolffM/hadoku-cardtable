@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * `MovePrompt.tsx` — every question that moves cards between places or orders them, as named
- * zones with cards dragged between them: an order of triggers (one zone of words), a library
+ * zones with cards dragged between them: an order of replacement effects (one zone of words), a library
  * order (Ponder: one zone of cards), a scry (Top | Bottom), a surveil (Top | Graveyard), a dig
  * (a fateseal's Top | Bottom of the other player's library; Impulse's Hand | Bottom), a pick of
  * some (Forge's `many`), and `manipulateCardList`.
@@ -62,8 +62,10 @@ function zones(ask: AskOf<'order'>) {
 }
 
 describe('an order that places everything: one zone, ready', () => {
+  /** An order of replacement effects: words, everything to place. An order of abilities is `TriggerStackPrompt`'s. */
   const triggers = () => {
-    const utils = mountPrompt('order', askFor('order'));
+    const base = askFor('order');
+    const utils = mountPrompt('order', { ...base, title: 'Select order for replacement effects', top: 'Apply first', sourceChoices: base.sourceChoices.map((c) => ({ ...c, ref: null })) });
     return { ...utils, dest: () => utils.getByTestId('zone-dest') };
   };
 
@@ -71,7 +73,7 @@ describe('an order that places everything: one zone, ready', () => {
     const { dest, queryByTestId, submit, container } = triggers();
     expect(queryByTestId('zone-source')).toBeNull();
     expect(keysIn(dest())).toEqual(['sa-9101', 'sa-9102', 'sa-9103']);
-    expect(heads(container)).toEqual(['Resolve first']);
+    expect(heads(container)).toEqual(['Apply first']);
     expect(submit().disabled).toBe(false);
     expect(container.querySelector('[data-testid="prompt-auto"]')).toBeNull();
   });

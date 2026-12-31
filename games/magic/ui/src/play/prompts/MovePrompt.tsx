@@ -15,7 +15,7 @@
  * An order has two groups: what is left (`sourceChoices`) and the answer (`destChoices`).
  *
  *  - One that must place everything and has no second group (a library order, Ponder, a
- *    mulligan's tuck, an order of triggers) is ONE zone, every item already in it in the
+ *    mulligan's tuck) is ONE zone, every item already in it in the
  *    order Forge offered: the answer is ready, and a drag only changes the order.
  *  - Any other is two zones, both always drawn, an empty one at its own size as a drop
  *    target (the operator, 2026-10-19, on Ponder: *"the unplaced zone disappears when all
@@ -54,7 +54,8 @@
  * the one that ends next to the rest of the library. An answer whose first card is the lowest
  * (`first: 'bottom'`) is drawn the other way round, so the left is always the higher card.
  *
- * A row of words (a trigger's ability) keeps its ↑/↓ on its own tile.
+ * An order of simultaneous abilities is not drawn here: it is the stack it becomes
+ * (`TriggerStackPrompt.tsx`). A row of words (a replacement effect) keeps its ↑/↓ on its own tile.
  */
 
 import { oneEachFit } from '@hadoku/forge-wire';
@@ -65,6 +66,7 @@ import { cardOrWordsFace, PromptShell } from './PromptShell.tsx';
 import { refName, translateTargetWords, type PromptLookup } from './lookup.ts';
 import { moveBetween, moveItem, orderProblems, type OrderLists } from './rules.ts';
 import { ACROSS_ATTR, useRowDrag } from './row-drag.ts';
+import { isAbilityOrder, TriggerStackPrompt } from './TriggerStackPrompt.tsx';
 import { assertAnswerable, checkedReply, type AskOf, type PromptProps, type ReplyOf } from './types.ts';
 
 const LIST_TESTID = { source: 'zone-source', dest: 'zone-dest' } as const;
@@ -356,6 +358,7 @@ function ZonesSheet({
 }
 
 export function OrderPrompt({ ask, onAnswer, lookup }: PromptProps<'order'>) {
+  if (isAbilityOrder(ask)) return <TriggerStackPrompt ask={ask} onAnswer={onAnswer} lookup={lookup} />;
   return <ZonesSheet ask={ask} method="order" lookup={lookup} onReply={(reply) => onAnswer(checkedReply('order', reply))} />;
 }
 

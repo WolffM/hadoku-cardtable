@@ -108,6 +108,18 @@ export function owing<L>(why: string, left: L | null, next: (frame: Extract<Serv
 	};
 }
 
+/**
+ * An order whose items are one ability more than once: the same words once each item's own card id
+ * (`Valakut, the Molten Pinnacle (41): …`) is set aside. Forge asks it anyway when the ability
+ * targets (`PlayerControllerHuman.orderSimultaneousSa`), but the targets are picked after the order,
+ * so every order of it is the same one.
+ */
+function oneAbilityAgain(items: readonly { label: string }[]): boolean {
+	const words = (label: string): string => label.replace(/ \(\d+\)/g, '');
+	const first = words(items[0]!.label);
+	return items.every((c) => words(c.label) === first);
+}
+
 function ok(callId: string, method: string, result: unknown, why: string): AutoAnswer | null {
 	// A malformed auto-answer must never reach the bridge: it would be refused a
 	// hop later with no player to blame. Fall through to asking instead.
@@ -199,11 +211,22 @@ export function onlyAnswer(frame: ServerFrame, policy: StopPolicy = DEFAULT_STOP
 			// same list), so this takes the order Forge offered and asks about no more.
 			// Exactly one side holds the items: the first-time ask carries them all in
 			// `sourceChoices`, the re-order ask in `destChoices`.
-			if (policy.orderSimultaneous === 'forge' && frame.showRememberCheckbox && frame.remainingObjectsMin === 0) {
+			//
+			// Under `'distinct'` (the default) an order of abilities is the seat's to make as soon as two of
+			// them say different things (Smokestack's soot counter and its sacrifice): only a pile of one
+			// ability many times (six Valakut triggers) is answered, because every order of it is the same
+			// one. Any other remembered order (replacement effects) keeps Forge's own unless the seat asks.
+			if (policy.orderSimultaneous !== 'ask' && frame.showRememberCheckbox && frame.remainingObjectsMin === 0) {
 				const side =
 					frame.destChoices.length === 0 ? frame.sourceChoices : frame.sourceChoices.length === 0 ? frame.destChoices : null;
 				if (side !== null && side.length > 0) {
-					return ok(callId, frame.method, { ordered: side.map((c) => c.key), rememberDecision: false }, "Forge's own order");
+					const abilities = side.every((c) => c.ref?.kind === 'spellAbility');
+					if (policy.orderSimultaneous === 'forge' || !abilities) {
+						return ok(callId, frame.method, { ordered: side.map((c) => c.key), rememberDecision: false }, "Forge's own order");
+					}
+					if (oneAbilityAgain(side)) {
+						return ok(callId, frame.method, { ordered: side.map((c) => c.key), rememberDecision: false }, 'every ability the same');
+					}
 				}
 			}
 			return null;

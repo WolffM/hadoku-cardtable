@@ -1,6 +1,6 @@
 /*
  * The drag of every prompt that moves cards between zones or orders them —
- * `MovePrompt.tsx` (a library order, a scry, a dig, an order of triggers) —
+ * `MovePrompt.tsx` (a library order, a scry, a dig) and `TriggerStackPrompt.tsx` (an order of triggers) —
  * and it is the board's drag: the
  * operator, 2026-10-12, *"dragging should work just like it does with cards on
  * board or cards in hand … it should behave well for any decision windows that

@@ -86,7 +86,7 @@ export function forgeCardLabel(name: string, forgeId: number): string {
 }
 
 /** Every ordering prompt's drop targets, in the column order `dragRow` lays them out in. */
-const DROP_TARGETS = ['zone-source', 'zone-dest'];
+const DROP_TARGETS = ['zone-source', 'zone-dest', 'trigger-stack'];
 const COLUMN_PX = 200;
 const ROW_PX = 44;
 
