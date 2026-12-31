@@ -145,19 +145,30 @@ function matchRank(q: string, ...texts: readonly string[]): number | null {
 	return best;
 }
 
-/** One search hit: how well it matched (`matchRank`), and the suggestion it becomes once it makes the cut. */
+/** One search hit: how well it matched (`matchRank`), its id within its kind, the plan it drafts, and the suggestion it becomes once it makes the cut. */
 interface Hit {
 	r: number;
+	id: string;
+	plan: DraftPlan;
 	build: () => Promise<RallySuggestion>;
 }
 
 /** Every match, best first, stable within a rank so the catalogue's own order (newest first) breaks ties. */
-function ranked<T>(items: readonly T[], rank: (item: T) => number | null, build: (item: T) => Promise<RallySuggestion> | RallySuggestion): Hit[] {
+function ranked<T>(
+	items: readonly T[],
+	rank: (item: T) => number | null,
+	id: (item: T) => string,
+	plan: (item: T) => DraftPlan,
+	build: (item: T, plan: DraftPlan) => Promise<RallySuggestion> | RallySuggestion,
+): Hit[] {
 	return items
 		.map((item, i) => ({ item, i, r: rank(item) }))
 		.filter((x): x is { item: T; i: number; r: number } => x.r !== null)
 		.sort((a, b) => a.r - b.r || a.i - b.i)
-		.map(({ item, r }) => ({ r, build: async () => build(item) }));
+		.map(({ item, r }) => {
+			const p = plan(item);
+			return { r, id: id(item), plan: p, build: async () => build(item, p) };
+		});
 }
 
 /** The kinds `draft` searches, in the order a tie between them falls. */
@@ -183,6 +194,9 @@ const poolKey = (src: PoolSource): string => (src.kind === 'cube' ? `cube:${src.
 /** One line, and one pack, per key: unlike `poolKey`, a set's two styles are different lines and different
  * packs (a realistic pack is Forge's booster, a set-cube pack a plain `deal()` round), so they key apart. */
 const lineKey = (src: PoolSource): string => (src.kind === 'cube' ? `cube:${src.cubeId}` : `set:${src.code}:${src.style}`);
+
+/** What a plan drafts, as one string: two options with the same key are the same draft, whatever they are named. */
+const planKey = (plan: DraftPlan): string => JSON.stringify([plan.rounds.map(lineKey), [...(plan.without ?? [])].sort()]);
 
 /** A set source's id in a line/view, e.g. `BLB` for realistic — what every snapshot already stored — or
  * `BLB:set-cube` for any other style. */
@@ -297,13 +311,17 @@ export function attachRally(api: Router, deps: RallyDeps): void {
 				return ranked(
 					deps.cubes.list().filter((c) => RALLY_OPTION_ID.test(c.id)),
 					(c) => matchRank(q, c.name),
-					(c) => optionOf(c.id, c.name, thrice({ kind: 'cube', cubeId: c.id }), coverUrl(c.artId, deps.art)),
+					(c) => c.id,
+					(c) => thrice({ kind: 'cube', cubeId: c.id }),
+					(c, plan) => optionOf(c.id, c.name, plan, coverUrl(c.artId, deps.art)),
 				);
 			case 'set':
 				return ranked(
 					(await deps.sets.list()).filter((s) => RALLY_OPTION_ID.test(s.code)),
 					(s) => matchRank(q, s.name, s.code),
-					async (s) => optionOf(s.code, s.name, thrice({ kind: 'set', code: s.code, style: 'realistic' }), setCover(await deps.sets.cardsFor(s.code), deps.art)),
+					(s) => s.code,
+					(s) => thrice({ kind: 'set', code: s.code, style: 'realistic' }),
+					async (s, plan) => optionOf(s.code, s.name, plan, setCover(await deps.sets.cardsFor(s.code), deps.art)),
 				);
 			case 'draft-preset': {
 				await named();
@@ -312,7 +330,9 @@ export function attachRally(api: Router, deps: RallyDeps): void {
 				return ranked(
 					described,
 					(d) => matchRank(q, d.preset.name, d.plan),
-					async ({ preset }) => optionOf(preset.id, preset.name, preset.plan, await sourceCover(preset.plan.rounds[0])),
+					(d) => d.preset.id,
+					(d) => d.preset.plan,
+					async ({ preset }, plan) => optionOf(preset.id, preset.name, plan, await sourceCover(plan.rounds[0])),
 				);
 			}
 		}
@@ -321,6 +341,10 @@ export function attachRally(api: Router, deps: RallyDeps): void {
 	/**
 	 * The best `MAX_SUGGESTIONS` for `q`. `draft` merges every kind's by rank, a tie going to presets,
 	 * then cubes, then sets, each id prefixed by its kind; an id the prefix pushes past Rally's cap is left out.
+	 *
+	 * One draft is one suggestion: a preset drafting exactly what a cube or set among the hits drafts (a
+	 * cube saved three times as a preset, often under the cube's own name) is dropped for that cube or
+	 * set, whose id outlives any preset. A preset found by a name of its own still shows.
 	 */
 	async function suggest(kind: RallyCatalogue, q: string): Promise<RallySuggestion[]> {
 		if (kind !== 'draft') return Promise.all((await hits(kind, q)).slice(0, MAX_SUGGESTIONS).map((h) => h.build()));
@@ -329,13 +353,20 @@ export function attachRally(api: Router, deps: RallyDeps): void {
 				(await hits(of, q)).map((h, i) => ({ ...h, i, k: DRAFT_KINDS.findIndex(([k]) => k === of), prefix })),
 			),
 		);
-		const merged = all.flat().sort((a, b) => a.r - b.r || a.k - b.k || a.i - b.i);
+		const merged = all
+			.flat()
+			.filter((h) => RALLY_OPTION_ID.test(`${h.prefix}:${h.id}`))
+			.sort((a, b) => a.r - b.r || a.k - b.k || a.i - b.i);
+		const plain = new Set(merged.filter((h) => h.prefix !== 'preset').map((h) => planKey(h.plan)));
+		const seen = new Set<string>();
 		const out: RallySuggestion[] = [];
 		for (const hit of merged) {
 			if (out.length === MAX_SUGGESTIONS) break;
+			const key = planKey(hit.plan);
+			if ((hit.prefix === 'preset' && plain.has(key)) || seen.has(key)) continue;
+			seen.add(key);
 			const option = await hit.build();
-			const id = `${hit.prefix}:${option.id}`;
-			if (RALLY_OPTION_ID.test(id)) out.push({ ...option, id });
+			out.push({ ...option, id: `${hit.prefix}:${hit.id}` });
 		}
 		return out;
 	}

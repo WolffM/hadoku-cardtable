@@ -234,6 +234,32 @@ describe('the Drafts catalogue', () => {
 		expect(pau[0]).toMatchObject({ id: `cube:${PAUPER}`, detail: 'Cube', lines: [{ view: `cube/${PAUPER}/cards` }] });
 	});
 
+	// The operator, 2026-12-30: a cube saved as a preset under its own name listed twice, two identical rows.
+	it('lists one draft once: a preset drafting a cube that also matched gives way to the cube', async () => {
+		const { get, presets } = await setup();
+		const pauper = data(OptionsBody, (await get('/api/rally/options/draft?q=pau')).json).suggestions[0]!;
+		const cube = { kind: 'cube' as const, cubeId: PAUPER };
+		await presets.create(pauper.label, { rounds: [cube, cube, cube] }, 'fk:alice');
+		await presets.create(`${pauper.label} again`, { rounds: [cube, cube, cube] }, 'fk:bob');
+		const pau = data(OptionsBody, (await get('/api/rally/options/draft?q=pau')).json).suggestions;
+		expect(pau.filter((s) => s.label.startsWith(pauper.label)).map((s) => s.id)).toEqual([`cube:${PAUPER}`]);
+
+		// Found by a name only the preset has, the preset is the one result, and two such presets are one.
+		// Which of two the same draft survives follows the store's newest-first order, a tie within one ms either way.
+		const nights = [
+			await presets.create('Friday night', { rounds: [cube, cube, cube] }, 'fk:alice'),
+			await presets.create('Friday night two', { rounds: [cube, cube, cube] }, 'fk:bob'),
+		].map((p) => `preset:${p.id}`);
+		const friday = data(OptionsBody, (await get('/api/rally/options/draft?q=friday')).json).suggestions;
+		expect(friday).toHaveLength(1);
+		expect(nights).toContain(friday[0]!.id);
+
+		// A preset that leaves cards out is not the same draft.
+		const without = await presets.create(`${pauper.label} lite`, { rounds: [cube, cube, cube], without: ['Lightning Bolt'] }, 'fk:alice');
+		const lite = data(OptionsBody, (await get('/api/rally/options/draft?q=pau')).json).suggestions;
+		expect(lite.map((s) => s.id)).toEqual(expect.arrayContaining([`cube:${PAUPER}`, `preset:${without.id}`]));
+	});
+
 	it('ranks a better match of any kind first, and keeps to eight', async () => {
 		const { get } = await setup();
 		const all = data(OptionsBody, (await get('/api/rally/options/draft?q=')).json).suggestions;
