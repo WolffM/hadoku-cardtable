@@ -421,6 +421,26 @@ public final class PlayBridge {
     }
 
     /**
+     * The companion a seat's {@code .dck} text names, by the name Forge's card database files it under:
+     * its {@code companion=} metadata line (`@hadoku/deck`'s {@code COMPANION_KEY}), chosen while the deck
+     * was built. Null when the deck names none. Forge's reader ignores the key, so this is the only reader.
+     */
+    static String companionOf(final String dck) {
+        final List<String> meta = FileSection.parseSections(Arrays.asList(dck.split("\\r?\\n"))).get("metadata");
+        if (meta == null) { return null; }
+        for (final String line : meta) {
+            final int eq = line.indexOf('=');
+            if (eq > 0 && line.substring(0, eq).trim().equalsIgnoreCase("companion")) {
+                final String name = line.substring(eq + 1).trim();
+                if (name.isEmpty()) { return null; }
+                final CardDb cards = StaticData.instance().getCommonCards();
+                return forgeCardName(name, n -> cards.getRules(n, true));
+            }
+        }
+        return null;
+    }
+
+    /**
      * Each of {@code decks} with the card called {@code name} as its whole command zone: the table's commander
      * ({@link MatchContext#sharedCommander}). Put into the parsed deck and never written as a {@code [Commander]}
      * line, because Forge's reader moves a card that could lead no deck out of that section and into the main

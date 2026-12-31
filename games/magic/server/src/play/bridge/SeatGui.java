@@ -835,32 +835,29 @@ final class SeatGui extends SeatGuiOffers {
     }
 
     /**
-     * The companion question, as the seat can answer it: a required {@code getChoices} naming each
-     * companion offered. Required, because Forge cannot take none; and choosing one obliges
-     * nothing, since it waits in the command zone until its owner pays to take it. The reply is the
-     * engine's own card view, which Forge's server matches by id ({@code TrackableObject.equals}).
-     * Null when the offer read off the game is not the one Forge made, so the caller asks as before.
+     * The companion question, answered by the deck: a companion is chosen while the deck is built
+     * (the deck editor's command zone, saved as the {@code .dck}'s {@code companion=} line, which the
+     * server's gate checks), never at the table. So the seat is not asked. Forge offers every legal
+     * companion in the sideboard; the answer is the one the deck names, or none when it names none or
+     * Forge does not count the one it names as legal. None is safe: Forge's {@code assignCompanion}
+     * takes no companion then (Player.java:3312). The reply is the engine's own card view, which
+     * Forge's server matches by id ({@code TrackableObject.equals}).
      */
-    private GameEntityView chooseCompanion(final String title, final int offeredCount) {
-        final List<forge.game.card.Card> offered = companionsOffered();
-        if (offered.size() != offeredCount) {
-            System.err.println("[bridge] companion: Forge offered " + offeredCount + ", the game reads " + offered.size());
-            return null;
+    private GameEntityView deckCompanion() {
+        final String dck = match.seats.get(seat).deck();
+        final String named = dck == null ? null : PlayBridge.companionOf(dck);
+        if (named == null) { return null; }
+        for (final forge.game.card.Card c : companionsOffered()) {
+            if (c.getName().equalsIgnoreCase(named)) { return c.getView(); }
         }
-        final List<String> labels = new ArrayList<>();
-        for (final forge.game.card.Card c : offered) { labels.add(c.getName()); }
-        final List<String> picked = choiceAsk(title, 1, 1, labels, null, null, null);
-        final int at = picked == null || picked.isEmpty() ? 0 : Math.max(0, labels.indexOf(picked.get(0)));
-        return offered.get(at).getView();
+        System.err.println("[bridge] companion: seat " + seat + "'s deck names " + named + ", which Forge does not offer");
+        return null;
     }
 
     @Override
     public GameEntityView chooseSingleEntityForEffect(final String title, final List<? extends GameEntityView> optionList,
                                                      final DelayedReveal delayedReveal, final boolean isOptional) {
-        if (PromptFacts.isCompanionChoice(title) && !optionList.isEmpty()) {
-            final GameEntityView companion = chooseCompanion(title, optionList.size());
-            if (companion != null) { return companion; }
-        }
+        if (PromptFacts.isCompanionChoice(title)) { return deckCompanion(); }
         final JsonObject f = new JsonObject();
         final PlayBridge.PendingAsk ask = open("chooseSingleEntityForEffect", f);
         offer(ask, optionList);

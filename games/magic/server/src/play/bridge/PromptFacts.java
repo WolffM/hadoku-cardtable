@@ -535,13 +535,12 @@ final class PromptFacts {
     }
 
     /**
-     * Forge's {@code Player.assignCompanion} (Player.java:3105) asks for a companion as an optional
-     * choice and then moves whatever comes back without checking for none: a "None" threw inside
-     * {@code moveTo} and the game thread died, the game frozen at its first frame. And "None" was all a
-     * seat could pick: the companions are sideboard cards, which Forge's net client never tracked
-     * ({@code TrackableSerializer.resolve}: "Could not resolve IdRef"), so the list arrived here as
-     * nulls. Known by Forge's own message, the one thing this GUI call is given that says what is
-     * being chosen.
+     * Forge's {@code Player.assignCompanion} (Player.java:3245) asking for a companion at the start of
+     * a game: the one question a deck answers for its seat ({@code SeatGui.deckCompanion}), since a
+     * companion is chosen while the deck is built. The companions are sideboard cards, which Forge's net
+     * client never tracked ({@code TrackableSerializer.resolve}: "Could not resolve IdRef"), so the list
+     * arrives here as nulls. Known by Forge's own message, the one thing this GUI call is given that
+     * says what is being chosen.
      */
     static boolean isCompanionChoice(final String title) {
         return title != null && title.equals(forge.util.Localizer.getInstance().getMessage("lblChooseACompanion"));
