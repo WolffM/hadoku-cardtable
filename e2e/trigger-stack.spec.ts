@@ -117,13 +117,17 @@ forgeTest(titled('two different upkeep triggers: the chip dragged to the top of 
   }
 });
 
-forgeTest(titled('two different upkeep triggers: Auto stacks them in Forge’s own order'), async ({ browser, stack }) => {
+// Forge's AI (`AiController.orderPlaySa`) resolves a draw before an ability it has no bucket for, so
+// Phyrexian Arena's draw goes before Dark Confidant's reveal, the reverse of the order Forge offers.
+forgeTest(titled('two different upkeep triggers: Auto stacks them as Forge’s AI would, Phyrexian Arena’s draw first'), async ({ browser, stack }) => {
   forgeTest.setTimeout(3 * 60_000);
   const { alice, bob } = await startScenarioMatch(browser, stack, 'two-triggers');
   await toTheOrder(alice.page, bob.page);
-  const offered = await chipNames(alice.page);
+  expect(await chipNames(alice.page), 'Forge offers Dark Confidant first').toEqual(['Dark Confidant', 'Phyrexian Arena']);
   await bobHolds(bob.page);
   await alice.page.getByTestId('trigger-stack-auto').click();
   await expect(column(alice.page), 'Auto answers the order').toHaveCount(0);
-  await expect(topOfStack(alice.page), 'the first chip Forge offered resolves first').toHaveText(offered[0]!, { timeout: 20_000 });
+  for (const [who, page] of [['alice', alice.page], ['bob', bob.page]] as const) {
+    await expect(topOfStack(page), `${who}: the AI's order puts Phyrexian Arena on top`).toHaveText('Phyrexian Arena', { timeout: 20_000 });
+  }
 });
