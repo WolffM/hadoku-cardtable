@@ -459,10 +459,10 @@ describe('the lean: the card the drafter would take now', () => {
 /* ── dragging: a card out of the pack, and the fan's row sideways ─────── */
 
 /** A pointer event with a place: this DOM's own `PointerEvent` (where it has one) drops the coordinates. */
-function pointer(el: Element, type: string, x: number, y: number): void {
+function pointer(el: Element, type: string, x: number, y: number, pointerType = 'mouse'): void {
   const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 });
   Object.defineProperty(e, 'pointerId', { value: 1 });
-  Object.defineProperty(e, 'pointerType', { value: 'mouse' });
+  Object.defineProperty(e, 'pointerType', { value: pointerType });
   act(() => {
     el.dispatchEvent(e);
   });
@@ -726,6 +726,21 @@ describe('the phone carousel', () => {
     mount();
     scrollTo(2);
     expect(open()).toBe(2);
+  });
+
+  // The operator, 2026-12-30, on Rally's narrow frame: a desktop's mouse drags the carousel as it drags the fan.
+  it('a mouse drags the row a card along per card it travels, scrolling each to the centre; a finger is left to the browser', () => {
+    centred = 0;
+    const { onPick } = mount();
+    const step = Number.parseFloat(screen.getByTestId('pack').style.getPropertyValue('--fan-w')) + 6;
+    drag(tile(0), -2 * step, 4);
+    expect(open()).toBe(2);
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({ inline: 'center' }));
+    expect(onPick).not.toHaveBeenCalled();
+    pointer(tile(2), 'pointerdown', 500, 300, 'touch');
+    pointer(tile(2), 'pointermove', 500 - 2 * step, 300, 'touch');
+    pointer(tile(2), 'pointerup', 500 - 2 * step, 300, 'touch');
+    expect(open(), 'a finger pans nothing itself').toBe(2);
   });
 });
 

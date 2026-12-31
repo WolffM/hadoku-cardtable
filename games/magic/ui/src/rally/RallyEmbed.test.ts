@@ -9,11 +9,11 @@ import { fakeRect } from '@hadoku/game-ui/fake-layout.testing.ts';
 import { createElement } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
-import type { DraftCard, RallyCardsView, RallyPackView } from '@hadoku/shared';
+import type { DraftCard, RallyAboutView, RallyCardsView, RallyPackView } from '@hadoku/shared';
 import { draftCard } from '@hadoku/shared/draft-card.testing';
 
 import { CARD_RATIO, fitGrid } from '../components/cardFit.ts';
-import { MAX_CARD_H, fanGeometry } from '../components/PackView.tsx';
+import { MAX_CARD_H, fanGeometry, phoneFanGeometry } from '../components/PackView.tsx';
 import { RallyEmbed, colourColumns, packBox } from './RallyEmbed.tsx';
 
 const card = (name: string, colors: DraftCard['colors'] = [], manaValue = 1): DraftCard => draftCard({ name, manaCost: [], manaValue, colors, typeLine: 'Creature' });
@@ -69,6 +69,15 @@ describe('packBox', () => {
 
   it('a frame too narrow for a fan sizes the grid instead', () => {
     expect(packBox('fan', 400, 15)).toBe(packBox('grid', 400, 15));
+  });
+
+  it("a phone-width frame's carousel is one card tall, its widest that width or the card cap allows, with room for its shadow", () => {
+    for (const width of [360, 600]) {
+      const height = packBox('fan', width, 15, true);
+      const card = phoneFanGeometry(width, height);
+      expect(card.cardW).toBeCloseTo(Math.min(width * 0.74, MAX_CARD_H * CARD_RATIO), 0);
+      expect(height - card.cardH).toBeLessThanOrEqual(21);
+    }
   });
 });
 
@@ -163,6 +172,22 @@ describe('RallyEmbed', () => {
     expect(document.querySelector('.rally-embed [data-board-zoom]')).not.toBeNull();
   });
 
+  it("draws the about page: the rules a line, then the primer as written; a line when it has neither", async () => {
+    answers.push({ success: true, data: { name: 'Bolt', rules: ['3 packs of 11', 'Starting life 3'], primer: '# Bolt\n\nPlay fast.' } satisfies RallyAboutView });
+    render(createElement(RallyEmbed, { catalogue: 'cube', id: 'c', view: 'about' }));
+    await settle();
+    expect(String((fetchMock.mock.calls[0] as unknown[])[0])).toMatch(/api\/rally\/views\/cube\/c\/about$/);
+    expect([...screen.getByTestId('rally-rules').querySelectorAll('li')].map((li) => li.textContent)).toEqual(['3 packs of 11', 'Starting life 3']);
+    expect(screen.getByTestId('rally-primer').textContent).toBe('# Bolt\n\nPlay fast.');
+    cleanup();
+    answers.push({ success: true, data: { name: 'Plain', rules: [], primer: null } satisfies RallyAboutView });
+    render(createElement(RallyEmbed, { catalogue: 'cube', id: 'd', view: 'about' }));
+    await settle();
+    expect(screen.queryByTestId('rally-rules')).toBeNull();
+    expect(screen.queryByTestId('rally-primer')).toBeNull();
+    expect(screen.getByText('No rules of its own and no primer.')).toBeTruthy();
+  });
+
   it('stands the bar and a face-down pack in for the pack until it arrives', async () => {
     let answer: (value: Response) => void = () => undefined;
     fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => (answer = resolve)));
@@ -171,7 +196,7 @@ describe('RallyEmbed', () => {
     expect(screen.getByTestId('rally-embed').getAttribute('aria-busy')).toBe('true');
     expect(document.querySelector('.pack[data-skeleton="pack"]')).not.toBeNull();
     expect((screen.getByTestId('rally-redraw') as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByTestId('rally-keys-hint')).toBeTruthy();
+    expect(screen.queryByTestId('rally-keys-hint')).toBeNull();
     answer({ status: 200, json: async () => ({ success: true, data: { name: 'Cube', packs: [{ label: null, cards: pack('A') }] } }) } as unknown as Response);
     await settle();
     expect(document.querySelector('.pack[data-skeleton]')).toBeNull();

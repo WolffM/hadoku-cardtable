@@ -28,10 +28,11 @@ export const RallyCatalogueSchema = z.enum(RALLY_CATALOGUES);
 export type RallyCatalogue = z.infer<typeof RallyCatalogueSchema>;
 
 /**
- * Each catalogue's two pages, `#/embed/{kind}/{id}/{view}`. Only `pack` is listed as a source's
- * view; `cards` opens from an option's lines, one source at a time (round 2).
+ * Each catalogue's pages, `#/embed/{kind}/{id}/{view}`. Only `pack` is listed as a source's view;
+ * `cards` opens from an option's lines, one source at a time (round 2), and `about` (its rules and
+ * its Cube Cobra primer) from the (i) Rally draws on a line that names one.
  */
-export const RALLY_VIEWS = ['cards', 'pack'] as const;
+export const RALLY_VIEWS = ['cards', 'pack', 'about'] as const;
 export const RallyViewSchema = z.enum(RALLY_VIEWS);
 export type RallyView = z.infer<typeof RallyViewSchema>;
 
@@ -54,10 +55,15 @@ export type RallySource = z.infer<typeof RallySourceSchema>;
 /** A line's page, `{kind}/{id}/{view}`, as Rally checks it. */
 const RALLY_LINE_VIEW = /^[a-z][a-z0-9-]{0,31}\/[A-Za-z0-9._:-]{1,64}\/[a-z][a-z0-9-]{0,31}$/;
 
-/** One source an option drafts from, `3x Bloomburrow packs`, opening that source's cards page. */
+/**
+ * One source an option drafts from, `3x Bloomburrow packs`, opening that source's cards page. A cube
+ * with rules of its own or a Cube Cobra primer names its `about` page too, which Rally opens from an
+ * (i) in the line's row.
+ */
 const RallyLineSchema = z.strictObject({
   text: z.string().min(1).max(80),
   view: z.string().regex(RALLY_LINE_VIEW),
+  about: z.string().regex(RALLY_LINE_VIEW).optional(),
 });
 export type RallyLine = z.infer<typeof RallyLineSchema>;
 
@@ -68,8 +74,6 @@ export const RallySuggestionSchema = z.strictObject({
   detail: z.string().max(200).nullable(),
   /** What it drafts from, a line per source in first-round order. */
   lines: z.array(RallyLineSchema).min(1).max(4),
-  /** The rules its room plays by, a line each (`3 packs of 11`), which Rally shows behind the option's (i). Absent: none of its own. */
-  notes: z.array(z.string().min(1).max(200)).min(1).max(8).optional(),
   image: z
     .string()
     .refine((url) => RALLY_IMAGE_HOSTS.some((host) => url.startsWith(host)), 'an image Rally can draw')
@@ -98,6 +102,18 @@ export const RallyPackViewSchema = z.strictObject({
   packs: z.array(RallyCardGroupSchema).min(1),
 });
 export type RallyPackView = z.infer<typeof RallyPackViewSchema>;
+
+/**
+ * `GET /api/rally/views/{kind}/{id}/about`: the rules a room drafting it plays by, a line each
+ * (`3 packs of 11`, `Starting life 3`), and its Cube Cobra primer as Cube Cobra has it now (markdown,
+ * shown as written), or null for a cube with none.
+ */
+export const RallyAboutViewSchema = z.strictObject({
+  name: z.string(),
+  rules: z.array(z.string()),
+  primer: z.string().nullable(),
+});
+export type RallyAboutView = z.infer<typeof RallyAboutViewSchema>;
 
 /** Every Rally route answers in Rally's own wrapper. */
 export function rallyEnvelope<T extends z.ZodType>(data: T) {

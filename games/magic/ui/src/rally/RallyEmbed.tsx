@@ -4,33 +4,36 @@
  *
  *   `#/embed/<catalogue>/<id>/cards`  every card a source drafts from, a stacked column per colour
  *   `#/embed/<catalogue>/<id>/pack`   a pack opened fresh on every load, fan or grid
+ *   `#/embed/<catalogue>/<id>/about`  the rules a room drafting it plays by, and its Cube Cobra primer
  *
- * `App.tsx` draws this with no header, no room and no music: Rally frames it under its ranking
- * row, 330–720 px wide. The frame's height is ours to say: every change of this page's height is
+ * `App.tsx` draws this with no header, no room and no music: Rally frames it in a modal over its
+ * form, up to 960 px wide and as narrow as a phone. The frame's height is ours to say: every change of this page's height is
  * posted to the parent as `hadoku-embed:size` (`useFrameHeight`), so nothing here scrolls inside
  * the frame unless Rally's cap (`FRAME_MAX`) makes it. The page's name is Rally's to show, in its
  * modal's title bar: posted as `hadoku-embed:title` once it is known, and not drawn here when framed.
  * Rally's modal holds the keyboard's focus outside the frame, so it forwards the arrow keys as
- * `hadoku-embed:key`, and they move the pack's cursor as a key pressed in the frame does. Until the
- * first answer the pack page is its own skeleton: the bar, and the pack dealt face down.
+ * `hadoku-embed:key`, and they move the pack's cursor as a key pressed in the frame does; dragging the
+ * fan sideways moves it too (`packDrag.ts`). Until the first answer the pack page is its own skeleton:
+ * the bar, and the pack dealt face down.
  *
  * The pack is the draft screen's own `PackView` and layout control, read-only: no `onPick`, so a
  * card opens in the fan and is never taken, and in either layout hovering a card opens the shared
  * inspector, whose wheel turns a double-faced card (`PackView.tsx`'s header). Both pages hold the
  * screen's `TopLayer`, where the inspector draws. Each layout is given a box sized from the frame's
- * width (`packBox`), since `PackView` fits its cards to the box it is drawn in.
+ * width (`packBox`), since `PackView` fits its cards to the box it is drawn in. A frame as narrow as a
+ * phone draws the fan as the phone's carousel, and its box is one carousel card tall.
  */
 
 import { useEffect, useState, type CSSProperties } from 'react';
 
-import type { RallyCardGroup } from '@hadoku/shared';
+import type { RallyAboutView, RallyCardGroup } from '@hadoku/shared';
 
 import { groupCards } from '../deck/cardOrder.ts';
 import { CardPile } from '../components/CardPile.tsx';
 import { CardTile } from '../components/CardTile.tsx';
 import { PackLayoutControl, usePackLayout } from '../components/PackTools.tsx';
 import { GHOST_PACK, PackSkeleton } from '../components/DraftScreen.tsx';
-import { FAN_MIN_WIDTH, MAX_CARD_H, PackView, type PackLayout } from '../components/PackView.tsx';
+import { FAN_MIN_WIDTH, MAX_CARD_H, PackView, phoneFanGeometry, usePhoneLayout, type PackLayout } from '../components/PackView.tsx';
 import { GroupHead } from '../components/PoolView.tsx';
 import { CARD_RATIO, useBox } from '../components/cardFit.ts';
 import { mountInspector } from '../play/inspect/index.ts';
@@ -119,12 +122,16 @@ const FAN_MIN_SHOW = 0.17;
 const FAN_SLOTS = 7;
 /** `.pack--grid`'s gap. */
 const GRID_GAP = 10;
+/** The room `phoneFanGeometry` keeps above and below the carousel's card. */
+const PHONE_FAN_ROOM = 20;
 
 /**
  * The height a pack of `count` cards needs at `width` in `layout`: the fan's tallest card that
  * still fits its seven places across, or a grid of three to five columns, every row whole.
  */
-export function packBox(layout: PackLayout, width: number, count: number): number {
+export function packBox(layout: PackLayout, width: number, count: number, phone = false): number {
+  // The carousel's card is fitted to the box's width or height, whichever is tighter: as tall as its width allows, and its shadow's room.
+  if (layout === 'fan' && phone) return Math.ceil(phoneFanGeometry(width, Infinity).cardH + PHONE_FAN_ROOM);
   if (layout === 'fan' && width >= FAN_MIN_WIDTH) {
     const cardW = width / (1 + FAN_MIN_SHOW * (FAN_SLOTS - 1));
     return Math.round(Math.min(MAX_CARD_H, cardW / CARD_RATIO) + FAN_LIFT);
@@ -137,7 +144,8 @@ export function packBox(layout: PackLayout, width: number, count: number): numbe
 
 function PackGroup({ group, layout }: { group: RallyCardGroup; layout: PackLayout }) {
   const [measure, box] = useBox<HTMLDivElement>();
-  const height = box.width > 0 ? packBox(layout, box.width, group.cards.length) : undefined;
+  const phone = usePhoneLayout();
+  const height = box.width > 0 ? packBox(layout, box.width, group.cards.length, phone) : undefined;
   return (
     <section className="rally-embed__group">
       {group.label !== null && <h3 className="rally-embed__label">{group.label}</h3>}
@@ -151,7 +159,8 @@ function PackGroup({ group, layout }: { group: RallyCardGroup; layout: PackLayou
 /** The pack dealt face down, in the box its pack will take. */
 function PackGroupSkeleton({ layout }: { layout: PackLayout }) {
   const [measure, box] = useBox<HTMLDivElement>();
-  const height = box.width > 0 ? packBox(layout, box.width, GHOST_PACK) : undefined;
+  const phone = usePhoneLayout();
+  const height = box.width > 0 ? packBox(layout, box.width, GHOST_PACK, phone) : undefined;
   return (
     <section className="rally-embed__group" aria-hidden="true">
       <div className="rally-embed__pack" ref={measure} style={height === undefined ? undefined : { height }}>
@@ -171,9 +180,6 @@ function PackPage({ packs, onRedraw }: { packs: readonly RallyCardGroup[] | null
         <button type="button" className="button" data-testid="rally-redraw" disabled={packs === null} onClick={onRedraw}>
           New pack
         </button>
-        <span className="rally-embed__hint" data-testid="rally-keys-hint">
-          Use the arrow keys to move through the pack
-        </span>
       </div>
       {packs === null ? <PackGroupSkeleton layout={layout} /> : packs.map((group, i) => <PackGroup key={i} group={group} layout={layout} />)}
     </>
@@ -241,6 +247,27 @@ function CardsPage({ groups }: { groups: readonly RallyCardGroup[] }) {
   );
 }
 
+/** What a room drafting it plays by: its rules a line each, then its primer as written, or a line saying it has neither. */
+function AboutPage({ about }: { about: RallyAboutView }) {
+  return (
+    <div data-testid="rally-about">
+      {about.rules.length > 0 && (
+        <ul className="rally-embed__rules" data-testid="rally-rules">
+          {about.rules.map((rule) => (
+            <li key={rule}>{rule}</li>
+          ))}
+        </ul>
+      )}
+      {about.primer !== null && (
+        <pre className="rally-embed__primer" data-testid="rally-primer">
+          {about.primer}
+        </pre>
+      )}
+      {about.rules.length === 0 && about.primer === null && <p className="rally-embed__none">No rules of its own and no primer.</p>}
+    </div>
+  );
+}
+
 type Load = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; result: RallyViewData };
 
 export function RallyEmbed({ catalogue, id, view }: RallyEmbedProps) {
@@ -271,6 +298,7 @@ export function RallyEmbed({ catalogue, id, view }: RallyEmbedProps) {
       {name !== null && !framed() && <h2 className="rally-embed__name">{name}</h2>}
       {load.state === 'error' && <p className="ct-error">{load.message}</p>}
       {load.state === 'ready' && load.result.view === 'cards' && <CardsPage groups={load.result.data.groups} />}
+      {load.state === 'ready' && load.result.view === 'about' && <AboutPage about={load.result.data} />}
       {view === 'pack' && load.state !== 'error' && (
         <PackPage packs={load.state === 'ready' && load.result.view === 'pack' ? load.result.data.packs : null} onRedraw={() => setDraw((d) => d + 1)} />
       )}

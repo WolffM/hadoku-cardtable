@@ -25,7 +25,8 @@
  * and the fan's row is scrolled by dragging it sideways (the operator,
  * 2026-11-19; `packDrag.ts` has both, and how one press is told from the
  * other). A phone's carousel is scrolled by the browser itself and its page
- * scrolls under a finger, so nothing lifts there.
+ * scrolls under a finger, so nothing lifts there; a mouse drags it a card at a
+ * time, as it drags the fan's row (the operator, 2026-12-30, on Rally's narrow frame).
  *
  * Both layouts are measured, not guessed: `fanGeometry` and `cardFit.ts`'s
  * `fitGrid` size the cards to the box they are drawn in, so neither spills nor
@@ -186,6 +187,8 @@ const PACK_ROW_BASE = 210;
  * `phoneFanGeometry`'s "fits whichever is tighter" (box width vs. box height).
  */
 const PHONE_FAN_WIDTH_FRAC = 0.74;
+/** The carousel's gap between cards (`draft.css`'s and `RallyEmbed.css`'s phone row): a mouse's pan steps a card and a gap. */
+const PHONE_FAN_GAP = 6;
 /** Room the carousel keeps above and below the open card for its focus shadow — no lift on a phone (`draft.css`'s phone rules), so far less than the desktop fan's `LIFT`/`BOTTOM`. */
 const PHONE_FAN_PAD_V = 20;
 /** The least the row under the pack keeps, at 100%. More when the pod's column beside the picks needs more at its smallest fit (`fitToWindow`). */
@@ -341,11 +344,11 @@ export function usePackFit(layout: PackLayout, count: number) {
   const phoneFan = phone && layout === 'fan' && measured ? phoneFanGeometry(box.width, box.height, maxH) : null;
   const fanned = phone ? layout === 'fan' : desktopFan !== null;
   const mode: PackLayout = phone || !measured ? layout : fanned ? 'fan' : 'grid';
-  return { measure, box, root, phone, desktopFan, desktopGrid, fanned, mode, style: packFitStyle(desktopFan ?? phoneFan, desktopGrid) };
+  return { measure, box, root, phone, desktopFan, phoneFan, desktopGrid, fanned, mode, style: packFitStyle(desktopFan ?? phoneFan, desktopGrid) };
 }
 
 export function PackView({ cards, layout, onPick, onLift, onLean, disabled: held, emptyNote, chosen = null, burn = false }: PackViewProps) {
-  const { measure, box, root, phone, desktopFan, desktopGrid, fanned, mode, style } = usePackFit(layout, cards.length);
+  const { measure, box, root, phone, desktopFan, phoneFan, desktopGrid, fanned, mode, style } = usePackFit(layout, cards.length);
   // A new pack is drawn blank, and picks nothing, until all of its art can be drawn at once.
   const artLoaded = useArtLoaded(useMemo(() => cards.map((c) => c.scryfallId), [cards]));
   const disabled = held || !artLoaded;
@@ -523,11 +526,17 @@ export function PackView({ cards, layout, onPick, onLift, onLean, disabled: held
   onPickRef.current = onPick;
   const onLiftRef = useRef(onLift);
   onLiftRef.current = onLift;
+  // A phone's carousel pans under a mouse too (Rally's frame is narrow on a desktop): a card per card's width, each
+  // step scrolled to as an arrow key's is. A finger there still scrolls the row natively.
   const drag = usePackDrag({
-    panStep: desktopFan?.step ?? null,
+    panStep: desktopFan?.step ?? (phoneFan === null ? null : phoneFan.cardW + PHONE_FAN_GAP),
+    panTouch: !phone,
     lifts: !phone && !browsing && !disabled,
     open: () => shownRef.current ?? 0,
-    onPan: (to) => setFocus(Math.max(0, Math.min(cardsRef.current.length - 1, to))),
+    onPan: (to) => {
+      if (phoneFannedRef.current) keyed.current = true;
+      setFocus(Math.max(0, Math.min(cardsRef.current.length - 1, to)));
+    },
     // A drag is not a hover: the related row of the card it started on goes.
     onStart: () => setHovered(null),
     onOver: (over) => onLiftRef.current?.(over === undefined ? null : { over }),

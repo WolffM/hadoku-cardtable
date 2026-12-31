@@ -16,6 +16,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	RallyCardsViewSchema,
 	RallyPackViewSchema,
+	RallyAboutViewSchema,
 	RallySourceSchema,
 	RallySuggestionSchema,
 	rallyEnvelope,
@@ -61,7 +62,9 @@ afterEach(async () => {
 	for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true });
 });
 
-async function setup(opts: { jar?: boolean; packRateLimit?: RallyDeps['packRateLimit']; symbolsDir?: string; art?: ArtKeys; rulesets?: Record<string, Ruleset>; refused?: readonly string[] } = {}) {
+async function setup(
+	opts: { jar?: boolean; packRateLimit?: RallyDeps['packRateLimit']; symbolsDir?: string; art?: ArtKeys; rulesets?: Record<string, Ruleset>; refused?: readonly string[]; primers?: Record<string, string> } = {},
+) {
 	const dir = await mkdtemp(join(tmpdir(), 'rally-test-'));
 	dirs.push(dir);
 	const boosters = vi.fn(async (code: string, count: number, seed: string) => Array.from({ length: count }, () => booster(code, seed)));
@@ -80,6 +83,8 @@ async function setup(opts: { jar?: boolean; packRateLimit?: RallyDeps['packRateL
 				...(opts.refused?.includes(c.id) === true ? { verdict: REFUSED } : {}),
 			})),
 		cards: (id) => store.cards(id),
+		// The store reads a Cube Cobra cube's primer live; a test names the ones Cube Cobra would answer.
+		primer: async (id) => opts.primers?.[id] ?? null,
 	};
 	const setsStore = createSetsStore({ forge, catalog: EMPTY_CATALOG, sampleBoosters: 1, log: () => undefined });
 	const sets: RallyDeps['sets'] = {
@@ -123,6 +128,7 @@ const SourcesBody = rallyEnvelope(z.strictObject({ sources: z.array(RallySourceS
 const OptionsBody = rallyEnvelope(z.strictObject({ suggestions: z.array(RallySuggestionSchema).max(8) }));
 const CardsBody = rallyEnvelope(RallyCardsViewSchema);
 const PackBody = rallyEnvelope(RallyPackViewSchema);
+const AboutBody = rallyEnvelope(RallyAboutViewSchema);
 
 function data<T>(schema: z.ZodType<{ success: true; data: T } | { success: false; error: string }>, json: unknown): T {
 	const body = schema.parse(json);
@@ -287,7 +293,7 @@ describe('the Drafts catalogue', () => {
 		const { get } = await setup({ refused: [PAUPER, 'ALA'] });
 		const pau = data(OptionsBody, (await get('/api/rally/options/draft?q=pau')).json).suggestions;
 		expect(pau[0]).toMatchObject({ id: `cube:${PAUPER}` });
-		expect(pau[0]!.notes).toBeUndefined();
+		expect(pau[0]!.lines[0]!.about).toBeUndefined();
 		const shards = data(OptionsBody, (await get('/api/rally/options/draft?q=shards')).json).suggestions;
 		expect(shards.map((s) => s.id)).toEqual(['set:ALA']);
 		const whole = data(CardsBody, (await (await setup()).get(`/api/rally/views/cube/${PAUPER}/cards`)).json);
@@ -302,6 +308,26 @@ describe('the Drafts catalogue', () => {
 	});
 });
 
+describe('GET /api/rally/views/:kind/:id/about', () => {
+	it("gives a cube's rules, the packs a pod of eight drafts and then its deck and game rules, and its primer as Cube Cobra has it", async () => {
+		const { get } = await setup({ rulesets: { [VINTAGE]: BOLT, [PAUPER]: SMOKESTACK }, primers: { [VINTAGE]: '# Bolt\n\nStarting life total is 3.' } });
+		const bolt = data(AboutBody, (await get(`/api/rally/views/cube/${VINTAGE}/about`)).json);
+		expect(bolt.rules).toEqual(['3 packs of 10, 11, 11', 'Decks of at least 25 cards']);
+		expect(bolt.primer).toBe('# Bolt\n\nStarting life total is 3.');
+		expect(data(AboutBody, (await get(`/api/rally/views/draft/cube:${PAUPER}/about`)).json)).toEqual({ name: expect.any(String), rules: ['Shared commander: Smokestack'], primer: null });
+	});
+
+	it("a format's steps are written out when its packs go round other than pick 1, pass", async () => {
+		const { get } = await setup({ rulesets: { [VINTAGE]: { ...BOLT, deck: {}, draft: { formats: [BOLT.draft.formats[1]!], choice: 0 } } } });
+		expect(data(AboutBody, (await get(`/api/rally/views/cube/${VINTAGE}/about`)).json).rules).toEqual(['8 packs of 8; pick 1, burn 1, pass']);
+	});
+
+	it('a set has no rules of its own and no primer', async () => {
+		const { get } = await setup();
+		expect(data(AboutBody, (await get('/api/rally/views/set/ALA/about')).json)).toEqual({ name: 'Shards of Alara', rules: [], primer: null });
+	});
+});
+
 describe('GET /api/rally/options/:kind', () => {
 	it('finds a shipped cube by a word of its name: kind Cube, one line of three packs opening its cards, Scryfall art', async () => {
 		const { get } = await setup();
@@ -312,25 +338,22 @@ describe('GET /api/rally/options/:kind', () => {
 		expect(pauper.image).toMatch(/^https:\/\/cards\.scryfall\.io\//);
 	});
 
-	it("gives a cube's rules as its notes: the packs a pod of eight drafts, then its deck and game rules; its detail stays its kind", async () => {
-		const { get, presets } = await setup({ rulesets: { [VINTAGE]: BOLT, [PAUPER]: SMOKESTACK } });
+	it("names a cube's about page on its line when it has rules of its own or a primer, and on no other line", async () => {
+		const { get, presets } = await setup({ rulesets: { [VINTAGE]: BOLT }, primers: { [PAUPER]: 'Play it slow.' } });
 		const cubes = data(OptionsBody, (await get('/api/rally/options/cube?q=')).json).suggestions;
 		const bolt = cubes.find((c) => c.id === VINTAGE)!;
 		expect(bolt.detail).toBe('Cube');
-		expect(bolt.notes).toEqual(['3 packs of 10, 11, 11', 'Decks of at least 25 cards']);
-		expect(cubes.find((c) => c.id === PAUPER)!.notes).toEqual(['Shared commander: Smokestack']);
-		expect(cubes.find((c) => c.id !== VINTAGE && c.id !== PAUPER)?.notes, 'a cube with no rules of its own has no notes').toBeUndefined();
+		expect(bolt.lines).toEqual([{ text: `3x ${bolt.label} packs`, view: `cube/${VINTAGE}/cards`, about: `cube/${VINTAGE}/about` }]);
+		expect(cubes.find((c) => c.id === PAUPER)!.lines[0]!.about, 'a primer and no rules').toBe(`cube/${PAUPER}/about`);
+		expect(cubes.find((c) => c.id !== VINTAGE && c.id !== PAUPER)!.lines[0]!.about, 'neither').toBeUndefined();
 		const cube = { kind: 'cube' as const, cubeId: PAUPER };
 		await presets.create('Smokestack', { rounds: [cube, cube, cube] }, 'fk:alice');
 		const [preset] = data(OptionsBody, (await get('/api/rally/options/draft-preset?q=smoke')).json).suggestions;
-		expect(preset!.notes).toEqual(['Shared commander: Smokestack']);
+		expect(preset!.lines[0]!.about).toBe(`cube/${PAUPER}/about`);
+		const [set] = data(OptionsBody, (await get('/api/rally/options/set?q=shards')).json).suggestions;
+		expect(set!.lines[0]!.about).toBeUndefined();
 	});
 
-	it("a format's steps are written out when its packs go round other than pick 1, pass", async () => {
-		const { get } = await setup({ rulesets: { [VINTAGE]: { ...BOLT, deck: {}, draft: { formats: [BOLT.draft.formats[1]!], choice: 0 } } } });
-		const cubes = data(OptionsBody, (await get('/api/rally/options/cube?q=')).json).suggestions;
-		expect(cubes.find((c) => c.id === VINTAGE)!.notes).toEqual(['8 packs of 8; pick 1, burn 1, pass']);
-	});
 
 	it('a cover the art mirror holds is our own copy', async () => {
 		const key = `${'c'.repeat(64)}.jpg`;

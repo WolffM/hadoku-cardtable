@@ -80,6 +80,38 @@ const call = (base: string, method: string, path: string, as: string, body?: unk
 const EDITED: Ruleset = { deck: { minMain: 30, maxCopies: 1 }, game: { startingLife: 7 }, draft: { formats: [], choice: null } };
 
 describe('a Cube Cobra cube’s rules', () => {
+	it('reads the primer live for Rally, once an hour, never for a pasted list or the shortlist, and tries again after a failure', async () => {
+		const raw = await fixture();
+		let reads = 0;
+		let down = false;
+		const { store } = await storeOf(() => {
+			reads += 1;
+			return raw;
+		});
+		const cube = await store.importLink('rules-fixture', 'alice');
+		reads = 0;
+		const text = await store.primer(cube.id);
+		expect(text).toContain('House rules');
+		expect(await store.primer(cube.id)).toBe(text);
+		expect(reads, 'the second ask is answered from memory').toBe(1);
+
+		const pasted = await store.importList('Pasted', 'Counterspell', 'alice');
+		expect(await store.primer(pasted.id)).toBeNull();
+		expect(await store.primer('demo-cube')).toBeNull();
+		expect(reads).toBe(1);
+
+
+		const { store: flaky } = await storeOf(() => {
+			if (down) throw new Error('Cube Cobra is down');
+			return raw;
+		});
+		const held = await flaky.importLink('rules-fixture', 'alice');
+		down = true;
+		expect(await flaky.primer(held.id), 'Cube Cobra down').toBeNull();
+		down = false;
+		expect(await flaky.primer(held.id), 'a failed read is not held').toContain('House rules');
+	});
+
 	it('stores the formats it can hold, answers the primer’s suggestions, and never stores the primer', async () => {
 		const raw = await fixture();
 		const { store, importDir } = await storeOf(() => raw);

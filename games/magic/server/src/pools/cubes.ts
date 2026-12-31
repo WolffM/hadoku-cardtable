@@ -57,7 +57,7 @@
  *
  * A Cube Cobra import keeps the cube's draft formats as its ruleset's `draft.formats`, its deck and
  * game parts empty; a refresh replaces the formats only, so edits to the rest survive. The primer
- * rides on the import's and the refresh's answer (`primer.ts`) and is never stored. The importer and
+ * rides on the import's and the refresh's answer (`primer.ts`) and is never stored; Rally's about page reads it live (`primer()`, held in memory an hour). The importer and
  * admins edit the ruleset (`PUT …/ruleset`); a pasted list's starts as `null`, the shortlist's are
  * `null` and read-only.
  */
@@ -69,6 +69,7 @@ import express, { type Request, type Response, type Router } from 'express';
 
 import {
 	CUBE_ARTS_MAX,
+	CUBE_PRIMER_MAX_CHARS,
 	cubePoolKey,
 	DEFAULT_RULESET,
 	DraftCardSchema,
@@ -113,6 +114,12 @@ export interface CubeStore {
 	/** Keep `userId` as the account behind an import that has none. A no-op for any other cube. */
 	claim(id: string, userId: string): void;
 	refresh(id: string, by: string): Promise<ImportedSummary>;
+	/**
+	 * A Cube Cobra cube's primer text as Cube Cobra has it now, or `null` for a cube with none, a pasted
+	 * list, the shortlist, or a Cube Cobra that does not answer. Read live and held in memory for
+	 * `PRIMER_TTL_MS`, never written anywhere (`primer.ts`).
+	 */
+	primer(id: string): Promise<string | null>;
 	/** The importer's, or an admin's (`admin`): throws a {@link HttpRefusal} for anyone else. */
 	setRuleset(id: string, ruleset: Ruleset | null, by: string, admin: boolean): Promise<CubeSummary>;
 	/** Throws a {@link HttpRefusal}; never a silent no-op. */
@@ -353,9 +360,14 @@ export interface CreateCubeStoreOpts {
 	cubeArtPath?: string;
 }
 
+/** How long a primer read from Cube Cobra is answered from memory before it is read again. */
+export const PRIMER_TTL_MS = 60 * 60 * 1000;
+
 export function createCubeStore(opts: CreateCubeStoreOpts): CubeStore {
 	const { shortlistDir, importDir, catalog } = opts;
 	const fetchCube = (id: string): Promise<CubeCobraCube> => fetchCubeCobraCube(id, opts.fetchJson, opts.cubeCobraOrigin);
+	/** Primers by Cube Cobra id, in memory only: the read in flight or done, and when it started. */
+	const primers = new Map<string, { at: number; text: Promise<string | null> }>();
 	const cubeArtNames = loadCubeArtNames(opts.cubeArtPath ?? join(dirname(shortlistDir), 'cube-art.json'));
 
 	const shortlist = new Map<string, Entry>();
@@ -573,6 +585,24 @@ export function createCubeStore(opts: CreateCubeStoreOpts): CubeStore {
 			if (cube.skippedFormats.length > 0) log({ evt: 'cube-formats-skipped', id, skipped: cube.skippedFormats });
 			await persistImport(entry);
 			return { ...entry.summary, primer: cube.primer === null ? null : readPrimer(cube.primer) };
+		},
+
+		primer(id: string): Promise<string | null> {
+			const cubeCobraId = imported.get(id)?.summary.cubeCobraId ?? null;
+			if (cubeCobraId === null) return Promise.resolve(null);
+			const held = primers.get(cubeCobraId);
+			if (held !== undefined && Date.now() - held.at < PRIMER_TTL_MS) return held.text;
+			const text = fetchCube(cubeCobraId).then(
+				(cube) => (cube.primer === null ? null : cube.primer.slice(0, CUBE_PRIMER_MAX_CHARS)),
+				(err: unknown) => {
+					// Not held: the next ask tries Cube Cobra again.
+					primers.delete(cubeCobraId);
+					log({ evt: 'cube-primer-failed', id, detail: (err as Error).message });
+					return null;
+				},
+			);
+			primers.set(cubeCobraId, { at: Date.now(), text });
+			return text;
 		},
 
 		async setRuleset(id: string, ruleset: Ruleset | null, by: string, admin: boolean): Promise<CubeSummary> {

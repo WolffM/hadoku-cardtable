@@ -7,10 +7,11 @@
  *   GET /api/rally/options/:kind?q=           → up to 8 matches, best first, each with its kind and a line per source
  *   GET /api/rally/views/:kind/:id/cards      → every card a source drafts from (what an option's line opens)
  *   GET /api/rally/views/:kind/:id/pack       → a freshly opened pack (one per round for a mixed preset)
+ *   GET /api/rally/views/:kind/:id/about      → its rules and its Cube Cobra primer (what a line's (i) opens)
  *
  * Every answer is Rally's `{ success, data }` wrapper. The first two are read by Rally's builder,
- * the last two by Cardtable's own view pages (`games/magic/ui/src/rally/`), which Rally frames under its
- * ranking row. All four sit behind the `api` router's `requireMinTier`, like every other route.
+ * the last three by Cardtable's own view pages (`games/magic/ui/src/rally/`), which Rally frames over its
+ * form. All of them sit behind the `api` router's `requireMinTier`, like every other route.
  *
  * ## One plan per option
  *
@@ -37,7 +38,9 @@
  *
  * ## Options are snapshots
  *
- * Rally keeps `{id, label, detail, image, lines}` in the form. An option deleted since (an imported cube,
+ * Rally keeps `{id, label, detail, image, lines}` in the form. A cube's line names its `about` page when
+ * the cube has rules of its own or a Cube Cobra primer; the page reads both live, so the primer (never
+ * stored, `pools/primer.ts`) is Cube Cobra's as it is now and a rule edited since is the new one. An option deleted since (an imported cube,
  * a preset) answers 404 with a sentence the page shows, never a blank frame.
  */
 
@@ -60,6 +63,7 @@ import {
 	type DraftPlan,
 	type PoolSource,
 	type RallyCardGroup,
+	type RallyAboutView,
 	type RallyCardsView,
 	type RallyCatalogue,
 	type RallyLine,
@@ -82,7 +86,7 @@ import { jsonLogger } from '@hadoku/service-kernel/log';
 import type { RallySymbols } from './rally-symbols.js';
 
 export interface RallyDeps {
-	cubes: Pick<CubeStore, 'list' | 'cards'>;
+	cubes: Pick<CubeStore, 'list' | 'cards' | 'primer'>;
 	sets: Pick<SetsStore, 'list' | 'nameOf' | 'cardsFor'>;
 	presets: Pick<PresetStore, 'list'>;
 	/** Forge's booster collation; null without a jar, when a realistic round has no pack to show. */
@@ -219,23 +223,18 @@ const KIND_LABEL = (src: PoolSource): string => (src.kind === 'cube' ? 'Cube' : 
 /** The plan's draft kinds in first-round order: `Cube`, `Realistic`, or `Realistic + Set cube`. */
 const kindOf = (plan: DraftPlan): string => [...new Set(plan.rounds.map(KIND_LABEL))].join(' + ');
 
-/** Rally's caps on an option's notes: how many, and each one's length. */
-const NOTES_MAX = 8;
-const NOTE_MAX = 200;
-
 /** `3 packs of 11`, or with its steps when a pack goes round other than pick 1, pass. */
 const formatText = (format: DraftFormat): string => (format.packs.every((p) => p.steps === null) ? packSizesLine(format) : packsLine(format));
 
 /**
- * The rules a room drafting the plan plays by, a line each, which Rally keeps behind the option's (i):
+ * The rules a room drafting the plan plays by, a line each, which its about page lists:
  * `3 packs of 11`, `Starting life 3`, `Decks of at least 25 cards`. The format is the one a pod of the
  * server's default seat count deals, as a tournament pod would. Empty for a plan with no rules of its own.
  */
-function notesOf(plan: DraftPlan, ruleset: Ruleset | null): string[] {
+function rulesOf(plan: DraftPlan, ruleset: Ruleset | null): string[] {
 	const format = ruleset === null ? null : formatFor(ruleset.draft, DEFAULT_PARAMS.seatCount);
 	const realistic = plan.rounds.some((src) => src.kind === 'set' && src.style === 'realistic');
-	const lines = [...(format === null || realistic ? [] : [formatText(format)]), ...deckAndGameLines(ruleset)];
-	return lines.slice(0, NOTES_MAX).map((line) => clip(line, NOTE_MAX));
+	return [...(format === null || realistic ? [] : [formatText(format)]), ...deckAndGameLines(ruleset)];
 }
 
 /** The first round of `key`'s pool with the most cards a pack. */
@@ -273,32 +272,43 @@ export function attachRally(api: Router, deps: RallyDeps): void {
 		return setCover(await deps.sets.cardsFor(src.code), deps.art);
 	}
 
-	/**
-	 * The rules a room drafting `plan` copies (`DraftLobby.tsx`'s `copyRuleset`): its cube's, when all
-	 * three rounds are that one cube, and none for any other plan.
-	 */
-	function rulesetOf(plan: DraftPlan): Ruleset | null {
+	/** The one cube every round of `plan` drafts, or null for any other plan. */
+	function onlyCube(plan: DraftPlan): string | null {
 		const [first] = plan.rounds;
-		if (first.kind !== 'cube' || !plan.rounds.every((src) => src.kind === 'cube' && src.cubeId === first.cubeId)) return null;
-		return deps.cubes.list().find((c) => c.id === first.cubeId)?.ruleset ?? null;
+		return first.kind === 'cube' && plan.rounds.every((src) => src.kind === 'cube' && src.cubeId === first.cubeId) ? first.cubeId : null;
 	}
 
-	/** A plan as one search result: its kind, a line per source opening that source's cards, and its rules as notes. */
-	function optionOf(id: string, label: string, plan: DraftPlan, image: string | null): RallySuggestion {
-		const notes = notesOf(plan, rulesetOf(plan));
-		return { id, label, detail: kindOf(plan), image, lines: linesOf(plan), ...(notes.length > 0 ? { notes } : {}) };
+	/** The rules a room drafting `plan` copies (`DraftLobby.tsx`'s `copyRuleset`): its cube's, when all three rounds are that one cube. */
+	function rulesetOf(plan: DraftPlan): Ruleset | null {
+		const cubeId = onlyCube(plan);
+		return cubeId === null ? null : (deps.cubes.list().find((c) => c.id === cubeId)?.ruleset ?? null);
+	}
+
+	/** A plan as one search result: its kind, and a line per source opening that source's cards (and a cube's about page). */
+	async function optionOf(id: string, label: string, plan: DraftPlan, image: string | null): Promise<RallySuggestion> {
+		return { id, label, detail: kindOf(plan), image, lines: await linesOf(plan) };
+	}
+
+	/** Whether a cube has an about page to open: rules of its own, or a primer on Cube Cobra. */
+	async function hasAbout(cubeId: string): Promise<boolean> {
+		const plan = thrice({ kind: 'cube', cubeId });
+		return rulesOf(plan, rulesetOf(plan)).length > 0 || (await deps.cubes.primer(cubeId)) !== null;
 	}
 
 	/** `3x Bloomburrow packs`, or `1x Final Fantasy`, linked to that source's own cards page. A set's two
 	 * styles are two lines (`lineKey`), even though they open the same cards page (`poolKey` joins them
 	 * there): the line's view id is what Rally later swaps to the pack view, and the two styles must
-	 * open their own packs. */
-	function linesOf(plan: DraftPlan): RallyLine[] {
-		return grouped(plan, lineKey).map(({ src, rounds }) => {
-			const n = rounds.length;
-			const text = n === 1 ? `1x ${clip(nameOf(src), LINE_MAX - 3)}` : `${n}x ${clip(nameOf(src), LINE_MAX - 9)} packs`;
-			return { text, view: src.kind === 'cube' ? `cube/${src.cubeId}/cards` : `set/${setViewId(src)}/cards` };
-		});
+	 * open their own packs. A cube's line names its about page when it has one (`hasAbout`). */
+	function linesOf(plan: DraftPlan): Promise<RallyLine[]> {
+		return Promise.all(
+			grouped(plan, lineKey).map(async ({ src, rounds }): Promise<RallyLine> => {
+				const n = rounds.length;
+				const text = n === 1 ? `1x ${clip(nameOf(src), LINE_MAX - 3)}` : `${n}x ${clip(nameOf(src), LINE_MAX - 9)} packs`;
+				if (src.kind !== 'cube') return { text, view: `set/${setViewId(src)}/cards` };
+				const view = `cube/${src.cubeId}/cards`;
+				return (await hasAbout(src.cubeId)) ? { text, view, about: `cube/${src.cubeId}/about` } : { text, view };
+			}),
+		);
 	}
 
 	/** Every source in the plan has an id Rally can carry in a line's view. */
@@ -448,6 +458,12 @@ export function attachRally(api: Router, deps: RallyDeps): void {
 		};
 	}
 
+	async function aboutView(kind: RallyCatalogue, id: string): Promise<RallyAboutView> {
+		const { plan, name } = await planOf(kind, id);
+		const cubeId = onlyCube(plan);
+		return { name, rules: rulesOf(plan, rulesetOf(plan)), primer: cubeId === null ? null : await deps.cubes.primer(cubeId) };
+	}
+
 	async function packView(kind: RallyCatalogue, id: string): Promise<RallyPackView> {
 		const { plan, name } = await planOf(kind, id);
 		const seed = randomUUID();
@@ -538,6 +554,7 @@ export function attachRally(api: Router, deps: RallyDeps): void {
 		const id = String(req.params.id);
 		if (!kind.success || !view.success || !RALLY_OPTION_ID.test(id)) return fail(res, 404, 'Cardtable has no such page.');
 		if (view.data === 'cards') return answer(res, cardsView(kind.data, id), 'rally-cards-failed', { kind: kind.data, id });
+		if (view.data === 'about') return answer(res, aboutView(kind.data, id), 'rally-about-failed', { kind: kind.data, id });
 		// A pack is opened fresh on every load: nothing between here and the page may keep one.
 		res.setHeader('Cache-Control', 'no-store');
 		if (!packLimit(req, res)) return;

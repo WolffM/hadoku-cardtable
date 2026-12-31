@@ -78,6 +78,8 @@ export function dropAreaAt(root: Element, x: number, y: number): Area | null {
 export interface PackDragOptions {
   /** A pan this many px moves the row one card; null where nothing pans. */
   panStep: number | null;
+  /** A finger pans too. False where the browser scrolls the row under a finger itself (a phone's carousel), so only a mouse or a pen pans. */
+  panTouch: boolean;
   /** Cards can be taken now. */
   lifts: boolean;
   /** The open card, read as a pan starts. */
@@ -185,7 +187,7 @@ export function usePackDrag(options: PackDragOptions): PackDrag {
       const dx = e.clientX - p.x;
       const dy = e.clientY - p.y;
       if (p.kind === null) {
-        const kind = dragKind(dx, dy, { pan: o.panStep !== null, lift: o.lifts && p.at >= 0 });
+        const kind = dragKind(dx, dy, { pan: o.panStep !== null && (o.panTouch || e.pointerType !== 'touch'), lift: o.lifts && p.at >= 0 });
         if (kind === null) return;
         if (kind === 'none') {
           press.current = null;

@@ -26,19 +26,6 @@
   margin-bottom: 10px;
 }
 
-.rally-embed__hint {
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--ink-dim);
-}
-
-/* No arrow keys to speak of on a touch screen. */
-@media (hover: none) {
-  .rally-embed__hint {
-    display: none;
-  }
-}
-
 .rally-embed__group + .rally-embed__group {
   margin-top: 16px;
 }
@@ -55,6 +42,42 @@
   height: 100%;
   min-height: 0;
   margin: 0;
+}
+
+/* A frame as narrow as a phone draws the fan as the phone's carousel (`PackView`'s `usePhoneLayout`):
+   its row, as `draft.css`'s `.draft__main > .pack--fan` lays the draft's out. The slots' own phone
+   rules there are unscoped and already apply. */
+@media (max-width: 700px) {
+  .rally-embed__pack > .pack--fan {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    overflow: auto hidden;
+    scroll-snap-type: x mandatory;
+    scroll-behavior: smooth;
+    isolation: auto;
+  }
+}
+
+/* The about page: the rules a line, then the primer as its author wrote it. */
+.rally-embed__rules {
+  margin: 0 0 12px;
+  padding-left: 18px;
+}
+
+.rally-embed__primer {
+  margin: 0;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.rally-embed__none {
+  margin: 0;
+  color: var(--ink-dim);
 }
 
 /* The colour columns: `CardPile`s side by side at the `--cw` `colourColumns` fits, wrapping when narrow. */
