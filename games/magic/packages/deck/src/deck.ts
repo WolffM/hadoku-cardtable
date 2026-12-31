@@ -85,6 +85,12 @@ export interface Deck {
    */
   readonly command?: readonly DeckEntry[];
   /**
+   * The deck's companion (CR 702.139), by name: one of its sideboard cards, which stays in the
+   * sideboard, where Forge's `Player.assignCompanion` looks for it. A `.dck` keeps it as
+   * {@link COMPANION_KEY}, one of our metadata keys. `companion.ts` checks its condition.
+   */
+  readonly companion?: string;
+  /**
    * A built deck's lines name a printing only where its builder chose one (`@hadoku/carddata`'s
    * `PRINTINGS_KEY`): that printing is the deck's own art, and a line by name alone follows its
    * owner's art rules. Absent for a drafted pool and a library list, whose sets nobody chose.
@@ -229,6 +235,16 @@ export function playingOnly(deck: Deck, cards: readonly CardRequest[], basics: R
 }
 
 /**
+ * The deck with its companion only while the sideboard still holds it: a move that takes the last copy
+ * out (an Auto build picking it, a drag into the deck) leaves the deck without one.
+ */
+export function keptCompanion(deck: Deck): Deck {
+  if (deck.companion === undefined || deck.sideboard.some((e) => e.card.name === deck.companion)) return deck;
+  const { companion: _dropped, ...rest } = deck;
+  return rest;
+}
+
+/**
  * A single thing wrong with a deck, modelled rather than stringified.
  *
  * Forge's own answer here is `DeckFormat.getDeckConformanceProblem`
@@ -273,6 +289,10 @@ export type DeckIssueKind =
   | 'no-signature-spell'
   /** A card outside the commander's colour identity. */
   | 'outside-identity'
+  /** A companion the deck cannot have: not a companion, not in the sideboard, or not known (`companion.ts`). */
+  | 'illegal-companion'
+  /** A card, or the deck as a whole, that does not meet its companion's condition. */
+  | 'breaks-companion'
   /** More copies played than the drafted pool actually contained. */
   | 'more-copies-than-drafted'
   /** More points across maindeck and sideboard than the format's cap. */
@@ -378,6 +398,13 @@ export function deckProblems(deck: Deck, pool?: readonly DeckEntry[]): string[] 
 }
 
 /**
+ * The `[metadata]` key naming a deck's companion, one of its sideboard cards (`Deck.companion`). Not
+ * one of Forge's keys: `DeckFileHeader` reads the ones it knows and leaves the rest, and Forge finds
+ * the companion in the sideboard by itself.
+ */
+export const COMPANION_KEY = 'companion';
+
+/**
  * Read a parsed `.dck` as a **built** deck rather than as a pool.
  *
  * The inverse of `toDeckFile`, and the opposite of `newDeck`: `newDeck` opens a
@@ -395,6 +422,7 @@ export function deckFromDeckFile(file: DeckFile, name?: string): Deck {
     sideboard: mergeEntries([...(file.sections.get('sideboard') ?? [])]),
     basics: [],
     ...(file.sections.has('commander') ? { command: mergeEntries([...file.sections.get('commander')!]) } : {}),
+    ...(file.metadata.has(COMPANION_KEY) ? { companion: file.metadata.get(COMPANION_KEY)! } : {}),
     ...(choosesPrintings(file) ? { chosenPrintings: true as const } : {}),
   };
 }
@@ -415,7 +443,11 @@ export function toDeckFile(deck: Deck): DeckFile {
 
   return {
     name: deck.name,
-    metadata: new Map([['name', deck.name], ...(deck.chosenPrintings === true ? [[PRINTINGS_KEY, PRINTINGS_CHOSEN] as const] : [])]),
+    metadata: new Map([
+      ['name', deck.name],
+      ...(deck.chosenPrintings === true ? [[PRINTINGS_KEY, PRINTINGS_CHOSEN] as const] : []),
+      ...(deck.companion === undefined ? [] : [[COMPANION_KEY, deck.companion] as const]),
+    ]),
     sections,
   };
 }

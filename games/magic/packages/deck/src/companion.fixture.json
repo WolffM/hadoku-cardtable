@@ -1,0 +1,294 @@
+{
+  "lurrus of the dream-den": {
+    "name": "Lurrus of the Dream-Den",
+    "manaCost": ["1", "W/B", "W/B"],
+    "manaValue": 3,
+    "colors": ["B", "W"],
+    "typeLine": "Legendary Creature — Cat Nightmare",
+    "oracleText": "Companion — Each permanent card in your starting deck has mana value 2 or less. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nLifelink\nOnce during each of your turns, you may cast a permanent spell with mana value 2 or less from your graveyard.",
+    "power": "3",
+    "toughness": "2"
+  },
+  "gyruda, doom of depths": {
+    "name": "Gyruda, Doom of Depths",
+    "manaCost": ["4", "U/B", "U/B"],
+    "manaValue": 6,
+    "colors": ["B", "U"],
+    "typeLine": "Legendary Creature — Demon Kraken",
+    "oracleText": "Companion — Your starting deck contains only cards with even mana values. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nWhen Gyruda enters, each player mills four cards. Put a creature card with an even mana value from among the milled cards onto the battlefield under your control.",
+    "power": "6",
+    "toughness": "6"
+  },
+  "obosh, the preypiercer": {
+    "name": "Obosh, the Preypiercer",
+    "manaCost": ["3", "B/R", "B/R"],
+    "manaValue": 5,
+    "colors": ["B", "R"],
+    "typeLine": "Legendary Creature — Hellion Horror",
+    "oracleText": "Companion — Your starting deck contains only cards with odd mana values and land cards. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nIf a source you control with an odd mana value would deal damage to a permanent or player, it deals double that damage to that permanent or player instead.",
+    "power": "3",
+    "toughness": "5"
+  },
+  "keruga, the macrosage": {
+    "name": "Keruga, the Macrosage",
+    "manaCost": ["3", "G/U", "G/U"],
+    "manaValue": 5,
+    "colors": ["G", "U"],
+    "typeLine": "Legendary Creature — Dinosaur Hippo",
+    "oracleText": "Companion — Your starting deck contains only cards with mana value 3 or greater and land cards. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nWhen Keruga enters, draw a card for each other permanent you control with mana value 3 or greater.",
+    "power": "5",
+    "toughness": "4"
+  },
+  "kaheera, the orphanguard": {
+    "name": "Kaheera, the Orphanguard",
+    "manaCost": ["1", "G/W", "G/W"],
+    "manaValue": 3,
+    "colors": ["G", "W"],
+    "typeLine": "Legendary Creature — Cat Beast",
+    "oracleText": "Companion — Each creature card in your starting deck is a Cat, Elemental, Nightmare, Dinosaur, or Beast card. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nVigilance\nEach other creature you control that's a Cat, Elemental, Nightmare, Dinosaur, or Beast gets +1/+1 and has vigilance.",
+    "power": "3",
+    "toughness": "2"
+  },
+  "zirda, the dawnwaker": {
+    "name": "Zirda, the Dawnwaker",
+    "manaCost": ["1", "R/W", "R/W"],
+    "manaValue": 3,
+    "colors": ["R", "W"],
+    "typeLine": "Legendary Creature — Elemental Fox",
+    "oracleText": "Companion — Each permanent card in your starting deck has an activated ability. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nAbilities you activate that aren't mana abilities cost {2} less to activate. This effect can't reduce the mana in that cost to less than one mana.\n{1}, {T}: Target creature can't block this turn.",
+    "power": "3",
+    "toughness": "3"
+  },
+  "jegantha, the wellspring": {
+    "name": "Jegantha, the Wellspring",
+    "manaCost": ["4", "R/G"],
+    "manaValue": 5,
+    "colors": ["G", "R"],
+    "typeLine": "Legendary Creature — Elemental Elk",
+    "oracleText": "Companion — No card in your starting deck has more than one of the same mana symbol in its mana cost. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\n{T}: Add {W}{U}{B}{R}{G}. This mana can't be spent to pay generic mana costs.",
+    "power": "5",
+    "toughness": "5"
+  },
+  "lutri, the spellchaser": {
+    "name": "Lutri, the Spellchaser",
+    "manaCost": ["1", "U/R", "U/R"],
+    "manaValue": 3,
+    "colors": ["R", "U"],
+    "typeLine": "Legendary Creature — Elemental Otter",
+    "oracleText": "Companion — Each nonland card in your starting deck has a different name. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nFlash\nWhen Lutri enters, if you cast it, copy target instant or sorcery spell you control. You may choose new targets for the copy.",
+    "power": "3",
+    "toughness": "2"
+  },
+  "yorion, sky nomad": {
+    "name": "Yorion, Sky Nomad",
+    "manaCost": ["3", "W/U", "W/U"],
+    "manaValue": 5,
+    "colors": ["U", "W"],
+    "typeLine": "Legendary Creature — Bird Serpent",
+    "oracleText": "Companion — Your starting deck contains at least twenty cards more than the minimum deck size. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nFlying\nWhen Yorion enters, exile any number of other nonland permanents you own and control. Return those cards to the battlefield at the beginning of the next end step.",
+    "power": "4",
+    "toughness": "5"
+  },
+  "umori, the collector": {
+    "name": "Umori, the Collector",
+    "manaCost": ["2", "B/G", "B/G"],
+    "manaValue": 4,
+    "colors": ["B", "G"],
+    "typeLine": "Legendary Creature — Ooze",
+    "oracleText": "Companion — Each nonland card in your starting deck shares a card type. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nAs Umori enters, choose a card type.\nSpells you cast of the chosen type cost {1} less to cast.",
+    "power": "4",
+    "toughness": "5"
+  },
+  "smokestack": {
+    "name": "Smokestack",
+    "manaCost": ["4"],
+    "manaValue": 4,
+    "colors": [],
+    "typeLine": "Artifact",
+    "oracleText": "At the beginning of your upkeep, you may put a soot counter on this artifact.\nAt the beginning of each player's upkeep, that player sacrifices a permanent of their choice for each soot counter on this artifact."
+  },
+  "llanowar elves": {
+    "name": "Llanowar Elves",
+    "manaCost": ["G"],
+    "manaValue": 1,
+    "colors": ["G"],
+    "typeLine": "Creature — Elf Druid",
+    "oracleText": "{T}: Add {G}.",
+    "power": "1",
+    "toughness": "1"
+  },
+  "lightning bolt": {
+    "name": "Lightning Bolt",
+    "manaCost": ["R"],
+    "manaValue": 1,
+    "colors": ["R"],
+    "typeLine": "Instant",
+    "oracleText": "Lightning Bolt deals 3 damage to any target."
+  },
+  "counterspell": {
+    "name": "Counterspell",
+    "manaCost": ["U", "U"],
+    "manaValue": 2,
+    "colors": ["U"],
+    "typeLine": "Instant",
+    "oracleText": "Counter target spell."
+  },
+  "fire // ice": {
+    "name": "Fire // Ice",
+    "manaCost": ["1", "R", "1", "U"],
+    "manaValue": 4,
+    "colors": ["R", "U"],
+    "typeLine": "Instant // Instant",
+    "oracleText": "Fire deals 2 damage divided as you choose among one or two targets.",
+    "faces": [
+      {
+        "name": "Fire",
+        "manaCost": ["1", "R"],
+        "manaValue": 2,
+        "colors": [],
+        "typeLine": "Instant",
+        "oracleText": "Fire deals 2 damage divided as you choose among one or two targets."
+      },
+      {
+        "name": "Ice",
+        "manaCost": ["1", "U"],
+        "manaValue": 2,
+        "colors": [],
+        "typeLine": "Instant",
+        "oracleText": "Tap target permanent.\nDraw a card."
+      }
+    ]
+  },
+  "mulldrifter": {
+    "name": "Mulldrifter",
+    "manaCost": ["4", "U"],
+    "manaValue": 5,
+    "colors": ["U"],
+    "typeLine": "Creature — Elemental",
+    "oracleText": "Flying\nWhen this creature enters, draw two cards.\nEvoke {2}{U} (You may cast this spell for its evoke cost. If you do, it's sacrificed when it enters.)",
+    "power": "2",
+    "toughness": "2"
+  },
+  "tundra": {
+    "name": "Tundra",
+    "manaCost": [],
+    "manaValue": 0,
+    "colors": [],
+    "typeLine": "Land — Plains Island",
+    "oracleText": "({T}: Add {W} or {U}.)"
+  },
+  "bonesplitter": {
+    "name": "Bonesplitter",
+    "manaCost": ["1"],
+    "manaValue": 1,
+    "colors": [],
+    "typeLine": "Artifact — Equipment",
+    "oracleText": "Equipped creature gets +2/+0.\nEquip {1}"
+  },
+  "mirror entity": {
+    "name": "Mirror Entity",
+    "manaCost": ["2", "W"],
+    "manaValue": 3,
+    "colors": ["W"],
+    "typeLine": "Creature — Shapeshifter",
+    "oracleText": "Changeling (This card is every creature type.)\n{X}: Until end of turn, creatures you control have base power and toughness X/X and gain all creature types.",
+    "power": "1",
+    "toughness": "1"
+  },
+  "grizzly bears": {
+    "name": "Grizzly Bears",
+    "manaCost": ["1", "G"],
+    "manaValue": 2,
+    "colors": ["G"],
+    "typeLine": "Creature — Bear",
+    "oracleText": "",
+    "power": "2",
+    "toughness": "2"
+  },
+  "savannah lions": {
+    "name": "Savannah Lions",
+    "manaCost": ["W"],
+    "manaValue": 1,
+    "colors": ["W"],
+    "typeLine": "Creature — Cat",
+    "oracleText": "",
+    "power": "2",
+    "toughness": "1"
+  },
+  "ornithopter": {
+    "name": "Ornithopter",
+    "manaCost": ["0"],
+    "manaValue": 0,
+    "colors": [],
+    "typeLine": "Artifact Creature — Thopter",
+    "oracleText": "Flying",
+    "power": "0",
+    "toughness": "2"
+  },
+  "wasteland": {
+    "name": "Wasteland",
+    "manaCost": [],
+    "manaValue": 0,
+    "colors": [],
+    "typeLine": "Land",
+    "oracleText": "{T}: Add {C}.\n{T}, Sacrifice this land: Destroy target nonbasic land."
+  },
+  "thalia, guardian of thraben": {
+    "name": "Thalia, Guardian of Thraben",
+    "manaCost": ["1", "W"],
+    "manaValue": 2,
+    "colors": ["W"],
+    "typeLine": "Legendary Creature — Human Soldier",
+    "oracleText": "First strike\nNoncreature spells cost {1} more to cast.",
+    "power": "2",
+    "toughness": "1"
+  },
+  "memnite": {
+    "name": "Memnite",
+    "manaCost": ["0"],
+    "manaValue": 0,
+    "colors": [],
+    "typeLine": "Artifact Creature — Construct",
+    "oracleText": "",
+    "power": "1",
+    "toughness": "1"
+  },
+  "ajani, nacatl pariah // ajani, nacatl avenger": {
+    "name": "Ajani, Nacatl Pariah // Ajani, Nacatl Avenger",
+    "manaCost": ["1", "W"],
+    "manaValue": 2,
+    "colors": ["W"],
+    "typeLine": "Legendary Creature — Cat Warrior // Legendary Planeswalker — Ajani",
+    "oracleText": "When Ajani enters, create a 2/1 white Cat Warrior creature token.\nWhenever one or more other Cats you control die, you may exile Ajani, then return him to the battlefield transformed under his owner's control.",
+    "power": "1",
+    "toughness": "2",
+    "faces": [
+      {
+        "name": "Ajani, Nacatl Avenger",
+        "manaCost": [],
+        "manaValue": 0,
+        "colors": ["R", "W"],
+        "typeLine": "Legendary Planeswalker — Ajani",
+        "oracleText": "+2: Put a +1/+1 counter on each Cat you control.\n0: Create a 2/1 white Cat Warrior creature token. When you do, if you control a red permanent other than Ajani, he deals damage equal to the number of creatures you control to any target.\n−4: Each opponent chooses an artifact, a creature, an enchantment, and a planeswalker from among the nonland permanents they control, then sacrifices the rest."
+      }
+    ]
+  },
+  "rofellos, llanowar emissary": {
+    "name": "Rofellos, Llanowar Emissary",
+    "manaCost": ["G", "G"],
+    "manaValue": 2,
+    "colors": ["G"],
+    "typeLine": "Legendary Creature — Elf Druid",
+    "oracleText": "{T}: Add {G} for each Forest you control.",
+    "power": "2",
+    "toughness": "1"
+  },
+  "wrath of god": {
+    "name": "Wrath of God",
+    "manaCost": ["2", "W", "W"],
+    "manaValue": 4,
+    "colors": ["W"],
+    "typeLine": "Sorcery",
+    "oracleText": "Destroy all creatures. They can't be regenerated."
+  }
+}

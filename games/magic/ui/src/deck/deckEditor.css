@@ -314,6 +314,11 @@
   animation: deck-editor-land 260ms ease-out;
 }
 
+/* A card that breaks the deck's companion's condition: marked where it lies, until it moves or the companion does. */
+.deck-editor__card[data-fault] .card {
+  box-shadow: 0 0 0 2px var(--danger);
+}
+
 @keyframes deck-editor-land {
   from {
     transform: translateY(-12px) scale(1.06);

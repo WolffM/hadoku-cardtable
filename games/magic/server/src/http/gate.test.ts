@@ -243,3 +243,34 @@ describe("a commander the table gives every deck (`deck.commander`)", () => {
 		expect((checkSeat(free(plain, RED.name), given) as SeatVerdict).issues.map((i) => i.kind)).toContain('outside-identity');
 	});
 });
+
+describe("a deck's companion (`companion=` in its metadata)", () => {
+	const LURRUS = {
+		name: 'Lurrus of the Dream-Den',
+		typeLine: 'Legendary Creature — Cat Nightmare',
+		colors: ['W', 'B'],
+		manaCost: ['1', 'W/B', 'W/B'],
+		manaValue: 3,
+		oracleText: 'Companion — Each permanent card in your starting deck has mana value 2 or less. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nLifelink',
+	};
+	const SMOKESTACK = { name: 'Smokestack', typeLine: 'Artifact', colors: [], manaCost: ['4'], manaValue: 4, oracleText: 'At the beginning of your upkeep, you may put a soot counter on Smokestack.' };
+	const facts = (name: string) => (name === LURRUS.name ? LURRUS : name === SMOKESTACK.name ? SMOKESTACK : name === 'Plains' ? { name, typeLine: 'Basic Land — Plains', colors: [], oracleText: '', manaValue: 0 } : undefined);
+	const known = { ...ctx, cardFacts: facts };
+	const deck = (main: string) => `[metadata]\nName=Lurrus\ncompanion=${LURRUS.name}\n[Main]\n${main}\n[Sideboard]\n1 ${LURRUS.name}\n`;
+	const free = (dck: string, commander?: string) => ({
+		deck: { dck },
+		rules: commander === undefined ? { kind: 'free' as const } : { kind: 'free' as const, deck: { command: 'commander' as const, commander } },
+	});
+
+	it('sits when the starting deck meets its condition, and is refused by the card that breaks it', () => {
+		expect((checkSeat(free(deck('40 Plains')), known) as SeatVerdict).legal).toBe(true);
+		const broken = checkSeat(free(deck('39 Plains\n1 Smokestack')), known) as SeatVerdict;
+		expect(broken.legal).toBe(false);
+		expect(broken.issues.map((i) => [i.kind, i.cardName])).toEqual([['breaks-companion', 'Smokestack']]);
+	});
+
+	it("counts the table's commander in the starting deck (CR 903.5): Smokestack leads, so Lurrus is refused", () => {
+		const v = checkSeat(free(deck('40 Plains'), SMOKESTACK.name), known) as SeatVerdict;
+		expect(v.issues.map((i) => [i.kind, i.cardName])).toContainEqual(['breaks-companion', 'Smokestack']);
+	});
+});

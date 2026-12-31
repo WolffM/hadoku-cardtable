@@ -54,6 +54,7 @@
 
 import { countCards, parseDck } from '@hadoku/carddata/dck';
 import {
+	CONSTRUCTED_LIMITS,
 	FREE_FORMAT,
 	LIMITED_FORMAT,
 	deckFromDeckFile,
@@ -64,10 +65,12 @@ import {
 	poolIssues,
 	rulesetPool,
 	commandIssues,
+	companionIssues,
 	type CardFacts,
 	withDraftNotes,
 	type Deck,
 	type DeckIssue,
+	type FormatPool,
 } from '@hadoku/deck';
 import { libraryPoolMismatch, type LibraryDeck } from '@hadoku/deck/library';
 import { FREE_PICK, givenCommander, MAX_DCK_BYTES, RulesetDeckSchema, type DeckIssueRow, type DeckRef, type DeckRules, type DraftCard, type RulesetDeck, type VerdictRow } from '@hadoku/shared';
@@ -390,11 +393,15 @@ export function checkSeat(seat: SeatRequest, ctx: GateContext): SeatVerdict | Se
 			? []
 			: commandIssues(deck, ruleset.command, ctx.cardFacts ?? (() => undefined), new Set(ruleset.bannedAsCommander ?? [])).map(wireIssue);
 	const deckName = deck.name === '' ? 'Unnamed deck' : deck.name;
+	// The companion's condition, over the starting deck and the floor its rules set (`@hadoku/deck`'s `companion.ts`).
+	const companion = (floor: FormatPool): DeckIssueRow[] =>
+		companionIssues(deck, ctx.cardFacts ?? (() => undefined), floor.minMainDeckSize ?? CONSTRUCTED_LIMITS.minMainDeckSize).map(wireIssue);
 
 	if (seat.rules.kind === 'standard') {
 		const format = ctx.library.format(seat.rules.format);
 		if (format === undefined) return { error: `no format ${JSON.stringify(seat.rules.format)}` };
-		const issues = [...shape, ...formatIssues(deck, rulesetPool(format.pool, seat.rules.deck)).map(wireIssue), ...command];
+		const pool = rulesetPool(format.pool, seat.rules.deck);
+		const issues = [...shape, ...formatIssues(deck, pool).map(wireIssue), ...command, ...companion(pool)];
 		return {
 			deckName,
 			rulesName: poolLabel(seat.rules.format, ctx.library, 'your'),
@@ -407,7 +414,8 @@ export function checkSeat(seat: SeatRequest, ctx: GateContext): SeatVerdict | Se
 
 	if (seat.rules.kind === 'free') {
 		// Free pick's own rules are none, so without a ruleset this is the shape alone.
-		const issues = [...shape, ...formatIssues(deck, rulesetPool(FREE_FORMAT, seat.rules.deck)).map(wireIssue), ...command];
+		const free = rulesetPool(FREE_FORMAT, seat.rules.deck);
+		const issues = [...shape, ...formatIssues(deck, free).map(wireIssue), ...command, ...companion(free)];
 		return { deckName, rulesName: poolLabel(FREE_PICK, ctx.library, 'your'), legal: issues.length === 0, issues, note: null, text };
 	}
 
@@ -425,7 +433,7 @@ export function checkSeat(seat: SeatRequest, ctx: GateContext): SeatVerdict | Se
 		deckRules === undefined
 			? deckIssues(drafted, entries)
 			: [...formatIssues(drafted, rulesetPool(LIMITED_FORMAT, deckRules)), ...poolIssues(splitBasicLands(own), entries)];
-	const issues = [...shape, ...found.map(wireIssue), ...command];
+	const issues = [...shape, ...found.map(wireIssue), ...command, ...companion(rulesetPool(LIMITED_FORMAT, deckRules))];
 	return {
 		deckName,
 		rulesName: poolLabel(draftPoolId(seat.rules.draftId), ctx.library, 'your'),

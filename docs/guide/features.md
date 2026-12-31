@@ -212,6 +212,13 @@ your Commander decks on the AI's seat; Random is the default. A pick stays on
 the seat by its name, even once the deck is deleted or the room's rules drop
 the command zone, so it can always be set back to Random.
 
+**A companion.** A deck with a companion in reach (Lurrus, Yorion and the rest)
+shows the command zone in the deck builder under any format; drag the companion
+there and it is the deck's companion, kept in its sideboard, where the game
+finds it at the start. A card that breaks its condition is outlined and named,
+and the deck cannot be played until it is out. A commander is part of the deck
+the condition reads, so a commander with mana value 3 or more rules out Lurrus.
+
 **A Commander draft.** A draft room whose rules set a **Command zone** builds
 its decks with one too: in the builder a drafted card dragged onto the command
 zone leads the deck, and pressed there it goes back to the pool. A commander is

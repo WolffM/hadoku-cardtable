@@ -47,6 +47,7 @@ export {
   deckIssues,
   deckProblems,
   isBasicLand,
+  keptCompanion,
   mainDeckSize,
   mergeEntries,
   moveToMain,
@@ -91,6 +92,7 @@ export {
   type CommandCard,
   type CommandKind,
 } from './command.ts';
+export { companionCondition, companionIssues, isCompanion } from './companion.ts';
 
 export {
   CONSTRUCTED_LIMITS,

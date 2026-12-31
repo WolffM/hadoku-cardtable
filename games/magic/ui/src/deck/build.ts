@@ -29,6 +29,7 @@ import {
   DECK_COLORS,
   isBasicLand,
   mergeEntries,
+  moveToSideboard,
   setBasicLand,
   type Deck,
   type DeckColor,
@@ -246,6 +247,32 @@ export function fromCommand(deck: Deck, card: CardRequest, to: 'main' | 'sideboa
   const rest: Deck = { ...deck, command: (deck.command ?? []).filter((e) => e !== held) };
   if (held === undefined || to === 'out') return rest;
   return to === 'main' ? addCopy(rest, held.card, limit) : { ...rest, sideboard: mergeEntries([...rest.sideboard, held]) };
+}
+
+/**
+ * A deck with `card` as its companion: a sideboard card, so a copy in the deck moves to the sideboard
+ * and one from the list is added there; one already in the sideboard (a drafted pool's) is only named.
+ * A companion it had before stays in the sideboard, no longer named.
+ */
+export function toCompanion(deck: Deck, card: CardRequest): Deck {
+  if (deck.companion === card.name) return deck;
+  const inMain = deck.main.find((e) => e.card.name === card.name)?.card;
+  const held = deck.sideboard.some((e) => e.card.name === card.name);
+  const placed = held ? deck : inMain !== undefined ? moveToSideboard(deck, inMain) : { ...deck, sideboard: mergeEntries([...deck.sideboard, { count: 1, card }]) };
+  return { ...placed, companion: card.name };
+}
+
+/**
+ * A deck without its companion: the card into the main deck (up to `limit` copies), left in the
+ * sideboard as one of its cards (a drafted pool's goes back to it), or out of the deck (a built deck's).
+ */
+export function fromCompanion(deck: Deck, to: 'main' | 'sideboard' | 'out', limit?: number): Deck {
+  const name = deck.companion;
+  const { companion: _named, ...rest } = deck;
+  const held = deck.sideboard.find((e) => e.card.name === name)?.card;
+  if (held === undefined || to === 'sideboard') return rest;
+  const out: Deck = { ...rest, sideboard: rest.sideboard.flatMap((e) => (e.card !== held ? [e] : e.count > 1 ? [{ count: e.count - 1, card: e.card }] : [])) };
+  return to === 'main' ? addCopy(out, held, limit) : out;
 }
 
 /** One fewer copy of `card` in a built deck; the last copy leaves it. */

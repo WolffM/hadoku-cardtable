@@ -112,6 +112,9 @@ import {
   commandZoneFilter,
   commandIssues,
   commandZoneSettled,
+  companionIssues,
+  isCompanion,
+  keptCompanion,
   deckSize,
   moveToMain,
   moveToSideboard,
@@ -140,7 +143,7 @@ import { transformOf, usePanZoom, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP } from './pan.ts
 import { cardHeightOf, cssPx, gridAt, largestCard, MIN_CARD_W, pilesAt, useBox } from '../components/cardFit.ts';
 import { keptShare, SplitDivider } from '../components/SplitDivider.tsx';
 import { MV_CAP, groupCards, mvLabel, sortCards, type SortKey } from './cardOrder.ts';
-import { addCopy, byNameAlone, cardIndex, cardRuleOf, choosePrinting, chosenPrinting, draftedSeat, type CardRule, emptyBuild, fromCommand, mainSummary, namedCardPool, removeCopy, toCommand, withCommander, withSuggestedBasics } from './build.ts';
+import { addCopy, byNameAlone, cardIndex, cardRuleOf, choosePrinting, chosenPrinting, draftedSeat, type CardRule, emptyBuild, fromCommand, fromCompanion, mainSummary, namedCardPool, removeCopy, toCommand, toCompanion, withCommander, withSuggestedBasics } from './build.ts';
 import { cardLookup, type CardLookup } from './builtDecks.ts';
 import { artClient, type ArtClient } from './artRules.ts';
 import { DeckArtPicker } from './DeckArtPicker.tsx';
@@ -266,6 +269,8 @@ interface Tile {
   request: CardRequest;
   /** From `deck.basics` (a counter), not from the pool. */
   basic: boolean;
+  /** The deck's companion (`deck.companion`), drawn in the command zone and kept in the sideboard. */
+  companion?: true;
 }
 
 const faceOf = (t: Tile): DraftCard => t.face;
@@ -349,7 +354,8 @@ export function DeckEditor({
   // Every move goes through here: a readied split that may not change does not.
   const setDeck = useCallback(
     (next: Deck | ((d: Deck) => Deck)): void => {
-      if (!fixed) setDeckState(next);
+      // A companion is a sideboard card: a move that takes its last copy out leaves the deck without one.
+      if (!fixed) setDeckState((d) => keptCompanion(typeof next === 'function' ? next(d) : next));
     },
     [fixed],
   );
@@ -414,7 +420,7 @@ export function DeckEditor({
   }, [known]);
 
   // ONE counter across both areas — see the header.
-  const { mainTiles, sideTiles, commandTiles } = useMemo(() => {
+  const { mainTiles, sideTiles, commandTiles, companionTiles } = useMemo(() => {
     let n = 0;
     const tilesOf = (entries: readonly DeckEntry[], basic: boolean): Tile[] => {
       const out: Tile[] = [];
@@ -439,7 +445,16 @@ export function DeckEditor({
         const request = byNameAlone(cardRequestOf(face));
         return { key: cardKey(request), copy: 0, face: { ...face, cardId: `w${n++}` }, request, basic: false };
       });
-    return { mainTiles: [...main, ...basics], sideTiles: results ? answer() : tilesOf(deck.sideboard, false), commandTiles: tilesOf(playing.command ?? [], false) };
+    // The companion is drawn in the command zone; the sideboard's other copies stay where they are.
+    const named = deck.companion;
+    const sideboard = named === undefined ? deck.sideboard : deck.sideboard.flatMap((e) => (e.card.name !== named ? [e] : e.count > 1 ? [{ count: e.count - 1, card: e.card }] : []));
+    const companion = named === undefined ? [] : tilesOf(deck.sideboard.filter((e) => e.card.name === named).map((e) => ({ count: 1, card: e.card })).slice(0, 1), false).map((t): Tile => ({ ...t, companion: true }));
+    return {
+      mainTiles: [...main, ...basics],
+      sideTiles: results ? answer() : tilesOf(sideboard, false),
+      commandTiles: tilesOf(playing.command ?? [], false),
+      companionTiles: companion,
+    };
   }, [deck, playing, faces, facesByName, namedArt, results, pool, build]);
   /**
    * Cards by the key a deck entry carries, for the counts, the colours and Auto. A drafted deck's
@@ -479,18 +494,24 @@ export function DeckEditor({
     setDeck((d) => moveToSideboard(d, tile.request));
     setLanded((l) => ({ key: tile.key, to: 'pool', n: (l?.n ?? 0) + 1 }));
   };
-  /** A card into the command zone, from the list or the deck; or (`toMain`) out of it into the deck, else out of the deck. */
+  /**
+   * A card into the command zone, from the list or the deck; or (`toMain`) out of it into the deck, else out of the deck.
+   * A companion is the deck's companion once the zone has no commander to take (`companionInto`), else a commander.
+   */
   const intoCommand = (tile: Tile): void => {
-    if (given !== undefined) return;
+    const asCompanion = companionInto(tile.face);
+    if (!asCompanion && given !== undefined) return;
     if (results) keepFace(tile);
-    setDeck((d) => toCommand(d, tile.request));
+    setDeck((d) => (asCompanion ? toCompanion(d, tile.request) : toCommand(d, tile.request)));
   };
   const outOfCommand = (tile: Tile, toMain = false): void => {
-    // A built deck's commander leaves it; a drafted one goes back to the pool.
-    if (given === undefined) setDeck((d) => fromCommand(d, tile.request, toMain ? 'main' : build ? 'out' : 'sideboard', ruleOf(tile.face.name).copies));
+    // A built deck's commander or companion leaves it; a drafted one goes back to the pool.
+    const to = toMain ? 'main' : build ? 'out' : 'sideboard';
+    if (tile.companion === true) setDeck((d) => fromCompanion(d, to, ruleOf(tile.face.name).copies));
+    else if (given === undefined) setDeck((d) => fromCommand(d, tile.request, to, ruleOf(tile.face.name).copies));
   };
   const dropOnto = (to: Area, key: string, from: Area): void => {
-    const tile = (from === 'pool' ? sideTiles : from === 'deck' ? mainTiles : commandTiles).find((t) => t.key === key);
+    const tile = (from === 'pool' ? sideTiles : from === 'deck' ? mainTiles : [...commandTiles, ...companionTiles]).find((t) => t.key === key);
     if (tile === undefined) return;
     if (to === 'command') intoCommand(tile);
     else if (from === 'command') outOfCommand(tile, to === 'deck');
@@ -529,12 +550,21 @@ export function DeckEditor({
    * its cards' names, so a move that leaves the zone as it was asks nothing again.
    */
   const zone = rules?.command;
-  /** The zone's pile: under a format with one, and under any other while the deck holds command cards, so they can be moved out. */
-  const drawsZone = zone !== undefined || commandTiles.length > 0;
   const commanders = commandTiles.map(faceOf);
   // A given commander narrows the list once its face is known: drawn by its name alone, it has no colours to read.
   const unread = given !== undefined && givenFace === null;
-  const zoneKey = zone === undefined || unread || !commandZoneSettled(zone, commanders) ? null : JSON.stringify(commanders.map((c) => c.name));
+  const settled = zone !== undefined && !unread && commandZoneSettled(zone, commanders);
+  const zoneKey = !settled ? null : JSON.stringify(commanders.map((c) => c.name));
+  /** A companion the deck could name: one in its pool, its list or the deck itself (CR 702.139). */
+  const companionNear = useMemo(() => known.some(isCompanion), [known]);
+  /** Whether `card` goes into the command zone as the companion: a companion, and the zone has no commander still to take (a given one, a settled one, or no format's). */
+  function companionInto(card: DraftCard): boolean {
+    return isCompanion(card) && (given !== undefined || zone === undefined || settled);
+  }
+  /** The zone's pile: under a format with one, while the deck could name a companion, and while it holds command cards, so they can be moved out. */
+  const drawsZone = zone !== undefined || companionNear || commandTiles.length > 0 || companionTiles.length > 0;
+  /** The zone takes a drop: a commander while it has none of its own, or a companion while the deck names none. */
+  const takesDrop = (given === undefined && commandTiles.length === 0) || (companionNear && companionTiles.length === 0);
   // `commanders` is read under `zoneKey`, its names: the same names are the same cards.
   const asked = useMemo<PoolFilter>(() => (zoneKey === null ? filter : { ...filter, commandZone: commandZoneFilter(commanders) }), [filter, zoneKey]);
   const onPoolAskRef = useRef(onPoolAsk);
@@ -753,14 +783,20 @@ export function DeckEditor({
   }
   // A save that failed, or a check that could not be asked. Never a verdict.
   const fault = saveState === 'error' ? saveIssues.join(', ') : (checkError ?? buildError);
-  // The room's rules: what they refuse beyond the floor, which is the meter's.
-  const ruleIssues =
-    rules === undefined
+  // The companion's condition, over the deck as it plays (a given commander is in its starting deck), as the gate reads it.
+  const companionFaults = companionIssues(playing, (name) => facesByName.get(name), minMain);
+  /** The cards that break the companion's condition, marked where they lie. */
+  const breaking = new Set(companionFaults.flatMap((issue) => (issue.kind === 'breaks-companion' && issue.cardName !== null ? [issue.cardName] : [])));
+  // The room's rules: what they refuse beyond the floor, which is the meter's; and the companion's.
+  const ruleIssues = [
+    ...(rules === undefined
       ? []
       : [
           ...deckRuleIssues(playing, rules).filter((issue) => issue.kind !== 'under-minimum-size'),
           ...(zone === undefined ? [] : commandIssues(playing, zone, (name) => facesByName.get(name), new Set(rules.bannedAsCommander ?? []))),
-        ];
+        ]),
+    ...companionFaults,
+  ];
   const points = rulePoints(deck, rules);
   // The server's word, or with none to ask, the rules' own: nothing past the floor refused.
   const judged: 'pending' | 'legal' | 'illegal' =
@@ -943,10 +979,20 @@ export function DeckEditor({
                 <CardPile
                   testid="command-pile"
                   head={<i className="ms ms-commander" aria-label="command zone" />}
-                  items={commandTiles}
+                  items={[...commandTiles, ...companionTiles]}
                   cols={fit?.cols[0] ?? 1}
-                  drop={given === undefined ? { area: 'command', over: split.over === 'command', ready: split.dragging !== null && split.dragging !== 'command' && commandTiles.length === 0 } : undefined}
-                  render={(t) => <EditorCard key={`${t.key}#${t.copy}`} tile={t} from="command" onMove={(tile) => outOfCommand(tile)} flash={0} onArt={given === undefined ? artButton(t) : undefined} />}
+                  drop={given === undefined || companionNear ? { area: 'command', over: split.over === 'command', ready: split.dragging !== null && split.dragging !== 'command' && takesDrop } : undefined}
+                  render={(t) => (
+                    <EditorCard
+                      key={`${t.key}#${t.copy}${t.companion === true ? '#companion' : ''}`}
+                      tile={t}
+                      from="command"
+                      onMove={(tile) => outOfCommand(tile)}
+                      flash={0}
+                      fault={breaking.has(t.face.name)}
+                      onArt={given === undefined || t.companion === true ? artButton(t) : undefined}
+                    />
+                  )}
                 />
               )}
               {piles.map((pile, mv) => (
@@ -957,7 +1003,9 @@ export function DeckEditor({
                   head={mvLabel(mv)}
                   items={pile}
                   cols={fit?.cols[mv + pileAt] ?? 1}
-                  render={(t) => <EditorCard key={`${t.key}#${t.copy}`} tile={t} from="deck" onMove={toSide} flash={flash(t, 'deck') ? landed!.n : 0} coin={coinOf(t, 'deck')} onArt={artButton(t)} />}
+                  render={(t) => (
+                    <EditorCard key={`${t.key}#${t.copy}`} tile={t} from="deck" onMove={toSide} flash={flash(t, 'deck') ? landed!.n : 0} coin={coinOf(t, 'deck')} fault={breaking.has(t.face.name)} onArt={artButton(t)} />
+                  )}
                 />
               ))}
               <CardPile
@@ -968,7 +1016,7 @@ export function DeckEditor({
                 cols={fit?.cols[piles.length + pileAt] ?? 1}
                 render={({ tile, n }) => (
                   <div key={`${tile.key}#${tile.basic ? 'b' : 'm'}`} className="deck-editor__landcard">
-                    <EditorCard tile={tile} from="deck" onMove={toSide} flash={flash(tile, 'deck') ? landed!.n : 0} coin={coinOf(tile, 'deck')} onArt={artButton(tile)} />
+                    <EditorCard tile={tile} from="deck" onMove={toSide} flash={flash(tile, 'deck') ? landed!.n : 0} coin={coinOf(tile, 'deck')} fault={breaking.has(tile.face.name)} onArt={artButton(tile)} />
                     {n > 1 && (
                       <span className="deck-editor__badge" data-testid="land-count">
                         ×{n}
@@ -1090,6 +1138,7 @@ function EditorCard({
   onMove,
   flash,
   coin,
+  fault = false,
   onArt,
 }: {
   tile: Tile;
@@ -1097,6 +1146,8 @@ function EditorCard({
   onMove: (t: Tile) => void;
   flash: number;
   coin?: Coin | undefined;
+  /** The card breaks the deck's companion's condition. */
+  fault?: boolean;
   /** A built deck's card: opens its art picker. */
   onArt?: (() => void) | undefined;
 }) {
@@ -1106,7 +1157,16 @@ function EditorCard({
     if (flash > 0 && card.current !== null) restartMark(card.current, 'data-flash', { ms: 0, after: () => undefined });
   }, [flash]);
   return (
-    <DraggableCard ref={card} className="deck-editor__card" data-flash={flash > 0 ? '' : undefined} data-name={tile.face.name} from={from} dragKey={tile.key}>
+    <DraggableCard
+      ref={card}
+      className="deck-editor__card"
+      data-flash={flash > 0 ? '' : undefined}
+      data-name={tile.face.name}
+      data-companion={tile.companion === true ? '' : undefined}
+      data-fault={fault ? '' : undefined}
+      from={from}
+      dragKey={tile.key}
+    >
       <CardTile card={tile.face} onPick={() => onMove(tile)} />
       {coin !== undefined && (
         <span className="deck-editor__coin" data-testid="card-points" data-over={coin.over ? '' : undefined} title="points">

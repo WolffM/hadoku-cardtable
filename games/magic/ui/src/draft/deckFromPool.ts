@@ -11,7 +11,7 @@
 // `dck.ts` has no node builtins, so the browser reaches exactly the parser it
 // needs. Same pattern as `cardImage.ts`'s `@hadoku/carddata/art`.
 import { parseDck, type CardRequest, type DeckEntry } from '@hadoku/carddata/dck';
-import { cardKey, cardRequestOf, deckFromDeckFile, isBasicLand, mergeEntries, newDeck, poolEntries, toDeckFile, writeDck, type Deck } from '@hadoku/deck';
+import { cardKey, cardRequestOf, deckFromDeckFile, isBasicLand, keptCompanion, mergeEntries, newDeck, poolEntries, toDeckFile, writeDck, type Deck } from '@hadoku/deck';
 
 import type { DraftCard } from './types.ts';
 
@@ -77,13 +77,15 @@ export function draftBuild(draftId: string, pool: readonly DraftCard[], saved: D
   const sideboard = take(saved?.sideboard ?? []);
   const main = take(saved?.main ?? []);
   for (const { card, n } of left.values()) if (n > 0) main.push({ count: n, card });
-  return {
+  // The companion stays named while the sideboard still holds it.
+  return keptCompanion({
     name: saved?.name ?? defaultDeckName(draftId),
     main: mergeEntries(main),
     sideboard: mergeEntries(sideboard),
     basics: saved?.basics ?? [],
     ...(command.length === 0 ? {} : { command: mergeEntries(command) }),
-  };
+    ...(saved?.companion === undefined ? {} : { companion: saved.companion }),
+  });
 }
 
 /** The picks as the build splits them, in pick order: of N copies with S sideboarded, the first S picked are the sideboard's. */
