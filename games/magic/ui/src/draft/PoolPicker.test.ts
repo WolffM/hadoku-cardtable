@@ -81,6 +81,7 @@ const baseProps: PoolPickerProps = {
   onSavePreset: noop,
   onLoadPreset: noop,
   onDeletePreset: noop,
+  deleteAnyPreset: false,
 };
 
 describe('the tab row', () => {
@@ -246,6 +247,13 @@ describe('preset delete visibility (mutation-tested — see the lane report)', (
     // Load is open to anyone who can see the tab at all.
     expect(screen.getByTestId(`pool-picker-preset-${mine.id}-load`)).not.toBeNull();
     expect(screen.getByTestId(`pool-picker-preset-${theirs.id}-load`)).not.toBeNull();
+  });
+
+  // The operator, 2026-12-31: service tier tidies the shared list.
+  it('shows Delete on every preset for a viewer who may delete anyone’s', () => {
+    const theirs = preset({ id: 'theirs', createdBy: 'u-someone-else' });
+    render(createElement(PoolPicker, { ...baseProps, tab: 'custom', presets: [theirs], myId: 'u-me', deleteAnyPreset: true }));
+    expect(screen.getByTestId(`pool-picker-preset-${theirs.id}-delete`)).not.toBeNull();
   });
 
   it('saving is disabled with no name, enabled once one is typed', () => {

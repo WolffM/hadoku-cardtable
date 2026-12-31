@@ -175,6 +175,21 @@ describe('attachPresetRoutes over HTTP', () => {
 		expect((listedAfter.body as DraftPreset[]).map((p) => p.id)).not.toContain(preset.id);
 	});
 
+	// The operator, 2026-12-31: service tier tidies the shared list, whoever saved a preset.
+	it("service tier and above may DELETE anyone's preset; friend may not", async () => {
+		const store = createPresetStore({ path: await presetsPath() });
+		const base = await openApp(store);
+		const as = (who: string, tier: string) => ({ 'x-user-id': `dev-${who}`, 'x-user-key': `fk:${who}`, 'x-hadoku-tier': tier });
+		for (const tier of ['service', 'wife', 'admin']) {
+			const preset = (await call(base, 'POST', '/api/pools/presets', 'alice', { name: `ISD ${tier}`, plan: PLAN })).body as DraftPreset;
+			const friend = await httpCall<unknown>(base, 'DELETE', `/api/pools/presets/${preset.id}`, { as: null, headers: as('bob', 'friend') });
+			expect(friend.status, 'friend').toBe(403);
+			const tidier = await httpCall<unknown>(base, 'DELETE', `/api/pools/presets/${preset.id}`, { as: null, headers: as('bob', tier) });
+			expect(tidier.status, tier).toBe(204);
+			expect(store.list().map((p) => p.id)).not.toContain(preset.id);
+		}
+	});
+
 	it('POST refuses a name over 60 characters with 400', async () => {
 		const store = createPresetStore({ path: await presetsPath() });
 		const base = await openApp(store);

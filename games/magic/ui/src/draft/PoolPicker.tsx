@@ -176,6 +176,8 @@ export interface PoolPickerProps {
   onSavePreset: (name: string) => void;
   onLoadPreset: (preset: DraftPreset) => void;
   onDeletePreset: (id: string) => void;
+  /** Every preset offers its delete, not only the viewer's own: service tier and above (the server's own rule). */
+  deleteAnyPreset: boolean;
   /**
    * The leader's answer to a refusal that names its cards: deal the same pool less them. Absent for
    * everybody else, and where leaving cards out cannot help (a realistic round is Forge's boosters).
@@ -548,13 +550,13 @@ function CustomActivePicker({
   );
 }
 
-function PresetRow({ preset, myId, busy, onLoad, onDelete }: { preset: DraftPreset; myId: string; busy: boolean; onLoad: (preset: DraftPreset) => void; onDelete: (id: string) => void }) {
+function PresetRow({ preset, deletable, busy, onLoad, onDelete }: { preset: DraftPreset; deletable: boolean; busy: boolean; onLoad: (preset: DraftPreset) => void; onDelete: (id: string) => void }) {
   return (
     <div className="pool-picker__preset" data-testid={`pool-picker-preset-${preset.id}`}>
       <button type="button" className="pool-picker__preset-load" data-testid={`pool-picker-preset-${preset.id}-load`} disabled={busy} onClick={() => onLoad(preset)}>
         {preset.name}
       </button>
-      {preset.createdBy === myId && (
+      {deletable && (
         <button
           type="button"
           className="pool-picker__preset-delete"
@@ -616,6 +618,7 @@ export function PoolPicker({
   onSavePreset,
   onLoadPreset,
   onDeletePreset,
+  deleteAnyPreset,
   onDraftWithout,
 }: PoolPickerProps) {
   const [presetName, setPresetName] = useState('');
@@ -762,7 +765,7 @@ export function PoolPicker({
           {leader && (
             <div className="pool-picker__presets">
               {presets.map((preset) => (
-                <PresetRow key={preset.id} preset={preset} myId={myId} busy={busy} onLoad={onLoadPreset} onDelete={onDeletePreset} />
+                <PresetRow key={preset.id} preset={preset} deletable={deleteAnyPreset || preset.createdBy === myId} busy={busy} onLoad={onLoadPreset} onDelete={onDeletePreset} />
               ))}
               <form
                 className="pool-picker__preset-save"

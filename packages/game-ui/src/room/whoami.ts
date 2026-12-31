@@ -41,6 +41,11 @@ export function atLeastFriend(who: WhoState): boolean {
   return who !== null && who !== 'pending' && rankOf(who.edgeTier) >= rankOf('friend');
 }
 
+/** Whether the fleet names this viewer service or above, who may tidy what the group shares (anyone's draft preset). */
+export function atLeastService(who: WhoState): boolean {
+  return who !== null && who !== 'pending' && rankOf(who.edgeTier) >= rankOf('service');
+}
+
 /**
  * Whether the fleet names this viewer wife or admin: an operator, with the room leader's tools in every
  * room (the server's `isOperator`, read from the raw edge tier, never the member-promoting one).

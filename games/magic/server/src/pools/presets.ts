@@ -2,7 +2,8 @@
  * `/api/pools/presets` — named custom draft plans, shared with the whole
  * group (`docs/planning/draft-pools-plan.md`'s Rulings 4/9, applied to a
  * preset the same way they apply to an imported cube: anyone saves and
- * anyone drafts from a preset, only the creator deletes).
+ * anyone drafts from a preset, only the creator deletes — or a caller the edge
+ * names `service` or above, who tidies the shared list (the operator, 2026-12-31)).
  *
  *   GET    /api/pools/presets      → 200 DraftPreset[] (newest first)
  *   POST   /api/pools/presets      { name, plan } → 201 DraftPreset | 400
@@ -31,14 +32,15 @@ import { isAlchemySet } from '@hadoku/carddata';
 import { DraftPresetSchema, SavePresetBodySchema, type DraftPlan, type DraftPreset } from '@hadoku/shared';
 import { bodyErrors, httpCaller, HttpRefusal, sendRefusal } from '@hadoku/game-server/http/request';
 import { refuse } from '@hadoku/game-server/http/room-core';
+import { edgeTierOf, rankOf } from '@hadoku/service-kernel/auth';
 import { jsonLogger } from '@hadoku/service-kernel/log';
 import { atomicWriteJson } from '@hadoku/service-kernel/state';
 
 export interface PresetStore {
 	list(): DraftPreset[];
 	create(name: string, plan: DraftPlan, by: string): Promise<DraftPreset>;
-	/** Throws a {@link HttpRefusal}; never a silent no-op. */
-	remove(id: string, by: string): Promise<void>;
+	/** Throws a {@link HttpRefusal}; never a silent no-op. `anyones` lets `by` delete a preset someone else made. */
+	remove(id: string, by: string, opts?: { anyones?: boolean }): Promise<void>;
 	/** Account erase: presets created by one of `ids` are credited to `to`. Answers how many, once saved. */
 	anonymise(ids: ReadonlySet<string>, to: string): Promise<number>;
 	/** Account merge: presets the merged-away account created are the kept account's (`renames`: old id → new). Answers how many, once saved. */
@@ -46,6 +48,9 @@ export interface PresetStore {
 }
 
 const log = jsonLogger('cardtable-pools');
+
+/** The raw edge tier from which a caller may delete anyone's preset: service, wife, admin. */
+export const PRESET_TIDIER = 'service';
 
 interface PresetsFile {
 	presets?: unknown;
@@ -119,11 +124,11 @@ export function createPresetStore(opts: CreatePresetStoreOpts): PresetStore {
 			return preset;
 		},
 
-		async remove(id: string, by: string): Promise<void> {
+		async remove(id: string, by: string, opts: { anyones?: boolean } = {}): Promise<void> {
 			const index = presets.findIndex((p) => p.id === id);
 			if (index === -1) throw new HttpRefusal(404, `no preset ${JSON.stringify(id)}`);
 			const preset = presets[index];
-			if (preset === undefined || preset.createdBy !== by) {
+			if (preset === undefined || (preset.createdBy !== by && opts.anyones !== true)) {
 				throw new HttpRefusal(403, 'only the creator may delete this preset');
 			}
 			presets.splice(index, 1);
@@ -188,9 +193,14 @@ export function attachPresetRoutes(api: Router, deps: AttachPresetRoutesDeps): v
 	presets.delete('/:id', (req: Request, res: Response) => {
 		const id = String(req.params.id);
 		const caller = httpCaller(req);
+		const tier = edgeTierOf(req);
+		const anyones = rankOf(tier) >= rankOf(PRESET_TIDIER);
 		store
-			.remove(id, caller)
-			.then(() => res.status(204).end())
+			.remove(id, caller, { anyones })
+			.then(() => {
+				if (anyones) warn({ evt: 'preset-deleted', id, by: caller, tier });
+				res.status(204).end();
+			})
 			.catch((err: unknown) => {
 				if (sendRefusal(res, err)) return;
 				warn({ evt: 'preset-delete-failed', id, detail: (err as Error).message });

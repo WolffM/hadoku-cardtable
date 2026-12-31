@@ -93,6 +93,7 @@ import { sameSource, type CubeListing, type CubeSummary, type DraftPlan, type Dr
 
 import { poolsClient, roomsClient, type PoolsClient, type RoomsClient, type RoomMember } from '../rooms/api.ts';
 import { latestReads } from '@hadoku/game-ui/rooms/latest.ts';
+import { atLeastService, useWhoami } from '@hadoku/game-ui/room/whoami.ts';
 import { confirmsRules, type SaveCubeRules } from '../draft/ImportCube.tsx';
 import { RulesetDialog } from '../rooms/RulesetFields.tsx';
 import { PoolPicker, refusalOf, type PoolTab, type Refusal, type SourceStyle } from '../draft/PoolPicker.tsx';
@@ -233,6 +234,7 @@ export function DraftLobby({
 
   const [presets, setPresets] = useState<DraftPreset[]>([]);
   const [presetsError, setPresetsError] = useState<string | null>(null);
+  const deleteAnyPreset = atLeastService(useWhoami());
   const [presetReads] = useState(latestReads);
   const loadPresets = (): void => {
     const landed = presetReads.read();
@@ -566,6 +568,7 @@ export function DraftLobby({
             onSavePreset={savePreset}
             onLoadPreset={loadPreset}
             onDeletePreset={deletePreset}
+            deleteAnyPreset={deleteAnyPreset}
           />
           {rulesError !== null && (
             <p className="lobby__error" role="alert" data-testid="lobby-rules-error">
