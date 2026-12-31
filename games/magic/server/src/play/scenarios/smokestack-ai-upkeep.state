@@ -1,0 +1,18 @@
+# ai-smokestack.jvm.test.ts — the AI's own Smokestack, at the AI's upkeep. Smokestack has one soot
+# counter and the AI five permanents (it and four Swamps), so its two upkeep triggers decide how many it
+# sacrifices: the sacrifice first counts one counter, the counter first makes it two. Seat 0 holds six
+# Mountains and nothing else, so every stop of its is passed and the AI's turn plays through; the AI
+# draws an Emrakul it cannot cast, so its turn changes nothing else on its side.
+turn=1
+activeplayer=human
+activephase=CLEANUP
+humanlife=20
+ailife=20
+humanhand=
+humanbattlefield=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+humanlibrary=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+humangraveyard=
+aihand=
+aibattlefield=Smokestack|Counters:SOOT=1;Swamp;Swamp;Swamp;Swamp
+ailibrary=Emrakul, the Aeons Torn;Emrakul, the Aeons Torn;Emrakul, the Aeons Torn;Emrakul, the Aeons Torn
+aigraveyard=
