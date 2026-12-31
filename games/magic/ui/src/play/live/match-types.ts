@@ -293,6 +293,13 @@ export interface LiveMatch extends Omit<FoldResult, 'seq'> {
    */
   selectionAwaitsBar: TimedHold | null;
   /**
+   * The input that opened {@link selectables} (`deliverFrame`'s `inputId` for its `setSelectables`), null
+   * while none is open or the server named none. The same input publishing its offer again (each pick in a
+   * choice of several cards, `InputBase.showSelection`) is the selection already drawn, not a new one:
+   * its pop-up is up and does not wait for its buttons again.
+   */
+  selectablesInput: number | null;
+  /**
    * The first half of a Forge window — a `showPromptMessage` or an `updateButtons` the server
    * marked `pairsWithNext` — held until its partner, the next frame, arrives, so the two are
    * applied together and {@link prompt} and {@link buttons} always belong to the same input.

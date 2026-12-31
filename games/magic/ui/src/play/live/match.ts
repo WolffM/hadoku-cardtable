@@ -1946,12 +1946,18 @@ function applyFrame(match: LiveMatch, frame: ServerFrame): void {
     match.selectionAwaitsBar = null;
     match.inputLive = true;
   } else if (frame.kind === 'notify' && frame.method === 'setSelectables') {
-    const awaiting: TimedHold = { since: holdNow() };
-    match.selectionAwaitsBar = awaiting;
-    lapseHold(awaiting, () => match.selectionAwaitsBar, () => {
-      match.selectionAwaitsBar = null;
-      notify(match);
-    });
+    // Only a new selection waits for its buttons: its offer again, after a pick, would hide the pop-up
+    // drawn for it until they came, and draw it again (Smokestack's sacrifice of four, once per pick).
+    const again = match.selectables !== null && match.inputId !== null && match.selectablesInput === match.inputId;
+    if (!again) {
+      const awaiting: TimedHold = { since: holdNow() };
+      match.selectionAwaitsBar = awaiting;
+      lapseHold(awaiting, () => match.selectionAwaitsBar, () => {
+        match.selectionAwaitsBar = null;
+        notify(match);
+      });
+    }
+    match.selectablesInput = match.inputId;
     match.selectables = {
       cards: new Set(frame.cards.map((c) => c.id)),
       min: frame.min,
@@ -1963,6 +1969,7 @@ function applyFrame(match: LiveMatch, frame: ServerFrame): void {
     match.offerHold = null;
   } else if (frame.kind === 'notify' && frame.method === 'clearSelectables') {
     match.selectables = null;
+    match.selectablesInput = null;
     match.selectionAwaitsBar = null;
     // The marks belonged to the input that has just stopped. Forge unmarks them
     // itself (`InputSelectManyBase.resetUsedToPay`, `InputLondonMulligan.done`),
@@ -2163,6 +2170,7 @@ export function forgeInputDefaults() {
     windowHalf: [],
     selectables: null,
     selectionAwaitsBar: null,
+    selectablesInput: null,
     weaklySelectable: null,
     weaklySelectableManaOnly: null,
     manaRings: null,
