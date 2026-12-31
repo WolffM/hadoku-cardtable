@@ -258,9 +258,8 @@ export interface StopPolicy {
 	 * it is the only `order` ask Forge sends with the remember-this checkbox.
 	 *
 	 *  - `'distinct'` puts an order of abilities to the player whenever two of them
-	 *    say different things (the operator, 2026-12-30: *"when multiple triggers happen
-	 *    at the same time, the active player should be able to stack them"*, after an
-	 *    AI's Smokestack put its soot counter on before its own sacrifice). A pile of one
+	 *    say different things, because the order can cost a player: a Smokestack whose
+	 *    soot counter goes on before its own sacrifice sacrifices one permanent more. A pile of one
 	 *    ability many times (Scapeshift's Valakuts) has one order and is answered, and
 	 *    so is any other remembered order (replacement effects), with Forge's own.
 	 *  - `'forge'` answers every one with the order Forge itself offered (its own
