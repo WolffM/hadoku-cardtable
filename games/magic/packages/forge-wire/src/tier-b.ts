@@ -797,6 +797,12 @@ export const GetChoicesSchema = z.strictObject({
   choices: z.array(ChoiceOptionSchema),
   selected: z.array(z.string()),
   names: z.array(z.string()).optional(),
+  /**
+   * Ours: `names` as cards, in order, when they are cards to pick from and not a name to say:
+   * Booster Tutor's pack, a spellbook (`SeatGui.java`'s `facesAreCards`). The server stamps each
+   * with its art (`games/magic/server/src/play/name-faces.ts`). Absent on a name search (Cabal Therapy).
+   */
+  faces: z.array(z.strictObject({ name: z.string(), scryfallId: z.string().optional() })).min(1).optional(),
   modes: z
     .strictObject({
       min: z.number().int(),

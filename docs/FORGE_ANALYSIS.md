@@ -1853,3 +1853,18 @@ the eight lines `bridge-source.test.ts`'s `REFLECTION_KEPT` lists.
   `SeatGuiFrames.showOffZoneCards` sends an offered card with no zone, and its faces, in a state-only
   packet before the ask. Booster Tutor (`MakeCardEffect`, `Booster$ True`) asks `chooseCardName`
   instead: names, not cards.
+
+## Booster Tutor opens a random edition's booster, and asks for a name — 2026-12-30
+
+- **VERIFIED (pin 1d1268451ac)** — `MakeCardEffect.resolve`'s `Booster` branch opened
+  `new BoosterPack(booster.getEdition(), booster)` of `Aggregates.random(StaticData.instance().getBoosters())`:
+  any edition's booster, whatever the game. The fork's `43c54e0bc5c` moves that into `Game.openBooster`,
+  which opens the host's own pack first when one is set (`Game.setBoosterSource`); the bridge sets a cube
+  draft's (`bridge/CubePack.java`). `Booster Tutor` is the only card in `res/cardsfolder` with `Booster$ True`.
+- **VERIFIED** — the pack is then asked through `chooseCardName(sa, faces, message)` →
+  `PlayerControllerHuman.chooseSingleCardFace(sa, faces, message)` (`PlayerControllerHuman.java:2343`), the
+  same `getGui().one` of `CardFaceView`s a name search (`chooseSingleCardFace(sa, message, cpp, name)`,
+  `:2328`, every face the predicate lets through) sends. The two overloads cannot be told apart on the
+  stack (a frame has no signature), but the effect can: `SeatGui.java`'s `facesAreCards` marks an ask
+  `MakeCardEffect` is resolving. `ChooseCardNameEffect` reaches both overloads (`:80`, `:95` with a list,
+  `:131` with a predicate) and is always a name to say.

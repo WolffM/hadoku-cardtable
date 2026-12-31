@@ -106,6 +106,19 @@ export interface ForgeSpecFields {
 	 * (`Deck.normalizeDeferredSections`, Deck.java:385-409).
 	 */
 	sharedCommander?: string;
+	/**
+	 * What Booster Tutor opens: `size` cards at random from `cards`, the cube this match's decks were
+	 * drafted from (`bridge/CubePack.java`; `play/cube-pack.ts` derives it). Set only from a room start's
+	 * `res.locals` (`http/table-start.ts`), never a client's body. Omitted: Forge's random booster of a
+	 * random edition.
+	 */
+	cubePack?: CubePack;
+}
+
+/** {@link ForgeSpecFields.cubePack}: a cube's card names, and how many a pack holds. */
+export interface CubePack {
+	cards: string[];
+	size: number;
 }
 
 /** `MatchSpec`, with Forge's own fields back and `seats` widened to {@link ForgeSeatSpec}[]. Every real Magic match's spec is this type. */

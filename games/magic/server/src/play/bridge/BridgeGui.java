@@ -279,6 +279,9 @@ final class BridgeGui extends GuiDesktop {
             hm.getGame().subscribeToEvents(new TurnSnapshot(hm.getGame(), m));
             hm.getGame().subscribeToEvents(m.effects.reset());
             KeywordGrants.of(hm.getGame());
+            if (m.cubePack != null) {
+                m.cubePack.install(hm.getGame());
+            }
             hm.getGame().subscribeToEvents(new PlayBridge.Impersonation(m));
             hm.getGame().subscribeToEvents(new Rewound(hm.getGame(), m));
             final GameLogForward log = GameLogForward.install(hm.getGame(), m);

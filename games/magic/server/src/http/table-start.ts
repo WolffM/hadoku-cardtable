@@ -9,7 +9,7 @@ import { aiEntrantSeat, isAiEntrant } from '../room/pods.js';
 import type { ArtPinSeat } from '../play/art-pins.js';
 import { checkSeat, parseStartRequest, publicVerdict, refusalLine, type SeatVerdict } from './gate.js';
 import type { TablesMatches } from './routes.js';
-import { gameOf, loadedOf, playersOf, TABLE_SEATS, tableAi, type LoadedPlayer, type TablePlayer, type TablesContext } from './table-state.js';
+import { gameOf, loadedOf, playersOf, TABLE_SEATS, tableAi, tableCubePack, type LoadedPlayer, type TablePlayer, type TablesContext } from './table-state.js';
 
 /**
  * How many matches one person may be playing at once. Counted per room member at the start, over
@@ -321,6 +321,9 @@ export function attachTableStart(api: Router, ctx: TablesContext): void {
 		// started by `play/socket.ts`). Server-side only: `res.locals` is never JSON, so no client can
 		// send pins of its own, nor lift a tournament's lock.
 		res.locals.artPinSeats = artPinSeatsOf(room.id, pool, vsBot ? [loaded[0]!, null] : loaded, vsBot ? botDeck : null);
+		// What Booster Tutor opens: a pack of the cube the decks were drafted from (`play/cube-pack.ts`), server-side like the pins.
+		const cubePack = tableCubePack(deps, rooms, draftIdOfPool(pool));
+		if (cubePack !== null) res.locals.cubePack = cubePack;
 
 		// Play's own body. Each deck is the text its own player's rule checked. No
 		// avatars: a seat's face is read from this room for as long as the match

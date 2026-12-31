@@ -21,7 +21,7 @@ import { useMemo, useState, type CSSProperties, type KeyboardEvent, type ReactNo
 
 import { CardTile } from '../../components/CardTile.tsx';
 
-import { OptionButton, PickChoice, PromptShell, promptTileFor, usePicks } from './PromptShell.tsx';
+import { OptionButton, PickChoice, PromptShell, promptCardTile, promptTileFor, usePicks } from './PromptShell.tsx';
 import { isZoneDividerLabel, plainRulesText, promptText, refName, translateTargetWords, type PromptLookup } from './lookup.ts';
 import { ModesPrompt } from './ModesPrompt.tsx';
 import { nameIndex, searchNames } from './name-search.ts';
@@ -219,7 +219,40 @@ export function GetChoicesPrompt(props: PromptProps<'getChoices'>) {
   if (props.ask.modes?.repeat === true) return <ModesPrompt {...props} />;
   const piles = pileChoiceOf(props.ask);
   if (piles !== null) return <PileChoicePrompt {...props} piles={piles} />;
+  if (props.ask.faces !== undefined) return <FacePickPrompt {...props} faces={props.ask.faces} />;
   return props.ask.names !== undefined ? <NamePickPrompt {...props} /> : <ListChoicesPrompt {...props} />;
+}
+
+/**
+ * A short card-name ask drawn as its cards (Booster Tutor's pack, a spellbook): one row of tiles,
+ * picked as a library search's are, each answering with its name. The cards are in no zone, so each
+ * tile is built from the name and the art the server stamped (`games/magic/server/src/play/name-faces.ts`),
+ * under its own `n<index>` id, which the inspector enlarges like any tile.
+ */
+function FacePickPrompt({ ask, onAnswer, faces }: PromptProps<'getChoices'> & { faces: NonNullable<AskOf<'getChoices'>['faces']> }) {
+  const bounds = choiceBounds(ask.min, ask.max);
+  const { chosen, problems, pick, submit, confirm } = usePicks<string>(
+    () => [],
+    bounds.max === 1,
+    (picks) => getChoicesProblems(ask, [...picks]),
+    (picks) => {
+      assertAnswerable('getChoices', getChoicesProblems(ask, [...picks]));
+      onAnswer(checkedReply('getChoices', [...picks]));
+    },
+  );
+  return (
+    <PromptShell method="getChoices" title={promptText(ask.message)} problems={problems} onSubmit={submit}>
+      <ul className="prompt__cards" data-testid="prompt-cards">
+        {faces.map((face, i) => (
+          <li key={face.name}>
+            <PickChoice type={bounds.max === 1 ? 'radio' : 'checkbox'} data={{ 'data-key': face.name }} checked={chosen.includes(face.name)} onPick={() => pick(face.name)} onConfirm={() => confirm(face.name)}>
+              <CardTile card={{ ...promptCardTile(0, face.name, '', undefined, face.scryfallId), cardId: `n${i}` }} />
+            </PickChoice>
+          </li>
+        ))}
+      </ul>
+    </PromptShell>
+  );
 }
 
 /**

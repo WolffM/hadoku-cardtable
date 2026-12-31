@@ -7,7 +7,7 @@ import { playUntilResult, type BotGameOutcome } from '../play/botgames.js';
 import { roundNamesOf } from '../room/plan.js';
 import { drawRandomDeck } from '../room/random-decks.js';
 import { checkSeat, type DeckRules, type SeatVerdict } from './gate.js';
-import { EMPTY_SEAT, gameOf, holdsSeriesDeck, playersOf, readDeck, readPlayerState, type TableDeck, type TablePlayerState, type TablesContext } from './table-state.js';
+import { EMPTY_SEAT, gameOf, holdsSeriesDeck, playersOf, readDeck, readPlayerState, tableCubePack, type TableDeck, type TablePlayerState, type TablesContext } from './table-state.js';
 
 /**
  * A bot game's whole wall clock, waiting for room in the ceiling included (`GameHooks.playBotGame`): past it the room
@@ -164,12 +164,14 @@ export function tableHooks(ctx: TablesContext): GameHooks {
 							return null;
 						}
 						const pair: [string, string] = [decks[0], decks[1]];
+						const drafted = ask.decks.find((d) => d.kind === 'drafted');
+						const cubePack = tableCubePack(deps, rooms, drafted?.kind === 'drafted' ? drafted.draftId : null);
 						const outcome = await playUntilResult(
 							(remainingMs): Promise<BotGameOutcome> => {
 								const registry = deps.matches?.() ?? null;
 								if (registry === null) return Promise.resolve({ ok: false, why: 'capacity', error: 'play is not attached yet' });
 								if (registry.botGame === undefined) return Promise.resolve({ ok: false, why: 'failed', error: 'this registry plays no bot game' });
-								return registry.botGame({ names: ask.names, decks: pair, bestOf: ask.bestOf }, remainingMs);
+								return registry.botGame({ names: ask.names, decks: pair, bestOf: ask.bestOf, ...(cubePack === null ? {} : { cubePack }) }, remainingMs);
 							},
 							{ timeoutMs: BOT_GAME_TIMEOUT_MS, retryMs: BOT_GAME_RETRY_MS },
 						);

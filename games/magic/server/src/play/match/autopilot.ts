@@ -41,6 +41,8 @@ import type { ForgeMatchSpec } from '../forge-spec.js';
 import type { MatchDeps } from '../match.js';
 import { modesAsk } from '../modes.js';
 import { faceNames, namesForFormat } from '../names.js';
+import type { ArtIds } from '../art-ids.js';
+import { withNameFaces } from '../name-faces.js';
 import type { SpellCopy } from '../spell-copiers.js';
 import { chosenTargetConfirm, pickedBy, sameTargetAct, targetAbilityOf } from '../trigger-targets.js';
 import { askGist, type ButtonsFrame, JUST_DISCARDED_TTL_MS, type PromptFrame, promptShape, TRACE_STOPS, YIELD_ACCEPT_LABEL, YIELD_DECLINE_LABEL } from './forge-frames.js';
@@ -51,6 +53,8 @@ export interface AutopilotSession {
 	readonly id: string;
 	readonly seats: readonly SeatState[];
 	readonly spec: ForgeMatchSpec;
+	/** Which Scryfall id each card of this match is (`art-ids.ts`): what a short card-name ask's cards are drawn by. */
+	readonly art: ArtIds;
 	readonly deps: Pick<MatchDeps, 'log' | 'phaseStopChanged' | 'spellCopiers' | 'formatNames'>;
 	readonly shell: Pick<MatchShell<BridgeLine, BridgeCommand>, 'status'>;
 	now(): number;
@@ -920,9 +924,17 @@ export class Autopilot {
 		this.openAskFrame(s, frame.callId, frame.method, frame);
 	}
 
-	/** A card-name ask offers what the match's format allows and the decks play (`names.ts`). */
+	/**
+	 * A card-name ask offers what the match's format allows and the decks play (`names.ts`). A pack's names
+	 * (`faces`: Booster Tutor's, a spellbook's) are cards to pick from, not a name to say: offered whole, as
+	 * its cards (`name-faces.ts`).
+	 */
 	private narrowNames(s: SeatState, frame: Extract<ServerFrame, { kind: 'ask' }>): Extract<ServerFrame, { kind: 'ask' }> {
 		if (frame.method !== 'getChoices' || frame.names === undefined) return frame;
+		if (frame.faces !== undefined) {
+			this.session.deps.log({ evt: 'name-ask', matchId: this.session.id, seat: s.seat, callId: frame.callId, offered: frame.names.length, shown: frame.names.length, faces: true });
+			return withNameFaces(frame, this.session.art) as typeof frame;
+		}
 		const format = this.session.spec.format ?? null;
 		const legal = format === null ? null : (this.session.deps.formatNames?.(format) ?? null);
 		this.deckNames ??= faceNames(matchCards(this.session.spec).map((card) => card.name));

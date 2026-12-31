@@ -867,6 +867,9 @@ public final class PlayBridge {
                 for (int n = 0; n < match.headlessBestOf && !forgeMatch.isMatchOver() && match.stop.getCount() > 0; n++) {
                     final Game game = forgeMatch.createGame();
                     game.setNoGUIUser();
+                    if (match.cubePack != null) {
+                        match.cubePack.install(game);
+                    }
                     match.headlessGame = game;
                     final long began = System.currentTimeMillis();
                     final java.util.concurrent.Future<?> played = games.submit(() -> forgeMatch.startGame(game));

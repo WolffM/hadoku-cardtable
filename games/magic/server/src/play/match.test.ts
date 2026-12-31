@@ -4854,6 +4854,21 @@ describe('a card-name ask', () => {
 		expect(named(undefined).names).toEqual(['Ach! Hans, Run!', 'Goblin Guide', 'Grizzly Bears', 'Llanowar Elves']);
 		expect(named('free').names).toHaveLength(4);
 	});
+
+	it("Booster Tutor's pack is offered whole, each card with its art, and its pick reaches Forge as its own key", () => {
+		const h = harness(
+			{ formatNames: (id) => (id === 'legacy-2005' ? new Set(['Grizzly Bears', 'Llanowar Elves']) : null) },
+			{ open: true, spec: { seats: [{ ...TWO_HUMANS.seats[0] }, { ...TWO_HUMANS.seats[1], deck: DECK }], format: 'legacy-2005' } },
+		);
+		const pack = ['Lightning Bolt', 'Grizzly Bears', 'Plains'];
+		push(h, 0, { kind: 'ask', callId: 'x-name-1', method: 'getChoices', message: 'Choose a card', min: 1, max: 1, choices: [], selected: [], names: pack, faces: pack.map((name) => ({ name })) });
+		const shown = h.sent.find((s) => s.envelope.frame.kind === 'ask' && (s.envelope.frame as { callId: string }).callId === 'x-name-1')?.envelope.frame as { names?: string[]; faces?: { name: string; scryfallId?: string }[] } | undefined;
+		expect(shown?.names, 'a pack is not narrowed to the format').toEqual(pack);
+		expect(shown?.faces?.map((f) => f.name)).toEqual(pack);
+		expect(shown?.faces?.every((f) => typeof f.scryfallId === 'string'), 'each card drawn by its art').toBe(true);
+		expect(h.match.session.fromClient(0, answer('Lightning Bolt'))).toEqual({ ok: true });
+		expect(h.host.commands).toEqual([{ t: 'reply', seat: 0, callId: 'x-name-1', result: ['Lightning Bolt'] }]);
+	});
 });
 
 describe('a scry is one prompt', () => {

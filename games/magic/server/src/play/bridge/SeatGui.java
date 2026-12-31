@@ -334,6 +334,15 @@ final class SeatGui extends SeatGuiOffers {
             }
             f.add("choices", new JsonArray());
             f.add("names", names);
+            if (facesAreCards()) {
+                final JsonArray faces = new JsonArray();
+                for (final JsonElement name : names) {
+                    final JsonObject face = new JsonObject();
+                    face.add("name", name);
+                    faces.add(face);
+                }
+                f.add("faces", faces);
+            }
         } else {
             f.add("choices", choices(ask, "c", choices, display));
             final JsonArray colors = PromptFacts.producing(message) ? PromptFacts.colorsOf(choices) : null;
@@ -382,6 +391,20 @@ final class SeatGui extends SeatGuiOffers {
         final JsonObject o = r.getAsJsonObject();
         final List<T> ordered = byKeys(ask, o.get("ordered"));
         return new OrderResult<>(ordered, o.get("rememberDecision").getAsBoolean());
+    }
+
+    /**
+     * Whether a card-name ask's faces are cards to pick from rather than a name to say: Forge's
+     * {@code MakeCardEffect} is asking (Booster Tutor's pack, a spellbook, a {@code Choices$} list), whose
+     * faces are the cards themselves, a pack and not a catalogue. A {@code ChooseCardNameEffect} names a
+     * card, out of a list or out of every card. Read off the game thread parked in the ask, as
+     * {@link #eachTypeOf} reads its repeat.
+     */
+    private static boolean facesAreCards() {
+        for (final StackTraceElement frame : PromptFacts.askingStack("getChoices")) {
+            if (forge.game.ability.effects.MakeCardEffect.class.getName().equals(frame.getClassName())) { return true; }
+        }
+        return false;
     }
 
     /**

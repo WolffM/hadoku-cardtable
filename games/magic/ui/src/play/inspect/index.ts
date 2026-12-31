@@ -181,8 +181,11 @@ export interface CardViewAction {
 
 /** A board id: digits only (`data-card-id`). */
 const BOARD_ID = /^\d+$/;
-/** A `CardTile`'s own id: `w` then digits — the draft's namespace. */
-const TILE_ID = /^w\d+$/;
+/**
+ * A `CardTile`'s own id: `w` then digits — the draft's namespace — or `n` then digits, a card a
+ * prompt names that is in no zone (Booster Tutor's pack: `ChoicePrompts.tsx`'s `FacePickPrompt`).
+ */
+const TILE_ID = /^[wn]\d+$/;
 
 /** The thing being inspected: where the gesture is, and what to enlarge. */
 interface InspectTarget {

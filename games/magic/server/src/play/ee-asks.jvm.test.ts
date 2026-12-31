@@ -218,6 +218,7 @@ forgeDescribe('the mana combination ask, against real Forge', (config) => {
 			expect(again, 'the open card-name ask is re-sent to the returning seat').toBeDefined();
 
 			expect(ask.names as string[], 'Elvish Mystic is among the names').toContain('Elvish Mystic');
+			expect(ask.faces, 'a name to say, not a pack of cards (SeatGui.java facesAreCards)').toBeUndefined();
 			expect(s.match.session.fromClient(0, { kind: 'reply', callId, method: 'getChoices', result: ['Elvish Mystic'] } as never)).toEqual({ ok: true });
 			await waitUntil(
 				() => {

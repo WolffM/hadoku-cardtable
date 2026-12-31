@@ -114,3 +114,36 @@ describe('the name picker', () => {
     expect(answers).toEqual([[]]);
   });
 });
+
+/** Booster Tutor's pack: a short card-name ask the server stamped as cards (`name-faces.ts`). */
+const PACK = [
+  { name: 'Llanowar Elves', scryfallId: '00000000-0000-4000-8000-00000000e1f5' },
+  { name: 'Grizzly Bears' },
+  { name: 'Werebear', scryfallId: '00000000-0000-4000-8000-0000000be4b5' },
+];
+
+describe('a short name ask with faces', () => {
+  it('draws one tile per card, in order, with its stamped art and no search box', () => {
+    const { container, getByTestId, queryByTestId } = mountPrompt('getChoices', { ...nameAsk(PACK.map((f) => f.name)), faces: PACK });
+    expect(queryByTestId('prompt-name-search')).toBeNull();
+    const tiles = [...getByTestId('prompt-cards').querySelectorAll('.card')];
+    expect(tiles.map((t) => t.querySelector('.card__name')?.textContent)).toEqual(PACK.map((f) => f.name));
+    expect(tiles.map((t) => t.getAttribute('data-card-id')), 'the inspector enlarges an n<index> tile').toEqual(['n0', 'n1', 'n2']);
+    const art = [...container.querySelectorAll('img')].map((img) => img.getAttribute('src') ?? '');
+    expect(art.some((src) => src.includes(PACK[0]!.scryfallId!))).toBe(true);
+    expect(art.some((src) => src.includes(PACK[2]!.scryfallId!))).toBe(true);
+  });
+
+  it('a click ticks a card and OK names it; a double click names it at once', () => {
+    const first = mountPrompt('getChoices', { ...nameAsk(PACK.map((f) => f.name)), faces: PACK });
+    fireEvent.click(first.getAllByTestId('prompt-choice')[2]!);
+    fireEvent.click(first.submit());
+    expect(first.answers).toEqual([['Werebear']]);
+    expectWireReply('getChoices', first.answers[0]);
+    cleanup();
+    const second = mountPrompt('getChoices', { ...nameAsk(PACK.map((f) => f.name)), faces: PACK });
+    fireEvent.doubleClick(second.getAllByTestId('prompt-choice')[1]!);
+    expect(second.answers).toEqual([['Grizzly Bears']]);
+  });
+});
+

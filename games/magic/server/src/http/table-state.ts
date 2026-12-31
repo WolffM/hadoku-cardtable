@@ -4,6 +4,8 @@ import type { ClockStart, RandomPool, RoomTable, SeatDeckRow } from '@hadoku/sha
 import { notesForParticipant, viewForParticipant, type DraftRooms } from '../room/draftRooms.js';
 import type { MagicRoomView } from '../room/lobby.js';
 import { magicView, type MagicViewGame } from '../room/magic-view.js';
+import { cubePackOf } from '../play/cube-pack.js';
+import type { CubePack } from '../play/forge-spec.js';
 import { parseDeckRef, type DeckRef, type DeckRules, type DraftPoolLookup, type GateContext, type SeatVerdict } from './gate.js';
 import type { GauntletHandle } from './gauntlet.js';
 import type { TablesLibrary } from './library.js';
@@ -18,6 +20,13 @@ const NO_MAGIC_PART: TableGame = Object.freeze({ format: '', pod: null });
 /** Magic's part of the room (`MagicRoomView.game`), or every field at its fallback for a room of another game. */
 export function gameOf(room: MagicRoomView): TableGame {
 	return room.game ?? NO_MAGIC_PART;
+}
+
+/** What Booster Tutor opens at a table drafted as `draftId` (`play/cube-pack.ts`): null off a cube draft, or with no cube store. */
+export function tableCubePack(deps: Pick<TablesDeps, 'cubeCards' | 'draftRooms'>, rooms: Pick<TablesRooms, 'podDraft'>, draftId: string | null): CubePack | null {
+	const plan = draftId === null ? undefined : rooms.podDraft(draftId)?.plan;
+	if (draftId === null || plan === undefined || deps.cubeCards === undefined) return null;
+	return cubePackOf(plan, deps.cubeCards, deps.draftRooms?.find(draftId)?.app.state?.roundSizes);
 }
 
 /** The AI a table plays as: a tournament round's own AI entrant at its table, else the room's character. */

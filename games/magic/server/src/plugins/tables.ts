@@ -65,6 +65,7 @@ export const tablesPlugin: CardtablePlugin = {
 			matches: () => state.play?.matches ?? null,
 			deckCosts: () => state.deckCosts,
 			cards: (name) => state.catalog.byName(name),
+			cubeCards: (cubeId) => state.cubeStore.cards(cubeId),
 			// The AI's command decks in a command zone's room are the owner's own (the Decks page's), read when a table starts.
 			builtDecks: async (userId) => builtDecksOf(await magicUserStore().get(userId)).map((b) => ({ dck: b.dck })),
 		});

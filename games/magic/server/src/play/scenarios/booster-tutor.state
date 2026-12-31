@@ -1,0 +1,16 @@
+# Booster Tutor against real Forge: seat 0 (human) holds Booster Tutor ({B})
+# with a Swamp to pay for it, in its own first main phase. With the match's
+# cubePack it opens a pack of that cube; without, Forge's random booster.
+turn=1
+activeplayer=human
+activephase=MAIN1
+humanlife=20
+ailife=20
+humanhand=Booster Tutor
+humanbattlefield=Swamp
+humanlibrary=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+humangraveyard=
+aihand=
+aibattlefield=
+ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+aigraveyard=

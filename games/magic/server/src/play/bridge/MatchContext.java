@@ -152,6 +152,9 @@ final class MatchContext {
      */
     final String sharedCommander;
 
+    /** Optional. The pack Booster Tutor opens: the cube this match's decks were drafted from ({@link CubePack}). */
+    final CubePack cubePack;
+
     final List<PlayBridge.SeatConfig> seats = new ArrayList<>();
 
     /**
@@ -332,6 +335,7 @@ final class MatchContext {
             default -> throw new IllegalArgumentException("command is commander or oathbreaker, not " + command);
         };
         sharedCommander = root.has("sharedCommander") && !root.get("sharedCommander").isJsonNull() ? root.get("sharedCommander").getAsString() : null;
+        cubePack = CubePack.of(root);
         if (sharedCommander != null && variant != GameType.Commander) {
             throw new IllegalArgumentException("sharedCommander is for a command: commander match");
         }

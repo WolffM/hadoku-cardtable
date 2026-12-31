@@ -39,7 +39,7 @@ import { withEndStepStop } from './stop-policy.js';
 import type { MatchHostFactory, ReapResult } from '@hadoku/game-server/play/match-host';
 import type { BridgeCommand, BridgeLine } from './bridge-protocol.js';
 import { COLD_STARTS, queueColdStarts } from '@hadoku/game-server/play/start-queue';
-import type { ForgeMatchSpec } from './forge-spec.js';
+import type { CubePack, ForgeMatchSpec } from './forge-spec.js';
 import { WATCHER_SEAT } from './match/forge-session.js';
 import { createMatchRegistry, type Match, type MatchRegistry, type MatchSpecWithIdentity, type SeatSpecWithIdentity } from './match.js';
 import { matchKeyedMaps } from '@hadoku/game-server/play/per-match';
@@ -448,10 +448,13 @@ export function attachPlay(io: SocketIOServer, api: Router, deps: PlayDeps): Pla
 				// A room start's seats, for their art pins (`startFromRoom`): from `res.locals`, never the
 				// body, so no client sends pins of its own or lifts a tournament's lock.
 				const artPinSeats: unknown = res.locals.artPinSeats;
+				// A drafted table's cube pack (`startFromRoom`, `play/cube-pack.ts`): from `res.locals`, never the body.
+				const cubePack = res.locals.cubePack as CubePack | undefined;
+				const opened = cubePack === undefined ? spec : { ...spec, cubePack };
 				return {
 					ok: true,
 					// A board room's own board opens on the board itself: no coin toss, no mulligan (`ForgeMatchSpec.skipOpening`).
-					spec: res.locals.trustedScenario === true ? { ...spec, skipOpening: true } : spec,
+					spec: res.locals.trustedScenario === true ? { ...opened, skipOpening: true } : opened,
 					...(Array.isArray(artPinSeats) ? { created: pinArt(artPinSeats as ArtPinSeat[]) } : {}),
 				};
 			},

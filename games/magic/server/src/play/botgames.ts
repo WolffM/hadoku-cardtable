@@ -16,7 +16,7 @@
 import { report } from '@hadoku/game-server/telemetry';
 import type { MatchHostFactory } from '@hadoku/game-server/play/match-host';
 import type { BridgeLine, BridgeCommand } from './bridge-protocol.js';
-import type { ForgeMatchSpec } from './forge-spec.js';
+import type { CubePack, ForgeMatchSpec } from './forge-spec.js';
 
 /** A bot game's one game, in seconds of wall clock, before the bridge calls it a draw (Forge's own sim clock is 120). */
 export const BOT_GAME_S = 180;
@@ -27,6 +27,8 @@ export interface BotGameInput {
 	/** Each side's `.dck` text. */
 	decks: [string, string];
 	bestOf: 1 | 3;
+	/** What Booster Tutor opens: the pod's cube (`cube-pack.ts`). Absent: Forge's own booster. */
+	cubePack?: CubePack;
 }
 
 export type BotGameOutcome =
@@ -46,6 +48,7 @@ export function botGameSpec(input: BotGameInput): ForgeMatchSpec {
 			{ name: second === first ? `${second} 2` : second, ai: true, deck: input.decks[1] },
 		],
 		headless: { bestOf: input.bestOf, gameS: BOT_GAME_S },
+		...(input.cubePack === undefined ? {} : { cubePack: input.cubePack }),
 	};
 }
 

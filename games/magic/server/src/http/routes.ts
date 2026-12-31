@@ -262,6 +262,8 @@ export interface TablesDeps {
 	deckCosts?: () => DeckCosts | undefined;
 	/** A card's text by name (the card catalog), for the gate's command zone rules. Absent, every commander is refused. */
 	cards?: (name: string) => DraftCard | null;
+	/** A cube's cards by its id (the cube store), for what Booster Tutor opens at a drafted table (`play/cube-pack.ts`). Absent, Forge's own booster. */
+	cubeCards?: (cubeId: string) => readonly { name: string }[] | null;
 	/**
 	 * A member's own built decks (the Decks page's), as the `.dck` text of each; null for a person the
 	 * store does not know. Read when a table starts against the AI in a command zone's room, whose

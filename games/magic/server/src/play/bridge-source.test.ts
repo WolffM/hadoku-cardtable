@@ -25,7 +25,7 @@ const SOURCES: ReadonlyMap<string, string> = new Map(
 );
 
 /** The classes that are top-level files of their own, nested in no other bridge file. */
-const OWN_FILES = ['ConditionsOn', 'KeywordGrants', 'CostSteps', 'MatchContext', 'SeatController', 'BridgeGui', 'SeatGui', 'BridgeJson', 'BoardFacts', 'PromptFacts', 'SeatGuiFrames', 'SeatGuiOffers', 'EffectJournal', 'GameLogForward'];
+const OWN_FILES = ['ConditionsOn', 'CubePack', 'KeywordGrants', 'CostSteps', 'MatchContext', 'SeatController', 'BridgeGui', 'SeatGui', 'BridgeJson', 'BoardFacts', 'PromptFacts', 'SeatGuiFrames', 'SeatGuiOffers', 'EffectJournal', 'GameLogForward'];
 
 /**
  * Every type nested in a bridge file, by file, with why it is nested: each is a value or a hook its

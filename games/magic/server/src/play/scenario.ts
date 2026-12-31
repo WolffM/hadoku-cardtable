@@ -28,6 +28,7 @@ import { createMatchRegistry, type Match } from './match.js';
 import type { RegistryDeps, Restored } from './match/registry.js';
 import { PHASE_BY_UI_NAME, priorityStatus } from './prompt-facts.js';
 import type { StopPolicy } from './stop-policy.js';
+import type { CubePack } from './forge-spec.js';
 import type { ServerEnvelope } from '@hadoku/shared';
 import { foldFrames, type StateFrame, type WireObj } from './visibility.js';
 import { BRIDGE_SOURCE } from '../root.js';
@@ -533,6 +534,8 @@ export interface ScenarioOptions {
 	startingLife?: number;
 	/** `MatchSpec.sharedCommander`: the one card in every deck's command zone, with `command: 'commander'`. */
 	sharedCommander?: string;
+	/** `MatchSpec.cubePack`: what Booster Tutor opens. */
+	cubePack?: CubePack;
 	/**
 	 * TEST-only: what reaches the match of each bridge line — the line, a
 	 * changed one, or `null` to lose it on the way, as a frame lost between the
@@ -632,6 +635,7 @@ export async function startScenario(config: JvmHostConfig, options: ScenarioOpti
 		...(options.command === undefined ? {} : { command: options.command }),
 		...(options.startingLife === undefined ? {} : { startingLife: options.startingLife }),
 		...(options.sharedCommander === undefined ? {} : { sharedCommander: options.sharedCommander }),
+		...(options.cubePack === undefined ? {} : { cubePack: options.cubePack }),
 	});
 	const current = (): Match => registry.get(first.id) ?? first;
 	function press(seat: number, method: 'selectButtonOk' | 'selectButtonCancel'): void {
