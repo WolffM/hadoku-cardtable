@@ -823,6 +823,111 @@ forgeDescribe(`${title}: restart turn`, (config) => {
 	);
 
 	it(
+		'an earthbent land comes through a restart still a 0/0 creature with haste and its counters, and still comes back when it dies',
+		async () => {
+			// Seat 0's Grizzly Bears earthbends 3 onto seat 0's Forest as the board applies: the Forest becomes a 0/0 creature
+			// with haste that is still a land, takes three +1/+1 counters, and two delayed triggers wait to return it when it
+			// dies or is exiled. Those triggers' ability is built by the effect, not an SVar. Turn 4 (seat 1's) is restarted;
+			// before the fix a restart brought back a plain Forest holding three counters. Then seat 1 bolts it, and it must
+			// come back to the battlefield tapped, which only the triggers, made again with their ability, do.
+			const scenario = [
+				'turn=3',
+				'activeplayer=human',
+				'activephase=MAIN1',
+				'humanlife=20',
+				'ailife=20',
+				'humanbattlefield=Forest|Id:501;Grizzly Bears|Id:502',
+				'humanprecast=502:CustomScript:DB$ Earthbend | Num$ 3->501',
+				'humanlibrary=' + Array.from({ length: 20 }, () => 'Forest').join(';'),
+				'aibattlefield=Mountain',
+				'aihand=Lightning Bolt',
+				'ailibrary=' + Array.from({ length: 20 }, () => 'Mountain').join(';'),
+			].join('\n');
+			const s = await startScenario(config, { seed: 3, decks: decks(), scenario, skipOpening: true });
+			try {
+				await passUntil(s, noAttacks(s, () => snapshots(s).some((l) => l.turn === 4) && inOwnMain(s, 1, 4)), 'turn 4, its first main', 120_000);
+				expect(s.card(0, 'Battlefield', 'Forest').creature, 'the Forest is earthbent').toBe(true);
+				const from = snapshots(s).find((l) => l.turn === 4)!;
+				expect(from.lossy, 'the earthbend is written').toBeUndefined();
+				const forest = normalized(from.state).p0battlefield!.find((e) => e.startsWith('Forest|'))!;
+				expect(forest, 'its 0/0, Creature and haste, one change').toMatch(/\|Changes:/);
+				expect(forest).toMatch(/\|Counters:P1P1=3/);
+				expect(normalized(from.state).delayedtrigger, 'both returns, each with its ability').toEqual([
+					expect.stringMatching(/^Grizzly Bears\|P0\|delayed\|[^|]*\|cForest\|[^|]+\|[^|]+$/),
+					expect.stringMatching(/^Grizzly Bears\|P0\|delayed\|[^|]*\|cForest\|[^|]+\|[^|]+$/),
+				]);
+
+				const lines = s.lines.length;
+				expect(s.match.restartAct(1, 'ask')).toEqual({ ok: true });
+				expect(s.match.restartAct(0, 'allow')).toEqual({ ok: true });
+				await waitUntil(() => s.lines.slice(lines).some((l) => l.t === 'snapshot'), "the restarted turn's own snapshot", 120_000, s);
+				const again = s.lines.slice(lines).find((l): l is Snapshot & { hostT: number } => l.t === 'snapshot')!;
+				expect(again.lossy).toBeUndefined();
+				expect(normalized(again.state)).toEqual(normalized(from.state));
+
+				await passUntil(s, noAttacks(s, () => inOwnMain(s, 1, 4)), 'the restarted turn 4, its first main', 120_000);
+				const land = s.card(0, 'Battlefield', 'Forest');
+				expect(land.creature, 'still a creature after the restart').toBe(true);
+				const payLands = landPayer(s, 1);
+				s.select(1, s.card(1, 'Hand', 'Lightning Bolt').id);
+				let aimed = false;
+				await passUntil(
+					s,
+					() => {
+						if (!aimed && /target/i.test(s.prompt(1))) {
+							aimed = true;
+							s.select(1, land.id);
+						}
+						payLands();
+						// Forge keeps a card's id across zones: back, it is the same id, no longer a creature.
+						return s.zone(1, 'Graveyard').some((c) => c.name === 'Lightning Bolt') && s.zone(0, 'Battlefield').some((c) => c.id === land.id && !c.creature);
+					},
+					'the Forest bolted and back on seat 0\'s battlefield',
+					60_000,
+				);
+				const back = s.zone(0, 'Battlefield').find((c) => c.id === land.id)!;
+				expect(back, 'back tapped, a land again').toMatchObject({ tapped: true, creature: false });
+				expect(s.zone(0, 'Graveyard').map((c) => c.name)).not.toContain('Forest');
+			} finally {
+				await s.stop();
+			}
+		},
+		300_000,
+	);
+
+	it(
+		'a change a resolved effect made that no line writes is named and not restarted: a creature that lost all its abilities',
+		async () => {
+			// Seat 1's Prodigal Sorcerer loses all its abilities for good as the board applies: the removal is kept among the
+			// card's gained and lost abilities, which Changes: does not write, so the snapshot names it.
+			const scenario = [
+				'turn=3',
+				'activeplayer=human',
+				'activephase=MAIN1',
+				'humanlife=20',
+				'ailife=20',
+				'humanbattlefield=Forest|Id:501',
+				'humanprecast=501:CustomScript:DB$ Animate | ValidTgts$ Creature | RemoveAllAbilities$ True | Duration$ Permanent->601',
+				'humanlibrary=' + Array.from({ length: 20 }, () => 'Forest').join(';'),
+				'aibattlefield=Mountain;Prodigal Sorcerer|Id:601',
+				'ailibrary=' + Array.from({ length: 20 }, () => 'Mountain').join(';'),
+			].join('\n');
+			const s = await startScenario(config, { seed: 3, decks: decks(), scenario, skipOpening: true });
+			try {
+				await passUntil(s, noAttacks(s, () => snapshots(s).some((l) => l.turn === 4) && inOwnMain(s, 1, 4)), 'turn 4, its first main', 120_000);
+				const lossy = snapshots(s).find((l) => l.turn === 4)?.lossy;
+				expect(lossy).toContain('card-change(Prodigal Sorcerer: traits is not written)');
+				expect(lossy!.every((k) => k.startsWith('card-change(Prodigal Sorcerer: ')), String(lossy)).toBe(true);
+				expect(s.match.restartState()).toMatchObject({ turn: 4, restorable: false });
+				expect(s.match.restartAct(1, 'ask')).toEqual({ ok: false, error: 'not-restorable' });
+			} finally {
+				await s.stop();
+			}
+		},
+		300_000,
+	);
+
+	it(
 		'a control that ends when its source leaves comes through a restart with its condition: Sower of Temptation',
 		async () => {
 			const scenario = [

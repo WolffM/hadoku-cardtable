@@ -89,6 +89,7 @@ it, read off `GameState.initFromGame`/`applyToGame`):
 | delayed triggers | `TriggerHandler` delayed triggers | **carried** (slice 4) when the host is in a written zone with its SVar and what it remembers is cards, players or numbers |
 | a player's turn history (spells cast, life lost, creatures died) | `Player` counters | medium; the snapshot is taken at the turn's start, so only "last turn" history matters |
 | a token's own abilities (a Treasure's mana, a Saproling Burst token's size) | the token script, which `t:` does not name | **carried** (slice 9) when its image names its script; a token no script makes is `token` |
+| what a resolved effect did to a permanent (Earthbend's 0/0 creature with haste, Awaken, a permanent pump, an animated land) | `Card`'s layer tables, the entries no static keeps (static id 0) | **carried** (slice 10): names, types, keywords, colours, a set and a boosted power and toughness; **named** `card-change`: gained or lost abilities, text changes, a bestowal, a change outside the battlefield; `perpetual`; `layer-order` when a static newer than the change depends on order with it |
 | commands waiting to end something ("until it leaves", "until your next turn"), in a phase or on a card | `Phase` buckets, `Card` command lists | **named** (slice 7): every one no line writes is `command:<ApiType or class>`; **carried** (slice 8): an effect card's end, and a return (Banisher Priest) |
 
 Steps:
@@ -263,3 +264,21 @@ Nothing is replaced: restart is new. `perCallerLimit`'s bucket becomes a shared
 - Proof: `restore.jvm.test.ts`, Saproling Burst's two tokens through a restart at 4/4; a Treasure sacrificed
   for mana after a restart (its control case, no restart, passes on both pins); a token copy of Prodigal
   Sorcerer named `token`. The three fail on fd5eb2fb.
+
+### Slice 10 (fork 82b462b9): what a resolved effect did to a permanent
+
+- **A silent loss, from a player's game** (m-5b16f90f49e8, 2026-12-31): Earthbending Student earthbent a Forest on
+  turn 18; two restarts of turn 20 each opened with a plain Forest holding three +1/+1 counters. Earthbend
+  (`EarthbendEffect.resolve`) sets the land to 0/0, adds Creature and adds haste in the card's layer tables, and
+  registers two delayed triggers whose ability it builds itself. The text wrote the counters and none of the rest,
+  `unwritten` named none of it, and the triggers were written without their ability (no `Execute` SVar), so they
+  came back doing nothing.
+- `Card.getLayerChanges` reads every layer table. A permanent's entries no static keeps (static id 0) are written
+  as `Changes:` (URL-encoded lines, `<place> <table> <key>=<value>…`), the place being the change's order among all
+  of them on the battlefield; the apply puts them back once every card is in its zone, one new timestamp per
+  place, so they stay in order and newer than every static, as they were unless `layer-order` says otherwise.
+- A delayed trigger with no `Execute` writes its ability's own text as a seventh field
+  (`GameState.abilityText`); one with a sub-ability, or an SVar its host does not hold, is not written and
+  `delayed-trigger` names it.
+- Proof: `restore.jvm.test.ts`, an earthbent Forest through a restart still a creature, its text the same, then
+  bolted and back tapped; a creature that lost all its abilities named `card-change` and not restarted.
