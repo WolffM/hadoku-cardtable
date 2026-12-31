@@ -38,7 +38,7 @@ const window = () => document.querySelector('[data-testid="live-decision-host"] 
 const ok = () => document.querySelector<HTMLButtonElement>('[data-testid="live-decision-ok"]');
 
 describe('declaring attackers while Forge takes each one', () => {
-  it('the window stays, the same one, through Forge’s lock on each attacker; pressable only once Forge shows it again', async () => {
+  it('the window stays, the same one, buttons and all, through Forge’s lock on each attacker', async () => {
     const { s, m } = await declaring();
     const first = window();
     expect(first).not.toBeNull();
@@ -47,13 +47,40 @@ describe('declaring attackers while Forge takes each one', () => {
       s.send(notify(buttonsFrame(LOCK)), INPUT);
       await untilMatch(m, () => expect(m.stats.applied).toBe(applied + 1));
       expect(window(), `attacker ${n + 1}, locked: the window is the one drawn before`).toBe(first);
-      expect(ok()!.disabled, 'nothing on it is pressable while Forge works').toBe(true);
+      expect(ok()!.disabled, 'its buttons stay as they were drawn: no grey and back for each attacker').toBe(false);
       s.send(notify(promptFrame(ASK)), INPUT);
       s.send(notify(buttonsFrame({ label2: 'Call Back' })), INPUT);
       await untilMatch(m, () => expect(m.stats.applied).toBe(applied + 3));
       expect(window(), `attacker ${n + 1}, shown again: still the same window`).toBe(first);
-      await waitFor(() => expect(ok()!.disabled).toBe(false));
+      expect(ok()!.disabled).toBe(false);
     }
+  });
+
+  it('a press while Forge takes an attacker is made once Forge shows the input again, not lost and not early', async () => {
+    const { s, m } = await declaring();
+    const oks = () => s.clientFrames().filter((f) => f.ok && f.value.kind === 'act' && f.value.method === 'selectButtonOk').length;
+    const applied = m.stats.applied;
+    s.send(notify(buttonsFrame(LOCK)), INPUT);
+    await untilMatch(m, () => expect(m.stats.applied).toBe(applied + 1));
+    fireEvent.click(ok()!);
+    expect(oks(), 'Forge is still taking the attacker: nothing sent yet').toBe(0);
+    s.send(notify(promptFrame(ASK)), INPUT);
+    s.send(notify(buttonsFrame({ label2: 'Call Back' })), INPUT);
+    await waitFor(() => expect(oks(), 'shown again: Done Attacking goes').toBe(1));
+  });
+
+  it('a press held through a lock whose input closes is never made', async () => {
+    const { s, m } = await declaring();
+    const oks = () => s.clientFrames().filter((f) => f.ok && f.value.kind === 'act' && f.value.method === 'selectButtonOk').length;
+    const applied = m.stats.applied;
+    s.send(notify(buttonsFrame(LOCK)), INPUT);
+    await untilMatch(m, () => expect(m.stats.applied).toBe(applied + 1));
+    fireEvent.click(ok()!);
+    s.send(notify(promptFrame('Proceed to Combat?')), INPUT + 1);
+    s.send(notify(buttonsFrame({ label2: 'End Turn' })), INPUT + 1);
+    await untilMatch(m, () => expect(m.stats.applied).toBe(applied + 3));
+    await waitFor(() => expect(window()).not.toBeNull());
+    expect(oks(), 'the press was for an input Forge closed').toBe(0);
   });
 
   it('a lock whose input closes instead (a choice’s last pick) ends as Forge moves on: the next input’s window opens afresh', async () => {
@@ -69,6 +96,18 @@ describe('declaring attackers while Forge takes each one', () => {
     s.send(notify(buttonsFrame({ label2: 'End Turn' })), INPUT + 1);
     await waitFor(() => expect(window()).not.toBeNull());
     expect(window(), 'a new window, placed as it opens, not the locked one carried over').not.toBe(first);
+  });
+
+  it('outside declare attackers, Forge turning an input off (a spell cast at priority) is no lock: the window goes', async () => {
+    const board = await liveBoard();
+    const { s, m } = board;
+    s.send(notify(promptFrame('Priority: Alice')), INPUT);
+    s.send(notify(buttonsFrame({ label2: 'End Turn' })), INPUT);
+    await waitFor(() => expect(window()).not.toBeNull());
+    const applied = m.stats.applied;
+    s.send(notify(buttonsFrame(LOCK)), INPUT);
+    await untilMatch(m, () => expect(m.stats.applied).toBe(applied + 1));
+    expect(window(), 'the input is closing: nothing of it stays drawn').toBeNull();
   });
 
   it('a press of this seat’s own still takes the window away at once', async () => {

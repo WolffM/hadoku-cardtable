@@ -179,7 +179,7 @@ import {
   genuinelyAsked,
   isAutoYieldOn,
   drawnBar,
-  inputLocked,
+  whenUnlocked,
   liveBar,
   nothingToDecide,
   choosingMulligan,
@@ -566,10 +566,9 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
   /*
    * What the windows are drawn from: the same bar, except while Forge locks the input it is still showing
    * (`LiveMatch.inputLock`, as `InputAttack` takes each attacker "All" sent) — then the window stays, as it
-   * was, with nothing on it pressable until Forge shows it again.
+   * was, its buttons too: a press on it meanwhile is made once Forge shows it again (`whenUnlocked`).
    */
   const shownBar = drawnBar(match);
-  const locked = inputLocked(match);
   const status = liveStatus(match);
   /* `null` while the match is live: a live match needs no line about where it is. */
   const statusLine = statusText(match);
@@ -1027,19 +1026,19 @@ export function LiveBoard({ match, roomId = null, onPlayHere }: LiveBoardProps) 
           button1: decisionOk
             ? {
                 label: combatDone ?? passLabel(route) ?? shownBar.label1,
-                enabled: !locked && (!mulliganPick || shownBar.enable1),
+                enabled: !mulliganPick || shownBar.enable1,
                 // Forge would refuse it: a press says why (`pressButton`), nothing is sent.
                 ...(shownBar.refusal1 === undefined ? {} : { refused: true }),
                 testId: 'live-decision-ok',
                 // The empty-stack pass glows whenever End Turn does: nothing left to do but move on.
                 highlight: route === 'pass' && endTurnHighlighted,
-                onClick: () => passOrAsk('ok'),
+                onClick: () => whenUnlocked(match, () => passOrAsk('ok')),
               }
             : undefined,
           button2: decisionCancel
-            ? { label: shownBar.label2, enabled: !locked, testId: 'live-decision-cancel', onClick: () => pressWithSound(match, 'cancel') }
+            ? { label: shownBar.label2, enabled: true, testId: 'live-decision-cancel', onClick: () => whenUnlocked(match, () => pressWithSound(match, 'cancel')) }
             : allTarget !== null
-            ? { label: 'All', enabled: !locked, testId: 'live-attack-all', onClick: () => attackAll(match, allTarget, rootRef.current ?? document) }
+            ? { label: 'All', enabled: true, testId: 'live-attack-all', onClick: () => whenUnlocked(match, () => attackAll(match, allTarget, rootRef.current ?? document)) }
             : undefined,
           secondFirst: !decisionCancel && allTarget !== null,
         }

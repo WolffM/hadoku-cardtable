@@ -68,8 +68,13 @@ export function useLiveLayout(rootRef: RefObject<HTMLElement | null>, match: Liv
    * once, and each render only hands it the sheets it has not seen (a new
    * sheet is reported once it is observed; a prompt that grows from its own
    * state re-renders nothing here, and its resize reports it).
+   *
+   * Written on the band itself (`.board__mid`, its one reader), never on `.live`: a custom property
+   * set on the root is inherited by every element of the table, so each new edge restyled all of it
+   * (two thousand elements, up to 50 ms on a machine without a GPU) to move one band.
    */
   const relayoutFrame = useRef<() => void>(() => undefined);
+  const questionTop = useRef<string | null>(null);
   const questions = useRef<{ observer: ResizeObserver; sheets: Set<Element> } | null>(null);
   useLayoutEffect(() => {
     const root = rootRef.current;
@@ -81,8 +86,8 @@ export function useLiveLayout(rootRef: RefObject<HTMLElement | null>, match: Liv
       // `board.css` falls back to where one sits.
       if (top === null) return;
       const value = `${top}px`;
-      if (root.style.getPropertyValue('--question-top') === value) return;
-      root.style.setProperty('--question-top', value);
+      questionTop.current = value;
+      if (!hangBand(root, value)) return;
       // The band moved with no frame from Forge: arcs drawn from its thumbnails repaint (`relayout`), on the
       // next frame: the same wake settles a played card's landing, which must measure its slot after `Board`
       // moves a dropped card into it (measured: inside the commit, the landing flew 190px wide).
@@ -101,6 +106,8 @@ export function useLiveLayout(rootRef: RefObject<HTMLElement | null>, match: Liv
     const q = questions.current;
     const root = rootRef.current;
     if (q === null || root === null) return;
+    // A band drawn anew (the board mounted again) hangs from the last edge measured, as the old one did.
+    if (questionTop.current !== null) hangBand(root, questionTop.current);
     for (const el of q.sheets) {
       if (el.isConnected) continue;
       q.observer.unobserve(el);
@@ -112,4 +119,12 @@ export function useLiveLayout(rootRef: RefObject<HTMLElement | null>, match: Liv
       q.observer.observe(el);
     }
   });
+}
+
+/** Hang the stack's band from `value` (`--question-top`, `board.css`); false when it already hangs there, or there is no band. */
+function hangBand(root: HTMLElement, value: string): boolean {
+  const band = root.querySelector<HTMLElement>('.board__mid');
+  if (band === null || band.style.getPropertyValue('--question-top') === value) return false;
+  band.style.setProperty('--question-top', value);
+  return true;
 }

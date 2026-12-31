@@ -42,7 +42,7 @@ const SEAT = [
   '.board .seat[data-viewer]',
   '.board__opponents > .seat:last-child',
   '.board .seat[data-active]',
-  '.board:has(.seat[data-active]) .seat:not([data-active])',
+  '.board[data-turn-held] .seat:not([data-active])',
   '.board .seat__side',
   '.board .seat:not([data-viewer]) > .seat__side',
   '.board .seat__who',

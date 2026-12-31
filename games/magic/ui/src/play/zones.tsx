@@ -95,6 +95,7 @@ export function Zone({
       label={label}
       count={cards.length}
       canAct={zone !== 'hand' && cards.some((c) => interaction?.actionable?.has(c.id) === true)}
+      offers={zone === 'hand' && cards.some((c) => interaction?.selectable.has(c.id) === true)}
       onClick={
         onOpen === undefined || cards.length === 0
           ? undefined
@@ -153,6 +154,7 @@ export function ZoneShell({
   label,
   count,
   canAct = false,
+  offers = false,
   onClick,
   className,
   children,
@@ -169,6 +171,12 @@ export function ZoneShell({
    * (`data-can-act`), the ring being on the offered card's own strip (`zones.css`).
    */
   canAct?: boolean;
+  /**
+   * A card in it is offered for the open pick (`data-offers`): what portrait's hand reads to rise over the focus
+   * layer, as an attribute of its own rather than a `:has()` over its cards, which the browser would test again on
+   * every change to any card in it.
+   */
+  offers?: boolean;
   /** A pile's opener — see `Zone`'s `onOpen`. */
   onClick?: (event: MouseEvent<HTMLElement>) => void;
   /** A class the stylesheet keys this zone by besides its own (`zone--backs`). */
@@ -184,6 +192,7 @@ export function ZoneShell({
       data-owner={ownerSide}
       data-count={count}
       data-can-act={canAct || undefined}
+      data-offers={offers || undefined}
     >
       {children}
     </section>

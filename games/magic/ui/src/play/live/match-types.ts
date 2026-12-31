@@ -288,14 +288,17 @@ export interface LiveMatch extends Omit<FoldResult, 'seq'> {
   /**
    * Forge's own lock on an input that stays open: `InputAttack` turns both its buttons off as it takes
    * each attacker (`disablePrompt`, `InputAttack.java:173`) and shows them again once it has
-   * (`updateMessage`). A bar with neither button on, for the same input as the live bar before it, with
-   * no press of this seat's outstanding, is that lock: {@link buttons} keeps the bar it locked, so the
+   * (`updateMessage`). In declare attackers, a bar with neither button on, for the same input as the live bar
+   * before it, with no press of this seat's outstanding, is that lock (any other input Forge turns off as it
+   * takes a click is closing: a spell cast at priority): {@link buttons} keeps the bar it locked, so the
    * window stays drawn (`drawnBar`) while nothing on it can be pressed (`liveBar`). `shown` is the bar
    * Forge sent, what {@link buttons} becomes if Forge never shows the input again. Cleared by the next
    * `updateButtons`, by any window frame for another input (the locked one closed: a choice's last pick), and
    * never standing longer than `HOLD_MAX_MS`.
    */
   inputLock: (TimedHold & { readonly shown: LiveButtons }) | null;
+  /** A press made on the window while {@link inputLock} stood (`whenUnlocked`): made as Forge shows the input again, dropped if it closes. */
+  afterLock: (() => void) | null;
   /** The input {@link buttons} came with (`deliverFrame`'s `inputId`), null when the server named none. */
   buttonsInput: number | null;
   /**

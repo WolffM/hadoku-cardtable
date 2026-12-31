@@ -137,11 +137,13 @@
 /*
  * While a pick offers a card in the hand, the hand rises over the focus layer (`board.css`), since no card can rise over it
  * from inside a hand below it, and dims its own cards that are not offered: a layer over the art, never a filter on it.
+ * `data-offers` is the hand's own (`zones.tsx`), never a `:has()` over its cards: that the browser tests again on every
+ * change to any card in it, on any layout, and restyles the whole board with it.
  */
-:root[data-layout='portrait'] .board[data-focus] .seat[data-viewer] > .zone--hand:has(.board-card[data-selectable]) {
+:root[data-layout='portrait'] .board[data-focus] .seat[data-viewer] > .zone--hand[data-offers] {
   z-index: calc(var(--z-focus, 10) + 1);
 }
-:root[data-layout='portrait'] .board[data-focus] .seat[data-viewer] > .zone--hand:has(.board-card[data-selectable]) .board-card:not([data-selectable]) > .board-card__face::after {
+:root[data-layout='portrait'] .board[data-focus] .seat[data-viewer] > .zone--hand[data-offers] .board-card:not([data-selectable]) > .board-card__face::after {
   content: '';
   position: absolute;
   inset: 0;

@@ -1017,6 +1017,8 @@ export const Board = memo(function Board({
         ref={root}
         data-focus={focus || undefined}
         data-hand-raised={handRaised || undefined}
+        /* Some seat's turn: the others are shaded (`seat.css`). */
+        data-turn-held={view.players.some((p) => p.isActive) || undefined}
         /* The result screen never redraws, but a flyer's loop (`card-badges.css`) keeps running regardless — paused the same way reduced motion already is. */
         data-game-over={view.gameOver || undefined}
       >

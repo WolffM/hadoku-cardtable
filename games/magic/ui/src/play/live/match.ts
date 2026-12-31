@@ -245,7 +245,7 @@ import {
 import { hiddenWatches, reportAskTiming, reportClient, startAskClock, watchdogs } from './match-reports.ts';
 import { closedMatches, connectMatch, otherMatch, send, sendAbort, sequence, snapshotFailed } from './match-connection.ts';
 import { lifePayer, payingMana, poolPays } from './payment.ts';
-import { attackDefenders, attackersLeft, attackInputLive, blockTargets, declaredAttackers, declaredBlockers, declaringCombat, noteAttackIntent } from './combat.ts';
+import { attackDefenders, attackersLeft, attackInputLive, blockTargets, declaredAttackers, declaredBlockers, declaringAttackers, declaringCombat, noteAttackIntent } from './combat.ts';
 import type { HeldChange, HeldFrame, LiveAsk, LiveButtons, LiveClickables, LiveMatch, LiveMatchOptions, MatchStats, MatchTransport } from './match-types.ts';
 
 export type { AskClock, CastForbidden, ConfirmAsk, HeldChange, KeywordGrant, LiveAsk, LiveButtons, LiveClickables, LiveMatch, LiveMatchOptions, LiveSelectables, MatchStats, MatchTransport, MatchTrouble, MulliganSoFar, RevealAsk, Say, StaleBuildReload } from './match-types.ts';
@@ -627,10 +627,22 @@ function endInputLock(match: LiveMatch): void {
   if (match.inputLock === null) return;
   match.buttons = match.inputLock.shown;
   match.inputLock = null;
+  // The input it was made on is gone: a press held for it is never made.
+  match.afterLock = null;
+}
+
+/**
+ * Press now, or, while Forge locks the input it is still showing (`LiveMatch.inputLock`), once Forge shows it
+ * again: the window's buttons stay drawn as they were through the lock, rather than going grey and back for
+ * each attacker "All" sent. The last press made during a lock is the one made; none if the input closes.
+ */
+export function whenUnlocked(match: LiveMatch, press: () => void): void {
+  if (inputLocked(match)) match.afterLock = press;
+  else press();
 }
 
 /** Whether Forge's lock on an input it is still showing (`LiveMatch.inputLock`) stands: the window drawn, nothing on it pressable. */
-export function inputLocked(match: LiveMatch): boolean {
+function inputLocked(match: LiveMatch): boolean {
   return match.inputLock !== null && holdStands(match.inputLock, holdNow());
 }
 
@@ -1966,10 +1978,12 @@ function applyFrame(match: LiveMatch, frame: ServerFrame): void {
       ...(frame.refusalCause1 === undefined ? {} : { refusalCause1: frame.refusalCause1 }),
       ...(frame.manaLost === undefined ? {} : { manaLost: frame.manaLost }),
     };
-    // Forge locking an input it is still showing (`LiveMatch.inputLock`): the window stays as it was. A bar the
-    // server names no input for (Forge's own `InputLockUI`, `MatchContext.inputId`) is never a lock.
+    // Forge locking an input it is still showing (`LiveMatch.inputLock`): the window stays as it was. Only
+    // `InputAttack` does, taking each attacker: any other input Forge turns off as it takes a click (a spell cast
+    // at priority) is closing. A bar the server names no input for (`InputLockUI`) is never a lock.
     const live = match.buttons !== null && (match.buttons.enable1 || match.buttons.enable2);
-    if (!shown.enable1 && !shown.enable2 && live && match.barHold === null && match.inputId !== null && match.inputId === match.buttonsInput) {
+    const locks = declaringAttackers(match) && match.barHold === null && match.inputId !== null && match.inputId === match.buttonsInput;
+    if (!shown.enable1 && !shown.enable2 && live && locks) {
       const lock = { since: holdNow(), shown };
       match.inputLock = lock;
       lapseHold(lock, () => match.inputLock, () => {
@@ -1977,8 +1991,13 @@ function applyFrame(match: LiveMatch, frame: ServerFrame): void {
         notify(match);
       });
     } else {
+      // Forge showing the input it locked again: a press made meanwhile is made now, on the input it was made on.
+      const again = match.inputLock !== null && (shown.enable1 || shown.enable2) && match.inputId === match.buttonsInput;
+      const press = again ? match.afterLock : null;
       match.inputLock = null;
+      match.afterLock = null;
       match.buttons = shown;
+      if (press !== null) queueMicrotask(press);
     }
     match.buttonsInput = match.inputId;
     match.barHold = null;
@@ -2207,6 +2226,7 @@ export function forgeInputDefaults() {
     revealed: null,
     barHold: null,
     inputLock: null,
+    afterLock: null,
     buttonsInput: null,
     windowHalf: [],
     selectables: null,

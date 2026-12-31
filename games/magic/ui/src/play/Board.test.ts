@@ -920,6 +920,26 @@ describe('item 16 — a card that could do something glows (data-can-act)', () =
   });
 });
 
+/*
+ * A hand offering a card for the open pick says so itself (`data-offers`, `zones.tsx`): portrait's raised hand reads it
+ * (`portrait.css`), never a `:has()` over the hand's cards, which Chromium tests again on every change to any of them.
+ */
+describe('a hand holding an offered card says so (data-offers)', () => {
+  const view = boardFromFixture(fixture);
+  const me = view.players.find((p) => p.isViewer)!;
+  const inHand = me.hand![0]!;
+  const onField = me.battlefield[0]!;
+  const hand = (container: HTMLElement) => container.querySelector('.seat[data-viewer] .zone--hand')!;
+
+  it('offered in the hand: the hand carries it; offered elsewhere, or nothing offered: it does not', () => {
+    expect(hand(renderBoard(view, spyInteraction([inHand.id]).interaction).container).hasAttribute('data-offers')).toBe(true);
+    cleanup();
+    expect(hand(renderBoard(view, spyInteraction([onField.id]).interaction).container).hasAttribute('data-offers')).toBe(false);
+    cleanup();
+    expect(hand(renderBoard(view).container).hasAttribute('data-offers')).toBe(false);
+  });
+});
+
 /**
  * Item 17.2 — the operator: *"when playing a card, it should get put in the
  * 'decision area' and the arrow should draw from there."*
@@ -1817,7 +1837,7 @@ describe('focus lighting: while a pick is open, only what can be picked stays li
     const board = document.body.appendChild(document.createElement('div'));
     onTestFinished(() => board.remove());
     board.className = 'board';
-    board.innerHTML = `<section class="seat" data-viewer><div class="zone zone--hand"><ul>${['true', ''].map((s) => `<li class="board-card"${s === '' ? '' : ' data-selectable="true"'}><button class="board-card__face"><div class="card"></div></button></li>`).join('')}</ul></div></section>`;
+    board.innerHTML = `<section class="seat" data-viewer><div class="zone zone--hand" data-offers><ul>${['true', ''].map((s) => `<li class="board-card"${s === '' ? '' : ' data-selectable="true"'}><button class="board-card__face"><div class="card"></div></button></li>`).join('')}</ul></div></section>`;
     const hand = board.querySelector('.zone--hand')!;
     const [offered, other] = [...board.querySelectorAll('.board-card')] as [HTMLElement, HTMLElement];
     const zFocus = Number(css(board, '--z-focus'));
@@ -1830,6 +1850,7 @@ describe('focus lighting: while a pick is open, only what can be picked stays li
     expect(shade(other), 'its other cards are, by a layer over the art').not.toBe('none');
     expect(css(other.firstElementChild!, 'filter'), 'never a filter').toMatch(/^(none)?$/);
     offered.removeAttribute('data-selectable');
+    hand.removeAttribute('data-offers');
     expect(css(hand, 'z-index'), 'a pick that offers nothing in the hand: the hand stays under the layer').toBe('5');
     expect(shade(other), 'and dims nothing of its own').toBe('none');
   });

@@ -2287,11 +2287,14 @@ describe('the control box is fixed furniture; every answer to Forge, passing pri
     });
     try {
       const root = container.querySelector<HTMLElement>('.live')!;
+      // On the band, its one reader: on the root it would restyle the whole table each time the edge moved.
+      const band = () => container.querySelector<HTMLElement>('.board__mid')!;
       expect(questionTopOf(root), 'nothing in the column').toBeNull();
       for (const f of [promptFrame('Priority: you\nStack: Direct Current'), buttonsFrame({ label2: 'End Turn' })]) s.send(notify(f));
       await waitFor(() => getByTestId('live-decision'));
       expect(questionTopOf(root)).toBe(300);
-      await waitFor(() => expect(root.style.getPropertyValue('--question-top')).toBe('300px'));
+      await waitFor(() => expect(band().style.getPropertyValue('--question-top')).toBe('300px'));
+      expect(root.style.getPropertyValue('--question-top'), 'never on the root').toBe('');
 
       // The band moving with no frame from Forge wakes the match's subscribers (the gesture layer's
       // arcs repaint), without a new revision — and an unchanged edge wakes nobody.
@@ -2304,7 +2307,7 @@ describe('the control box is fixed furniture; every answer to Forge, passing pri
       expect(Resizes.made, 'a render builds no observer: the one made at mount watches').toBe(made);
       rects.set('confirm', 360);
       act(() => Resizes.resize(container.querySelector('.live__prompt > *')!));
-      expect(root.style.getPropertyValue('--question-top'), 'measured on the resize').toBe('320px');
+      expect(band().style.getPropertyValue('--question-top'), 'measured on the resize').toBe('320px');
       expect(woken, 'not inside the commit: a landing measured there flies to the wrong slot').not.toHaveBeenCalled();
       await waitFor(() => expect(woken, 'the band moved: subscribers repaint on the next frame').toHaveBeenCalled());
       expect(m.revision, 'and no new revision').toBe(revision);
@@ -2321,7 +2324,7 @@ describe('the control box is fixed furniture; every answer to Forge, passing pri
       // No pop-up: the last measured edge stands (2026-10-07), so the band neither jumps to the column's top
       // when a pop-up closes nor flashes there for the frame before the next one opens.
       await new Promise((r) => setTimeout(r, 30));
-      expect(root.style.getPropertyValue('--question-top'), 'no pop-up: the last edge stands').toBe('320px');
+      expect(band().style.getPropertyValue('--question-top'), 'no pop-up: the last edge stands').toBe('320px');
     } finally {
       spy.mockRestore();
     }

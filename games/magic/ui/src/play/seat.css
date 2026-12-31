@@ -148,17 +148,35 @@
  */
 @property --turn-lit {
   syntax: '<number>';
-  inherits: true;
+  inherits: false;
   initial-value: 0;
 }
 
 @property --turn-shade {
   syntax: '<number>';
-  inherits: true;
+  inherits: false;
   initial-value: 0;
 }
 
-.board .seat[data-active] {
+@property --turn-wash {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+
+/*
+ * None of the three inherits: each surface that paints with them (the seat, its battlefield and its hand) holds its
+ * own, eased on its own from the same change. An inherited number eased on the seat would restyle every card and
+ * badge in it, on every frame of the 0.9 s a turn passes, for four backgrounds and an edge light.
+ */
+.board .seat > :is(.zone--battlefield, .zone--hand) {
+  transition:
+    --turn-lit 0.9s ease-in-out,
+    --turn-shade 0.9s ease-in-out;
+}
+
+.board .seat[data-active],
+.board .seat[data-active] > :is(.zone--battlefield, .zone--hand) {
   --turn-lit: 1;
 }
 
@@ -169,7 +187,8 @@
  * tray's stripes), so the surfaces keep their shade rule; it rides `--turn-lit`, so it eases in and
  * out with the edge light.
  */
-.board .seat[data-viewer] {
+.board .seat[data-viewer],
+.board .seat[data-viewer] > :is(.zone--battlefield, .zone--hand) {
   --turn-wash: color-mix(in srgb, var(--success) calc(var(--turn-lit) * 2%), transparent);
 }
 
@@ -184,12 +203,15 @@
   background-image: linear-gradient(to bottom, var(--seam-seat), transparent var(--seam-blend)), linear-gradient(var(--turn-wash), var(--turn-wash));
 }
 
-.board:has(.seat[data-active]) .seat:not([data-active]) {
+/* `data-turn-held` is the board's own (`Board.tsx`), never `.board:has(.seat[data-active])`: a `:has()` on the board is tested again on every node added anywhere on it. */
+.board[data-turn-held] .seat:not([data-active]),
+.board[data-turn-held] .seat:not([data-active]) > :is(.zone--battlefield, .zone--hand) {
   --turn-shade: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .board .seat {
+  .board .seat,
+  .board .seat > :is(.zone--battlefield, .zone--hand) {
     transition: none;
   }
 }
