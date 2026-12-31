@@ -68,9 +68,13 @@
   color: var(--bg-card);
 }
 
-/* Read at a prompt's size, not the stack's half-card one. */
+/*
+ * Every chip of the column in view at once: a thin band, and words held to four lines (the card's
+ * whole text is the inspector's, a hover away). The column is the match's prompt column, about 254px
+ * wide on the 960 the table gets; full-height chips put the second of two triggers out of sight.
+ */
 .trigger-stack .placed__chip {
-  grid-template-rows: 3rem auto;
+  grid-template-rows: 1.75rem auto;
 }
 
 .trigger-stack .placed__chip-name {
@@ -78,9 +82,14 @@
 }
 
 .trigger-stack .placed__chip-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
   font-size: 12px;
-  line-height: 1.35;
-  padding: 6px 9px 8px;
+  line-height: 1.3;
+  padding: 5px 9px 6px;
 }
 
 /* Only the top chip glows; the ones beneath it wait their turn. */

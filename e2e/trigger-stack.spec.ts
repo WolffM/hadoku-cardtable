@@ -94,10 +94,16 @@ forgeTest(titled('two different upkeep triggers: the chip dragged to the top of 
   const sizes = await column(alice.page).evaluate((ol) => {
     const prompt = ol.closest('[data-testid="live-prompt"]')!;
     const rows = [...ol.querySelectorAll(':scope > li')].map((li) => li.getBoundingClientRect());
-    return { sideways: prompt.scrollWidth - prompt.clientWidth, stacked: rows.every((r, i) => i === 0 || r.top >= rows[i - 1]!.bottom - 1) };
+    const view = ol.closest('.prompt__body')!.getBoundingClientRect();
+    return {
+      sideways: prompt.scrollWidth - prompt.clientWidth,
+      stacked: rows.every((r, i) => i === 0 || r.top >= rows[i - 1]!.bottom - 1),
+      shown: rows.every((r) => r.top >= view.top - 1 && r.bottom <= view.bottom + 1),
+    };
   });
   expect(sizes.sideways, 'the prompt never scrolls sideways').toBeLessThanOrEqual(0);
   expect(sizes.stacked, 'the chips are one column, top to bottom').toBe(true);
+  expect(sizes.shown, 'both triggers show at once, neither scrolled out of the sheet').toBe(true);
 
   await bobHolds(bob.page);
   await dragLastToTop(alice.page);
