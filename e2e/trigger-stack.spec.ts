@@ -52,17 +52,35 @@ async function bobHolds(bob: Page): Promise<void> {
   await expect(bob.getByTestId('live-full-control')).toHaveAttribute('aria-pressed', 'true');
 }
 
-/** A real drag of the column's last chip to above its first, past the slop, in steps. */
+/** What the page draws at a point: the testid'd or classed element on top, for a message. */
+async function onTop(page: Page, x: number, y: number): Promise<string> {
+  return page.evaluate(([px, py]) => {
+    const el = document.elementFromPoint(px!, py!);
+    if (el === null) return 'nothing';
+    const named = el.closest('[data-testid], [class]');
+    return named === null ? el.tagName : `${named.tagName.toLowerCase()}${named.getAttribute('data-testid') ? `[${named.getAttribute('data-testid')}]` : ''}.${named.getAttribute('class') ?? ''}`;
+  }, [x, y]);
+}
+
+/** Where `row` is drawn and can be pressed: its middle, or `dy` down from its top; the row itself must be on top there. */
+async function pressPoint(page: Page, row: Locator, dy?: number): Promise<{ x: number; y: number }> {
+  const b = (await row.boundingBox())!;
+  const at = { x: b.x + b.width / 2, y: b.y + (dy ?? b.height / 2) };
+  const hits = await row.evaluate((li, [x, y]) => li.contains(document.elementFromPoint(x!, y!)), [at.x, at.y]);
+  expect(hits, `the row is drawn where it is pressed (on top there: ${await onTop(page, at.x, at.y)})`).toBe(true);
+  return at;
+}
+
+/** A real drag of the column's last chip to the top of its first, past the slop, in steps; both in view at once, as a player sees them. */
 async function dragLastToTop(page: Page): Promise<void> {
   const rows = column(page).locator(':scope > li');
-  const from = (await rows.last().boundingBox())!;
-  const to = (await rows.first().boundingBox())!;
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await rows.last().scrollIntoViewIfNeeded();
+  const from = await pressPoint(page, rows.last());
+  const to = await pressPoint(page, rows.first(), 4);
+  await page.mouse.move(from.x, from.y);
   await page.mouse.down();
-  for (let i = 1; i <= 12; i++) {
-    const y = from.y + from.height / 2 + ((to.y + 4 - (from.y + from.height / 2)) * i) / 12;
-    await page.mouse.move(from.x + from.width / 2, y);
-  }
+  for (let i = 1; i <= 12; i++) await page.mouse.move(from.x + ((to.x - from.x) * i) / 12, from.y + ((to.y - from.y) * i) / 12);
+  await page.waitForTimeout(100);
   await page.mouse.up();
 }
 
