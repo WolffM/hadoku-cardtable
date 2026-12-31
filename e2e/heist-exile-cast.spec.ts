@@ -6,13 +6,13 @@
  * hand, and no offer ever named it; the seat's two clicks on it were refused as not offered.
  *
  * Two boards, the same play: alice casts Cruelclaw's Heist with the gift promised, takes bob's one
- * card, and casts it from his exile. `heist-exile-cast.state` takes Scrapshooter ({1}{G}{G}), which
+ * card, and casts it from his exile by carrying it onto her battlefield. `heist-exile-cast.state` takes Scrapshooter ({1}{G}{G}), which
  * her Swamps pay for only as "mana of any type"; `heist-exile-cast-on-colour.state` takes Walking
  * Corpse ({1}{B}), which they pay for as written.
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { castCard, makeTitled, offered, offeredCard, ownNamed, passOverStack, pressPaymentAuto, serverLog, stackCount } from './play/board.ts';
+import { castCard, dragHandCard, makeTitled, offered, offeredCard, ownNamed, passOverStack, pressPaymentAuto, serverLog, stackCount } from './play/board.ts';
 import { forgeAvailability, forgeTest } from './play/harness.ts';
 import { answerPrompt } from './play/prompts.ts';
 import { startScenarioMatch } from './play/scenario.ts';
@@ -62,9 +62,10 @@ for (const { scenario, taken, paid } of BOARDS) {
     await expect.poll(() => lastOffer(stack), { timeout: 30_000, message: `Forge offers alice ${taken} (card ${card}) from bob's exile` }).toContain(card);
     await expect.poll(() => offered(page), { timeout: 15_000, message: 'and her board draws it as offered' }).toContain(card);
 
-    const button = await page.locator(`[data-zone="exile"][data-owner="them"] [data-board-card="${card}"] button`).first().boundingBox();
-    expect(button, `${taken} is drawn in bob's exile`).not.toBeNull();
-    await page.mouse.click(button!.x + button!.width / 2, button!.y + button!.height / 2);
+    // Picked up out of bob's exile and carried onto her own battlefield, as a hand card is.
+    const field = await page.locator('.seat[data-viewer] [data-zone="battlefield"]').boundingBox();
+    expect(field, 'her battlefield is drawn').not.toBeNull();
+    expect(await dragHandCard(page, card, { x: field!.x + field!.width / 2, y: field!.y + field!.height / 2 }), `${taken} is lifted out of bob's exile`).toBe(true);
     await expect
       .poll(
         async () => {

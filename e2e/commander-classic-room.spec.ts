@@ -5,7 +5,8 @@
  * over this stack's fixture catalog. Alice makes a Classic room, opens Room settings → Rules → Edit: the
  * popover closes as the dialog opens, so nothing is drawn over the rules. She presses the Commander
  * preset, which stays pressed, and saves. The room's deck card then offers each player their own command
- * decks under My decks (no era's library deck has a commander) and no era picker, the server takes them
+ * decks under My decks, beside the era picker that checks a deck with no commander (a command zone seats
+ * those too) and narrows no Commander deck; the server takes them
  * on every card under the room's rules rather than the era's (`routes.ts`'s `seatRulesOf`), both ready,
  * and the match starts with each seat's commander in its command zone.
  *
@@ -69,7 +70,8 @@ forgeTest(titled('a Classic room set to Commander offers each player their own c
     for (const { f, id } of decks) {
       const tile = f.page.getByTestId('deck-mine').locator(`[data-deck-id="mine:${id}"]`);
       await expect(tile, `${f.name}: their Commander deck is offered`).toBeVisible({ timeout: 30_000 });
-      await expect(f.page.locator('[data-testid="format-tabs"], [data-testid="format-fixed"]'), `${f.name}: no era narrows a command zone's decks`).toHaveCount(0);
+      // A command zone seats decks with no commander too, and the era checks those: it is drawn, and hides no Commander deck.
+      await expect(f.page.locator('[data-testid="format-tabs"], [data-testid="format-fixed"]'), `${f.name}: the era that checks a deck with no commander is drawn beside the Commander decks`).not.toHaveCount(0);
       await tile.click();
       await expect(f.page.getByTestId('ready-toggle'), `${f.name}: the Commander deck is legal here`).toBeEnabled({ timeout: 30_000 });
     }
