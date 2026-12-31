@@ -172,6 +172,11 @@ final class SeatGui extends SeatGuiOffers {
             }
             o.addProperty("label", BridgeJson.str(label));
             o.add("ref", BridgeJson.refOrNull(item));
+            // The card an ability is of: a trigger's label is its words alone, and the state channel
+            // carries no SpellAbilityView, so without it the browser cannot say whose it is.
+            if (item instanceof SpellAbilityView sa && sa.getHostCard() != null) {
+                o.add("host", BridgeJson.ref("card", sa.getHostCard().getId()));
+            }
             a.add(o);
         }
         return a;

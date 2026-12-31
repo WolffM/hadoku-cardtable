@@ -207,6 +207,8 @@ export const ChoiceOptionSchema = z.strictObject({
   key: z.string().min(1),
   label: z.string(),
   ref: EntityRefSchema.nullable(),
+  /** An ability's own card (`SpellAbilityView.getHostCard`), the bridge's: Forge's label for a trigger is its words alone. */
+  host: CardRefSchema.optional(),
 });
 
 export type ChoiceOption = z.infer<typeof ChoiceOptionSchema>;

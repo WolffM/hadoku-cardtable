@@ -6,7 +6,8 @@
  *
  * Forge asks it as an `order` with the remember checkbox and every item an ability
  * (`PlayerControllerHuman.orderSimultaneousSa`); the server sends it only when two of the abilities
- * say different things (`stop-policy.ts`'s `orderSimultaneous`). Each item is the board's own
+ * say different things (`stop-policy.ts`'s `orderSimultaneous`). Forge labels each one with its
+ * words alone; the bridge sends the card it is of beside it (`host`). Each item is the board's own
  * ability chip (`../live/AbilityChip.tsx`: its source's art band and name, its words), one column,
  * the top one resolving first, as the stack resolves its top first: the answer's first item is the
  * one Forge resolves first (`PlayerControllerHuman.orderAndPlaySimultaneousSa` plays the list from
@@ -19,7 +20,6 @@
 
 import { useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 
-import { abilityTextOf } from '../adapter.ts';
 import { AbilityChip } from '../live/AbilityChip.tsx';
 import { promptTileFor, PromptShell } from './PromptShell.tsx';
 import { orderProblems, moveItem } from './rules.ts';
@@ -37,10 +37,12 @@ export function isAbilityOrder(ask: OrderAsk): boolean {
   return ask.showRememberCheckbox && ask.remainingObjectsMax === 0 && all.length > 1 && all.every((c) => c.ref?.kind === 'spellAbility');
 }
 
-/** An ability's label as Forge writes it, `Name (id): words`: the source card's id and name, when it has them. */
-export function abilitySource(label: string): { id: number; name: string } | null {
-  const m = /^(.*?) \((\d+)\): /.exec(label);
-  return m === null ? null : { id: Number(m[2]), name: m[1]! };
+/** Forge's tag on a trigger's label (`[Phase: A]`), which no player reads. */
+const FORGE_TAG = /\s*\[[A-Z][A-Za-z ]*: [^\]]*\]/g;
+
+/** An ability's words as the chip says them: Forge's label for a trigger is its words alone, with its own tag on the end. */
+export function abilityWords(label: string): string {
+  return label.replace(FORGE_TAG, '').trim();
 }
 
 export function TriggerStackPrompt({ ask, onAnswer, lookup }: PromptProps<'order'>) {
@@ -100,9 +102,8 @@ export function TriggerStackPrompt({ ask, onAnswer, lookup }: PromptProps<'order
       <ol className="trigger-stack" data-testid={STACK_TESTID} data-over={drag.over === STACK_TESTID || undefined}>
         {order.map((key, i) => {
           const choice = byKey.get(key)!;
-          const source = abilitySource(choice.label);
-          const name = source?.name ?? '';
-          const card = source === null ? null : promptTileFor(lookup, source.id, source.name);
+          const card = choice.host === undefined ? null : promptTileFor(lookup, choice.host.id);
+          const name = card?.name ?? '';
           return (
             <li
               key={key}
@@ -120,7 +121,7 @@ export function TriggerStackPrompt({ ask, onAnswer, lookup }: PromptProps<'order
               <span className="trigger-stack__place" aria-hidden="true">
                 {i + 1}
               </span>
-              <AbilityChip source={card} name={card?.name ?? name} text={abilityTextOf(choice.label, choice.label, card?.name ?? (name || null))} />
+              <AbilityChip source={card} name={name} text={abilityWords(choice.label)} />
             </li>
           );
         })}

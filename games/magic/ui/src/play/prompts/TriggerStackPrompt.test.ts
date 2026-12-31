@@ -10,7 +10,7 @@ import { cleanup, fireEvent } from '@testing-library/react';
 
 import { askFor } from './fixtures.ts';
 import { dragRow, expectWireReply, mountPrompt } from './testing.ts';
-import { abilitySource, isAbilityOrder } from './TriggerStackPrompt.tsx';
+import { abilityWords, isAbilityOrder } from './TriggerStackPrompt.tsx';
 
 afterEach(cleanup);
 
@@ -35,7 +35,7 @@ describe('an order of simultaneous abilities', () => {
     expect(submit().disabled).toBe(false);
   });
 
-  it('names each chip by its source and writes the ability’s words without Forge’s `Name (id):` head', () => {
+  it('names each chip by the card the bridge says it is of, and writes the ability’s words', () => {
     const { rows } = stack();
     const urchin = rows()[0]!;
     expect(urchin.querySelector('.placed__chip-name')!.textContent).toBe('Fire Urchin');
@@ -93,8 +93,17 @@ describe('which orders are an order of abilities', () => {
     expect(isAbilityOrder({ ...base, sourceChoices: base.sourceChoices.slice(0, 1) }), 'one item').toBe(false);
   });
 
-  it('reads the source off Forge’s `Name (id): words`, and nothing off a label without one', () => {
-    expect(abilitySource('Smokestack (77): At the beginning of your upkeep, you may put a soot counter on Smokestack.')).toEqual({ id: 77, name: 'Smokestack' });
-    expect(abilitySource('At the beginning of your upkeep, draw a card.')).toBeNull();
+  it('a chip says a trigger’s words without Forge’s own tag on the end', () => {
+    expect(abilityWords('At the beginning of your upkeep, you draw a card and you lose 1 life. [Phase: A]')).toBe('At the beginning of your upkeep, you draw a card and you lose 1 life.');
+    expect(abilityWords('Whenever Hellkite Whelp attacks, it deals 1 damage to target creature defending player controls.')).toBe(
+      'Whenever Hellkite Whelp attacks, it deals 1 damage to target creature defending player controls.',
+    );
+  });
+
+  it('an ability the bridge names no card for draws its words alone', () => {
+    const base = askFor('order');
+    const { rows } = stack({ ...base, sourceChoices: base.sourceChoices.map(({ host: _, ...c }) => c) });
+    expect(rows()[0]!.querySelector('.placed__chip-name')!.textContent).toBe('');
+    expect(rows()[0]!.querySelector('.placed__chip-text')!.textContent).toBe('Whenever you cast an instant or sorcery spell, Fire Urchin gets +1/+0 until end of turn.');
   });
 });

@@ -80,7 +80,7 @@ describe('an order that places everything: one zone, ready', () => {
 
   it('answers the order as left, reordered by the arrows, remembered when asked', () => {
     const { dest, submit, answers, getByTestId } = triggers();
-    fireEvent.click(within(dest()).getByRole('button', { name: /move Hellkite Whelp.* up/ }));
+    fireEvent.click(within(dest()).getByRole('button', { name: /move Whenever Hellkite Whelp attacks.* up/ }));
     expect(keysIn(dest())).toEqual(['sa-9101', 'sa-9103', 'sa-9102']);
     fireEvent.click(getByTestId('zone-remember'));
     fireEvent.click(submit());

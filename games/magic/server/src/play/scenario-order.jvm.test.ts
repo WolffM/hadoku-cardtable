@@ -27,6 +27,7 @@
  */
 
 import { expect, it } from 'vitest';
+import { cardName } from '@hadoku/forge-wire';
 
 import { deck, finishMulligan, forgeDescribe, forgeFrames, scenarioText, startScenario, waitUntil, type Scenario } from './scenario.js';
 
@@ -80,7 +81,7 @@ forgeDescribe('Q8: the order ask, exercised against real Forge', (config) => {
 	it(
 		'default policy: two different upkeep triggers reach the seat to order, unanswered by the server',
 		async () => {
-			const seen: { method: string; showRememberCheckbox?: boolean; sourceChoices?: { label: string }[] }[] = [];
+			const seen: { method: string; showRememberCheckbox?: boolean; sourceChoices?: { label: string; host?: { id: number } }[] }[] = [];
 			const s = await startScenario(config, {
 				seed: 8,
 				decks: DECKS,
@@ -97,7 +98,10 @@ forgeDescribe('Q8: the order ask, exercised against real Forge', (config) => {
 				const order = seen.find((a) => a.method === 'order');
 				expect(order, 'the order ask reached the seat under the default policy').toBeDefined();
 				expect(order?.showRememberCheckbox).toBe(true);
-				expect(order?.sourceChoices?.map((c) => c.label.replace(/ \(\d+\):.*/s, '')).sort()).toEqual(['Dark Confidant', 'Phyrexian Arena']);
+				// Forge labels a trigger with its words alone; the bridge names the card it is of beside it.
+				const choices = order?.sourceChoices ?? [];
+				expect(choices.map((c) => c.label).sort()).toEqual([expect.stringMatching(/^At the beginning of your upkeep, reveal the top card/), expect.stringMatching(/^At the beginning of your upkeep, you draw a card/)]);
+				expect(choices.map((c) => cardName(s.state(0), c.host?.id ?? -1)).sort()).toEqual(['Dark Confidant', 'Phyrexian Arena']);
 				expect(s.logs.some((l) => l.evt === 'ask-auto-answered' && l.seat === 0 && l.method === 'order')).toBe(false);
 			} finally {
 				await s.stop();
