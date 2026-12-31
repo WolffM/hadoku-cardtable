@@ -131,6 +131,7 @@ export {
   type WithheldAbility,
   type ManaFacts,
   PILE_NAMES,
+  aiOrderOf,
   type SearchRule,
   PoolColorSchema,
 } from './tier-b.ts';

@@ -1,0 +1,17 @@
+# smokestack-order.jvm.test.ts — seat 0's own Smokestack, at its upkeep. Smokestack has one soot counter
+# and seat 0 five permanents (it and four Mountains), so the order of its two upkeep triggers decides how
+# many it sacrifices: the sacrifice first counts one counter, the soot counter first makes it two. The
+# AI's turn 1 is over; it holds six Swamps and nothing to cast.
+turn=1
+activeplayer=ai
+activephase=CLEANUP
+humanlife=20
+ailife=20
+humanhand=
+humanbattlefield=Smokestack|Counters:SOOT=1;Mountain;Mountain;Mountain;Mountain
+humanlibrary=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+humangraveyard=
+aihand=
+aibattlefield=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+ailibrary=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+aigraveyard=

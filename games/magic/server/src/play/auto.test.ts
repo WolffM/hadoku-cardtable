@@ -139,6 +139,16 @@ describe('onlyAnswer, over every committed prompt fixture', () => {
 			expect(onlyAnswer(fixture('order.json'), forge)).toMatchObject({ result: { ordered: KEYS, rememberDecision: false }, why: "Forge's own order" });
 		});
 
+		it("`forge` answers with Forge's AI's order when the bridge sent one placing every item once, else Forge's own", () => {
+			const forge = { ...DEFAULT_STOP_POLICY, orderSimultaneous: 'forge' } as const;
+			const ai = [...KEYS].reverse();
+			const withAi = { ...fixture('order.json'), aiOrder: ai } as unknown as ServerFrame;
+			expect(onlyAnswer(withAi, forge)).toMatchObject({ result: { ordered: ai, rememberDecision: false }, why: "Forge's AI's order" });
+			expect(onlyAnswer(withAi), 'the default still asks the seat').toBeNull();
+			const short = { ...fixture('order.json'), aiOrder: KEYS.slice(0, 2) } as unknown as ServerFrame;
+			expect(onlyAnswer(short, forge)).toMatchObject({ result: { ordered: KEYS }, why: "Forge's own order" });
+		});
+
 		it('a remembered order of replacement effects keeps Forge’s own by default', () => {
 			const replacements = {
 				...base(),

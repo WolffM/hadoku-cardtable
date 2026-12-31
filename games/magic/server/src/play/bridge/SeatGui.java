@@ -389,6 +389,9 @@ final class SeatGui extends SeatGuiOffers {
         f.add("referenceCard", BridgeJson.refOrNull(referenceCard));
         f.addProperty("sideboardingMode", sideboardingMode);
         f.addProperty("showRememberCheckbox", showRememberCheckbox);
+        // Forge passes the abilities on one side only: the first ask in the source, a re-order in the destination.
+        final JsonArray ai = destChoices == null || destChoices.isEmpty() ? aiOrder("s", sourceChoices) : sourceChoices == null || sourceChoices.isEmpty() ? aiOrder("d", destChoices) : null;
+        if (ai != null) { f.add("aiOrder", ai); }
         final JsonObject destination = orderDestination(title, top);
         if (destination != null) { f.add("destination", destination); }
         final JsonElement r = await(ask, f);
@@ -396,6 +399,47 @@ final class SeatGui extends SeatGuiOffers {
         final JsonObject o = r.getAsJsonObject();
         final List<T> ordered = byKeys(ask, o.get("ordered"));
         return new OrderResult<>(ordered, o.get("rememberDecision").getAsBoolean());
+    }
+
+    /**
+     * The order Forge's AI would stack this seat's simultaneous abilities in ({@code AiController.orderPlaySa}),
+     * as the ask's keys with the first resolving first; null when {@code items} are not the pile
+     * {@code MagicStack} is ordering right now ({@code getActivePlayerSAs}: a replacement effect order, a
+     * library order) or the AI cannot order them.
+     *
+     * <p>The AI plays its list from the front, so its last item resolves first; the human's answer is
+     * played from the end ({@code PlayerControllerHuman.orderAndPlaySimultaneousSa}), so its first item
+     * does. Hence the reversal. The game thread waits in the ask meanwhile.
+     */
+    private <T> JsonArray aiOrder(final String prefix, final List<T> items) {
+        if (items == null || items.size() < 2) { return null; }
+        final Game game = liveGame();
+        if (game == null) { return null; }
+        final Map<Integer, SpellAbility> pile = new HashMap<>();
+        for (final SpellAbility sa : game.getStack().getActivePlayerSAs()) { pile.put(sa.getId(), sa); }
+        final List<SpellAbility> abilities = new ArrayList<>();
+        for (final T item : items) {
+            if (!(item instanceof SpellAbilityView view)) { return null; }
+            final SpellAbility sa = pile.get(view.getId());
+            if (sa == null || abilities.contains(sa)) { return null; }
+            abilities.add(sa);
+        }
+        final SpellAbility first = abilities.get(0);
+        final forge.game.player.Player seat = first.getActivatingPlayer() != null ? first.getActivatingPlayer() : first.getHostCard().getController();
+        try {
+            final List<SpellAbility> ordered = new forge.ai.AiController(seat, game).orderPlaySa(new ArrayList<>(abilities));
+            if (ordered.size() != abilities.size()) { return null; }
+            final JsonArray out = new JsonArray();
+            for (int i = ordered.size() - 1; i >= 0; i--) {
+                final int at = abilities.indexOf(ordered.get(i));
+                if (at < 0) { return null; }
+                out.add(prefix + at);
+            }
+            return out;
+        } catch (final RuntimeException ex) {
+            System.err.println("[bridge] aiOrder: the AI could not order " + abilities + " (" + ex + ")");
+            return null;
+        }
     }
 
     /**

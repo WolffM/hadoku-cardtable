@@ -871,6 +871,10 @@ export const GetChoicesReplySchema = z.array(z.string());
  *
  * `sourceName` is ours too: the name of the zone the cards start in, when the
  * server knows it (a split into two piles, {@link PILE_NAMES}).
+ *
+ * `aiOrder` is ours too: on an order of the seat's simultaneous abilities, the
+ * order Forge's AI would stack them in (`AiController.orderPlaySa`), as keys with
+ * the first resolving first (`SeatGui.java`'s `aiOrder`). Auto answers with it.
  */
 export const OrderSchema = z.strictObject({
   kind: z.literal('ask'),
@@ -892,7 +896,15 @@ export const OrderSchema = z.strictObject({
   oneEach: z.array(z.strictObject({ type: z.string().min(1), keys: z.array(z.string()) })).optional(),
   question: z.string().min(1).optional(),
   sourceName: z.string().min(1).optional(),
+  aiOrder: z.array(z.string()).min(2).optional(),
 });
+
+/** An order ask's `aiOrder` when it places exactly the items asked about, each once; null otherwise. */
+export function aiOrderOf(aiOrder: readonly string[] | undefined, items: readonly { key: string }[]): string[] | null {
+  if (aiOrder === undefined || aiOrder.length !== items.length || new Set(aiOrder).size !== aiOrder.length) return null;
+  const keys = new Set(items.map((c) => c.key));
+  return aiOrder.every((k) => keys.has(k)) ? [...aiOrder] : null;
+}
 
 /**
  * A split into two piles' names (`TwoPilesEffect`): the divider's answer is pile 1, the cards left

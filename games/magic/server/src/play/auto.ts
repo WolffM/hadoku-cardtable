@@ -72,7 +72,7 @@
  * is a stop.
  */
 
-import { REPLY_SCHEMAS, type ClientFrame, type PhaseType, type ServerFrame, type ZoneType } from '@hadoku/forge-wire';
+import { aiOrderOf, REPLY_SCHEMAS, type ClientFrame, type PhaseType, type ServerFrame, type ZoneType } from '@hadoku/forge-wire';
 import { oneAbility, onlyCombatDamage } from '@hadoku/shared';
 import { copyTargets } from './spell-copiers.js';
 import { DEFAULT_STOP_POLICY, type StopPolicy } from './stop-policy.js';
@@ -221,6 +221,10 @@ export function onlyAnswer(frame: ServerFrame, policy: StopPolicy = DEFAULT_STOP
 					frame.destChoices.length === 0 ? frame.sourceChoices : frame.sourceChoices.length === 0 ? frame.destChoices : null;
 				if (side !== null && side.length > 0) {
 					const abilities = side.every((c) => c.ref?.kind === 'spellAbility');
+					const ai = abilities ? aiOrderOf(frame.aiOrder, side) : null;
+					if (policy.orderSimultaneous === 'forge' && ai !== null) {
+						return ok(callId, frame.method, { ordered: ai, rememberDecision: false }, "Forge's AI's order");
+					}
 					if (policy.orderSimultaneous === 'forge' || !abilities) {
 						return ok(callId, frame.method, { ordered: side.map((c) => c.key), rememberDecision: false }, "Forge's own order");
 					}

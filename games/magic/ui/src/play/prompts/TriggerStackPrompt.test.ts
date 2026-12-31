@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
  * `TriggerStackPrompt.tsx` — an order of simultaneous abilities, drawn as the stack it becomes: one
- * column of ability chips, the top one resolving first, dragged into place, with Auto handing the
- * order back to Forge.
+ * column of ability chips, the top one resolving first, dragged into place, with Auto answering the
+ * order Forge's AI would stack them in.
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -60,12 +60,31 @@ describe('an order of simultaneous abilities', () => {
     expect(keys()).toEqual(['sa-9102', 'sa-9101', 'sa-9103']);
   });
 
-  it('Auto answers the order Forge offered, whatever the column says, unremembered', () => {
+  it('Auto answers the order Forge offered when the bridge sent no AI order, whatever the column says, unremembered', () => {
     const { rows, getByTestId, answers } = stack();
     dragRow(rows()[2]!, rows()[0]!);
     fireEvent.click(getByTestId('zone-remember'));
     fireEvent.click(getByTestId('trigger-stack-auto'));
     expect(answers).toEqual([{ ordered: OFFERED, rememberDecision: false }]);
+  });
+
+  it('Auto answers the order Forge’s AI would stack them in, whatever the column says', () => {
+    const ai = ['sa-9103', 'sa-9101', 'sa-9102'];
+    const { rows, getByTestId, answers } = stack({ ...askFor('order'), aiOrder: ai });
+    expect(rows().map((li) => li.dataset.key), 'the column still opens in Forge’s order').toEqual(OFFERED);
+    dragRow(rows()[1]!, rows()[0]!);
+    fireEvent.click(getByTestId('trigger-stack-auto'));
+    expect(answers).toEqual([{ ordered: ai, rememberDecision: false }]);
+    expectWireReply('order', answers[0]);
+  });
+
+  it('Auto falls back to Forge’s order when the AI order does not place exactly the items asked about', () => {
+    for (const aiOrder of [['sa-9101', 'sa-9102'], ['sa-9101', 'sa-9101', 'sa-9102'], ['sa-9101', 'sa-9102', 'sa-0000']]) {
+      const { getByTestId, answers, unmount } = stack({ ...askFor('order'), aiOrder });
+      fireEvent.click(getByTestId('trigger-stack-auto'));
+      expect(answers, aiOrder.join(',')).toEqual([{ ordered: OFFERED, rememberDecision: false }]);
+      unmount();
+    }
   });
 
   it('remembers the order when asked to', () => {

@@ -14,11 +14,14 @@
  * its end). Each chip carries its place, and the top one is lit.
  *
  * A chip is dragged to its place (`./row-drag.ts`, the scry's drag, read down the column); the arrow
- * keys move a focused one. OK answers the column; Auto answers the order Forge offered, which is what
- * it does when nobody orders (`chosen == null`).
+ * keys move a focused one. OK answers the column; Auto answers the order Forge's AI would stack them
+ * in (`aiOrder`, the bridge's `AiController.orderPlaySa`: Smokestack's sacrifice before its soot
+ * counter), or the order Forge offered when the bridge sent none.
  */
 
 import { useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+
+import { aiOrderOf } from '@hadoku/forge-wire';
 
 import { AbilityChip } from '../live/AbilityChip.tsx';
 import { promptTileFor, PromptShell } from './PromptShell.tsx';
@@ -94,7 +97,7 @@ export function TriggerStackPrompt({ ask, onAnswer, lookup }: PromptProps<'order
       effectText={false}
       onSubmit={() => answer(order, ask.showRememberCheckbox && remember)}
       actions={
-        <button type="button" data-testid="trigger-stack-auto" onClick={() => answer(offered.map((c) => c.key), false)}>
+        <button type="button" data-testid="trigger-stack-auto" onClick={() => answer(aiOrderOf(ask.aiOrder, offered) ?? offered.map((c) => c.key), false)}>
           Auto
         </button>
       }
